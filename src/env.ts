@@ -1,0 +1,37 @@
+import { createEnv } from "@t3-oss/env-nextjs";
+import { z } from "zod/v4";
+
+// /////////////////////////////////////////////
+/* Env */
+// /////////////////////////////////////////////
+
+/** Typed, validated environment. Importing this module triggers validation. */
+export const env = createEnv({
+  server: {
+    DATABASE_URL: z.string().url(),
+    DATABASE_POOL_URL: z.string().url().optional(),
+    REDIS_URL: z.string().url().default("redis://localhost:6379"),
+    SUPABASE_URL: z.string().url(),
+    SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+    SUPABASE_STORAGE_BUCKET: z.string().min(1).default("recruit-me"),
+    BETTER_AUTH_SECRET: z.string().min(1),
+    BETTER_AUTH_URL: z.string().url(),
+    FRONTEND_URL: z.string().url().default("http://localhost:3000"),
+    GITHUB_CLIENT_ID: z.string().min(1),
+    GITHUB_CLIENT_SECRET: z.string().min(1),
+    INNGEST_EVENT_KEY: z.string().optional(),
+    INNGEST_SIGNING_KEY: z.string().optional(),
+    SENTRY_DSN: z.string().optional(),
+  },
+  client: {
+    NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),
+    NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
+  },
+  experimental__runtimeEnv: {
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  },
+  // Server scripts (Hono, workers) validate eagerly; skip only when explicitly asked.
+  skipValidation: process.env.SKIP_ENV_VALIDATION === "1",
+  emptyStringAsUndefined: true,
+});

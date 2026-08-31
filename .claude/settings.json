@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.sentry-build-plugin)"
+    ],
+    "allow": [
+      "Bash(git:*)",
+      "Bash(bun:*)",
+      "Bash(bunx:*)",
+      "Bash(npx tsc:*)",
+      "Bash(gh:*)",
+      "Bash(find:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
+      "Bash(wc:*)",
+      "Bash(echo:*)",
+      "Bash(which:*)",
+      "Bash(type:*)",
+      "Bash(lsof:*)",
+      "Bash(ps:*)",
+      "Bash(jq:*)",
+      "Bash(sed:*)",
+      "Bash(xargs:*)",
+      "Bash(curl:*)",
+      "Bash(node:*)",
+      "WebSearch",
+      "WebFetch(domain:www.better-auth.com)",
+      "WebFetch(domain:hono.dev)",
+      "WebFetch(domain:www.inngest.com)",
+      "WebFetch(domain:orm.drizzle.team)",
+      "WebFetch(domain:supabase.com)",
+      "WebFetch(domain:bun.com)",
+      "WebFetch(domain:nextjs.org)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:registry.npmjs.org)",
+      "WebFetch(domain:www.npmjs.com)",
+      "WebFetch(domain:docs.anthropic.com)",
+      "WebFetch(domain:claude.com)"
+    ]
+  }
+}
