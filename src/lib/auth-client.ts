@@ -1,4 +1,5 @@
 import { createAuthClient } from "better-auth/react";
+import { env } from "@/env";
 
 // /////////////////////////////////////////////
 /* Auth client */
@@ -6,7 +7,7 @@ import { createAuthClient } from "better-auth/react";
 
 /** Browser-side Better Auth client. Talks to the Next.js /api/auth handler. */
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  baseURL: env.NEXT_PUBLIC_APP_URL,
 });
 
 export const { signIn, signUp, signOut, useSession } = authClient;

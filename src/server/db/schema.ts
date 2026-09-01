@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -57,4 +57,30 @@ export const verification = pgTable("verification", {
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// /////////////////////////////////////////////
+/* Domain tables */
+// /////////////////////////////////////////////
+
+// One row per user, created at signup — every user is a candidate, so no role
+// column exists. isSearchable is the only gate on the search index: opt-in only.
+export const candidateProfile = pgTable("candidate_profile", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  headline: text("headline"),
+  location: text("location"),
+  yearsExperience: integer("years_experience"),
+  isSearchable: boolean("is_searchable").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  // Unlike the Better Auth tables above, nothing sets updated_at for us here.
+  updatedAt: timestamp("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
 });

@@ -3,9 +3,15 @@
 // /////////////////////////////////////////////
 // Inngest event names live here. Format: "<domain>/<subject>.<verb>". Reference
 // these constants at every call site — never inline a string-literal event name.
-//
-// Example (remove once real events land):
-//
-//   export const INNGEST_EVENT_GITHUB_ACCOUNT_INGEST = "github/account.ingest";
 
-export {};
+/** Fired when a candidate connects GitHub or requests a resync. */
+export const INNGEST_EVENT_GITHUB_ACCOUNT_INGEST = "github/account.ingest";
+
+/** Fired when a resume finishes uploading to storage. */
+export const INNGEST_EVENT_RESUME_PARSE = "resume/document.parse";
+
+/** Fired when new claims or new GitHub data invalidate existing verdicts. */
+export const INNGEST_EVENT_CLAIMS_VERIFY = "claims/profile.verify";
+
+/** Fired when a source row changes and its chunks need re-embedding. */
+export const INNGEST_EVENT_CHUNKS_EMBED = "chunks/profile.embed";

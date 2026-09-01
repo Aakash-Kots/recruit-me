@@ -1,5 +1,5 @@
 import type { InferSelectModel } from "drizzle-orm";
-import type { user } from "@/server/db/schema";
+import type { candidateProfile, user } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -7,3 +7,5 @@ import type { user } from "@/server/db/schema";
 // Row types inferred from the schema. Import these instead of re-deriving.
 
 export type User = InferSelectModel<typeof user>;
+
+export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
