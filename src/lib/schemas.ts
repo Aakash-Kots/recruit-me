@@ -117,6 +117,20 @@ export const classifiedSkillsSchema = z.object({
 export type ClassifiedSkills = z.infer<typeof classifiedSkillsSchema>;
 
 // /////////////////////////////////////////////
+/* Commit clustering */
+// /////////////////////////////////////////////
+
+/**
+ * Prose describing one repository quarter's work. Only the prose is asked for:
+ * the repository, the window, and the commit count are rendered from rows we
+ * already hold, so the model cannot misstate them.
+ */
+export const commitClusterSummarySchema = z.object({
+  summary: z.string(),
+});
+export type CommitClusterSummary = z.infer<typeof commitClusterSummarySchema>;
+
+// /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
 // One schema per event name in src/lib/constants/inngest-events.ts. These type

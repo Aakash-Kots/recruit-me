@@ -1,39 +1,9 @@
-import {
-  CHUNK_MAX_CHARACTERS,
-  REPO_LANGUAGE_MIN_BYTE_SHARE,
-} from "@/lib/constants/chunks";
+import { CHUNK_MAX_CHARACTERS } from "@/lib/constants/chunks";
 import { ChunkType } from "@/lib/enums/chunks";
 import { formatChunkMonth } from "@/lib/helpers/chunks/format-chunk-month";
+import { selectSignificantRepositoryLanguages } from "@/lib/helpers/chunks/select-significant-repository-languages";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import type { BuiltChunk, RepositoryChunkSource } from "@/lib/types/chunks";
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// Byte share, not presence: GitHub reports a config file's worth of YAML the same
-// way it reports the language a repository is actually written in.
-function selectSignificantLanguages(
-  repository: RepositoryChunkSource,
-): string[] {
-  const totalBytes = repository.languages.reduce(
-    (total, entry) => total + entry.byteCount,
-    0,
-  );
-  const significant = repository.languages
-    .filter(
-      (entry) =>
-        totalBytes > 0 &&
-        entry.byteCount / totalBytes >= REPO_LANGUAGE_MIN_BYTE_SHARE,
-    )
-    .map((entry) => entry.language);
-
-  // The primary language always counts, even in a repository dominated by one
-  // vendored dependency that would otherwise push it under the floor.
-  return repository.primaryLanguage
-    ? [...new Set([repository.primaryLanguage, ...significant])]
-    : significant;
-}
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -43,7 +13,7 @@ function selectSignificantLanguages(
 export function buildRepositorySummaryChunk(
   repository: RepositoryChunkSource,
 ): BuiltChunk {
-  const languages = selectSignificantLanguages(repository);
+  const languages = selectSignificantRepositoryLanguages(repository);
   const lines = [`${repository.ownerLogin}/${repository.name}`];
 
   if (repository.description) lines.push(repository.description);

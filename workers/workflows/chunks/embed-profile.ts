@@ -6,7 +6,9 @@ import { INNGEST_EVENT_CHUNKS_EMBED } from "@/lib/constants/inngest-events";
 import { batchChunkIdsForEmbedding } from "@/lib/helpers/chunks/batch-chunk-ids-for-embedding";
 import { executeEmbedChunkBatchActivity } from "../../activities/chunks/embed-chunk-batch";
 import { executeListPendingChunksActivity } from "../../activities/chunks/list-pending-chunks";
+import { executePlanCommitClustersActivity } from "../../activities/chunks/plan-commit-clusters";
 import { executeRebuildSourceChunksActivity } from "../../activities/chunks/rebuild-source-chunks";
+import { executeSummarizeCommitClusterActivity } from "../../activities/chunks/summarize-commit-cluster";
 import { inngest } from "../inngest-client";
 
 // /////////////////////////////////////////////
@@ -37,6 +39,32 @@ export const embedProfileChunksFunction = inngest.createFunction(
       executeRebuildSourceChunksActivity({ candidateProfileId }),
     );
 
+    const clusters = await step.run("plan-commit-clusters", () =>
+      executePlanCommitClustersActivity({ candidateProfileId }),
+    );
+
+    // Sequential, and bounded further by this function's own concurrency, so a
+    // backfill cannot exhaust the provider quota live ingestion needs.
+    let summarizedCount = 0;
+    let failedClusterCount = 0;
+    for (const cluster of clusters.pending) {
+      // Keyed on the cluster's identity, never its position: a position shifts
+      // when a cluster is pruned between attempts and desynchronises memoization.
+      const result = await step.run(
+        `summarize-cluster-${cluster.githubRepositoryId}-${cluster.windowKey.toLowerCase()}`,
+        () =>
+          executeSummarizeCommitClusterActivity({
+            candidateProfileId,
+            githubRepositoryId: cluster.githubRepositoryId,
+            windowKey: cluster.windowKey,
+          }),
+      );
+      summarizedCount += result.writtenCount;
+      failedClusterCount += result.failedCount;
+    }
+
+    // After the clusters, so a summary written above is embedded in this run
+    // rather than waiting for whatever triggers the next one.
     const pending = await step.run("list-pending-chunks", () =>
       executeListPendingChunksActivity({ candidateProfileId }),
     );
@@ -60,9 +88,18 @@ export const embedProfileChunksFunction = inngest.createFunction(
       embeddedCount += result.embeddedCount;
     }
 
+    // Every cap reports what it discarded: capped data is indistinguishable from
+    // absent data, and a silent drop reads as complete coverage.
     return {
       writtenCount: rebuilt.writtenCount,
       prunedCount: rebuilt.prunedCount,
+      clusterKeptCount: clusters.keptCount,
+      clusterSkippedCount: clusters.skippedCount,
+      clusterPrunedCount: clusters.prunedCount,
+      clusterUndersizedCount: clusters.undersizedCount,
+      clusterCappedCount: clusters.cappedCount,
+      clusterSummarizedCount: summarizedCount,
+      clusterFailedCount: failedClusterCount,
       pendingCount: pending.chunkIds.length,
       embeddedCount,
     };

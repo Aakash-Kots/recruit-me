@@ -45,3 +45,31 @@ export const CHUNKS_EMBED_CONCURRENCY_LIMIT = 5;
 
 /** Attempts an embedding run makes before it fails. */
 export const CHUNKS_EMBED_RETRIES = 3;
+
+// A quarter holding a handful of commits is a weekend of maintenance rather than
+// a body of work, and the repo summary chunk already says the repository exists.
+/** Non-excluded commits a repository quarter needs before it earns a summary. */
+export const COMMIT_CLUSTER_MIN_COMMITS = 5;
+
+// One completion each, so an unbounded history is an unbounded bill: 100
+// repositories across 20 quarters would be 2,000 calls for a single profile.
+/** Commit clusters one profile can hold, largest first. */
+export const COMMIT_CLUSTER_MAX_PER_PROFILE = 40;
+
+/** Commit messages fed to one summary call, most recent first. */
+export const COMMIT_CLUSTER_MAX_MESSAGES = 60;
+
+// Sixty messages at the ingestion cap would be a 120K-character prompt, and
+// nearly all the signal is in the subject line and the first body paragraph.
+/** Characters kept from each commit message. */
+export const COMMIT_CLUSTER_MESSAGE_CHAR_LIMIT = 400;
+
+// A header with no prose behind it embeds to noise, and it would then carry a
+// fingerprint asserting it is current — so the next run would not retry it.
+/** Shortest synthesized summary worth storing as a chunk. */
+export const COMMIT_CLUSTER_MIN_SUMMARY_CHARACTERS = 80;
+
+// Folded into the fingerprint. Bump it whenever the rubric in
+// build-commit-cluster-messages.ts changes, or stored summaries never catch up.
+/** Generation of the commit-summary prompt a stored summary was written by. */
+export const COMMIT_CLUSTER_PROMPT_VERSION = 1;

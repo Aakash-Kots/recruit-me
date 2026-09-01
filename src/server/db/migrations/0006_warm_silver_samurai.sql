@@ -1,0 +1,1 @@
+ALTER TABLE "profile_chunk" ADD COLUMN "source_fingerprint" text;
