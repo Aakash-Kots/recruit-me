@@ -27,6 +27,55 @@ export const signUpSchema = z.object({
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
 // /////////////////////////////////////////////
+/* Resume ingestion */
+// /////////////////////////////////////////////
+
+/** Metadata the browser declares to be handed a signed upload URL. */
+export const resumeUploadRequestSchema = z.object({
+  originalFilename: z.string().trim().min(1, "Choose a file").max(255),
+  contentType: z.string().min(1),
+  byteSize: z.number().int().positive(),
+});
+export type ResumeUploadRequest = z.infer<typeof resumeUploadRequestSchema>;
+
+/** Identifies the resume whose bytes have finished uploading. */
+export const resumeUploadConfirmationSchema = z.object({
+  resumeId: z.string().min(1),
+});
+export type ResumeUploadConfirmation = z.infer<
+  typeof resumeUploadConfirmationSchema
+>;
+
+// Nullable, never optional: strict outputs mark every property required, so the
+// model emits null and `.optional()` would reject it on every dateless resume.
+
+/** Structured resume content, exactly as the parse model must return it. */
+export const parsedResumeSchema = z.object({
+  experiences: z.array(
+    z.object({
+      companyName: z.string(),
+      title: z.string(),
+      /** "YYYY", "YYYY-MM", or "YYYY-MM-DD"; null when the resume states none. */
+      startedOn: z.string().nullable(),
+      endedOn: z.string().nullable(),
+      isCurrent: z.boolean(),
+      description: z.string().nullable(),
+    }),
+  ),
+  skills: z.array(z.object({ name: z.string() })),
+  education: z.array(
+    z.object({
+      institution: z.string(),
+      credential: z.string().nullable(),
+      fieldOfStudy: z.string().nullable(),
+      startedOn: z.string().nullable(),
+      endedOn: z.string().nullable(),
+    }),
+  ),
+});
+export type ParsedResume = z.infer<typeof parsedResumeSchema>;
+
+// /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
 // One schema per event name in src/lib/constants/inngest-events.ts. These type
