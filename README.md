@@ -4,16 +4,13 @@ A recruiter-focused tool that makes it easy to get recruited for software roles 
 
 Instead of a PDF resume that flattens everything a candidate has actually built, `recruit-me` assembles a living profile from the artifacts that already exist: GitHub activity, the resume itself, and eventually the live demos a candidate has shipped.
 
-## Two roles
+## How it works
 
-The product is one app with two distinct experiences:
+Every user builds a candidate profile: connect GitHub, upload a resume, add links to live projects, and curate what others see. A profile is private by default and enters the search index only when its owner explicitly opts in.
 
-| Role | What they do |
-|---|---|
-| **Candidate** | Connects GitHub, uploads a resume, adds links to live projects, and curates what a recruiter sees. |
-| **Business** | Browses and evaluates candidate profiles, reviews generated demo captures, and shortlists people to reach out to. |
+Any signed-in user can then search those opted-in profiles in natural language and drill into the evidence behind each result.
 
-The UI is role-aware end to end — routing, navigation, and permissions all branch on which role the signed-in user holds.
+**There are no user roles yet.** A distinct business experience — shortlisting, outreach, reviewing demo captures — is intended, but it is deliberately not built, and nothing in the schema or the UI branches on a role. That is a deferral, not an omission: adding a role later is a column with a default and no backfill, whereas designing a role-selection step now would mean specifying a product surface that does not exist. See [`docs/plans/search-pipeline/01-foundations.md`](./docs/plans/search-pipeline/01-foundations.md).
 
 ## Data sources
 
@@ -28,11 +25,11 @@ Candidates add links to sites and demos they have deployed. An agentic browser v
 
 ## Stack
 
-- **Next.js** — the web app, both role experiences.
+- **Next.js** — the web app.
 - **Hono** — the API server.
 - **Inngest** — background jobs, mounted through the Hono server. Resume parsing, GitHub ingestion, and demo capture all run as durable jobs rather than inline requests.
 - **Agent browser** — headless browsing for the phase-2 demo capture.
 
 ## Status
 
-Early. This repo currently holds the project definition; infrastructure and application code are still to come.
+Early. Auth, the database schema, and the AI and background-job clients are in place; the ingestion, search, and UI work is still to come. Design docs live in [`docs/plans/search-pipeline/`](./docs/plans/search-pipeline/).

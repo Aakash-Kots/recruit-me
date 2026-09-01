@@ -141,7 +141,7 @@ See `06-claim-verification.md` for how the verdict enum enforces this, and `08-r
 
 | # | Doc | Goal | Depends on |
 |---|---|---|---|
-| 01 | [`01-foundations.md`](./01-foundations.md) | pgvector enabled, roles, profiles, AI clients, typed Inngest | — |
+| 01 | [`01-foundations.md`](./01-foundations.md) | pgvector enabled, candidate profile, AI clients, typed Inngest | — |
 | 02 | [`02-github-ingestion.md`](./02-github-ingestion.md) | Repos, languages, commits ingested with anti-gaming filters | 01 |
 | 03 | [`03-resume-ingestion.md`](./03-resume-ingestion.md) | Resume uploaded, stored, parsed to structured experience | 01 |
 | 04 | [`04-claim-extraction.md`](./04-claim-extraction.md) | Resume prose decomposed into atomic, checkable claims | 03 |

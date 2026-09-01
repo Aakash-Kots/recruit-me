@@ -19,7 +19,7 @@ The app has no authenticated surface at all today. Before this page can exist:
 | Sign-in page | Better Auth is fully wired — config, Next handler at `src/app/api/auth/[...all]/route.ts`, `getUser()` helper, browser client. There is **no `/login` page**. `src/middleware.ts` already redirects to `/login`, which 404s. |
 | Route protection | `src/middleware.ts` has `const PROTECTED_ROUTES: string[] = []` — an empty array, so the matcher runs and immediately falls through on every request. |
 | Any dashboard | `src/app/` contains the landing group, root layout, `not-found.tsx`, and the auth catch-all. Nothing else. |
-| Role gating | `UserRole` lands in PR 01, but nothing consumes it. Search is business-only. |
+| Access control | There are no roles — PR 01 dropped them. `/search` is gated on **authentication only**: every signed-in user can search. |
 
 Either fold these into this PR or land them first. They are not optional — without route protection, a search page over candidate data is publicly readable.
 
@@ -29,7 +29,7 @@ Either fold these into this PR or land them first. They are not optional — wit
 
 ```text
 src/app/(dashboard)/
-├── layout.tsx                      auth gate + role check
+├── layout.tsx                      auth gate
 └── search/
     ├── page.tsx                    thin shell, reads searchParams
     ├── actions.ts                  runSearchAction
@@ -135,7 +135,7 @@ The `sourceQuote` matters more than it looks. It is the difference between "the 
 
 | Path | Change |
 |---|---|
-| `src/app/(dashboard)/layout.tsx` | **new** — auth + role gate |
+| `src/app/(dashboard)/layout.tsx` | **new** — auth gate |
 | `src/app/(dashboard)/search/page.tsx` | **new** — thin shell |
 | `src/app/(dashboard)/search/actions.ts` | **new** |
 | `src/app/(dashboard)/search/components/*` | **new** — 7 components |
@@ -188,7 +188,7 @@ Server actions use `createAuthenticatedAction` from `src/server/action-helpers.t
 
 ## Verification
 
-1. Sign in as a business user; confirm `/search` renders. Sign in as a candidate; confirm it is refused.
+1. Sign in as any user; confirm `/search` renders. Confirm the signed-in user does not appear in their own results.
 2. Sign out and hit `/search` directly; confirm redirect to a `/login` page that exists.
 3. Run a query; confirm chips reflect the parse and removing one re-runs correctly.
 4. Confirm a result whose claims are all `Unsupported` does not read as a warning — show it to someone unfamiliar with the project and ask what the grey badges mean. If they say "unverified/suspicious" rather than "we couldn't check," the copy or the styling is wrong.
@@ -202,9 +202,10 @@ Server actions use `createAuthenticatedAction` from `src/server/action-helpers.t
 
 ## Open questions
 
-- **Do candidates see their own verdicts?** Strong argument for yes — it is the only way they can correct a misparsed resume. Also makes verdicts contestable. Product decision, and it interacts with the appeals question in PR 06.
+- **Does a searcher see themselves in their own results?** New, and created by dropping roles: the people being searched are now the people searching. Nothing in PR 07 excludes the requesting user, because role separation previously made it impossible. It needs a `ne(candidateProfile.userId, currentUserId)` in the retrieval query — or a deliberate decision that seeing yourself is fine and possibly useful, since it shows a candidate how they rank. **Settle this before PR 07's query is written**, not after.
+- **Do candidates see their own verdicts?** Strong argument for yes — it is the only way they can correct a misparsed resume. Also makes verdicts contestable. With one role this is no longer a role branch but a per-view decision: the same person is both subject and searcher, so it is about which surface they are on. Interacts with the appeals question in PR 06.
 - **Is `modelId` recruiter-visible or internal-only?** Showing it is maximally transparent, but "a model called `kimi-k3` decided this about you" is not information most recruiters can act on, and it invites misplaced confidence in model names over evidence. Leaning internal-only, surfaced in an admin view rather than the recruiter drawer.
 - **Are recruiters told which candidates they have already viewed?** Useful for them; a surveillance signal for candidates.
-- **Should contradictions be recruiter-visible at all, or candidate-only first?** Showing them is transparent; a false positive is costly and invisible to the person it harms.
+- **Should contradictions be visible to searchers at all, or to the candidate first?** Showing them is transparent; a false positive is costly and invisible to the person it harms. Without roles there is no user type to hang the asymmetry on, so it becomes a question about which view is being rendered.
 - **Shortlisting and outreach** — the README describes both. Out of scope here, but the result card is where they will attach.
 - **Do we show a candidate's rank position?** Useful context, but it invites the product to be read as an objective ranking of people rather than of query fit.
