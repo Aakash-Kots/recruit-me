@@ -1,4 +1,9 @@
 import { env } from "@/env";
+import {
+  CHUNK_EMBEDDING_DIMENSIONS,
+  VOYAGE_INDEX_MODEL,
+} from "@/lib/constants/chunks";
+import { VoyageInputType } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
 
 // /////////////////////////////////////////////
@@ -10,11 +15,21 @@ type VoyageRequestInput = {
   body: Record<string, unknown>;
 };
 
+type VoyageEmbeddingResponse = {
+  data: { index: number; embedding: number[] }[];
+};
+
+type EmbedDocumentsInput = {
+  texts: string[];
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
 const VOYAGE_API_BASE_URL = "https://api.voyageai.com/v1";
+
+const VOYAGE_EMBEDDINGS_PATH = "/embeddings";
 
 // /////////////////////////////////////////////
 /* Client */
@@ -39,8 +54,46 @@ export async function voyageRequest<TResponse>(
     const detail = await response.text();
     throw new VoyageRequestError(
       `Voyage ${input.path} returned ${response.status}: ${detail}`,
+      response.status,
     );
   }
 
   return (await response.json()) as TResponse;
+}
+
+// Documents and queries are embedded with different input_type values, and mixing
+// them measurably degrades retrieval. Two functions rather than one flag, so a
+// caller cannot get it wrong.
+/** Embed texts for indexing, returning one vector per input in the input's order. */
+export async function embedDocuments(
+  input: EmbedDocumentsInput,
+): Promise<number[][]> {
+  const response = await voyageRequest<VoyageEmbeddingResponse>({
+    path: VOYAGE_EMBEDDINGS_PATH,
+    body: {
+      model: VOYAGE_INDEX_MODEL,
+      input: input.texts,
+      input_type: VoyageInputType.Document,
+      // Pinned even though it is today's default, so a changed default cannot
+      // start returning vectors the column rejects.
+      output_dimension: CHUNK_EMBEDDING_DIMENSIONS,
+    },
+  });
+
+  // Voyage reports an index precisely because response order is not guaranteed.
+  // Trusting position instead would attach every vector to the wrong chunk, which
+  // no error would ever surface — only permanently wrong search results.
+  const byIndex = new Map(
+    response.data.map((item) => [item.index, item.embedding]),
+  );
+
+  return input.texts.map((_, index) => {
+    const embedding = byIndex.get(index);
+    if (embedding === undefined) {
+      throw new VoyageRequestError(
+        `Voyage returned no embedding for input ${index} of ${input.texts.length}`,
+      );
+    }
+    return embedding;
+  });
 }
