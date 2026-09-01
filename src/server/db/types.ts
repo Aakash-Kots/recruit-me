@@ -1,5 +1,10 @@
 import type { InferSelectModel } from "drizzle-orm";
-import type { candidateProfile, user } from "@/server/db/schema";
+import type {
+  candidateProfile,
+  githubAccount,
+  githubRepository,
+  user,
+} from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -9,3 +14,7 @@ import type { candidateProfile, user } from "@/server/db/schema";
 export type User = InferSelectModel<typeof user>;
 
 export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
+
+export type GithubAccount = InferSelectModel<typeof githubAccount>;
+
+export type GithubRepository = InferSelectModel<typeof githubRepository>;

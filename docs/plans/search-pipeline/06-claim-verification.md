@@ -154,7 +154,9 @@ For a claim of Go use in 2022–2024, `goCommitsOutOfRange` and `firstGoCommit` 
 
 **Absence must be explicit.** `goCommitsInRange: 0` is a fact. A missing key is ambiguous. Always emit the field.
 
-Apply PR 02's exclusions: `isExcluded = false`, `isAuthoredByCandidate = true`, no forks. Report the excluded count alongside the included one — a claim backed by 400 commits of which 380 were excluded as vendored is a meaningfully different picture.
+Apply PR 02's exclusions: `exclusionReason IS NULL`, no forks. Candidate authorship needs no predicate — PR 02 filters on author server-side and asserts it at ingest, so every row in `github_commit` is already candidate-authored. Report the excluded count alongside the included one — a claim backed by 400 commits of which 380 were excluded is a meaningfully different picture.
+
+Report truncation too. PR 02 caps commit sync at 100 repositories and 1,000 commits each, and capped data is indistinguishable from absent data unless the bundle says so. A gatherer that silently omits this hands the model an absence where there was really a limit, which is exactly what rule 3 exists to prevent.
 
 ---
 

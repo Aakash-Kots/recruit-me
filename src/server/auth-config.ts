@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
+import { env } from "@/env";
 import { authDatabaseHooks } from "@/server/auth-hooks";
 import { db } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
@@ -9,9 +10,7 @@ import * as schema from "@/server/db/schema";
 /* Constants */
 // /////////////////////////////////////////////
 
-const trustedOrigins = [
-  process.env.FRONTEND_URL ?? "http://localhost:3000",
-].filter(Boolean);
+const trustedOrigins = [env.FRONTEND_URL];
 
 // /////////////////////////////////////////////
 /* Auth */
@@ -32,13 +31,23 @@ export const auth = betterAuth({
     },
   }),
   databaseHooks: authDatabaseHooks,
+  // Most developers' GitHub primary email differs from the one they sign up
+  // with, so without this an email/password user could never link GitHub. Safe:
+  // the link branch derives userId and email from the session, not the request.
+  account: {
+    accountLinking: {
+      allowDifferentEmails: true,
+    },
+  },
   emailAndPassword: {
     enabled: true,
   },
+  // No `scope` array: the provider already requests read:user and user:email,
+  // which is everything public-repo ingestion needs.
   socialProviders: {
     github: {
-      clientId: process.env.GITHUB_CLIENT_ID ?? "",
-      clientSecret: process.env.GITHUB_CLIENT_SECRET ?? "",
+      clientId: env.GITHUB_CLIENT_ID,
+      clientSecret: env.GITHUB_CLIENT_SECRET,
     },
   },
   plugins: [bearer()],

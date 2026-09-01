@@ -1,0 +1,74 @@
+import { GithubSyncStatus } from "@/lib/enums/github";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** Display copy for each ingestion status. */
+export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
+  [GithubSyncStatus.Pending]: "Queued",
+  [GithubSyncStatus.Syncing]: "Syncing now",
+  [GithubSyncStatus.Synced]: "Up to date",
+  [GithubSyncStatus.Failed]: "Last sync failed",
+};
+
+/** Repositories fetched per `viewer.repositories` page. */
+export const GITHUB_REPOSITORY_PAGE_SIZE = 25;
+
+/** Commits fetched per `history` page. 100 is GitHub's hard maximum. */
+export const GITHUB_COMMIT_PAGE_SIZE = 100;
+
+// Measured against the live API: 50 repositories costs one rate-limit point but
+// reliably 502s, and 10 is flaky. The wall is response size, not quota.
+/** Repositories aliased into a single commit query. */
+export const GITHUB_COMMIT_BATCH_SIZE = 5;
+
+/** Languages stored per repository, largest first. */
+export const GITHUB_REPOSITORY_LANGUAGE_LIMIT = 10;
+
+// Metadata is stored for every repository so a profile never under-reports its
+// repository count; only the far more expensive commit sync is capped.
+/** Repositories whose commit history is synced, most recently pushed first. */
+export const GITHUB_COMMIT_SYNCED_REPOSITORY_LIMIT = 100;
+
+/** Commits stored per repository per run. */
+export const GITHUB_REPOSITORY_COMMIT_LIMIT = 1_000;
+
+// history(since:) filters on commit date, not push date, so merging a branch that
+// was opened weeks ago pushes commits dated before the last sync. Re-reading a
+// window of already-stored commits is cheap; missing them is not.
+/** How far before the last sync `history(since:)` reaches back. */
+export const GITHUB_COMMIT_SYNC_OVERLAP_DAYS = 30;
+
+/** Repository metadata pages walked before abandoning a pathological account. */
+export const GITHUB_REPOSITORY_PAGE_LIMIT = 20;
+
+// Deliberately loose. A false exclusion discounts real work by a real person,
+// while a missed import only fails to help one.
+/** Additions past which a commit reads as a vendor dump rather than authorship. */
+export const GITHUB_BULK_IMPORT_ADDITION_LIMIT = 25_000;
+
+/** Changed files past which a commit reads as a bulk import. */
+export const GITHUB_BULK_IMPORT_FILE_LIMIT = 500;
+
+/** Commits in one day past which the day reads as an import, not a day's work. */
+export const GITHUB_DAILY_COMMIT_LIMIT = 200;
+
+/** Commit messages are truncated to this many characters before storage. */
+export const GITHUB_COMMIT_MESSAGE_LIMIT = 2_000;
+
+// Reading `rateLimit` off a response is too late for the query already spent, so
+// the next query is what gets held back.
+/** Rate-limit points kept in reserve before a query refuses to run. */
+export const GITHUB_RATE_LIMIT_RESERVE = 50;
+
+/** Ingestion runs executing in parallel across all candidates. */
+export const GITHUB_INGEST_CONCURRENCY_LIMIT = 5;
+
+/** Ingestion runs started per minute across all candidates. */
+export const GITHUB_INGEST_THROTTLE_LIMIT = 30;
+
+// Higher than the Inngest default of 3 because a rate-limit wait consumes an
+// attempt, and a primary-limit reset can be an hour out.
+/** Attempts an ingestion run makes before it fails. */
+export const GITHUB_INGEST_RETRIES = 5;
