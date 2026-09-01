@@ -22,6 +22,8 @@ export const env = createEnv({
     INNGEST_EVENT_KEY: z.string().optional(),
     INNGEST_SIGNING_KEY: z.string().optional(),
     SENTRY_DSN: z.string().optional(),
+    OPENROUTER_API_KEY: z.string().min(1),
+    VOYAGE_API_KEY: z.string().min(1),
   },
   client: {
     NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),
