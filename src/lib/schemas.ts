@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { ClaimType, ClaimVerifiability } from "@/lib/enums/claims";
 
 // /////////////////////////////////////////////
 /* Auth forms */
@@ -76,6 +77,46 @@ export const parsedResumeSchema = z.object({
 export type ParsedResume = z.infer<typeof parsedResumeSchema>;
 
 // /////////////////////////////////////////////
+/* Claim extraction */
+// /////////////////////////////////////////////
+
+/**
+ * Atomic claims decomposed from one batch of resume experiences. The model
+ * emits neither dates nor row ids: both are set from the experience row, which
+ * removes the largest hallucination surface this stage would otherwise have.
+ */
+export const extractedClaimsSchema = z.object({
+  claims: z.array(
+    z.object({
+      /** 1-based position of the experience in the prompt this claim came from. */
+      experienceNumber: z.number().int(),
+      claimType: z.enum(ClaimType),
+      verifiability: z.enum(ClaimVerifiability),
+      statement: z.string(),
+      subject: z.string(),
+      sourceQuote: z.string(),
+    }),
+  ),
+});
+export type ExtractedClaims = z.infer<typeof extractedClaimsSchema>;
+
+/**
+ * Verifiability labels for a candidate's listed skills. The model only ever
+ * classifies here — every string written to the row comes from the skill row,
+ * so a bare list cannot become invented prose.
+ */
+export const classifiedSkillsSchema = z.object({
+  skills: z.array(
+    z.object({
+      name: z.string(),
+      claimType: z.enum(ClaimType),
+      verifiability: z.enum(ClaimVerifiability),
+    }),
+  ),
+});
+export type ClassifiedSkills = z.infer<typeof classifiedSkillsSchema>;
+
+// /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
 // One schema per event name in src/lib/constants/inngest-events.ts. These type
@@ -95,6 +136,13 @@ export const resumeParseEventSchema = z.object({
   resumeId: z.string(),
 });
 export type ResumeParseEvent = z.infer<typeof resumeParseEventSchema>;
+
+/** Payload for decomposing one parsed resume into claims. */
+export const claimsExtractEventSchema = z.object({
+  candidateProfileId: z.string(),
+  resumeId: z.string(),
+});
+export type ClaimsExtractEvent = z.infer<typeof claimsExtractEventSchema>;
 
 /** Payload for re-adjudicating a candidate's claims against current evidence. */
 export const claimsVerifyEventSchema = z.object({

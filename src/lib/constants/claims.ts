@@ -1,0 +1,41 @@
+import { ClaimType } from "@/lib/enums/claims";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/**
+ * Claim types no available evidence source could ever settle, whatever the model
+ * says. The clamp only ever moves a claim toward not_verifiable, so a wrong
+ * entry costs one claim going un-adjudicated rather than a false verdict.
+ */
+export const CLAIM_TYPES_NEVER_VERIFIABLE: readonly ClaimType[] = [
+  ClaimType.Scale,
+  ClaimType.Outcome,
+];
+
+/**
+ * Experiences per extraction call. Batching amortizes the rubric, which is
+ * re-sent in full every call because no OpenRouter endpoint for the extraction
+ * model supports implicit prefix caching. Kept small so a dense batch cannot
+ * reach the output ceiling, where truncation is a non-retriable failure.
+ */
+export const CLAIM_EXTRACTION_EXPERIENCES_PER_BATCH = 4;
+
+/** Bounds one call's output so a verbose resume cannot truncate the response. */
+export const CLAIM_EXTRACTION_MAX_CLAIMS_PER_EXPERIENCE = 15;
+
+/** Truncates a single pathological description before it reaches the model. */
+export const CLAIM_SOURCE_TEXT_CHAR_LIMIT = 8_000;
+
+/**
+ * Below this share of claims surviving the grounding check, the call is treated
+ * as failed rather than as a resume with little to say.
+ */
+export const CLAIM_GROUNDING_MIN_RETAINED_RATIO = 0.5;
+
+/** Attempts an extraction run makes before it fails. */
+export const CLAIMS_EXTRACT_RETRIES = 3;
+
+/** Extraction runs executing in parallel across all candidates. */
+export const CLAIMS_EXTRACT_CONCURRENCY_LIMIT = 5;

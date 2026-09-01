@@ -1,12 +1,14 @@
 import { EventSchemas, Inngest } from "inngest";
 import {
   INNGEST_EVENT_CHUNKS_EMBED,
+  INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_RESUME_PARSE,
 } from "@/lib/constants/inngest-events";
 import type {
   ChunksEmbedEvent,
+  ClaimsExtractEvent,
   ClaimsVerifyEvent,
   GithubAccountIngestEvent,
   ResumeParseEvent,
@@ -21,6 +23,7 @@ import type {
 type InngestEvents = {
   [INNGEST_EVENT_GITHUB_ACCOUNT_INGEST]: { data: GithubAccountIngestEvent };
   [INNGEST_EVENT_RESUME_PARSE]: { data: ResumeParseEvent };
+  [INNGEST_EVENT_CLAIMS_EXTRACT]: { data: ClaimsExtractEvent };
   [INNGEST_EVENT_CLAIMS_VERIFY]: { data: ClaimsVerifyEvent };
   [INNGEST_EVENT_CHUNKS_EMBED]: { data: ChunksEmbedEvent };
 };

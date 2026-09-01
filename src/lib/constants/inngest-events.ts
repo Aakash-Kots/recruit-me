@@ -10,6 +10,9 @@ export const INNGEST_EVENT_GITHUB_ACCOUNT_INGEST = "github/account.ingest";
 /** Fired when a resume finishes uploading to storage. */
 export const INNGEST_EVENT_RESUME_PARSE = "resume/document.parse";
 
+/** Fired when a resume finishes parsing and its prose is ready to decompose. */
+export const INNGEST_EVENT_CLAIMS_EXTRACT = "claims/profile.extract";
+
 /** Fired when new claims or new GitHub data invalidate existing verdicts. */
 export const INNGEST_EVENT_CLAIMS_VERIFY = "claims/profile.verify";
 

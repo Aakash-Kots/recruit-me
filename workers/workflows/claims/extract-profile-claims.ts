@@ -1,0 +1,111 @@
+import {
+  CLAIMS_EXTRACT_CONCURRENCY_LIMIT,
+  CLAIMS_EXTRACT_RETRIES,
+} from "@/lib/constants/claims";
+import {
+  INNGEST_EVENT_CLAIMS_EXTRACT,
+  INNGEST_EVENT_CLAIMS_VERIFY,
+} from "@/lib/constants/inngest-events";
+import { batchExperiencesForClaimExtraction } from "@/lib/helpers/claims/batch-experiences-for-claim-extraction";
+import { executeClearSupersededClaimsActivity } from "../../activities/claims/clear-superseded-claims";
+import { executeExtractExperienceClaimsActivity } from "../../activities/claims/extract-experience-claims";
+import { executeExtractSkillClaimsActivity } from "../../activities/claims/extract-skill-claims";
+import { executeLoadResumeExperiencesActivity } from "../../activities/claims/load-resume-experiences";
+import { executeMarkClaimsExtractedActivity } from "../../activities/claims/mark-claims-extracted";
+import { inngest } from "../inngest-client";
+
+// /////////////////////////////////////////////
+/* Workflow */
+// /////////////////////////////////////////////
+
+/** Decompose a parsed resume into atomic, individually checkable claims. */
+export const extractProfileClaimsFunction = inngest.createFunction(
+  {
+    id: "claims-extract-profile",
+    retries: CLAIMS_EXTRACT_RETRIES,
+    // Serialized per candidate so two resumes never write claims at once, and
+    // capped globally because every batch is a high-reasoning completion.
+    concurrency: [
+      { key: "event.data.candidateProfileId", limit: 1 },
+      { limit: CLAIMS_EXTRACT_CONCURRENCY_LIMIT },
+    ],
+    // The supersession guards would reject a stale run's writes anyway; this
+    // stops it before paying for completions that would then be discarded.
+    cancelOn: [
+      {
+        event: INNGEST_EVENT_CLAIMS_EXTRACT,
+        match: "data.candidateProfileId",
+      },
+    ],
+    onFailure: async ({ event, step }) => {
+      const { resumeId } = event.data.event.data;
+      await step.run("mark-failed", () =>
+        executeMarkClaimsExtractedActivity({
+          resumeId,
+          extractError: event.data.error.message,
+        }),
+      );
+    },
+  },
+  { event: INNGEST_EVENT_CLAIMS_EXTRACT },
+  async ({ event, step }) => {
+    const { candidateProfileId, resumeId } = event.data;
+
+    // First rather than last: a reader during the run then sees this resume's
+    // claim set growing, never the previous set beside a half-written new one.
+    await step.run("clear-superseded-claims", () =>
+      executeClearSupersededClaimsActivity({ candidateProfileId, resumeId }),
+    );
+
+    const loaded = await step.run("load-experiences", () =>
+      executeLoadResumeExperiencesActivity({ resumeId }),
+    );
+
+    // A pure function of a memoized step output, which is what makes the fan-out
+    // replay-safe. Step ids key on an experience id, never a shifting position.
+    const batches = batchExperiencesForClaimExtraction(
+      loaded.experienceIds,
+    ).flatMap((experienceIds) => {
+      const [first] = experienceIds;
+      return first ? [{ stepKey: first, experienceIds }] : [];
+    });
+
+    const [experienceResults, skills] = await Promise.all([
+      Promise.all(
+        batches.map((batch) =>
+          step.run(`extract-claims-${batch.stepKey}`, () =>
+            executeExtractExperienceClaimsActivity({
+              candidateProfileId,
+              resumeId,
+              experienceIds: batch.experienceIds,
+            }),
+          ),
+        ),
+      ),
+      step.run("extract-skill-claims", () =>
+        executeExtractSkillClaimsActivity({ candidateProfileId, resumeId }),
+      ),
+    ]);
+
+    await step.run("mark-claims-extracted", () =>
+      executeMarkClaimsExtractedActivity({ resumeId }),
+    );
+
+    await step.sendEvent("trigger-verification", [
+      { name: INNGEST_EVENT_CLAIMS_VERIFY, data: { candidateProfileId } },
+    ]);
+
+    return {
+      batchCount: batches.length,
+      experienceClaimCount: experienceResults.reduce(
+        (total, result) => total + result.claimCount,
+        0,
+      ),
+      skillClaimCount: skills.claimCount,
+      droppedClaimCount: experienceResults.reduce(
+        (total, result) => total + result.droppedCount,
+        0,
+      ),
+    };
+  },
+);

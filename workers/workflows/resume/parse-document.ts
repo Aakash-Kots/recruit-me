@@ -1,6 +1,6 @@
 import {
   INNGEST_EVENT_CHUNKS_EMBED,
-  INNGEST_EVENT_CLAIMS_VERIFY,
+  INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_RESUME_PARSE,
 } from "@/lib/constants/inngest-events";
 import {
@@ -66,8 +66,13 @@ export const parseResumeDocumentFunction = inngest.createFunction(
       executePersistParsedResumeActivity({ resumeId }),
     );
 
+    // Verification now comes from extraction, which has to run first. Embedding
+    // stays here so a failed extraction cannot also leave a profile unsearchable.
     await step.sendEvent("trigger-downstream", [
-      { name: INNGEST_EVENT_CLAIMS_VERIFY, data: { candidateProfileId } },
+      {
+        name: INNGEST_EVENT_CLAIMS_EXTRACT,
+        data: { candidateProfileId, resumeId },
+      },
       { name: INNGEST_EVENT_CHUNKS_EMBED, data: { candidateProfileId } },
     ]);
 

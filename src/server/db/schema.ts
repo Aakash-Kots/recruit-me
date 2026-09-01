@@ -44,6 +44,21 @@ export const resumeExtractionMethodEnum = pgEnum("resume_extraction_method", [
   "multimodal",
 ]);
 
+export const claimTypeEnum = pgEnum("claim_type", [
+  "technology",
+  "role_seniority",
+  "ownership",
+  "scale",
+  "outcome",
+  "domain",
+]);
+
+export const claimVerifiabilityEnum = pgEnum("claim_verifiability", [
+  "verifiable",
+  "partially_verifiable",
+  "not_verifiable",
+]);
+
 // /////////////////////////////////////////////
 /* Auth tables (Better Auth) */
 // /////////////////////////////////////////////
@@ -294,6 +309,10 @@ export const resume = pgTable(
     // its failure handler is indistinguishable from one still in flight.
     parseStartedAt: timestamp("parse_started_at"),
     parsedAt: timestamp("parsed_at"),
+    // Claim extraction has no status column of its own: these two are the only
+    // signal that a candidate's claims are complete rather than partially written.
+    claimsExtractedAt: timestamp("claims_extracted_at"),
+    claimsExtractError: text("claims_extract_error"),
     isActive: boolean("is_active").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
@@ -375,4 +394,53 @@ export const resumeEducation = pgTable(
     endedOn: timestamp("ended_on"),
   },
   (table) => [index("resume_education_resume_idx").on(table.resumeId)],
+);
+
+// /////////////////////////////////////////////
+/* Claim tables */
+// /////////////////////////////////////////////
+
+// One atomic assertion decomposed out of resume prose. Rows are replaced
+// wholesale per resume, so ids are not stable across re-extraction.
+export const profileClaim = pgTable(
+  "profile_claim",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    // Provenance, and what scopes the delete half of delete-then-insert. Without
+    // it a skills claim, which has no experience, belongs to no document at all.
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    // Null for claims read off the skills section rather than a specific role.
+    resumeExperienceId: text("resume_experience_id").references(
+      () => resumeExperience.id,
+      { onDelete: "cascade" },
+    ),
+    claimType: claimTypeEnum("claim_type").notNull(),
+    verifiability: claimVerifiabilityEnum("verifiability").notNull(),
+    statement: text("statement").notNull(),
+    subject: text("subject").notNull(),
+    // Normalized by the same helper as resume_skill.normalized_name, so claims
+    // and skills collapse Golang and Go to the same join key.
+    normalizedSubject: text("normalized_subject").notNull(),
+    assertedFrom: timestamp("asserted_from"),
+    assertedUntil: timestamp("asserted_until"),
+    // Without this an ongoing role and an undated one both read as null, and
+    // verification would search the candidate's whole history for each.
+    isCurrent: boolean("is_current").notNull().default(false),
+    // The verbatim span the claim came from: what shows a candidate why the
+    // system thinks they claimed something, and what to check on a bad verdict.
+    sourceQuote: text("source_quote").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("profile_claim_candidate_idx").on(table.candidateProfileId),
+    index("profile_claim_normalized_subject_idx").on(table.normalizedSubject),
+    index("profile_claim_resume_idx").on(table.resumeId),
+  ],
 );

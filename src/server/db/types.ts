@@ -3,6 +3,7 @@ import type {
   candidateProfile,
   githubAccount,
   githubRepository,
+  profileClaim,
   resume,
   resumeEducation,
   resumeExperience,
@@ -30,3 +31,5 @@ export type ResumeExperience = InferSelectModel<typeof resumeExperience>;
 export type ResumeSkill = InferSelectModel<typeof resumeSkill>;
 
 export type ResumeEducation = InferSelectModel<typeof resumeEducation>;
+
+export type ProfileClaim = InferSelectModel<typeof profileClaim>;
