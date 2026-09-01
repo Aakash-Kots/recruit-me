@@ -1,0 +1,140 @@
+import type { GithubCommitExclusionReason } from "@/lib/enums/github";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+// These mirror columns rather than reusing Drizzle row types: src/lib/ must not
+// import schema.ts, and the exclusion rules stay unit-testable without a database.
+
+/** A stored commit as the exclusion rules see it. */
+export type CommitExclusionCandidate = {
+  githubRepositoryId: string;
+  sha: string;
+  authoredAt: Date;
+  additions: number;
+  changedFileCount: number | null;
+};
+
+/** One commit the exclusion rules discounted, and why. */
+export type CommitExclusion = {
+  githubRepositoryId: string;
+  sha: string;
+  reason: GithubCommitExclusionReason;
+};
+
+// Every field is JSON-safe on purpose: this type crosses an Inngest step
+// boundary, where a Date would arrive back as a string.
+/** The repository fields commit batching and the aliased query need. */
+export type RepositoryCommitSyncTarget = {
+  githubRepositoryId: string;
+  githubRepoId: string;
+  ownerLogin: string;
+  name: string;
+  /**
+   * ISO lower bound for `history(since:)`, already backdated by the overlap
+   * window. Null on a first sync, which walks history from the beginning.
+   */
+  historySince: string | null;
+};
+
+/** A repository node as GitHub's GraphQL API returns it. */
+export type GithubRepositoryNode = {
+  databaseId: number | null;
+  name: string;
+  owner: { login: string };
+  description: string | null;
+  isFork: boolean;
+  isPrivate: boolean;
+  isArchived: boolean;
+  stargazerCount: number;
+  pushedAt: string | null;
+  primaryLanguage: { name: string } | null;
+  repositoryTopics: { nodes: { topic: { name: string } }[] };
+  languages: { edges: { size: number; node: { name: string } }[] };
+};
+
+/** A commit node as GitHub's GraphQL API returns it. */
+export type GithubCommitNode = {
+  oid: string;
+  message: string;
+  authoredDate: string;
+  committedDate: string;
+  additions: number;
+  deletions: number;
+  /** Null when GitHub timed out computing it, which is not the same as zero. */
+  changedFilesIfAvailable: number | null;
+  author: { user: { databaseId: number | null } | null } | null;
+};
+
+/** One language's byte count within a repository, as GitHub reports it. */
+export type IngestedRepositoryLanguage = {
+  language: string;
+  byteCount: number;
+};
+
+/** A repository as ingestion read it from GitHub, before it becomes a row. */
+export type IngestedRepository = {
+  githubRepoId: string;
+  ownerLogin: string;
+  name: string;
+  description: string | null;
+  isFork: boolean;
+  isPrivate: boolean;
+  isArchived: boolean;
+  stargazerCount: number;
+  primaryLanguage: string | null;
+  topics: string[];
+  pushedAt: Date | null;
+  languages: IngestedRepositoryLanguage[];
+};
+
+/** A candidate-authored commit as ingestion read it from GitHub. */
+export type IngestedCommit = {
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  additions: number;
+  deletions: number;
+  changedFileCount: number | null;
+};
+
+/** One repository's alias inside an aliased commit query. */
+export type RepositoryCommitsQueryAlias = {
+  alias: string;
+  githubRepositoryId: string;
+};
+
+/** An aliased multi-repository commit query, with the mapping back to each row. */
+export type RepositoryCommitsQuery = {
+  query: string;
+  variables: Record<string, string | number | null>;
+  aliases: RepositoryCommitsQueryAlias[];
+};
+
+/** A GraphQL error scoped to one field, which the caller may absorb and continue past. */
+export type GithubGraphqlPathError = {
+  path: string;
+  type: string;
+  message: string;
+};
+
+/**
+ * GitHub answers 200 with a partial `data` and an `errors` array, so a failed
+ * repository must be surfaced separately rather than failing the whole query.
+ */
+export type GithubGraphqlResult<TResponse> = {
+  data: TResponse;
+  skipped: GithubGraphqlPathError[];
+  /** Present when the query selected `rateLimit`, for preflighting the next one. */
+  rateLimit: GithubRateLimitStatus | null;
+};
+
+/** GitHub's own accounting for the query just spent, used to preflight the next one. */
+export type GithubRateLimitStatus = {
+  cost: number;
+  remaining: number;
+  resetAt: string;
+  nodeCount: number;
+};
