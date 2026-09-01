@@ -64,6 +64,10 @@ export const account = pgTable("account", {
   accessToken: text("access_token"),
   refreshToken: text("refresh_token"),
   accessTokenExpiresAt: timestamp("access_token_expires_at"),
+  // Better Auth writes this on every linkAccount, including the "credential"
+  // row made at email signup. Omitting it fails the insert, leaving a user with
+  // no account row who can never sign in.
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
   scope: text("scope"),
   idToken: text("id_token"),
   password: text("password"),
