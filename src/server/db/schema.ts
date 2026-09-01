@@ -9,7 +9,9 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  vector,
 } from "drizzle-orm/pg-core";
+import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import type { ParsedResume } from "@/lib/schemas";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 
@@ -57,6 +59,14 @@ export const claimVerifiabilityEnum = pgEnum("claim_verifiability", [
   "verifiable",
   "partially_verifiable",
   "not_verifiable",
+]);
+
+export const chunkTypeEnum = pgEnum("chunk_type", [
+  "resume_experience",
+  "resume_summary",
+  "repo_summary",
+  "commit_cluster",
+  "claim_statement",
 ]);
 
 // /////////////////////////////////////////////
@@ -442,5 +452,65 @@ export const profileClaim = pgTable(
     index("profile_claim_candidate_idx").on(table.candidateProfileId),
     index("profile_claim_normalized_subject_idx").on(table.normalizedSubject),
     index("profile_claim_resume_idx").on(table.resumeId),
+  ],
+);
+
+// /////////////////////////////////////////////
+/* Chunk tables */
+// /////////////////////////////////////////////
+
+// One retrievable unit of a candidate's profile. sourceId deliberately carries no
+// foreign key: it points at a different table per chunkType, which is what lets a
+// new source join search without a schema change. The cost is that cascade
+// cleanup is the rebuild service's job, not the database's.
+export const profileChunk = pgTable(
+  "profile_chunk",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    chunkType: chunkTypeEnum("chunk_type").notNull(),
+    sourceId: text("source_id").notNull(),
+    content: text("content").notNull(),
+    // Null until embedded, which makes "needs embedding" a plain isNull query and
+    // lets a failed embed retry without losing the text it was built from.
+    embedding: vector("embedding", { dimensions: CHUNK_EMBEDDING_DIMENSIONS }),
+    // Written with the vector, never before it: a model name on an unembedded row
+    // would name the model the row was not embedded with.
+    embeddingModel: text("embedding_model"),
+    embeddingVersion: integer("embedding_version").notNull(),
+    // Denormalized off the source row rather than joined: a filter that needs
+    // three tables cannot be pushed into the approximate-nearest-neighbour scan.
+    occurredAt: timestamp("occurred_at"),
+    languages: text("languages").array().notNull().default([]),
+    charCount: integer("char_count").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("profile_chunk_embedding_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
+    // The expression must stay byte-identical to the one retrieval queries with,
+    // or Postgres ignores the index and sequentially scans every chunk.
+    index("profile_chunk_content_fts_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${table.content})`,
+    ),
+    index("profile_chunk_candidate_idx").on(table.candidateProfileId),
+    // Includes the version so a new embedding generation can be built alongside
+    // the live one and cut over, rather than migrated into.
+    uniqueIndex("profile_chunk_source_idx").on(
+      table.chunkType,
+      table.sourceId,
+      table.embeddingVersion,
+    ),
   ],
 );
