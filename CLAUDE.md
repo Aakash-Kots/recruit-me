@@ -29,6 +29,8 @@ This file is the repo-wide briefing for coding agents. Keep it short: only rules
 ## Commands
 
 ```bash
+bun run all          # full dev stack: Next.js + Hono + Inngest on auto-picked free ports
+bun run check        # lint, test, build, and typecheck with a pass/fail summary
 bun dev              # Next.js dev server (Turbopack), validates env first
 bun run server       # standalone Hono + Inngest server on :4000
 bun run inngest:dev  # Inngest dev server, pointed at the Hono handler
@@ -37,6 +39,9 @@ bun run test:watch   # unit tests in watch mode
 bun run lint         # ESLint
 bun run typecheck    # tsc --noEmit
 ```
+
+`bun run all` scans for free ports (frontend from 3000, Hono at frontend+1000, Inngest from 8288)
+so several worktrees can run stacks at once. Set `PORT` to pin the frontend port.
 
 ### Critical Warnings
 
