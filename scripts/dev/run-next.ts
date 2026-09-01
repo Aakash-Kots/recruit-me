@@ -10,4 +10,5 @@ const proc = Bun.spawn(["next", "dev", "--turbopack"], {
 process.on("SIGINT", () => proc.kill());
 process.on("SIGTERM", () => proc.kill());
 
-await proc.exited;
+// Mirror Next's exit code so a crash surfaces to the dev stack supervisor rather than reading as success.
+process.exit(await proc.exited);
