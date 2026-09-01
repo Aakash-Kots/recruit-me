@@ -19,6 +19,14 @@ export enum GithubGraphqlErrorType {
   Unknown = "UNKNOWN",
 }
 
+// Derived at read time from whether an `account` row exists, never stored, so
+// unlike the enums above this one has no matching pgEnum.
+/** Whether a candidate has a GitHub OAuth account attached at all. */
+export enum GithubLinkState {
+  NotLinked = "not_linked",
+  Linked = "linked",
+}
+
 /** Why a commit is discounted as evidence; a commit with no reason counts. */
 export enum GithubCommitExclusionReason {
   /** Additions or changed files past the threshold — a vendor dump or a VCS migration. */

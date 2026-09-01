@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { ArrowRight, Sparkle } from "@phosphor-icons/react/ssr";
 import { CONTRIBUTION_GRAPH_SEED } from "@/lib/constants/contributions";
 import { LANDING_HERO_STATS } from "@/lib/constants/landing";
 import { LandingSectionId } from "@/lib/enums/landing";
+import { AppRoute } from "@/lib/enums/routes";
 import { cn } from "@/lib/helpers/common/cn";
 import { generateContributionGraph } from "@/lib/helpers/contributions/generate-contribution-graph";
 import { AnimatedGridPattern } from "@/shadcn-components/animated-grid-pattern";
@@ -143,7 +145,7 @@ export function HeroSection() {
         <BlurFade delay={0.35}>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Button size="lg" asChild>
-              <a href={`#${LandingSectionId.Features}`}>Build my profile</a>
+              <Link href={AppRoute.Signup}>Build my profile</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
               <a href={`#${LandingSectionId.Audiences}`}>

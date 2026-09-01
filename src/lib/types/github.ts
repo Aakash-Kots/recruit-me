@@ -1,4 +1,8 @@
-import type { GithubCommitExclusionReason } from "@/lib/enums/github";
+import type {
+  GithubCommitExclusionReason,
+  GithubLinkState,
+  GithubSyncStatus,
+} from "@/lib/enums/github";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -138,3 +142,25 @@ export type GithubRateLimitStatus = {
   resetAt: string;
   nodeCount: number;
 };
+
+// Linking and ingesting happen at different times: the github_account row is
+// written by the workflow's start-sync step, so every sync field is null in
+// the window between the OAuth callback and the first successful run.
+/** A candidate with GitHub attached, and how far its ingestion got. */
+export type LinkedGithubConnection = {
+  state: GithubLinkState.Linked;
+  login: string | null;
+  syncStatus: GithubSyncStatus | null;
+  syncStartedAt: Date | null;
+  lastSyncedAt: Date | null;
+};
+
+/** A candidate with no GitHub OAuth account attached. */
+export type UnlinkedGithubConnection = {
+  state: GithubLinkState.NotLinked;
+};
+
+/** A candidate's GitHub connection as the dashboard reads it. */
+export type GithubConnection =
+  | LinkedGithubConnection
+  | UnlinkedGithubConnection;

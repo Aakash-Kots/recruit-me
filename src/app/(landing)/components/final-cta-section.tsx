@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react/ssr";
 import { LandingSectionId } from "@/lib/enums/landing";
+import { AppRoute } from "@/lib/enums/routes";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
 import { Ripple } from "@/shadcn-components/ripple";
@@ -26,7 +28,7 @@ export function FinalCtaSection() {
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <Button size="lg" asChild>
-              <a href={`#${LandingSectionId.Features}`}>Build my profile</a>
+              <Link href={AppRoute.Signup}>Build my profile</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
               <a href={`#${LandingSectionId.Audiences}`}>

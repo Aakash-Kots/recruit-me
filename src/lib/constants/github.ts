@@ -1,6 +1,16 @@
+import { GithubSyncStatus } from "@/lib/enums/github";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
+
+/** Display copy for each ingestion status. */
+export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
+  [GithubSyncStatus.Pending]: "Queued",
+  [GithubSyncStatus.Syncing]: "Syncing now",
+  [GithubSyncStatus.Synced]: "Up to date",
+  [GithubSyncStatus.Failed]: "Last sync failed",
+};
 
 /** Repositories fetched per `viewer.repositories` page. */
 export const GITHUB_REPOSITORY_PAGE_SIZE = 25;
