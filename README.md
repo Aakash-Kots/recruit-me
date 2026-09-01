@@ -33,3 +33,5 @@ Candidates add links to sites and demos they have deployed. An agentic browser v
 ## Status
 
 Early. Auth, the database schema, and the AI and background-job clients are in place; the ingestion, search, and UI work is still to come. Design docs live in [`docs/plans/search-pipeline/`](./docs/plans/search-pipeline/).
+
+Surfaces that are wanted but not yet designed — platform-native assessments, and a hiring pipeline for the business side — are written up in [`docs/ideas/`](./docs/ideas/).

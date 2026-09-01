@@ -171,7 +171,7 @@ Synthesizing that summary costs an LLM call per cluster. **It is worth it, and t
 
 It runs as concurrency-controlled Inngest fan-out. OpenRouter's `:batch` variants are priced *higher* than standard endpoints, so there is no batch discount here; bound the concurrency instead, so a backfill cannot exhaust provider quota that live ingestion needs.
 
-Only `isExcluded = false` commits and non-fork repos contribute. Anti-gaming filters from PR 02 must apply to chunking as well as to evidence, or excluded work leaks back in through retrieval.
+Only `exclusionReason IS NULL` commits and non-fork repos contribute. Anti-gaming filters from PR 02 must apply to chunking as well as to evidence, or excluded work leaks back in through retrieval.
 
 Every chunk stays well inside the 32,000-token context, so truncation is not a concern.
 
