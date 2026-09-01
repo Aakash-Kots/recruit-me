@@ -18,9 +18,15 @@ export class StructuredCompletionTruncatedError extends AppError {
   }
 }
 
+// The status is carried because callers must tell a rate limit from a bad input:
+// one is retried whole and the other is narrowed down to the offending item.
 /** The Voyage API returned a non-success response. */
 export class VoyageRequestError extends AppError {
-  constructor(message = "Voyage request failed") {
+  /** Null when the request never reached a response at all. */
+  readonly status: number | null;
+
+  constructor(message = "Voyage request failed", status: number | null = null) {
     super("VOYAGE_REQUEST_FAILED", message);
+    this.status = status;
   }
 }

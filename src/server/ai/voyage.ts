@@ -54,6 +54,7 @@ export async function voyageRequest<TResponse>(
     const detail = await response.text();
     throw new VoyageRequestError(
       `Voyage ${input.path} returned ${response.status}: ${detail}`,
+      response.status,
     );
   }
 
