@@ -475,6 +475,9 @@ export const profileChunk = pgTable(
     chunkType: chunkTypeEnum("chunk_type").notNull(),
     sourceId: text("source_id").notNull(),
     content: text("content").notNull(),
+    // Set only where content is LLM-generated: the call is paid for before there
+    // is content to compare, so the source set is hashed instead. Null elsewhere.
+    sourceFingerprint: text("source_fingerprint"),
     // Null until embedded, which makes "needs embedding" a plain isNull query and
     // lets a failed embed retry without losing the text it was built from.
     embedding: vector("embedding", { dimensions: CHUNK_EMBEDDING_DIMENSIONS }),

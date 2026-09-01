@@ -51,6 +51,97 @@ export type RepositoryChunkSource = {
   candidateCommitCount: number;
 };
 
+/** A repository's language mix, as the significance filter reads it. */
+export type RepositoryLanguageMix = {
+  primaryLanguage: string | null;
+  languages: { language: string; byteCount: number }[];
+};
+
+/** Identifies one repository-and-quarter cluster across a step boundary. */
+export type CommitClusterKey = {
+  githubRepositoryId: string;
+  /** Calendar quarter as `2023-Q1`, always UTC. */
+  windowKey: string;
+};
+
+/** A commit as cluster grouping reads it, before any message text is fetched. */
+export type CommitClusterCandidate = {
+  id: string;
+  githubRepositoryId: string;
+  authoredAt: Date;
+};
+
+/** One commit's message, truncated to exactly what the call and the hash see. */
+export type CommitClusterMessage = {
+  sha: string;
+  message: string;
+};
+
+/** One repository quarter that cleared the size floor. */
+export type CommitCluster = {
+  githubRepositoryId: string;
+  windowKey: string;
+  /** Every qualifying commit in the window, including those past the prompt cap. */
+  commitCount: number;
+  latestAuthoredAt: Date;
+  /** The commits the summary is actually written from. */
+  selectedCommitIds: string[];
+};
+
+/** Clusters found in a commit set, with the windows too small to keep counted. */
+export type CommitClusterGrouping = {
+  clusters: CommitCluster[];
+  undersizedCount: number;
+};
+
+/** A cluster with the repository facts and message text both stages need. */
+export type CommitClusterSource = CommitCluster & {
+  ownerLogin: string;
+  name: string;
+  languages: string[];
+  messages: CommitClusterMessage[];
+};
+
+// Shared by the prompt and the fingerprint on purpose: the hash then covers
+// exactly what the model was shown, and neither can drift from the other.
+/** Everything a cluster summary is written from. */
+export type CommitClusterPromptSource = {
+  ownerLogin: string;
+  name: string;
+  windowKey: string;
+  commitCount: number;
+  languages: string[];
+  messages: CommitClusterMessage[];
+};
+
+/** One cluster and its synthesized prose, as the chunk builder needs them. */
+export type CommitClusterChunkSource = {
+  githubRepositoryId: string;
+  ownerLogin: string;
+  name: string;
+  windowKey: string;
+  commitCount: number;
+  latestAuthoredAt: Date;
+  languages: string[];
+  summary: string;
+};
+
+/** Which clusters need a summary call, and what every cap discarded getting there. */
+export type CommitClusterPlan = {
+  pending: CommitClusterKey[];
+  keptCount: number;
+  skippedCount: number;
+  prunedCount: number;
+  undersizedCount: number;
+  cappedCount: number;
+};
+
+/** Whether one cluster's summary was written or degraded away. */
+export type CommitClusterSummaryCounts = {
+  writtenCount: number;
+  failedCount: number;
+};
+
 /** How many chunks a rebuild wrote and removed, per the workflow's step output. */
 export type ChunkRebuildCounts = {
   writtenCount: number;
