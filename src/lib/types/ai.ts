@@ -1,14 +1,35 @@
 import type { z } from "zod/v4";
-import type { MessageRole, ReasoningEffort } from "@/lib/enums/ai";
+import type {
+  ContentPartType,
+  MessageRole,
+  OpenRouterPdfEngine,
+  ReasoningEffort,
+} from "@/lib/enums/ai";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-/** One turn in a chat completion request. */
-export type CompletionMessage = {
-  role: MessageRole;
-  content: string;
+/** One piece of a multi-part user turn. */
+export type CompletionContentPart =
+  | { type: ContentPartType.Text; text: string }
+  | {
+      type: ContentPartType.File;
+      file: { filename: string; file_data: string };
+    };
+
+// Per role rather than one widened `content`: the SDK accepts parts only on a
+// user turn, so a shared field would decompose into an unassignable system turn.
+/** One turn in a chat completion. */
+export type CompletionMessage =
+  | { role: MessageRole.System; content: string }
+  | { role: MessageRole.Assistant; content: string }
+  | { role: MessageRole.User; content: string | CompletionContentPart[] };
+
+/** An OpenRouter request plugin, which the OpenAI SDK's types do not model. */
+export type OpenRouterPlugin = {
+  id: string;
+  pdf?: { engine: OpenRouterPdfEngine };
 };
 
 /** Everything one schema-validated completion call needs. */
@@ -19,6 +40,7 @@ export type StructuredCompletionInput<TResult> = {
   /** Names the JSON schema in the request; use snake_case per the stage. */
   schemaName: string;
   reasoningEffort: ReasoningEffort;
+  plugins?: readonly OpenRouterPlugin[];
 };
 
 /**

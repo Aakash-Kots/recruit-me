@@ -1,13 +1,17 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { ParsedResume } from "@/lib/schemas";
+import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -26,6 +30,19 @@ export const githubCommitExclusionReasonEnum = pgEnum(
   "github_commit_exclusion_reason",
   ["bulk_import", "implausible_cadence"],
 );
+
+export const resumeParseStatusEnum = pgEnum("resume_parse_status", [
+  "pending",
+  "extracting",
+  "parsing",
+  "parsed",
+  "failed",
+]);
+
+export const resumeExtractionMethodEnum = pgEnum("resume_extraction_method", [
+  "programmatic",
+  "multimodal",
+]);
 
 // /////////////////////////////////////////////
 /* Auth tables (Better Auth) */
@@ -237,4 +254,125 @@ export const githubCommit = pgTable(
       table.authoredAt,
     ),
   ],
+);
+
+// /////////////////////////////////////////////
+/* Resume ingestion tables */
+// /////////////////////////////////////////////
+
+// isActive starts false and is flipped only once a parse succeeds, so a failed
+// upload never leaves a candidate with no live resume.
+export const resume = pgTable(
+  "resume",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    storageKey: text("storage_key").notNull(),
+    originalFilename: text("original_filename").notNull(),
+    contentType: text("content_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    // Kept so a prompt improvement is a re-parse rather than a re-ingest, and so
+    // downstream claim extraction can quote the source verbatim.
+    extractedText: text("extracted_text"),
+    extractionMethod: resumeExtractionMethodEnum("extraction_method"),
+    // The scores that chose the extraction path, so thresholds can be tuned
+    // against real resumes instead of guessed at.
+    extractionDiagnostics:
+      jsonb("extraction_diagnostics").$type<ResumeTextDiagnostics>(),
+    // The validated model output, so a failed persist re-runs the transaction
+    // rather than a paid completion.
+    parsedPayload: jsonb("parsed_payload").$type<ParsedResume>(),
+    parseStatus: resumeParseStatusEnum("parse_status")
+      .notNull()
+      .default("pending"),
+    parseError: text("parse_error"),
+    // Mirrors github_account.sync_started_at: without it a run that died before
+    // its failure handler is indistinguishable from one still in flight.
+    parseStartedAt: timestamp("parse_started_at"),
+    parsedAt: timestamp("parsed_at"),
+    isActive: boolean("is_active").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("resume_profile_active_idx").on(
+      table.candidateProfileId,
+      table.isActive,
+    ),
+    index("resume_profile_created_at_idx").on(
+      table.candidateProfileId,
+      table.createdAt,
+    ),
+    // One active resume per candidate, enforced here rather than in application
+    // code so a race fails loudly instead of activating two.
+    uniqueIndex("resume_profile_single_active_idx")
+      .on(table.candidateProfileId)
+      .where(sql`is_active`),
+  ],
+);
+
+// Dates stay nullable: resumes say "Summer 2021" or nothing at all, and a
+// notNull column would force the parser to invent ranges claims verify against.
+export const resumeExperience = pgTable(
+  "resume_experience",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    companyName: text("company_name").notNull(),
+    title: text("title").notNull(),
+    startedOn: timestamp("started_on"),
+    endedOn: timestamp("ended_on"),
+    isCurrent: boolean("is_current").notNull().default(false),
+    // The candidate's own wording, unparaphrased — claim extraction reads the
+    // specific technical nouns out of this text.
+    description: text("description"),
+    displayOrder: integer("display_order").notNull().default(0),
+  },
+  (table) => [index("resume_experience_resume_idx").on(table.resumeId)],
+);
+
+// normalizedName is what GitHub language names join against, so Golang, Go, and
+// go collapse to one subject before verification compares them.
+export const resumeSkill = pgTable(
+  "resume_skill",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+  },
+  (table) => [index("resume_skill_resume_idx").on(table.resumeId)],
+);
+
+export const resumeEducation = pgTable(
+  "resume_education",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    institution: text("institution").notNull(),
+    credential: text("credential"),
+    fieldOfStudy: text("field_of_study"),
+    startedOn: timestamp("started_on"),
+    endedOn: timestamp("ended_on"),
+  },
+  (table) => [index("resume_education_resume_idx").on(table.resumeId)],
 );

@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { GithubLinkCard } from "@/app/dashboard/components/github-link-card";
 import { IdentityCard } from "@/app/dashboard/components/identity-card";
+import { ResumeCard } from "@/app/dashboard/components/resume-card";
 import { AppRoute } from "@/lib/enums/routes";
 import { getUser } from "@/server/auth";
 import { findGithubConnection } from "@/server/services/github/find-github-connection";
+import { findLatestResume } from "@/server/services/resume/find-latest-resume";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,7 +20,7 @@ type DashboardViewProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Reads the session and GitHub connection, then renders the overview cards. */
+/** Reads the session, GitHub connection, and resume, then renders the cards. */
 export async function DashboardView({
   callbackErrorMessage,
 }: DashboardViewProps) {
@@ -27,7 +29,10 @@ export async function DashboardView({
   const user = await getUser();
   if (!user) redirect(AppRoute.Login);
 
-  const connection = await findGithubConnection({ userId: user.id });
+  const [connection, resume] = await Promise.all([
+    findGithubConnection({ userId: user.id }),
+    findLatestResume({ userId: user.id }),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -36,6 +41,7 @@ export async function DashboardView({
         connection={connection}
         callbackErrorMessage={callbackErrorMessage}
       />
+      <ResumeCard resume={resume} />
     </div>
   );
 }

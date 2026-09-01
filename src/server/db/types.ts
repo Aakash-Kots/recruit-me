@@ -3,6 +3,10 @@ import type {
   candidateProfile,
   githubAccount,
   githubRepository,
+  resume,
+  resumeEducation,
+  resumeExperience,
+  resumeSkill,
   user,
 } from "@/server/db/schema";
 
@@ -18,3 +22,11 @@ export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
 export type GithubAccount = InferSelectModel<typeof githubAccount>;
 
 export type GithubRepository = InferSelectModel<typeof githubRepository>;
+
+export type Resume = InferSelectModel<typeof resume>;
+
+export type ResumeExperience = InferSelectModel<typeof resumeExperience>;
+
+export type ResumeSkill = InferSelectModel<typeof resumeSkill>;
+
+export type ResumeEducation = InferSelectModel<typeof resumeEducation>;

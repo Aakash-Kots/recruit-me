@@ -4,10 +4,18 @@ import {
   OPENROUTER_PROVIDER_PREFERENCES,
   STRUCTURED_COMPLETION_MAX_ATTEMPTS,
 } from "@/lib/constants/openrouter";
-import { MessageRole, type ReasoningEffort } from "@/lib/enums/ai";
-import { StructuredCompletionError } from "@/lib/errors/ai";
+import {
+  ContentPartType,
+  MessageRole,
+  type ReasoningEffort,
+} from "@/lib/enums/ai";
+import {
+  StructuredCompletionError,
+  StructuredCompletionTruncatedError,
+} from "@/lib/errors/ai";
 import type {
   CompletionMessage,
+  OpenRouterPlugin,
   StructuredCompletionInput,
   StructuredCompletionResult,
 } from "@/lib/types/ai";
@@ -27,6 +35,7 @@ type OpenRouterCompletionBody =
   OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
     reasoning: { effort: ReasoningEffort };
     provider: typeof OPENROUTER_PROVIDER_PREFERENCES;
+    plugins?: readonly OpenRouterPlugin[];
   };
 
 // /////////////////////////////////////////////
@@ -71,6 +80,24 @@ function withClosedObjects(node: unknown): unknown {
     additionalProperties: false,
     required: Object.keys(properties),
   };
+}
+
+/** Drop attached documents, keeping the text a correction turn still needs. */
+function toTextOnlyMessages(
+  messages: CompletionMessage[],
+): CompletionMessage[] {
+  return messages.map((message) => {
+    if (typeof message.content === "string") return message;
+
+    const text = message.content
+      .filter((part) => part.type === ContentPartType.Text)
+      .map((part) => part.text)
+      .join("\n");
+    return {
+      role: MessageRole.User,
+      content: text || "The document was provided in the previous turn.",
+    };
+  });
 }
 
 /** Read OpenRouter's non-standard `provider` field off a completion response. */
@@ -118,8 +145,17 @@ export async function createStructuredCompletion<TResult>(
         },
       },
       provider: OPENROUTER_PROVIDER_PREFERENCES,
+      plugins: input.plugins,
     };
     const completion = await openrouter.chat.completions.create(body);
+
+    // Truncation produces invalid JSON that a retry reproduces exactly, because
+    // the retry inherits the same output ceiling. Fail instead of burning it.
+    if (completion.choices[0]?.finish_reason === "length") {
+      throw new StructuredCompletionTruncatedError(
+        `${input.schemaName} exceeded the model's output limit`,
+      );
+    }
 
     const content = completion.choices[0]?.message?.content ?? "";
     const parsed = parseAgainstSchema(content, input.schema);
@@ -133,8 +169,10 @@ export async function createStructuredCompletion<TResult>(
     }
 
     lastFailure = parsed.failure;
+    // Documents are stripped before retrying: the model is correcting its own
+    // prior output, and re-sending the file would pay for it once per attempt.
     messages = [
-      ...messages,
+      ...toTextOnlyMessages(messages),
       { role: MessageRole.Assistant, content },
       {
         role: MessageRole.User,

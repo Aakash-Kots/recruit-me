@@ -1,3 +1,6 @@
+import { OpenRouterPdfEngine } from "@/lib/enums/ai";
+import type { OpenRouterPlugin } from "@/lib/types/ai";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -18,3 +21,10 @@ export const OPENROUTER_PROVIDER_PREFERENCES = {
 
 /** How many times a structured call is retried when the response fails its schema. */
 export const STRUCTURED_COMPLETION_MAX_ATTEMPTS = 3;
+
+// The native engine is the point of choosing a multimodal model: it reads the
+// rendered page itself, so there is no per-page OCR line on the bill.
+/** Sends an attached PDF to the model's own reader. */
+export const OPENROUTER_PDF_PLUGINS: readonly OpenRouterPlugin[] = [
+  { id: "file-parser", pdf: { engine: OpenRouterPdfEngine.Native } },
+];
