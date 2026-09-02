@@ -10,4 +10,6 @@ export enum AppRoute {
   Login = "/login",
   Signup = "/signup",
   Dashboard = "/dashboard",
+  /** Nested under Dashboard, so the existing protected prefix already gates it. */
+  Search = "/dashboard/search",
 }
