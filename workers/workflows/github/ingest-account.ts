@@ -98,12 +98,15 @@ export const ingestGithubAccountFunction = inngest.createFunction(
       }),
     );
 
+    // Keyed on the triggering event rather than the candidate: two genuinely
+    // distinct syncs must both re-verify, and only a retried tail collapses.
     await step.sendEvent("trigger-downstream", [
       {
         name: INNGEST_EVENT_CHUNKS_EMBED,
         data: { candidateProfileId },
       },
       {
+        id: `claims-verify-${candidateProfileId}-${event.id}`,
         name: INNGEST_EVENT_CLAIMS_VERIFY,
         data: { candidateProfileId },
       },

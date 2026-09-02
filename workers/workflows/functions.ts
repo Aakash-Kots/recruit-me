@@ -3,6 +3,7 @@ import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
+import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 
 // /////////////////////////////////////////////
 /* Registry */
@@ -15,6 +16,7 @@ export const functions: InngestFunction.Any[] = [
   extractProfileClaimsFunction,
   ingestGithubAccountFunction,
   parseResumeDocumentFunction,
+  verifyProfileClaimsFunction,
 ];
 
 export { inngest } from "./inngest-client";

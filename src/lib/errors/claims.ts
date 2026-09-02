@@ -21,3 +21,21 @@ export class ClaimSourceChangedError extends AppError {
     super("CLAIM_SOURCE_CHANGED", message);
   }
 }
+
+/**
+ * A verdict resting on positive evidence cited nothing that resolves to a row.
+ * A verdict a recruiter cannot click through to is unusable, and an uncited
+ * `contradicted` is the one output with real cost to a real person.
+ */
+export class ClaimCitationError extends AppError {
+  constructor(message = "The adjudicated verdict cited no resolvable evidence") {
+    super("CLAIM_CITATION_MISSING", message);
+  }
+}
+
+/** A claim reached evidence gathering that no source could ever settle. */
+export class ClaimNotVerifiableError extends AppError {
+  constructor(message = "The claim has no evidence gatherer") {
+    super("CLAIM_NOT_VERIFIABLE", message);
+  }
+}

@@ -130,6 +130,10 @@ export async function executeSyncRepositoriesActivity(
     await upsertGithubRepositories({
       githubAccountId: input.githubAccountId,
       repositories: collected,
+      // Persisted rather than only warned about: past the page guard a
+      // repository vanishes with no other record, and evidence gathering has to
+      // be able to say the corpus is short rather than report it as complete.
+      repositoryListTruncated: hasNextPage,
     });
 
     const targets = await listRepositoriesForCommitSync({

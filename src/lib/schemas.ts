@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
-import { ClaimType, ClaimVerifiability } from "@/lib/enums/claims";
+import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
+import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
 
 // /////////////////////////////////////////////
 /* Auth forms */
@@ -115,6 +116,42 @@ export const classifiedSkillsSchema = z.object({
   ),
 });
 export type ClassifiedSkills = z.infer<typeof classifiedSkillsSchema>;
+
+// /////////////////////////////////////////////
+/* Claim adjudication */
+// /////////////////////////////////////////////
+
+/**
+ * One verdict on one claim. The model cites the numbers written on the evidence
+ * tags rather than row ids: a number is checkable against a known range, which
+ * makes an unresolvable citation impossible rather than merely unlikely.
+ */
+export const claimAdjudicationSchema = z
+  .object({
+    verdict: z.enum(ClaimVerdict),
+    // Deliberately unbounded here. Numeric minimum and maximum are the JSON
+    // Schema keywords providers most often ignore, and a parse failure costs a
+    // whole completion, so the range is enforced on read instead.
+    /** Evidence strength, not verdict strength. Clamped into 0..1 on read. */
+    confidence: z.number(),
+    rationale: z.string(),
+    /** 1-based numbers off the <repository> tags in the prompt. */
+    citedRepositoryNumbers: z.array(z.number().int()),
+    /** 1-based numbers off the <commit> tags in the prompt. */
+    citedCommitNumbers: z.array(z.number().int()),
+  })
+  // A refinement rather than a post-call check: the completion helper feeds the
+  // failure back as a correction turn. `unsupported` is exempt because it is by
+  // definition the verdict reached when there was nothing to cite.
+  .refine(
+    (adjudication) =>
+      !CLAIM_VERDICTS_REQUIRING_CITATION.includes(adjudication.verdict) ||
+      adjudication.citedRepositoryNumbers.length +
+        adjudication.citedCommitNumbers.length >
+        0,
+    { error: "a verdict resting on positive evidence must cite it" },
+  );
+export type ClaimAdjudication = z.infer<typeof claimAdjudicationSchema>;
 
 // /////////////////////////////////////////////
 /* Commit clustering */

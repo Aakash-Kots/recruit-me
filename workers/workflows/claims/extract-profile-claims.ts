@@ -91,8 +91,15 @@ export const extractProfileClaimsFunction = inngest.createFunction(
       executeMarkClaimsExtractedActivity({ resumeId }),
     );
 
+    // Keyed on the triggering event rather than the candidate plus a version: a
+    // constant key would dedupe for Inngest's whole 24-hour window, silently
+    // dropping the verification of claims extracted hours after a GitHub sync.
     await step.sendEvent("trigger-verification", [
-      { name: INNGEST_EVENT_CLAIMS_VERIFY, data: { candidateProfileId } },
+      {
+        id: `claims-verify-${candidateProfileId}-${event.id}`,
+        name: INNGEST_EVENT_CLAIMS_VERIFY,
+        data: { candidateProfileId },
+      },
     ]);
 
     return {

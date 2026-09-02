@@ -6,6 +6,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -13,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import type { ParsedResume } from "@/lib/schemas";
+import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 
 // /////////////////////////////////////////////
@@ -58,6 +60,14 @@ export const claimTypeEnum = pgEnum("claim_type", [
 export const claimVerifiabilityEnum = pgEnum("claim_verifiability", [
   "verifiable",
   "partially_verifiable",
+  "not_verifiable",
+]);
+
+export const claimVerdictEnum = pgEnum("claim_verdict", [
+  "corroborated",
+  "partially_corroborated",
+  "unsupported",
+  "contradicted",
   "not_verifiable",
 ]);
 
@@ -176,6 +186,12 @@ export const githubAccount = pgTable("github_account", {
   syncStartedAt: timestamp("sync_started_at"),
   lastSyncedAt: timestamp("last_synced_at"),
   lastSyncError: text("last_sync_error"),
+  // GitHub still had repository pages left when the page guard stopped paging.
+  // Recorded because evidence must be able to say "capped", and a bundle that
+  // cannot tell a cap from an absence invites a verdict of contradicted.
+  repositoryListTruncated: boolean("repository_list_truncated")
+    .notNull()
+    .default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at")
     .notNull()
@@ -208,6 +224,12 @@ export const githubRepository = pgTable(
     commitsSyncedThroughAt: timestamp("commits_synced_through_at"),
     totalCommitCount: integer("total_commit_count").notNull().default(0),
     candidateCommitCount: integer("candidate_commit_count").notNull().default(0),
+    // History was cut at the per-repository cap, so the stored commits are a
+    // floor rather than the whole record. Inferring this from the count alone
+    // cannot separate a capped repository from one with exactly that many.
+    commitHistoryTruncated: boolean("commit_history_truncated")
+      .notNull()
+      .default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
       .notNull()
@@ -452,6 +474,54 @@ export const profileClaim = pgTable(
     index("profile_claim_candidate_idx").on(table.candidateProfileId),
     index("profile_claim_normalized_subject_idx").on(table.normalizedSubject),
     index("profile_claim_resume_idx").on(table.resumeId),
+  ],
+);
+
+// One adjudicated verdict on one claim. Cascading off profile_claim means a
+// re-parse discards its verdicts, which is correct: replaced claims are
+// different claims. No row is written for a not_verifiable one; the claim says so.
+export const claimEvidence = pgTable(
+  "claim_evidence",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    profileClaimId: text("profile_claim_id")
+      .notNull()
+      .references(() => profileClaim.id, { onDelete: "cascade" }),
+    verdict: claimVerdictEnum("verdict").notNull(),
+    // Evidence strength, not verdict strength: an unsupported verdict at 0.9
+    // says we are confident there was nothing to check against.
+    confidence: real("confidence").notNull(),
+    rationale: text("rationale").notNull(),
+    // Exactly the facts the model was handed. Not redundant with the cited ids:
+    // by the time a verdict is disputed the GitHub data behind it has moved, and
+    // without this the judgement cannot be reproduced.
+    evidenceSnapshot: jsonb("evidence_snapshot")
+      .$type<ClaimEvidenceBundle>()
+      .notNull(),
+    citedRepositoryIds: text("cited_repository_ids")
+      .array()
+      .notNull()
+      .default([]),
+    citedCommitIds: text("cited_commit_ids").array().notNull().default([]),
+    adjudicatedAt: timestamp("adjudicated_at").notNull().defaultNow(),
+    evidenceVersion: integer("evidence_version").notNull(),
+    // Under dynamic routing, which model decided this is no longer inferable
+    // from config: two adjudications a minute apart can be served differently.
+    modelId: text("model_id").notNull(),
+    // Nullable because OpenRouter's provider field is an extension rather than a
+    // guarantee, and a placeholder would be a fabricated row in an audit table.
+    providerSlug: text("provider_slug"),
+  },
+  (table) => [
+    // Includes the version so a new adjudication generation can be built beside
+    // the live one and cut over, rather than migrated into.
+    uniqueIndex("claim_evidence_claim_version_idx").on(
+      table.profileClaimId,
+      table.evidenceVersion,
+    ),
+    index("claim_evidence_verdict_idx").on(table.verdict),
   ],
 );
 

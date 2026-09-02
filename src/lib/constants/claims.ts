@@ -1,8 +1,30 @@
-import { ClaimType } from "@/lib/enums/claims";
+import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
+
+/** Display copy for each claim type. */
+export const CLAIM_TYPE_LABELS: Record<ClaimType, string> = {
+  [ClaimType.Technology]: "Technology",
+  [ClaimType.RoleSeniority]: "Role",
+  [ClaimType.Ownership]: "Ownership",
+  [ClaimType.Scale]: "Scale",
+  [ClaimType.Outcome]: "Outcome",
+  [ClaimType.Domain]: "Domain",
+};
+
+// "Unsupported" reads as an accusation, and it is the most common verdict of the
+// five. The copy has to say what it means, because a candidate seeing it beside
+// their own resume will otherwise read silence as doubt.
+/** Display copy for each verdict. */
+export const CLAIM_VERDICT_LABELS: Record<ClaimVerdict, string> = {
+  [ClaimVerdict.Corroborated]: "Corroborated",
+  [ClaimVerdict.PartiallyCorroborated]: "Partly corroborated",
+  [ClaimVerdict.Unsupported]: "Couldn't check",
+  [ClaimVerdict.Contradicted]: "Conflicts with evidence",
+  [ClaimVerdict.NotVerifiable]: "Not checkable",
+};
 
 /**
  * Claim types no available evidence source could ever settle, whatever the model

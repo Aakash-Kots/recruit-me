@@ -107,6 +107,16 @@ function readServingProvider(completion: object): string | null {
   return typeof provider === "string" ? provider : null;
 }
 
+// Providers that cache a prefix implicitly report it here and nowhere else, so a
+// stage holding a rubric byte-identical across calls has no other way to tell a
+// working cache from a silently missing one.
+/** Read the cached share of a completion's prompt, when the provider reports it. */
+function readCachedPromptTokens(
+  usage: OpenAI.Completions.CompletionUsage | undefined,
+): number | null {
+  return usage?.prompt_tokens_details?.cached_tokens ?? null;
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -165,6 +175,8 @@ export async function createStructuredCompletion<TResult>(
         data: parsed.data,
         servingModel: completion.model,
         servingProvider: readServingProvider(completion),
+        promptTokens: completion.usage?.prompt_tokens ?? 0,
+        cachedPromptTokens: readCachedPromptTokens(completion.usage),
       };
     }
 

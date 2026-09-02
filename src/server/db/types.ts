@@ -1,7 +1,9 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
   candidateProfile,
+  claimEvidence,
   githubAccount,
+  githubCommit,
   githubRepository,
   githubRepositoryLanguage,
   profileChunk,
@@ -30,6 +32,8 @@ export type GithubRepositoryLanguage = InferSelectModel<
   typeof githubRepositoryLanguage
 >;
 
+export type GithubCommit = InferSelectModel<typeof githubCommit>;
+
 export type Resume = InferSelectModel<typeof resume>;
 
 export type ResumeExperience = InferSelectModel<typeof resumeExperience>;
@@ -39,5 +43,7 @@ export type ResumeSkill = InferSelectModel<typeof resumeSkill>;
 export type ResumeEducation = InferSelectModel<typeof resumeEducation>;
 
 export type ProfileClaim = InferSelectModel<typeof profileClaim>;
+
+export type ClaimEvidence = InferSelectModel<typeof claimEvidence>;
 
 export type ProfileChunk = InferSelectModel<typeof profileChunk>;

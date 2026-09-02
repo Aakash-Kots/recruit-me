@@ -53,6 +53,10 @@ type RepositoryCommitsResponse = Record<
 type CollectedRepository = {
   commits: IngestedCommit[];
   totalCommitCount: number;
+  // Persisted rather than only warned about: evidence gathering has to tell a
+  // capped history from a complete one, and the stored count alone cannot.
+  /** True when pages remained that the cap or the page guard stopped fetching. */
+  isTruncated: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -129,6 +133,7 @@ async function collectBatchCommits(
       const existing = collected.get(githubRepositoryId) ?? {
         commits: [],
         totalCommitCount: target.totalHistory.totalCount,
+        isTruncated: false,
       };
       const commits = [
         ...existing.commits,
@@ -136,18 +141,19 @@ async function collectBatchCommits(
           .filter((node): node is GithubCommitNode => node !== null)
           .map((node) => toIngestedCommit(node, input.viewerDatabaseId)),
       ];
+
+      const hasMore = target.history.pageInfo.hasNextPage;
+      const isCapped = hasMore && commits.length >= GITHUB_REPOSITORY_COMMIT_LIMIT;
       collected.set(githubRepositoryId, {
         commits,
         totalCommitCount: target.totalHistory.totalCount,
+        isTruncated: existing.isTruncated || isCapped,
       });
 
-      if (
-        target.history.pageInfo.hasNextPage &&
-        commits.length < GITHUB_REPOSITORY_COMMIT_LIMIT
-      ) {
+      if (hasMore && !isCapped) {
         cursors[githubRepositoryId] = target.history.pageInfo.endCursor;
         stillActive.push(repository);
-      } else if (target.history.pageInfo.hasNextPage) {
+      } else if (isCapped) {
         console.warn(
           `[github] Commit history capped at ${GITHUB_REPOSITORY_COMMIT_LIMIT} for repository ${repository.ownerLogin}/${repository.name}`,
         );
@@ -161,6 +167,13 @@ async function collectBatchCommits(
   // Reachable when pages come back short of the maximum, so the per-repository
   // cap never fires but the page guard does. Truncation must never be silent.
   for (const repository of active) {
+    const entry = collected.get(repository.githubRepositoryId);
+    if (entry) {
+      collected.set(repository.githubRepositoryId, {
+        ...entry,
+        isTruncated: true,
+      });
+    }
     console.warn(
       `[github] Commit history truncated by the page guard for repository ${repository.ownerLogin}/${repository.name}`,
     );
@@ -224,6 +237,7 @@ export async function executeSyncRepositoryCommitsActivity(
         githubRepositoryId: repository.githubRepositoryId,
         commits: entry.commits,
         totalCommitCount: entry.totalCommitCount,
+        commitHistoryTruncated: entry.isTruncated,
         commitsSyncedThroughAt: new Date(),
       });
       commitCount += entry.commits.length;

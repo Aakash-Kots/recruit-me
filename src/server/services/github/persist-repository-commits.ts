@@ -13,6 +13,8 @@ type PersistRepositoryCommitsInput = {
   commits: IngestedCommit[];
   /** Commits on the default branch by anyone, for weighting the candidate's share. */
   totalCommitCount: number;
+  /** True when a cap stopped the fetch, so the stored count is a floor. */
+  commitHistoryTruncated: boolean;
   /** Advances only once every page for this repository has been stored. */
   commitsSyncedThroughAt: Date | null;
   database?: DbOrTransaction;
@@ -68,6 +70,7 @@ export async function persistRepositoryCommits(
           select count(*)::int from ${githubCommit}
           where ${githubCommit.githubRepositoryId} = ${input.githubRepositoryId}
         )`,
+        commitHistoryTruncated: input.commitHistoryTruncated,
         commitsSyncedThroughAt: input.commitsSyncedThroughAt,
         updatedAt: new Date(),
       })
