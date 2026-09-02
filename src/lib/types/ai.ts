@@ -43,6 +43,15 @@ export type StructuredCompletionInput<TResult> = {
   plugins?: readonly OpenRouterPlugin[];
 };
 
+// Sparse by design: the reranker returns only the documents that survived top_k,
+// so an input with no entry here was cut rather than lost.
+/** One document the reranker scored, pointing back at its position in the input. */
+export type RerankedDocument = {
+  /** Index into the documents array the caller passed, not into the response. */
+  index: number;
+  score: number;
+};
+
 /**
  * Parsed result plus serving provenance. Dynamic routing means two calls to the
  * same model ID can be served by different providers, so callers that record a

@@ -4,8 +4,10 @@ import {
   VOYAGE_INDEX_MODEL,
   VOYAGE_QUERY_MODEL,
 } from "@/lib/constants/chunks";
+import { VOYAGE_RERANK_MODEL } from "@/lib/constants/search";
 import { VoyageInputType } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
+import type { RerankedDocument } from "@/lib/types/ai";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -28,6 +30,17 @@ type EmbedQueryInput = {
   text: string;
 };
 
+type VoyageRerankResponse = {
+  data: { index: number; relevance_score: number }[];
+};
+
+type RerankDocumentsInput = {
+  query: string;
+  documents: string[];
+  /** Omit to score every document; the reranker truncates the response when set. */
+  topK?: number;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -35,6 +48,8 @@ type EmbedQueryInput = {
 const VOYAGE_API_BASE_URL = "https://api.voyageai.com/v1";
 
 const VOYAGE_EMBEDDINGS_PATH = "/embeddings";
+
+const VOYAGE_RERANK_PATH = "/rerank";
 
 // /////////////////////////////////////////////
 /* Client */
@@ -121,4 +136,48 @@ export async function embedQuery(input: EmbedQueryInput): Promise<number[]> {
   }
 
   return embedding;
+}
+
+/**
+ * Score documents against a query with a cross-encoder, best first. Unlike
+ * embedding, the query and the document are read together, which is what buys
+ * the precision — and what makes it far too slow to run over a whole corpus.
+ */
+export async function rerankDocuments(
+  input: RerankDocumentsInput,
+): Promise<RerankedDocument[]> {
+  // Voyage rejects an empty documents array, and there is nothing to order.
+  if (input.documents.length === 0) return [];
+
+  const response = await voyageRequest<VoyageRerankResponse>({
+    path: VOYAGE_RERANK_PATH,
+    body: {
+      model: VOYAGE_RERANK_MODEL,
+      query: input.query,
+      documents: input.documents,
+      // Documents are already assembled to fit; pinned so a changed default
+      // cannot start rejecting a long one instead of trimming it.
+      truncation: true,
+      return_documents: false,
+      ...(input.topK === undefined ? {} : { top_k: input.topK }),
+    },
+  });
+
+  // Deliberately unlike embedDocuments, which asserts every input came back:
+  // top_k truncates the response by design, so a missing index means the
+  // document was cut rather than lost, and asserting would throw on every call.
+  // The response arrives sorted by descending score, and that order is kept.
+  return response.data.flatMap((item) => {
+    const document = input.documents[item.index];
+    if (document === undefined) return [];
+    return [
+      {
+        index: item.index,
+        // Voyage's examples are all within 0..1 but the range is not documented,
+        // so this is a guard rather than a conversion. Min-max normalising
+        // instead would make the best of a bad set score a perfect 1.0.
+        score: Math.min(1, Math.max(0, item.relevance_score)),
+      },
+    ];
+  });
 }

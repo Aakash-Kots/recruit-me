@@ -1,3 +1,5 @@
+import { ClaimVerdict } from "@/lib/enums/claims";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -64,3 +66,87 @@ export const SEARCH_HNSW_ITERATIVE_SCAN_MODE = "relaxed_order";
 
 /** Characters of a matched chunk shown as the snippet explaining a result. */
 export const SEARCH_SNIPPET_MAX_CHARACTERS = 240;
+
+// Not pinned beside the embedding models in constants/chunks.ts: those two must
+// name the same space as the stored vectors, while a reranker has no
+// relationship to what is indexed.
+/** Voyage cross-encoder used to reorder recalled candidates. */
+export const VOYAGE_RERANK_MODEL = "rerank-2.5";
+
+/** People kept after reranking, and the number a recruiter actually reads. */
+export const SEARCH_RERANK_TOP_K = 15;
+
+// Voyage bills query tokens times document count plus the sum of document
+// tokens, so document length is the only real cost lever on this call. Three
+// matched chunks plus a headline sit well inside this; the cap is the guard
+// against a pathological chunk, not the normal case.
+/** Characters of one candidate's reranker document. */
+export const SEARCH_RERANK_DOCUMENT_MAX_CHARACTERS = 4_000;
+
+// Hand-tuned, not learned: with no click data there is nothing to fit, and a
+// model fit to no data is neither honest nor debuggable. They sum to 1 so a
+// composite score reads as a fraction. Provisional until there is a golden set.
+
+/** Weight on cross-encoder relevance, which is what a search is mostly for. */
+export const SEARCH_WEIGHT_RELEVANCE = 0.55;
+
+/** Weight on adjudicated evidence — the term that makes this more than a search. */
+export const SEARCH_WEIGHT_EVIDENCE = 0.25;
+
+/** Weight on how recently the relevant work happened. */
+export const SEARCH_WEIGHT_RECENCY = 0.12;
+
+/** Weight on sustained contribution rather than a burst. */
+export const SEARCH_WEIGHT_DEPTH = 0.08;
+
+// `unsupported` is exactly 0.0 and never negative: most professional work is
+// private, so a candidate we could not verify is unranked here rather than
+// downranked. `contradicted` is 0.0 too, because its penalty is a separate term
+// that stays tunable only while it is not entangled with supporting evidence.
+/** Verdict contributions to the evidence score. */
+export const VERDICT_WEIGHTS: Record<ClaimVerdict, number> = {
+  [ClaimVerdict.Corroborated]: 1.0,
+  [ClaimVerdict.PartiallyCorroborated]: 0.5,
+  [ClaimVerdict.Unsupported]: 0.0,
+  [ClaimVerdict.Contradicted]: 0.0,
+  [ClaimVerdict.NotVerifiable]: 0.0,
+};
+
+// A saturation point rather than a claim count. Dividing by relevant claims
+// would make an `unsupported` one cost its holder through the denominator: one
+// corroborated claim beside one unsupported would score half what the
+// corroborated claim scores alone.
+/** Corroborated relevant claims at which the evidence score reaches its ceiling. */
+export const SEARCH_EVIDENCE_SATURATION_CLAIMS = 3;
+
+// Deliberately small. `contradicted` requires positive conflicting evidence, but
+// the gathering logic is imperfect and a false positive does real harm to a real
+// person's job search.
+/** Score subtracted per contradicted relevant claim. */
+export const SEARCH_CONTRADICTION_PENALTY_PER_CLAIM = 0.05;
+
+/** Ceiling on the total penalty, so one contradiction can never bury a candidate. */
+export const SEARCH_CONTRADICTION_PENALTY_CAP = 0.1;
+
+// Two years, so work from the last year still scores well and work from six
+// years ago scores about an eighth. Decay runs on activity in the query's
+// languages, not on overall activity, or a prolific JavaScript developer reads
+// as "recent" for a Rust query.
+/** Age at which the recency score halves, in days. */
+export const SEARCH_RECENCY_HALF_LIFE_DAYS = 730;
+
+/** Quarters of relevant activity at which the depth score reaches its ceiling. */
+export const SEARCH_DEPTH_TARGET_QUARTERS = 8;
+
+// Half the target, so a single megarepo cannot carry a profile no matter how
+// many quarters it spans. This is also what absorbs the per-repository commit
+// cap that ingestion applies.
+/** Quarters one repository may contribute to the depth score. */
+export const SEARCH_DEPTH_QUARTERS_PER_REPOSITORY_CAP = 4;
+
+// Measured on a thin sample: two realistic assertions over 40 stored claims
+// scored 0.198 to 0.523, not the full 0..1, with the right match at 0.428 and
+// 0.523. An absolute cut on a scale that compressed stays fragile both ways,
+// which is why load-claim-verdicts.ts falls back to subject matching.
+/** Reranker score above which a stored claim counts as relevant to the query. */
+export const SEARCH_CLAIM_RELEVANCE_MIN_SCORE = 0.4;
