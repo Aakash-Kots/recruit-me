@@ -1,7 +1,11 @@
-import { inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { IngestedRepository } from "@/lib/types/github";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { githubRepository, githubRepositoryLanguage } from "@/server/db/schema";
+import {
+  githubAccount,
+  githubRepository,
+  githubRepositoryLanguage,
+} from "@/server/db/schema";
 import type { GithubRepository } from "@/server/db/types";
 
 // /////////////////////////////////////////////
@@ -11,6 +15,8 @@ import type { GithubRepository } from "@/server/db/types";
 type UpsertGithubRepositoriesInput = {
   githubAccountId: string;
   repositories: IngestedRepository[];
+  /** True when GitHub still had pages left after the page guard stopped. */
+  repositoryListTruncated: boolean;
   database?: DbOrTransaction;
 };
 
@@ -91,6 +97,13 @@ export async function upsertGithubRepositories(
     if (languageRows.length > 0) {
       await transaction.insert(githubRepositoryLanguage).values(languageRows);
     }
+
+    // Written on every sync rather than only when true, so a later complete run
+    // clears the flag an earlier truncated one set.
+    await transaction
+      .update(githubAccount)
+      .set({ repositoryListTruncated: input.repositoryListTruncated })
+      .where(eq(githubAccount.id, input.githubAccountId));
 
     return stored;
   });

@@ -96,8 +96,9 @@ export const claimEvidence = pgTable(
     adjudicatedAt: timestamp("adjudicated_at").notNull().defaultNow(),
     evidenceVersion: integer("evidence_version").notNull(),
     modelId: text("model_id").notNull(),
-    providerSlug: text("provider_slug").notNull(),
-    quantization: text("quantization"),
+    // Nullable: OpenRouter's `provider` field is an extension rather than a
+    // guarantee, and a placeholder would be a fabricated row in an audit table.
+    providerSlug: text("provider_slug"),
   },
   (table) => [
     uniqueIndex("claim_evidence_claim_version_idx").on(
@@ -113,6 +114,10 @@ export const claimEvidence = pgTable(
 
 **`evidenceVersion`** increments when the gathering logic changes. Old verdicts stay readable while a new version backfills, mirroring `embeddingVersion` in PR 05.
 
+**No `quantization` column.** OpenRouter reports quantization on `GET /api/v1/generation`, never on the chat completion itself, so populating it would cost a second HTTP round trip per adjudication for audit metadata. The guarantee already comes from `OPENROUTER_PROVIDER_PREFERENCES.quantizations` being enforced by the router under `require_parameters: true`. A permanently-null column would be a false audit signal, so the column and its verification step are both dropped.
+
+**Verdicts do not survive a resume re-parse.** `profileClaimId` cascades on delete, and PR 04 replaces claims wholesale per extraction. That is correct — replaced claims are different claims — but it means "re-run with unchanged evidence, confirm verdicts are stable" holds only while the resume is also unchanged.
+
 ---
 
 ## Files added / changed
@@ -123,12 +128,19 @@ export const claimEvidence = pgTable(
 | `src/lib/enums/claims.ts` | `ClaimVerdict` |
 | `src/lib/schemas.ts` | `claimAdjudicationSchema` |
 | `src/lib/types/claims.ts` | `ClaimEvidenceBundle` and per-source evidence types |
-| `src/server/services/verification/gather-github-evidence.ts` | **new** |
+| `src/server/services/verification/gather-claim-evidence.ts` | **new** |
 | `src/server/services/verification/adjudicate-claim.ts` | **new** |
+| `src/server/services/verification/store-claim-verdicts.ts` | **new** |
+| `src/server/services/verification/list-claims-to-verify.ts` | **new** |
+| `src/server/services/verification/find-claim-verdicts.ts` | **new** — the dashboard read model |
 | `src/server/services/verification/helpers.ts` | **new** |
+| `src/lib/helpers/verification/*.ts` | **new** — pure corpus, gatherers, rubric, citations |
 | `workers/workflows/verification/verify-profile-claims.ts` | **new** |
 | `workers/activities/verification/*.ts` | **new** |
 | `src/lib/constants/verification.ts` | **new** — thresholds, rubric version |
+| `src/app/dashboard/components/claim-verdicts-card.tsx` | **new** — candidate-facing progress and citations |
+| `src/lib/types/ai.ts`, `src/server/ai/structured-completion.ts` | surface `cachedPromptTokens` so the rubric cache is measurable |
+| `src/server/db/schema.ts` | also `githubRepository.commitHistoryTruncated`, `githubAccount.repositoryListTruncated` |
 
 ---
 
@@ -143,7 +155,7 @@ Dispatch on `claimType`:
 | Claim type | Evidence gathered |
 |---|---|
 | `technology` | Language bytes for the subject; commits in repos using it, in and out of range; first and most recent use; repos where it is primary |
-| `ownership` | Repos owned vs contributed to; whether a named library exists publicly; stars; sustained solo commit patterns |
+| `ownership` | Repos owned vs contributed to; whether a named library exists **in the candidate's own corpus**; stars; sustained solo commit patterns |
 | `domain` | Repo names, descriptions, and topics matched against domain terms; commit-message term frequency |
 | `role_seniority` | Commit volume and consistency over the range; repo ownership; breadth across repos; activity in others' repos |
 | `scale` / `outcome` | **Nothing — never adjudicated.** Marked `NotVerifiable` in PR 04. |
@@ -154,9 +166,15 @@ For a claim of Go use in 2022–2024, `goCommitsOutOfRange` and `firstGoCommit` 
 
 **Absence must be explicit.** `goCommitsInRange: 0` is a fact. A missing key is ambiguous. Always emit the field.
 
+**Two limits the gatherers cannot exceed, and say so rather than paper over.** Ownership can only ask whether a named library exists *in the candidate's own corpus* — PR 02 ingests only repos they are affiliated with, and a global existence check needs a network call, which would break "Phase 1 is deterministic SQL". And commit counts for a technology are attributed by the languages a repository is measured in *at HEAD*, never per commit: no per-file history is ingested, so a repository that changed language mid-period reports all of it under the current one. The rubric states this outright, because a model reading `goCommitsInRange: 412` as per-commit truth is the largest single source of false `Contradicted` — the metric that matters most.
+
 Apply PR 02's exclusions: `exclusionReason IS NULL`, no forks. Candidate authorship needs no predicate — PR 02 filters on author server-side and asserts it at ingest, so every row in `github_commit` is already candidate-authored. Report the excluded count alongside the included one — a claim backed by 400 commits of which 380 were excluded is a meaningfully different picture.
 
 Report truncation too. PR 02 caps commit sync at 100 repositories and 1,000 commits each, and capped data is indistinguishable from absent data unless the bundle says so. A gatherer that silently omits this hands the model an absence where there was really a limit, which is exactly what rule 3 exists to prevent.
+
+PR 02 only `console.warn`s its caps, so this PR persists two booleans — `githubRepository.commitHistoryTruncated` and `githubAccount.repositoryListTruncated` — set where those warnings already fire. Without them three facts would be guesses: whether a repository sitting on exactly 1,000 commits was cut or merely has 1,000, whether the page guard fired, and whether repository *metadata* was truncated past the 500-repository ceiling, which is otherwise entirely invisible.
+
+Private repositories are counted in coverage and excluded from facts and citations. A verdict has to rest on rows a disputing party can be shown, so an unviewable repository can never corroborate anything — but "14 private repositories we cannot read" is exactly the fact that tells the model absence is expected here, which is what keeps rule 3 honest for a candidate whose work is all behind an NDA.
 
 ---
 
@@ -193,7 +211,9 @@ Five rules, and rules 2 and 3 are the ones that carry the product's integrity.
 
 **4. Confidence reflects evidence strength, not verdict strength.** `Unsupported` with high confidence is coherent and common: we are confident we cannot check this.
 
-**5. Cite what you used.** Every verdict returns the repository and commit IDs it rested on. An uncited verdict is unusable in the UI and gets rejected at validation.
+**5. Cite what you used** — for the verdicts that rest on positive evidence. `Corroborated`, `PartiallyCorroborated`, and `Contradicted` must each cite at least one row, and an uncited one is rejected at validation. **`Unsupported` is exempt, by design:** it is *by definition* the verdict reached when there was nothing to cite, and demanding a citation there would make the model attach an irrelevant repository to justify silence — corrupting the most common verdict of the five.
+
+The model cites **1-based numbers written on the evidence tags**, never row IDs. This mirrors `experienceNumber` in PR 04 and its stated reason: a model asked to transcribe a UUID eventually flips a nibble, producing a well-formed ID that resolves to nothing. With ordinals the IDs written to `citedRepositoryIds` come from the server's own bundle index, so "every cited ID exists" is true by construction rather than by a check.
 
 ### Worked examples
 
@@ -202,7 +222,7 @@ Five rules, and rules 2 and 3 are the ones that carry the product's integrity.
 | Go, 2022–2024 | 1.8 MB Go, 412 commits in range across 7 repos | `Corroborated` | Direct, substantial, in-window |
 | Go, 2022–2024 | 0 commits in range; 1,205 Go commits all before 2020 | `Contradicted` | Positive conflict — activity exists but not when claimed |
 | Go, 2022–2024 | No Go anywhere; 11 public repos, all TypeScript | `Unsupported` | Absence only. Their Go work is plausibly private. **Not a penalty.** |
-| Kubernetes, 2022–2024 | No K8s repos; 3 repos with `Dockerfile` and `helm/` | `PartiallyCorroborated` | Adjacent infrastructure signal, short of the claim |
+| Kubernetes, 2022–2024 | No repo measured in a K8s-adjacent language; 3 repos naming Docker or Helm in topics and descriptions | `PartiallyCorroborated` | Adjacent infrastructure signal, short of the claim |
 | "Reduced p99 latency 40%" | — | `NotVerifiable` | Skipped entirely; no call made |
 | Open-sourced a rate-limiting library | Public repo `acme/ratelimit`, 340 stars, candidate is primary author | `Corroborated` | Directly checkable and checked |
 
@@ -214,20 +234,28 @@ Row three is the one to hold onto. It is the most common case in practice, and r
 
 ```text
 workers/workflows/verification/verify-profile-claims.ts   id: "verification-verify-profile-claims"
-  step.run("load-verifiable-claims")     → skip not_verifiable
-  step.run("gather-evidence")            → SQL, all claims at once
+  step.run("load-claims-to-verify")      → stale claims only; skip not_verifiable
   for each claim:
-    step.run("adjudicate-<n>")           → LLM, schema-validated
-  step.run("persist-verdicts")           → one transaction
+    step.run("adjudicate-<claimId>")     → gather (SQL) → adjudicate (LLM) → persist
 ```
 
 Triggered by `INNGEST_EVENT_CLAIMS_VERIFY` after either a resume parse (new claims) or a GitHub sync (new evidence). A GitHub resync must re-adjudicate existing claims — evidence changes, so verdicts must be allowed to change.
 
-Deduplicate with a stable `inngest.send({ id })` keyed on candidate + evidence version, so a resync and a resume update landing together do not adjudicate everything twice.
+**Gathering and persistence live inside the per-claim step**, not in global steps either side of the fan-out. Inngest caps the *sum* of a run's step outputs at 4 MiB, and sixty bundles crossing that boundary twice would approach it; a single terminal persist step would also lose every verdict already paid for when one claim fails late. Building the bundle in the same call that makes the completion and writes the row is additionally what makes `evidenceSnapshot` provably the bytes the model saw, rather than a copy that has been through a JSON round trip. The cost is reloading the corpus per claim — a handful of indexed queries against a high-reasoning completion.
+
+**Idempotency is a staleness predicate, not event deduplication.** The load step returns only claims with no `claim_evidence` row at the current `evidenceVersion` whose `adjudicatedAt` is at or after `greatest(profileClaim.createdAt, githubAccount.lastSyncedAt)`. Using columns that already exist this makes a duplicate trigger cost one query, makes a resync re-adjudicate everything so an `Unsupported` can upgrade, and makes a version bump a backfill beside the live verdicts.
+
+A send id keyed on candidate + evidence version would be *wrong*: that key is constant for months while Inngest's dedup window is 24 hours, so a resume uploaded hours after a sync would have its verification silently dropped, permanently leaving the new claims unadjudicated. The send id is keyed on the triggering event instead, which collapses only a retried tail. Concurrency `1` per candidate plus `cancelOn` handles the separate in-flight problem — `cancelOn` is safe only because each verdict is written by its own step, so a cancelled run's finished work survives.
+
+**Nothing is adjudicated without a synced account.** Otherwise every verdict is `Unsupported` meaning "we never looked" rather than "we looked and found nothing" — twenty completions spent recording twenty lies.
+
+**Claims per run are capped.** Extraction emits up to 15 claims per experience, so eight roles reaches 120 high-reasoning completions for one candidate. The cap reports what it deferred.
 
 **Backfill runs as concurrency-controlled Inngest fan-out, not a batch API.** OpenRouter exposes `:batch` model variants, but they are priced *higher* than the standard endpoints — there is no batch discount to plan around. Backfill is therefore the same call path as the live path, bounded by an Inngest concurrency limit so a large backfill cannot starve live ingestion of provider quota.
 
 Set that limit explicitly. Adjudication is the pipeline's highest-volume LLM stage (~20 calls per candidate), and an unbounded backfill across a few thousand candidates will hit provider rate limits and start failing steps.
+
+One shared limit only *partly* solves this: a backfill of a few thousand candidates saturates every slot and live ingestion queues behind it. Fully separating the two needs a distinct function id or Inngest priority for the backfill path, which is out of scope here.
 
 ---
 
@@ -258,8 +286,8 @@ Set that limit explicitly. Adjudication is the pipeline's highest-volume LLM sta
 2. Seed a candidate claiming a language with zero public trace; confirm `Unsupported`, **not** `Contradicted`. Regression-test this — it is the failure mode with real human cost.
 3. Seed a claimed window where activity exists only outside it; confirm `Contradicted`.
 4. Confirm no `scale` or `outcome` claim ever reaches the model.
-5. Confirm every non-`NotVerifiable` verdict cites at least one row, and that every cited ID exists. **This is machine-checkable and becomes a hard model-promotion gate in `10` — published benchmarks flag citation rigor as where open-weight models most often trail, and this measures it directly with no human review.**
-6. Confirm `modelId`, `providerSlug`, and `quantization` are populated on every verdict, and that they match what the provider preferences should have permitted. A verdict recorded at `int4` means the quantization filter is not being applied.
+5. Confirm every `Corroborated`, `PartiallyCorroborated`, and `Contradicted` verdict cites at least one row, and that every cited ID exists. **This is machine-checkable and becomes a hard model-promotion gate in `10` — published benchmarks flag citation rigor as where open-weight models most often trail, and this measures it directly with no human review.** `Unsupported` is excluded from the denominator: it has nothing to cite.
+6. Confirm `modelId` is populated on every verdict, and `providerSlug` wherever OpenRouter returned one. Quantization is not readable from a chat completion, so it is not recorded and not checked here — the guarantee is enforced by the provider preferences at request time.
 7. Re-run with unchanged evidence; confirm verdicts are stable (no unique-index violation, no verdict churn).
 8. Add GitHub activity that corroborates a previously-`Unsupported` claim; resync; confirm the verdict upgrades.
 9. Confirm `usage.prompt_tokens_details.cached_tokens > 0` on the second adjudication.

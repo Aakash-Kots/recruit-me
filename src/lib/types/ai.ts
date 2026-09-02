@@ -52,4 +52,10 @@ export type StructuredCompletionResult<TResult> = {
   data: TResult;
   servingModel: string;
   servingProvider: string | null;
+  promptTokens: number;
+  // Null and zero are different answers: null is a provider that reports no cache
+  // accounting at all, zero is one that reports a miss. A stage that re-sends a
+  // rubric on every call needs to tell those apart before trusting the cache.
+  /** Prompt tokens served from the provider's cached prefix. */
+  cachedPromptTokens: number | null;
 };
