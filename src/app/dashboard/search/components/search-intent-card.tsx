@@ -1,5 +1,4 @@
-import type { SearchIntent } from "@/lib/schemas";
-import type { CandidateRetrieval } from "@/lib/types/search";
+import type { SearchOutcome } from "@/lib/types/search";
 import { Badge } from "@/shadcn-components/badge";
 import {
   Card,
@@ -14,9 +13,7 @@ import {
 // /////////////////////////////////////////////
 
 type SearchIntentCardProps = {
-  intent: SearchIntent;
-  retrieval: CandidateRetrieval;
-  isIntentCached: boolean;
+  outcome: SearchOutcome;
 };
 
 type IntentRowProps = {
@@ -52,11 +49,8 @@ function IntentRow({ label, values }: IntentRowProps) {
 // /////////////////////////////////////////////
 
 /** What the query was understood to mean, and what each retrieval path returned. */
-export function SearchIntentCard({
-  intent,
-  retrieval,
-  isIntentCached,
-}: SearchIntentCardProps) {
+export function SearchIntentCard({ outcome }: SearchIntentCardProps) {
+  const { intent, retrieval } = outcome;
   const unapplied = [
     ...intent.locations,
     ...(intent.minYearsExperience === null
@@ -107,10 +101,20 @@ export function SearchIntentCard({
           </div>
         ) : null}
 
+        {/* Every count here exists to make a silent degradation loud. A search
+            that fell back to recall order, or whose evidence term weighed
+            nothing, otherwise renders identically to a healthy one. */}
         <p className="text-muted-foreground text-xs">
-          Intent {isIntentCached ? "cached" : "parsed"} ·{" "}
+          Intent {outcome.isIntentCached ? "cached" : "parsed"} ·{" "}
           {retrieval.vectorHitCount} vector hits ·{" "}
-          {retrieval.fullTextHitCount} full-text hits
+          {retrieval.fullTextHitCount} full-text hits ·{" "}
+          {outcome.isRerankApplied
+            ? `reranked to ${outcome.results.length}`
+            : "rerank unavailable, showing recall order"}{" "}
+          · {outcome.relevantClaimCount} relevant claims
+          {outcome.relevantClaimCount === 0
+            ? " (evidence term inactive)"
+            : null}
           {retrieval.isIterativeScanEnabled
             ? null
             : " · iterative index scan unavailable, so the vector path may under-return"}

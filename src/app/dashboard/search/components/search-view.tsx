@@ -13,7 +13,9 @@ import {
   readCachedSearchIntent,
   writeCachedSearchIntent,
 } from "@/server/cache/search-intent-cache";
+import { rerankCandidates } from "@/server/services/search/rerank-candidates";
 import { retrieveCandidates } from "@/server/services/search/retrieve-candidates";
+import { scoreCandidates } from "@/server/services/search/score-candidates";
 import { understandQuery } from "@/server/services/search/understand-query";
 
 // /////////////////////////////////////////////
@@ -31,7 +33,7 @@ type SearchViewProps = {
 // Composed here rather than in a service: the cache reaches Redis through a
 // Next-only module, and a service that imported it could no longer be imported
 // by the Hono server or the Inngest workers.
-/** Parse the query, reusing a cached parse, then recall against the corpus. */
+/** Parse the query, recall against the corpus, then rerank and weigh evidence. */
 async function runSearch(query: string): Promise<SearchOutcome> {
   const cached = await readCachedSearchIntent(query);
   const intent = cached ?? (await understandQuery({ rawQuery: query }));
@@ -39,10 +41,26 @@ async function runSearch(query: string): Promise<SearchOutcome> {
     await writeCachedSearchIntent({ rawQuery: query, intent });
   }
 
+  // Strictly sequential: each stage narrows what the next one is paid to read.
+  // Reranking before any evidence lookup is the largest cost decision in the
+  // query path — it drops ~35 people no verdict join should ever be run for.
+  const retrieval = await retrieveCandidates({ intent });
+  const reranked = await rerankCandidates({
+    candidates: retrieval.candidates,
+    semanticQuery: intent.semanticQuery,
+  });
+  const scored = await scoreCandidates({
+    candidates: reranked.candidates,
+    intent,
+  });
+
   return {
     intent,
-    retrieval: await retrieveCandidates({ intent }),
+    retrieval,
+    results: scored.results,
     isIntentCached: cached !== null,
+    isRerankApplied: reranked.isRerankApplied,
+    relevantClaimCount: scored.relevantClaimCount,
   };
 }
 
@@ -60,8 +78,8 @@ export async function SearchView({ rawQuery }: SearchViewProps) {
     <div className="flex flex-col gap-2">
       <h1 className="text-xl font-semibold tracking-tight">Search</h1>
       <p className="text-muted-foreground text-sm">
-        Recall only. Results are ranked by retrieval evidence — no verdicts are
-        weighed and nothing is reranked yet.
+        Recalled, reranked, then scored against adjudicated claim verdicts.
+        Breakdowns are shown raw — this is a harness, not the recruiter UI.
       </p>
     </div>
   );
@@ -118,12 +136,8 @@ export async function SearchView({ rawQuery }: SearchViewProps) {
 
       {outcome ? (
         <>
-          <SearchIntentCard
-            intent={outcome.intent}
-            retrieval={outcome.retrieval}
-            isIntentCached={outcome.isIntentCached}
-          />
-          <CandidateMatchList retrieval={outcome.retrieval} />
+          <SearchIntentCard outcome={outcome} />
+          <CandidateMatchList outcome={outcome} />
         </>
       ) : null}
     </div>
