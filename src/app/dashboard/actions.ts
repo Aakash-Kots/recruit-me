@@ -12,9 +12,11 @@ import { ResumeUploadRateLimitError } from "@/lib/errors/resume";
 import {
   resumeUploadConfirmationSchema,
   resumeUploadRequestSchema,
+  searchVisibilitySchema,
 } from "@/lib/schemas";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { redis } from "@/server/redis";
+import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
 import { startResumeParse } from "@/server/services/resume/start-resume-parse";
 
@@ -68,4 +70,14 @@ export const confirmResumeUpload = createAuthenticatedAction({
   handler: async ({ input, user }) => {
     await startResumeParse({ resumeId: input.resumeId, userId: user.id });
   },
+});
+
+/** Opt the candidate into or out of appearing in recruiter search. */
+export const updateSearchVisibility = createAuthenticatedAction({
+  schema: searchVisibilitySchema,
+  handler: ({ input, user }) =>
+    setProfileSearchability({
+      userId: user.id,
+      isSearchable: input.isSearchable,
+    }),
 });

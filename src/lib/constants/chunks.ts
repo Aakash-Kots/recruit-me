@@ -1,3 +1,5 @@
+import { ChunkType } from "@/lib/enums/chunks";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -10,6 +12,23 @@
 // the path a candidate waits on after connecting GitHub.
 /** Voyage model that embeds indexed chunks. */
 export const VOYAGE_INDEX_MODEL = "voyage-4-large";
+
+// Pinned to the index model rather than reusing that constant: a stored vector and
+// a query vector are only comparable inside one embedding space, the shared-space
+// claim above is documented but unmeasured here, and a mismatch does not error —
+// it silently returns garbage rankings. Naming the lever separately makes the
+// eventual split to a cheaper query model a one-line change.
+/** Voyage model that embeds search queries. */
+export const VOYAGE_QUERY_MODEL = "voyage-4-large";
+
+/** Display copy for each chunk type. */
+export const CHUNK_TYPE_LABELS: Record<ChunkType, string> = {
+  [ChunkType.ResumeExperience]: "Resume role",
+  [ChunkType.ResumeSummary]: "Resume summary",
+  [ChunkType.RepoSummary]: "Repository",
+  [ChunkType.CommitCluster]: "Commit history",
+  [ChunkType.ClaimStatement]: "Claim",
+};
 
 // Baked into profile_chunk.embedding, so changing it is an embeddingVersion bump
 // and a backfill, never an in-place edit.

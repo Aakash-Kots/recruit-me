@@ -2,6 +2,7 @@ import { env } from "@/env";
 import {
   CHUNK_EMBEDDING_DIMENSIONS,
   VOYAGE_INDEX_MODEL,
+  VOYAGE_QUERY_MODEL,
 } from "@/lib/constants/chunks";
 import { VoyageInputType } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
@@ -21,6 +22,10 @@ type VoyageEmbeddingResponse = {
 
 type EmbedDocumentsInput = {
   texts: string[];
+};
+
+type EmbedQueryInput = {
+  text: string;
 };
 
 // /////////////////////////////////////////////
@@ -96,4 +101,24 @@ export async function embedDocuments(
     }
     return embedding;
   });
+}
+
+/** Embed one search query, in the same space as the stored document vectors. */
+export async function embedQuery(input: EmbedQueryInput): Promise<number[]> {
+  const response = await voyageRequest<VoyageEmbeddingResponse>({
+    path: VOYAGE_EMBEDDINGS_PATH,
+    body: {
+      model: VOYAGE_QUERY_MODEL,
+      input: [input.text],
+      input_type: VoyageInputType.Query,
+      output_dimension: CHUNK_EMBEDDING_DIMENSIONS,
+    },
+  });
+
+  const embedding = response.data[0]?.embedding;
+  if (embedding === undefined) {
+    throw new VoyageRequestError("Voyage returned no embedding for the query");
+  }
+
+  return embedding;
 }

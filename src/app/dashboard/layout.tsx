@@ -38,6 +38,12 @@ export default async function DashboardLayout({
             recruit-me
           </Link>
           <div className="flex items-center gap-2">
+            <Link
+              href={AppRoute.Search}
+              className="text-muted-foreground hover:text-foreground cursor-pointer px-2 text-sm transition-colors"
+            >
+              Search
+            </Link>
             <ThemeToggle />
             <SignOutButton />
           </div>

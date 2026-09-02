@@ -3,8 +3,10 @@ import { ClaimVerdictsCard } from "@/app/dashboard/components/claim-verdicts-car
 import { GithubLinkCard } from "@/app/dashboard/components/github-link-card";
 import { IdentityCard } from "@/app/dashboard/components/identity-card";
 import { ResumeCard } from "@/app/dashboard/components/resume-card";
+import { SearchVisibilityCard } from "@/app/dashboard/components/search-visibility-card";
 import { AppRoute } from "@/lib/enums/routes";
 import { getUser } from "@/server/auth";
+import { findProfileSearchability } from "@/server/services/candidate-profile/find-profile-searchability";
 import { findGithubConnection } from "@/server/services/github/find-github-connection";
 import { findLatestResume } from "@/server/services/resume/find-latest-resume";
 import { findClaimVerdicts } from "@/server/services/verification/find-claim-verdicts";
@@ -31,10 +33,11 @@ export async function DashboardView({
   const user = await getUser();
   if (!user) redirect(AppRoute.Login);
 
-  const [connection, resume, verdicts] = await Promise.all([
+  const [connection, resume, verdicts, isSearchable] = await Promise.all([
     findGithubConnection({ userId: user.id }),
     findLatestResume({ userId: user.id }),
     findClaimVerdicts({ userId: user.id }),
+    findProfileSearchability({ userId: user.id }),
   ]);
 
   return (
@@ -46,6 +49,7 @@ export async function DashboardView({
       />
       <ResumeCard resume={resume} />
       <ClaimVerdictsCard verdicts={verdicts} />
+      <SearchVisibilityCard isSearchable={isSearchable} />
     </div>
   );
 }

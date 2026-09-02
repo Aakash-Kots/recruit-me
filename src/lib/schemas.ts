@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
 
@@ -166,6 +167,45 @@ export const commitClusterSummarySchema = z.object({
   summary: z.string(),
 });
 export type CommitClusterSummary = z.infer<typeof commitClusterSummarySchema>;
+
+// /////////////////////////////////////////////
+/* Search */
+// /////////////////////////////////////////////
+
+/** The raw recruiter query, as the search page hands it to the pipeline. */
+export const searchQuerySchema = z.object({
+  query: z.string().trim().min(1).max(SEARCH_QUERY_MAX_CHARACTERS),
+});
+export type SearchQueryInput = z.infer<typeof searchQuerySchema>;
+
+/**
+ * Recruiter prose split into the filters that constrain retrieval and the phrase
+ * that gets embedded. Arrays are required and possibly empty rather than
+ * nullable: an omitted key and an invented filter are the same failure, and an
+ * invented filter silently removes matching people with nothing to point at.
+ */
+export const searchIntentSchema = z.object({
+  /** The capability being searched for, embedded and used as the full-text query. */
+  semanticQuery: z.string(),
+  /** Copied as the recruiter typed them; canonicalised in code, not by the model. */
+  languages: z.array(z.string()),
+  // Deliberately unbounded. Numeric minimum is among the JSON Schema keywords
+  // providers most often ignore, and a parse failure costs a whole completion,
+  // so the range is repaired on read instead.
+  minYearsExperience: z.number().nullable(),
+  locations: z.array(z.string()),
+  /** Assertions the recruiter wants checked against evidence, phrased as claims. */
+  claimsToVerify: z.array(z.string()),
+  /** Preferences that are not constraints, so nothing filters on them. */
+  softSignals: z.array(z.string()),
+});
+export type SearchIntent = z.infer<typeof searchIntentSchema>;
+
+/** Whether the signed-in candidate wants to appear in recruiter search. */
+export const searchVisibilitySchema = z.object({
+  isSearchable: z.boolean(),
+});
+export type SearchVisibilityInput = z.infer<typeof searchVisibilitySchema>;
 
 // /////////////////////////////////////////////
 /* Inngest event payloads */
