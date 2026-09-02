@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { GITHUB_BASE_URL } from "@/lib/constants/github";
 import type { CitedEvidence } from "@/lib/types/search";
 import { dbRead } from "@/server/db/client";
 import { githubCommit, githubRepository } from "@/server/db/schema";
@@ -15,8 +16,6 @@ type ResolveCitedEvidenceInput = {
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-const GITHUB_BASE_URL = "https://github.com";
 
 // Shown rather than the full forty, because a sha is only ever a link label.
 const COMMIT_SHA_LABEL_LENGTH = 7;

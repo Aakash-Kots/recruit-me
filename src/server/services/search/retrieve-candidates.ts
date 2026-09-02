@@ -67,7 +67,7 @@ export async function retrieveCandidates(
 
   // In parallel because neither path informs the other, and the slower of the two
   // sets the latency floor either way.
-  const [vector, fullTextChunks] = await Promise.all([
+  const [vectorChunks, fullTextChunks] = await Promise.all([
     runVectorRetrieval({ queryEmbedding, filters }),
     runFullTextRetrieval({
       semanticQuery: input.intent.semanticQuery,
@@ -76,7 +76,7 @@ export async function retrieveCandidates(
   ]);
 
   const aggregated = aggregateChunksToCandidates(
-    fuseByReciprocalRank([vector.chunks, fullTextChunks]),
+    fuseByReciprocalRank([vectorChunks, fullTextChunks]),
   ).slice(0, SEARCH_CANDIDATE_LIMIT);
 
   // Chunk text is fetched only for the survivors. Selecting it during retrieval
@@ -122,8 +122,7 @@ export async function retrieveCandidates(
 
   return {
     candidates,
-    vectorHitCount: vector.chunks.length,
+    vectorHitCount: vectorChunks.length,
     fullTextHitCount: fullTextChunks.length,
-    isIterativeScanEnabled: vector.isIterativeScanEnabled,
   };
 }

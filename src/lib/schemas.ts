@@ -1,7 +1,16 @@
 import { z } from "zod/v4";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
+import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
+import {
+  SearchIntentFacet,
+  SearchStage,
+  SearchStreamEvent,
+} from "@/lib/enums/search-terminal";
+// Type-only, so the cycle with types/search.ts (which imports SearchIntent from
+// here) is erased at compile time and never reaches the bundle.
+import type { CitedEvidence, ScoreBreakdown } from "@/lib/types/search";
 
 // /////////////////////////////////////////////
 /* Auth forms */
@@ -169,6 +178,16 @@ export const commitClusterSummarySchema = z.object({
 export type CommitClusterSummary = z.infer<typeof commitClusterSummarySchema>;
 
 // /////////////////////////////////////////////
+/* Event streams */
+// /////////////////////////////////////////////
+
+/** The payload carried by the envelope's reserved error event. */
+export const eventStreamErrorSchema = z.object({
+  message: z.string(),
+});
+export type EventStreamError = z.infer<typeof eventStreamErrorSchema>;
+
+// /////////////////////////////////////////////
 /* Search */
 // /////////////////////////////////////////////
 
@@ -206,6 +225,152 @@ export const searchVisibilitySchema = z.object({
   isSearchable: z.boolean(),
 });
 export type SearchVisibilityInput = z.infer<typeof searchVisibilitySchema>;
+
+// /////////////////////////////////////////////
+/* Search terminal stream */
+// /////////////////////////////////////////////
+// The wire contract for /api/search/stream. Deliberately narrower than the
+// in-memory SearchResult: recall carries 50 hydrated candidates with full chunk
+// text, and none of that is rendered, so sending it would cost payload for
+// nothing.
+
+// A filter the recruiter struck off the parse. Intent is derived by a model, so
+// a filter cannot be removed by editing the query text — it needs its own param.
+/** One removed filter, carried in the URL so the removal stays shareable. */
+export const searchIntentDropSchema = z.object({
+  facet: z.enum(SearchIntentFacet),
+  value: z.string().min(1),
+});
+export type SearchIntentDrop = z.infer<typeof searchIntentDropSchema>;
+
+/** One adjudicated verdict as the stream carries it. */
+export const searchTerminalVerdictSchema = z.object({
+  profileClaimId: z.string(),
+  claimType: z.enum(ClaimType),
+  statement: z.string(),
+  subject: z.string(),
+  verdict: z.enum(ClaimVerdict),
+  confidence: z.number(),
+  rationale: z.string(),
+  // A Date survives JSON in neither direction, so the wire shape says string
+  // rather than leaving it to whatever JSON.stringify happened to produce.
+  adjudicatedAt: z.string(),
+});
+export type SearchTerminalVerdict = z.infer<typeof searchTerminalVerdictSchema>;
+
+/** One matched chunk as the stream carries it, with its text attached. */
+export const searchTerminalChunkSchema = z.object({
+  id: z.string(),
+  chunkType: z.enum(ChunkType),
+  content: z.string(),
+});
+export type SearchTerminalChunk = z.infer<typeof searchTerminalChunkSchema>;
+
+/** One repository or commit a verdict rested on, as something clickable. */
+export const searchTerminalEvidenceSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+}) satisfies z.ZodType<CitedEvidence>;
+export type SearchTerminalEvidence = z.infer<
+  typeof searchTerminalEvidenceSchema
+>;
+
+// Public, non-fork repositories only — the service enforces that, and nothing
+// here can re-widen it. Every field is a fact off the row rather than a sentence
+// about it, because a card renders chips and counts and prose cannot be chipped.
+/** One repository a result card renders, already narrowed to what it shows. */
+export const searchTerminalRepositorySchema = z.object({
+  githubRepositoryId: z.string(),
+  /** `owner/name`, matching how a citation already labels a repository. */
+  nameWithOwner: z.string(),
+  url: z.string(),
+  description: z.string().nullable(),
+  /** Significant languages, primary first; the raw byte mix never leaves the server. */
+  languages: z.array(z.string()),
+  topics: z.array(z.string()),
+  stargazerCount: z.number(),
+  /** Commits by this candidate, never the repository's total. */
+  candidateCommitCount: z.number(),
+  lastActiveAt: z.string().nullable(),
+  /** True when this repository is part of why the candidate surfaced. */
+  isMatched: z.boolean(),
+});
+export type SearchTerminalRepository = z.infer<
+  typeof searchTerminalRepositorySchema
+>;
+
+/** One ranked person, narrowed to what the terminal renders. */
+export const searchTerminalResultSchema = z.object({
+  candidateProfileId: z.string(),
+  /** Carried so the viewer's own row can say so, rather than appearing unexplained. */
+  userId: z.string(),
+  name: z.string(),
+  headline: z.string().nullable(),
+  location: z.string().nullable(),
+  yearsExperience: z.number().nullable(),
+  finalScore: z.number(),
+  // `satisfies` rather than a bare object: these two shapes are carried whole
+  // from src/lib/types/search.ts, and a Zod schema cannot be derived from a
+  // hand-written type. The constraint makes the copies fail to compile if the
+  // originals change, which is the part that would otherwise rot silently.
+  scoreBreakdown: z.object({
+    relevance: z.number(),
+    evidence: z.number(),
+    recency: z.number(),
+    depth: z.number(),
+    contradictionPenalty: z.number(),
+  }) satisfies z.ZodType<ScoreBreakdown>,
+  claimVerdicts: z.array(searchTerminalVerdictSchema),
+  citedEvidence: z.array(searchTerminalEvidenceSchema),
+  matchedChunks: z.array(searchTerminalChunkSchema),
+  repositories: z.array(searchTerminalRepositorySchema),
+});
+export type SearchTerminalResult = z.infer<typeof searchTerminalResultSchema>;
+
+/** Every message the search stream can emit, discriminated by its event name. */
+export const searchStreamMessageSchema = z.discriminatedUnion("event", [
+  // Only the stage, never a count or a duration: the sentence the page shows
+  // lives in SEARCH_STATUS_STAGE_COPY, so it can be reworded without deploying
+  // the server, and a count inside it would be the pipeline log in new clothes.
+  z.object({
+    event: z.literal(SearchStreamEvent.Status),
+    stage: z.enum(SearchStage),
+  }),
+  z.object({
+    event: z.literal(SearchStreamEvent.Intent),
+    intent: searchIntentSchema,
+    /** True when the parse came from Redis rather than a model call. */
+    isCached: z.boolean(),
+  }),
+  z.object({
+    event: z.literal(SearchStreamEvent.Warn),
+    text: z.string(),
+  }),
+  // One person per frame, so the first card can paint without waiting for the
+  // last person's repositories to serialize.
+  z.object({
+    event: z.literal(SearchStreamEvent.Result),
+    result: searchTerminalResultSchema,
+    /** 1-based rank, decided by the server so the client never counts frames. */
+    ordinal: z.number().int().positive(),
+  }),
+  // Sent only when nobody came back. Both counts, because "chunks matched but
+  // nobody survived hydration" and "nothing matched at all" look identical on
+  // the page, are different bugs, and render nowhere else.
+  z.object({
+    event: z.literal(SearchStreamEvent.Empty),
+    vectorHitCount: z.number(),
+    fullTextHitCount: z.number(),
+  }),
+  z.object({
+    event: z.literal(SearchStreamEvent.Failed),
+    /** Typed-error copy meant to be read; provider text never reaches here. */
+    message: z.string(),
+    /** The stage that gave up, so the page can say where the search stopped. */
+    stage: z.enum(SearchStage),
+  }),
+]);
+export type SearchStreamMessage = z.infer<typeof searchStreamMessageSchema>;
 
 // /////////////////////////////////////////////
 /* Inngest event payloads */

@@ -150,6 +150,23 @@
       transform: scale(1);
     }
   }
+
+  /* shadcn's animated-shiny-text ships the utility but never the keyframes, so
+     the shimmer it applies has always been a no-op. --shiny-width is set inline
+     by that component, which is what makes the sweep width configurable. */
+  --animate-shiny-text: shiny-text 8s infinite;
+
+  @keyframes shiny-text {
+    0%,
+    90%,
+    100% {
+      background-position: calc(-100% - var(--shiny-width)) 0;
+    }
+    30%,
+    60% {
+      background-position: calc(100% + var(--shiny-width)) 0;
+    }
+  }
 }
 
 /* The idle pulse is applied from JS, so its keyframes must live outside
@@ -200,5 +217,16 @@
   .contribution-cell {
     animation: none;
     transition: none;
+  }
+
+  /* Handled here rather than with useReducedMotion, because the search status
+     line is server-rendered and that hook resolves differently on the server
+     than on hydration. The text stays; only the sweep stops. */
+  .animate-shiny-text {
+    animation: none;
+    transition: none;
+    background-image: none;
+    color: var(--muted-foreground);
+    -webkit-text-fill-color: currentColor;
   }
 }

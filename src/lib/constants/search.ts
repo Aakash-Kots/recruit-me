@@ -1,4 +1,5 @@
 import { ClaimVerdict } from "@/lib/enums/claims";
+import { ScoreBreakdownTerm } from "@/lib/enums/search";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -14,6 +15,12 @@ export const SEARCH_QUERY_UNDERSTANDING_PROMPT_VERSION = 1;
 // on anything the parse cannot handle.
 /** Longest recruiter query accepted, in characters. */
 export const SEARCH_QUERY_MAX_CHARACTERS = 500;
+
+// The one model call a recruiter sits and waits on, at low reasoning effort on
+// a small parse. Past this the provider is queueing rather than thinking, and a
+// search that says so beats one that shows a sentence for ten minutes.
+/** Wall time the query parse may take before the search gives up on it. */
+export const SEARCH_QUERY_UNDERSTANDING_TIMEOUT_MS = 25_000;
 
 /** Redis key namespace for parsed query intents. */
 export const SEARCH_INTENT_CACHE_PREFIX = "search-intent";
@@ -41,6 +48,11 @@ export const SEARCH_CANDIDATE_LIMIT = 50;
 
 /** Best-matching chunks retained per person, as the evidence for why they surfaced. */
 export const SEARCH_MATCHED_CHUNKS_PER_CANDIDATE = 3;
+
+// Four rather than all of them: the card answers "what has this person actually
+// built", and a list long enough to scroll stops answering it.
+/** Repositories carried on one result, most relevant first. */
+export const SEARCH_RESULT_REPOSITORY_LIMIT = 4;
 
 // A tiebreak, not a second ranking signal. The best attainable fused score is
 // 2/(60+1) = 0.0328 and one rank position near the top is worth ~0.00026, so the
@@ -150,3 +162,14 @@ export const SEARCH_DEPTH_QUARTERS_PER_REPOSITORY_CAP = 4;
 // which is why load-claim-verdicts.ts falls back to subject matching.
 /** Reranker score above which a stored claim counts as relevant to the query. */
 export const SEARCH_CLAIM_RELEVANCE_MIN_SCORE = 0.4;
+
+// "Contradictions" rather than "Contradiction penalty": the value is already
+// negative, so the sign says it is a subtraction and the word need not.
+/** Display copy for each weighted term in a score breakdown. */
+export const SCORE_BREAKDOWN_TERM_LABELS: Record<ScoreBreakdownTerm, string> = {
+  [ScoreBreakdownTerm.Relevance]: "Relevance",
+  [ScoreBreakdownTerm.Evidence]: "Evidence",
+  [ScoreBreakdownTerm.Recency]: "Recency",
+  [ScoreBreakdownTerm.Depth]: "Depth",
+  [ScoreBreakdownTerm.ContradictionPenalty]: "Contradictions",
+};

@@ -1,13 +1,14 @@
+import { toChunkRepositoryId } from "@/lib/helpers/chunks/to-chunk-repository-id";
 import { computeCompositeScore } from "@/lib/helpers/search/compute-composite-score";
 import type { SearchIntent } from "@/lib/schemas";
 import type {
   CitedEvidence,
   RerankedCandidate,
-  ScoredCandidates,
   SearchClaimVerdict,
   SearchResult,
 } from "@/lib/types/search";
 import { loadCandidateActivity } from "@/server/services/search/load-candidate-activity";
+import { loadCandidateRepositories } from "@/server/services/search/load-candidate-repositories";
 import { loadClaimVerdicts } from "@/server/services/search/load-claim-verdicts";
 import { resolveCitedEvidence } from "@/server/services/search/resolve-cited-evidence";
 
@@ -65,7 +66,7 @@ function selectCitedEvidence(
  */
 export async function scoreCandidates(
   input: ScoreCandidatesInput,
-): Promise<ScoredCandidates> {
+): Promise<SearchResult[]> {
   const candidateProfileIds = input.candidates.map(
     (candidate) => candidate.candidateProfileId,
   );
@@ -77,21 +78,55 @@ export async function scoreCandidates(
     loadCandidateActivity({ candidateProfileIds }),
   ]);
 
-  const citations = await resolveCitedEvidence({
-    githubRepositoryIds: [
-      ...new Set(
-        claimRelevance.verdicts.flatMap((verdict) => verdict.citedRepositoryIds),
+  const citedRepositoryIds = [
+    ...new Set(
+      claimRelevance.verdicts.flatMap((verdict) => verdict.citedRepositoryIds),
+    ),
+  ];
+
+  // Matched chunks are the only source that says a repository is part of *this*
+  // query's answer; activity and citations only say the person worked there.
+  const matchedRepositoryIds = [
+    ...new Set(
+      input.candidates.flatMap((candidate) =>
+        candidate.matchedChunks.flatMap((chunk) => {
+          const repositoryId = toChunkRepositoryId(
+            chunk.chunkType,
+            chunk.sourceId,
+          );
+          return repositoryId === null ? [] : [repositoryId];
+        }),
       ),
-    ],
-    githubCommitIds: [
-      ...new Set(
-        claimRelevance.verdicts.flatMap((verdict) => verdict.citedCommitIds),
-      ),
-    ],
-  });
+    ),
+  ];
+
+  // Parallel because neither read informs the other, and both need the verdicts
+  // wave one produced — so this adds no round trip the search did not have.
+  const [citations, repositories] = await Promise.all([
+    resolveCitedEvidence({
+      githubRepositoryIds: citedRepositoryIds,
+      githubCommitIds: [
+        ...new Set(
+          claimRelevance.verdicts.flatMap((verdict) => verdict.citedCommitIds),
+        ),
+      ],
+    }),
+    loadCandidateRepositories({
+      candidateProfileIds,
+      githubRepositoryIds: [
+        ...new Set([
+          ...matchedRepositoryIds,
+          ...activity.map((window) => window.githubRepositoryId),
+          ...citedRepositoryIds,
+        ]),
+      ],
+      matchedGithubRepositoryIds: matchedRepositoryIds,
+    }),
+  ]);
 
   const verdictsByCandidate = groupByCandidate(claimRelevance.verdicts);
   const activityByCandidate = groupByCandidate(activity);
+  const repositoriesByCandidate = groupByCandidate(repositories);
   // One instant for the whole ranking, so two candidates cannot be decayed
   // against clocks a few milliseconds apart.
   const now = new Date();
@@ -111,17 +146,16 @@ export async function scoreCandidates(
       }),
       claimVerdicts: relevantVerdicts,
       citedEvidence: selectCitedEvidence(relevantVerdicts, citations),
+      repositories:
+        repositoriesByCandidate.get(candidate.candidateProfileId) ?? [],
     };
   });
 
-  return {
-    // Tie-broken on id: with no verdicts and no activity, ties are the common
-    // case, and without this two identical searches return two different orders.
-    results: [...results].sort(
-      (left, right) =>
-        right.finalScore - left.finalScore ||
-        left.candidateProfileId.localeCompare(right.candidateProfileId),
-    ),
-    relevantClaimCount: claimRelevance.verdicts.length,
-  };
+  // Tie-broken on id: with no verdicts and no activity, ties are the common
+  // case, and without this two identical searches return two different orders.
+  return [...results].sort(
+    (left, right) =>
+      right.finalScore - left.finalScore ||
+      left.candidateProfileId.localeCompare(right.candidateProfileId),
+  );
 }

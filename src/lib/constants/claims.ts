@@ -26,6 +26,19 @@ export const CLAIM_VERDICT_LABELS: Record<ClaimVerdict, string> = {
   [ClaimVerdict.NotVerifiable]: "Not checkable",
 };
 
+// The label alone is not enough: "Couldn't check" is the common verdict for a
+// strong senior candidate, so the sentence beside it has to locate the gap in
+// our data rather than in the person.
+/** What each verdict actually means, in one sentence. */
+export const CLAIM_VERDICT_EXPLANATIONS: Record<ClaimVerdict, string> = {
+  [ClaimVerdict.Corroborated]: "Verified from public GitHub activity.",
+  [ClaimVerdict.PartiallyCorroborated]: "Partly supported by public activity.",
+  [ClaimVerdict.Unsupported]: "No public data available to check this.",
+  [ClaimVerdict.Contradicted]:
+    "Public activity doesn't match the stated period.",
+  [ClaimVerdict.NotVerifiable]: "Not checkable from code history.",
+};
+
 /**
  * Claim types no available evidence source could ever settle, whatever the model
  * says. The clamp only ever moves a claim toward not_verifiable, so a wrong

@@ -20,6 +20,7 @@ function buildCandidate(overrides: CandidateOverrides = {}): CandidateMatch {
     id: `chunk-${index}`,
     candidateProfileId: "candidate-1",
     chunkType: ChunkType.CommitCluster,
+    sourceId: `repository-1:2024-Q1`,
     fusedScore: 0.02,
     content,
   }));
