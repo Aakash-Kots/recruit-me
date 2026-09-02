@@ -21,19 +21,16 @@ export const env = createEnv({
     GITHUB_CLIENT_SECRET: z.string().min(1),
     INNGEST_EVENT_KEY: z.string().optional(),
     INNGEST_SIGNING_KEY: z.string().optional(),
-    SENTRY_DSN: z.string().optional(),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
   },
   client: {
     NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),
     NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
-    NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
   },
   experimental__runtimeEnv: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
-    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
   },
   // Server scripts (Hono, workers) validate eagerly; skip only when explicitly asked.
   skipValidation: process.env.SKIP_ENV_VALIDATION === "1",

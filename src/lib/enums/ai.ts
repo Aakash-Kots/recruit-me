@@ -41,3 +41,19 @@ export enum VoyageInputType {
   Document = "document",
   Query = "query",
 }
+
+// One member per real call site, so spend is attributable to a stage rather than
+// to a model shared by several of them.
+/** Which pipeline stage a vendor call was made for. */
+export enum LlmCallStage {
+  ResumeParse = "resume_parse",
+  ResumeSkillClassification = "resume_skill_classification",
+  ClaimExtraction = "claim_extraction",
+  CommitSummary = "commit_summary",
+  ClaimAdjudication = "claim_adjudication",
+  QueryUnderstanding = "query_understanding",
+  ChunkEmbedding = "chunk_embedding",
+  QueryEmbedding = "query_embedding",
+  CandidateRerank = "candidate_rerank",
+  ClaimRerank = "claim_rerank",
+}

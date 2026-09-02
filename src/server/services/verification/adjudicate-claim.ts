@@ -3,14 +3,14 @@ import {
   CLAIM_EVIDENCE_VERSION,
   CLAIM_VERDICTS_REQUIRING_CITATION,
 } from "@/lib/constants/verification";
-import { ReasoningEffort } from "@/lib/enums/ai";
+import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { ClaimCitationError } from "@/lib/errors/claims";
 import { ValidationError } from "@/lib/errors/common";
 import { buildClaimAdjudicationMessages } from "@/lib/helpers/verification/build-claim-adjudication-messages";
 import { resolveAdjudicationCitations } from "@/lib/helpers/verification/resolve-adjudication-citations";
 import { claimAdjudicationSchema } from "@/lib/schemas";
 import type {
-  ClaimAdjudicationOutcome,
+  AdjudicatedVerdict,
   ClaimEvidenceResult,
 } from "@/lib/types/claims";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
@@ -25,11 +25,12 @@ import { createStructuredCompletion } from "@/server/ai/structured-completion";
  */
 export async function adjudicateClaim(
   input: ClaimEvidenceResult,
-): Promise<ClaimAdjudicationOutcome> {
+): Promise<AdjudicatedVerdict> {
   const completion = await createStructuredCompletion({
     model: MODEL_CLAIM_ADJUDICATION,
     schema: claimAdjudicationSchema,
     schemaName: "claim_adjudication",
+    stage: LlmCallStage.ClaimAdjudication,
     reasoningEffort: ReasoningEffort.High,
     // The rubric leads and carries no candidate data, which is what lets the
     // provider serve it from a cached prefix on every call after the first.
@@ -63,21 +64,17 @@ export async function adjudicateClaim(
   }
 
   return {
-    verdict: {
-      profileClaimId: input.claim.id,
-      verdict,
-      // Clamped rather than re-prompted: the ordering is what scoring reads, and
-      // a model that emitted 95 for 0.95 has still ranked the claim at the top.
-      confidence: Math.min(1, Math.max(0, confidence)),
-      rationale,
-      evidenceSnapshot: input.evidence,
-      citedRepositoryIds: citations.repositoryIds,
-      citedCommitIds: citations.commitIds,
-      evidenceVersion: CLAIM_EVIDENCE_VERSION,
-      modelId: completion.servingModel,
-      providerSlug: completion.servingProvider,
-    },
-    promptTokens: completion.promptTokens,
-    cachedPromptTokens: completion.cachedPromptTokens,
+    profileClaimId: input.claim.id,
+    verdict,
+    // Clamped rather than re-prompted: the ordering is what scoring reads, and
+    // a model that emitted 95 for 0.95 has still ranked the claim at the top.
+    confidence: Math.min(1, Math.max(0, confidence)),
+    rationale,
+    evidenceSnapshot: input.evidence,
+    citedRepositoryIds: citations.repositoryIds,
+    citedCommitIds: citations.commitIds,
+    evidenceVersion: CLAIM_EVIDENCE_VERSION,
+    modelId: completion.servingModel,
+    providerSlug: completion.servingProvider,
   };
 }

@@ -150,9 +150,13 @@ See `06-claim-verification.md` for how the verdict enum enforces this, and `08-r
 | 07 | [`07-search-retrieval.md`](./07-search-retrieval.md) | Query understanding, hybrid recall, RRF fusion | 05 |
 | 08 | [`08-ranking-and-explanation.md`](./08-ranking-and-explanation.md) | Rerank, composite scoring, evidence citations | 06, 07 |
 | 09 | [`09-search-ui.md`](./09-search-ui.md) | Recruiter search page with evidence drill-down | 08 |
-| 10 | [`10-evaluation-and-ops.md`](./10-evaluation-and-ops.md) | Golden queries, metrics, cost and cache strategy | 09 |
+| 10a | [`10a-operations-and-instrumentation.md`](./10a-operations-and-instrumentation.md) | Usage ledger, rate limiting, caching, contradiction review, runbooks | 09 |
+| 10b | [`10b-evaluation-harness.md`](./10b-evaluation-harness.md) | Golden queries, per-stage metrics, brute-force recall | 09 |
+| 10c | [`10c-model-bakeoff.md`](./10c-model-bakeoff.md) | Citation and calibration gates across candidate models | 06, 10a |
 
-PRs 02 and 03 are independent of each other and can run in parallel. So can 05 and 06 once their inputs land.
+PRs 02 and 03 are independent of each other and can run in parallel. So can 05 and 06 once their inputs land, and so can 10a and 10b.
+
+The original `10-evaluation-and-ops.md` was split into the three above. It was the only doc never revised after its dependencies shipped, so a dozen of its premises had gone stale — each correction is recorded in place in the doc that replaced it.
 
 ---
 

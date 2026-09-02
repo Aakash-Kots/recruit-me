@@ -24,9 +24,6 @@ type AdjudicateClaimActivityResult = {
   failedCount: number;
   skippedCount: number;
   verdict: ClaimVerdict | null;
-  promptTokens: number;
-  /** Null when the provider reports no cache accounting at all. */
-  cachedPromptTokens: number | null;
 };
 
 // /////////////////////////////////////////////
@@ -45,8 +42,6 @@ export async function executeAdjudicateClaimActivity(
     failedCount: 0,
     skippedCount: 1,
     verdict: null,
-    promptTokens: 0,
-    cachedPromptTokens: null,
   };
 
   try {
@@ -60,16 +55,14 @@ export async function executeAdjudicateClaimActivity(
 
     const adjudicated = await adjudicateClaim(gathered);
     const writtenCount = await storeClaimVerdicts({
-      verdicts: [adjudicated.verdict],
+      verdicts: [adjudicated],
     });
 
     return {
       writtenCount,
       failedCount: 0,
       skippedCount: 0,
-      verdict: adjudicated.verdict.verdict,
-      promptTokens: adjudicated.promptTokens,
-      cachedPromptTokens: adjudicated.cachedPromptTokens,
+      verdict: adjudicated.verdict,
     };
   } catch (error) {
     // Absorbed rather than rethrown: these reproduce on retry, and one model

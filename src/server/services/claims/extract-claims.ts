@@ -3,7 +3,7 @@ import {
   CLAIM_TYPES_NEVER_VERIFIABLE,
 } from "@/lib/constants/claims";
 import { MODEL_CLAIM_EXTRACTION } from "@/lib/constants/models";
-import { ReasoningEffort } from "@/lib/enums/ai";
+import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { ClaimVerifiability } from "@/lib/enums/claims";
 import { buildClaimExtractionMessages } from "@/lib/helpers/claims/build-claim-extraction-messages";
 import { groundExtractedClaims } from "@/lib/helpers/claims/ground-extracted-claims";
@@ -82,6 +82,7 @@ export async function extractClaims(
     model: MODEL_CLAIM_EXTRACTION,
     schema: extractedClaimsSchema,
     schemaName: "extracted_claims",
+    stage: LlmCallStage.ClaimExtraction,
     reasoningEffort: ReasoningEffort.High,
     messages: buildClaimExtractionMessages(
       prepared.map((experience) => experience.sourceText),

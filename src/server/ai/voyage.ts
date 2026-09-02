@@ -5,9 +5,10 @@ import {
   VOYAGE_QUERY_MODEL,
 } from "@/lib/constants/chunks";
 import { VOYAGE_RERANK_MODEL } from "@/lib/constants/search";
-import { VoyageInputType } from "@/lib/enums/ai";
+import { LlmCallStage, VoyageInputType } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
 import type { RerankedDocument } from "@/lib/types/ai";
+import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,7 +19,13 @@ type VoyageRequestInput = {
   body: Record<string, unknown>;
 };
 
-type VoyageEmbeddingResponse = {
+// Optional so a response shape change degrades to an unrecorded call rather
+// than throwing on the call it was only meant to measure.
+type VoyageUsage = {
+  usage?: { total_tokens?: number };
+};
+
+type VoyageEmbeddingResponse = VoyageUsage & {
   data: { index: number; embedding: number[] }[];
 };
 
@@ -30,7 +37,7 @@ type EmbedQueryInput = {
   text: string;
 };
 
-type VoyageRerankResponse = {
+type VoyageRerankResponse = VoyageUsage & {
   data: { index: number; relevance_score: number }[];
 };
 
@@ -39,6 +46,16 @@ type RerankDocumentsInput = {
   documents: string[];
   /** Omit to score every document; the reranker truncates the response when set. */
   topK?: number;
+  // Two call sites that mean different things: ranking candidates, and matching a
+  // recruiter's assertion against stored claims. One search can do both.
+  /** Which pipeline stage this rerank is for, so its spend is attributable. */
+  stage: LlmCallStage;
+};
+
+type RecordVoyageUsageInput = {
+  stage: LlmCallStage;
+  modelId: string;
+  response: VoyageUsage;
 };
 
 // /////////////////////////////////////////////
@@ -50,6 +67,28 @@ const VOYAGE_API_BASE_URL = "https://api.voyageai.com/v1";
 const VOYAGE_EMBEDDINGS_PATH = "/embeddings";
 
 const VOYAGE_RERANK_PATH = "/rerank";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Cost is null rather than zero: Voyage reports none, and writing zero would
+// assert the free tier as something the response confirmed rather than
+// something we believe about the account. Embedding and reranking generate no
+// completion, so that half is a genuine zero.
+/** Record one Voyage call against the usage ledger. */
+async function recordVoyageUsage(input: RecordVoyageUsageInput): Promise<void> {
+  await recordLlmUsage({
+    stage: input.stage,
+    modelId: input.modelId,
+    providerSlug: null,
+    promptTokens: input.response.usage?.total_tokens ?? 0,
+    completionTokens: 0,
+    cachedPromptTokens: null,
+    cacheWriteTokens: null,
+    costNanoUsd: null,
+  });
+}
 
 // /////////////////////////////////////////////
 /* Client */
@@ -100,6 +139,12 @@ export async function embedDocuments(
     },
   });
 
+  await recordVoyageUsage({
+    stage: LlmCallStage.ChunkEmbedding,
+    modelId: VOYAGE_INDEX_MODEL,
+    response,
+  });
+
   // Voyage reports an index precisely because response order is not guaranteed.
   // Trusting position instead would attach every vector to the wrong chunk, which
   // no error would ever surface — only permanently wrong search results.
@@ -128,6 +173,12 @@ export async function embedQuery(input: EmbedQueryInput): Promise<number[]> {
       input_type: VoyageInputType.Query,
       output_dimension: CHUNK_EMBEDDING_DIMENSIONS,
     },
+  });
+
+  await recordVoyageUsage({
+    stage: LlmCallStage.QueryEmbedding,
+    modelId: VOYAGE_QUERY_MODEL,
+    response,
   });
 
   const embedding = response.data[0]?.embedding;
@@ -161,6 +212,12 @@ export async function rerankDocuments(
       return_documents: false,
       ...(input.topK === undefined ? {} : { top_k: input.topK }),
     },
+  });
+
+  await recordVoyageUsage({
+    stage: input.stage,
+    modelId: VOYAGE_RERANK_MODEL,
+    response,
   });
 
   // Deliberately unlike embedDocuments, which asserts every input came back:

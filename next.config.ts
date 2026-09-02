@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   // CI gates typecheck separately; keep the build focused on bundling.
@@ -14,7 +13,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
-  silent: true,
-  tunnelRoute: "/monitoring",
-});
+export default nextConfig;

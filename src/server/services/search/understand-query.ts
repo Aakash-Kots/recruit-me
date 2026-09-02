@@ -1,6 +1,6 @@
 import { MODEL_QUERY_UNDERSTANDING } from "@/lib/constants/models";
 import { SEARCH_QUERY_UNDERSTANDING_TIMEOUT_MS } from "@/lib/constants/search";
-import { ReasoningEffort } from "@/lib/enums/ai";
+import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { buildQueryUnderstandingMessages } from "@/lib/helpers/search/build-query-understanding-messages";
 import { type SearchIntent, searchIntentSchema } from "@/lib/schemas";
@@ -71,6 +71,7 @@ export async function understandQuery(
     model: MODEL_QUERY_UNDERSTANDING,
     schema: searchIntentSchema,
     schemaName: "search_intent",
+    stage: LlmCallStage.QueryUnderstanding,
     reasoningEffort: ReasoningEffort.Low,
     messages: buildQueryUnderstandingMessages(input.rawQuery),
     timeoutMs: SEARCH_QUERY_UNDERSTANDING_TIMEOUT_MS,

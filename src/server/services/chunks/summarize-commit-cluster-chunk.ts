@@ -4,7 +4,7 @@ import {
   COMMIT_CLUSTER_MIN_SUMMARY_CHARACTERS,
 } from "@/lib/constants/chunks";
 import { MODEL_COMMIT_SUMMARY } from "@/lib/constants/models";
-import { ReasoningEffort } from "@/lib/enums/ai";
+import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ValidationError } from "@/lib/errors/common";
 import { buildCommitClusterChunk } from "@/lib/helpers/chunks/build-commit-cluster-chunk";
@@ -93,6 +93,7 @@ export async function summarizeCommitClusterChunk(
     model: MODEL_COMMIT_SUMMARY,
     schema: commitClusterSummarySchema,
     schemaName: "commit_cluster_summary",
+    stage: LlmCallStage.CommitSummary,
     reasoningEffort: ReasoningEffort.Medium,
     messages: buildCommitClusterMessages(source),
   });

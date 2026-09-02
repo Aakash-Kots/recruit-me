@@ -15,6 +15,7 @@ import {
   StructuredCompletionTimeoutError,
   StructuredCompletionTruncatedError,
 } from "@/lib/errors/ai";
+import { readOpenRouterUsage } from "@/lib/helpers/ai/read-openrouter-usage";
 import type {
   CompletionMessage,
   OpenRouterPlugin,
@@ -22,6 +23,7 @@ import type {
   StructuredCompletionResult,
 } from "@/lib/types/ai";
 import { openrouter } from "@/server/ai/openrouter";
+import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -109,16 +111,6 @@ function readServingProvider(completion: object): string | null {
   return typeof provider === "string" ? provider : null;
 }
 
-// Providers that cache a prefix implicitly report it here and nowhere else, so a
-// stage holding a rubric byte-identical across calls has no other way to tell a
-// working cache from a silently missing one.
-/** Read the cached share of a completion's prompt, when the provider reports it. */
-function readCachedPromptTokens(
-  usage: OpenAI.Completions.CompletionUsage | undefined,
-): number | null {
-  return usage?.prompt_tokens_details?.cached_tokens ?? null;
-}
-
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -179,6 +171,15 @@ export async function createStructuredCompletion<TResult>(
         throw error;
       });
 
+    // Recorded per attempt rather than per successful call: a schema retry and a
+    // truncated response are both billed, and they are the costliest failures.
+    await recordLlmUsage({
+      stage: input.stage,
+      modelId: completion.model,
+      providerSlug: readServingProvider(completion),
+      ...readOpenRouterUsage(completion.usage),
+    });
+
     // Truncation produces invalid JSON that a retry reproduces exactly, because
     // the retry inherits the same output ceiling. Fail instead of burning it.
     if (completion.choices[0]?.finish_reason === "length") {
@@ -195,8 +196,7 @@ export async function createStructuredCompletion<TResult>(
         data: parsed.data,
         servingModel: completion.model,
         servingProvider: readServingProvider(completion),
-        promptTokens: completion.usage?.prompt_tokens ?? 0,
-        cachedPromptTokens: readCachedPromptTokens(completion.usage),
+        attemptCount: attempt + 1,
       };
     }
 

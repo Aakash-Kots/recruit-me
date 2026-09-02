@@ -1,6 +1,11 @@
 import { MODEL_RESUME_PARSE } from "@/lib/constants/models";
 import { OPENROUTER_PDF_PLUGINS } from "@/lib/constants/openrouter";
-import { ContentPartType, MessageRole, ReasoningEffort } from "@/lib/enums/ai";
+import {
+  ContentPartType,
+  LlmCallStage,
+  MessageRole,
+  ReasoningEffort,
+} from "@/lib/enums/ai";
 import { ResumeExtractionMethod } from "@/lib/enums/resume";
 import { buildResumeParsePrompt } from "@/lib/helpers/resume/build-resume-parse-prompt";
 import { parsedResumeSchema } from "@/lib/schemas";
@@ -64,6 +69,7 @@ export async function parseResumeContent(
     model: MODEL_RESUME_PARSE,
     schema: parsedResumeSchema,
     schemaName: "parsed_resume",
+    stage: LlmCallStage.ResumeParse,
     reasoningEffort: ReasoningEffort.Medium,
     messages: toParseMessages(input),
     ...(isMultimodal ? { plugins: OPENROUTER_PDF_PLUGINS } : {}),
