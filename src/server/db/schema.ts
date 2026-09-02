@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -77,6 +78,19 @@ export const chunkTypeEnum = pgEnum("chunk_type", [
   "repo_summary",
   "commit_cluster",
   "claim_statement",
+]);
+
+export const llmCallStageEnum = pgEnum("llm_call_stage", [
+  "resume_parse",
+  "resume_skill_classification",
+  "claim_extraction",
+  "commit_summary",
+  "claim_adjudication",
+  "query_understanding",
+  "chunk_embedding",
+  "query_embedding",
+  "candidate_rerank",
+  "claim_rerank",
 ]);
 
 // /////////////////////////////////////////////
@@ -585,5 +599,42 @@ export const profileChunk = pgTable(
       table.sourceId,
       table.embeddingVersion,
     ),
+  ],
+);
+
+// /////////////////////////////////////////////
+/* Operations tables */
+// /////////////////////////////////////////////
+
+// Deliberately carries no subject id: query understanding, query embedding and
+// candidate rerank have no candidate, and a column null on a third of rows is
+// one nothing can be attributed from.
+export const llmUsage = pgTable(
+  "llm_usage",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    stage: llmCallStageEnum("stage").notNull(),
+    // The model that served the call, never the constant that requested it:
+    // under dynamic routing those differ, and attributing cost to the requested
+    // slug attributes it to a name nothing was billed against.
+    modelId: text("model_id").notNull(),
+    providerSlug: text("provider_slug"),
+    promptTokens: integer("prompt_tokens").notNull(),
+    completionTokens: integer("completion_tokens").notNull(),
+    // Null and zero are different answers: null is a vendor reporting no cache
+    // accounting at all, zero is one reporting a miss. A stage re-sending a
+    // byte-identical rubric must tell those apart before trusting the cache.
+    cachedPromptTokens: integer("cached_prompt_tokens"),
+    cacheWriteTokens: integer("cache_write_tokens"),
+    // Nano-USD as an integer, because a float cannot sum money and micro-USD
+    // rounds the cheapest stage toward zero. Null when the vendor reports no
+    // cost, which is not the same fact as a free call.
+    costNanoUsd: bigint("cost_nano_usd", { mode: "number" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("llm_usage_stage_created_idx").on(table.stage, table.createdAt),
   ],
 );

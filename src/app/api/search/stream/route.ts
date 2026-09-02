@@ -1,10 +1,20 @@
 import {
+  RateLimiterMemory,
+  RateLimiterRedis,
+  RateLimiterRes,
+} from "rate-limiter-flexible";
+import {
+  SEARCH_RATE_LIMIT,
+  SEARCH_RATE_LIMIT_WINDOW_SECONDS,
+} from "@/lib/constants/search";
+import {
   SEARCH_DROP_PARAM,
   SEARCH_QUERY_PARAM,
 } from "@/lib/constants/search-terminal";
 import { SearchStage, SearchStreamEvent } from "@/lib/enums/search-terminal";
 import { StructuredCompletionTimeoutError } from "@/lib/errors/ai";
 import { AppError } from "@/lib/errors/common";
+import { SearchRateLimitError } from "@/lib/errors/search";
 import { applyIntentOverrides } from "@/lib/helpers/search/apply-intent-overrides";
 import { parseSearchIntentDrops } from "@/lib/helpers/search/parse-search-intent-drops";
 import { toSearchTerminalResult } from "@/lib/helpers/search/to-search-terminal-result";
@@ -14,11 +24,17 @@ import {
   type SearchStreamMessage,
 } from "@/lib/schemas";
 import type { EventStreamMessage } from "@/lib/types/event-stream";
+import { embedQuery } from "@/server/ai/voyage";
 import { getUser } from "@/server/auth";
+import {
+  readCachedQueryEmbedding,
+  writeCachedQueryEmbedding,
+} from "@/server/cache/query-embedding-cache";
 import {
   readCachedSearchIntent,
   writeCachedSearchIntent,
 } from "@/server/cache/search-intent-cache";
+import { redis } from "@/server/redis";
 import { rerankCandidates } from "@/server/services/search/rerank-candidates";
 import { retrieveCandidates } from "@/server/services/search/retrieve-candidates";
 import { scoreCandidates } from "@/server/services/search/score-candidates";
@@ -33,11 +49,27 @@ type RunSearchStreamInput = {
   query: string;
   drops: SearchIntentDrop[];
   signal: AbortSignal;
+  userId: string;
 };
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
+
+// Bounds spend, not abuse: every accepted search is a paid parse plus one to
+// four paid reranker calls, and the intent cache covers only the first.
+const searchRateLimiter = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: "search",
+  points: SEARCH_RATE_LIMIT,
+  duration: SEARCH_RATE_LIMIT_WINDOW_SECONDS,
+  // A Redis outage degrades to per-instance counting rather than blocking every
+  // search, which also means local development needs no Redis running.
+  insuranceLimiter: new RateLimiterMemory({
+    points: SEARCH_RATE_LIMIT,
+    duration: SEARCH_RATE_LIMIT_WINDOW_SECONDS,
+  }),
+});
 
 /** Shown when a stage throws something that is not a typed domain error. */
 const SEARCH_FAILED_MESSAGE = "Search failed. Try again.";
@@ -79,10 +111,21 @@ async function* runSearchStream({
   query,
   drops,
   signal,
+  userId,
 }: RunSearchStreamInput): AsyncGenerator<SearchStreamMessage> {
   let stage = SearchStage.Understand;
 
   try {
+    // Thrown rather than returned as a 429: the catch below renders any AppError
+    // as an error line, while a non-2xx status reaches the recruiter verbatim.
+    try {
+      await searchRateLimiter.consume(userId);
+    } catch (error) {
+      // Only a spent budget is a rate limit; a Redis outage must not read as one.
+      if (error instanceof RateLimiterRes) throw new SearchRateLimitError();
+      throw error;
+    }
+
     yield { event: SearchStreamEvent.Status, stage };
 
     const cached = await readCachedSearchIntent(query);
@@ -109,7 +152,19 @@ async function* runSearchStream({
     stage = SearchStage.Recall;
     yield { event: SearchStreamEvent.Status, stage };
 
-    const retrieval = await retrieveCandidates({ intent });
+    // Keyed on the parsed phrase, which drops never touch — so removing a filter
+    // chip reuses this vector as well as the parse.
+    const cachedEmbedding = await readCachedQueryEmbedding(intent.semanticQuery);
+    const queryEmbedding =
+      cachedEmbedding ?? (await embedQuery({ text: intent.semanticQuery }));
+    if (cachedEmbedding === null) {
+      await writeCachedQueryEmbedding({
+        semanticQuery: intent.semanticQuery,
+        embedding: queryEmbedding,
+      });
+    }
+
+    const retrieval = await retrieveCandidates({ intent, queryEmbedding });
 
     if (signal.aborted) return;
 
@@ -187,7 +242,8 @@ export const dynamic = "force-dynamic";
 
 /** Stream one search, reporting every pipeline stage as it actually settles. */
 export async function GET(request: Request): Promise<Response> {
-  if (!(await getUser())) {
+  const user = await getUser();
+  if (!user) {
     return new Response("Unauthorized", { status: 401 });
   }
 
@@ -209,6 +265,7 @@ export async function GET(request: Request): Promise<Response> {
           url.searchParams.getAll(SEARCH_DROP_PARAM),
         ),
         signal: request.signal,
+        userId: user.id,
       }),
     ),
     signal: request.signal,

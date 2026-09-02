@@ -1,6 +1,7 @@
 import type { z } from "zod/v4";
 import type {
   ContentPartType,
+  LlmCallStage,
   MessageRole,
   OpenRouterPdfEngine,
   ReasoningEffort,
@@ -40,6 +41,8 @@ export type StructuredCompletionInput<TResult> = {
   /** Names the JSON schema in the request; use snake_case per the stage. */
   schemaName: string;
   reasoningEffort: ReasoningEffort;
+  /** Which pipeline stage this call is for, so its spend is attributable. */
+  stage: LlmCallStage;
   plugins?: readonly OpenRouterPlugin[];
   /** Tighter than the client ceiling, for a stage someone is sitting and waiting on. */
   timeoutMs?: number;
@@ -67,10 +70,28 @@ export type StructuredCompletionResult<TResult> = {
   data: TResult;
   servingModel: string;
   servingProvider: string | null;
+  // A schema refinement can repair a bad response through a correction turn, so
+  // without this a model that only complies after being told looks identical to
+  // one that complied first time — and costs twice as much.
+  /** Which attempt produced this result, counting from one. */
+  attemptCount: number;
+};
+
+// Null and zero are different answers throughout: null is a vendor reporting no
+// accounting for a field, zero is one reporting a genuine miss.
+/** The usage an OpenRouter completion reports, beyond what the OpenAI SDK types. */
+export type OpenRouterUsage = {
   promptTokens: number;
-  // Null and zero are different answers: null is a provider that reports no cache
-  // accounting at all, zero is one that reports a miss. A stage that re-sends a
-  // rubric on every call needs to tell those apart before trusting the cache.
-  /** Prompt tokens served from the provider's cached prefix. */
+  completionTokens: number;
   cachedPromptTokens: number | null;
+  cacheWriteTokens: number | null;
+  /** Null when the response carries no cost, which is not the same as free. */
+  costNanoUsd: number | null;
+};
+
+/** One vendor call's realized accounting, as the usage ledger stores it. */
+export type LlmUsageRecord = OpenRouterUsage & {
+  stage: LlmCallStage;
+  modelId: string;
+  providerSlug: string | null;
 };

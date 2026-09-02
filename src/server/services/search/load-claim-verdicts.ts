@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { SEARCH_CLAIM_RELEVANCE_MIN_SCORE } from "@/lib/constants/search";
 import { CLAIM_EVIDENCE_VERSION } from "@/lib/constants/verification";
+import { LlmCallStage } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
 import { toClaimType } from "@/lib/helpers/claims/to-claim-type";
 import { toClaimVerdict } from "@/lib/helpers/claims/to-claim-verdict";
@@ -57,7 +58,11 @@ async function selectByRerank(
 
   const rankedPerAssertion = await Promise.all(
     claimsToVerify.map((assertion) =>
-      rerankDocuments({ query: assertion, documents: statements }),
+      rerankDocuments({
+        query: assertion,
+        documents: statements,
+        stage: LlmCallStage.ClaimRerank,
+      }),
     ),
   );
 

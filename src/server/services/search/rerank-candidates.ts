@@ -1,4 +1,5 @@
 import { SEARCH_RERANK_TOP_K } from "@/lib/constants/search";
+import { LlmCallStage } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
 import { buildRerankDocument } from "@/lib/helpers/search/build-rerank-document";
 import type {
@@ -59,6 +60,7 @@ export async function rerankCandidates(
       query: input.semanticQuery,
       documents,
       topK: SEARCH_RERANK_TOP_K,
+      stage: LlmCallStage.CandidateRerank,
     });
 
     // Already sorted by descending score, so position is the new ordering.

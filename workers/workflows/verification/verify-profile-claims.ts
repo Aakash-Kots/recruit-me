@@ -54,8 +54,6 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
         failedCount: 0,
         skippedCount: 0,
         verdictCounts: {},
-        promptTokens: 0,
-        cachedPromptTokens: null,
         skippedForMissingEvidence: true,
       };
     }
@@ -63,10 +61,6 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
     let adjudicatedCount = 0;
     let failedCount = 0;
     let skippedCount = 0;
-    let promptTokens = 0;
-    // Null until some provider reports cache accounting, so a provider that
-    // reports nothing stays distinguishable from one reporting a miss.
-    let cachedPromptTokens: number | null = null;
     const verdictCounts: Partial<Record<ClaimVerdict, number>> = {};
 
     // Sequential rather than parallel: the SDK charges two round trips per
@@ -82,11 +76,6 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
       adjudicatedCount += result.writtenCount;
       failedCount += result.failedCount;
       skippedCount += result.skippedCount;
-      promptTokens += result.promptTokens;
-      if (result.cachedPromptTokens !== null) {
-        cachedPromptTokens =
-          (cachedPromptTokens ?? 0) + result.cachedPromptTokens;
-      }
       if (result.verdict) {
         verdictCounts[result.verdict] =
           (verdictCounts[result.verdict] ?? 0) + 1;
@@ -103,8 +92,6 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
       failedCount,
       skippedCount,
       verdictCounts,
-      promptTokens,
-      cachedPromptTokens,
       skippedForMissingEvidence: false,
     };
   },

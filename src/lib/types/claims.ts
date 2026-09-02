@@ -464,15 +464,25 @@ export type AdjudicatedVerdict = {
   providerSlug: string | null;
 };
 
-// The token counts are reported, never stored: they say what the call cost, not
-// what it decided, and the cache they measure is a property of the rubric rather
-// than of any one verdict.
-/** One adjudication, beside what the completion that produced it cost. */
-export type ClaimAdjudicationOutcome = {
-  verdict: AdjudicatedVerdict;
-  promptTokens: number;
-  /** Null when the provider reports no cache accounting at all. */
-  cachedPromptTokens: number | null;
+// Carries the serving model and provider because the point of the queue is to
+// measure a false-positive rate, and under dynamic routing that rate is a
+// property of whoever served the call rather than of the slug requested.
+/** One contradicted verdict, as the hand review reads it. */
+export type ContradictedVerdictReview = {
+  claimEvidenceId: string;
+  profileClaimId: string;
+  candidateProfileId: string;
+  candidateName: string;
+  claimType: ClaimType;
+  statement: string;
+  subject: string;
+  confidence: number;
+  rationale: string;
+  adjudicatedAt: Date;
+  modelId: string;
+  providerSlug: string | null;
+  citedRepositories: ClaimVerdictCitation[];
+  citedCommitCount: number;
 };
 
 /** One repository a verdict rested on, as the dashboard renders it. */

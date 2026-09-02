@@ -57,6 +57,13 @@
       "when": 1788315946848,
       "tag": "0007_left_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1788388338659,
+      "tag": "0008_ambitious_black_crow",
+      "breakpoints": true
     }
   ]
 }

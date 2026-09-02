@@ -9,7 +9,6 @@ import type {
   CandidateProfileSummary,
   CandidateRetrieval,
 } from "@/lib/types/search";
-import { embedQuery } from "@/server/ai/voyage";
 import { dbRead } from "@/server/db/client";
 import { candidateProfile, user } from "@/server/db/schema";
 import { findChunkContents } from "@/server/services/chunks/find-chunk-contents";
@@ -23,8 +22,12 @@ import {
 /* Types */
 // /////////////////////////////////////////////
 
+// The embedding is passed in rather than computed here: its cache lives behind
+// `server-only` Redis, and reaching that from a service would make this module
+// unimportable from the Hono server and the workers.
 type RetrieveCandidatesInput = {
   intent: SearchIntent;
+  queryEmbedding: number[];
 };
 
 // /////////////////////////////////////////////
@@ -62,13 +65,12 @@ async function findCandidateProfiles(
 export async function retrieveCandidates(
   input: RetrieveCandidatesInput,
 ): Promise<CandidateRetrieval> {
-  const queryEmbedding = await embedQuery({ text: input.intent.semanticQuery });
   const filters = buildHardFilters(input.intent);
 
   // In parallel because neither path informs the other, and the slower of the two
   // sets the latency floor either way.
   const [vectorChunks, fullTextChunks] = await Promise.all([
-    runVectorRetrieval({ queryEmbedding, filters }),
+    runVectorRetrieval({ queryEmbedding: input.queryEmbedding, filters }),
     runFullTextRetrieval({
       semanticQuery: input.intent.semanticQuery,
       filters,

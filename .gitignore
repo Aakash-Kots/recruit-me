@@ -32,7 +32,6 @@ yarn-error.log*
 .env.development.local
 .env.test.local
 .env.production.local
-.env.sentry-build-plugin
 
 # build caches
 .eslintcache
@@ -40,9 +39,6 @@ tsconfig.tsbuildinfo
 
 # vercel
 .vercel
-
-# sentry
-.sentryclirc
 
 # claude code
 .claude/worktrees/

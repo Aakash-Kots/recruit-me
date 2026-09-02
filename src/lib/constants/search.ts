@@ -31,6 +31,23 @@ export const SEARCH_INTENT_CACHE_PREFIX = "search-intent";
 /** Lifetime of a cached query parse, in seconds. */
 export const SEARCH_INTENT_CACHE_TTL_SECONDS = 86_400;
 
+/** Redis key namespace for embedded query phrases. */
+export const SEARCH_QUERY_EMBEDDING_CACHE_PREFIX = "search-query-embedding";
+
+// Matched to the intent cache deliberately: both entries are written on the same
+// miss, and a split lifetime means a search paying for half a cached pair.
+/** Lifetime of a cached query embedding, in seconds. */
+export const SEARCH_QUERY_EMBEDDING_CACHE_TTL_SECONDS = 86_400;
+
+// Every accepted search is a paid parse plus one to four paid reranker calls, and
+// the intent cache covers only the first. Set above real shortlist iteration and
+// below a loop.
+/** Searches one recruiter may run per window. */
+export const SEARCH_RATE_LIMIT = 60;
+
+/** Window the search rate limit is measured over, in seconds. */
+export const SEARCH_RATE_LIMIT_WINDOW_SECONDS = 3_600;
+
 // From the original reciprocal-rank-fusion paper. RRF's insensitivity to k is
 // most of why it was chosen, so this is not worth tuning before there is a golden
 // set to tune against.

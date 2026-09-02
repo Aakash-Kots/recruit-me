@@ -1,6 +1,6 @@
 import { CLAIM_TYPES_NEVER_VERIFIABLE } from "@/lib/constants/claims";
 import { MODEL_CLAIM_EXTRACTION } from "@/lib/constants/models";
-import { ReasoningEffort } from "@/lib/enums/ai";
+import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { ClaimType, ClaimVerifiability } from "@/lib/enums/claims";
 import { buildSkillClassificationMessages } from "@/lib/helpers/claims/build-skill-classification-messages";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
@@ -35,6 +35,7 @@ export async function classifyResumeSkills(
     model: MODEL_CLAIM_EXTRACTION,
     schema: classifiedSkillsSchema,
     schemaName: "classified_skills",
+    stage: LlmCallStage.ResumeSkillClassification,
     reasoningEffort: ReasoningEffort.Low,
     messages: buildSkillClassificationMessages(
       input.skills.map((skill) => skill.name),
