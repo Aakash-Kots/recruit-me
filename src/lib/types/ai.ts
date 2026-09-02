@@ -41,6 +41,12 @@ export type StructuredCompletionInput<TResult> = {
   schemaName: string;
   reasoningEffort: ReasoningEffort;
   plugins?: readonly OpenRouterPlugin[];
+  /** Tighter than the client ceiling, for a stage someone is sitting and waiting on. */
+  timeoutMs?: number;
+  // Without this the request outlives its caller: a closed tab aborts the
+  // response while the completion keeps running, and keeps billing.
+  /** Cancels the request when the caller goes away. */
+  signal?: AbortSignal;
 };
 
 // Sparse by design: the reranker returns only the documents that survived top_k,

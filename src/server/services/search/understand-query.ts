@@ -1,4 +1,5 @@
 import { MODEL_QUERY_UNDERSTANDING } from "@/lib/constants/models";
+import { SEARCH_QUERY_UNDERSTANDING_TIMEOUT_MS } from "@/lib/constants/search";
 import { ReasoningEffort } from "@/lib/enums/ai";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { buildQueryUnderstandingMessages } from "@/lib/helpers/search/build-query-understanding-messages";
@@ -11,6 +12,8 @@ import { createStructuredCompletion } from "@/server/ai/structured-completion";
 
 type UnderstandQueryInput = {
   rawQuery: string;
+  /** Cancels the parse when the searcher navigates away or closes the tab. */
+  signal?: AbortSignal;
 };
 
 type NormalizeIntentInput = {
@@ -70,6 +73,8 @@ export async function understandQuery(
     schemaName: "search_intent",
     reasoningEffort: ReasoningEffort.Low,
     messages: buildQueryUnderstandingMessages(input.rawQuery),
+    timeoutMs: SEARCH_QUERY_UNDERSTANDING_TIMEOUT_MS,
+    signal: input.signal,
   });
 
   return normalizeIntent({

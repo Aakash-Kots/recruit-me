@@ -1,4 +1,5 @@
 import type OpenAI from "openai";
+import { APIConnectionTimeoutError, APIUserAbortError } from "openai";
 import { z } from "zod/v4";
 import {
   OPENROUTER_PROVIDER_PREFERENCES,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/enums/ai";
 import {
   StructuredCompletionError,
+  StructuredCompletionTimeoutError,
   StructuredCompletionTruncatedError,
 } from "@/lib/errors/ai";
 import type {
@@ -157,7 +159,25 @@ export async function createStructuredCompletion<TResult>(
       provider: OPENROUTER_PROVIDER_PREFERENCES,
       plugins: input.plugins,
     };
-    const completion = await openrouter.chat.completions.create(body);
+    // Passed as request options rather than in the body: both are transport
+    // concerns, and the SDK applies them across its own internal retries too.
+    const completion = await openrouter.chat.completions
+      .create(body, {
+        ...(input.timeoutMs === undefined ? {} : { timeout: input.timeoutMs }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      })
+      .catch((error: unknown) => {
+        // A caller-side abort is the caller leaving, not a failure to report,
+        // so it propagates untouched. A timeout becomes a typed error, because
+        // "the provider never answered" is copy someone waiting can act on.
+        if (error instanceof APIUserAbortError) throw error;
+        if (error instanceof APIConnectionTimeoutError) {
+          throw new StructuredCompletionTimeoutError(
+            `${input.schemaName} timed out waiting for the model`,
+          );
+        }
+        throw error;
+      });
 
     // Truncation produces invalid JSON that a retry reproduces exactly, because
     // the retry inherits the same output ceiling. Fail instead of burning it.

@@ -20,6 +20,7 @@ export function fuseByReciprocalRank(lists: RankedChunk[][]): FusedChunk[] {
         id: chunk.id,
         candidateProfileId: chunk.candidateProfileId,
         chunkType: chunk.chunkType,
+        sourceId: chunk.sourceId,
         fusedScore: (current?.fusedScore ?? 0) + contribution,
       });
     });

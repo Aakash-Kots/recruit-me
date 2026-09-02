@@ -24,6 +24,7 @@ function buildChunk(overrides: ChunkOverrides): FusedChunk {
     id: overrides.id,
     candidateProfileId: overrides.candidateProfileId,
     chunkType: overrides.chunkType ?? ChunkType.CommitCluster,
+    sourceId: `source-${overrides.id}`,
     fusedScore: overrides.fusedScore,
   };
 }

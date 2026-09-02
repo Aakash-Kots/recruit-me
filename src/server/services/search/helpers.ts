@@ -16,7 +16,7 @@ import {
 } from "@/lib/constants/search";
 import { toChunkType } from "@/lib/helpers/chunks/to-chunk-type";
 import type { SearchIntent } from "@/lib/schemas";
-import type { RankedChunk, VectorRetrieval } from "@/lib/types/search";
+import type { RankedChunk } from "@/lib/types/search";
 import { dbRead } from "@/server/db/client";
 import { candidateProfile, profileChunk } from "@/server/db/schema";
 
@@ -38,6 +38,7 @@ type RetrievedRow = {
   id: string;
   candidateProfileId: string;
   chunkType: string;
+  sourceId: string;
   score: number;
 };
 
@@ -66,7 +67,18 @@ function supportsIterativeScan(): Promise<boolean> {
     .execute(
       sql`select count(*)::int as present from pg_settings where name = 'hnsw.iterative_scan'`,
     )
-    .then((result) => Number(result.rows[0]?.present ?? 0) > 0)
+    .then((result) => {
+      const isSupported = Number(result.rows[0]?.present ?? 0) > 0;
+      // Logged rather than streamed: recall being short of what the filters allow
+      // is a fact about this database's extension version, and the recruiter
+      // reading the results cannot act on it.
+      if (!isSupported) {
+        console.warn(
+          "[search] pgvector cannot scan iteratively; recall may be short of what the filters allow.",
+        );
+      }
+      return isSupported;
+    })
     .catch(() => false);
 
   return iterativeScanSupport;
@@ -82,6 +94,7 @@ function toRankedChunks(rows: RetrievedRow[]): RankedChunk[] {
         id: row.id,
         candidateProfileId: row.candidateProfileId,
         chunkType,
+        sourceId: row.sourceId,
         score: Number(row.score),
       },
     ];
@@ -128,7 +141,7 @@ export function buildHardFilters(intent: SearchIntent): SQL[] {
 /** Approximate-nearest-neighbour recall, with the index knobs scoped to one transaction. */
 export async function runVectorRetrieval(
   input: VectorRetrievalInput,
-): Promise<VectorRetrieval> {
+): Promise<RankedChunk[]> {
   const distance = cosineDistance(profileChunk.embedding, input.queryEmbedding);
   const isIterativeScanEnabled = await supportsIterativeScan();
 
@@ -155,6 +168,7 @@ export async function runVectorRetrieval(
         id: profileChunk.id,
         candidateProfileId: profileChunk.candidateProfileId,
         chunkType: profileChunk.chunkType,
+        sourceId: profileChunk.sourceId,
         score: sql<number>`1 - (${distance})`,
       })
       .from(profileChunk)
@@ -170,7 +184,7 @@ export async function runVectorRetrieval(
       .limit(SEARCH_CHUNK_CANDIDATE_LIMIT);
   });
 
-  return { chunks: toRankedChunks(rows), isIterativeScanEnabled };
+  return toRankedChunks(rows);
 }
 
 /** Sparse recall over the same chunks, which is what keeps literals honest. */
@@ -197,6 +211,7 @@ export async function runFullTextRetrieval(
       id: profileChunk.id,
       candidateProfileId: profileChunk.candidateProfileId,
       chunkType: profileChunk.chunkType,
+      sourceId: profileChunk.sourceId,
       score: rank,
     })
     .from(profileChunk)

@@ -11,6 +11,16 @@ export class StructuredCompletionError extends AppError {
   }
 }
 
+// Distinct from a schema failure: nothing was wrong with the request, the
+// provider simply never answered. Typed so the copy a waiting person reads can
+// say that rather than "something went wrong".
+/** A completion exceeded the wall time its caller was willing to wait. */
+export class StructuredCompletionTimeoutError extends AppError {
+  constructor(message = "The model did not respond in time") {
+    super("STRUCTURED_COMPLETION_TIMEOUT", message);
+  }
+}
+
 /** The model hit its output ceiling mid-JSON; retrying the same call repeats it. */
 export class StructuredCompletionTruncatedError extends AppError {
   constructor(message = "Structured completion was truncated") {

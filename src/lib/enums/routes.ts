@@ -12,4 +12,8 @@ export enum AppRoute {
   Dashboard = "/dashboard",
   /** Nested under Dashboard, so the existing protected prefix already gates it. */
   Search = "/dashboard/search",
+  // A Next route handler rather than a Hono one: the session cookie is
+  // host-scoped to the web app, and EventSource cannot carry a bearer token.
+  /** Server-Sent Events endpoint the search terminal streams a run from. */
+  SearchStream = "/api/search/stream",
 }

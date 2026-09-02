@@ -13,6 +13,7 @@ function buildChunk(id: string, candidateProfileId = "candidate-1"): RankedChunk
     id,
     candidateProfileId,
     chunkType: ChunkType.RepoSummary,
+    sourceId: `repository-${id}`,
     score: 0,
   };
 }

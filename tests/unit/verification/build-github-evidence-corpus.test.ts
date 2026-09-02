@@ -191,6 +191,26 @@ describe("buildGithubEvidenceCorpus", () => {
     expect(corpus.commits).toHaveLength(0);
   });
 
+  // GitHub has no language for a framework, so these tokens are the only signal
+  // a SwiftUI or GraphQL claim can ever match. Splitting on the case boundary
+  // alone destroyed the very name being claimed.
+  test("a CamelCase name yields the whole word as well as its parts", () => {
+    const corpus = buildGithubEvidenceCorpus(
+      buildSource({
+        repositories: [
+          buildRepository({ description: "Built with SwiftUI and GraphQL" }),
+        ],
+      }),
+    );
+
+    const tokens = corpus.repositories[0]?.normalizedTextTokens ?? [];
+    expect(tokens).toContain("swiftui");
+    expect(tokens).toContain("graphql");
+    // The halves still have to survive, or `go-kit` stops matching `kit`.
+    expect(tokens).toContain("swift");
+    expect(tokens).toContain("ui");
+  });
+
   test("a candidate with no account reports no coverage rather than failing", () => {
     const corpus = buildGithubEvidenceCorpus(
       buildSource({ login: null, repositories: [], languages: [] }),

@@ -1,0 +1,216 @@
+import {
+  SEARCH_DROP_PARAM,
+  SEARCH_QUERY_PARAM,
+} from "@/lib/constants/search-terminal";
+import { SearchStage, SearchStreamEvent } from "@/lib/enums/search-terminal";
+import { StructuredCompletionTimeoutError } from "@/lib/errors/ai";
+import { AppError } from "@/lib/errors/common";
+import { applyIntentOverrides } from "@/lib/helpers/search/apply-intent-overrides";
+import { parseSearchIntentDrops } from "@/lib/helpers/search/parse-search-intent-drops";
+import { toSearchTerminalResult } from "@/lib/helpers/search/to-search-terminal-result";
+import {
+  searchQuerySchema,
+  type SearchIntentDrop,
+  type SearchStreamMessage,
+} from "@/lib/schemas";
+import type { EventStreamMessage } from "@/lib/types/event-stream";
+import { getUser } from "@/server/auth";
+import {
+  readCachedSearchIntent,
+  writeCachedSearchIntent,
+} from "@/server/cache/search-intent-cache";
+import { rerankCandidates } from "@/server/services/search/rerank-candidates";
+import { retrieveCandidates } from "@/server/services/search/retrieve-candidates";
+import { scoreCandidates } from "@/server/services/search/score-candidates";
+import { understandQuery } from "@/server/services/search/understand-query";
+import { createEventStreamResponse } from "@/server/streaming/create-event-stream-response";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type RunSearchStreamInput = {
+  query: string;
+  drops: SearchIntentDrop[];
+  signal: AbortSignal;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** Shown when a stage throws something that is not a typed domain error. */
+const SEARCH_FAILED_MESSAGE = "Search failed. Try again.";
+
+// Names the cause, because the fix is genuinely "try again" here — the parse is
+// cached on success, so a retry that lands is also permanently faster.
+/** Shown when the query parse ran out of the time a person will wait. */
+const SEARCH_TIMEOUT_MESSAGE =
+  "The model took too long to read your query — this is usually a busy provider rather than anything wrong with the search.";
+
+// Names the consequence rather than the component: "the reranker was
+// unreachable" is a fact about our infrastructure that a recruiter cannot use.
+/** Shown when the cross-encoder was unreachable and recall order was kept. */
+const RERANK_DEGRADED_MESSAGE =
+  "Our ranking service is unavailable right now, so these matches are in search order rather than our best order.";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// The frame's event name is read off the message rather than passed beside it,
+// so the SSE event and the payload's discriminant can never drift apart.
+/** Wrap each domain message in the envelope's event/data shape. */
+async function* toStreamFrames(
+  messages: AsyncGenerator<SearchStreamMessage>,
+): AsyncGenerator<EventStreamMessage<SearchStreamEvent, SearchStreamMessage>> {
+  for await (const message of messages) {
+    yield { event: message.event, data: message };
+  }
+}
+
+// Composed here rather than in a service, for the same reason the harness did
+// it in the view. search-intent-cache.ts carries no "server-only" itself, but it
+// imports @/server/redis, which does — and that package throws on import outside
+// React Server Components. A service reaching the cache would therefore stop
+// being importable by the Hono server and the Inngest workers.
+/** Parse, recall, rerank and score, naming each stage as it begins. */
+async function* runSearchStream({
+  query,
+  drops,
+  signal,
+}: RunSearchStreamInput): AsyncGenerator<SearchStreamMessage> {
+  let stage = SearchStage.Understand;
+
+  try {
+    yield { event: SearchStreamEvent.Status, stage };
+
+    const cached = await readCachedSearchIntent(query);
+    const parsedIntent =
+      cached ?? (await understandQuery({ rawQuery: query, signal }));
+    if (cached === null) {
+      await writeCachedSearchIntent({ rawQuery: query, intent: parsedIntent });
+    }
+
+    // After the cache read, never folded into its key: a drop must not re-pay
+    // for a parse, or removing a filter stops being cheap enough to encourage.
+    const intent = applyIntentOverrides(parsedIntent, drops);
+
+    yield {
+      event: SearchStreamEvent.Intent,
+      intent,
+      isCached: cached !== null,
+    };
+
+    // Every check is a spend control, not politeness: the rerank below is the
+    // only paid call left in the query path, and a closed tab should not buy it.
+    if (signal.aborted) return;
+
+    stage = SearchStage.Recall;
+    yield { event: SearchStreamEvent.Status, stage };
+
+    const retrieval = await retrieveCandidates({ intent });
+
+    if (signal.aborted) return;
+
+    stage = SearchStage.Rerank;
+    yield { event: SearchStreamEvent.Status, stage };
+
+    const reranked = await rerankCandidates({
+      candidates: retrieval.candidates,
+      semanticQuery: intent.semanticQuery,
+    });
+
+    // A silently degraded search looks identical to a healthy one. It is the one
+    // pipeline fact that changed what the reader is looking at, so it is also
+    // the only one that survives the log being taken off the page.
+    if (!reranked.isRerankApplied) {
+      yield { event: SearchStreamEvent.Warn, text: RERANK_DEGRADED_MESSAGE };
+    }
+
+    if (signal.aborted) return;
+
+    stage = SearchStage.Score;
+    yield { event: SearchStreamEvent.Status, stage };
+
+    const results = await scoreCandidates({
+      candidates: reranked.candidates,
+      intent,
+    });
+
+    if (results.length === 0) {
+      yield {
+        event: SearchStreamEvent.Empty,
+        vectorHitCount: retrieval.vectorHitCount,
+        fullTextHitCount: retrieval.fullTextHitCount,
+      };
+      return;
+    }
+
+    // One frame per person, emitted back to back and never paced: they are all
+    // ready at the same instant, and a delay between them would be an animation
+    // pretending to be work. The stagger on screen is a transition, not progress.
+    for (const [index, result] of results.entries()) {
+      yield {
+        event: SearchStreamEvent.Result,
+        result: toSearchTerminalResult(result),
+        ordinal: index + 1,
+      };
+    }
+  } catch (error) {
+    // The searcher left mid-run; nobody is on the other end to read a failure.
+    if (signal.aborted) return;
+
+    // Typed domain errors carry copy meant to be read; anything else carries
+    // provider text that must never reach the page.
+    yield {
+      event: SearchStreamEvent.Failed,
+      stage,
+      message:
+        error instanceof StructuredCompletionTimeoutError
+          ? SEARCH_TIMEOUT_MESSAGE
+          : error instanceof AppError
+            ? error.message
+            : SEARCH_FAILED_MESSAGE,
+    };
+  }
+}
+
+// /////////////////////////////////////////////
+/* Routes */
+// /////////////////////////////////////////////
+
+// Next rather than Hono: the session cookie is host-scoped to the web app, the
+// Hono server has no auth applied, and EventSource cannot carry a bearer token.
+// Same origin removes all three problems at once.
+export const dynamic = "force-dynamic";
+
+/** Stream one search, reporting every pipeline stage as it actually settles. */
+export async function GET(request: Request): Promise<Response> {
+  if (!(await getUser())) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  const url = new URL(request.url);
+  // The cap is a spend control, so it is enforced here and not only in the
+  // browser: every accepted query becomes a paid model call.
+  const parsed = searchQuerySchema.safeParse({
+    query: url.searchParams.get(SEARCH_QUERY_PARAM) ?? "",
+  });
+  if (!parsed.success) {
+    return new Response("Invalid query", { status: 400 });
+  }
+
+  return createEventStreamResponse({
+    messages: toStreamFrames(
+      runSearchStream({
+        query: parsed.data.query,
+        drops: parseSearchIntentDrops(
+          url.searchParams.getAll(SEARCH_DROP_PARAM),
+        ),
+        signal: request.signal,
+      }),
+    ),
+    signal: request.signal,
+  });
+}

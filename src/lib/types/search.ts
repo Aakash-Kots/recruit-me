@@ -1,6 +1,5 @@
 import type { ChunkType } from "@/lib/enums/chunks";
 import type { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
-import type { SearchIntent } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -15,6 +14,8 @@ export type RankedChunk = {
   id: string;
   candidateProfileId: string;
   chunkType: ChunkType;
+  /** The source row this chunk stands for; scoped by chunkType, since sources span tables. */
+  sourceId: string;
   /** The path's native score. Kept for debugging; fusion reads position, never this. */
   score: number;
 };
@@ -24,6 +25,7 @@ export type FusedChunk = {
   id: string;
   candidateProfileId: string;
   chunkType: ChunkType;
+  sourceId: string;
   fusedScore: number;
 };
 
@@ -58,19 +60,11 @@ export type CandidateMatch = CandidateProfileSummary & {
   matchedChunkTypeCount: number;
 };
 
-/** Chunks one path returned, plus whether the index could scan iteratively. */
-export type VectorRetrieval = {
-  chunks: RankedChunk[];
-  /** False when the extension predates iterative scan, so recall may be short. */
-  isIterativeScanEnabled: boolean;
-};
-
 /** Everything one recall run produced, including what each path contributed. */
 export type CandidateRetrieval = {
   candidates: CandidateMatch[];
   vectorHitCount: number;
   fullTextHitCount: number;
-  isIterativeScanEnabled: boolean;
 };
 
 /** One recalled person after the cross-encoder has re-decided the ordering. */
@@ -160,28 +154,32 @@ export type CompositeScore = {
   scoreBreakdown: ScoreBreakdown;
 };
 
+// Public and non-fork only, and every field is a fact off the row rather than a
+// sentence about it: a card renders chips and counts, and prose inside chunk
+// text cannot be chipped.
+/** One repository a result card shows, with the candidate's own footprint on it. */
+export type CandidateRepository = {
+  candidateProfileId: string;
+  githubRepositoryId: string;
+  ownerLogin: string;
+  name: string;
+  description: string | null;
+  /** Significant languages, primary first — never the raw byte mix. */
+  languages: string[];
+  topics: string[];
+  stargazerCount: number;
+  /** Commits by this candidate, which is the only count that says anything about them. */
+  candidateCommitCount: number;
+  lastActiveAt: Date | null;
+  /** True when this repository is part of why the candidate surfaced at all. */
+  isMatched: boolean;
+};
+
 /** One ranked person, with everything a recruiter needs to interrogate the rank. */
 export type SearchResult = RerankedCandidate & {
   finalScore: number;
   scoreBreakdown: ScoreBreakdown;
   claimVerdicts: SearchClaimVerdict[];
   citedEvidence: CitedEvidence[];
-};
-
-/** The ranked shortlist, plus whether the evidence term had anything to weigh. */
-export type ScoredCandidates = {
-  results: SearchResult[];
-  relevantClaimCount: number;
-};
-
-/** A finished search: what was understood, and who came back. */
-export type SearchOutcome = {
-  intent: SearchIntent;
-  retrieval: CandidateRetrieval;
-  results: SearchResult[];
-  /** True when the intent came from Redis rather than a model call. */
-  isIntentCached: boolean;
-  isRerankApplied: boolean;
-  /** Relevant claims found across the shortlist; zero means the term is inactive. */
-  relevantClaimCount: number;
+  repositories: CandidateRepository[];
 };

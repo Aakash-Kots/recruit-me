@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { SearchView } from "@/app/dashboard/search/components/search-view";
+import { SearchTerminalShell } from "@/app/dashboard/search/components/search-terminal-shell";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type SearchPageProps = {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; drop?: string | string[] }>;
 };
 
 // /////////////////////////////////////////////
@@ -21,9 +21,14 @@ export const metadata: Metadata = { title: "Search · recruit-me" };
 
 // The query lives in the URL rather than in component state: a search is a read,
 // so it stays shareable, reloadable, and back-buttonable for free.
-/** Routes the query into the search view; the dashboard layout gates access. */
+/** Routes the query into the search terminal; the dashboard layout gates access. */
 export default async function SearchPage({ searchParams }: SearchPageProps) {
-  const { q } = await searchParams;
+  const { q, drop } = await searchParams;
 
-  return <SearchView rawQuery={typeof q === "string" ? q : null} />;
+  return (
+    <SearchTerminalShell
+      rawQuery={typeof q === "string" ? q : null}
+      rawDrops={drop}
+    />
+  );
 }

@@ -4,6 +4,9 @@ import { GithubSyncStatus } from "@/lib/enums/github";
 /* Constants */
 // /////////////////////////////////////////////
 
+/** Root of every GitHub link we compose; no table stores a URL. */
+export const GITHUB_BASE_URL = "https://github.com";
+
 /** Display copy for each ingestion status. */
 export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
   [GithubSyncStatus.Pending]: "Queued",
