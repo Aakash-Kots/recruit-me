@@ -46,8 +46,20 @@ function toNormalizedLanguages(
     .sort((left, right) => right.byteCount - left.byteCount);
 }
 
+/** Split one word at its lowercase-to-uppercase boundaries, if it has any. */
+function toCaseBoundaryParts(word: string): string[] {
+  const split = word.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return split === word ? [] : split.split(" ");
+}
+
 // Owner and name are split on separators and case boundaries so `ratelimit`
 // matches a claim about `rate limiting` and `go-kit` yields both halves.
+//
+// The unsplit word is kept alongside those halves, because splitting alone
+// loses every CamelCase framework name: `SwiftUI` became `swift` + `ui`, so the
+// token `swiftui` could not be produced from prose at all. GitHub has no
+// language for a framework, making this set the only signal such a claim can
+// ever match.
 /** Reduce a repository's prose to the normalized tokens claims are matched on. */
 function toNormalizedTextTokens(
   repository: GithubEvidenceRepositoryRow,
@@ -58,9 +70,8 @@ function toNormalizedTextTokens(
     ...repository.topics,
   ].join(" ");
 
-  const tokens = prose
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/[^A-Za-z0-9+#.]+/)
+  const words = prose.split(/[^A-Za-z0-9+#.]+/);
+  const tokens = [...words, ...words.flatMap(toCaseBoundaryParts)]
     .map((token) => normalizeSkillName(token.replace(/\.+$/, "")))
     .filter((token) => token.length > 0);
 
