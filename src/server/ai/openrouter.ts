@@ -1,5 +1,9 @@
 import OpenAI from "openai";
 import { env } from "@/env";
+import {
+  OPENROUTER_MAX_RETRIES,
+  OPENROUTER_REQUEST_TIMEOUT_MS,
+} from "@/lib/constants/openrouter";
 
 // /////////////////////////////////////////////
 /* Client */
@@ -7,8 +11,14 @@ import { env } from "@/env";
 
 // The `openai` package name refers to the wire protocol, not the provider —
 // OpenRouter documents this SDK as its integration path. Nothing reaches OpenAI.
+//
+// Both bounds are set explicitly: the SDK defaults to ten minutes and retries
+// timeouts, which compose into half an hour of a caller waiting on a request
+// that never reports having failed.
 /** OpenRouter client. All LLM calls route through here — never a vendor SDK. */
 export const openrouter = new OpenAI({
   baseURL: "https://openrouter.ai/api/v1",
   apiKey: env.OPENROUTER_API_KEY,
+  timeout: OPENROUTER_REQUEST_TIMEOUT_MS,
+  maxRetries: OPENROUTER_MAX_RETRIES,
 });
