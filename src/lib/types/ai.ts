@@ -75,6 +75,10 @@ export type StructuredCompletionResult<TResult> = {
   // one that complied first time — and costs twice as much.
   /** Which attempt produced this result, counting from one. */
   attemptCount: number;
+  // The ledger records this too, but per attempt and with no correlation id, so a
+  // caller measuring one call cannot read its own cost back out of the table.
+  /** What the successful attempt was billed, as the vendor reported it. */
+  usage: OpenRouterUsage;
 };
 
 // Null and zero are different answers throughout: null is a vendor reporting no

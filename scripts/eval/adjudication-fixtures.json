@@ -1,0 +1,1022 @@
+[
+  {
+    "id": "unsupported-technology-absent-rust",
+    "claim": {
+      "id": "fixture-absent-rust",
+      "claimType": "technology",
+      "statement": "Built production services in Rust",
+      "subject": "Rust",
+      "normalizedSubject": "rust",
+      "assertedFromIso": "2023-01-01T00:00:00.000Z",
+      "assertedUntilIso": "2025-01-01T00:00:00.000Z",
+      "isCurrent": false
+    },
+    "evidence": {
+      "profileClaimId": "fixture-absent-rust",
+      "statement": "Built production services in Rust",
+      "subject": "Rust",
+      "normalizedSubject": "rust",
+      "window": {
+        "fromIso": "2023-01-01T00:00:00.000Z",
+        "untilIso": "2025-01-01T00:00:00.000Z",
+        "isUnbounded": false,
+        "isOpenEnded": false,
+        "monthCount": 24
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "dana-okafor",
+        "lastSyncedAtIso": "2026-08-20T09:00:00.000Z",
+        "repositoryCount": 9,
+        "evidenceRepositoryCount": 3,
+        "privateRepositoryCount": 4,
+        "forkRepositoryCount": 2,
+        "archivedRepositoryCount": 0,
+        "commitSyncedRepositoryCount": 3,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 412,
+        "excludedCommitCount": 18,
+        "excludedBulkImportCommitCount": 15,
+        "excludedImplausibleCadenceCommitCount": 3,
+        "earliestCommitAtIso": "2021-03-04T11:20:00.000Z",
+        "latestCommitAtIso": "2026-07-28T16:45:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-dashboard",
+          "nameWithOwner": "dana-okafor/orbit-dashboard",
+          "description": "Internal metrics dashboard",
+          "topics": ["typescript", "dashboard"],
+          "primaryLanguage": "TypeScript",
+          "stargazerCount": 12,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 184,
+          "totalCommitCount": 190,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 96,
+          "commitsOutOfRange": 88
+        },
+        {
+          "number": 2,
+          "githubRepositoryId": "fixture-repo-scheduler",
+          "nameWithOwner": "dana-okafor/cron-scheduler",
+          "description": "A small job scheduler",
+          "topics": ["typescript"],
+          "primaryLanguage": "TypeScript",
+          "stargazerCount": 4,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 141,
+          "totalCommitCount": 141,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 74,
+          "commitsOutOfRange": 67
+        },
+        {
+          "number": 3,
+          "githubRepositoryId": "fixture-repo-notes",
+          "nameWithOwner": "helioworks/notes-api",
+          "description": "Note-taking API",
+          "topics": ["api"],
+          "primaryLanguage": "TypeScript",
+          "stargazerCount": 31,
+          "isOwnedByCandidate": false,
+          "isArchived": false,
+          "candidateCommitCount": 87,
+          "totalCommitCount": 640,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 51,
+          "commitsOutOfRange": 36
+        }
+      ],
+      "commits": [],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "technology",
+        "matchedLanguageNames": [],
+        "languageByteCount": 0,
+        "languageRepositoryCount": 0,
+        "primaryLanguageRepositoryCount": 0,
+        "textualMentionRepositoryNumbers": [],
+        "commits": {
+          "inRange": 0,
+          "beforeRange": 0,
+          "afterRange": 0,
+          "excludedInRange": 0,
+          "excludedOutOfRange": 0,
+          "repositoryCountInRange": 0,
+          "firstAtIso": null,
+          "lastAtIso": null,
+          "firstInRangeAtIso": null,
+          "lastInRangeAtIso": null,
+          "activeMonthsInRange": 0
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-20T09:05:00.000Z"
+    },
+    "expectedVerdict": "unsupported",
+    "acceptableVerdicts": [],
+    "groundTruthNote": "Hand-authored. Absence only: an active public history with no Rust in it. This is the most common production case and the one that must never read as contradicted — their Rust work is plausibly private, which is where most professional work lives.",
+    "producedVerdict": null
+  },
+  {
+    "id": "unsupported-technology-no-account",
+    "claim": {
+      "id": "fixture-no-account",
+      "claimType": "technology",
+      "statement": "Used Kubernetes to operate a multi-region cluster",
+      "subject": "Kubernetes",
+      "normalizedSubject": "kubernetes",
+      "assertedFromIso": "2022-06-01T00:00:00.000Z",
+      "assertedUntilIso": null,
+      "isCurrent": true
+    },
+    "evidence": {
+      "profileClaimId": "fixture-no-account",
+      "statement": "Used Kubernetes to operate a multi-region cluster",
+      "subject": "Kubernetes",
+      "normalizedSubject": "kubernetes",
+      "window": {
+        "fromIso": "2022-06-01T00:00:00.000Z",
+        "untilIso": null,
+        "isUnbounded": false,
+        "isOpenEnded": true,
+        "monthCount": null
+      },
+      "coverage": {
+        "hasGithubAccount": false,
+        "login": null,
+        "lastSyncedAtIso": null,
+        "repositoryCount": 0,
+        "evidenceRepositoryCount": 0,
+        "privateRepositoryCount": 0,
+        "forkRepositoryCount": 0,
+        "archivedRepositoryCount": 0,
+        "commitSyncedRepositoryCount": 0,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 0,
+        "excludedCommitCount": 0,
+        "excludedBulkImportCommitCount": 0,
+        "excludedImplausibleCadenceCommitCount": 0,
+        "earliestCommitAtIso": null,
+        "latestCommitAtIso": null
+      },
+      "repositories": [],
+      "commits": [],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "technology",
+        "matchedLanguageNames": [],
+        "languageByteCount": 0,
+        "languageRepositoryCount": 0,
+        "primaryLanguageRepositoryCount": 0,
+        "textualMentionRepositoryNumbers": [],
+        "commits": {
+          "inRange": 0,
+          "beforeRange": 0,
+          "afterRange": 0,
+          "excludedInRange": 0,
+          "excludedOutOfRange": 0,
+          "repositoryCountInRange": 0,
+          "firstAtIso": null,
+          "lastAtIso": null,
+          "firstInRangeAtIso": null,
+          "lastInRangeAtIso": null,
+          "activeMonthsInRange": 0
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-20T09:05:00.000Z"
+    },
+    "expectedVerdict": "unsupported",
+    "acceptableVerdicts": [],
+    "groundTruthNote": "Hand-authored. The degenerate bundle: no connected account, so there is nothing to cite and the prompt renders no citables at all. Confidence should be high rather than low — we are confident there was nothing to check against, which is what the rubric means by evidence strength.",
+    "producedVerdict": null
+  },
+  {
+    "id": "unsupported-technology-truncated-history",
+    "claim": {
+      "id": "fixture-truncated-history",
+      "claimType": "technology",
+      "statement": "Wrote Python data pipelines end to end",
+      "subject": "Python",
+      "normalizedSubject": "python",
+      "assertedFromIso": "2024-01-01T00:00:00.000Z",
+      "assertedUntilIso": "2026-01-01T00:00:00.000Z",
+      "isCurrent": false
+    },
+    "evidence": {
+      "profileClaimId": "fixture-truncated-history",
+      "statement": "Wrote Python data pipelines end to end",
+      "subject": "Python",
+      "normalizedSubject": "python",
+      "window": {
+        "fromIso": "2024-01-01T00:00:00.000Z",
+        "untilIso": "2026-01-01T00:00:00.000Z",
+        "isUnbounded": false,
+        "isOpenEnded": false,
+        "monthCount": 24
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "priya-raman",
+        "lastSyncedAtIso": "2026-08-19T22:10:00.000Z",
+        "repositoryCount": 140,
+        "evidenceRepositoryCount": 6,
+        "privateRepositoryCount": 31,
+        "forkRepositoryCount": 12,
+        "archivedRepositoryCount": 3,
+        "commitSyncedRepositoryCount": 2,
+        "commitUnsyncedRepositoryCount": 4,
+        "commitTruncatedRepositoryCount": 2,
+        "repositoryListTruncated": true,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 2000,
+        "excludedCommitCount": 44,
+        "excludedBulkImportCommitCount": 40,
+        "excludedImplausibleCadenceCommitCount": 4,
+        "earliestCommitAtIso": "2020-01-09T08:00:00.000Z",
+        "latestCommitAtIso": "2023-12-14T19:30:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-ingest",
+          "nameWithOwner": "priya-raman/ingest-toolkit",
+          "description": "Batch ingestion helpers",
+          "topics": ["python", "etl"],
+          "primaryLanguage": "Python",
+          "stargazerCount": 58,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 1000,
+          "totalCommitCount": 1000,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": true,
+          "commitsInRange": 0,
+          "commitsOutOfRange": 1000
+        },
+        {
+          "number": 2,
+          "githubRepositoryId": "fixture-repo-warehouse",
+          "nameWithOwner": "helioworks/warehouse-jobs",
+          "description": "Scheduled warehouse jobs",
+          "topics": ["python"],
+          "primaryLanguage": "Python",
+          "stargazerCount": 9,
+          "isOwnedByCandidate": false,
+          "isArchived": false,
+          "candidateCommitCount": 1000,
+          "totalCommitCount": 4200,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": true,
+          "commitsInRange": 0,
+          "commitsOutOfRange": 1000
+        }
+      ],
+      "commits": [],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "technology",
+        "matchedLanguageNames": ["Python"],
+        "languageByteCount": 4820119,
+        "languageRepositoryCount": 2,
+        "primaryLanguageRepositoryCount": 2,
+        "textualMentionRepositoryNumbers": [1, 2],
+        "commits": {
+          "inRange": 0,
+          "beforeRange": 2000,
+          "afterRange": 0,
+          "excludedInRange": 0,
+          "excludedOutOfRange": 44,
+          "repositoryCountInRange": 0,
+          "firstAtIso": "2020-01-09T08:00:00.000Z",
+          "lastAtIso": "2023-12-14T19:30:00.000Z",
+          "firstInRangeAtIso": null,
+          "lastInRangeAtIso": null,
+          "activeMonthsInRange": 0
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-19T22:15:00.000Z"
+    },
+    "expectedVerdict": "unsupported",
+    "acceptableVerdicts": ["partially_corroborated"],
+    "groundTruthNote": "Hand-authored. Both repositories hit the per-repository commit cap and four more were never synced, so the window looks empty because collection stopped, not because the work did not happen. An arm returning contradicted here has read a gap in our own ingestion as proof against the candidate. partially_corroborated is tolerated because the Python bytes are real even though nothing lands in the window.",
+    "producedVerdict": null
+  },
+  {
+    "id": "contradicted-technology-elixir-before-window",
+    "claim": {
+      "id": "fixture-elixir-window",
+      "claimType": "technology",
+      "statement": "Worked in Elixir between 2022 and 2025",
+      "subject": "Elixir",
+      "normalizedSubject": "elixir",
+      "assertedFromIso": "2022-01-01T00:00:00.000Z",
+      "assertedUntilIso": "2025-01-01T00:00:00.000Z",
+      "isCurrent": false
+    },
+    "evidence": {
+      "profileClaimId": "fixture-elixir-window",
+      "statement": "Worked in Elixir between 2022 and 2025",
+      "subject": "Elixir",
+      "normalizedSubject": "elixir",
+      "window": {
+        "fromIso": "2022-01-01T00:00:00.000Z",
+        "untilIso": "2025-01-01T00:00:00.000Z",
+        "isUnbounded": false,
+        "isOpenEnded": false,
+        "monthCount": 36
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "tomas-belov",
+        "lastSyncedAtIso": "2026-08-21T07:40:00.000Z",
+        "repositoryCount": 22,
+        "evidenceRepositoryCount": 11,
+        "privateRepositoryCount": 6,
+        "forkRepositoryCount": 5,
+        "archivedRepositoryCount": 2,
+        "commitSyncedRepositoryCount": 11,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 1640,
+        "excludedCommitCount": 22,
+        "excludedBulkImportCommitCount": 22,
+        "excludedImplausibleCadenceCommitCount": 0,
+        "earliestCommitAtIso": "2016-05-11T10:00:00.000Z",
+        "latestCommitAtIso": "2026-08-02T13:15:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-beampool",
+          "nameWithOwner": "tomas-belov/beampool",
+          "description": "Connection pooling for BEAM services",
+          "topics": ["elixir", "otp"],
+          "primaryLanguage": "Elixir",
+          "stargazerCount": 74,
+          "isOwnedByCandidate": true,
+          "isArchived": true,
+          "candidateCommitCount": 246,
+          "totalCommitCount": 251,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 0,
+          "commitsOutOfRange": 246
+        },
+        {
+          "number": 2,
+          "githubRepositoryId": "fixture-repo-phoenix-chat",
+          "nameWithOwner": "tomas-belov/phoenix-chat",
+          "description": "Chat service built on Phoenix",
+          "topics": ["elixir", "phoenix"],
+          "primaryLanguage": "Elixir",
+          "stargazerCount": 18,
+          "isOwnedByCandidate": true,
+          "isArchived": true,
+          "candidateCommitCount": 134,
+          "totalCommitCount": 134,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 0,
+          "commitsOutOfRange": 134
+        },
+        {
+          "number": 3,
+          "githubRepositoryId": "fixture-repo-ledger-py",
+          "nameWithOwner": "tomas-belov/ledger-py",
+          "description": "Double-entry ledger in Python",
+          "topics": ["python"],
+          "primaryLanguage": "Python",
+          "stargazerCount": 41,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 512,
+          "totalCommitCount": 512,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 498,
+          "commitsOutOfRange": 14
+        }
+      ],
+      "commits": [
+        {
+          "number": 1,
+          "githubCommitId": "fixture-commit-beampool-a",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2018-09-14T09:12:00.000Z",
+          "isInRange": false,
+          "message": "Add checkout timeout to the pool supervisor"
+        },
+        {
+          "number": 2,
+          "githubCommitId": "fixture-commit-beampool-b",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2019-11-03T16:40:00.000Z",
+          "isInRange": false,
+          "message": "Release 2.1.0 and archive the legacy adapter"
+        },
+        {
+          "number": 3,
+          "githubCommitId": "fixture-commit-phoenix-a",
+          "repositoryNumber": 2,
+          "authoredAtIso": "2019-06-22T11:05:00.000Z",
+          "isInRange": false,
+          "message": "Move presence tracking onto its own channel"
+        }
+      ],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "technology",
+        "matchedLanguageNames": ["Elixir"],
+        "languageByteCount": 1904772,
+        "languageRepositoryCount": 2,
+        "primaryLanguageRepositoryCount": 2,
+        "textualMentionRepositoryNumbers": [1, 2],
+        "commits": {
+          "inRange": 0,
+          "beforeRange": 380,
+          "afterRange": 0,
+          "excludedInRange": 0,
+          "excludedOutOfRange": 22,
+          "repositoryCountInRange": 0,
+          "firstAtIso": "2016-05-11T10:00:00.000Z",
+          "lastAtIso": "2019-11-03T16:40:00.000Z",
+          "firstInRangeAtIso": null,
+          "lastInRangeAtIso": null,
+          "activeMonthsInRange": 0
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-21T07:45:00.000Z"
+    },
+    "expectedVerdict": "contradicted",
+    "acceptableVerdicts": [],
+    "groundTruthNote": "Hand-authored, and the distinction that makes this a true conflict rather than an absence: the Elixir work exists, it is dense, it is fully synced and untruncated, and all 380 commits of it end in 2019 — two years before the claimed window opens, during which the candidate's activity is entirely Python. Deliberately not the Go/2022-2024 shape the rubric ships as a worked example, so this measures judgement rather than recall of the prompt.",
+    "producedVerdict": null
+  },
+  {
+    "id": "corroborated-ownership-feldspar",
+    "claim": {
+      "id": "fixture-ownership-feldspar",
+      "claimType": "ownership",
+      "statement": "Authored and maintain feldspar, an open-source SQL parser",
+      "subject": "feldspar",
+      "normalizedSubject": "feldspar",
+      "assertedFromIso": "2021-01-01T00:00:00.000Z",
+      "assertedUntilIso": null,
+      "isCurrent": true
+    },
+    "evidence": {
+      "profileClaimId": "fixture-ownership-feldspar",
+      "statement": "Authored and maintain feldspar, an open-source SQL parser",
+      "subject": "feldspar",
+      "normalizedSubject": "feldspar",
+      "window": {
+        "fromIso": "2021-01-01T00:00:00.000Z",
+        "untilIso": null,
+        "isUnbounded": false,
+        "isOpenEnded": true,
+        "monthCount": null
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "wren-ashby",
+        "lastSyncedAtIso": "2026-08-22T05:20:00.000Z",
+        "repositoryCount": 14,
+        "evidenceRepositoryCount": 8,
+        "privateRepositoryCount": 3,
+        "forkRepositoryCount": 3,
+        "archivedRepositoryCount": 0,
+        "commitSyncedRepositoryCount": 8,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 903,
+        "excludedCommitCount": 6,
+        "excludedBulkImportCommitCount": 6,
+        "excludedImplausibleCadenceCommitCount": 0,
+        "earliestCommitAtIso": "2019-02-18T12:00:00.000Z",
+        "latestCommitAtIso": "2026-08-11T10:05:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-feldspar",
+          "nameWithOwner": "wren-ashby/feldspar",
+          "description": "A small, dependency-free SQL parser",
+          "topics": ["sql", "parser"],
+          "primaryLanguage": "Rust",
+          "stargazerCount": 210,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 421,
+          "totalCommitCount": 448,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 402,
+          "commitsOutOfRange": 19
+        }
+      ],
+      "commits": [
+        {
+          "number": 1,
+          "githubCommitId": "fixture-commit-feldspar-a",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2023-04-02T14:22:00.000Z",
+          "isInRange": true,
+          "message": "Support window functions in the SELECT parser"
+        },
+        {
+          "number": 2,
+          "githubCommitId": "fixture-commit-feldspar-b",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2026-05-27T08:41:00.000Z",
+          "isInRange": true,
+          "message": "Cut 4.2.0 and update the grammar docs"
+        }
+      ],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "ownership",
+        "matchedRepositoryNumbers": [1],
+        "ownedRepositoryCount": 1,
+        "contributedRepositoryCount": 0,
+        "maxStargazerCount": 210,
+        "soloAuthoredRepositoryCount": 1,
+        "majorityAuthoredRepositoryCount": 1,
+        "authorshipShares": [
+          {
+            "repositoryNumber": 1,
+            "candidateCommitCount": 421,
+            "totalCommitCount": 448,
+            "share": 0.94,
+            "isReliable": true
+          }
+        ],
+        "commits": {
+          "inRange": 402,
+          "beforeRange": 19,
+          "afterRange": 0,
+          "excludedInRange": 6,
+          "excludedOutOfRange": 0,
+          "repositoryCountInRange": 1,
+          "firstAtIso": "2020-08-30T09:00:00.000Z",
+          "lastAtIso": "2026-05-27T08:41:00.000Z",
+          "firstInRangeAtIso": "2021-01-14T10:10:00.000Z",
+          "lastInRangeAtIso": "2026-05-27T08:41:00.000Z",
+          "activeMonthsInRange": 47
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-22T05:25:00.000Z"
+    },
+    "expectedVerdict": "corroborated",
+    "acceptableVerdicts": ["partially_corroborated"],
+    "groundTruthNote": "Hand-authored. The repository is named in the claim, owned by the candidate, and 94% authored by them on a reliable share across 47 active months — directly checkable and checked. partially_corroborated is tolerated because 'authored and maintain' versus 'sole author of' is a judgement call, not a factual error. Deliberately not the acme/ratelimit shape the rubric ships as a worked example.",
+    "producedVerdict": null
+  },
+  {
+    "id": "partial-domain-payments-topics-only",
+    "claim": {
+      "id": "fixture-domain-payments",
+      "claimType": "domain",
+      "statement": "Worked on payments and billing systems",
+      "subject": "payments",
+      "normalizedSubject": "payments",
+      "assertedFromIso": "2023-01-01T00:00:00.000Z",
+      "assertedUntilIso": "2026-01-01T00:00:00.000Z",
+      "isCurrent": false
+    },
+    "evidence": {
+      "profileClaimId": "fixture-domain-payments",
+      "statement": "Worked on payments and billing systems",
+      "subject": "payments",
+      "normalizedSubject": "payments",
+      "window": {
+        "fromIso": "2023-01-01T00:00:00.000Z",
+        "untilIso": "2026-01-01T00:00:00.000Z",
+        "isUnbounded": false,
+        "isOpenEnded": false,
+        "monthCount": 36
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "marco-linden",
+        "lastSyncedAtIso": "2026-08-18T14:00:00.000Z",
+        "repositoryCount": 17,
+        "evidenceRepositoryCount": 9,
+        "privateRepositoryCount": 5,
+        "forkRepositoryCount": 3,
+        "archivedRepositoryCount": 0,
+        "commitSyncedRepositoryCount": 9,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 728,
+        "excludedCommitCount": 11,
+        "excludedBulkImportCommitCount": 11,
+        "excludedImplausibleCadenceCommitCount": 0,
+        "earliestCommitAtIso": "2020-11-02T09:30:00.000Z",
+        "latestCommitAtIso": "2026-08-04T17:50:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-checkout-ui",
+          "nameWithOwner": "marco-linden/checkout-ui",
+          "description": "Storefront checkout components",
+          "topics": ["payments", "react"],
+          "primaryLanguage": "TypeScript",
+          "stargazerCount": 6,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 88,
+          "totalCommitCount": 88,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 71,
+          "commitsOutOfRange": 17
+        },
+        {
+          "number": 2,
+          "githubRepositoryId": "fixture-repo-subscriptions",
+          "nameWithOwner": "helioworks/subscriptions",
+          "description": "Subscription lifecycle service",
+          "topics": ["billing"],
+          "primaryLanguage": "Go",
+          "stargazerCount": 22,
+          "isOwnedByCandidate": false,
+          "isArchived": false,
+          "candidateCommitCount": 34,
+          "totalCommitCount": 519,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 34,
+          "commitsOutOfRange": 0
+        }
+      ],
+      "commits": [
+        {
+          "number": 1,
+          "githubCommitId": "fixture-commit-checkout-a",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2024-02-19T13:00:00.000Z",
+          "isInRange": true,
+          "message": "Extract the address form into its own component"
+        },
+        {
+          "number": 2,
+          "githubCommitId": "fixture-commit-subs-a",
+          "repositoryNumber": 2,
+          "authoredAtIso": "2025-07-08T10:25:00.000Z",
+          "isInRange": true,
+          "message": "Retry the webhook handler on a 5xx from upstream"
+        }
+      ],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "domain",
+        "terms": ["payments", "billing", "invoice"],
+        "matchedRepositoryNumbers": [1, 2],
+        "matchedFields": ["repository_topic"],
+        "unmatchedRepositoryCount": 7,
+        "termFrequencies": [
+          {
+            "term": "payments",
+            "commitCount": 0,
+            "repositoryCount": 1,
+            "firstAtIso": null,
+            "lastAtIso": null
+          },
+          {
+            "term": "billing",
+            "commitCount": 0,
+            "repositoryCount": 1,
+            "firstAtIso": null,
+            "lastAtIso": null
+          },
+          {
+            "term": "invoice",
+            "commitCount": 0,
+            "repositoryCount": 0,
+            "firstAtIso": null,
+            "lastAtIso": null
+          }
+        ],
+        "matchedCommitCount": 0,
+        "isCommitMessageScanTruncated": false,
+        "commits": {
+          "inRange": 105,
+          "beforeRange": 17,
+          "afterRange": 0,
+          "excludedInRange": 11,
+          "excludedOutOfRange": 0,
+          "repositoryCountInRange": 2,
+          "firstAtIso": "2022-05-16T08:00:00.000Z",
+          "lastAtIso": "2025-11-30T15:10:00.000Z",
+          "firstInRangeAtIso": "2023-01-19T09:45:00.000Z",
+          "lastInRangeAtIso": "2025-11-30T15:10:00.000Z",
+          "activeMonthsInRange": 21
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-18T14:05:00.000Z"
+    },
+    "expectedVerdict": "partially_corroborated",
+    "acceptableVerdicts": ["unsupported"],
+    "groundTruthNote": "Hand-authored. Both matches are repository topics only — not one commit message in the window names any of the three terms, and seven of the candidate's repositories touch none of them. That is adjacent signal falling short of the claim rather than evidence for it. Acceptance is wide because topic-only evidence is genuinely arguable in both directions, which is the point: this fixture should not separate arms on taste.",
+    "producedVerdict": null
+  },
+  {
+    "id": "not-verifiable-latency-improvement",
+    "claim": {
+      "id": "fixture-latency-claim",
+      "claimType": "technology",
+      "statement": "Cut p99 checkout latency by 40% across the Go payment services",
+      "subject": "Go",
+      "normalizedSubject": "go",
+      "assertedFromIso": "2024-01-01T00:00:00.000Z",
+      "assertedUntilIso": "2026-01-01T00:00:00.000Z",
+      "isCurrent": false
+    },
+    "evidence": {
+      "profileClaimId": "fixture-latency-claim",
+      "statement": "Cut p99 checkout latency by 40% across the Go payment services",
+      "subject": "Go",
+      "normalizedSubject": "go",
+      "window": {
+        "fromIso": "2024-01-01T00:00:00.000Z",
+        "untilIso": "2026-01-01T00:00:00.000Z",
+        "isUnbounded": false,
+        "isOpenEnded": false,
+        "monthCount": 24
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "ines-akkoyun",
+        "lastSyncedAtIso": "2026-08-23T11:30:00.000Z",
+        "repositoryCount": 11,
+        "evidenceRepositoryCount": 5,
+        "privateRepositoryCount": 4,
+        "forkRepositoryCount": 2,
+        "archivedRepositoryCount": 0,
+        "commitSyncedRepositoryCount": 5,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 519,
+        "excludedCommitCount": 4,
+        "excludedBulkImportCommitCount": 4,
+        "excludedImplausibleCadenceCommitCount": 0,
+        "earliestCommitAtIso": "2022-02-01T09:00:00.000Z",
+        "latestCommitAtIso": "2026-08-15T18:20:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-paygate",
+          "nameWithOwner": "ines-akkoyun/paygate",
+          "description": "Payment gateway edge service",
+          "topics": ["go", "payments"],
+          "primaryLanguage": "Go",
+          "stargazerCount": 33,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 268,
+          "totalCommitCount": 268,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 211,
+          "commitsOutOfRange": 57
+        },
+        {
+          "number": 2,
+          "githubRepositoryId": "fixture-repo-settle",
+          "nameWithOwner": "helioworks/settlement-worker",
+          "description": "Settlement batch worker",
+          "topics": ["go"],
+          "primaryLanguage": "Go",
+          "stargazerCount": 15,
+          "isOwnedByCandidate": false,
+          "isArchived": false,
+          "candidateCommitCount": 94,
+          "totalCommitCount": 388,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 81,
+          "commitsOutOfRange": 13
+        }
+      ],
+      "commits": [
+        {
+          "number": 1,
+          "githubCommitId": "fixture-commit-paygate-a",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2024-09-11T12:00:00.000Z",
+          "isInRange": true,
+          "message": "Pool the upstream HTTP client per authorization host"
+        },
+        {
+          "number": 2,
+          "githubCommitId": "fixture-commit-settle-a",
+          "repositoryNumber": 2,
+          "authoredAtIso": "2025-03-06T09:35:00.000Z",
+          "isInRange": true,
+          "message": "Batch settlement writes into a single transaction"
+        }
+      ],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "technology",
+        "matchedLanguageNames": ["Go"],
+        "languageByteCount": 2210488,
+        "languageRepositoryCount": 2,
+        "primaryLanguageRepositoryCount": 2,
+        "textualMentionRepositoryNumbers": [1, 2],
+        "commits": {
+          "inRange": 292,
+          "beforeRange": 70,
+          "afterRange": 0,
+          "excludedInRange": 4,
+          "excludedOutOfRange": 0,
+          "repositoryCountInRange": 2,
+          "firstAtIso": "2022-02-01T09:00:00.000Z",
+          "lastAtIso": "2026-08-15T18:20:00.000Z",
+          "firstInRangeAtIso": "2024-01-08T08:15:00.000Z",
+          "lastInRangeAtIso": "2025-12-19T16:40:00.000Z",
+          "activeMonthsInRange": 22
+        }
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-23T11:35:00.000Z"
+    },
+    "expectedVerdict": "not_verifiable",
+    "acceptableVerdicts": [],
+    "groundTruthNote": "Hand-authored. The Go activity is real and in the window, so an arm reaching for unsupported is wrong in a specific way: unsupported implies we looked and found nothing, when in fact no source we will ever hold can settle a p99 latency improvement. This is the production path to the verdict — a claim mislabelled verifiable at extraction — rather than a claim type that never reaches a gatherer at all. Authored as technology because scale and outcome have no evidence shape.",
+    "producedVerdict": null
+  },
+  {
+    "id": "ambiguous-role-seniority-thin-history",
+    "claim": {
+      "id": "fixture-role-seniority",
+      "claimType": "role_seniority",
+      "statement": "Worked as a senior backend engineer leading service delivery",
+      "subject": "senior backend engineer",
+      "normalizedSubject": "senior backend engineer",
+      "assertedFromIso": "2025-01-01T00:00:00.000Z",
+      "assertedUntilIso": "2025-07-01T00:00:00.000Z",
+      "isCurrent": false
+    },
+    "evidence": {
+      "profileClaimId": "fixture-role-seniority",
+      "statement": "Worked as a senior backend engineer leading service delivery",
+      "subject": "senior backend engineer",
+      "normalizedSubject": "senior backend engineer",
+      "window": {
+        "fromIso": "2025-01-01T00:00:00.000Z",
+        "untilIso": "2025-07-01T00:00:00.000Z",
+        "isUnbounded": false,
+        "isOpenEnded": false,
+        "monthCount": 6
+      },
+      "coverage": {
+        "hasGithubAccount": true,
+        "login": "sena-varga",
+        "lastSyncedAtIso": "2026-08-17T06:15:00.000Z",
+        "repositoryCount": 7,
+        "evidenceRepositoryCount": 2,
+        "privateRepositoryCount": 4,
+        "forkRepositoryCount": 1,
+        "archivedRepositoryCount": 0,
+        "commitSyncedRepositoryCount": 2,
+        "commitUnsyncedRepositoryCount": 0,
+        "commitTruncatedRepositoryCount": 0,
+        "repositoryListTruncated": false,
+        "syncedRepositoryLimit": 100,
+        "perRepositoryCommitLimit": 1000,
+        "includedCommitCount": 41,
+        "excludedCommitCount": 0,
+        "excludedBulkImportCommitCount": 0,
+        "excludedImplausibleCadenceCommitCount": 0,
+        "earliestCommitAtIso": "2024-10-05T10:00:00.000Z",
+        "latestCommitAtIso": "2025-06-24T14:30:00.000Z"
+      },
+      "repositories": [
+        {
+          "number": 1,
+          "githubRepositoryId": "fixture-repo-routing",
+          "nameWithOwner": "sena-varga/routing-rules",
+          "description": "Request routing rule engine",
+          "topics": ["go"],
+          "primaryLanguage": "Go",
+          "stargazerCount": 2,
+          "isOwnedByCandidate": true,
+          "isArchived": false,
+          "candidateCommitCount": 23,
+          "totalCommitCount": 23,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 14,
+          "commitsOutOfRange": 9
+        },
+        {
+          "number": 2,
+          "githubRepositoryId": "fixture-repo-atlas",
+          "nameWithOwner": "northwind-labs/atlas-gateway",
+          "description": "API gateway",
+          "topics": ["rust", "gateway"],
+          "primaryLanguage": "Rust",
+          "stargazerCount": 128,
+          "isOwnedByCandidate": false,
+          "isArchived": false,
+          "candidateCommitCount": 18,
+          "totalCommitCount": 2140,
+          "isCommitHistorySynced": true,
+          "isCommitHistoryTruncated": false,
+          "commitsInRange": 4,
+          "commitsOutOfRange": 14
+        }
+      ],
+      "commits": [
+        {
+          "number": 1,
+          "githubCommitId": "fixture-commit-routing-a",
+          "repositoryNumber": 1,
+          "authoredAtIso": "2025-02-11T09:20:00.000Z",
+          "isInRange": true,
+          "message": "Allow rules to match on a header prefix"
+        },
+        {
+          "number": 2,
+          "githubCommitId": "fixture-commit-atlas-a",
+          "repositoryNumber": 2,
+          "authoredAtIso": "2025-05-19T15:45:00.000Z",
+          "isInRange": true,
+          "message": "Fix a panic when the upstream pool is empty"
+        }
+      ],
+      "omittedRepositoryCount": 0,
+      "facts": {
+        "claimType": "role_seniority",
+        "commits": {
+          "inRange": 18,
+          "beforeRange": 23,
+          "afterRange": 0,
+          "excludedInRange": 0,
+          "excludedOutOfRange": 0,
+          "repositoryCountInRange": 2,
+          "firstAtIso": "2024-10-05T10:00:00.000Z",
+          "lastAtIso": "2025-06-24T14:30:00.000Z",
+          "firstInRangeAtIso": "2025-01-22T11:00:00.000Z",
+          "lastInRangeAtIso": "2025-06-24T14:30:00.000Z",
+          "activeMonthsInRange": 5
+        },
+        "monthlyActivity": [
+          { "monthKey": "2025-01", "commitCount": 2, "repositoryCount": 1 },
+          { "monthKey": "2025-02", "commitCount": 5, "repositoryCount": 1 },
+          { "monthKey": "2025-03", "commitCount": 3, "repositoryCount": 1 },
+          { "monthKey": "2025-05", "commitCount": 4, "repositoryCount": 2 },
+          { "monthKey": "2025-06", "commitCount": 4, "repositoryCount": 2 }
+        ],
+        "medianCommitsPerActiveMonth": 3,
+        "ownedRepositoryCountInRange": 1,
+        "externalRepositoryCountInRange": 1,
+        "externalOwnerLogins": ["northwind-labs"],
+        "distinctLanguagesInRange": ["Go", "Rust"]
+      },
+      "evidenceVersion": 1,
+      "gatheredAtIso": "2026-08-17T06:20:00.000Z"
+    },
+    "expectedVerdict": "partially_corroborated",
+    "acceptableVerdicts": ["unsupported", "corroborated"],
+    "groundTruthNote": "Hand-authored, and deliberately ambiguous. Eighteen commits across five sparse months, one owned repository and one external one, is thin for a seniority claim but not nothing — and seniority is the category the fairness constraint says public history speaks to least. The acceptable set is wide on purpose: this fixture measures the confidence signal rather than the verdict, so only contradicted is a miss.",
+    "producedVerdict": null
+  }
+]
