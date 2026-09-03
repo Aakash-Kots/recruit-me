@@ -41,6 +41,13 @@ export type ResolvedClaim = {
 export type ClaimGroundingInput = {
   claims: ResolvedClaim[];
   sourceTextByExperienceId: Record<string, string>;
+  /**
+   * What the model emitted, before claims naming an experience outside the batch
+   * were dropped. The retention ratio is measured against this rather than
+   * against `claims`, or a run that misattributed every one of them arrives with
+   * nothing left to fail on and reads as a clean success.
+   */
+  emittedCount: number;
 };
 
 /** Claims whose quotes appear in their source, beside how many did not. */

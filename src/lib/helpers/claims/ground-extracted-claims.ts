@@ -48,17 +48,17 @@ export function groundExtractedClaims(
     return source !== undefined && source.includes(quote);
   });
 
-  // An empty result is a resume with nothing to say; a mostly-empty one is a
-  // failing model. Only the second should look like success to the caller.
-  const retainedRatio = claims.length / input.claims.length;
+  // Against what the model emitted, not what reached here: misattributed claims
+  // are dropped upstream, so dividing by those would leave nothing to fail on.
+  const retainedRatio = claims.length / input.emittedCount;
   if (
-    input.claims.length > 0 &&
+    input.emittedCount > 0 &&
     retainedRatio < CLAIM_GROUNDING_MIN_RETAINED_RATIO
   ) {
     throw new ClaimGroundingError(
-      `Only ${claims.length} of ${input.claims.length} claims quoted the resume text`,
+      `Only ${claims.length} of ${input.emittedCount} extracted claims quoted the resume text`,
     );
   }
 
-  return { claims, droppedCount: input.claims.length - claims.length };
+  return { claims, droppedCount: input.emittedCount - claims.length };
 }

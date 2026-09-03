@@ -31,10 +31,13 @@ function buildClaim(overrides: Partial<ResolvedClaim> = {}): ResolvedClaim {
   };
 }
 
-function ground(claims: ResolvedClaim[]) {
+// emittedCount defaults to the claims handed in, which is the case where nothing
+// was dropped for misattribution before grounding ran.
+function ground(claims: ResolvedClaim[], emittedCount = claims.length) {
   return groundExtractedClaims({
     claims,
     sourceTextByExperienceId: { [EXPERIENCE_ID]: SOURCE_TEXT },
+    emittedCount,
   });
 }
 
@@ -97,6 +100,7 @@ describe("groundExtractedClaims", () => {
         buildClaim({ resumeExperienceId: "experience-does-not-exist" }),
       ],
       sourceTextByExperienceId: { [EXPERIENCE_ID]: SOURCE_TEXT },
+      emittedCount: 3,
     });
     expect(outcome.claims).toHaveLength(2);
     expect(outcome.droppedCount).toBe(1);
@@ -119,6 +123,29 @@ describe("groundExtractedClaims", () => {
     expect(outcome.droppedCount).toBe(0);
   });
 
+  // Misattributed claims are filtered out upstream, so dividing by what arrives
+  // would find nothing to fail on and report total failure as a bare resume.
+  test("a response whose claims were all misattributed fails rather than reading as empty", () => {
+    expect(() => ground([], 12)).toThrow(ClaimGroundingError);
+  });
+
+  test("droppedCount counts misattributed claims, not only ungrounded ones", () => {
+    // Five emitted, one already dropped for misattribution before this ran, and
+    // one of the four remaining quotes nothing in the source.
+    const outcome = ground(
+      [
+        buildClaim(),
+        buildClaim(),
+        buildClaim(),
+        buildClaim({ sourceQuote: "Invented entirely" }),
+      ],
+      5,
+    );
+
+    expect(outcome.claims).toHaveLength(3);
+    expect(outcome.droppedCount).toBe(2);
+  });
+
   // Known limitation, asserted so it is a recorded tradeoff rather than a
   // surprise: collapsing whitespace cannot rejoin a hyphen split across lines.
   test("a quote broken by PDF hyphenation is dropped", () => {
@@ -131,6 +158,7 @@ describe("groundExtractedClaims", () => {
       sourceTextByExperienceId: {
         [EXPERIENCE_ID]: "Built micro-\nservices in Go",
       },
+      emittedCount: 3,
     });
     expect(outcome.claims).toHaveLength(2);
     expect(outcome.droppedCount).toBe(1);

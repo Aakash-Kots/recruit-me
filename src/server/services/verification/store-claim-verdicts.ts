@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { ClaimSourceChangedError } from "@/lib/errors/claims";
 import type { AdjudicatedVerdict } from "@/lib/types/claims";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { claimEvidence } from "@/server/db/schema";
@@ -11,6 +12,13 @@ type StoreClaimVerdictsInput = {
   verdicts: AdjudicatedVerdict[];
   database?: DbOrTransaction;
 };
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** Postgres `foreign_key_violation`. */
+const POSTGRES_FOREIGN_KEY_VIOLATION = "23503";
 
 // /////////////////////////////////////////////
 /* Service */
@@ -28,25 +36,41 @@ export async function storeClaimVerdicts(
 
   const database = input.database ?? db;
 
-  await database
-    .insert(claimEvidence)
-    .values(input.verdicts)
-    .onConflictDoUpdate({
-      target: [claimEvidence.profileClaimId, claimEvidence.evidenceVersion],
-      set: {
-        verdict: sql`excluded.verdict`,
-        confidence: sql`excluded.confidence`,
-        rationale: sql`excluded.rationale`,
-        evidenceSnapshot: sql`excluded.evidence_snapshot`,
-        citedRepositoryIds: sql`excluded.cited_repository_ids`,
-        citedCommitIds: sql`excluded.cited_commit_ids`,
-        modelId: sql`excluded.model_id`,
-        providerSlug: sql`excluded.provider_slug`,
-        // defaultNow() fires only on insert, so without this an updated verdict
-        // keeps the timestamp of the one it replaced and reads as months stale.
-        adjudicatedAt: new Date(),
-      },
-    });
+  try {
+    await database
+      .insert(claimEvidence)
+      .values(input.verdicts)
+      .onConflictDoUpdate({
+        target: [claimEvidence.profileClaimId, claimEvidence.evidenceVersion],
+        set: {
+          verdict: sql`excluded.verdict`,
+          confidence: sql`excluded.confidence`,
+          rationale: sql`excluded.rationale`,
+          evidenceSnapshot: sql`excluded.evidence_snapshot`,
+          citedRepositoryIds: sql`excluded.cited_repository_ids`,
+          citedCommitIds: sql`excluded.cited_commit_ids`,
+          modelId: sql`excluded.model_id`,
+          providerSlug: sql`excluded.provider_slug`,
+          // defaultNow() fires only on insert, so without this an updated verdict
+          // keeps the timestamp of the one it replaced and reads as months stale.
+          adjudicatedAt: new Date(),
+        },
+      });
+  } catch (error) {
+    // A re-extraction replaced the claim mid-completion. gatherClaimEvidence
+    // checks first, but that window spans a model call and cannot be closed.
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === POSTGRES_FOREIGN_KEY_VIOLATION
+    ) {
+      throw new ClaimSourceChangedError(
+        "The claim was replaced while its verdict was being adjudicated",
+      );
+    }
+    throw error;
+  }
 
   return input.verdicts.length;
 }

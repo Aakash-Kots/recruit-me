@@ -2,7 +2,7 @@ import {
   StructuredCompletionError,
   StructuredCompletionTruncatedError,
 } from "@/lib/errors/ai";
-import { ClaimCitationError } from "@/lib/errors/claims";
+import { ClaimCitationError, ClaimSourceChangedError } from "@/lib/errors/claims";
 import { ValidationError } from "@/lib/errors/common";
 import type { ClaimVerdict } from "@/lib/enums/claims";
 import { adjudicateClaim } from "@/server/services/verification/adjudicate-claim";
@@ -65,9 +65,13 @@ export async function executeAdjudicateClaimActivity(
       verdict: adjudicated.verdict,
     };
   } catch (error) {
+    // Nothing went wrong and a retry cannot help, so rethrowing would only burn
+    // the run's attempts and orphan every claim it had not reached yet.
+    if (error instanceof ClaimSourceChangedError) return skipped;
+
     // Absorbed rather than rethrown: these reproduce on retry, and one model
-    // slip must not discard the nineteen verdicts already paid for. An absent
-    // row reads as "not yet adjudicated", which is exactly what happened.
+    // slip must not discard the verdicts already paid for. An absent row reads
+    // as "not yet adjudicated", which is exactly what happened.
     if (
       error instanceof ClaimCitationError ||
       error instanceof StructuredCompletionError ||
