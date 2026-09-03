@@ -44,10 +44,13 @@ Dropped ideas are never deleted. `05-embedding-pipeline.md` resolves its open qu
 |---|---|---|---|---|
 | 01 | [`01-platform-assessments.md`](./01-platform-assessments.md) | Companies run project assessments on the platform, producing evidence we witness from the first commit | `exploring` | A business entity; a separate GitHub App |
 | 02 | [`02-hiring-pipeline.md`](./02-hiring-pipeline.md) | One place for a startup's candidate leads, which today arrive through five unreconciled channels | `exploring` | A business entity |
+| 03 | [`03-candidate-supplied-evidence.md`](./03-candidate-supplied-evidence.md) | Candidates strengthen the evidence behind their claims, judged by who controls each fact rather than by what they upload | `shaping` → [`../plans/evidence-signals/`](../plans/evidence-signals/README.md) for the quick wins | Privacy posture; business entity |
 
 Both are blocked on the same thing, and it is the same thing `01-foundations.md` deferred: there is no business entity, no `role` column, and no recruiter account. Its own open question — *"When does the business side get built?"* — is what these two entries answer.
 
 `02` is the cheaper of the two and should ship first. `01` slots into it as a stage.
+
+`03` is split. The part reachable with the GitHub token the platform already holds graduated into [`docs/plans/evidence-signals/`](../plans/evidence-signals/README.md); the entry stays `shaping` for the deeper signals — employer email, vouches, a local git-stats tool — that need a privacy posture before they can be designed.
 
 ---
 
