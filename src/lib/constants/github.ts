@@ -15,6 +15,12 @@ export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
   [GithubSyncStatus.Failed]: "Last sync failed",
 };
 
+/** Repositories highlighted on a candidate's own profile, most active first. */
+export const GITHUB_PROFILE_TOP_REPOSITORY_LIMIT = 6;
+
+/** Languages summarized on a candidate's own profile, most used first. */
+export const GITHUB_PROFILE_TOP_LANGUAGE_LIMIT = 8;
+
 /** Repositories fetched per `viewer.repositories` page. */
 export const GITHUB_REPOSITORY_PAGE_SIZE = 25;
 

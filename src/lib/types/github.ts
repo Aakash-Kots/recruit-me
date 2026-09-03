@@ -164,3 +164,26 @@ export type UnlinkedGithubConnection = {
 export type GithubConnection =
   | LinkedGithubConnection
   | UnlinkedGithubConnection;
+
+/** One repository highlighted on the candidate's own profile. */
+export type GithubProfileRepository = {
+  /** `owner/name`, matching how a citation already labels a repository. */
+  nameWithOwner: string;
+  url: string;
+  description: string | null;
+  primaryLanguage: string | null;
+  stargazerCount: number;
+  /** Commits by this candidate, never the repository's total. */
+  candidateCommitCount: number;
+};
+
+// Public, non-fork repositories only, mirroring what recruiter search counts, so
+// a candidate sees the same footprint a recruiter would.
+/** A candidate's GitHub footprint as their own profile summarizes it. */
+export type GithubProfileSummary = {
+  login: string;
+  repositoryCount: number;
+  candidateCommitCount: number;
+  topLanguages: string[];
+  topRepositories: GithubProfileRepository[];
+};

@@ -10,12 +10,14 @@ import {
 } from "@/lib/constants/resume";
 import { ResumeUploadRateLimitError } from "@/lib/errors/resume";
 import {
+  candidateProfileDetailsSchema,
   resumeUploadConfirmationSchema,
   resumeUploadRequestSchema,
   searchVisibilitySchema,
 } from "@/lib/schemas";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { redis } from "@/server/redis";
+import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
 import { startResumeParse } from "@/server/services/resume/start-resume-parse";
@@ -79,5 +81,17 @@ export const updateSearchVisibility = createAuthenticatedAction({
     setProfileSearchability({
       userId: user.id,
       isSearchable: input.isSearchable,
+    }),
+});
+
+/** Save the candidate's hand-entered headline, location, and experience. */
+export const updateCandidateProfileDetails = createAuthenticatedAction({
+  schema: candidateProfileDetailsSchema,
+  handler: ({ input, user }) =>
+    setCandidateProfileDetails({
+      userId: user.id,
+      headline: input.headline,
+      location: input.location,
+      yearsExperience: input.yearsExperience,
     }),
 });
