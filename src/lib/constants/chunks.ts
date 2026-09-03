@@ -38,13 +38,11 @@ export const CHUNK_EMBEDDING_DIMENSIONS = 1_024;
 /** Active embedding generation; bump to build a new index beside the live one. */
 export const CHUNK_EMBEDDING_VERSION = 1;
 
-// Voyage caps a request at 1,000 texts and 120K tokens for this model, and the
-// token ceiling binds first. Sized against the worst case rather than the average:
-// CHUNK_MAX_CHARACTERS is roughly 2K tokens, so 48 full-size chunks reach ~96K and
-// still clear the cap. A batch tuned to typical chunks would fail only on the
-// profiles with the most to say.
+// Voyage's 120K-token ceiling binds before its 1,000-text one. At ~3 chars per
+// token — chunk text is identifiers, not prose — 40 full chunks reach ~107K; the
+// old prose estimate of 4 let 48 through on paper and 400ed on full profiles.
 /** Chunks embedded per Voyage request. */
-export const CHUNK_EMBED_BATCH_SIZE = 48;
+export const CHUNK_EMBED_BATCH_SIZE = 40;
 
 /** Characters a chunk is truncated to, far inside the model's 32K context. */
 export const CHUNK_MAX_CHARACTERS = 8_000;

@@ -3,8 +3,9 @@ import {
   CLAIMS_VERIFY_CONCURRENCY_LIMIT,
   CLAIMS_VERIFY_RETRIES,
 } from "@/lib/constants/verification";
-import type { ClaimVerdict } from "@/lib/enums/claims";
-import { executeAdjudicateClaimActivity } from "../../activities/verification/adjudicate-claim";
+import { ClaimVerdict } from "@/lib/enums/claims";
+import { batchClaimsForAdjudication } from "@/lib/helpers/verification/batch-claims-for-adjudication";
+import { executeAdjudicateClaimBatchActivity } from "../../activities/verification/adjudicate-claim-batch";
 import { executeListClaimsToVerifyActivity } from "../../activities/verification/list-claims-to-verify";
 import { inngest } from "../inngest-client";
 
@@ -24,9 +25,9 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
       { key: "event.data.candidateProfileId", limit: 1 },
       { limit: CLAIMS_VERIFY_CONCURRENCY_LIMIT },
     ],
-    // Safe here only because each verdict is written by its own step: whatever
-    // the cancelled run finished survives, and the superseding run's staleness
-    // check skips it rather than paying for it again.
+    // Safe here only because each verdict is written the moment it is
+    // adjudicated: whatever the cancelled run finished survives, and the
+    // superseding run's staleness check skips it rather than paying again.
     cancelOn: [
       { event: INNGEST_EVENT_CLAIMS_VERIFY, match: "data.candidateProfileId" },
     ],
@@ -44,7 +45,7 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
 
     // Without a synced account every verdict would be `unsupported` for the
     // wrong reason — we never looked, rather than looked and found nothing.
-    // Spending twenty completions to record that would be recording twenty lies.
+    // Spending up to sixty completions to record that would be recording lies.
     if (!loaded.hasSyncedEvidence) {
       return {
         claimCount: 0,
@@ -63,22 +64,27 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
     let skippedCount = 0;
     const verdictCounts: Partial<Record<ClaimVerdict, number>> = {};
 
-    // Sequential rather than parallel: the SDK charges two round trips per
-    // parallel step, and twenty concurrent high-reasoning completions would blow
-    // straight past the quota this function's concurrency limit protects.
-    for (const profileClaimId of loaded.profileClaimIds) {
-      // Keyed on the claim's identity, never its position: a position shifts when
-      // a claim is dropped between attempts and desynchronises memoization.
-      const result = await step.run(`adjudicate-${profileClaimId}`, () =>
-        executeAdjudicateClaimActivity({ candidateProfileId, profileClaimId }),
+    // Batched so each step loads the shared corpus once, and sequential because
+    // concurrent high-reasoning completions would blow past the quota cap.
+    for (const batch of batchClaimsForAdjudication(loaded.profileClaimIds)) {
+      const [firstClaimId] = batch;
+      if (!firstClaimId) continue;
+
+      // Keyed on the first claim's identity, never a position: a position shifts
+      // when a claim is dropped between attempts and desynchronises memoization.
+      const result = await step.run(`adjudicate-${firstClaimId}`, () =>
+        executeAdjudicateClaimBatchActivity({
+          candidateProfileId,
+          profileClaimIds: batch,
+        }),
       );
 
       adjudicatedCount += result.writtenCount;
       failedCount += result.failedCount;
       skippedCount += result.skippedCount;
-      if (result.verdict) {
-        verdictCounts[result.verdict] =
-          (verdictCounts[result.verdict] ?? 0) + 1;
+      for (const verdict of Object.values(ClaimVerdict)) {
+        const count = result.verdictCounts[verdict];
+        if (count) verdictCounts[verdict] = (verdictCounts[verdict] ?? 0) + count;
       }
     }
 

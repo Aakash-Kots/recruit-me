@@ -145,7 +145,7 @@ export type DomainCommitMatch = {
   message: string;
 };
 
-/** One candidate's whole evidence base, loaded once per verification run. */
+/** One candidate's whole evidence base, loaded once per adjudication batch. */
 export type GithubEvidenceCorpus = {
   login: string | null;
   hasSyncedAccount: boolean;
