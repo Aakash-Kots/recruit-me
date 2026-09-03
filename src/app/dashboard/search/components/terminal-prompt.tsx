@@ -1,10 +1,10 @@
 "use client";
 
 import type { RefObject } from "react";
-import { TerminalCaret } from "@/app/dashboard/search/components/terminal-caret";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { SEARCH_TERMINAL_COUNTER_VISIBLE_RATIO } from "@/lib/constants/search-terminal";
 import { SearchTerminalStatus } from "@/lib/enums/search-terminal";
+import { TerminalCaret } from "@/shared-components/terminal-caret";
 
 // /////////////////////////////////////////////
 /* Types */

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { AuthPanel } from "@/app/(auth)/components/auth-panel";
-import { SignInForm } from "@/app/(auth)/components/sign-in-form";
-import { AuthPanelMode } from "@/lib/enums/auth";
+import { AuthTerminal } from "@/app/(auth)/components/auth-terminal";
+import { AuthTerminalMode } from "@/lib/enums/auth";
 import { resolveOAuthErrorMessage } from "@/lib/helpers/auth/resolve-oauth-error-message";
 
 // /////////////////////////////////////////////
@@ -29,11 +28,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { error } = await searchParams;
 
   return (
-    <AuthPanel
-      mode={AuthPanelMode.SignIn}
+    <AuthTerminal
+      routeMode={AuthTerminalMode.SignIn}
+      // The entry point for both flows, so it opens on the choice rather than
+      // presuming which one brought the reader here.
+      initialMode={null}
       callbackErrorMessage={resolveOAuthErrorMessage(error)}
-    >
-      <SignInForm />
-    </AuthPanel>
+    />
   );
 }
