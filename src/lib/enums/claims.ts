@@ -45,6 +45,14 @@ export enum ClaimVerdict {
   NotVerifiable = "not_verifiable",
 }
 
+// An empty evidence bundle makes every verdict but `unsupported` unreachable,
+// so the completion that would confirm it is not worth buying.
+/** What decided a verdict: a completion, or a rule that made one unnecessary. */
+export enum ClaimVerdictSource {
+  Model = "model",
+  Rule = "rule",
+}
+
 /** Where a domain or ownership term was found, so a match can be audited. */
 export enum ClaimEvidenceMatchField {
   RepositoryName = "repository_name",

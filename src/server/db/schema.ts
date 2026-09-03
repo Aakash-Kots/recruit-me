@@ -14,6 +14,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
+import { ClaimVerdictSource } from "@/lib/enums/claims";
 import type { ParsedResume } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
@@ -70,6 +71,11 @@ export const claimVerdictEnum = pgEnum("claim_verdict", [
   "unsupported",
   "contradicted",
   "not_verifiable",
+]);
+
+export const claimVerdictSourceEnum = pgEnum("claim_verdict_source", [
+  "model",
+  "rule",
 ]);
 
 export const chunkTypeEnum = pgEnum("chunk_type", [
@@ -539,9 +545,15 @@ export const claimEvidence = pgTable(
     citedCommitIds: text("cited_commit_ids").array().notNull().default([]),
     adjudicatedAt: timestamp("adjudicated_at").notNull().defaultNow(),
     evidenceVersion: integer("evidence_version").notNull(),
+    // Rule-decided when the bundle held nothing citable, which makes every
+    // verdict but `unsupported` unreachable and the completion pointless.
+    verdictSource: claimVerdictSourceEnum("verdict_source")
+      .notNull()
+      .default(ClaimVerdictSource.Model),
     // Under dynamic routing, which model decided this is no longer inferable
     // from config: two adjudications a minute apart can be served differently.
-    modelId: text("model_id").notNull(),
+    // Null when no model was asked at all.
+    modelId: text("model_id"),
     // Nullable because OpenRouter's provider field is an extension rather than a
     // guarantee, and a placeholder would be a fabricated row in an audit table.
     providerSlug: text("provider_slug"),

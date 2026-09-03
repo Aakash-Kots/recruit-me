@@ -49,6 +49,7 @@ export async function storeClaimVerdicts(
           evidenceSnapshot: sql`excluded.evidence_snapshot`,
           citedRepositoryIds: sql`excluded.cited_repository_ids`,
           citedCommitIds: sql`excluded.cited_commit_ids`,
+          verdictSource: sql`excluded.verdict_source`,
           modelId: sql`excluded.model_id`,
           providerSlug: sql`excluded.provider_slug`,
           // defaultNow() fires only on insert, so without this an updated verdict

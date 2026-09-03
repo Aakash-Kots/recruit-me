@@ -4,9 +4,11 @@ import {
   CLAIM_VERDICTS_REQUIRING_CITATION,
 } from "@/lib/constants/verification";
 import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
+import { ClaimVerdictSource } from "@/lib/enums/claims";
 import { ClaimCitationError } from "@/lib/errors/claims";
 import { ValidationError } from "@/lib/errors/common";
 import { buildClaimAdjudicationMessages } from "@/lib/helpers/verification/build-claim-adjudication-messages";
+import { buildUnsupportedVerdict } from "@/lib/helpers/verification/build-unsupported-verdict";
 import { resolveAdjudicationCitations } from "@/lib/helpers/verification/resolve-adjudication-citations";
 import { claimAdjudicationSchema } from "@/lib/schemas";
 import type {
@@ -26,6 +28,15 @@ import { createStructuredCompletion } from "@/server/ai/structured-completion";
 export async function adjudicateClaim(
   input: ClaimEvidenceResult,
 ): Promise<AdjudicatedVerdict> {
+  // Citations can only name rows the bundle rendered, so with none of either
+  // every verdict requiring one is unreachable and only `unsupported` is left.
+  if (
+    input.evidence.repositories.length === 0 &&
+    input.evidence.commits.length === 0
+  ) {
+    return buildUnsupportedVerdict(input);
+  }
+
   const completion = await createStructuredCompletion({
     model: MODEL_CLAIM_ADJUDICATION,
     schema: claimAdjudicationSchema,
@@ -74,6 +85,7 @@ export async function adjudicateClaim(
     citedRepositoryIds: citations.repositoryIds,
     citedCommitIds: citations.commitIds,
     evidenceVersion: CLAIM_EVIDENCE_VERSION,
+    verdictSource: ClaimVerdictSource.Model,
     modelId: completion.servingModel,
     providerSlug: completion.servingProvider,
   };

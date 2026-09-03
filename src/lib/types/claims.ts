@@ -2,6 +2,7 @@ import type {
   ClaimEvidenceMatchField,
   ClaimType,
   ClaimVerdict,
+  ClaimVerdictSource,
   ClaimVerifiability,
 } from "@/lib/enums/claims";
 import type { GithubCommitExclusionReason } from "@/lib/enums/github";
@@ -476,7 +477,10 @@ export type AdjudicatedVerdict = {
   citedRepositoryIds: string[];
   citedCommitIds: string[];
   evidenceVersion: number;
-  modelId: string;
+  /** How the verdict was reached, since not every one costs a completion. */
+  verdictSource: ClaimVerdictSource;
+  /** Null when a rule decided it and no model was asked. */
+  modelId: string | null;
   providerSlug: string | null;
 };
 
@@ -495,7 +499,7 @@ export type ContradictedVerdictReview = {
   confidence: number;
   rationale: string;
   adjudicatedAt: Date;
-  modelId: string;
+  modelId: string | null;
   providerSlug: string | null;
   citedRepositories: ClaimVerdictCitation[];
   citedCommitCount: number;

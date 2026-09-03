@@ -4,7 +4,7 @@ import {
 } from "@/lib/errors/ai";
 import { ClaimCitationError, ClaimSourceChangedError } from "@/lib/errors/claims";
 import { ValidationError } from "@/lib/errors/common";
-import type { ClaimVerdict } from "@/lib/enums/claims";
+import { ClaimVerdictSource, type ClaimVerdict } from "@/lib/enums/claims";
 import { buildGithubEvidenceCorpus } from "@/lib/helpers/verification/build-github-evidence-corpus";
 import { db } from "@/server/db/client";
 import { adjudicateClaim } from "@/server/services/verification/adjudicate-claim";
@@ -26,6 +26,8 @@ type AdjudicateClaimBatchActivityResult = {
   writtenCount: number;
   failedCount: number;
   skippedCount: number;
+  /** Verdicts settled by rule, so the completions this batch avoided are visible. */
+  ruleDecidedCount: number;
   verdictCounts: Partial<Record<ClaimVerdict, number>>;
 };
 
@@ -43,6 +45,7 @@ export async function executeAdjudicateClaimBatchActivity(
     writtenCount: 0,
     failedCount: 0,
     skippedCount: 0,
+    ruleDecidedCount: 0,
     verdictCounts: {},
   };
 
@@ -72,6 +75,9 @@ export async function executeAdjudicateClaimBatchActivity(
         result.writtenCount += await storeClaimVerdicts({
           verdicts: [adjudicated],
         });
+        if (adjudicated.verdictSource === ClaimVerdictSource.Rule) {
+          result.ruleDecidedCount += 1;
+        }
         result.verdictCounts[adjudicated.verdict] =
           (result.verdictCounts[adjudicated.verdict] ?? 0) + 1;
       } catch (error) {

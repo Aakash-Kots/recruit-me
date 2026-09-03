@@ -20,6 +20,11 @@ export const CLAIM_VERDICTS_REQUIRING_CITATION: readonly ClaimVerdict[] = [
   ClaimVerdict.Contradicted,
 ];
 
+// Never reaches a score: VERDICT_WEIGHTS[Unsupported] is 0, so this is what the
+// card displays rather than anything ranking reads.
+/** Confidence carried by a verdict a rule reached without asking a model. */
+export const CLAIM_RULE_VERDICT_CONFIDENCE = 0.9;
+
 // One completion each, so an unbounded claim set is an unbounded bill.
 // Verifiable claims are adjudicated before partially verifiable ones.
 /** Claims one verification run adjudicates, most checkable first. */

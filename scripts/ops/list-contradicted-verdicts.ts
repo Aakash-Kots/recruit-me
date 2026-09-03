@@ -28,7 +28,7 @@ for (const review of reviews) {
   console.log(`  cited        ${citations || "no surviving repository"}`);
   console.log(`  commits      ${review.citedCommitCount}`);
   console.log(
-    `  served by    ${review.modelId}${review.providerSlug ? ` via ${review.providerSlug}` : ""}`,
+    `  served by    ${review.modelId ?? "no model"}${review.providerSlug ? ` via ${review.providerSlug}` : ""}`,
   );
   console.log(`  adjudicated  ${review.adjudicatedAt.toISOString()}`);
   console.log(`  claim id     ${review.profileClaimId}`);
@@ -38,7 +38,7 @@ for (const review of reviews) {
 // serving providers, and one provider drifting is invisible in a flat list.
 const countsByServer = new Map<string, number>();
 for (const review of reviews) {
-  const server = `${review.modelId} via ${review.providerSlug ?? "unreported provider"}`;
+  const server = `${review.modelId ?? "no model"} via ${review.providerSlug ?? "unreported provider"}`;
   countsByServer.set(server, (countsByServer.get(server) ?? 0) + 1);
 }
 
