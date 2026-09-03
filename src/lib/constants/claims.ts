@@ -57,6 +57,11 @@ export const CLAIM_TYPES_NEVER_VERIFIABLE: readonly ClaimType[] = [
  */
 export const CLAIM_EXTRACTION_EXPERIENCES_PER_BATCH = 4;
 
+// Nothing waits on a background extraction, and the global ceiling is not sized
+// for a high-reasoning batch: each timeout re-pays for the whole completion.
+/** Wall time one extraction call may take before the client gives up. */
+export const CLAIM_EXTRACTION_TIMEOUT_MS = 300_000;
+
 /** Bounds one call's output so a verbose resume cannot truncate the response. */
 export const CLAIM_EXTRACTION_MAX_CLAIMS_PER_EXPERIENCE = 15;
 

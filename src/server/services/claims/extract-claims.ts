@@ -1,4 +1,5 @@
 import {
+  CLAIM_EXTRACTION_TIMEOUT_MS,
   CLAIM_SOURCE_TEXT_CHAR_LIMIT,
   CLAIM_TYPES_NEVER_VERIFIABLE,
 } from "@/lib/constants/claims";
@@ -77,6 +78,7 @@ export async function extractClaims(
     schemaName: "extracted_claims",
     stage: LlmCallStage.ClaimExtraction,
     reasoningEffort: ReasoningEffort.High,
+    timeoutMs: CLAIM_EXTRACTION_TIMEOUT_MS,
     messages: buildClaimExtractionMessages(
       prepared.map((experience) => experience.sourceText),
     ),
