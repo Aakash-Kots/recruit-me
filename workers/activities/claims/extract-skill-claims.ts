@@ -11,6 +11,7 @@ import { toInngestError } from "./to-inngest-error";
 type ExtractSkillClaimsActivityInput = {
   candidateProfileId: string;
   resumeId: string;
+  extractionRunId: string;
 };
 
 // /////////////////////////////////////////////
@@ -28,6 +29,7 @@ export async function executeExtractSkillClaimsActivity(
     return await storeProfileClaims({
       candidateProfileId: input.candidateProfileId,
       resumeId: input.resumeId,
+      extractionRunId: input.extractionRunId,
       experienceIds: null,
       claims,
       droppedCount: 0,

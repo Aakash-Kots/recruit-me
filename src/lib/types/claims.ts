@@ -24,6 +24,8 @@ export type ClaimExtractionExperience = {
 
 /** A model claim mapped onto its source experience, before it is written. */
 export type ResolvedClaim = {
+  /** The natural key: a re-parse re-deriving it keeps the row and its verdict. */
+  contentHash: string;
   /** Null for claims read off the skills section rather than a specific role. */
   resumeExperienceId: string | null;
   claimType: ClaimType;
@@ -54,6 +56,13 @@ export type ClaimGroundingInput = {
 export type ClaimGroundingOutcome = {
   claims: ResolvedClaim[];
   droppedCount: number;
+};
+
+// Minted once per pass and stamped on every claim it asserts, so the sweep at
+// the end can delete what the resume no longer says without a second read.
+/** One extraction pass, as every write in it identifies itself. */
+export type ClaimExtractionGeneration = {
+  extractionRunId: string;
 };
 
 /** How many claims one extraction step wrote, beside what it discarded. */

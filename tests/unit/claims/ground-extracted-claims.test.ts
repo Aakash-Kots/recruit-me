@@ -17,6 +17,7 @@ Open-sourced our rate-limiting library.`;
 
 function buildClaim(overrides: Partial<ResolvedClaim> = {}): ResolvedClaim {
   return {
+    contentHash: "content-hash",
     resumeExperienceId: EXPERIENCE_ID,
     claimType: ClaimType.Technology,
     verifiability: ClaimVerifiability.Verifiable,

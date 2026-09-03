@@ -7,7 +7,8 @@ import {
   INNGEST_EVENT_CLAIMS_VERIFY,
 } from "@/lib/constants/inngest-events";
 import { batchExperiencesForClaimExtraction } from "@/lib/helpers/claims/batch-experiences-for-claim-extraction";
-import { executeClearSupersededClaimsActivity } from "../../activities/claims/clear-superseded-claims";
+import { executeBeginClaimExtractionActivity } from "../../activities/claims/begin-claim-extraction";
+import { executeDropUnassertedClaimsActivity } from "../../activities/claims/drop-unasserted-claims";
 import { executeExtractExperienceClaimsActivity } from "../../activities/claims/extract-experience-claims";
 import { executeExtractSkillClaimsActivity } from "../../activities/claims/extract-skill-claims";
 import { executeLoadResumeExperiencesActivity } from "../../activities/claims/load-resume-experiences";
@@ -51,10 +52,10 @@ export const extractProfileClaimsFunction = inngest.createFunction(
   async ({ event, step }) => {
     const { candidateProfileId, resumeId } = event.data;
 
-    // First rather than last: a reader during the run then sees this resume's
-    // claim set growing, never the previous set beside a half-written new one.
-    await step.run("clear-superseded-claims", () =>
-      executeClearSupersededClaimsActivity({ candidateProfileId, resumeId }),
+    // Memoized, so every retry re-asserts under the same generation and the
+    // closing sweep does not mistake an earlier attempt's rows for stale ones.
+    const { extractionRunId } = await step.run("begin-extraction", () =>
+      executeBeginClaimExtractionActivity({ resumeId }),
     );
 
     const loaded = await step.run("load-experiences", () =>
@@ -77,15 +78,30 @@ export const extractProfileClaimsFunction = inngest.createFunction(
             executeExtractExperienceClaimsActivity({
               candidateProfileId,
               resumeId,
+              extractionRunId,
               experienceIds: batch.experienceIds,
             }),
           ),
         ),
       ),
       step.run("extract-skill-claims", () =>
-        executeExtractSkillClaimsActivity({ candidateProfileId, resumeId }),
+        executeExtractSkillClaimsActivity({
+          candidateProfileId,
+          resumeId,
+          extractionRunId,
+        }),
       ),
     ]);
+
+    // Last rather than first, so a run that dies mid-flight leaves the previous
+    // claims and their verdicts intact instead of leaving the candidate with none.
+    const sweptClaimCount = await step.run("drop-unasserted-claims", () =>
+      executeDropUnassertedClaimsActivity({
+        candidateProfileId,
+        resumeId,
+        extractionRunId,
+      }),
+    );
 
     await step.run("mark-claims-extracted", () =>
       executeMarkClaimsExtractedActivity({ resumeId }),
@@ -109,6 +125,7 @@ export const extractProfileClaimsFunction = inngest.createFunction(
         0,
       ),
       skillClaimCount: skills.claimCount,
+      sweptClaimCount,
       droppedClaimCount: experienceResults.reduce(
         (total, result) => total + result.droppedCount,
         0,

@@ -447,8 +447,9 @@ export const resumeEducation = pgTable(
 /* Claim tables */
 // /////////////////////////////////////////////
 
-// One atomic assertion decomposed out of resume prose. Rows are replaced
-// wholesale per resume, so ids are not stable across re-extraction.
+// One atomic assertion decomposed out of resume prose. Identified by its content
+// rather than by its row, so a re-parse that restates a claim keeps the row and
+// the verdict already paid for.
 export const profileClaim = pgTable(
   "profile_claim",
   {
@@ -458,15 +459,17 @@ export const profileClaim = pgTable(
     candidateProfileId: text("candidate_profile_id")
       .notNull()
       .references(() => candidateProfile.id, { onDelete: "cascade" }),
-    // Provenance, and what scopes the delete half of delete-then-insert. Without
-    // it a skills claim, which has no experience, belongs to no document at all.
+    // Provenance, and the resume whose liveness gates every write. Without it a
+    // skills claim, which has no experience, belongs to no document at all.
     resumeId: text("resume_id")
       .notNull()
       .references(() => resume.id, { onDelete: "cascade" }),
-    // Null for claims read off the skills section rather than a specific role.
+    // Set null rather than cascade: re-parsing a resume deletes and re-inserts
+    // every experience row, and a cascade destroyed the claims and their
+    // verdicts before extraction had a chance to re-assert them.
     resumeExperienceId: text("resume_experience_id").references(
       () => resumeExperience.id,
-      { onDelete: "cascade" },
+      { onDelete: "set null" },
     ),
     claimType: claimTypeEnum("claim_type").notNull(),
     verifiability: claimVerifiabilityEnum("verifiability").notNull(),
@@ -483,18 +486,32 @@ export const profileClaim = pgTable(
     // The verbatim span the claim came from: what shows a candidate why the
     // system thinks they claimed something, and what to check on a bad verdict.
     sourceQuote: text("source_quote").notNull(),
+    // sha256 over every field an evidence gatherer can read. The statement is
+    // deliberately outside it: extraction pins no temperature, so identical
+    // prose is not reproducible and including it would make reuse impossible.
+    contentHash: text("content_hash").notNull(),
+    // The extraction pass that last asserted this claim. Anything a finished
+    // pass did not re-assert is what its closing sweep deletes.
+    extractionRunId: text("extraction_run_id").notNull(),
+    // Never touched by the upsert, so it means "when this exact content was
+    // first asserted", which is the timestamp verdict staleness compares against.
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
     index("profile_claim_candidate_idx").on(table.candidateProfileId),
     index("profile_claim_normalized_subject_idx").on(table.normalizedSubject),
-    index("profile_claim_resume_idx").on(table.resumeId),
+    // The ON CONFLICT target, and the reason a restated claim is an update
+    // rather than a new row with no verdict.
+    uniqueIndex("profile_claim_content_idx").on(
+      table.candidateProfileId,
+      table.contentHash,
+    ),
   ],
 );
 
 // One adjudicated verdict on one claim. Cascading off profile_claim means a
-// re-parse discards its verdicts, which is correct: replaced claims are
-// different claims. No row is written for a not_verifiable one; the claim says so.
+// verdict dies with the claim it judged and only then, so a re-parse that
+// restates a claim keeps it. No row is written for a not_verifiable one.
 export const claimEvidence = pgTable(
   "claim_evidence",
   {

@@ -11,6 +11,7 @@ import { toInngestError } from "./to-inngest-error";
 type ExtractExperienceClaimsActivityInput = {
   candidateProfileId: string;
   resumeId: string;
+  extractionRunId: string;
   experienceIds: string[];
 };
 
@@ -35,6 +36,7 @@ export async function executeExtractExperienceClaimsActivity(
     return await storeProfileClaims({
       candidateProfileId: input.candidateProfileId,
       resumeId: input.resumeId,
+      extractionRunId: input.extractionRunId,
       experienceIds: experiences.map((experience) => experience.id),
       claims: extracted.claims,
       droppedCount: extracted.droppedCount,

@@ -57,8 +57,8 @@ export async function storeClaimVerdicts(
         },
       });
   } catch (error) {
-    // A re-extraction replaced the claim mid-completion. gatherClaimEvidence
-    // checks first, but that window spans a model call and cannot be closed.
+    // A re-extraction swept the claim mid-completion. gatherClaimEvidence checks
+    // first, but that window spans a model call and cannot be closed.
     if (
       typeof error === "object" &&
       error !== null &&
