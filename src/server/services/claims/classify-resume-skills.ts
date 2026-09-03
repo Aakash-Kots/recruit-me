@@ -1,12 +1,17 @@
 import { CLAIM_TYPES_NEVER_VERIFIABLE } from "@/lib/constants/claims";
 import { MODEL_CLAIM_EXTRACTION } from "@/lib/constants/models";
 import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
-import { ClaimType, ClaimVerifiability } from "@/lib/enums/claims";
+import {
+  ClaimSourceKind,
+  ClaimType,
+  ClaimVerifiability,
+} from "@/lib/enums/claims";
 import { buildSkillClassificationMessages } from "@/lib/helpers/claims/build-skill-classification-messages";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { classifiedSkillsSchema } from "@/lib/schemas";
 import type { ResolvedClaim } from "@/lib/types/claims";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
+import { buildClaimContentHash } from "@/server/services/claims/helpers";
 import type { ResumeSkill } from "@/server/db/types";
 
 // /////////////////////////////////////////////
@@ -58,6 +63,14 @@ export async function classifyResumeSkills(
     const claimType = label?.claimType ?? ClaimType.Technology;
 
     return {
+      contentHash: buildClaimContentHash({
+        sourceKind: ClaimSourceKind.Skills,
+        claimType,
+        normalizedSubject: skill.normalizedName,
+        assertedFrom: null,
+        assertedUntil: null,
+        isCurrent: false,
+      }),
       resumeExperienceId: null,
       claimType,
       // An unclassified skill falls back to the middle label rather than the

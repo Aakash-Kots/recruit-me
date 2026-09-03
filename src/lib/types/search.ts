@@ -39,8 +39,8 @@ export type AggregatedCandidate = {
   candidateProfileId: string;
   score: number;
   matchedChunks: FusedChunk[];
-  /** Distinct chunk types that matched — the evidence-breadth signal the bonus reads. */
-  matchedChunkTypeCount: number;
+  /** Distinct evidence families that matched — the breadth signal the bonus reads. */
+  matchedEvidenceFamilyCount: number;
 };
 
 /** The profile fields a recalled person is rendered with. */
@@ -57,7 +57,7 @@ export type CandidateProfileSummary = {
 export type CandidateMatch = CandidateProfileSummary & {
   score: number;
   matchedChunks: MatchedChunk[];
-  matchedChunkTypeCount: number;
+  matchedEvidenceFamilyCount: number;
 };
 
 /** Everything one recall run produced, including what each path contributed. */
@@ -152,6 +152,11 @@ export type CompositeScoreInput = {
 export type CompositeScore = {
   finalScore: number;
   scoreBreakdown: ScoreBreakdown;
+  // Beside the breakdown rather than inside it, which holds weighted numbers
+  // that sum. A penalty nobody can attribute cannot be reviewed for a false
+  // positive, and a false contradiction can cost someone a job unseen.
+  /** The claims whose contradicted verdicts drove the penalty, in verdict order. */
+  contradictedClaimIds: string[];
 };
 
 // Public and non-fork only, and every field is a fact off the row rather than a
@@ -179,6 +184,7 @@ export type CandidateRepository = {
 export type SearchResult = RerankedCandidate & {
   finalScore: number;
   scoreBreakdown: ScoreBreakdown;
+  contradictedClaimIds: string[];
   claimVerdicts: SearchClaimVerdict[];
   citedEvidence: CitedEvidence[];
   repositories: CandidateRepository[];

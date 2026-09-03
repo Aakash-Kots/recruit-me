@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  SEARCH_CHUNK_TYPE_BONUS,
-  SEARCH_CHUNK_TYPE_BONUS_MAX_TYPES,
+  SEARCH_EVIDENCE_FAMILY_BONUS,
   SEARCH_MATCHED_CHUNKS_PER_CANDIDATE,
 } from "@/lib/constants/search";
 import { ChunkType } from "@/lib/enums/chunks";
@@ -83,12 +82,33 @@ describe("aggregateChunksToCandidates", () => {
         chunkType: ChunkType.CommitCluster,
       }),
     ]);
-    expect(candidate?.matchedChunkTypeCount).toBe(1);
+    expect(candidate?.matchedEvidenceFamilyCount).toBe(1);
+    expect(candidate?.score).toBeCloseTo(0.02, 12);
+  });
+
+  // The whole point of families: a claim is decomposed from the same prose as the
+  // role chunk, so rewarding the pair would pay a document for agreeing with itself.
+  test("a claim beside the role it came from earns nothing", () => {
+    const [candidate] = aggregateChunksToCandidates([
+      buildChunk({
+        id: "a",
+        candidateProfileId: "one",
+        fusedScore: 0.02,
+        chunkType: ChunkType.ResumeExperience,
+      }),
+      buildChunk({
+        id: "b",
+        candidateProfileId: "one",
+        fusedScore: 0.02,
+        chunkType: ChunkType.ClaimStatement,
+      }),
+    ]);
+    expect(candidate?.matchedEvidenceFamilyCount).toBe(1);
     expect(candidate?.score).toBeCloseTo(0.02, 12);
   });
 
   // The resume says it and the code shows it — that agreement is the signal.
-  test("matching a second chunk type adds exactly one bonus step", () => {
+  test("matching a second evidence family adds exactly one bonus step", () => {
     const [candidate] = aggregateChunksToCandidates([
       buildChunk({
         id: "a",
@@ -103,7 +123,7 @@ describe("aggregateChunksToCandidates", () => {
         chunkType: ChunkType.RepoSummary,
       }),
     ]);
-    expect(candidate?.score).toBeCloseTo(0.02 + SEARCH_CHUNK_TYPE_BONUS, 12);
+    expect(candidate?.score).toBeCloseTo(0.02 + SEARCH_EVIDENCE_FAMILY_BONUS, 12);
   });
 
   test("the bonus saturates rather than growing with every source", () => {
@@ -125,10 +145,84 @@ describe("aggregateChunksToCandidates", () => {
       ),
     );
 
-    const saturated =
-      (SEARCH_CHUNK_TYPE_BONUS_MAX_TYPES - 1) * SEARCH_CHUNK_TYPE_BONUS;
-    expect(candidate?.matchedChunkTypeCount).toBe(types.length);
-    expect(candidate?.score).toBeCloseTo(0.02 + saturated, 12);
+    expect(candidate?.matchedEvidenceFamilyCount).toBe(2);
+    expect(candidate?.score).toBeCloseTo(0.02 + SEARCH_EVIDENCE_FAMILY_BONUS, 12);
+  });
+
+  // Without diversification a profile's claim chunks take every slot, and the
+  // reranker is handed three one-line assertions instead of a rounded document.
+  test("high-scoring claims still leave room for another source", () => {
+    const claims = Array.from({ length: 10 }, (_, index) =>
+      buildChunk({
+        id: `claim-${index}`,
+        candidateProfileId: "one",
+        fusedScore: 0.03,
+        chunkType: ChunkType.ClaimStatement,
+      }),
+    );
+    const [candidate] = aggregateChunksToCandidates([
+      ...claims,
+      buildChunk({
+        id: "repo",
+        candidateProfileId: "one",
+        fusedScore: 0.001,
+        chunkType: ChunkType.RepoSummary,
+      }),
+    ]);
+
+    expect(
+      candidate?.matchedChunks.map((chunk) => chunk.chunkType),
+    ).toContain(ChunkType.RepoSummary);
+    // The best chunk still leads; diversity fills the slots after it.
+    expect(candidate?.matchedChunks[0]?.chunkType).toBe(
+      ChunkType.ClaimStatement,
+    );
+  });
+
+  test("forty weak claims do not outrank three strong chunks", () => {
+    const noisy = Array.from({ length: 40 }, (_, index) =>
+      buildChunk({
+        id: `noisy-${index}`,
+        candidateProfileId: "noisy",
+        fusedScore: 0.001,
+        chunkType: ChunkType.ClaimStatement,
+      }),
+    );
+    const strong = Array.from({ length: 3 }, (_, index) =>
+      buildChunk({
+        id: `strong-${index}`,
+        candidateProfileId: "strong",
+        fusedScore: 0.016,
+      }),
+    );
+
+    expect(
+      aggregateChunksToCandidates([...noisy, ...strong]).map(
+        (candidate) => candidate.candidateProfileId,
+      ),
+    ).toEqual(["strong", "noisy"]);
+  });
+
+  // RRF scores are rank-derived and tie constantly, so without the id tiebreak
+  // two identical searches would show different evidence for the same person.
+  test("matched chunks are stable when tied inputs are reordered", () => {
+    const chunks = [
+      buildChunk({ id: "c", candidateProfileId: "one", fusedScore: 0.02 }),
+      buildChunk({ id: "a", candidateProfileId: "one", fusedScore: 0.02 }),
+      buildChunk({ id: "b", candidateProfileId: "one", fusedScore: 0.02 }),
+      buildChunk({ id: "d", candidateProfileId: "one", fusedScore: 0.02 }),
+    ];
+    const [forward] = aggregateChunksToCandidates(chunks);
+    const [reversed] = aggregateChunksToCandidates([...chunks].reverse());
+
+    expect(forward?.matchedChunks.map((chunk) => chunk.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(reversed?.matchedChunks.map((chunk) => chunk.id)).toEqual(
+      forward?.matchedChunks.map((chunk) => chunk.id),
+    );
   });
 
   // A tiebreak, not a second ranking signal.

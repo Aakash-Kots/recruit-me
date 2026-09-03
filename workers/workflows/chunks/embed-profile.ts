@@ -93,6 +93,7 @@ export const embedProfileChunksFunction = inngest.createFunction(
     return {
       writtenCount: rebuilt.writtenCount,
       prunedCount: rebuilt.prunedCount,
+      claimCappedCount: rebuilt.cappedCount,
       clusterKeptCount: clusters.keptCount,
       clusterSkippedCount: clusters.skippedCount,
       clusterPrunedCount: clusters.prunedCount,

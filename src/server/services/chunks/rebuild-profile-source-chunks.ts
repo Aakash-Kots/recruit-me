@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { CHUNK_EMBEDDING_VERSION } from "@/lib/constants/chunks";
 import { ChunkType } from "@/lib/enums/chunks";
+import { buildClaimStatementChunk } from "@/lib/helpers/chunks/build-claim-statement-chunk";
 import { buildRepositorySummaryChunk } from "@/lib/helpers/chunks/build-repository-summary-chunk";
 import { buildResumeExperienceChunk } from "@/lib/helpers/chunks/build-resume-experience-chunk";
 import { buildResumeSummaryChunk } from "@/lib/helpers/chunks/build-resume-summary-chunk";
+import { selectClaimsForChunking } from "@/lib/helpers/chunks/select-claims-for-chunking";
 import type { BuiltChunk, ChunkRebuildCounts } from "@/lib/types/chunks";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -11,6 +13,7 @@ import {
   githubRepository,
   githubRepositoryLanguage,
   profileChunk,
+  profileClaim,
   resume,
   resumeEducation,
   resumeExperience,
@@ -26,6 +29,11 @@ type RebuildProfileSourceChunksInput = {
   database?: DbOrTransaction;
 };
 
+type ResumeChunkBuild = {
+  chunks: BuiltChunk[];
+  cappedCount: number;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -36,6 +44,7 @@ const REBUILT_CHUNK_TYPES = [
   ChunkType.ResumeExperience,
   ChunkType.ResumeSummary,
   ChunkType.RepoSummary,
+  ChunkType.ClaimStatement,
 ];
 
 // /////////////////////////////////////////////
@@ -45,7 +54,7 @@ const REBUILT_CHUNK_TYPES = [
 async function buildResumeChunks(
   database: DbOrTransaction,
   candidateProfileId: string,
-): Promise<BuiltChunk[]> {
+): Promise<ResumeChunkBuild> {
   const [active] = await database
     .select({ id: resume.id })
     .from(resume)
@@ -57,9 +66,9 @@ async function buildResumeChunks(
     )
     .limit(1);
 
-  if (!active) return [];
+  if (!active) return { chunks: [], cappedCount: 0 };
 
-  const [experiences, skills, education] = await Promise.all([
+  const [experiences, skills, education, claims] = await Promise.all([
     database
       .select()
       .from(resumeExperience)
@@ -73,6 +82,24 @@ async function buildResumeChunks(
       .select()
       .from(resumeEducation)
       .where(eq(resumeEducation.resumeId, active.id)),
+    // Filtered on the candidate, which is the indexed column, and narrowed to the
+    // active resume so a rebuild racing a re-parse cannot chunk a dead claim.
+    database
+      .select({
+        id: profileClaim.id,
+        resumeExperienceId: profileClaim.resumeExperienceId,
+        statement: profileClaim.statement,
+        subject: profileClaim.subject,
+        assertedUntil: profileClaim.assertedUntil,
+        isCurrent: profileClaim.isCurrent,
+      })
+      .from(profileClaim)
+      .where(
+        and(
+          eq(profileClaim.candidateProfileId, candidateProfileId),
+          eq(profileClaim.resumeId, active.id),
+        ),
+      ),
   ]);
 
   const normalizedSkillNames = [
@@ -83,21 +110,29 @@ async function buildResumeChunks(
   // cannot be dated against clocks a few milliseconds apart.
   const now = new Date();
 
-  return [
-    ...experiences.map((experience) =>
-      buildResumeExperienceChunk({ experience, normalizedSkillNames, now }),
-    ),
-    buildResumeSummaryChunk({
-      resumeId: active.id,
-      skillNames: skills.map((skill) => skill.name),
-      normalizedSkillNames,
-      roles: experiences.map((experience) => ({
-        title: experience.title,
-        companyName: experience.companyName,
-      })),
-      education,
-    }),
-  ];
+  const claimSelection = selectClaimsForChunking({ claims, experiences });
+
+  return {
+    chunks: [
+      ...experiences.map((experience) =>
+        buildResumeExperienceChunk({ experience, normalizedSkillNames, now }),
+      ),
+      buildResumeSummaryChunk({
+        resumeId: active.id,
+        skillNames: skills.map((skill) => skill.name),
+        normalizedSkillNames,
+        roles: experiences.map((experience) => ({
+          title: experience.title,
+          companyName: experience.companyName,
+        })),
+        education,
+      }),
+      ...claimSelection.selected.map((pair) =>
+        buildClaimStatementChunk({ pair, normalizedSkillNames, now }),
+      ),
+    ],
+    cappedCount: claimSelection.cappedCount,
+  };
 }
 
 // Forks are someone else's work, and private repository names and descriptions
@@ -164,8 +199,12 @@ export async function rebuildProfileSourceChunks(
   const database = input.database ?? db;
 
   return database.transaction(async (transaction) => {
+    const resumeBuild = await buildResumeChunks(
+      transaction,
+      input.candidateProfileId,
+    );
     const built = [
-      ...(await buildResumeChunks(transaction, input.candidateProfileId)),
+      ...resumeBuild.chunks,
       ...(await buildRepositoryChunks(transaction, input.candidateProfileId)),
     ].filter((chunk) => chunk.content.trim().length > 0);
 
@@ -232,6 +271,10 @@ export async function rebuildProfileSourceChunks(
       prunedCount += pruned.length;
     }
 
-    return { writtenCount: built.length, prunedCount };
+    return {
+      writtenCount: built.length,
+      prunedCount,
+      cappedCount: resumeBuild.cappedCount,
+    };
   });
 }

@@ -34,7 +34,7 @@ function buildCandidate(overrides: CandidateOverrides = {}): CandidateMatch {
     yearsExperience: null,
     score: 0.02,
     matchedChunks,
-    matchedChunkTypeCount: 1,
+    matchedEvidenceFamilyCount: 1,
   };
 }
 

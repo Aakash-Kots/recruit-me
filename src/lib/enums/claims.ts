@@ -12,6 +12,15 @@ export enum ClaimType {
   Domain = "domain",
 }
 
+// Part of a claim's identity rather than mere provenance: a skills-section
+// mention is a weaker assertion than the same subject claimed inside a role, and
+// without this the two would collapse onto one row.
+/** Which section of a resume a claim was read out of. */
+export enum ClaimSourceKind {
+  Experience = "experience",
+  Skills = "skills",
+}
+
 /** Whether available evidence sources could ever settle this claim. */
 export enum ClaimVerifiability {
   /** Evidence could plausibly settle it: language use, repo ownership, activity. */

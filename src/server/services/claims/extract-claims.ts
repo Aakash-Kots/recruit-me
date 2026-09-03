@@ -1,10 +1,11 @@
 import {
+  CLAIM_EXTRACTION_TIMEOUT_MS,
   CLAIM_SOURCE_TEXT_CHAR_LIMIT,
   CLAIM_TYPES_NEVER_VERIFIABLE,
 } from "@/lib/constants/claims";
 import { MODEL_CLAIM_EXTRACTION } from "@/lib/constants/models";
 import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
-import { ClaimVerifiability } from "@/lib/enums/claims";
+import { ClaimSourceKind, ClaimVerifiability } from "@/lib/enums/claims";
 import { buildClaimExtractionMessages } from "@/lib/helpers/claims/build-claim-extraction-messages";
 import { groundExtractedClaims } from "@/lib/helpers/claims/ground-extracted-claims";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
@@ -15,6 +16,10 @@ import type {
   ResolvedClaim,
 } from "@/lib/types/claims";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
+import {
+  buildClaimContentHash,
+  toDistinctClaims,
+} from "@/server/services/claims/helpers";
 import type { ResumeExperience } from "@/server/db/types";
 
 // /////////////////////////////////////////////
@@ -53,17 +58,6 @@ function toExtractionExperience(
   };
 }
 
-/** Collapse claims that would adjudicate identically, keeping the first. */
-function toDistinctClaims(claims: ResolvedClaim[]): ResolvedClaim[] {
-  const seen = new Set<string>();
-  return claims.filter((claim) => {
-    const key = `${claim.resumeExperienceId}|${claim.claimType}|${claim.normalizedSubject}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -84,6 +78,7 @@ export async function extractClaims(
     schemaName: "extracted_claims",
     stage: LlmCallStage.ClaimExtraction,
     reasoningEffort: ReasoningEffort.High,
+    timeoutMs: CLAIM_EXTRACTION_TIMEOUT_MS,
     messages: buildClaimExtractionMessages(
       prepared.map((experience) => experience.sourceText),
     ),
@@ -95,8 +90,18 @@ export async function extractClaims(
     const experience = prepared[claim.experienceNumber - 1];
     if (!experience) return [];
 
+    const normalizedSubject = normalizeSkillName(claim.subject);
+
     return [
       {
+        contentHash: buildClaimContentHash({
+          sourceKind: ClaimSourceKind.Experience,
+          claimType: claim.claimType,
+          normalizedSubject,
+          assertedFrom: experience.assertedFrom,
+          assertedUntil: experience.assertedUntil,
+          isCurrent: experience.isCurrent,
+        }),
         resumeExperienceId: experience.id,
         claimType: claim.claimType,
         verifiability: CLAIM_TYPES_NEVER_VERIFIABLE.includes(claim.claimType)
@@ -104,7 +109,7 @@ export async function extractClaims(
           : claim.verifiability,
         statement: claim.statement,
         subject: claim.subject,
-        normalizedSubject: normalizeSkillName(claim.subject),
+        normalizedSubject,
         sourceQuote: claim.sourceQuote,
         assertedFrom: experience.assertedFrom,
         assertedUntil: experience.assertedUntil,

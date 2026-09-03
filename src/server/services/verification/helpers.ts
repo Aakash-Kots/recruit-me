@@ -81,9 +81,9 @@ export function toVerifiableClaim(
   return claimType === null ? null : { ...row, claimType };
 }
 
-// Re-read at adjudication time rather than carried from the loading step: claims
-// are replaced wholesale by a re-parse, and writing a verdict against an id that
-// has since been deleted only fails a foreign key.
+// Re-read at adjudication time rather than carried from the loading step: a
+// re-extraction's closing sweep can still delete a claim mid-run, and writing a
+// verdict against an id that has since gone only fails a foreign key.
 /** Read one claim, or nothing when a re-extraction has already replaced it. */
 export async function findVerifiableClaim(
   input: FindVerifiableClaimInput,

@@ -116,7 +116,7 @@ export const claimEvidence = pgTable(
 
 **No `quantization` column.** OpenRouter reports quantization on `GET /api/v1/generation`, never on the chat completion itself, so populating it would cost a second HTTP round trip per adjudication for audit metadata. The guarantee already comes from `OPENROUTER_PROVIDER_PREFERENCES.quantizations` being enforced by the router under `require_parameters: true`. A permanently-null column would be a false audit signal, so the column and its verification step are both dropped.
 
-**Verdicts do not survive a resume re-parse.** `profileClaimId` cascades on delete, and PR 04 replaces claims wholesale per extraction. That is correct — replaced claims are different claims — but it means "re-run with unchanged evidence, confirm verdicts are stable" holds only while the resume is also unchanged.
+**Verdicts survive a resume re-parse for as long as the claim does.** `profileClaimId` cascades on delete, but a claim is now identified by a `contentHash` over every field an evidence gatherer can read, so a re-parse that restates a claim upserts its existing row and keeps the verdict. Change any of those fields and it is a new row with no verdict, which is correct — it is a different claim. "Re-run with unchanged evidence, confirm verdicts are stable" therefore holds across a re-upload, not just within one.
 
 ---
 
