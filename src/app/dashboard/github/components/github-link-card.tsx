@@ -121,8 +121,8 @@ export function GithubLinkCard({
         <GithubAuthButton
           mode={GithubAuthMode.Link}
           label={isLinked ? "Reconnect GitHub" : "Connect GitHub"}
-          callbackUrl={AppRoute.Dashboard}
-          errorCallbackUrl={AppRoute.Dashboard}
+          callbackUrl={AppRoute.Github}
+          errorCallbackUrl={AppRoute.Github}
         />
       </CardContent>
     </Card>

@@ -92,6 +92,32 @@ export const parsedResumeSchema = z.object({
 export type ParsedResume = z.infer<typeof parsedResumeSchema>;
 
 // /////////////////////////////////////////////
+/* Candidate profile */
+// /////////////////////////////////////////////
+
+// An emptied field persists as null rather than "", so a cleared headline reads
+// the same as one that was never written.
+/** The headline, location, and experience a candidate edits on their profile. */
+export const candidateProfileDetailsSchema = z.object({
+  headline: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((value) => (value === "" ? null : value))
+    .nullable(),
+  location: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((value) => (value === "" ? null : value))
+    .nullable(),
+  yearsExperience: z.number().int().min(0).max(80).nullable(),
+});
+export type CandidateProfileDetailsInput = z.infer<
+  typeof candidateProfileDetailsSchema
+>;
+
+// /////////////////////////////////////////////
 /* Claim extraction */
 // /////////////////////////////////////////////
 
