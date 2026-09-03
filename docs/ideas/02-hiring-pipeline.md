@@ -2,6 +2,8 @@
 
 One place for a startup's candidate leads, which today arrive through five channels and are reconciled in a spreadsheet, badly.
 
+> **Graduated.** This entry is the origin record. The design lives in [`../plans/business-platform/`](../plans/business-platform/README.md); the business entity is `01-organizations.md` and the pipeline is `02-pipelines-and-leads.md` there.
+
 ---
 
 ## The thesis

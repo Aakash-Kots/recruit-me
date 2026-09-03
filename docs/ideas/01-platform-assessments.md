@@ -2,6 +2,8 @@
 
 A company defines a project it wants a candidate to build. The platform provisions the repository, watches the work, and returns an evidence-backed report — instead of the take-home landing in a zip file attached to an email.
 
+> **Graduated.** This entry is the origin record. The design lives in [`../plans/business-platform/`](../plans/business-platform/README.md); the assessment track is PRs `04` through `08` there, and the questions below are answered or carried forward in that charter.
+
 ---
 
 ## The thesis
