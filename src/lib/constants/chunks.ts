@@ -1,4 +1,4 @@
-import { ChunkType } from "@/lib/enums/chunks";
+import { ChunkEvidenceFamily, ChunkType } from "@/lib/enums/chunks";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -28,6 +28,17 @@ export const CHUNK_TYPE_LABELS: Record<ChunkType, string> = {
   [ChunkType.RepoSummary]: "Repository",
   [ChunkType.CommitCluster]: "Commit history",
   [ChunkType.ClaimStatement]: "Claim",
+};
+
+// A Record rather than a lookup with a fallback, so adding a sixth chunk type is
+// a compile error here instead of silently defaulting into one family.
+/** Which evidence family each chunk type belongs to. */
+export const CHUNK_EVIDENCE_FAMILIES: Record<ChunkType, ChunkEvidenceFamily> = {
+  [ChunkType.ResumeExperience]: ChunkEvidenceFamily.SelfReported,
+  [ChunkType.ResumeSummary]: ChunkEvidenceFamily.SelfReported,
+  [ChunkType.ClaimStatement]: ChunkEvidenceFamily.SelfReported,
+  [ChunkType.RepoSummary]: ChunkEvidenceFamily.Observed,
+  [ChunkType.CommitCluster]: ChunkEvidenceFamily.Observed,
 };
 
 // Baked into profile_chunk.embedding, so changing it is an embeddingVersion bump
@@ -95,3 +106,8 @@ export const COMMIT_CLUSTER_MIN_SUMMARY_CHARACTERS = 80;
 // build-commit-cluster-messages.ts changes, or stored summaries never catch up.
 /** Generation of the commit-summary prompt a stored summary was written by. */
 export const COMMIT_CLUSTER_PROMPT_VERSION = 1;
+
+// About retrieval-slot fairness, not spend: these are already-extracted rows and
+// cost nothing to render, but 200 recall slots are shared with every other type.
+/** Claim chunks one profile can hold, most recent role first. */
+export const CLAIM_CHUNK_MAX_PER_PROFILE = 40;

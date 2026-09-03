@@ -112,7 +112,7 @@ export async function retrieveCandidates(
         {
           ...profile,
           score: candidate.score,
-          matchedChunkTypeCount: candidate.matchedChunkTypeCount,
+          matchedEvidenceFamilyCount: candidate.matchedEvidenceFamilyCount,
           matchedChunks: candidate.matchedChunks.flatMap((chunk) => {
             const content = contentsById.get(chunk.id);
             return content === undefined ? [] : [{ ...chunk, content }];

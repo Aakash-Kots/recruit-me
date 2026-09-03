@@ -1,30 +1,8 @@
 import { CHUNK_MAX_CHARACTERS } from "@/lib/constants/chunks";
 import { ChunkType } from "@/lib/enums/chunks";
-import { formatChunkMonth } from "@/lib/helpers/chunks/format-chunk-month";
+import { formatChunkPeriod } from "@/lib/helpers/chunks/format-chunk-period";
 import { matchLanguagesInText } from "@/lib/helpers/chunks/match-languages-in-text";
-import type {
-  BuiltChunk,
-  ResumeExperienceChunkInput,
-  ResumeExperienceChunkSource,
-} from "@/lib/types/chunks";
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-function formatPeriod(experience: ResumeExperienceChunkSource): string | null {
-  const start = experience.startedOn
-    ? formatChunkMonth(experience.startedOn)
-    : null;
-  const end = experience.endedOn
-    ? formatChunkMonth(experience.endedOn)
-    : experience.isCurrent
-      ? "Present"
-      : null;
-
-  if (start && end) return `${start} – ${end}`;
-  return start ?? end;
-}
+import type { BuiltChunk, ResumeExperienceChunkInput } from "@/lib/types/chunks";
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -36,7 +14,7 @@ export function buildResumeExperienceChunk(
 ): BuiltChunk {
   const { experience, normalizedSkillNames, now } = input;
 
-  const period = formatPeriod(experience);
+  const period = formatChunkPeriod(experience);
   const heading = `${experience.title} at ${experience.companyName}${
     period ? ` (${period})` : ""
   }`;

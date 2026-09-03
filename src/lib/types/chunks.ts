@@ -14,6 +14,13 @@ export type BuiltChunk = {
   languages: string[];
 };
 
+/** A date range as chunk text renders it, whichever row it was read off. */
+export type ChunkPeriod = {
+  startedOn: Date | null;
+  endedOn: Date | null;
+  isCurrent: boolean;
+};
+
 /** One role from the active resume, with the skills available to match against it. */
 export type ResumeExperienceChunkSource = {
   id: string;
@@ -28,6 +35,56 @@ export type ResumeExperienceChunkSource = {
 /** One role plus the context needed to date and tag its chunk. */
 export type ResumeExperienceChunkInput = {
   experience: ResumeExperienceChunkSource;
+  normalizedSkillNames: string[];
+  /** Passed in rather than read, so one rebuild dates every ongoing role alike. */
+  now: Date;
+};
+
+/** One claim as chunking reads it; the statement is the text, the rest is context. */
+export type ClaimChunkSource = {
+  id: string;
+  /** Null for a skills-section claim, which chunking drops. */
+  resumeExperienceId: string | null;
+  statement: string;
+  subject: string;
+  assertedUntil: Date | null;
+  isCurrent: boolean;
+};
+
+/** The role fields a claim chunk borrows, plus the order that breaks its ties. */
+export type ClaimChunkExperience = {
+  id: string;
+  title: string;
+  companyName: string;
+  startedOn: Date | null;
+  endedOn: Date | null;
+  isCurrent: boolean;
+  displayOrder: number;
+};
+
+// Paired at selection time rather than looked up again by the builder, which
+// would have to handle an absent experience selection has already ruled out.
+/** One claim resolved against the role it was decomposed from. */
+export type ClaimChunkPair = {
+  claim: ClaimChunkSource;
+  experience: ClaimChunkExperience;
+};
+
+/** Every claim and role chunking has to choose between. */
+export type ClaimChunkSelectionInput = {
+  claims: ClaimChunkSource[];
+  experiences: ClaimChunkExperience[];
+};
+
+/** The claims that earned a chunk, and how many the cap turned away. */
+export type ClaimChunkSelection = {
+  selected: ClaimChunkPair[];
+  cappedCount: number;
+};
+
+/** One claim plus the context needed to date and tag its chunk. */
+export type ClaimStatementChunkInput = {
+  pair: ClaimChunkPair;
   normalizedSkillNames: string[];
   /** Passed in rather than read, so one rebuild dates every ongoing role alike. */
   now: Date;
@@ -154,6 +211,8 @@ export type CommitClusterSummaryCounts = {
 export type ChunkRebuildCounts = {
   writtenCount: number;
   prunedCount: number;
+  /** Claims the per-profile cap turned away, so slot pressure is visible in a run. */
+  cappedCount: number;
 };
 
 /** A chunk's text, read back by id when it is time to embed it. */

@@ -75,11 +75,13 @@ export const SEARCH_RESULT_REPOSITORY_LIMIT = 4;
 // 2/(60+1) = 0.0328 and one rank position near the top is worth ~0.00026, so the
 // largest possible bonus moves a candidate a few places and can never promote a
 // weak match over a strong one.
-/** Added per distinct chunk type a person matched on, beyond the first. */
-export const SEARCH_CHUNK_TYPE_BONUS = 0.001;
+/** Added when a person matched on more than one family of evidence. */
+export const SEARCH_EVIDENCE_FAMILY_BONUS = 0.001;
 
-/** Distinct chunk types the bonus counts before it saturates. */
-export const SEARCH_CHUNK_TYPE_BONUS_MAX_TYPES = 3;
+// There are only two families, so this saturates immediately. Kept as a named
+// lever rather than inlined, because the ceiling is the thing worth arguing about.
+/** Evidence families the bonus counts before it saturates. */
+export const SEARCH_EVIDENCE_FAMILY_BONUS_MAX_FAMILIES = 2;
 
 // The main recall knob for filtered approximate search. Raised well above
 // pgvector's default of 40 because every query carries an isSearchable filter the

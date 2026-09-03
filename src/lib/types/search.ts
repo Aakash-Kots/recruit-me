@@ -39,8 +39,8 @@ export type AggregatedCandidate = {
   candidateProfileId: string;
   score: number;
   matchedChunks: FusedChunk[];
-  /** Distinct chunk types that matched — the evidence-breadth signal the bonus reads. */
-  matchedChunkTypeCount: number;
+  /** Distinct evidence families that matched — the breadth signal the bonus reads. */
+  matchedEvidenceFamilyCount: number;
 };
 
 /** The profile fields a recalled person is rendered with. */
@@ -57,7 +57,7 @@ export type CandidateProfileSummary = {
 export type CandidateMatch = CandidateProfileSummary & {
   score: number;
   matchedChunks: MatchedChunk[];
-  matchedChunkTypeCount: number;
+  matchedEvidenceFamilyCount: number;
 };
 
 /** Everything one recall run produced, including what each path contributed. */

@@ -3,6 +3,7 @@ import {
   CLAIMS_EXTRACT_RETRIES,
 } from "@/lib/constants/claims";
 import {
+  INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
 } from "@/lib/constants/inngest-events";
@@ -114,6 +115,14 @@ export const extractProfileClaimsFunction = inngest.createFunction(
       {
         id: `claims-verify-${candidateProfileId}-${event.id}`,
         name: INNGEST_EVENT_CLAIMS_VERIFY,
+        data: { candidateProfileId },
+      },
+      // parse-document fans this out beside extraction, so that run sees a
+      // partial claim set. Re-sent here, where the set is final; the function is
+      // serialized per candidate and re-embeds only text that actually moved.
+      {
+        id: `chunks-embed-${candidateProfileId}-${event.id}`,
+        name: INNGEST_EVENT_CHUNKS_EMBED,
         data: { candidateProfileId },
       },
     ]);
