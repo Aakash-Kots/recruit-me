@@ -1,5 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { CLAIM_EVIDENCE_VERSION } from "@/lib/constants/verification";
+import { ClaimVerdictSource } from "@/lib/enums/claims";
 import { selectFixtureSpread } from "@/lib/helpers/bakeoff/select-fixture-spread";
 import { toClaimType } from "@/lib/helpers/claims/to-claim-type";
 import { toClaimVerdict } from "@/lib/helpers/claims/to-claim-verdict";
@@ -44,7 +45,14 @@ export async function exportClaimEvidenceFixtures(
     .innerJoin(profileClaim, eq(profileClaim.id, claimEvidence.profileClaimId))
     // Per-version unique key: a snapshot from an earlier generation is not the
     // shape ClaimEvidenceBundle describes today.
-    .where(eq(claimEvidence.evidenceVersion, CLAIM_EVIDENCE_VERSION))
+    // Rule-decided rows are not a model's answer, so grading one measures
+    // nothing and would pad the set with the easiest case in the corpus.
+    .where(
+      and(
+        eq(claimEvidence.evidenceVersion, CLAIM_EVIDENCE_VERSION),
+        eq(claimEvidence.verdictSource, ClaimVerdictSource.Model),
+      ),
+    )
     // A total order, so the same database drafts the same rows twice.
     .orderBy(claimEvidence.id);
 

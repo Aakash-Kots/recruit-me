@@ -46,7 +46,7 @@ const WORKED_EXAMPLES = [
 
 /**
  * The adjudication contract, held byte-identical across every claim and every
- * candidate so it caches on the provider and is versioned as one artifact.
+ * candidate so it is versioned, graded, and contested as one artifact.
  */
 const CLAIM_ADJUDICATION_RUBRIC = [
   "You decide whether a candidate's public engineering history supports one claim from their resume.",

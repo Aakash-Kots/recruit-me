@@ -78,6 +78,13 @@
       "when": 1788465965432,
       "tag": "0010_brown_miracleman",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1788474311664,
+      "tag": "0011_overrated_wild_pack",
+      "breakpoints": true
     }
   ]
 }
