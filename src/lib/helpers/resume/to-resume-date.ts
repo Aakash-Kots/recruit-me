@@ -26,5 +26,17 @@ export function toResumeDate(value: string | null): Date | null {
     return null;
   }
 
-  return new Date(Date.UTC(Number(year), monthIndex, dayOfMonth));
+  const parsed = new Date(Date.UTC(Number(year), monthIndex, dayOfMonth));
+
+  // Date.UTC rolls February 31st forward to March and maps a two-digit year into
+  // the 1900s, so the parts are read back rather than trusted.
+  if (
+    parsed.getUTCFullYear() !== Number(year) ||
+    parsed.getUTCMonth() !== monthIndex ||
+    parsed.getUTCDate() !== dayOfMonth
+  ) {
+    return null;
+  }
+
+  return parsed;
 }

@@ -79,9 +79,13 @@ async function buildResumeChunks(
     ...new Set(skills.map((skill) => skill.normalizedName)),
   ];
 
+  // One instant for the whole rebuild, so two ongoing roles on the same resume
+  // cannot be dated against clocks a few milliseconds apart.
+  const now = new Date();
+
   return [
     ...experiences.map((experience) =>
-      buildResumeExperienceChunk(experience, normalizedSkillNames),
+      buildResumeExperienceChunk({ experience, normalizedSkillNames, now }),
     ),
     buildResumeSummaryChunk({
       resumeId: active.id,

@@ -2,7 +2,11 @@ import { CHUNK_MAX_CHARACTERS } from "@/lib/constants/chunks";
 import { ChunkType } from "@/lib/enums/chunks";
 import { formatChunkMonth } from "@/lib/helpers/chunks/format-chunk-month";
 import { matchLanguagesInText } from "@/lib/helpers/chunks/match-languages-in-text";
-import type { BuiltChunk, ResumeExperienceChunkSource } from "@/lib/types/chunks";
+import type {
+  BuiltChunk,
+  ResumeExperienceChunkInput,
+  ResumeExperienceChunkSource,
+} from "@/lib/types/chunks";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -28,9 +32,10 @@ function formatPeriod(experience: ResumeExperienceChunkSource): string | null {
 
 /** Turn one resume role into a chunk, tagged with the skills its prose names. */
 export function buildResumeExperienceChunk(
-  experience: ResumeExperienceChunkSource,
-  normalizedSkillNames: string[],
+  input: ResumeExperienceChunkInput,
 ): BuiltChunk {
+  const { experience, normalizedSkillNames, now } = input;
+
   const period = formatPeriod(experience);
   const heading = `${experience.title} at ${experience.companyName}${
     period ? ` (${period})` : ""
@@ -44,8 +49,11 @@ export function buildResumeExperienceChunk(
     chunkType: ChunkType.ResumeExperience,
     sourceId: experience.id,
     content,
-    // The end of the role, or its start when it is ongoing or has no end date.
-    occurredAt: experience.endedOn ?? experience.startedOn,
+    // When the work was last live, as in every other builder. startedOn would
+    // date a six-year current role as the oldest thing the candidate has.
+    occurredAt: experience.isCurrent
+      ? now
+      : (experience.endedOn ?? experience.startedOn),
     languages: matchLanguagesInText(content, normalizedSkillNames),
   };
 }

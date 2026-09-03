@@ -49,6 +49,11 @@ export const CHUNK_EMBED_BATCH_SIZE = 48;
 /** Characters a chunk is truncated to, far inside the model's 32K context. */
 export const CHUNK_MAX_CHARACTERS = 8_000;
 
+// A cluster chunk is compared by fingerprint rather than by text, so without this
+// a header change leaves every stored cluster on the old format forever.
+/** Generation of the chunk text format a stored cluster chunk was rendered by. */
+export const CHUNK_TEMPLATE_VERSION = 1;
+
 // A repository carrying 200 bytes of shell script is not evidence of shell work,
 // and indexing it as such makes the language filter meaningless.
 /** Share of a repository's bytes a language needs to count toward it. */

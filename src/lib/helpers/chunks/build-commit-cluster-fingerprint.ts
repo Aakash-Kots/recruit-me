@@ -1,4 +1,8 @@
-import { COMMIT_CLUSTER_PROMPT_VERSION } from "@/lib/constants/chunks";
+import {
+  CHUNK_MAX_CHARACTERS,
+  CHUNK_TEMPLATE_VERSION,
+  COMMIT_CLUSTER_PROMPT_VERSION,
+} from "@/lib/constants/chunks";
 import type { CommitClusterPromptSource } from "@/lib/types/chunks";
 
 // /////////////////////////////////////////////
@@ -17,6 +21,10 @@ export async function buildCommitClusterFingerprint(
   // genuinely different cluster.
   const material = JSON.stringify([
     COMMIT_CLUSTER_PROMPT_VERSION,
+    // The rendered form and its truncation, which the model does not decide: a
+    // header change this hash cannot see is one that never reaches the corpus.
+    CHUNK_TEMPLATE_VERSION,
+    CHUNK_MAX_CHARACTERS,
     source.ownerLogin,
     source.name,
     source.windowKey,

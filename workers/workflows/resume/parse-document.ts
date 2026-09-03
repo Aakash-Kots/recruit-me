@@ -68,12 +68,19 @@ export const parseResumeDocumentFunction = inngest.createFunction(
 
     // Verification now comes from extraction, which has to run first. Embedding
     // stays here so a failed extraction cannot also leave a profile unsearchable.
+    // Keyed on the triggering event, not the candidate: two distinct parses must
+    // both run, and only a retried tail of this one collapses onto a single send.
     await step.sendEvent("trigger-downstream", [
       {
+        id: `claims-extract-${resumeId}-${event.id}`,
         name: INNGEST_EVENT_CLAIMS_EXTRACT,
         data: { candidateProfileId, resumeId },
       },
-      { name: INNGEST_EVENT_CHUNKS_EMBED, data: { candidateProfileId } },
+      {
+        id: `chunks-embed-${candidateProfileId}-${event.id}`,
+        name: INNGEST_EVENT_CHUNKS_EMBED,
+        data: { candidateProfileId },
+      },
     ]);
 
     return {

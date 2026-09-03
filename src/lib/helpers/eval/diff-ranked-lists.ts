@@ -27,15 +27,14 @@ export function diffRankedLists(
     return [{ id, positionDelta: beforeIndex - afterIndex }];
   });
 
-  // Against the shorter list, so a run that returned fewer results is not
-  // credited with perfect overlap for the ones it did return.
-  const shorterLength = Math.min(before.length, after.length);
+  // Against the previous list, so this is the share of it that survived. Dividing
+  // by the shorter would score a run that dropped two of three a perfect 1.0.
   const commonCount = after.filter((id) => beforePositions.has(id)).length;
 
   return {
     addedIds,
     removedIds,
     movedIds,
-    overlap: shorterLength === 0 ? 1 : commonCount / shorterLength,
+    overlap: before.length === 0 ? 1 : commonCount / before.length,
   };
 }
