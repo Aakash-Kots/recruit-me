@@ -7,8 +7,11 @@
 /** Claim decomposition quality gates every downstream verdict. */
 export const MODEL_CLAIM_EXTRACTION = "moonshotai/kimi-k3";
 
-/** Adjudication is the product; this is the pipeline's largest cost line. */
-export const MODEL_CLAIM_ADJUDICATION = "moonshotai/kimi-k3";
+/** Adjudication is the product; DeepSeek is 5.2x/8.6x cheaper and routes wider. */
+export const MODEL_CLAIM_ADJUDICATION = "deepseek/deepseek-v4-pro-0813";
+
+/** Only a contradiction penalises anyone, so only a contradiction is re-bought. */
+export const MODEL_CLAIM_ADJUDICATION_ESCALATION = "moonshotai/kimi-k3";
 
 /** High volume, but summary quality feeds the embedding. */
 export const MODEL_COMMIT_SUMMARY = "z-ai/glm-5.3-flash";

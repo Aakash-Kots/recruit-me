@@ -4,6 +4,8 @@
 
 Settle, by measurement, whether `moonshotai/kimi-k3` is worth its price on adjudication — the stage that is 82% of the ingestion bill.
 
+> **Partly superseded.** Adjudication now runs on `deepseek/deepseek-v4-pro-0813`, with `kimi-k3` retained only as an escalation tier that re-judges a `contradicted` verdict before it can be stored. That swap was made on the argument rather than on this measurement: the only failure of a weaker model that harms a real person is a false `contradicted`, and escalation removes it by construction — a hallucinated citation already throws `ClaimCitationError`, and under-claiming lands on `unsupported`, which carries weight 0.0. The bake-off's remaining job is to decide whether the escalation tier can be **removed**, not whether there is money to save.
+
 Adjudication is a judgement-and-calibration task, and the property that matters most — correctly saying *"I cannot check this"* rather than *"this is false"* — appears in no public benchmark. This PR builds the eval that does measure it.
 
 ## Depends on
@@ -55,9 +57,9 @@ Token volumes are estimates from a representative candidate — one resume, ~20 
 
 **Adjudication is 82% of ingestion cost**, and it is entirely `kimi-k3`. Two consequences.
 
-**Model choice materially matters at exactly one stage.** Swapping adjudication to `deepseek/deepseek-v4-pro-0813` at $0.66/$1.98 drops that line from $0.204 to **~$0.034**, and the per-candidate total from ~$0.25 to **~$0.078** — the bill falls by more than two thirds. Everything else is rounding.
+**Model choice materially matters at exactly one stage.** Swapping adjudication to `deepseek/deepseek-v4-pro-0813` at $0.58/$1.74 drops that line from $0.204 to **~$0.030**, and the per-candidate total from ~$0.25 to **~$0.074** — the bill falls by more than two thirds. Everything else is rounding.
 
-> `10` prices DeepSeek at $1.60/$3.20, calls Kimi "roughly 3×", and estimates the swap at ~$0.070 per candidate for a total of ~$0.12. **All four numbers are wrong.** `01` re-verified against the models API: `deepseek/deepseek-v4-pro-0813` is $0.66/$1.98, which is 4.5× cheaper on input and **7.6× cheaper on output**. The saving is substantially larger than `10` claims, which makes the comparison more valuable, not less. `10` also names `deepseek/deepseek-v4-pro` (no such slug — only the dated `-0813`) and `z-ai/glm-5.2` (superseded by `z-ai/glm-5.3`). Two dead slugs in a three-arm bake-off.
+> `10` prices DeepSeek at $1.60/$3.20, calls Kimi "roughly 3×", and estimates the swap at ~$0.070 per candidate for a total of ~$0.12. **All four numbers are wrong.** `01` re-verified against the models API: `deepseek/deepseek-v4-pro-0813` is $0.58/$1.74, which is 5.2× cheaper on input and **8.6× cheaper on output**. The saving is substantially larger than `10` claims, which makes the comparison more valuable, not less. `10` also names `deepseek/deepseek-v4-pro` (no such slug — only the dated `-0813`) and `z-ai/glm-5.2` (superseded by `z-ai/glm-5.3`). Two dead slugs in a three-arm bake-off.
 
 **The rubric cache is worth ~$0.216 per candidate, not ~$0.024.** With ~20 adjudications sharing a byte-identical rubric prefix, 80k tokens are served from cache. At the 0.1× cache-read rate the table above implies, those cost $0.024; at full price they would cost $0.240. `10` reports the $0.024 as the *saving* when it is the *cost* — the saving is the $0.216 difference, which is nearly as large as the entire rest of the ingestion bill. A silent cache miss is by far the largest unforced cost available, and `10a`'s ledger is what makes it detectable.
 
@@ -137,8 +139,8 @@ Target composition, `BAKEOFF_FIXTURE_COUNT_TARGET` of 40:
 ```ts
 /** Adjudication is 82% of the ingestion bill; these are the arms worth the spend. */
 export const BAKEOFF_ARMS: readonly string[] = [
-  "moonshotai/kimi-k3",              // incumbent      $3.00 / $15.00
-  "deepseek/deepseek-v4-pro-0813",   // the challenger $0.66 / $1.98
+  "moonshotai/kimi-k3",              // escalation     $3.00 / $15.00
+  "deepseek/deepseek-v4-pro-0813",   // incumbent      $0.58 / $1.74
   "z-ai/glm-5.3",                    // the middle     $1.40 / $4.40
   "z-ai/glm-5.3-flash",              // the floor      $0.075 / $0.25
 ];
@@ -146,7 +148,7 @@ export const BAKEOFF_ARMS: readonly string[] = [
 
 All four verified live in `01`.
 
-**`kimi-k3` vs `deepseek-v4-pro-0813` is the comparison that matters.** Kimi leads the open-weight field on aggregate benchmarks; DeepSeek is noted for analytical depth and multi-entity comparison, which is arguably closer to what adjudication actually is. Nothing in the public data settles it, and at 7.6× on output the answer is worth roughly $85 per 500 candidates.
+**`kimi-k3` vs `deepseek-v4-pro-0813` is the comparison that matters.** Kimi leads the open-weight field on aggregate benchmarks; DeepSeek is noted for analytical depth and multi-entity comparison, which is arguably closer to what adjudication actually is. Nothing in the public data settles it, and at 8.6× on output the answer is worth roughly $87 per 500 candidates.
 
 **The fourth arm is a floor probe, and it is nearly free.** `z-ai/glm-5.3-flash` costs about $0.05 across 40 fixtures and answers the question either way: clear Gate 1 with a near-zero false-`Contradicted` rate and adjudication cost collapses by ~50×; fail Gate 1 and that confirms on our own data the published finding that citation rigor is where cheap models trail. Both outcomes pay for the arm.
 
@@ -272,7 +274,7 @@ No schema change, so no migration. `attemptCount` arrives with `10a`; if the two
 
 ## Open questions
 
-- **Is `kimi-k3` worth 4.5×/7.6× `deepseek-v4-pro-0813` on adjudication?** The single largest open cost question in the pipeline, and the reason this PR exists. Nothing in these docs answers it — measurement does.
+- **Can the escalation tier be removed?** `kimi-k3` no longer adjudicates; it only re-judges a `contradicted` verdict, which is the one verdict a weaker model could use to harm someone. The cost question is settled — 5.2×/8.6× is not worth paying on every claim — so what is left is narrow: does `deepseek-v4-pro-0813` produce false contradictions at a rate that needs a second opinion? `BAKEOFF_FALSE_CONTRADICTED_MAX_RATE` is already the gate that answers it, and the escalation rate is queryable meanwhile, since a stored verdict naming `kimi-k3` means exactly that it was escalated.
 - **How often is the bake-off re-run?** The open-weight field ships a frontier-grade model roughly monthly. Re-running on every release is wasteful; never re-running means paying 7.6× for a model that was overtaken. Quarterly, plus an ad-hoc run when a release claims a large jump, is a reasonable default.
 - **What is the alerting threshold for verification drift?** A sudden change in verdict distribution after an ingestion change should page someone. Under dynamic routing this has a second cause — the provider serving the model changed — so alert on verdict distribution **segmented by `providerSlug`** to tell the two apart. Nothing pages anyone today.
 - **Who authors the ground truth?** 40 fixtures of human judgement over evidence bundles, and the adversarial cases need someone who understands what makes a contradiction false. This is the bottleneck in the PR, not the code.
