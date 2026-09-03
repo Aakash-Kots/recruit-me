@@ -61,8 +61,10 @@ let iterativeScanSupport: Promise<boolean> | null = null;
 /* Helpers */
 // /////////////////////////////////////////////
 
+// Exported so every caller setting this GUC shares one memoized probe: two
+// copies would be two pg_settings reads and two chances to disagree.
 /** Whether this database's pgvector can keep scanning until the filter is satisfied. */
-function supportsIterativeScan(): Promise<boolean> {
+export function supportsIterativeScan(): Promise<boolean> {
   iterativeScanSupport ??= dbRead
     .execute(
       sql`select count(*)::int as present from pg_settings where name = 'hnsw.iterative_scan'`,

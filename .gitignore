@@ -37,6 +37,9 @@ yarn-error.log*
 .eslintcache
 tsconfig.tsbuildinfo
 
+# evaluation runs and cached golden-set parses
+/eval-runs
+
 # vercel
 .vercel
 
