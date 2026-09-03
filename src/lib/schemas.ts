@@ -607,6 +607,29 @@ export type OpenRouterModelsResponse = z.infer<
   typeof openRouterModelsResponseSchema
 >;
 
+// `supports_implicit_caching` is the endpoint's own declaration, which the cache
+// probe exists to check against what usage actually reports.
+/** One serving endpoint for a model, as the cache probe reads it. */
+export const openRouterEndpointSchema = z.object({
+  provider_name: z.string(),
+  /** The routing slug, which is what `provider.only` takes. */
+  tag: z.string(),
+  quantization: z.string().nullable(),
+  supported_parameters: z.array(z.string()),
+  supports_implicit_caching: z.boolean(),
+});
+export type OpenRouterEndpoint = z.infer<typeof openRouterEndpointSchema>;
+
+/** Every endpoint that can serve one model. */
+export const openRouterEndpointsResponseSchema = z.object({
+  data: z.object({
+    endpoints: z.array(openRouterEndpointSchema),
+  }),
+});
+export type OpenRouterEndpointsResponse = z.infer<
+  typeof openRouterEndpointsResponseSchema
+>;
+
 // /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////

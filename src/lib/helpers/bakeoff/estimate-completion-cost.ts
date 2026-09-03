@@ -44,10 +44,10 @@ function readPromptCharacterCount(messages: CompletionMessage[]): number {
 // /////////////////////////////////////////////
 
 // Three things this deliberately does not model, each in the conservative
-// direction: no cache discount, so the rubric prefix is charged every time and
-// the real run's saving shows up as the estimate-to-actual gap; no retry
-// multiplier, because inflating every estimate by the attempt ceiling would make
-// the spend ceiling useless; and reasoning tokens priced as ordinary output.
+// direction: no cache discount, so a run that lands on the one endpoint that
+// caches comes in under estimate; no retry multiplier, because inflating every
+// estimate by the attempt ceiling would make the spend ceiling useless; and
+// reasoning tokens priced as ordinary output.
 /** Price one arm's whole run against live list pricing, before spending. */
 export function estimateCompletionCost(
   input: EstimateCompletionCostInput,

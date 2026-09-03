@@ -47,8 +47,8 @@ async function adjudicateWithModel(
     schemaName: "claim_adjudication",
     stage: LlmCallStage.ClaimAdjudication,
     reasoningEffort: ReasoningEffort.High,
-    // The rubric leads and carries no candidate data, which is what lets the
-    // provider serve it from a cached prefix on every call after the first.
+    // The rubric leads and carries no candidate data, so every call sends an
+    // identical prefix, which one of the three routable endpoints does cache.
     messages: input.messages,
   });
 
