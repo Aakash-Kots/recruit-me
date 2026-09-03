@@ -60,6 +60,11 @@ export const GITHUB_DAILY_COMMIT_LIMIT = 200;
 /** Commit messages are truncated to this many characters before storage. */
 export const GITHUB_COMMIT_MESSAGE_LIMIT = 2_000;
 
+// Postgres binds at most 65,535 parameters per statement, and the caps above
+// permit 100 repositories of 1,000 commits — an account-wide id list overruns it.
+/** Commit ids one UPDATE may name before the statement is split. */
+export const GITHUB_COMMIT_UPDATE_BATCH_SIZE = 10_000;
+
 // Reading `rateLimit` off a response is too late for the query already spent, so
 // the next query is what gets held back.
 /** Rate-limit points kept in reserve before a query refuses to run. */
