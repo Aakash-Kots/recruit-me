@@ -3,11 +3,13 @@ import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
+import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
   SearchIntentFacet,
   SearchStage,
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
+import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 // Type-only, so the cycle with types/search.ts (which imports SearchIntent from
 // here) is erased at compile time and never reaches the bundle.
 import type { CitedEvidence, ScoreBreakdown } from "@/lib/types/search";
@@ -371,6 +373,78 @@ export const searchStreamMessageSchema = z.discriminatedUnion("event", [
   }),
 ]);
 export type SearchStreamMessage = z.infer<typeof searchStreamMessageSchema>;
+
+// /////////////////////////////////////////////
+/* Evaluation harness */
+// /////////////////////////////////////////////
+// scripts/eval/golden-queries.json is a hand-authored artifact, so it is parsed
+// rather than trusted: a typo here is a silently unmeasurable query, and the
+// harness would report it as an honest zero rather than as a broken file.
+
+/** One human judgement of one candidate against one golden query. */
+export const goldenQueryLabelSchema = z.object({
+  candidateProfileId: z.string().min(1),
+  grade: z.enum(RelevanceGrade),
+  /** Why this grade, so a re-labeller can disagree with a reason rather than a guess. */
+  rationale: z.string(),
+});
+export type GoldenQueryLabel = z.infer<typeof goldenQueryLabelSchema>;
+
+// Mirrors SearchIntent's filter fields rather than reusing the schema: this is
+// what the query was authored to mean, and softSignals and semanticQuery are
+// the model's business rather than the author's.
+/** The filters a golden query asserts query understanding should extract. */
+export const goldenQueryIntentSchema = z.object({
+  // Refined rather than normalized on read. A hand-authored "Golang" that we
+  // quietly repaired would hide the fact that the file disagrees with the
+  // corpus; profile_chunk.languages stores normalizeSkillName output, so the
+  // authored value has to already be in that space.
+  /** Already normalized, so an unnormalized spelling fails the load rather than matching nothing. */
+  languages: z.array(
+    z
+      .string()
+      .min(1)
+      .refine((language) => normalizeSkillName(language) === language, {
+        error: (issue) =>
+          `Language "${String(issue.input)}" must be written as "${normalizeSkillName(String(issue.input))}"`,
+      }),
+  ),
+  locations: z.array(z.string()),
+  minYearsExperience: z.number().nullable(),
+  claimsToVerify: z.array(z.string()),
+});
+export type GoldenQueryIntent = z.infer<typeof goldenQueryIntentSchema>;
+
+/** One recruiter query, with what it should find and why it is in the set. */
+export const goldenQuerySchema = z.object({
+  id: z.string().min(1),
+  shape: z.enum(GoldenQueryShape),
+  query: z.string().min(1).max(SEARCH_QUERY_MAX_CHARACTERS),
+  expectedIntent: goldenQueryIntentSchema,
+  /** What this query is here to catch, in the author's words. */
+  notes: z.string(),
+  // Nullable and not optional, so the difference is stated rather than implied.
+  // `null` is unlabeled and every label-dependent metric reports Unlabeled; `[]`
+  // is labeled and nothing is relevant, which is fully measurable and the
+  // correct answer for an empty-by-design query.
+  /** Human judgements, or null where none have been made. */
+  labels: z.array(goldenQueryLabelSchema).nullable(),
+});
+export type GoldenQuery = z.infer<typeof goldenQuerySchema>;
+
+/** The whole authored set, rejected as a unit so a bad row fails the run. */
+export const goldenQuerySetSchema = z
+  .array(goldenQuerySchema)
+  .min(1)
+  .refine(
+    (queries) => new Set(queries.map((query) => query.id)).size === queries.length,
+    { message: "Golden query ids must be unique" },
+  );
+export type GoldenQuerySet = z.infer<typeof goldenQuerySetSchema>;
+
+/** Cached stage-0 parses, keyed by query id so a re-run re-pays nothing. */
+export const goldenIntentCacheSchema = z.record(z.string(), searchIntentSchema);
+export type GoldenIntentCache = z.infer<typeof goldenIntentCacheSchema>;
 
 // /////////////////////////////////////////////
 /* Inngest event payloads */

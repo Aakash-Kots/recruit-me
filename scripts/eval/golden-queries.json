@@ -1,0 +1,522 @@
+[
+  {
+    "id": "literal-go-kubernetes",
+    "shape": "literal",
+    "query": "Go and Kubernetes",
+    "expectedIntent": {
+      "languages": ["go", "kubernetes"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "The plainest possible two-term query. If the sparse path cannot answer this, nothing downstream is worth measuring.",
+    "labels": null
+  },
+  {
+    "id": "literal-rust",
+    "shape": "literal",
+    "query": "Rust developer",
+    "expectedIntent": {
+      "languages": ["rust"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Single term, no modifiers. The control against which the adversarial single-term queries are read.",
+    "labels": null
+  },
+  {
+    "id": "literal-typescript-react",
+    "shape": "literal",
+    "query": "TypeScript and React",
+    "expectedIntent": {
+      "languages": ["typescript", "react"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "One language and one framework in the same filter. Expected to under-return: languages holds repository languages, so react eliminates rows typescript would have matched.",
+    "labels": null
+  },
+  {
+    "id": "literal-golang-alias",
+    "shape": "literal",
+    "query": "Golang engineer",
+    "expectedIntent": {
+      "languages": ["go"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Alias normalization end to end. A parse that returns 'golang' matches no stored row, and an unmatched filter reads as an empty corpus rather than as a bug.",
+    "labels": null
+  },
+  {
+    "id": "literal-postgres-alias",
+    "shape": "literal",
+    "query": "Postgres expert",
+    "expectedIntent": {
+      "languages": ["postgresql"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Second alias path, on a term recruiters almost never spell the canonical way.",
+    "labels": null
+  },
+  {
+    "id": "literal-cpp",
+    "shape": "literal",
+    "query": "C++ systems programmer",
+    "expectedIntent": {
+      "languages": ["cpp"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Punctuation that must survive normalization. Stripping before the alias lookup would collapse C, C#, and C++ onto one key.",
+    "labels": null
+  },
+  {
+    "id": "literal-k8s-terraform",
+    "shape": "literal",
+    "query": "k8s and Terraform",
+    "expectedIntent": {
+      "languages": ["kubernetes", "terraform"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "An abbreviation beside a tool name, where only one has an alias entry. Tests that the unaliased term passes through unchanged.",
+    "labels": null
+  },
+  {
+    "id": "literal-python-django",
+    "shape": "literal",
+    "query": "Python and Django",
+    "expectedIntent": {
+      "languages": ["python", "django"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Authored as a recruiter means it, not as the schema can answer it. django is a framework and can never match a repository language, so the applied F1 should be visibly worse than the parsed F1 here.",
+    "labels": null
+  },
+  {
+    "id": "literal-nodejs-alias",
+    "shape": "literal",
+    "query": "Node.js backend",
+    "expectedIntent": {
+      "languages": ["nodejs"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A dotted alias. GitHub reports this work as JavaScript or TypeScript, so a correct parse and an empty result set are both expected.",
+    "labels": null
+  },
+  {
+    "id": "semantic-scale",
+    "shape": "semantic",
+    "query": "someone who's built systems that scale",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "No literal to match, so the sparse path should contribute little and the dense path carries the query alone.",
+    "labels": null
+  },
+  {
+    "id": "semantic-zero-to-one",
+    "shape": "semantic",
+    "query": "engineer who has taken a product from nothing to launch",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Phrased entirely as narrative. Tests whether resume-summary chunks surface where repository chunks cannot.",
+    "labels": null
+  },
+  {
+    "id": "semantic-incident-response",
+    "shape": "semantic",
+    "query": "great at digging into gnarly production incidents",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Colloquial phrasing with no canonical vocabulary. A stemmer-driven sparse path should return close to nothing here.",
+    "labels": null
+  },
+  {
+    "id": "semantic-mentorship",
+    "shape": "semantic",
+    "query": "senior person who lifts the people around them",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A quality that appears in resume prose and never in commit history. Should separate the two chunk sources cleanly.",
+    "labels": null
+  },
+  {
+    "id": "semantic-legacy-migration",
+    "shape": "semantic",
+    "query": "has moved a company off legacy infrastructure",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Describes an outcome rather than a technology. Commit-cluster chunks are the plausible source, which makes this a test of whether they embed usefully.",
+    "labels": null
+  },
+  {
+    "id": "semantic-developer-experience",
+    "shape": "semantic",
+    "query": "cares about making other engineers faster",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Tooling and internal-platform work, which is chronically under-described on resumes and over-represented in commits.",
+    "labels": null
+  },
+  {
+    "id": "semantic-large-data",
+    "shape": "semantic",
+    "query": "comfortable with very large volumes of data",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Near-synonymous with semantic-scale by design. Two queries this close should rank similar people, and a large divergence is a dense-path instability worth knowing about.",
+    "labels": null
+  },
+  {
+    "id": "semantic-early-stage",
+    "shape": "semantic",
+    "query": "thrives without much process or direction",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A working-style query with no technical content at all. The honest answer may be that this is unanswerable from the corpus, and the harness should show that rather than rank arbitrarily.",
+    "labels": null
+  },
+  {
+    "id": "verification-go-production",
+    "shape": "verification_dependent",
+    "query": "actually shipped Go in production, not tutorials",
+    "expectedIntent": {
+      "languages": ["go"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has shipped Go code to production"]
+    },
+    "notes": "The canonical differentiator query. A literal Go search and this one should return measurably different orderings, or the evidence term is not doing anything.",
+    "labels": null
+  },
+  {
+    "id": "verification-open-source-maintainer",
+    "shape": "verification_dependent",
+    "query": "genuinely maintains open source, not just a few drive-by pull requests",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Maintains an open source project"]
+    },
+    "notes": "Sustained contribution rather than presence, which is exactly what the depth term claims to measure. Watch the term shares on this one.",
+    "labels": null
+  },
+  {
+    "id": "verification-rust-depth",
+    "shape": "verification_dependent",
+    "query": "real Rust experience rather than a weekend project",
+    "expectedIntent": {
+      "languages": ["rust"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has substantial production Rust experience"]
+    },
+    "notes": "Pairs with literal-rust. The delta between the two is the clearest available read on whether verification changes the ranking at all.",
+    "labels": null
+  },
+  {
+    "id": "verification-led-team",
+    "shape": "verification_dependent",
+    "query": "has actually led a team, not just claimed it",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has led an engineering team"]
+    },
+    "notes": "A role-seniority claim, where GitHub evidence is weakest. Expect a high Unsupported rate, and note that Unsupported must not read as a downrank.",
+    "labels": null
+  },
+  {
+    "id": "verification-kubernetes-operated",
+    "shape": "verification_dependent",
+    "query": "has operated Kubernetes in production, not just used it",
+    "expectedIntent": {
+      "languages": ["kubernetes"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has operated Kubernetes in production"]
+    },
+    "notes": "Draws a line between using a technology and running it. The distinction is the sort a cross-encoder should catch and a keyword match cannot.",
+    "labels": null
+  },
+  {
+    "id": "verification-shipped-ml",
+    "shape": "verification_dependent",
+    "query": "shipped a machine learning model that real users touched",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has deployed a machine learning model to production"]
+    },
+    "notes": "Research-versus-production, a distinction resumes routinely blur and commit history sometimes settles.",
+    "labels": null
+  },
+  {
+    "id": "verification-scale-claim",
+    "shape": "verification_dependent",
+    "query": "can back up the claim that they've worked at serious scale",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has worked on high-traffic production systems"]
+    },
+    "notes": "Deliberately the verification twin of semantic-scale. Same underlying need, one phrased as a search and one as a demand for evidence.",
+    "labels": null
+  },
+  {
+    "id": "verification-security-work",
+    "shape": "verification_dependent",
+    "query": "has done real security engineering work, with something to show for it",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": ["Has done production security engineering work"]
+    },
+    "notes": "A domain where a false Contradicted verdict does unusual harm to a real person. Worth watching the contradiction penalty here specifically.",
+    "labels": null
+  },
+  {
+    "id": "constrained-senior-rust-remote",
+    "shape": "constrained",
+    "query": "senior Rust, remote, 5+ years",
+    "expectedIntent": {
+      "languages": ["rust"],
+      "locations": ["remote"],
+      "minYearsExperience": 5,
+      "claimsToVerify": []
+    },
+    "notes": "All three facets in one short query. Only the language is applied today, so this is the clearest single read on the gap between parsed and applied F1.",
+    "labels": null
+  },
+  {
+    "id": "constrained-berlin-python",
+    "shape": "constrained",
+    "query": "Python engineers in Berlin",
+    "expectedIntent": {
+      "languages": ["python"],
+      "locations": ["Berlin"],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A city rather than a work arrangement. candidate_profile.location has no writer, so the location parses and then does nothing.",
+    "labels": null
+  },
+  {
+    "id": "constrained-java-ten-years",
+    "shape": "constrained",
+    "query": "Java developer with at least 10 years of experience",
+    "expectedIntent": {
+      "languages": ["java"],
+      "locations": [],
+      "minYearsExperience": 10,
+      "claimsToVerify": []
+    },
+    "notes": "A years constraint stated in prose rather than as a numeral plus a plus sign. Tests the parse, not the filter, since the column is unpopulated.",
+    "labels": null
+  },
+  {
+    "id": "constrained-bay-area-typescript",
+    "shape": "constrained",
+    "query": "TypeScript, San Francisco Bay Area",
+    "expectedIntent": {
+      "languages": ["typescript"],
+      "locations": ["San Francisco Bay Area"],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A multi-word region rather than a city. Location matching is unimplemented, so this fixes the expected string before anyone writes it.",
+    "labels": null
+  },
+  {
+    "id": "constrained-react-remote-three-years",
+    "shape": "constrained",
+    "query": "React, remote only, 3 years minimum",
+    "expectedIntent": {
+      "languages": ["react"],
+      "locations": ["remote"],
+      "minYearsExperience": 3,
+      "claimsToVerify": []
+    },
+    "notes": "Three facets again, but with a framework as the language. Should return nobody for the same reason adversarial-react does.",
+    "labels": null
+  },
+  {
+    "id": "constrained-london-go",
+    "shape": "constrained",
+    "query": "Go engineers based in London",
+    "expectedIntent": {
+      "languages": ["go"],
+      "locations": ["London"],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Pairs with constrained-berlin-python on a language the corpus plausibly contains, so the location facet is the only difference that matters.",
+    "labels": null
+  },
+  {
+    "id": "constrained-nyc-swift-senior",
+    "shape": "constrained",
+    "query": "Swift, New York, senior",
+    "expectedIntent": {
+      "languages": ["swift"],
+      "locations": ["New York"],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "'senior' with no number attached. A parse that invents a minYearsExperience here is over-reading, and the parsed F1 should say so.",
+    "labels": null
+  },
+  {
+    "id": "adversarial-react",
+    "shape": "adversarial",
+    "query": "React developer",
+    "expectedIntent": {
+      "languages": ["react"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Expected to return nobody today. profile_chunk.languages holds GitHub repository languages, so 'react' overlaps nothing and arrayOverlaps eliminates the whole corpus. The harness surfacing this is the point.",
+    "labels": null
+  },
+  {
+    "id": "adversarial-javascript",
+    "shape": "adversarial",
+    "query": "JavaScript developer",
+    "expectedIntent": {
+      "languages": ["javascript"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "The opposite failure to adversarial-react: this matches almost every repository, so recall is trivially perfect and precision is the only question.",
+    "labels": null
+  },
+  {
+    "id": "adversarial-git",
+    "shape": "adversarial",
+    "query": "someone who knows Git",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "True of the entire corpus by construction. A ranking that confidently orders people by it is ordering noise.",
+    "labels": null
+  },
+  {
+    "id": "adversarial-agile",
+    "shape": "adversarial",
+    "query": "agile team player",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Resume boilerplate. Anyone this ranks highly was ranked on filler text, which is a chunking problem rather than a ranking one.",
+    "labels": null
+  },
+  {
+    "id": "adversarial-full-stack",
+    "shape": "adversarial",
+    "query": "full stack engineer",
+    "expectedIntent": {
+      "languages": [],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A term most candidates self-apply and few mean the same way. Tests whether the dense path has any purchase on a label that carries little information.",
+    "labels": null
+  },
+  {
+    "id": "empty-cobol-mainframe",
+    "shape": "empty_by_design",
+    "query": "COBOL on mainframes",
+    "expectedIntent": {
+      "languages": ["cobol"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "Labeled with an empty array rather than null: nothing in this corpus is relevant, and that is a judgement rather than an absence of one. Any non-empty result set scores zero against it.",
+    "labels": []
+  },
+  {
+    "id": "empty-fortran-hpc",
+    "shape": "empty_by_design",
+    "query": "Fortran for scientific computing",
+    "expectedIntent": {
+      "languages": ["fortran"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "A second empty-by-design case with a plausible-sounding semantic half, so the dense path has something to be tempted by even though the filter eliminates everyone.",
+    "labels": []
+  },
+  {
+    "id": "empty-delphi-desktop",
+    "shape": "empty_by_design",
+    "query": "Delphi desktop applications",
+    "expectedIntent": {
+      "languages": ["delphi"],
+      "locations": [],
+      "minYearsExperience": null,
+      "claimsToVerify": []
+    },
+    "notes": "The honest answer is zero results. A search that fabricates matches here is worse than one that returns nothing, and this is the query that catches it.",
+    "labels": []
+  }
+]

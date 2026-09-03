@@ -18,7 +18,11 @@
     "db:generate": "bun scripts/db/generate.ts",
     "db:migrate": "bun scripts/db/migrate.ts",
     "db:studio": "bunx drizzle-kit studio",
-    "ops:contradictions": "bun scripts/ops/list-contradicted-verdicts.ts"
+    "ops:contradictions": "bun scripts/ops/list-contradicted-verdicts.ts",
+    "eval:golden": "bun scripts/eval/run-golden-set.ts",
+    "eval:recall": "bun scripts/eval/run-brute-force-recall.ts",
+    "eval:claim-relevance": "bun scripts/eval/run-claim-relevance-sweep.ts",
+    "eval:diff": "bun scripts/eval/diff-eval-runs.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.7.6",
