@@ -56,4 +56,6 @@ export enum LlmCallStage {
   QueryEmbedding = "query_embedding",
   CandidateRerank = "candidate_rerank",
   ClaimRerank = "claim_rerank",
+  /** Offline model comparison, kept apart so its spend is not read as production. */
+  ModelBakeoff = "model_bakeoff",
 }

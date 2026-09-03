@@ -19,6 +19,11 @@ export const OPENROUTER_PROVIDER_PREFERENCES = {
   quantizations: ["bf16", "fp16", "fp8"],
 } as const;
 
+// Public and unauthenticated, and the same response carries pricing, so checking
+// that a slug is live and costing a run out are one request.
+/** OpenRouter's model catalogue. */
+export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
+
 /** How many times a structured call is retried when the response fails its schema. */
 export const STRUCTURED_COMPLETION_MAX_ATTEMPTS = 3;
 

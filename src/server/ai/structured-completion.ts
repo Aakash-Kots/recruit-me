@@ -40,6 +40,7 @@ type OpenRouterCompletionBody =
     reasoning: { effort: ReasoningEffort };
     provider: typeof OPENROUTER_PROVIDER_PREFERENCES;
     plugins?: readonly OpenRouterPlugin[];
+    usage: { include: boolean };
   };
 
 // /////////////////////////////////////////////
@@ -150,6 +151,9 @@ export async function createStructuredCompletion<TResult>(
       },
       provider: OPENROUTER_PROVIDER_PREFERENCES,
       plugins: input.plugins,
+      // Without this OpenRouter reports neither cost nor cached-token counts, so
+      // the ledger records a call it cannot price and a cache it cannot see.
+      usage: { include: true },
     };
     // Passed as request options rather than in the body: both are transport
     // concerns, and the SDK applies them across its own internal retries too.
@@ -171,13 +175,15 @@ export async function createStructuredCompletion<TResult>(
         throw error;
       });
 
+    const usage = readOpenRouterUsage(completion.usage);
+
     // Recorded per attempt rather than per successful call: a schema retry and a
     // truncated response are both billed, and they are the costliest failures.
     await recordLlmUsage({
       stage: input.stage,
       modelId: completion.model,
       providerSlug: readServingProvider(completion),
-      ...readOpenRouterUsage(completion.usage),
+      ...usage,
     });
 
     // Truncation produces invalid JSON that a retry reproduces exactly, because
@@ -197,6 +203,7 @@ export async function createStructuredCompletion<TResult>(
         servingModel: completion.model,
         servingProvider: readServingProvider(completion),
         attemptCount: attempt + 1,
+        usage,
       };
     }
 

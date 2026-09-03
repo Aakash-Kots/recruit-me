@@ -18,6 +18,3 @@ export const MODEL_RESUME_PARSE = "z-ai/glm-5.3-flash";
 
 /** Small parse on the user-facing latency path. */
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
-
-/** Summarizes data that has already been computed. */
-export const MODEL_RESULT_SYNTHESIS = "z-ai/glm-5.3-flash";

@@ -91,6 +91,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "query_embedding",
   "candidate_rerank",
   "claim_rerank",
+  "model_bakeoff",
 ]);
 
 // /////////////////////////////////////////////

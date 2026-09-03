@@ -10,6 +10,8 @@ import {
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
+import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
+import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
 // Type-only, so the cycle with types/search.ts (which imports SearchIntent from
 // here) is erased at compile time and never reaches the bundle.
 import type { CitedEvidence, ScoreBreakdown } from "@/lib/types/search";
@@ -445,6 +447,139 @@ export type GoldenQuerySet = z.infer<typeof goldenQuerySetSchema>;
 /** Cached stage-0 parses, keyed by query id so a re-run re-pays nothing. */
 export const goldenIntentCacheSchema = z.record(z.string(), searchIntentSchema);
 export type GoldenIntentCache = z.infer<typeof goldenIntentCacheSchema>;
+
+// /////////////////////////////////////////////
+/* Model bake-off fixtures */
+// /////////////////////////////////////////////
+// scripts/eval/adjudication-fixtures.json is hand-labelled ground truth, so it
+// is parsed rather than trusted: a malformed bundle is a prompt with the word
+// "undefined" rendered into it, scored identically against every arm.
+
+// Structural rather than a Zod mirror. ClaimEvidenceBundle is a large
+// hand-written type, the column it comes from is already typed as that shape,
+// and mirroring it would be the duplicate definition the rules forbid.
+/** A stored evidence bundle, checked for the defects hand-editing introduces. */
+export const claimEvidenceBundleSchema = z.custom<ClaimEvidenceBundle>(
+  (value) => readClaimEvidenceBundleDefect(value) === null,
+  {
+    error: (issue) =>
+      readClaimEvidenceBundleDefect(issue.input) ?? "is not an evidence bundle",
+  },
+);
+
+// The Iso suffixes say plainly that the file holds strings, while
+// VerifiableClaim wants Dates — so the revive happens once here rather than at
+// every call site. The input and output shapes differing is the point.
+/** The claim half of a fixture, revived into what the prompt builder takes. */
+export const adjudicationFixtureClaimSchema = z
+  .object({
+    id: z.string().min(1),
+    claimType: z.enum(ClaimType),
+    statement: z.string().min(1),
+    subject: z.string().min(1),
+    normalizedSubject: z.string().min(1),
+    assertedFromIso: z.iso.datetime().nullable(),
+    assertedUntilIso: z.iso.datetime().nullable(),
+    isCurrent: z.boolean(),
+  })
+  .transform((claim) => ({
+    id: claim.id,
+    claimType: claim.claimType,
+    statement: claim.statement,
+    subject: claim.subject,
+    normalizedSubject: claim.normalizedSubject,
+    assertedFrom:
+      claim.assertedFromIso === null ? null : new Date(claim.assertedFromIso),
+    assertedUntil:
+      claim.assertedUntilIso === null ? null : new Date(claim.assertedUntilIso),
+    isCurrent: claim.isCurrent,
+  })) satisfies z.ZodType<VerifiableClaim, unknown>;
+
+/** One labelled fixture: a claim, its bundle, and what a correct arm returns. */
+export const adjudicationFixtureSchema = z
+  .object({
+    /** Readable and stable, so a confusion matrix row can be traced to a case. */
+    id: z.string().min(1),
+    claim: adjudicationFixtureClaimSchema,
+    evidence: claimEvidenceBundleSchema,
+    // Nullable and not optional. `null` is the exported draft state — a row
+    // nobody has judged — so the draft file and the graded file are one schema
+    // rather than two, and the loader is what refuses to grade a draft.
+    /** The verdict a correct arm returns, or null where nobody has judged it. */
+    expectedVerdict: z.enum(ClaimVerdict).nullable(),
+    // An array and never nullable: `[]` means only the primary verdict passes,
+    // and expectedVerdict already carries the unjudged state.
+    /** Verdicts graded as non-misses, because the call is genuinely a judgement. */
+    acceptableVerdicts: z.array(z.enum(ClaimVerdict)),
+    /** Every hand-edit made to the bundle, in the author's words. */
+    groundTruthNote: z.string(),
+    // Nullable because a hand-authored fixture never ran through production, and
+    // omitting the key would make "never run" and "forgot to record it" the same
+    // file. Stripped on load: grading must never see the incumbent's answer.
+    /** What the incumbent returned, kept only as a labelling aid. */
+    producedVerdict: z.enum(ClaimVerdict).nullable(),
+  })
+  // The prompt takes its heading from the claim and its body from the bundle, so
+  // a mismatch renders a technology heading over ownership facts and nothing
+  // downstream notices.
+  .refine(
+    (fixture) => fixture.evidence.facts.claimType === fixture.claim.claimType,
+    { error: "the bundle's facts must discriminate on the claim's own type" },
+  )
+  .refine((fixture) => fixture.evidence.profileClaimId === fixture.claim.id, {
+    error: "the bundle must belong to the claim it is filed under",
+  })
+  .refine(
+    (fixture) =>
+      fixture.expectedVerdict === null ||
+      !fixture.acceptableVerdicts.includes(fixture.expectedVerdict),
+    { error: "acceptableVerdicts must not repeat expectedVerdict" },
+  )
+  // Tolerating a contradiction on a claim that is not contradicted would exempt
+  // the exact failure the false-contradicted rate exists to measure.
+  .refine(
+    (fixture) =>
+      fixture.expectedVerdict === ClaimVerdict.Contradicted ||
+      !fixture.acceptableVerdicts.includes(ClaimVerdict.Contradicted),
+    { error: "contradicted is never an acceptable alternative verdict" },
+  );
+export type AdjudicationFixtureRecord = z.infer<
+  typeof adjudicationFixtureSchema
+>;
+
+/** The whole authored set, rejected as a unit so a bad row fails the run. */
+export const adjudicationFixtureSetSchema = z
+  .array(adjudicationFixtureSchema)
+  .min(1)
+  .refine(
+    (fixtures) =>
+      new Set(fixtures.map((fixture) => fixture.id)).size === fixtures.length,
+    { error: "Adjudication fixture ids must be unique" },
+  );
+export type AdjudicationFixtureSet = z.infer<
+  typeof adjudicationFixtureSetSchema
+>;
+
+// Only the two fields a bake-off reads. OpenRouter's catalogue carries dozens
+// more per model and validating them would fail a run over a field nothing uses.
+/** One model in OpenRouter's catalogue, as the dry run reads it. */
+export const openRouterModelSchema = z.object({
+  id: z.string(),
+  pricing: z.object({
+    /** Per-token USD, quoted as a decimal string. */
+    prompt: z.string(),
+    completion: z.string(),
+  }),
+});
+export type OpenRouterModel = z.infer<typeof openRouterModelSchema>;
+
+/** The catalogue response, which liveness and pricing both come out of. */
+export const openRouterModelsResponseSchema = z.object({
+  data: z.array(openRouterModelSchema),
+});
+export type OpenRouterModelsResponse = z.infer<
+  typeof openRouterModelsResponseSchema
+>;
 
 // /////////////////////////////////////////////
 /* Inngest event payloads */
