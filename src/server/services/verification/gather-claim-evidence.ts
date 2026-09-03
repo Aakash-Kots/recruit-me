@@ -3,7 +3,10 @@ import { attachClaimEvidenceMessages } from "@/lib/helpers/verification/attach-c
 import { buildGithubEvidenceCorpus } from "@/lib/helpers/verification/build-github-evidence-corpus";
 import { extractClaimSubjectTerms } from "@/lib/helpers/verification/extract-claim-subject-terms";
 import { gatherClaimEvidence as buildClaimEvidenceDraft } from "@/lib/helpers/verification/gather-claim-evidence";
-import type { ClaimEvidenceResult } from "@/lib/types/claims";
+import type {
+  ClaimEvidenceResult,
+  GithubEvidenceCorpus,
+} from "@/lib/types/claims";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   findVerifiableClaim,
@@ -19,6 +22,8 @@ import {
 type GatherClaimEvidenceInput = {
   candidateProfileId: string;
   profileClaimId: string;
+  /** A corpus already loaded for this candidate; loaded here when absent. */
+  corpus?: GithubEvidenceCorpus;
   database?: DbOrTransaction;
 };
 
@@ -43,12 +48,16 @@ export async function gatherClaimEvidence(
   });
   if (!claim) return null;
 
-  const corpus = buildGithubEvidenceCorpus(
-    await loadGithubEvidenceSource({
-      candidateProfileId: input.candidateProfileId,
-      database,
-    }),
-  );
+  // Reused across a batch of claims where the caller passes it: the underlying
+  // read is up to 100K commit rows, and it is identical for every claim.
+  const corpus =
+    input.corpus ??
+    buildGithubEvidenceCorpus(
+      await loadGithubEvidenceSource({
+        candidateProfileId: input.candidateProfileId,
+        database,
+      }),
+    );
 
   // The one unindexable scan, and only a domain claim needs it.
   const domainMatches =

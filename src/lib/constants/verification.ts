@@ -20,11 +20,15 @@ export const CLAIM_VERDICTS_REQUIRING_CITATION: readonly ClaimVerdict[] = [
   ClaimVerdict.Contradicted,
 ];
 
-// One completion each, so an unbounded claim set is an unbounded bill: eight
-// roles at the extraction ceiling would be 120 high-reasoning calls for one
-// candidate. Verifiable claims are adjudicated before partially verifiable ones.
+// One completion each, so an unbounded claim set is an unbounded bill.
+// Verifiable claims are adjudicated before partially verifiable ones.
 /** Claims one verification run adjudicates, most checkable first. */
 export const CLAIM_ADJUDICATION_MAX_CLAIMS_PER_RUN = 60;
+
+// Loading the corpus per claim read the same 100K rows sixty times over. A batch
+// is one step, so this also bounds step wall time and what a replay re-pays.
+/** Claims one adjudication step judges against a single corpus load. */
+export const CLAIM_ADJUDICATION_CLAIMS_PER_BATCH = 5;
 
 /** Repositories rendered into one bundle, most relevant to the subject first. */
 export const CLAIM_ADJUDICATION_MAX_REPOSITORIES = 40;

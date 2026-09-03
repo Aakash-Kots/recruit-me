@@ -26,6 +26,13 @@ type SyncRepositoryCommitsActivityInput = {
   viewerNodeId: string;
   viewerDatabaseId: string;
   repositories: RepositoryCommitSyncTarget[];
+  /**
+   * ISO instant the repository listing read `pushedAt` at. The watermark advances
+   * to this rather than to the persist time: a push landing between the listing
+   * and the write would otherwise sort before the watermark and be skipped on
+   * every future run, losing those commits permanently.
+   */
+  repositoriesObservedAt: string;
 };
 
 type SyncRepositoryCommitsActivityResult = {
@@ -49,6 +56,14 @@ type RepositoryCommitsResponse = Record<
   string,
   RepositoryCommitsNode | GithubRateLimitStatus | null
 >;
+
+type CollectedBatch = {
+  collected: Map<string, CollectedRepository>;
+  /** Answered with a null node: deleted or gone private, so counts must stand. */
+  skippedRepositoryIds: Set<string>;
+  /** Answered with no default branch, so there is genuinely nothing to fetch. */
+  emptyRepositoryIds: Set<string>;
+};
 
 type CollectedRepository = {
   commits: IngestedCommit[];
@@ -83,14 +98,14 @@ function readRepositoryNode(
 async function collectBatchCommits(
   input: SyncRepositoryCommitsActivityInput,
   accessToken: string,
-): Promise<{
-  collected: Map<string, CollectedRepository>;
-  skippedRepositoryCount: number;
-}> {
+): Promise<CollectedBatch> {
   const collected = new Map<string, CollectedRepository>();
+  // Sets rather than counters: a repository that answers on one page and then
+  // stops answering on the next would otherwise be counted once per page.
+  const skippedRepositoryIds = new Set<string>();
+  const emptyRepositoryIds = new Set<string>();
   const cursors: Record<string, string | null> = {};
   let active = input.repositories;
-  let skippedRepositoryCount = 0;
   let page = 0;
 
   while (active.length > 0 && page < MAX_PAGES_PER_REPOSITORY) {
@@ -122,11 +137,13 @@ async function collectBatchCommits(
       );
       if (repository === undefined) continue;
 
-      const target = readRepositoryNode(data, alias)?.defaultBranchRef?.target;
-      // A null node is a repository that went private or was deleted mid-sync;
-      // a null target is an empty repository with no default branch.
+      const node = readRepositoryNode(data, alias);
+      const target = node?.defaultBranchRef?.target;
+      // A null node went private or was deleted and must keep its stored counts;
+      // a null target is a branchless repository that genuinely has no commits.
       if (target === null || target === undefined) {
-        if (readRepositoryNode(data, alias) === null) skippedRepositoryCount += 1;
+        if (node === null) skippedRepositoryIds.add(githubRepositoryId);
+        else emptyRepositoryIds.add(githubRepositoryId);
         continue;
       }
 
@@ -139,7 +156,10 @@ async function collectBatchCommits(
         ...existing.commits,
         ...target.history.nodes
           .filter((node): node is GithubCommitNode => node !== null)
-          .map((node) => toIngestedCommit(node, input.viewerDatabaseId)),
+          .flatMap((node) => {
+            const commit = toIngestedCommit(node, input.viewerDatabaseId);
+            return commit === null ? [] : [commit];
+          }),
       ];
 
       const hasMore = target.history.pageInfo.hasNextPage;
@@ -179,7 +199,7 @@ async function collectBatchCommits(
     );
   }
 
-  return { collected, skippedRepositoryCount };
+  return { collected, skippedRepositoryIds, emptyRepositoryIds };
 }
 
 // /////////////////////////////////////////////
@@ -228,24 +248,39 @@ export async function executeSyncRepositoryCommitsActivity(
       };
     }
 
+    const syncedThroughAt = new Date(input.repositoriesObservedAt);
+
     let commitCount = 0;
     for (const repository of input.repositories) {
       const entry = result.collected.get(repository.githubRepositoryId);
-      if (entry === undefined) continue;
+      if (entry === undefined) {
+        // Advanced anyway, or a branchless repository re-enters the commit-sync
+        // budget on every run and crowds out ones that do have history.
+        if (result.emptyRepositoryIds.has(repository.githubRepositoryId)) {
+          await persistRepositoryCommits({
+            githubRepositoryId: repository.githubRepositoryId,
+            commits: [],
+            totalCommitCount: 0,
+            commitHistoryTruncated: false,
+            commitsSyncedThroughAt: syncedThroughAt,
+          });
+        }
+        continue;
+      }
 
       await persistRepositoryCommits({
         githubRepositoryId: repository.githubRepositoryId,
         commits: entry.commits,
         totalCommitCount: entry.totalCommitCount,
         commitHistoryTruncated: entry.isTruncated,
-        commitsSyncedThroughAt: new Date(),
+        commitsSyncedThroughAt: syncedThroughAt,
       });
       commitCount += entry.commits.length;
     }
 
     return {
       commitCount,
-      skippedRepositoryCount: result.skippedRepositoryCount,
+      skippedRepositoryCount: result.skippedRepositoryIds.size,
     };
   } catch (error) {
     throw toInngestError(error);

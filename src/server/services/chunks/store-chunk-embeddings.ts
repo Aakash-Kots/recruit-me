@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { VOYAGE_INDEX_MODEL } from "@/lib/constants/chunks";
 import type { ChunkEmbedding } from "@/lib/types/chunks";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -26,18 +26,23 @@ export async function storeChunkEmbeddings(
   if (input.embeddings.length === 0) return 0;
   const database = input.database ?? db;
 
-  await database.transaction(async (transaction) => {
-    for (const item of input.embeddings) {
-      await transaction
-        .update(profileChunk)
-        .set({
-          embedding: item.embedding,
-          embeddingModel: VOYAGE_INDEX_MODEL,
-          updatedAt: new Date(),
-        })
-        .where(eq(profileChunk.id, item.chunkId));
-    }
-  });
+  // One statement rather than one UPDATE per chunk: a batch is 48 round trips
+  // each shipping a 1,024-float vector, and a single statement is atomic anyway.
+  const rows = sql.join(
+    input.embeddings.map(
+      (item) => sql`(${item.chunkId}, ${JSON.stringify(item.embedding)}::vector)`,
+    ),
+    sql`, `,
+  );
+
+  await database.execute(sql`
+    update ${profileChunk}
+    set embedding = batch.embedding,
+        embedding_model = ${VOYAGE_INDEX_MODEL},
+        updated_at = now()
+    from (values ${rows}) as batch(id, embedding)
+    where ${profileChunk.id} = batch.id
+  `);
 
   return input.embeddings.length;
 }

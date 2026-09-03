@@ -1,8 +1,10 @@
 import { eq, inArray } from "drizzle-orm";
+import { GITHUB_COMMIT_UPDATE_BATCH_SIZE } from "@/lib/constants/github";
 import { GithubCommitExclusionReason } from "@/lib/enums/github";
 import { detectCommitExclusions } from "@/lib/helpers/github/detect-commit-exclusions";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubCommit, githubRepository } from "@/server/db/schema";
+import { toCandidateCommitCount } from "@/server/services/github/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -56,14 +58,15 @@ export async function applyCommitExclusions(
     );
 
     // Cleared first so a threshold change or a newly-quiet day can un-exclude.
+    // Scoped by repository: the same rows, but one parameter each rather than
+    // one per commit, which is what keeps this inside the bind ceiling.
     await transaction
       .update(githubCommit)
       .set({ exclusionReason: null })
       .where(
-        inArray(
-          githubCommit.id,
-          commits.map((commit) => commit.id),
-        ),
+        inArray(githubCommit.githubRepositoryId, [
+          ...new Set(commits.map((commit) => commit.githubRepositoryId)),
+        ]),
       );
 
     const idsBySha = new Map(
@@ -82,13 +85,32 @@ export async function applyCommitExclusions(
           );
           return id === undefined ? [] : [id];
         });
-      if (ids.length === 0) continue;
 
-      await transaction
-        .update(githubCommit)
-        .set({ exclusionReason: reason })
-        .where(inArray(githubCommit.id, ids));
+      // An account tripping a rule on tens of thousands of commits is exactly
+      // the one this runs for, and naming them all exceeds what Postgres binds.
+      for (
+        let offset = 0;
+        offset < ids.length;
+        offset += GITHUB_COMMIT_UPDATE_BATCH_SIZE
+      ) {
+        await transaction
+          .update(githubCommit)
+          .set({ exclusionReason: reason })
+          .where(
+            inArray(
+              githubCommit.id,
+              ids.slice(offset, offset + GITHUB_COMMIT_UPDATE_BATCH_SIZE),
+            ),
+          );
+      }
     }
+
+    // The first point at which every rule has been applied, and one correlated
+    // statement, so the parameter count stays at one however much history exists.
+    await transaction
+      .update(githubRepository)
+      .set({ candidateCommitCount: toCandidateCommitCount(githubRepository.id) })
+      .where(eq(githubRepository.githubAccountId, input.githubAccountId));
 
     return exclusions.length;
   });

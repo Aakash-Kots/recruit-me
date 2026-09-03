@@ -25,6 +25,14 @@ export type ResumeExperienceChunkSource = {
   description: string | null;
 };
 
+/** One role plus the context needed to date and tag its chunk. */
+export type ResumeExperienceChunkInput = {
+  experience: ResumeExperienceChunkSource;
+  normalizedSkillNames: string[];
+  /** Passed in rather than read, so one rebuild dates every ongoing role alike. */
+  now: Date;
+};
+
 /** Everything the profile-level resume chunk is composed from. */
 export type ResumeSummaryChunkSource = {
   resumeId: string;

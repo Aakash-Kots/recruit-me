@@ -31,6 +31,12 @@ type SyncRepositoriesActivityResult = {
   /** True when GitHub still had pages left, so the profile under-reports. */
   wasTruncated: boolean;
   targets: RepositoryCommitSyncTarget[];
+  /**
+   * ISO instant the `pushedAt` values below were read at, which is what the
+   * commit watermark advances to. Taken before the listing rather than after it,
+   * so a push landing mid-listing still compares as newer.
+   */
+  observedAt: string;
 };
 
 type RepositoriesResponse = {
@@ -90,6 +96,10 @@ export async function executeSyncRepositoriesActivity(
     const token = await findGithubAccountToken({
       candidateProfileId: input.candidateProfileId,
     });
+
+    // Stamped before the first page, never after the last, so a push arriving
+    // during the walk still compares as newer than the watermark it advances.
+    const observedAt = new Date().toISOString();
 
     const collected: IngestedRepository[] = [];
     let cursor: string | null = null;
@@ -158,6 +168,7 @@ export async function executeSyncRepositoriesActivity(
       repositoryCount: collected.length,
       wasTruncated: hasNextPage,
       targets,
+      observedAt,
     };
   } catch (error) {
     throw toInngestError(error);

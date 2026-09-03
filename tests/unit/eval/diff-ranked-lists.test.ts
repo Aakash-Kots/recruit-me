@@ -40,12 +40,24 @@ describe("diffRankedLists", () => {
     expect(diff.movedIds.map((moved) => moved.id)).toEqual(["a"]);
   });
 
-  // Against the shorter list, so a run that returned fewer results is not
-  // credited with perfect overlap for the handful it did return.
-  test("overlap is measured against the shorter list", () => {
-    expect(diffRankedLists(["a", "b", "c"], ["a"]).overlap).toBe(1);
-    expect(diffRankedLists(["a"], ["a", "b", "c"]).overlap).toBe(1);
+  // Dividing by the shorter list would score a run that dropped two of three a
+  // perfect 1.0, which the diff report reads as "nothing changed".
+  test("overlap is measured against the previous list", () => {
+    expect(diffRankedLists(["a", "b", "c"], ["a"]).overlap).toBeCloseTo(1 / 3);
     expect(diffRankedLists(["a", "b"], ["a", "x"]).overlap).toBe(0.5);
+  });
+
+  // Everything previously returned is still here, so none of the ranking was
+  // lost — the three newcomers are the addedIds, not an overlap penalty.
+  test("a list that only grew keeps full overlap", () => {
+    expect(diffRankedLists(["a"], ["a", "b", "c"]).overlap).toBe(1);
+  });
+
+  test("dropped results are visible rather than reading as unchanged", () => {
+    const diff = diffRankedLists(["a", "b", "c"], ["a"]);
+
+    expect(diff.overlap).toBeLessThan(1);
+    expect(diff.removedIds).toEqual(["b", "c"]);
   });
 
   test("two empty lists overlap completely", () => {

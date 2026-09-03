@@ -3,6 +3,7 @@ import { GITHUB_COMMIT_MESSAGE_LIMIT } from "@/lib/constants/github";
 import type { IngestedCommit } from "@/lib/types/github";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubCommit, githubRepository } from "@/server/db/schema";
+import { toCandidateCommitCount } from "@/server/services/github/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -66,10 +67,9 @@ export async function persistRepositoryCommits(
       .update(githubRepository)
       .set({
         totalCommitCount: input.totalCommitCount,
-        candidateCommitCount: sql`(
-          select count(*)::int from ${githubCommit}
-          where ${githubCommit.githubRepositoryId} = ${input.githubRepositoryId}
-        )`,
+        // Provisional: cadence is a property of a whole day across every
+        // repository, so applyCommitExclusions recomputes this once it can know it.
+        candidateCommitCount: toCandidateCommitCount(input.githubRepositoryId),
         commitHistoryTruncated: input.commitHistoryTruncated,
         commitsSyncedThroughAt: input.commitsSyncedThroughAt,
         updatedAt: new Date(),

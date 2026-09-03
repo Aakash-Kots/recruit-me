@@ -18,9 +18,9 @@ type MarkClaimsExtractedInput = {
 // /////////////////////////////////////////////
 
 /**
- * Record whether a resume's claims are complete. Reports false when a failure
+ * Record whether a resume's claims are complete. Reports false when the write
  * arrived too late to apply, which is the only signal the caller gets that a
- * completed extraction was left alone.
+ * superseded or already-finished resume was left alone.
  */
 export async function markClaimsExtracted(
   input: MarkClaimsExtractedInput,
@@ -28,11 +28,15 @@ export async function markClaimsExtracted(
   const database = input.database ?? db;
 
   if (input.extractError === undefined) {
-    await database
+    // Scoped like the failure path below: a re-parse may have superseded this
+    // run, and marking a replaced resume complete speaks for its successor.
+    const completed = await database
       .update(resume)
       .set({ claimsExtractedAt: new Date(), claimsExtractError: null })
-      .where(eq(resume.id, input.resumeId));
-    return true;
+      .where(and(eq(resume.id, input.resumeId), eq(resume.isActive, true)))
+      .returning({ id: resume.id });
+
+    return completed.length > 0;
   }
 
   // The failure handler is a separate function with its own retries, so a late

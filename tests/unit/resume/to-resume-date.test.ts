@@ -43,4 +43,26 @@ describe("toResumeDate", () => {
   test("an out-of-range month is rejected instead of rolling into the next year", () => {
     expect(toResumeDate("2022-13")).toBeNull();
   });
+
+  // Date.UTC rolls these forward, so "2021-02-31" becomes March 3rd — shifting
+  // the window a candidate's claims are verified against to one they never wrote.
+  test("a day that does not exist in its month is rejected, not rolled forward", () => {
+    expect(toResumeDate("2021-02-31")).toBeNull();
+    expect(toResumeDate("2021-02-30")).toBeNull();
+    expect(toResumeDate("2022-04-31")).toBeNull();
+    expect(toResumeDate("2022-01-32")).toBeNull();
+  });
+
+  test("a real leap day is still accepted", () => {
+    expect(toResumeDate("2024-02-29")?.toISOString()).toBe(
+      "2024-02-29T00:00:00.000Z",
+    );
+    expect(toResumeDate("2023-02-29")).toBeNull();
+  });
+
+  // Date.UTC maps years 0-99 into the 1900s, so a zero-padded year would
+  // otherwise land nineteen centuries away from what the string said.
+  test("a two-digit year is not remapped into the 1900s", () => {
+    expect(toResumeDate("0021")).toBeNull();
+  });
 });

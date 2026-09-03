@@ -74,7 +74,10 @@ export async function summarizeCommitClusterChunk(
   const fingerprint = await buildCommitClusterFingerprint(source);
 
   const [existing] = await database
-    .select({ sourceFingerprint: profileChunk.sourceFingerprint })
+    .select({
+      sourceFingerprint: profileChunk.sourceFingerprint,
+      occurredAt: profileChunk.occurredAt,
+    })
     .from(profileChunk)
     .where(
       and(
@@ -86,6 +89,20 @@ export async function summarizeCommitClusterChunk(
     .limit(1);
 
   if (existing?.sourceFingerprint === fingerprint) {
+    // Outside the fingerprint because the model never sees it, so it must not
+    // price a completion — but it drives recency, so it cannot go stale either.
+    if (existing.occurredAt?.getTime() !== source.latestAuthoredAt.getTime()) {
+      await database
+        .update(profileChunk)
+        .set({ occurredAt: source.latestAuthoredAt })
+        .where(
+          and(
+            eq(profileChunk.chunkType, ChunkType.CommitCluster),
+            eq(profileChunk.sourceId, sourceId),
+            eq(profileChunk.embeddingVersion, CHUNK_EMBEDDING_VERSION),
+          ),
+        );
+    }
     return { writtenCount: 0, failedCount: 0 };
   }
 

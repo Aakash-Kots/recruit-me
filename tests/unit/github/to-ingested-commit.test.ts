@@ -33,7 +33,7 @@ function buildNode(overrides: Partial<GithubCommitNode> = {}): GithubCommitNode 
 
 describe("toIngestedCommit attribution", () => {
   test("a commit authored by the candidate is accepted", () => {
-    expect(toIngestedCommit(buildNode(), CANDIDATE_ID).sha).toBe(
+    expect(toIngestedCommit(buildNode(), CANDIDATE_ID)?.sha).toBe(
       "b8dc130e90514aab3652d30fedf42f5a709c5a09",
     );
   });
@@ -46,30 +46,30 @@ describe("toIngestedCommit attribution", () => {
     );
   });
 
-  test("an unresolvable author is refused rather than stored", () => {
-    expect(() => toIngestedCommit(buildNode({ author: null }), CANDIDATE_ID)).toThrow(
-      GithubCommitAttributionError,
-    );
-    expect(() =>
+  // A deleted or never-linked author node says nothing about who wrote the
+  // commit, and one such row used to abort the candidate's whole ingest.
+  test("an unresolvable author is dropped rather than stored", () => {
+    expect(toIngestedCommit(buildNode({ author: null }), CANDIDATE_ID)).toBeNull();
+    expect(
       toIngestedCommit(buildNode({ author: { user: null } }), CANDIDATE_ID),
-    ).toThrow(GithubCommitAttributionError);
-    expect(() =>
+    ).toBeNull();
+    expect(
       toIngestedCommit(
         buildNode({ author: { user: { databaseId: null } } }),
         CANDIDATE_ID,
       ),
-    ).toThrow(GithubCommitAttributionError);
+    ).toBeNull();
   });
 
   test("a null author id does not coerce into a match", () => {
     // String(null) is "null", so a loose comparison against the string "null"
-    // would silently accept an unattributed commit.
-    expect(() =>
+    // would silently accept an unattributed commit as this candidate's work.
+    expect(
       toIngestedCommit(
         buildNode({ author: { user: { databaseId: null } } }),
         "null",
       ),
-    ).toThrow(GithubCommitAttributionError);
+    ).toBeNull();
   });
 });
 
@@ -77,8 +77,8 @@ describe("toIngestedCommit mapping", () => {
   test("dates are parsed and author and commit times stay distinct", () => {
     const commit = toIngestedCommit(buildNode(), CANDIDATE_ID);
 
-    expect(commit.authoredAt).toEqual(new Date("2026-08-30T12:00:00Z"));
-    expect(commit.committedAt).toEqual(new Date("2026-08-31T09:30:00Z"));
+    expect(commit?.authoredAt).toEqual(new Date("2026-08-30T12:00:00Z"));
+    expect(commit?.committedAt).toEqual(new Date("2026-08-31T09:30:00Z"));
   });
 
   test("an unknown changed-file count is preserved as null, not zero", () => {
@@ -87,7 +87,7 @@ describe("toIngestedCommit mapping", () => {
       CANDIDATE_ID,
     );
 
-    expect(commit.changedFileCount).toBeNull();
+    expect(commit?.changedFileCount).toBeNull();
   });
 
   test("a genuine zero changed-file count is preserved", () => {
@@ -96,13 +96,13 @@ describe("toIngestedCommit mapping", () => {
       CANDIDATE_ID,
     );
 
-    expect(commit.changedFileCount).toBe(0);
+    expect(commit?.changedFileCount).toBe(0);
   });
 
   test("stats carry through unchanged", () => {
     const commit = toIngestedCommit(buildNode(), CANDIDATE_ID);
 
-    expect(commit.additions).toBe(665);
-    expect(commit.deletions).toBe(114);
+    expect(commit?.additions).toBe(665);
+    expect(commit?.deletions).toBe(114);
   });
 });

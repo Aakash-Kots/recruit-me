@@ -81,6 +81,7 @@ export const ingestGithubAccountFunction = inngest.createFunction(
           viewerNodeId: account.viewerNodeId,
           viewerDatabaseId: account.viewerDatabaseId,
           repositories: batch,
+          repositoriesObservedAt: repositories.observedAt,
         }),
       );
     }
@@ -102,6 +103,7 @@ export const ingestGithubAccountFunction = inngest.createFunction(
     // distinct syncs must both re-verify, and only a retried tail collapses.
     await step.sendEvent("trigger-downstream", [
       {
+        id: `chunks-embed-${candidateProfileId}-${event.id}`,
         name: INNGEST_EVENT_CHUNKS_EMBED,
         data: { candidateProfileId },
       },

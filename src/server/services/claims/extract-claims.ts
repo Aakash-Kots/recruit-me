@@ -118,6 +118,7 @@ export async function extractClaims(
     sourceTextByExperienceId: Object.fromEntries(
       prepared.map((experience) => [experience.id, experience.sourceText]),
     ),
+    emittedCount: completion.data.claims.length,
   });
   const claims = toDistinctClaims(grounded.claims);
 
