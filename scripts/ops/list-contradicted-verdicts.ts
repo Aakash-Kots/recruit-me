@@ -34,6 +34,22 @@ for (const review of reviews) {
   console.log(`  claim id     ${review.profileClaimId}`);
 }
 
+// Segmented rather than totalled: contradictions are not spread evenly across
+// serving providers, and one provider drifting is invisible in a flat list.
+const countsByServer = new Map<string, number>();
+for (const review of reviews) {
+  const server = `${review.modelId} via ${review.providerSlug ?? "unreported provider"}`;
+  countsByServer.set(server, (countsByServer.get(server) ?? 0) + 1);
+}
+
+console.log("");
+console.log("Contradictions by serving model and provider:");
+for (const [server, count] of [...countsByServer].sort(
+  (left, right) => right[1] - left[1] || left[0].localeCompare(right[0]),
+)) {
+  console.log(`  ${String(count).padStart(4)}  ${server}`);
+}
+
 console.log("");
 console.log(
   `${reviews.length} contradicted verdict(s) at evidence version ${CLAIM_EVIDENCE_VERSION}.`,

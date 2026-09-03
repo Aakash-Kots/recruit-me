@@ -234,6 +234,39 @@ describe("computeCompositeScore", () => {
       10,
     );
     expect(contradicted.finalScore).toBeGreaterThan(0);
+    // The penalty caps; the attribution does not. A reviewer has to see every
+    // claim that fed it, or the cap hides the one that was wrong.
+    expect(contradicted.contradictedClaimIds).toHaveLength(10);
+  });
+
+  // A penalty nobody can attribute cannot be reviewed for a false positive, and
+  // a false contradiction can cost someone a job without ever being looked at.
+  test("only contradicted verdicts are named, in verdict order", () => {
+    const { contradictedClaimIds } = computeCompositeScore(
+      buildInput({
+        relevantVerdicts: [
+          buildVerdict({ id: "a", verdict: ClaimVerdict.Corroborated }),
+          buildVerdict({ id: "b", verdict: ClaimVerdict.Contradicted }),
+          buildVerdict({ id: "c", verdict: ClaimVerdict.Unsupported }),
+          buildVerdict({ id: "d", verdict: ClaimVerdict.Contradicted }),
+        ],
+      }),
+    );
+
+    expect(contradictedClaimIds).toEqual(["b", "d"]);
+  });
+
+  test("a candidate with nothing contradicted names no claims", () => {
+    const { contradictedClaimIds, scoreBreakdown } = computeCompositeScore(
+      buildInput({
+        relevantVerdicts: [
+          buildVerdict({ id: "a", verdict: ClaimVerdict.Unsupported }),
+        ],
+      }),
+    );
+
+    expect(contradictedClaimIds).toEqual([]);
+    expect(scoreBreakdown.contradictionPenalty).toBeCloseTo(0, 10);
   });
 
   test("the breakdown sums to the score it explains", () => {

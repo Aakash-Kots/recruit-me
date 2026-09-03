@@ -112,9 +112,9 @@ export function computeCompositeScore(
     input.languages,
   );
 
-  const contradictedCount = input.relevantVerdicts.filter(
-    (verdict) => verdict.verdict === ClaimVerdict.Contradicted,
-  ).length;
+  const contradictedClaimIds = input.relevantVerdicts
+    .filter((verdict) => verdict.verdict === ClaimVerdict.Contradicted)
+    .map((verdict) => verdict.profileClaimId);
 
   const scoreBreakdown = {
     relevance:
@@ -127,7 +127,7 @@ export function computeCompositeScore(
     // has to remember. Capped, so no candidate is buried by one contradiction.
     contradictionPenalty: -Math.min(
       SEARCH_CONTRADICTION_PENALTY_CAP,
-      contradictedCount * SEARCH_CONTRADICTION_PENALTY_PER_CLAIM,
+      contradictedClaimIds.length * SEARCH_CONTRADICTION_PENALTY_PER_CLAIM,
     ),
   };
 
@@ -140,5 +140,9 @@ export function computeCompositeScore(
 
   // The breakdown sums to the raw score by construction; it sums to finalScore
   // only where the penalty did not drive the total below zero.
-  return { finalScore: Math.max(0, rawScore), scoreBreakdown };
+  return {
+    finalScore: Math.max(0, rawScore),
+    scoreBreakdown,
+    contradictedClaimIds,
+  };
 }

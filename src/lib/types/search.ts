@@ -152,6 +152,11 @@ export type CompositeScoreInput = {
 export type CompositeScore = {
   finalScore: number;
   scoreBreakdown: ScoreBreakdown;
+  // Beside the breakdown rather than inside it, which holds weighted numbers
+  // that sum. A penalty nobody can attribute cannot be reviewed for a false
+  // positive, and a false contradiction can cost someone a job unseen.
+  /** The claims whose contradicted verdicts drove the penalty, in verdict order. */
+  contradictedClaimIds: string[];
 };
 
 // Public and non-fork only, and every field is a fact off the row rather than a
@@ -179,6 +184,7 @@ export type CandidateRepository = {
 export type SearchResult = RerankedCandidate & {
   finalScore: number;
   scoreBreakdown: ScoreBreakdown;
+  contradictedClaimIds: string[];
   claimVerdicts: SearchClaimVerdict[];
   citedEvidence: CitedEvidence[];
   repositories: CandidateRepository[];
