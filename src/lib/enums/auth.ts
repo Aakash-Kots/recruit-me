@@ -15,8 +15,8 @@ export enum GithubAuthMode {
   Link = "link",
 }
 
-/** Which credential flow the shared auth panel renders. */
-export enum AuthPanelMode {
+/** Which credential flow a route and the auth terminal are running. */
+export enum AuthTerminalMode {
   SignIn = "sign_in",
   SignUp = "sign_up",
 }

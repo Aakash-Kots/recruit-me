@@ -1,6 +1,5 @@
-import { AuthPanelMode, OAuthCallbackError } from "@/lib/enums/auth";
+import { AuthTerminalMode, OAuthCallbackError } from "@/lib/enums/auth";
 import { AppRoute } from "@/lib/enums/routes";
-import type { AuthPanelCopy } from "@/lib/types/auth";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -10,27 +9,16 @@ import type { AuthPanelCopy } from "@/lib/types/auth";
 export const AUTH_FALLBACK_ERROR_MESSAGE =
   "Something went wrong. Please try again.";
 
-/** Copy for each auth panel mode; the routes are what the two pages differ by. */
-export const AUTH_PANEL_COPY: Record<AuthPanelMode, AuthPanelCopy> = {
-  [AuthPanelMode.SignIn]: {
-    title: "Sign in",
-    description: "Pick up where your profile left off.",
-    githubLabel: "Continue with GitHub",
-    selfHref: AppRoute.Login,
-    footerPrompt: "New here?",
-    footerLinkLabel: "Create an account",
-    footerHref: AppRoute.Signup,
-  },
-  [AuthPanelMode.SignUp]: {
-    title: "Create your account",
-    description: "Build a profile from what you actually shipped.",
-    githubLabel: "Continue with GitHub",
-    selfHref: AppRoute.Signup,
-    footerPrompt: "Already have an account?",
-    footerLinkLabel: "Sign in",
-    footerHref: AppRoute.Login,
-  },
+// Keyed on the route rather than on the flow the reader picked, so a failed
+// round trip returns them to the page they were standing on.
+/** Where an OAuth failure returns, so the message renders where it started. */
+export const AUTH_ROUTE_SELF_HREF: Record<AuthTerminalMode, AppRoute> = {
+  [AuthTerminalMode.SignIn]: AppRoute.Login,
+  [AuthTerminalMode.SignUp]: AppRoute.Signup,
 };
+
+/** The GitHub button's label, which does not differ between the two flows. */
+export const AUTH_GITHUB_BUTTON_LABEL = "Continue with GitHub";
 
 /** Display copy for each OAuth callback error code. */
 export const OAUTH_CALLBACK_ERROR_MESSAGES: Record<OAuthCallbackError, string> =
