@@ -11,6 +11,10 @@ const PARSE_RULES = [
   "Do not normalize job titles. Record the title exactly as written, even when it is unusual.",
   "Set isCurrent to true only when the document says the role is ongoing, and leave endedOn null in that case.",
   "Record only what the document states. Do not add skills, employers, or credentials that do not appear in it.",
+  "A project is only a project when the resume presents it under a projects or portfolio heading. Never convert a job into a project.",
+  "Emit summary only for an opening paragraph the resume actually prints, verbatim. Never write one by condensing the rest of the document.",
+  "Copy every URL exactly as printed, including a missing scheme or a trailing path. Do not expand, shorten, or complete an address.",
+  "A certification is a named credential awarded by an issuer. A degree belongs in education, and a course with no credential belongs nowhere.",
 ] as const;
 
 // /////////////////////////////////////////////

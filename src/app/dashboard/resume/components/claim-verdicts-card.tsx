@@ -1,7 +1,9 @@
 import type { VariantProps } from "class-variance-authority";
+import { ArrowsClockwise } from "@phosphor-icons/react/ssr";
 import { CLAIM_TYPE_LABELS, CLAIM_VERDICT_LABELS } from "@/lib/constants/claims";
 import { ClaimVerdict } from "@/lib/enums/claims";
 import type { ClaimVerdictItem, ClaimVerdictsView } from "@/lib/types/claims";
+import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Badge, badgeVariants } from "@/shadcn-components/badge";
 import {
   Card,
@@ -17,6 +19,8 @@ import {
 
 type ClaimVerdictsCardProps = {
   verdicts: ClaimVerdictsView | null;
+  /** True while extraction is still running, so kept verdicts read as current. */
+  isRecheckingClaims: boolean;
 };
 
 type VerificationProgressProps = {
@@ -137,7 +141,10 @@ function ClaimVerdictRow({ item }: ClaimVerdictRowProps) {
 // /////////////////////////////////////////////
 
 /** How far verification has got, and what it concluded about each claim. */
-export function ClaimVerdictsCard({ verdicts }: ClaimVerdictsCardProps) {
+export function ClaimVerdictsCard({
+  verdicts,
+  isRecheckingClaims,
+}: ClaimVerdictsCardProps) {
   return (
     <Card>
       <CardHeader>
@@ -149,6 +156,18 @@ export function ClaimVerdictsCard({ verdicts }: ClaimVerdictsCardProps) {
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
+        {/* The verdicts you kept stay on screen throughout: only the claims that
+            changed are being re-checked, so nothing here is stale. */}
+        {isRecheckingClaims ? (
+          <Alert>
+            <ArrowsClockwise weight="bold" />
+            <AlertDescription>
+              We&rsquo;re checking the claims from your latest resume. New
+              verdicts appear as they&rsquo;re ready.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         {verdicts === null ? (
           <p className="text-muted-foreground text-sm">
             Your claims are checked once a resume has been parsed.

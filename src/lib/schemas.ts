@@ -1,8 +1,25 @@
 import { z } from "zod/v4";
+import {
+  RESUME_REVISION_DATE_PATTERN,
+  RESUME_REVISION_MAX_CERTIFICATIONS,
+  RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS,
+  RESUME_REVISION_MAX_EDUCATION,
+  RESUME_REVISION_MAX_EXPERIENCES,
+  RESUME_REVISION_MAX_FIELD_CHARACTERS,
+  RESUME_REVISION_MAX_LINKS,
+  RESUME_REVISION_MAX_PROJECTS,
+  RESUME_REVISION_MAX_SKILLS,
+  RESUME_REVISION_MAX_SUMMARY_CHARACTERS,
+  RESUME_REVISION_MAX_URL_CHARACTERS,
+} from "@/lib/constants/resume-revision";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
+import {
+  ResumeBlockKind,
+  ResumeSuggestionSeverity,
+} from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
   SearchIntentFacet,
@@ -65,8 +82,14 @@ export type ResumeUploadConfirmation = z.infer<
 // Nullable, never optional: strict outputs mark every property required, so the
 // model emits null and `.optional()` would reject it on every dateless resume.
 
+// URLs are stored exactly as the resume prints them, never validated: resumes
+// write "github.com/ada" without a scheme constantly, and a rejection costs
+// three paid retries on the very documents most likely to carry links.
+
 /** Structured resume content, exactly as the parse model must return it. */
 export const parsedResumeSchema = z.object({
+  /** The candidate's own opening paragraph; null when the resume has none. */
+  summary: z.string().nullable(),
   experiences: z.array(
     z.object({
       companyName: z.string(),
@@ -78,7 +101,12 @@ export const parsedResumeSchema = z.object({
       description: z.string().nullable(),
     }),
   ),
-  skills: z.array(z.object({ name: z.string() })),
+  /**
+   * Bare names, not `{ name }` objects. The one-field wrapper carried no
+   * information on the wire and only mirrored the DB column, and small models
+   * dropped it often enough to fail every retry on an otherwise fine resume.
+   */
+  skills: z.array(z.string()),
   education: z.array(
     z.object({
       institution: z.string(),
@@ -86,6 +114,31 @@ export const parsedResumeSchema = z.object({
       fieldOfStudy: z.string().nullable(),
       startedOn: z.string().nullable(),
       endedOn: z.string().nullable(),
+    }),
+  ),
+  projects: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string().nullable(),
+      /** Verbatim, scheme or not; normalized only when an href is built. */
+      url: z.string().nullable(),
+      startedOn: z.string().nullable(),
+      endedOn: z.string().nullable(),
+    }),
+  ),
+  certifications: z.array(
+    z.object({
+      name: z.string(),
+      issuer: z.string().nullable(),
+      issuedOn: z.string().nullable(),
+      credentialUrl: z.string().nullable(),
+    }),
+  ),
+  links: z.array(
+    z.object({
+      /** What the resume calls the link, such as "GitHub" or "Portfolio". */
+      label: z.string(),
+      url: z.string(),
     }),
   ),
 });
@@ -115,6 +168,216 @@ export const candidateProfileDetailsSchema = z.object({
 });
 export type CandidateProfileDetailsInput = z.infer<
   typeof candidateProfileDetailsSchema
+>;
+
+// /////////////////////////////////////////////
+/* Resume revision */
+// /////////////////////////////////////////////
+
+/** Improvement suggestions for one resume, exactly as the analysis model returns them. */
+export const resumeAnalysisSchema = z.object({
+  /** Two or three plain sentences on how the resume reads overall. */
+  overallAssessment: z.string(),
+  suggestions: z.array(
+    z.object({
+      /** The block the suggestion is written about; null for the resume as a whole. */
+      blockKind: z.enum(ResumeBlockKind).nullable(),
+      /** 1-based number after the "#" on the block id; null for one-off blocks. */
+      entryNumber: z.number().int().nullable(),
+      severity: z.enum(ResumeSuggestionSeverity),
+      issue: z.string(),
+      recommendation: z.string(),
+      /** Drop-in replacement text, or null when the fix is not a rewrite. */
+      suggestedText: z.string().nullable(),
+      /** Verbatim quote the suggestion targets, so the gutter can anchor it. */
+      sourceQuote: z.string().nullable(),
+    }),
+  ),
+});
+export type ResumeAnalysis = z.infer<typeof resumeAnalysisSchema>;
+
+// The analysis column is jsonb behind a compile-time cast, so a row written
+// before suggestions carried anchors would otherwise rehydrate as undefined.
+/** One stored suggestion, revalidated on the way out of the database. */
+export const storedResumeSuggestionSchema = z.object({
+  id: z.string().min(1),
+  anchor: z
+    .object({
+      kind: z.enum(ResumeBlockKind),
+      entryIndex: z.number().int().min(0),
+    })
+    .nullable(),
+  resumeExperienceId: z.string().nullable(),
+  severity: z.enum(ResumeSuggestionSeverity),
+  issue: z.string(),
+  recommendation: z.string(),
+  suggestedText: z.string().nullable(),
+  sourceQuote: z.string().nullable(),
+});
+
+// An emptied date persists as null, same as candidateProfileDetailsSchema, so a
+// cleared field reads as unknown rather than failing the pattern check.
+/** A partial date as the edit form submits it: "YYYY", "YYYY-MM", or "YYYY-MM-DD". */
+const revisionDateSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === "" || RESUME_REVISION_DATE_PATTERN.test(value),
+    "Use YYYY, YYYY-MM, or YYYY-MM-DD",
+  )
+  .transform((value) => (value === "" ? null : value))
+  .nullable();
+
+/** A single-line draft field that persists an emptied value as null. */
+const revisionOptionalLineSchema = z
+  .string()
+  .trim()
+  .max(RESUME_REVISION_MAX_FIELD_CHARACTERS)
+  .transform((value) => (value === "" ? null : value))
+  .nullable();
+
+// Length-capped but never shape-checked, for the same reason the parse schema
+// leaves URLs alone: a candidate's own "github.com/ada" is not an error.
+/** A draft URL field, kept exactly as written and emptied to null. */
+const revisionOptionalUrlSchema = z
+  .string()
+  .trim()
+  .max(RESUME_REVISION_MAX_URL_CHARACTERS)
+  .transform((value) => (value === "" ? null : value))
+  .nullable();
+
+/** The edited resume content a candidate submits from the revise form. */
+export const resumeRevisionDraftSchema = z.object({
+  summary: z
+    .string()
+    .trim()
+    .max(RESUME_REVISION_MAX_SUMMARY_CHARACTERS)
+    .transform((value) => (value === "" ? null : value))
+    .nullable(),
+  experiences: z
+    .array(
+      z.object({
+        /** The resume_experience row this entry started from; null for a new entry. */
+        sourceExperienceId: z.string().min(1).nullable(),
+        companyName: z
+          .string()
+          .trim()
+          .min(1, "Enter the company name")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        title: z
+          .string()
+          .trim()
+          .min(1, "Enter the role title")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        startedOn: revisionDateSchema,
+        endedOn: revisionDateSchema,
+        isCurrent: z.boolean(),
+        description: z
+          .string()
+          .trim()
+          .max(RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS)
+          .transform((value) => (value === "" ? null : value))
+          .nullable(),
+      }),
+    )
+    .max(RESUME_REVISION_MAX_EXPERIENCES),
+  skills: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter the skill")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+      }),
+    )
+    .max(RESUME_REVISION_MAX_SKILLS),
+  education: z
+    .array(
+      z.object({
+        institution: z
+          .string()
+          .trim()
+          .min(1, "Enter the institution")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        credential: revisionOptionalLineSchema,
+        fieldOfStudy: revisionOptionalLineSchema,
+        startedOn: revisionDateSchema,
+        endedOn: revisionDateSchema,
+      }),
+    )
+    .max(RESUME_REVISION_MAX_EDUCATION),
+  projects: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter the project name")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        description: z
+          .string()
+          .trim()
+          .max(RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS)
+          .transform((value) => (value === "" ? null : value))
+          .nullable(),
+        url: revisionOptionalUrlSchema,
+        startedOn: revisionDateSchema,
+        endedOn: revisionDateSchema,
+      }),
+    )
+    .max(RESUME_REVISION_MAX_PROJECTS),
+  certifications: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter the certification")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        issuer: revisionOptionalLineSchema,
+        issuedOn: revisionDateSchema,
+        credentialUrl: revisionOptionalUrlSchema,
+      }),
+    )
+    .max(RESUME_REVISION_MAX_CERTIFICATIONS),
+  links: z
+    .array(
+      z.object({
+        label: z
+          .string()
+          .trim()
+          .min(1, "Enter the link label")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        url: z
+          .string()
+          .trim()
+          .min(1, "Enter the link address")
+          .max(RESUME_REVISION_MAX_URL_CHARACTERS),
+      }),
+    )
+    .max(RESUME_REVISION_MAX_LINKS),
+});
+export type ResumeRevisionDraft = z.infer<typeof resumeRevisionDraftSchema>;
+
+// Some actions read the caller's own resume rather than any client input, so
+// their schema only has to accept the empty argument they are called with.
+/** The contract for an action whose only input is who is signed in. */
+export const argumentlessActionSchema = z.object({});
+
+/** Identifies the revision an action operates on. */
+export const resumeRevisionIdSchema = z.object({
+  revisionId: z.string().min(1),
+});
+export type ResumeRevisionIdInput = z.infer<typeof resumeRevisionIdSchema>;
+
+/** A draft submission: which revision it belongs to, and the edited content. */
+export const resumeRevisionDraftSaveSchema = z.object({
+  revisionId: z.string().min(1),
+  draft: resumeRevisionDraftSchema,
+});
+export type ResumeRevisionDraftSaveInput = z.infer<
+  typeof resumeRevisionDraftSaveSchema
 >;
 
 // /////////////////////////////////////////////
@@ -655,6 +918,10 @@ export type ResumeParseEvent = z.infer<typeof resumeParseEventSchema>;
 export const claimsExtractEventSchema = z.object({
   candidateProfileId: z.string(),
   resumeId: z.string(),
+  /** Experience row ids to extract from, or null to cover every experience. */
+  scopedExperienceIds: z.array(z.string()).nullable(),
+  /** False when a revision preserved the skill set and its claims wholesale. */
+  includeSkillClaims: z.boolean(),
 });
 export type ClaimsExtractEvent = z.infer<typeof claimsExtractEventSchema>;
 

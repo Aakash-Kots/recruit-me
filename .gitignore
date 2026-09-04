@@ -49,3 +49,6 @@ tsconfig.tsbuildinfo
 .claude/settings.local.json
 .worktrees/
 .playwright-mcp/
+
+# pdf.js assets copied out of node_modules by postinstall
+/public/pdfjs

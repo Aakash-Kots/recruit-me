@@ -51,6 +51,7 @@ describe("parsedResumeSchema", () => {
 
   test("absent values are expressed as nullable rather than omitted", () => {
     const parsed = parsedResumeSchema.safeParse({
+      summary: null,
       experiences: [
         {
           companyName: "Northwind",
@@ -63,6 +64,24 @@ describe("parsedResumeSchema", () => {
       ],
       skills: [],
       education: [],
+      projects: [
+        {
+          name: "Analytical Engine",
+          description: null,
+          url: null,
+          startedOn: null,
+          endedOn: null,
+        },
+      ],
+      certifications: [
+        {
+          name: "AWS Solutions Architect",
+          issuer: null,
+          issuedOn: null,
+          credentialUrl: null,
+        },
+      ],
+      links: [],
     });
     expect(parsed.success).toBe(true);
   });

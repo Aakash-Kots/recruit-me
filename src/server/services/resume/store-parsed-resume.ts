@@ -2,15 +2,19 @@ import { and, eq, gt, ne } from "drizzle-orm";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { NotFoundError } from "@/lib/errors/common";
 import { ResumeSupersededError } from "@/lib/errors/resume";
-import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
+import { toCurrentParsedResume } from "@/lib/helpers/resume/to-current-parsed-resume";
+import { toDistinctSkills } from "@/lib/helpers/resume/to-distinct-skills";
 import { toResumeDate } from "@/lib/helpers/resume/to-resume-date";
 import type { ParsedResume } from "@/lib/schemas";
-import type { NormalizedSkill, StoredResumeCounts } from "@/lib/types/resume";
+import type { StoredResumeCounts } from "@/lib/types/resume";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   resume,
+  resumeCertification,
   resumeEducation,
   resumeExperience,
+  resumeLink,
+  resumeProject,
   resumeSkill,
 } from "@/server/db/schema";
 
@@ -26,22 +30,6 @@ type StoreParsedResumeInput = {
 };
 
 // /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** Collapse spellings that normalize alike, keeping the candidate's wording. */
-function toDistinctSkills(skills: ParsedResume["skills"]): NormalizedSkill[] {
-  const seen = new Map<string, string>();
-  for (const skill of skills) {
-    const normalizedName = normalizeSkillName(skill.name);
-    if (normalizedName && !seen.has(normalizedName)) {
-      seen.set(normalizedName, skill.name.trim());
-    }
-  }
-  return [...seen].map(([normalizedName, name]) => ({ name, normalizedName }));
-}
-
-// /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
@@ -54,7 +42,11 @@ export async function storeParsedResume(
 ): Promise<StoredResumeCounts> {
   const database = input.database ?? db;
 
-  const experiences = input.parsed.experiences.map((experience, index) => ({
+  // Read through the shape guard first: a payload written before these sections
+  // existed is missing them entirely, and a replayed persist would map undefined.
+  const parsed = toCurrentParsedResume(input.parsed);
+
+  const experiences = parsed.experiences.map((experience, index) => ({
     resumeId: input.resumeId,
     companyName: experience.companyName,
     title: experience.title,
@@ -64,17 +56,42 @@ export async function storeParsedResume(
     description: experience.description,
     displayOrder: index,
   }));
-  const skills = toDistinctSkills(input.parsed.skills).map((skill) => ({
+  const skills = toDistinctSkills(
+    parsed.skills.map((name) => ({ name })),
+  ).map((skill) => ({
     ...skill,
     resumeId: input.resumeId,
   }));
-  const education = input.parsed.education.map((entry) => ({
+  const education = parsed.education.map((entry) => ({
     resumeId: input.resumeId,
     institution: entry.institution,
     credential: entry.credential,
     fieldOfStudy: entry.fieldOfStudy,
     startedOn: toResumeDate(entry.startedOn),
     endedOn: toResumeDate(entry.endedOn),
+  }));
+  const projects = parsed.projects.map((project, index) => ({
+    resumeId: input.resumeId,
+    name: project.name,
+    description: project.description,
+    url: project.url,
+    startedOn: toResumeDate(project.startedOn),
+    endedOn: toResumeDate(project.endedOn),
+    displayOrder: index,
+  }));
+  const certifications = parsed.certifications.map((certification, index) => ({
+    resumeId: input.resumeId,
+    name: certification.name,
+    issuer: certification.issuer,
+    issuedOn: toResumeDate(certification.issuedOn),
+    credentialUrl: certification.credentialUrl,
+    displayOrder: index,
+  }));
+  const links = parsed.links.map((link, index) => ({
+    resumeId: input.resumeId,
+    label: link.label,
+    url: link.url,
+    displayOrder: index,
   }));
 
   return database.transaction(async (transaction) => {
@@ -116,6 +133,15 @@ export async function storeParsedResume(
     await transaction
       .delete(resumeEducation)
       .where(eq(resumeEducation.resumeId, input.resumeId));
+    await transaction
+      .delete(resumeProject)
+      .where(eq(resumeProject.resumeId, input.resumeId));
+    await transaction
+      .delete(resumeCertification)
+      .where(eq(resumeCertification.resumeId, input.resumeId));
+    await transaction
+      .delete(resumeLink)
+      .where(eq(resumeLink.resumeId, input.resumeId));
 
     if (experiences.length > 0) {
       await transaction.insert(resumeExperience).values(experiences);
@@ -125,6 +151,15 @@ export async function storeParsedResume(
     }
     if (education.length > 0) {
       await transaction.insert(resumeEducation).values(education);
+    }
+    if (projects.length > 0) {
+      await transaction.insert(resumeProject).values(projects);
+    }
+    if (certifications.length > 0) {
+      await transaction.insert(resumeCertification).values(certifications);
+    }
+    if (links.length > 0) {
+      await transaction.insert(resumeLink).values(links);
     }
 
     // Deactivate before activating: a partial unique index allows only one
@@ -143,6 +178,7 @@ export async function storeParsedResume(
       .update(resume)
       .set({
         isActive: true,
+        summaryText: parsed.summary,
         parseStatus: ResumeParseStatus.Parsed,
         parseError: null,
         parsedAt: new Date(),
@@ -153,6 +189,9 @@ export async function storeParsedResume(
       experienceCount: experiences.length,
       skillCount: skills.length,
       educationCount: education.length,
+      projectCount: projects.length,
+      certificationCount: certifications.length,
+      linkCount: links.length,
     };
   });
 }

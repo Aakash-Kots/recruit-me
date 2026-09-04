@@ -9,8 +9,12 @@ import type {
   profileChunk,
   profileClaim,
   resume,
+  resumeCertification,
   resumeEducation,
   resumeExperience,
+  resumeLink,
+  resumeProject,
+  resumeRevision,
   resumeSkill,
   user,
 } from "@/server/db/schema";
@@ -41,6 +45,14 @@ export type ResumeExperience = InferSelectModel<typeof resumeExperience>;
 export type ResumeSkill = InferSelectModel<typeof resumeSkill>;
 
 export type ResumeEducation = InferSelectModel<typeof resumeEducation>;
+
+export type ResumeProject = InferSelectModel<typeof resumeProject>;
+
+export type ResumeCertification = InferSelectModel<typeof resumeCertification>;
+
+export type ResumeLink = InferSelectModel<typeof resumeLink>;
+
+export type ResumeRevision = InferSelectModel<typeof resumeRevision>;
 
 export type ProfileClaim = InferSelectModel<typeof profileClaim>;
 

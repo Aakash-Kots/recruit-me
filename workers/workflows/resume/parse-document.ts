@@ -74,7 +74,14 @@ export const parseResumeDocumentFunction = inngest.createFunction(
       {
         id: `claims-extract-${resumeId}-${event.id}`,
         name: INNGEST_EVENT_CLAIMS_EXTRACT,
-        data: { candidateProfileId, resumeId },
+        // A first parse has no prior claims to preserve, so it extracts every
+        // experience and the full skill set.
+        data: {
+          candidateProfileId,
+          resumeId,
+          scopedExperienceIds: null,
+          includeSkillClaims: true,
+        },
       },
       {
         id: `chunks-embed-${candidateProfileId}-${event.id}`,

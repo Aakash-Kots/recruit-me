@@ -14,6 +14,8 @@ export enum AppRoute {
   Search = "/dashboard/search",
   /** Resume management tab, gated by the same protected Dashboard prefix. */
   Resume = "/dashboard/resume",
+  /** Resume analyse-and-revise flow, nested under the Resume tab. */
+  ResumeRevise = "/dashboard/resume/revise",
   /** GitHub connection tab, and where the OAuth callback lands. */
   Github = "/dashboard/github",
   // A Next route handler rather than a Hono one: the session cookie is

@@ -15,9 +15,10 @@ import {
 } from "drizzle-orm/pg-core";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
-import type { ParsedResume } from "@/lib/schemas";
+import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
+import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -48,6 +49,12 @@ export const resumeParseStatusEnum = pgEnum("resume_parse_status", [
 export const resumeExtractionMethodEnum = pgEnum("resume_extraction_method", [
   "programmatic",
   "multimodal",
+]);
+
+export const resumeRevisionStatusEnum = pgEnum("resume_revision_status", [
+  "draft",
+  "applied",
+  "discarded",
 ]);
 
 export const claimTypeEnum = pgEnum("claim_type", [
@@ -97,6 +104,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "query_embedding",
   "candidate_rerank",
   "claim_rerank",
+  "resume_analysis",
   "model_bakeoff",
 ]);
 
@@ -346,6 +354,9 @@ export const resume = pgTable(
     // Kept so a prompt improvement is a re-parse rather than a re-ingest, and so
     // downstream claim extraction can quote the source verbatim.
     extractedText: text("extracted_text"),
+    // A column rather than a child table: a summary is single-valued, unordered,
+    // and nothing references it, so a table for a 0-or-1 blob would be noise.
+    summaryText: text("summary_text"),
     extractionMethod: resumeExtractionMethodEnum("extraction_method"),
     // The scores that chose the extraction path, so thresholds can be tuned
     // against real resumes instead of guessed at.
@@ -447,6 +458,104 @@ export const resumeEducation = pgTable(
     endedOn: timestamp("ended_on"),
   },
   (table) => [index("resume_education_resume_idx").on(table.resumeId)],
+);
+
+// A project is what the resume presents under a projects or portfolio heading —
+// never a job. Claims and chunks deliberately ignore these rows for now.
+export const resumeProject = pgTable(
+  "resume_project",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    // Stored exactly as printed: resumes write bare hosts, and normalizing here
+    // would rewrite the candidate's own text rather than just linkify it.
+    url: text("url"),
+    startedOn: timestamp("started_on"),
+    endedOn: timestamp("ended_on"),
+    displayOrder: integer("display_order").notNull().default(0),
+  },
+  (table) => [index("resume_project_resume_idx").on(table.resumeId)],
+);
+
+export const resumeCertification = pgTable(
+  "resume_certification",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    issuer: text("issuer"),
+    issuedOn: timestamp("issued_on"),
+    credentialUrl: text("credential_url"),
+    displayOrder: integer("display_order").notNull().default(0),
+  },
+  (table) => [index("resume_certification_resume_idx").on(table.resumeId)],
+);
+
+// No kind enum: deciding a link is "the GitHub one" is inference, which the
+// parse prompt forbids everywhere else. A label and an address are enough.
+export const resumeLink = pgTable(
+  "resume_link",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    resumeId: text("resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    url: text("url").notNull(),
+    displayOrder: integer("display_order").notNull().default(0),
+  },
+  (table) => [index("resume_link_resume_idx").on(table.resumeId)],
+);
+
+// One in-progress revision of the active resume: the paid analysis and the
+// edited draft, kept out of the resume row so an abandoned draft leaves no trace
+// on the live document. draftPayload and analysis stay null until each is run.
+export const resumeRevision = pgTable(
+  "resume_revision",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    // The resume this revision started from; a newer upload supersedes it, and
+    // the apply transaction rejects a draft whose source is no longer active.
+    sourceResumeId: text("source_resume_id")
+      .notNull()
+      .references(() => resume.id, { onDelete: "cascade" }),
+    status: resumeRevisionStatusEnum("status").notNull().default("draft"),
+    analysis: jsonb("analysis").$type<ResumeRevisionAnalysis>(),
+    analyzedAt: timestamp("analyzed_at"),
+    draftPayload: jsonb("draft_payload").$type<ResumeRevisionDraft>(),
+    draftPdfKey: text("draft_pdf_key"),
+    appliedResumeId: text("applied_resume_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("resume_revision_candidate_idx").on(table.candidateProfileId),
+    // One live draft per candidate: analysis and edits accumulate on a single
+    // row, and applying or discarding it frees the slot for the next revision.
+    uniqueIndex("resume_revision_single_draft_idx")
+      .on(table.candidateProfileId)
+      .where(sql`status = 'draft'`),
+  ],
 );
 
 // /////////////////////////////////////////////
