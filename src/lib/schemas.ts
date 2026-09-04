@@ -12,6 +12,12 @@ import {
   RESUME_REVISION_MAX_SUMMARY_CHARACTERS,
   RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
+import {
+  ORGANIZATION_JOIN_LINK_MAX_TTL_SECONDS,
+  ORGANIZATION_JOIN_LINK_ROLES,
+  ORGANIZATION_NAME_MAX_CHARACTERS,
+  ORGANIZATION_RESERVED_SLUGS,
+} from "@/lib/constants/organizations";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { ChunkType } from "@/lib/enums/chunks";
@@ -21,11 +27,13 @@ import {
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
+import { OrganizationRole } from "@/lib/enums/organizations";
 import {
   SearchIntentFacet,
   SearchStage,
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
+import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
 import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
@@ -664,6 +672,105 @@ export const searchStreamMessageSchema = z.discriminatedUnion("event", [
   }),
 ]);
 export type SearchStreamMessage = z.infer<typeof searchStreamMessageSchema>;
+
+// /////////////////////////////////////////////
+/* Organizations */
+// /////////////////////////////////////////////
+
+// Checked on the derived slug rather than the typed name, because the slug is
+// what the URL becomes: a name made only of punctuation has no slug at all.
+/** The name of a workspace being created. */
+export const createOrganizationSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Enter a workspace name")
+      .max(ORGANIZATION_NAME_MAX_CHARACTERS),
+  })
+  .refine(({ name }) => toOrganizationSlug(name).length > 0, {
+    message: "Use at least one letter or number",
+    path: ["name"],
+  })
+  .refine(
+    ({ name }) => !ORGANIZATION_RESERVED_SLUGS.includes(toOrganizationSlug(name)),
+    { message: "That name is reserved; choose another", path: ["name"] },
+  );
+export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
+
+/** Identifies the workspace an action operates on. */
+export const organizationIdSchema = z.object({
+  organizationId: z.string().min(1),
+});
+export type OrganizationIdInput = z.infer<typeof organizationIdSchema>;
+
+// No slug here: it is fixed at creation, because every link into the workspace
+// carries it.
+/** The fields of a workspace its managers may change. */
+export const updateOrganizationSchema = z.object({
+  organizationId: z.string().min(1),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a workspace name")
+    .max(ORGANIZATION_NAME_MAX_CHARACTERS),
+});
+export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
+
+/** An email-bound invitation being sent. */
+export const inviteMemberSchema = z.object({
+  organizationId: z.string().min(1),
+  email: z.email("Enter a valid email address"),
+  role: z.enum(OrganizationRole),
+});
+export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
+
+/** Identifies the invitation an action answers or withdraws. */
+export const invitationIdSchema = z.object({
+  invitationId: z.string().min(1),
+});
+export type InvitationIdInput = z.infer<typeof invitationIdSchema>;
+
+/** A member's role being changed. */
+export const updateMemberRoleSchema = z.object({
+  organizationId: z.string().min(1),
+  memberId: z.string().min(1),
+  role: z.enum(OrganizationRole),
+});
+export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
+
+/** Identifies one membership row inside a workspace. */
+export const organizationMemberSchema = z.object({
+  organizationId: z.string().min(1),
+  memberId: z.string().min(1),
+});
+export type OrganizationMemberInput = z.infer<typeof organizationMemberSchema>;
+
+/** An open join link being created; null expiry means the default lifetime. */
+export const createJoinLinkSchema = z.object({
+  organizationId: z.string().min(1),
+  role: z.enum(ORGANIZATION_JOIN_LINK_ROLES),
+  expiresInSeconds: z
+    .number()
+    .int()
+    .positive()
+    .max(ORGANIZATION_JOIN_LINK_MAX_TTL_SECONDS)
+    .nullable(),
+});
+export type CreateJoinLinkInput = z.infer<typeof createJoinLinkSchema>;
+
+/** Identifies one join link inside a workspace. */
+export const joinLinkIdSchema = z.object({
+  organizationId: z.string().min(1),
+  joinLinkId: z.string().min(1),
+});
+export type JoinLinkIdInput = z.infer<typeof joinLinkIdSchema>;
+
+/** The token carried by an open join link. */
+export const joinLinkTokenSchema = z.object({
+  token: z.string().min(1),
+});
+export type JoinLinkTokenInput = z.infer<typeof joinLinkTokenSchema>;
 
 // /////////////////////////////////////////////
 /* Evaluation harness */

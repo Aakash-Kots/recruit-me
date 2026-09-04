@@ -1,0 +1,38 @@
+// /////////////////////////////////////////////
+/* Enums */
+// /////////////////////////////////////////////
+
+// Mirrors both the `organization_role` pgEnum in schema.ts and the role names
+// the Better Auth organization plugin's default access control understands.
+/** What a member may do inside one workspace. */
+export enum OrganizationRole {
+  Owner = "owner",
+  Admin = "admin",
+  Member = "member",
+}
+
+// The plugin's own lifecycle values, stored as text on `invitation.status`.
+/** Where an email-bound invitation is in its life. */
+export enum InvitationStatus {
+  Pending = "pending",
+  Accepted = "accepted",
+  Rejected = "rejected",
+  Canceled = "canceled",
+}
+
+/** Which state the invitation landing page is in for the viewer. */
+export enum InvitationPageState {
+  Missing = "missing",
+  Answered = "answered",
+  Expired = "expired",
+  EmailMismatch = "email_mismatch",
+  AlreadyMember = "already_member",
+  Open = "open",
+}
+
+/** Pages nested under a workspace, as the last path segment of each. */
+export enum OrgSection {
+  Members = "members",
+  Settings = "settings",
+  Search = "search",
+}

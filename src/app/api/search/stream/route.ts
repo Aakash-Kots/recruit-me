@@ -9,6 +9,7 @@ import {
 } from "@/lib/constants/search";
 import {
   SEARCH_DROP_PARAM,
+  SEARCH_ORGANIZATION_PARAM,
   SEARCH_QUERY_PARAM,
 } from "@/lib/constants/search-terminal";
 import { SearchStage, SearchStreamEvent } from "@/lib/enums/search-terminal";
@@ -34,6 +35,7 @@ import {
   readCachedSearchIntent,
   writeCachedSearchIntent,
 } from "@/server/cache/search-intent-cache";
+import { findOrganizationMember } from "@/server/services/organizations/find-organization-member";
 import { redis } from "@/server/redis";
 import { rerankCandidates } from "@/server/services/search/rerank-candidates";
 import { retrieveCandidates } from "@/server/services/search/retrieve-candidates";
@@ -49,7 +51,8 @@ type RunSearchStreamInput = {
   query: string;
   drops: SearchIntentDrop[];
   signal: AbortSignal;
-  userId: string;
+  /** The workspace whose search budget this run draws down. */
+  organizationId: string;
 };
 
 // /////////////////////////////////////////////
@@ -57,7 +60,8 @@ type RunSearchStreamInput = {
 // /////////////////////////////////////////////
 
 // Bounds spend, not abuse: every accepted search is a paid parse plus one to
-// four paid reranker calls, and the intent cache covers only the first.
+// four paid reranker calls, and the intent cache covers only the first. Keyed
+// per workspace so a team shares one budget rather than multiplying it by seat.
 const searchRateLimiter = new RateLimiterRedis({
   storeClient: redis,
   keyPrefix: "search",
@@ -111,7 +115,7 @@ async function* runSearchStream({
   query,
   drops,
   signal,
-  userId,
+  organizationId,
 }: RunSearchStreamInput): AsyncGenerator<SearchStreamMessage> {
   let stage = SearchStage.Understand;
 
@@ -119,7 +123,7 @@ async function* runSearchStream({
     // Thrown rather than returned as a 429: the catch below renders any AppError
     // as an error line, while a non-2xx status reaches the recruiter verbatim.
     try {
-      await searchRateLimiter.consume(userId);
+      await searchRateLimiter.consume(organizationId);
     } catch (error) {
       // Only a spent budget is a rate limit; a Redis outage must not read as one.
       if (error instanceof RateLimiterRes) throw new SearchRateLimitError();
@@ -257,6 +261,20 @@ export async function GET(request: Request): Promise<Response> {
     return new Response("Invalid query", { status: 400 });
   }
 
+  // A non-member gets the same 404 as a workspace that does not exist, so the
+  // endpoint cannot be used to test which workspace ids are real.
+  const organizationId = url.searchParams.get(SEARCH_ORGANIZATION_PARAM);
+  if (!organizationId) {
+    return new Response("Missing workspace", { status: 400 });
+  }
+  const membership = await findOrganizationMember({
+    organizationId,
+    userId: user.id,
+  });
+  if (!membership) {
+    return new Response("Not found", { status: 404 });
+  }
+
   return createEventStreamResponse({
     messages: toStreamFrames(
       runSearchStream({
@@ -265,7 +283,7 @@ export async function GET(request: Request): Promise<Response> {
           url.searchParams.getAll(SEARCH_DROP_PARAM),
         ),
         signal: request.signal,
-        userId: user.id,
+        organizationId,
       }),
     ),
     signal: request.signal,
