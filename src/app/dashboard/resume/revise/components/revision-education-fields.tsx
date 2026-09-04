@@ -20,7 +20,9 @@ type RevisionEducationFieldsProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The editable education list: institution, credential, and its date range. */
+// Institution, credential and field of study are edited on the document itself,
+// so they are deliberately absent here.
+/** Structure only: which education entries exist and when they ran. */
 export function RevisionEducationFields({
   education,
   onChange,
@@ -36,41 +38,9 @@ export function RevisionEducationFields({
           key={index}
           className="border-border/60 flex flex-col gap-3 border-t pt-4"
         >
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`education-institution-${index}`}>
-              Institution
-            </Label>
-            <Input
-              id={`education-institution-${index}`}
-              value={entry.institution}
-              onChange={(event) =>
-                onChange(index, { institution: event.target.value })
-              }
-            />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`education-credential-${index}`}>Credential</Label>
-              <Input
-                id={`education-credential-${index}`}
-                value={entry.credential ?? ""}
-                onChange={(event) =>
-                  onChange(index, { credential: event.target.value || null })
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`education-field-${index}`}>Field of study</Label>
-              <Input
-                id={`education-field-${index}`}
-                value={entry.fieldOfStudy ?? ""}
-                onChange={(event) =>
-                  onChange(index, { fieldOfStudy: event.target.value || null })
-                }
-              />
-            </div>
-          </div>
+          <p className="text-sm font-medium">
+            {entry.institution || "Untitled entry"}
+          </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">

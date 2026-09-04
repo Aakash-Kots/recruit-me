@@ -3,13 +3,20 @@ import { RESUME_ANALYSIS_TIMEOUT_MS } from "@/lib/constants/resume-revision";
 import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { buildResumeAnalysisMessages } from "@/lib/helpers/resume-revision/build-resume-analysis-messages";
 import { resolveAnalysisSuggestions } from "@/lib/helpers/resume-revision/resolve-analysis-suggestions";
+import { seedRevisionDraft } from "@/lib/helpers/resume-revision/seed-revision-draft";
+import { toResumeDocumentBlocks } from "@/lib/helpers/resume-revision/to-resume-document-blocks";
 import { resumeAnalysisSchema } from "@/lib/schemas";
-import type { ResumeAnalysisExperienceInput } from "@/lib/types/resume-revision";
-import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
+import type {
+  ResumeRevisionAnalysis,
+  ResumeRevisionHeader,
+} from "@/lib/types/resume-revision";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
 import type {
+  ResumeCertification,
   ResumeEducation,
   ResumeExperience,
+  ResumeLink,
+  ResumeProject,
   ResumeSkill,
 } from "@/server/db/types";
 
@@ -18,47 +25,41 @@ import type {
 // /////////////////////////////////////////////
 
 type AnalyseResumeContentInput = {
+  /** The resume's own opening paragraph, which is a block the model can cite. */
+  summary: string | null;
   experiences: ResumeExperience[];
   skills: ResumeSkill[];
   education: ResumeEducation[];
+  projects: ResumeProject[];
+  certifications: ResumeCertification[];
+  links: ResumeLink[];
+  header: ResumeRevisionHeader;
   /** The resume's text layer, shown to the model as extra context when present. */
   extractedText: string | null;
 };
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** Render a stored date as the "YYYY-MM-DD" the prompt reads, or null. */
-function toDisplayDate(value: Date | null): string | null {
-  return value === null ? null : value.toISOString().slice(0, 10);
-}
-
-/** Flatten a stored experience into the plain shape the prompt builder reads. */
-function toExperienceInput(
-  experience: ResumeExperience,
-): ResumeAnalysisExperienceInput {
-  return {
-    companyName: experience.companyName,
-    title: experience.title,
-    startedOn: toDisplayDate(experience.startedOn),
-    endedOn: toDisplayDate(experience.endedOn),
-    isCurrent: experience.isCurrent,
-    description: experience.description,
-  };
-}
 
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
 /**
- * Ask the model to critique a resume and ground its suggestions back to the
- * experience rows they cite. One completion, on a latency path the user watches.
+ * Ask the model to critique a resume, showing it the same blocks the candidate's
+ * document renders so every suggestion comes back with a position we can draw.
  */
 export async function analyseResumeContent(
   input: AnalyseResumeContentInput,
 ): Promise<ResumeRevisionAnalysis> {
+  const draft = seedRevisionDraft({
+    summary: input.summary,
+    experiences: input.experiences,
+    skills: input.skills,
+    education: input.education,
+    projects: input.projects,
+    certifications: input.certifications,
+    links: input.links,
+  });
+  const blocks = toResumeDocumentBlocks({ draft, header: input.header });
+
   const completion = await createStructuredCompletion({
     model: MODEL_RESUME_ANALYSIS,
     schema: resumeAnalysisSchema,
@@ -67,15 +68,7 @@ export async function analyseResumeContent(
     reasoningEffort: ReasoningEffort.Medium,
     timeoutMs: RESUME_ANALYSIS_TIMEOUT_MS,
     messages: buildResumeAnalysisMessages({
-      experiences: input.experiences.map(toExperienceInput),
-      skills: input.skills.map((skill) => skill.name),
-      education: input.education.map((entry) => ({
-        institution: entry.institution,
-        credential: entry.credential,
-        fieldOfStudy: entry.fieldOfStudy,
-        startedOn: toDisplayDate(entry.startedOn),
-        endedOn: toDisplayDate(entry.endedOn),
-      })),
+      blocks,
       extractedText: input.extractedText,
     }),
   });
@@ -83,5 +76,11 @@ export async function analyseResumeContent(
   return resolveAnalysisSuggestions({
     analysis: completion.data,
     experienceIds: input.experiences.map((experience) => experience.id),
+    entryCounts: {
+      education: input.education.length,
+      projects: input.projects.length,
+      certifications: input.certifications.length,
+      links: input.links.length,
+    },
   });
 }

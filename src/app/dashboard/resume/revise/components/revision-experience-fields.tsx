@@ -5,7 +5,6 @@ import { Button } from "@/shadcn-components/button";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Switch } from "@/shadcn-components/switch";
-import { Textarea } from "@/shadcn-components/textarea";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,7 +21,9 @@ type RevisionExperienceFieldsProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The editable list of roles: company, title, dates, and the prose beneath. */
+// Titles, companies and prose are edited on the document itself, so they are
+// deliberately absent here: two editors for one field would drift.
+/** Structure only: which roles exist, when they ran, and which is current. */
 export function RevisionExperienceFields({
   experiences,
   onChange,
@@ -38,28 +39,10 @@ export function RevisionExperienceFields({
           key={index}
           className="border-border/60 flex flex-col gap-3 border-t pt-4"
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`experience-title-${index}`}>Title</Label>
-              <Input
-                id={`experience-title-${index}`}
-                value={experience.title}
-                onChange={(event) =>
-                  onChange(index, { title: event.target.value })
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`experience-company-${index}`}>Company</Label>
-              <Input
-                id={`experience-company-${index}`}
-                value={experience.companyName}
-                onChange={(event) =>
-                  onChange(index, { companyName: event.target.value })
-                }
-              />
-            </div>
-          </div>
+          <p className="text-sm font-medium">
+            {experience.title || "Untitled role"}
+            {experience.companyName ? ` — ${experience.companyName}` : null}
+          </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -102,20 +85,6 @@ export function RevisionExperienceFields({
             <Label htmlFor={`experience-current-${index}`}>
               I currently work here
             </Label>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`experience-description-${index}`}>
-              What you did
-            </Label>
-            <Textarea
-              id={`experience-description-${index}`}
-              rows={4}
-              value={experience.description ?? ""}
-              onChange={(event) =>
-                onChange(index, { description: event.target.value || null })
-              }
-            />
           </div>
 
           <Button

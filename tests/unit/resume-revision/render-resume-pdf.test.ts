@@ -9,6 +9,7 @@ import { renderResumePdf } from "@/server/services/resume-revision/render-resume
 
 function draft(overrides: Partial<ResumeRevisionDraft> = {}): ResumeRevisionDraft {
   return {
+    summary: "Platform engineer who ships.",
     experiences: [
       {
         sourceExperienceId: "exp-1",
@@ -30,6 +31,24 @@ function draft(overrides: Partial<ResumeRevisionDraft> = {}): ResumeRevisionDraf
         endedOn: "2017",
       },
     ],
+    projects: [
+      {
+        name: "Analytical Engine",
+        description: "A mechanical general-purpose computer.",
+        url: "github.com/ada/engine",
+        startedOn: "1837",
+        endedOn: null,
+      },
+    ],
+    certifications: [
+      {
+        name: "AWS Solutions Architect",
+        issuer: "Amazon",
+        issuedOn: "2022",
+        credentialUrl: null,
+      },
+    ],
+    links: [{ label: "GitHub", url: "github.com/ada" }],
     ...overrides,
   };
 }

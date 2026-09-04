@@ -32,6 +32,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".worktrees/**",
     "report/**",
+    // Minified pdf.js runtime assets, copied out of node_modules by postinstall.
+    "public/pdfjs/**",
   ]),
 ]);
 

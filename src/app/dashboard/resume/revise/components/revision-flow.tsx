@@ -1,7 +1,7 @@
 "use client";
 import { useReducer } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Warning } from "@phosphor-icons/react";
+import { Eye, MagnifyingGlass, Warning } from "@phosphor-icons/react";
 import {
   applyResumeRevision,
   analyseResumeRevision,
@@ -9,9 +9,9 @@ import {
 } from "@/app/dashboard/actions";
 import { RevisionAppliedCard } from "@/app/dashboard/resume/revise/components/revision-applied-card";
 import { RevisionDocumentFrame } from "@/app/dashboard/resume/revise/components/revision-document-frame";
-import { RevisionEditForm } from "@/app/dashboard/resume/revise/components/revision-edit-form";
 import { RevisionPreviewFrame } from "@/app/dashboard/resume/revise/components/revision-preview-frame";
-import { RevisionSuggestionList } from "@/app/dashboard/resume/revise/components/revision-suggestion-list";
+import { RevisionReviewSurface } from "@/app/dashboard/resume/revise/components/revision-review-surface";
+import { RevisionStructurePanel } from "@/app/dashboard/resume/revise/components/revision-structure-panel";
 import { RESUME_REVISION_PHASE_TRANSITION_SECONDS } from "@/lib/constants/resume-revision";
 import {
   ResumeRevisionDispatchKind,
@@ -22,10 +22,11 @@ import type { ResumeRevisionDraft } from "@/lib/schemas";
 import type {
   ResumeRevisionAnalysis,
   ResumeRevisionDocument,
+  ResumeRevisionHeader,
   ResumeRevisionState,
-  ResumeRevisionSuggestion,
 } from "@/lib/types/resume-revision";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -36,6 +37,7 @@ type RevisionFlowProps = {
   initialPhase: ResumeRevisionPhase;
   analysis: ResumeRevisionAnalysis | null;
   initialDraft: ResumeRevisionDraft;
+  header: ResumeRevisionHeader;
   document: ResumeRevisionDocument;
 };
 
@@ -48,8 +50,7 @@ type RevisionFlowProps = {
 const PHASE_SCREEN_KEYS: Record<ResumeRevisionPhase, string> = {
   [ResumeRevisionPhase.Viewing]: "document",
   [ResumeRevisionPhase.Analysing]: "document",
-  [ResumeRevisionPhase.Suggested]: "suggested",
-  [ResumeRevisionPhase.Editing]: "editing",
+  [ResumeRevisionPhase.Reviewing]: "review",
   [ResumeRevisionPhase.Previewing]: "preview",
   [ResumeRevisionPhase.Applying]: "preview",
   [ResumeRevisionPhase.Applied]: "applied",
@@ -63,10 +64,11 @@ const PHASE_SCREEN_KEYS: Record<ResumeRevisionPhase, string> = {
 function toInitialState(props: RevisionFlowProps): ResumeRevisionState {
   return {
     phase: props.initialPhase,
+    header: props.header,
     revisionId: props.revisionId,
     analysis: props.analysis,
     draft: props.initialDraft,
-    appliedSuggestionIds: [],
+    appliedSuggestions: [],
     previewUrl: null,
     appliedResumeId: null,
     errorMessage: null,
@@ -101,14 +103,6 @@ export function RevisionFlow(props: RevisionFlowProps) {
       kind: ResumeRevisionDispatchKind.AnalysisFailed,
       message: result.error.message,
     });
-  }
-
-  function handleApplySuggestion(suggestion: ResumeRevisionSuggestion) {
-    dispatch({ kind: ResumeRevisionDispatchKind.ApplySuggestion, suggestion });
-  }
-
-  function handleUpdateDraft(draft: ResumeRevisionDraft) {
-    dispatch({ kind: ResumeRevisionDispatchKind.UpdateDraft, draft });
   }
 
   async function handlePreview() {
@@ -181,31 +175,73 @@ export function RevisionFlow(props: RevisionFlowProps) {
               document={props.document}
               isAnalysing={state.phase === ResumeRevisionPhase.Analysing}
               onAnalyse={handleAnalyse}
-            />
-          ) : null}
-
-          {state.phase === ResumeRevisionPhase.Suggested &&
-          state.analysis !== null ? (
-            <RevisionSuggestionList
-              analysis={state.analysis}
-              appliedSuggestionIds={state.appliedSuggestionIds}
-              onApplySuggestion={handleApplySuggestion}
-              onEdit={() =>
-                dispatch({ kind: ResumeRevisionDispatchKind.BeginEditing })
+              onSkipToReview={() =>
+                dispatch({ kind: ResumeRevisionDispatchKind.BeginReview })
               }
             />
           ) : null}
 
-          {state.phase === ResumeRevisionPhase.Editing ? (
-            <RevisionEditForm
-              draft={state.draft}
-              hasSuggestions={state.analysis !== null}
-              onChangeDraft={handleUpdateDraft}
-              onBackToSuggestions={() =>
-                dispatch({ kind: ResumeRevisionDispatchKind.ReviewSuggestions })
-              }
-              onPreview={handlePreview}
-            />
+          {state.phase === ResumeRevisionPhase.Reviewing ? (
+            <div className="flex flex-col gap-4">
+              <RevisionReviewSurface
+                draft={state.draft}
+                header={state.header}
+                analysis={state.analysis}
+                appliedSuggestions={state.appliedSuggestions}
+                onApplySuggestion={(suggestion) =>
+                  dispatch({
+                    kind: ResumeRevisionDispatchKind.ApplySuggestion,
+                    suggestion,
+                  })
+                }
+                onUndoSuggestion={(suggestionId) =>
+                  dispatch({
+                    kind: ResumeRevisionDispatchKind.UndoSuggestion,
+                    suggestionId,
+                  })
+                }
+                onEditBlock={(edit) =>
+                  dispatch({
+                    kind: ResumeRevisionDispatchKind.EditBlock,
+                    anchor: edit.anchor,
+                    text: edit.text,
+                  })
+                }
+              />
+
+              <RevisionStructurePanel
+                draft={state.draft}
+                onChangeDraft={(draft) =>
+                  dispatch({
+                    kind: ResumeRevisionDispatchKind.UpdateDraft,
+                    draft,
+                  })
+                }
+              />
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  className="w-fit cursor-pointer"
+                  onClick={handlePreview}
+                >
+                  <Eye weight="fill" />
+                  Preview
+                </Button>
+
+                {state.analysis === null ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-fit cursor-pointer"
+                    onClick={handleAnalyse}
+                  >
+                    <MagnifyingGlass weight="bold" />
+                    Analyse my resume
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           ) : null}
 
           {state.phase === ResumeRevisionPhase.Previewing ||
@@ -215,7 +251,7 @@ export function RevisionFlow(props: RevisionFlowProps) {
               isApplying={state.phase === ResumeRevisionPhase.Applying}
               onApply={handleApply}
               onBack={() =>
-                dispatch({ kind: ResumeRevisionDispatchKind.BackToEditing })
+                dispatch({ kind: ResumeRevisionDispatchKind.BackToReview })
               }
             />
           ) : null}

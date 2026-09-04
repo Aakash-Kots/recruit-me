@@ -10,19 +10,18 @@ import {
   ResumeDocumentKind,
   ResumeRevisionPhase,
 } from "@/lib/enums/resume-revision";
-import type { ResumeRevisionDraft } from "@/lib/schemas";
+import { seedRevisionDraft } from "@/lib/helpers/resume-revision/seed-revision-draft";
 import type { ResumeRevisionDocument } from "@/lib/types/resume-revision";
 import { requireUser } from "@/server/auth";
-import type {
-  ResumeEducation,
-  ResumeExperience,
-  ResumeSkill,
-} from "@/server/db/types";
 import { createSignedUrl } from "@/server/storage";
 import { findActiveResume } from "@/server/services/resume/find-active-resume";
+import { findResumeCertifications } from "@/server/services/resume/find-resume-certifications";
 import { findResumeEducation } from "@/server/services/resume/find-resume-education";
 import { findResumeExperiences } from "@/server/services/resume/find-resume-experiences";
+import { findResumeLinks } from "@/server/services/resume/find-resume-links";
+import { findResumeProjects } from "@/server/services/resume/find-resume-projects";
 import { findResumeSkills } from "@/server/services/resume/find-resume-skills";
+import { buildRevisionHeader } from "@/server/services/resume-revision/build-revision-header";
 import { findResumeRevision } from "@/server/services/resume-revision/find-resume-revision";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -32,48 +31,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/shadcn-components/card";
-
-// /////////////////////////////////////////////
-/* Types */
-// /////////////////////////////////////////////
-
-type SeedDraftInput = {
-  experiences: ResumeExperience[];
-  skills: ResumeSkill[];
-  education: ResumeEducation[];
-};
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** Render a stored date column as the "YYYY-MM-DD" string the draft form edits. */
-function toDraftDate(value: Date | null): string | null {
-  return value?.toISOString().slice(0, 10) ?? null;
-}
-
-/** Seed the editable draft from the live resume rows, keeping each row's id. */
-function seedDraft(input: SeedDraftInput): ResumeRevisionDraft {
-  return {
-    experiences: input.experiences.map((experience) => ({
-      sourceExperienceId: experience.id,
-      companyName: experience.companyName,
-      title: experience.title,
-      startedOn: toDraftDate(experience.startedOn),
-      endedOn: toDraftDate(experience.endedOn),
-      isCurrent: experience.isCurrent,
-      description: experience.description,
-    })),
-    skills: input.skills.map((skill) => ({ name: skill.name })),
-    education: input.education.map((entry) => ({
-      institution: entry.institution,
-      credential: entry.credential,
-      fieldOfStudy: entry.fieldOfStudy,
-      startedOn: toDraftDate(entry.startedOn),
-      endedOn: toDraftDate(entry.endedOn),
-    })),
-  };
-}
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -113,29 +70,59 @@ export async function RevisePanel() {
 
   if (!activeResume) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <NoResumeState />
       </div>
     );
   }
 
-  const [experiences, skills, education, revision, signedUrl] =
-    await Promise.all([
+  const [
+    experiences,
+    skills,
+    education,
+    projects,
+    certifications,
+    links,
+    revision,
+    header,
+    signedUrl,
+  ] = await Promise.all([
       findResumeExperiences({ resumeId: activeResume.id }),
       findResumeSkills({ resumeId: activeResume.id }),
       findResumeEducation({ resumeId: activeResume.id }),
+      findResumeProjects({ resumeId: activeResume.id }),
+      findResumeCertifications({ resumeId: activeResume.id }),
+      findResumeLinks({ resumeId: activeResume.id }),
       findResumeRevision({ userId: user.id }),
+      buildRevisionHeader({
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+      }),
       activeResume.contentType === RESUME_PDF_CONTENT_TYPE
         ? createSignedUrl(activeResume.storageKey, RESUME_SIGNED_URL_TTL_SECONDS)
         : Promise.resolve(null),
     ]);
 
   const initialDraft =
-    revision?.draftPayload ?? seedDraft({ experiences, skills, education });
+    revision?.draftPayload ??
+    seedRevisionDraft({
+      summary: activeResume.summaryText,
+      experiences,
+      skills,
+      education,
+      projects,
+      certifications,
+      links,
+    });
 
   const document: ResumeRevisionDocument =
     signedUrl !== null
-      ? { kind: ResumeDocumentKind.Pdf, signedUrl }
+      ? {
+          kind: ResumeDocumentKind.Pdf,
+          signedUrl,
+          pageCount: activeResume.pageCount,
+        }
       : {
           kind: ResumeDocumentKind.Docx,
           filename: activeResume.originalFilename,
@@ -145,16 +132,19 @@ export async function RevisePanel() {
         };
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <RevisionFlow
         revisionId={revision?.id ?? null}
+        // A saved draft with no analysis still belongs on the document: the work
+        // is already there to read, and Analyse is reachable from Reviewing too.
         initialPhase={
-          revision?.analysis
-            ? ResumeRevisionPhase.Suggested
+          revision?.analysis || revision?.draftPayload
+            ? ResumeRevisionPhase.Reviewing
             : ResumeRevisionPhase.Viewing
         }
         analysis={revision?.analysis ?? null}
         initialDraft={initialDraft}
+        header={header}
         document={document}
       />
     </div>

@@ -1,43 +1,44 @@
-import {
-  ResumeRevisionSection,
-  ResumeSuggestionField,
-} from "@/lib/enums/resume-revision";
-import type { ResumeRevisionDraft } from "@/lib/schemas";
-import type { ResumeRevisionSuggestion } from "@/lib/types/resume-revision";
+import { RESUME_EDITABLE_BLOCK_KINDS } from "@/lib/constants/resume-revision";
+import { readDraftBlockText } from "@/lib/helpers/resume-revision/read-draft-block-text";
+import { writeDraftBlockText } from "@/lib/helpers/resume-revision/write-draft-block-text";
+import type {
+  ApplySuggestionToDraftInput,
+  ResumeSuggestionApplication,
+} from "@/lib/types/resume-revision";
 
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
 
 /**
- * Drop a suggestion's replacement text into the draft field it anchors to. Only
- * experience title and description rewrites are dropped in; every other field is
- * a judgement the reader makes by hand, so the draft is returned untouched.
+ * Write a suggestion's replacement text into the block it anchors to, capturing
+ * what that block read before so Undo restores it exactly. A suggestion with no
+ * rewrite, no anchor, or an anchor the reader cannot edit leaves the draft alone.
  */
 export function applySuggestionToDraft(
-  draft: ResumeRevisionDraft,
-  suggestion: ResumeRevisionSuggestion,
-): ResumeRevisionDraft {
+  input: ApplySuggestionToDraftInput,
+): ResumeSuggestionApplication {
+  const { draft, header, suggestion } = input;
+  const anchor = suggestion.anchor;
+
   if (
     suggestion.suggestedText === null ||
-    suggestion.section !== ResumeRevisionSection.Experience ||
-    suggestion.resumeExperienceId === null
+    anchor === null ||
+    !RESUME_EDITABLE_BLOCK_KINDS.includes(anchor.kind)
   ) {
-    return draft;
+    return { draft, applied: null };
   }
 
-  const experiences = draft.experiences.map((experience) => {
-    if (experience.sourceExperienceId !== suggestion.resumeExperienceId) {
-      return experience;
-    }
-    if (suggestion.field === ResumeSuggestionField.Title) {
-      return { ...experience, title: suggestion.suggestedText ?? experience.title };
-    }
-    if (suggestion.field === ResumeSuggestionField.Description) {
-      return { ...experience, description: suggestion.suggestedText };
-    }
-    return experience;
+  const previousText = readDraftBlockText({ draft, header, anchor });
+  const next = writeDraftBlockText({
+    draft,
+    anchor,
+    text: suggestion.suggestedText,
   });
+  if (next === draft) return { draft, applied: null };
 
-  return { ...draft, experiences };
+  return {
+    draft: next,
+    applied: { suggestionId: suggestion.id, anchor, previousText },
+  };
 }

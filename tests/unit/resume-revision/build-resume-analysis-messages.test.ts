@@ -1,38 +1,33 @@
 import { describe, expect, test } from "vitest";
 import { MessageRole } from "@/lib/enums/ai";
+import { RESUME_BLOCK_SECTIONS } from "@/lib/constants/resume-revision";
+import { ResumeBlockKind } from "@/lib/enums/resume-revision";
 import { buildResumeAnalysisMessages } from "@/lib/helpers/resume-revision/build-resume-analysis-messages";
+import { toResumeBlockId } from "@/lib/helpers/resume-revision/to-resume-block-id";
 import type {
-  ResumeAnalysisExperienceInput,
-  ResumeAnalysisPromptInput,
+  ResumeBlockAnchor,
+  ResumeDocumentBlock,
 } from "@/lib/types/resume-revision";
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-function experience(
-  overrides: Partial<ResumeAnalysisExperienceInput> = {},
-): ResumeAnalysisExperienceInput {
+function block(anchor: ResumeBlockAnchor, text: string): ResumeDocumentBlock {
   return {
-    companyName: "Acme",
-    title: "Engineer",
-    startedOn: "2021-06",
-    endedOn: "2022-06",
-    isCurrent: false,
-    description: "Built things",
-    ...overrides,
+    id: toResumeBlockId(anchor),
+    anchor,
+    section: RESUME_BLOCK_SECTIONS[anchor.kind],
+    text,
   };
 }
 
-function messages(
-  overrides: Partial<ResumeAnalysisPromptInput> = {},
-) {
-  return buildResumeAnalysisMessages({
-    experiences: overrides.experiences ?? [experience()],
-    skills: overrides.skills ?? ["TypeScript"],
-    education: overrides.education ?? [],
-    extractedText: overrides.extractedText ?? null,
-  });
+function userContent(
+  blocks: ResumeDocumentBlock[],
+  extractedText: string | null,
+): string {
+  const [, user] = buildResumeAnalysisMessages({ blocks, extractedText });
+  return typeof user?.content === "string" ? user.content : "";
 }
 
 // /////////////////////////////////////////////
@@ -41,39 +36,38 @@ function messages(
 
 describe("buildResumeAnalysisMessages", () => {
   test("a system rubric precedes the user resume turn", () => {
-    const result = messages();
+    const result = buildResumeAnalysisMessages({
+      blocks: [block({ kind: ResumeBlockKind.HeaderName, entryIndex: 0 }, "Ada")],
+      extractedText: null,
+    });
     expect(result[0]?.role).toBe(MessageRole.System);
     expect(result[1]?.role).toBe(MessageRole.User);
   });
 
-  // The number the model cites is 1-based and matches the row at the same index
-  // on the caller, which is what lets resolveAnalysisSuggestions ground it back.
-  test("experiences are numbered 1-based in order", () => {
-    const result = messages({
-      experiences: [
-        experience({ title: "First" }),
-        experience({ title: "Second" }),
+  // The id in the prompt is the id the DOM carries, which is what turns a stated
+  // block into a position the gutter can draw against.
+  test("each block is rendered as an addressable element in order", () => {
+    const content = userContent(
+      [
+        block({ kind: ResumeBlockKind.ExperienceRole, entryIndex: 0 }, "First"),
+        block({ kind: ResumeBlockKind.ExperienceRole, entryIndex: 1 }, "Second"),
       ],
-    });
-    const content = result[1]?.content;
-    const text = typeof content === "string" ? content : "";
-    expect(text).toContain('<experience number="1">');
-    expect(text).toContain('<experience number="2">');
-    expect(text.indexOf("First")).toBeLessThan(text.indexOf("Second"));
+      null,
+    );
+    expect(content).toContain('<block id="experience-role#1">First</block>');
+    expect(content).toContain('<block id="experience-role#2">Second</block>');
+    expect(content.indexOf("First")).toBeLessThan(content.indexOf("Second"));
   });
 
-  test("empty sections render a placeholder rather than a blank", () => {
-    const result = messages({ experiences: [], skills: [], education: [] });
-    const content = result[1]?.content ?? "";
-    expect(content).toContain("(no experience entries)");
-    expect(content).toContain("(no skills listed)");
-    expect(content).toContain("(no education listed)");
+  test("a resume with no blocks says so rather than sending a blank", () => {
+    expect(userContent([], null)).toContain("(this resume has no content yet)");
   });
 
   test("the raw text layer is appended only when present", () => {
-    const withText = messages({ extractedText: "RAW RESUME TEXT" });
-    expect(withText[1]?.content).toContain("RAW RESUME TEXT");
-    const withoutText = messages({ extractedText: null });
-    expect(withoutText[1]?.content).not.toContain("raw text");
+    const blocks = [
+      block({ kind: ResumeBlockKind.SkillsList, entryIndex: 0 }, "TypeScript"),
+    ];
+    expect(userContent(blocks, "RAW RESUME TEXT")).toContain("RAW RESUME TEXT");
+    expect(userContent(blocks, null)).not.toContain("raw text");
   });
 });

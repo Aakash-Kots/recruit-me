@@ -8,6 +8,7 @@ import type { ParsedResume } from "@/lib/schemas";
 
 function parsed(overrides: Partial<ParsedResume> = {}): ParsedResume {
   return {
+    summary: "Platform engineer with a decade of backend work.",
     experiences: [
       {
         companyName: "Acme",
@@ -18,7 +19,7 @@ function parsed(overrides: Partial<ParsedResume> = {}): ParsedResume {
         description: "Built things",
       },
     ],
-    skills: [{ name: "TypeScript" }, { name: "Go" }],
+    skills: ["TypeScript", "Go"],
     education: [
       {
         institution: "State University",
@@ -28,6 +29,24 @@ function parsed(overrides: Partial<ParsedResume> = {}): ParsedResume {
         endedOn: "2021",
       },
     ],
+    projects: [
+      {
+        name: "Analytical Engine",
+        description: "A mechanical general-purpose computer.",
+        url: "github.com/ada/engine",
+        startedOn: "1837",
+        endedOn: null,
+      },
+    ],
+    certifications: [
+      {
+        name: "AWS Solutions Architect",
+        issuer: "Amazon",
+        issuedOn: "2022",
+        credentialUrl: null,
+      },
+    ],
+    links: [{ label: "GitHub", url: "github.com/ada" }],
     ...overrides,
   };
 }
@@ -89,12 +108,24 @@ describe("serializeParsedResumeText", () => {
     expect(text).toContain("Engineer — Acme\nBuilt things");
   });
 
+  test("the sections a revised resume regenerates all reach the text layer", () => {
+    const text = serializeParsedResumeText(parsed());
+    expect(text).toContain("Summary\nPlatform engineer");
+    expect(text).toContain("GitHub: github.com/ada");
+    expect(text).toContain("Analytical Engine");
+    expect(text).toContain("AWS Solutions Architect — Amazon");
+  });
+
   test("an empty resume serializes to an empty string", () => {
     expect(
       serializeParsedResumeText({
+        summary: null,
         experiences: [],
         skills: [],
         education: [],
+        projects: [],
+        certifications: [],
+        links: [],
       }),
     ).toBe("");
   });

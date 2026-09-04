@@ -10,6 +10,7 @@ import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
  */
 export function toParsedResumeFromDraft(draft: ResumeRevisionDraft): ParsedResume {
   return {
+    summary: draft.summary,
     experiences: draft.experiences.map((experience) => ({
       companyName: experience.companyName,
       title: experience.title,
@@ -18,7 +19,7 @@ export function toParsedResumeFromDraft(draft: ResumeRevisionDraft): ParsedResum
       isCurrent: experience.isCurrent,
       description: experience.description,
     })),
-    skills: draft.skills.map((skill) => ({ name: skill.name })),
+    skills: draft.skills.map((skill) => skill.name),
     education: draft.education.map((entry) => ({
       institution: entry.institution,
       credential: entry.credential,
@@ -26,5 +27,19 @@ export function toParsedResumeFromDraft(draft: ResumeRevisionDraft): ParsedResum
       startedOn: entry.startedOn,
       endedOn: entry.endedOn,
     })),
+    projects: draft.projects.map((project) => ({
+      name: project.name,
+      description: project.description,
+      url: project.url,
+      startedOn: project.startedOn,
+      endedOn: project.endedOn,
+    })),
+    certifications: draft.certifications.map((certification) => ({
+      name: certification.name,
+      issuer: certification.issuer,
+      issuedOn: certification.issuedOn,
+      credentialUrl: certification.credentialUrl,
+    })),
+    links: draft.links.map((link) => ({ label: link.label, url: link.url })),
   };
 }

@@ -1,15 +1,15 @@
 import { describe, expect, test } from "vitest";
 import {
+  ResumeBlockKind,
   ResumeRevisionDispatchKind,
   ResumeRevisionPhase,
-  ResumeRevisionSection,
-  ResumeSuggestionField,
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
 import { reduceResumeRevision } from "@/lib/helpers/resume-revision/reduce-resume-revision";
 import type { ResumeRevisionDraft } from "@/lib/schemas";
 import type {
   ResumeRevisionAnalysis,
+  ResumeRevisionHeader,
   ResumeRevisionState,
   ResumeRevisionSuggestion,
 } from "@/lib/types/resume-revision";
@@ -20,6 +20,7 @@ import type {
 
 function draft(overrides: Partial<ResumeRevisionDraft> = {}): ResumeRevisionDraft {
   return {
+    summary: null,
     experiences: [
       {
         sourceExperienceId: "exp-1",
@@ -33,7 +34,19 @@ function draft(overrides: Partial<ResumeRevisionDraft> = {}): ResumeRevisionDraf
     ],
     skills: [{ name: "TypeScript" }],
     education: [],
+    projects: [],
+    certifications: [],
+    links: [],
     ...overrides,
+  };
+}
+
+function header(): ResumeRevisionHeader {
+  return {
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    headline: "Staff Engineer",
+    location: "London",
   };
 }
 
@@ -42,9 +55,8 @@ function suggestion(
 ): ResumeRevisionSuggestion {
   return {
     id: "suggestion-0",
-    section: ResumeRevisionSection.Experience,
+    anchor: { kind: ResumeBlockKind.ExperienceDescription, entryIndex: 0 },
     resumeExperienceId: "exp-1",
-    field: ResumeSuggestionField.Description,
     severity: ResumeSuggestionSeverity.High,
     issue: "No outcomes",
     recommendation: "Add a metric",
@@ -61,10 +73,11 @@ function analysis(): ResumeRevisionAnalysis {
 function state(overrides: Partial<ResumeRevisionState> = {}): ResumeRevisionState {
   return {
     phase: ResumeRevisionPhase.Viewing,
+    header: header(),
     revisionId: null,
     analysis: null,
     draft: draft(),
-    appliedSuggestionIds: [],
+    appliedSuggestions: [],
     previewUrl: null,
     appliedResumeId: null,
     errorMessage: null,
@@ -86,16 +99,24 @@ describe("reduceResumeRevision", () => {
     expect(next.errorMessage).toBeNull();
   });
 
-  // The overlay only shows from Viewing; a stray StartAnalysis mid-flow is a no-op.
-  test("StartAnalysis is ignored when not Viewing", () => {
-    const current = state({ phase: ResumeRevisionPhase.Editing });
-    const next = reduceResumeRevision(current, {
-      kind: ResumeRevisionDispatchKind.StartAnalysis,
-    });
-    expect(next).toBe(current);
+  // A rehydrated draft reaches Reviewing with no analysis, so Analyse has to
+  // stay reachable from there too.
+  test("StartAnalysis runs from Reviewing but never re-enters Analysing", () => {
+    const next = reduceResumeRevision(
+      state({ phase: ResumeRevisionPhase.Reviewing }),
+      { kind: ResumeRevisionDispatchKind.StartAnalysis },
+    );
+    expect(next.phase).toBe(ResumeRevisionPhase.Analysing);
+
+    const current = state({ phase: ResumeRevisionPhase.Analysing });
+    expect(
+      reduceResumeRevision(current, {
+        kind: ResumeRevisionDispatchKind.StartAnalysis,
+      }),
+    ).toBe(current);
   });
 
-  test("AnalysisSucceeded records the revision id and lands on Suggested", () => {
+  test("AnalysisSucceeded records the revision id and lands on Reviewing", () => {
     const next = reduceResumeRevision(
       state({ phase: ResumeRevisionPhase.Analysing }),
       {
@@ -104,7 +125,7 @@ describe("reduceResumeRevision", () => {
         analysis: analysis(),
       },
     );
-    expect(next.phase).toBe(ResumeRevisionPhase.Suggested);
+    expect(next.phase).toBe(ResumeRevisionPhase.Reviewing);
     expect(next.revisionId).toBe("rev-1");
     expect(next.analysis?.overallAssessment).toBe("Reads fine");
   });
@@ -118,55 +139,114 @@ describe("reduceResumeRevision", () => {
     expect(next.errorMessage).toBe("rate limit");
   });
 
-  test("ReviewSuggestions returns to Suggested when an analysis exists", () => {
+  test("BeginReview opens the document without an analysis", () => {
+    const next = reduceResumeRevision(state(), {
+      kind: ResumeRevisionDispatchKind.BeginReview,
+    });
+    expect(next.phase).toBe(ResumeRevisionPhase.Reviewing);
+    expect(next.analysis).toBeNull();
+  });
+
+  test("ApplySuggestion writes the replacement and stays on Reviewing", () => {
     const next = reduceResumeRevision(
-      state({ phase: ResumeRevisionPhase.Editing, analysis: analysis() }),
-      { kind: ResumeRevisionDispatchKind.ReviewSuggestions },
+      state({ phase: ResumeRevisionPhase.Reviewing }),
+      {
+        kind: ResumeRevisionDispatchKind.ApplySuggestion,
+        suggestion: suggestion(),
+      },
     );
-    expect(next.phase).toBe(ResumeRevisionPhase.Suggested);
-  });
-
-  test("ReviewSuggestions is a no-op without an analysis", () => {
-    const current = state({ phase: ResumeRevisionPhase.Editing });
-    const next = reduceResumeRevision(current, {
-      kind: ResumeRevisionDispatchKind.ReviewSuggestions,
-    });
-    expect(next).toBe(current);
-  });
-
-  test("ApplySuggestion writes the replacement into the anchored description", () => {
-    const next = reduceResumeRevision(state(), {
-      kind: ResumeRevisionDispatchKind.ApplySuggestion,
-      suggestion: suggestion(),
-    });
-    expect(next.phase).toBe(ResumeRevisionPhase.Editing);
+    expect(next.phase).toBe(ResumeRevisionPhase.Reviewing);
     expect(next.draft.experiences[0]?.description).toBe("Cut latency 40%");
-    expect(next.appliedSuggestionIds).toEqual(["suggestion-0"]);
+    expect(next.appliedSuggestions).toEqual([
+      {
+        suggestionId: "suggestion-0",
+        anchor: { kind: ResumeBlockKind.ExperienceDescription, entryIndex: 0 },
+        previousText: "Built things",
+      },
+    ]);
   });
 
-  test("ApplySuggestion for the title field leaves the description untouched", () => {
-    const next = reduceResumeRevision(state(), {
-      kind: ResumeRevisionDispatchKind.ApplySuggestion,
-      suggestion: suggestion({
-        field: ResumeSuggestionField.Title,
-        suggestedText: "Senior Engineer",
-      }),
-    });
+  test("ApplySuggestion for the role block leaves the description untouched", () => {
+    const next = reduceResumeRevision(
+      state({ phase: ResumeRevisionPhase.Reviewing }),
+      {
+        kind: ResumeRevisionDispatchKind.ApplySuggestion,
+        suggestion: suggestion({
+          anchor: { kind: ResumeBlockKind.ExperienceRole, entryIndex: 0 },
+          suggestedText: "Senior Engineer",
+        }),
+      },
+    );
     expect(next.draft.experiences[0]?.title).toBe("Senior Engineer");
     expect(next.draft.experiences[0]?.description).toBe("Built things");
   });
 
-  test("ApplySuggestion does not record the same id twice", () => {
-    const next = reduceResumeRevision(
-      state({ appliedSuggestionIds: ["suggestion-0"] }),
-      { kind: ResumeRevisionDispatchKind.ApplySuggestion, suggestion: suggestion() },
+  test("ApplySuggestion is idempotent for an id already applied", () => {
+    const applied = reduceResumeRevision(
+      state({ phase: ResumeRevisionPhase.Reviewing }),
+      {
+        kind: ResumeRevisionDispatchKind.ApplySuggestion,
+        suggestion: suggestion(),
+      },
     );
-    expect(next.appliedSuggestionIds).toEqual(["suggestion-0"]);
+    const again = reduceResumeRevision(applied, {
+      kind: ResumeRevisionDispatchKind.ApplySuggestion,
+      suggestion: suggestion(),
+    });
+    expect(again).toBe(applied);
   });
 
-  test("StartPreview clears the stale url and only fires from Editing", () => {
+  test("ApplySuggestion is ignored outside Reviewing", () => {
+    const current = state({ phase: ResumeRevisionPhase.Viewing });
+    expect(
+      reduceResumeRevision(current, {
+        kind: ResumeRevisionDispatchKind.ApplySuggestion,
+        suggestion: suggestion(),
+      }),
+    ).toBe(current);
+  });
+
+  test("UndoSuggestion restores the text the block read before", () => {
+    const applied = reduceResumeRevision(
+      state({ phase: ResumeRevisionPhase.Reviewing }),
+      {
+        kind: ResumeRevisionDispatchKind.ApplySuggestion,
+        suggestion: suggestion(),
+      },
+    );
+    const undone = reduceResumeRevision(applied, {
+      kind: ResumeRevisionDispatchKind.UndoSuggestion,
+      suggestionId: "suggestion-0",
+    });
+    expect(undone.draft.experiences[0]?.description).toBe("Built things");
+    expect(undone.appliedSuggestions).toEqual([]);
+  });
+
+  test("UndoSuggestion is a no-op for an id that was never applied", () => {
+    const current = state({ phase: ResumeRevisionPhase.Reviewing });
+    expect(
+      reduceResumeRevision(current, {
+        kind: ResumeRevisionDispatchKind.UndoSuggestion,
+        suggestionId: "suggestion-9",
+      }),
+    ).toBe(current);
+  });
+
+  test("EditBlock writes the reader's own text into the anchored field", () => {
+    const next = reduceResumeRevision(
+      state({ phase: ResumeRevisionPhase.Reviewing }),
+      {
+        kind: ResumeRevisionDispatchKind.EditBlock,
+        anchor: { kind: ResumeBlockKind.ExperienceCompany, entryIndex: 0 },
+        text: "Globex",
+      },
+    );
+    expect(next.draft.experiences[0]?.companyName).toBe("Globex");
+  });
+
+  test("StartPreview clears the stale url and only fires from Reviewing", () => {
     const previewing = reduceResumeRevision(
-      state({ phase: ResumeRevisionPhase.Editing, previewUrl: "old-url" }),
+      state({ phase: ResumeRevisionPhase.Reviewing, previewUrl: "old-url" }),
       { kind: ResumeRevisionDispatchKind.StartPreview },
     );
     expect(previewing.phase).toBe(ResumeRevisionPhase.Previewing);
@@ -187,13 +267,22 @@ describe("reduceResumeRevision", () => {
     );
     expect(ready.previewUrl).toBe("signed");
 
-    const current = state({ phase: ResumeRevisionPhase.Editing });
+    const current = state({ phase: ResumeRevisionPhase.Reviewing });
     expect(
       reduceResumeRevision(current, {
         kind: ResumeRevisionDispatchKind.PreviewReady,
         previewUrl: "signed",
       }),
     ).toBe(current);
+  });
+
+  test("BackToReview returns to the document and drops the preview", () => {
+    const next = reduceResumeRevision(
+      state({ phase: ResumeRevisionPhase.Previewing, previewUrl: "signed" }),
+      { kind: ResumeRevisionDispatchKind.BackToReview },
+    );
+    expect(next.phase).toBe(ResumeRevisionPhase.Reviewing);
+    expect(next.previewUrl).toBeNull();
   });
 
   test("StartApply only advances from Previewing", () => {
@@ -203,7 +292,7 @@ describe("reduceResumeRevision", () => {
     );
     expect(applying.phase).toBe(ResumeRevisionPhase.Applying);
 
-    const current = state({ phase: ResumeRevisionPhase.Editing });
+    const current = state({ phase: ResumeRevisionPhase.Reviewing });
     expect(
       reduceResumeRevision(current, {
         kind: ResumeRevisionDispatchKind.StartApply,
@@ -231,10 +320,10 @@ describe("reduceResumeRevision", () => {
 
   test("DismissError clears the message without moving phase", () => {
     const next = reduceResumeRevision(
-      state({ phase: ResumeRevisionPhase.Editing, errorMessage: "oops" }),
+      state({ phase: ResumeRevisionPhase.Reviewing, errorMessage: "oops" }),
       { kind: ResumeRevisionDispatchKind.DismissError },
     );
-    expect(next.phase).toBe(ResumeRevisionPhase.Editing);
+    expect(next.phase).toBe(ResumeRevisionPhase.Reviewing);
     expect(next.errorMessage).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ This file is the repo-wide briefing for coding agents. Keep it short: only rules
 - **Runtime/package manager**: Bun. Always use `bun`, never `npm` or `yarn`.
 - **Framework**: Next.js 16 App Router + React 19 + TypeScript strict (`noUncheckedIndexedAccess`).
 - **UI**: Tailwind v4 + shadcn/ui (New York, Neutral, CSS vars).
+- **PDFs**: `@react-pdf/renderer` writes them on the server; `react-pdf` + `pdfjs-dist` read them in the browser. Confusable names, unrelated libraries. `pdfjs-dist` is pinned to react-pdf's exact dependency version — a worker/API mismatch is a hard runtime error.
 - **Backend**: Drizzle ORM + Supabase Postgres, Supabase Storage, Better Auth, Redis, Inngest, Hono API.
 - **Topology**: Next.js web app (`:3000`) talks to the DB directly via server actions. A standalone Bun Hono server (`server/`, `:4000`) serves non-web clients, webhooks, and the Inngest handler at `/api/inngest`. The web app never fetches Hono routes.
 
@@ -39,6 +40,10 @@ bun run test:watch   # unit tests in watch mode
 bun run lint         # ESLint
 bun run typecheck    # tsc --noEmit
 ```
+
+`postinstall` runs `scripts/dev/copy-pdf-assets.ts`, which copies the pdf.js worker, cmaps,
+standard fonts and wasm decoders out of `node_modules` into the gitignored `public/pdfjs/`.
+pdf.js fetches them by URL at runtime, so a checkout without `bun install` renders nothing.
 
 `bun run all` scans for free ports (frontend from 3000, Hono at frontend+1000, Inngest from 8288)
 so several worktrees can run stacks at once. Set `PORT` to pin the frontend port.

@@ -19,8 +19,11 @@ import type { ResumeExperience } from "@/server/db/types";
 import {
   profileClaim,
   resume,
+  resumeCertification,
   resumeEducation,
   resumeExperience,
+  resumeLink,
+  resumeProject,
   resumeRevision,
   resumeSkill,
 } from "@/server/db/schema";
@@ -123,6 +126,7 @@ export async function createRevisedResume(
       contentType: RESUME_PDF_CONTENT_TYPE,
       byteSize: input.byteSize,
       extractedText: serializeParsedResumeText(parsed),
+      summaryText: parsed.summary,
       parsedPayload: parsed,
       parseStatus: ResumeParseStatus.Parsed,
       parsedAt: new Date(),
@@ -145,6 +149,43 @@ export async function createRevisedResume(
     }));
     if (education.length > 0) {
       await transaction.insert(resumeEducation).values(education);
+    }
+
+    // Inserted fresh rather than diffed: no claim hangs off these tables, so
+    // there is no id worth preserving the way an experience row's id is.
+    const projects = draft.projects.map((project, index) => ({
+      resumeId: input.newResumeId,
+      name: project.name,
+      description: project.description,
+      url: project.url,
+      startedOn: toResumeDate(project.startedOn),
+      endedOn: toResumeDate(project.endedOn),
+      displayOrder: index,
+    }));
+    if (projects.length > 0) {
+      await transaction.insert(resumeProject).values(projects);
+    }
+
+    const certifications = draft.certifications.map((certification, index) => ({
+      resumeId: input.newResumeId,
+      name: certification.name,
+      issuer: certification.issuer,
+      issuedOn: toResumeDate(certification.issuedOn),
+      credentialUrl: certification.credentialUrl,
+      displayOrder: index,
+    }));
+    if (certifications.length > 0) {
+      await transaction.insert(resumeCertification).values(certifications);
+    }
+
+    const links = draft.links.map((link, index) => ({
+      resumeId: input.newResumeId,
+      label: link.label,
+      url: link.url,
+      displayOrder: index,
+    }));
+    if (links.length > 0) {
+      await transaction.insert(resumeLink).values(links);
     }
 
     // Ids are minted here so the new rows can be reported for scoped extraction.

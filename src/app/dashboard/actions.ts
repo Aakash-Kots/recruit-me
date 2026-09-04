@@ -26,16 +26,18 @@ import {
   ResumeAnalysisRateLimitError,
   ResumeRevisionApplyRateLimitError,
   ResumeRevisionSourceError,
+  ResumeRevisionStateError,
 } from "@/lib/errors/resume-revision";
 import {
+  argumentlessActionSchema,
   candidateProfileDetailsSchema,
-  resumeAnalyseRequestSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
   resumeUploadRequestSchema,
   searchVisibilitySchema,
 } from "@/lib/schemas";
+import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
 import type {
   ResumeRevisionAnalysisResult,
   ResumeRevisionApplyResult,
@@ -48,8 +50,11 @@ import { setCandidateProfileDetails } from "@/server/services/candidate-profile/
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
 import { findActiveResume } from "@/server/services/resume/find-active-resume";
+import { findResumeCertifications } from "@/server/services/resume/find-resume-certifications";
 import { findResumeEducation } from "@/server/services/resume/find-resume-education";
 import { findResumeExperiences } from "@/server/services/resume/find-resume-experiences";
+import { findResumeLinks } from "@/server/services/resume/find-resume-links";
+import { findResumeProjects } from "@/server/services/resume/find-resume-projects";
 import { findResumeSkills } from "@/server/services/resume/find-resume-skills";
 import { startResumeParse } from "@/server/services/resume/start-resume-parse";
 import { uploadObject, createSignedUrl } from "@/server/storage";
@@ -58,6 +63,7 @@ import { buildRevisionHeader } from "@/server/services/resume-revision/build-rev
 import { createRevisedResume } from "@/server/services/resume-revision/create-revised-resume";
 import { discardResumeRevision } from "@/server/services/resume-revision/discard-resume-revision";
 import { ensureResumeRevision } from "@/server/services/resume-revision/ensure-resume-revision";
+import { findResumeRevision } from "@/server/services/resume-revision/find-resume-revision";
 import { renderResumePdf } from "@/server/services/resume-revision/render-resume-pdf";
 import { saveRevisionDraft } from "@/server/services/resume-revision/save-revision-draft";
 import { storeRevisionAnalysis } from "@/server/services/resume-revision/store-revision-analysis";
@@ -134,7 +140,7 @@ export const requestResumeUpload = createAuthenticatedAction({
 
 /** Critique the candidate's active resume and persist the paid analysis. */
 export const analyseResumeRevision = createAuthenticatedAction({
-  schema: resumeAnalyseRequestSchema,
+  schema: argumentlessActionSchema,
   handler: async ({ user }): Promise<ResumeRevisionAnalysisResult> => {
     try {
       await analysisRateLimiter.consume(user.id);
@@ -151,16 +157,30 @@ export const analyseResumeRevision = createAuthenticatedAction({
       activeResumeId: activeResume.id,
     });
 
-    const [experiences, skills, education] = await Promise.all([
-      findResumeExperiences({ resumeId: activeResume.id }),
-      findResumeSkills({ resumeId: activeResume.id }),
-      findResumeEducation({ resumeId: activeResume.id }),
-    ]);
+    const [experiences, skills, education, projects, certifications, links] =
+      await Promise.all([
+        findResumeExperiences({ resumeId: activeResume.id }),
+        findResumeSkills({ resumeId: activeResume.id }),
+        findResumeEducation({ resumeId: activeResume.id }),
+        findResumeProjects({ resumeId: activeResume.id }),
+        findResumeCertifications({ resumeId: activeResume.id }),
+        findResumeLinks({ resumeId: activeResume.id }),
+      ]);
 
+    const header = await buildRevisionHeader({
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+    });
     const analysis = await analyseResumeContent({
+      summary: activeResume.summaryText,
       experiences,
       skills,
       education,
+      projects,
+      certifications,
+      links,
+      header,
       extractedText: activeResume.extractedText,
     });
     await storeRevisionAnalysis({ revisionId: revision.id, analysis });
@@ -223,6 +243,40 @@ export const previewResumeRevision = createAuthenticatedAction({
       RESUME_SIGNED_URL_TTL_SECONDS,
     );
     return { previewUrl };
+  },
+});
+
+// A signed URL lives for minutes while a viewer stays open for as long as the
+// candidate reads, so both documents need a way back to a fresh signature.
+/** Re-sign the live resume so an open viewer can keep reading it. */
+export const refreshResumeDocumentUrl = createAuthenticatedAction({
+  schema: argumentlessActionSchema,
+  handler: async ({ user }): Promise<ResumeDocumentUrlResult> => {
+    const activeResume = await findActiveResume({ userId: user.id });
+    if (!activeResume) throw new ResumeRevisionSourceError();
+
+    return {
+      signedUrl: await createSignedUrl(
+        activeResume.storageKey,
+        RESUME_SIGNED_URL_TTL_SECONDS,
+      ),
+    };
+  },
+});
+
+/** Re-sign the last rendered preview of the candidate's own revision draft. */
+export const refreshRevisionPreviewUrl = createAuthenticatedAction({
+  schema: argumentlessActionSchema,
+  handler: async ({ user }): Promise<ResumeRevisionPreviewResult> => {
+    const revision = await findResumeRevision({ userId: user.id });
+    if (!revision?.draftPdfKey) throw new ResumeRevisionStateError();
+
+    return {
+      previewUrl: await createSignedUrl(
+        revision.draftPdfKey,
+        RESUME_SIGNED_URL_TTL_SECONDS,
+      ),
+    };
   },
 });
 

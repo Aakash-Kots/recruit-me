@@ -3,21 +3,11 @@ import {
   CLAIM_SOURCE_TEXT_CHAR_LIMIT,
 } from "@/lib/constants/claims";
 import { ClaimGroundingError } from "@/lib/errors/claims";
+import { toComparableText } from "@/lib/helpers/common/to-comparable-text";
 import type {
   ClaimGroundingInput,
   ClaimGroundingOutcome,
 } from "@/lib/types/claims";
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// Casefolded and single-spaced, because PDF text layers wrap mid-sentence and a
-// model that reflows a quote onto one line is quoting faithfully.
-/** Reduce text to the form quotes are compared in. */
-function toComparableText(value: string): string {
-  return value.toLowerCase().replace(/\s+/g, " ").trim();
-}
 
 // /////////////////////////////////////////////
 /* Helper */

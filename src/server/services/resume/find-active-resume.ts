@@ -32,6 +32,8 @@ export async function findActiveResume(
       contentType: resume.contentType,
       originalFilename: resume.originalFilename,
       extractedText: resume.extractedText,
+      summaryText: resume.summaryText,
+      extractionDiagnostics: resume.extractionDiagnostics,
     })
     .from(resume)
     .innerJoin(
@@ -43,5 +45,8 @@ export async function findActiveResume(
     )
     .limit(1);
 
-  return active ?? null;
+  if (active === undefined) return null;
+
+  const { extractionDiagnostics, ...columns } = active;
+  return { ...columns, pageCount: extractionDiagnostics?.pageCount ?? null };
 }

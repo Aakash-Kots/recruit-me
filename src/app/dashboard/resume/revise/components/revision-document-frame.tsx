@@ -1,9 +1,11 @@
 "use client";
-import { FileDoc, Sparkle } from "@phosphor-icons/react";
+import { FileDoc, PencilSimple, Sparkle } from "@phosphor-icons/react";
+import { refreshResumeDocumentUrl } from "@/app/dashboard/actions";
 import { RevisionAnalyseOverlay } from "@/app/dashboard/resume/revise/components/revision-analyse-overlay";
 import { ResumeDocumentKind } from "@/lib/enums/resume-revision";
 import type { ResumeRevisionDocument } from "@/lib/types/resume-revision";
 import { Button } from "@/shadcn-components/button";
+import { PdfDocumentView } from "@/shared-components/pdf-document-view";
 import {
   Card,
   CardContent,
@@ -20,6 +22,7 @@ type RevisionDocumentFrameProps = {
   document: ResumeRevisionDocument;
   isAnalysing: boolean;
   onAnalyse: () => void;
+  onSkipToReview: () => void;
 };
 
 type DocxFacsimileProps = {
@@ -28,6 +31,16 @@ type DocxFacsimileProps = {
   skillCount: number;
   educationCount: number;
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Mint a fresh signature when the viewer finds the first one has expired. */
+async function readRefreshedResumeUrl(): Promise<string | null> {
+  const result = await refreshResumeDocumentUrl({});
+  return result.ok ? result.data.signedUrl : null;
+}
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -61,6 +74,7 @@ export function RevisionDocumentFrame({
   document,
   isAnalysing,
   onAnalyse,
+  onSkipToReview,
 }: RevisionDocumentFrameProps) {
   return (
     <Card>
@@ -73,34 +87,51 @@ export function RevisionDocumentFrame({
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
+        {/* Three levels so the overlay pins while the pages scroll behind it. */}
         <div className="relative overflow-hidden rounded-md border">
-          {document.kind === ResumeDocumentKind.Pdf ? (
-            <iframe
-              src={document.signedUrl}
-              title="Your resume"
-              className="aspect-[1/1.294] w-full"
-            />
-          ) : (
-            <DocxFacsimile
-              filename={document.filename}
-              experienceCount={document.experienceCount}
-              skillCount={document.skillCount}
-              educationCount={document.educationCount}
-            />
-          )}
+          <div className="max-h-[70vh] overflow-y-auto">
+            {document.kind === ResumeDocumentKind.Pdf ? (
+              <PdfDocumentView
+                sourceUrl={document.signedUrl}
+                label="Your resume"
+                pageCount={document.pageCount}
+                onRefreshSourceUrl={readRefreshedResumeUrl}
+              />
+            ) : (
+              <DocxFacsimile
+                filename={document.filename}
+                experienceCount={document.experienceCount}
+                skillCount={document.skillCount}
+                educationCount={document.educationCount}
+              />
+            )}
+          </div>
 
           {isAnalysing ? <RevisionAnalyseOverlay /> : null}
         </div>
 
-        <Button
-          type="button"
-          className="w-fit cursor-pointer"
-          disabled={isAnalysing}
-          onClick={onAnalyse}
-        >
-          <Sparkle weight="fill" />
-          {isAnalysing ? "Analysing…" : "Analyse"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            className="w-fit cursor-pointer"
+            disabled={isAnalysing}
+            onClick={onAnalyse}
+          >
+            <Sparkle weight="fill" />
+            {isAnalysing ? "Analysing…" : "Analyse"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-fit cursor-pointer"
+            disabled={isAnalysing}
+            onClick={onSkipToReview}
+          >
+            <PencilSimple weight="bold" />
+            Edit without analysing
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

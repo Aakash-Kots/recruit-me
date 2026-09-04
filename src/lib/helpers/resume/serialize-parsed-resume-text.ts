@@ -6,6 +6,8 @@ import type { ParsedResume } from "@/lib/schemas";
 
 type ParsedExperience = ParsedResume["experiences"][number];
 type ParsedEducation = ParsedResume["education"][number];
+type ParsedProject = ParsedResume["projects"][number];
+type ParsedCertification = ParsedResume["certifications"][number];
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -41,6 +43,27 @@ function serializeEducation(entry: ParsedEducation): string {
   return range ? `${heading}\n${range}` : heading;
 }
 
+/** Render one project as a heading, its dates, its link, and its prose. */
+function serializeProject(project: ParsedProject): string {
+  const lines = [project.name];
+  const range = formatDateRange(project.startedOn, project.endedOn);
+  if (range) lines.push(range);
+  if (project.url) lines.push(project.url);
+  if (project.description) lines.push(project.description);
+  return lines.join("\n");
+}
+
+/** Render one certification as a heading and whatever else it states. */
+function serializeCertification(certification: ParsedCertification): string {
+  const heading = certification.issuer
+    ? `${certification.name} — ${certification.issuer}`
+    : certification.name;
+  const lines = [heading];
+  if (certification.issuedOn) lines.push(certification.issuedOn);
+  if (certification.credentialUrl) lines.push(certification.credentialUrl);
+  return lines.join("\n");
+}
+
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -51,17 +74,35 @@ function serializeEducation(entry: ParsedEducation): string {
  */
 export function serializeParsedResumeText(parsed: ParsedResume): string {
   const sections: string[] = [];
+  if (parsed.summary) sections.push(`Summary\n${parsed.summary}`);
+  if (parsed.links.length > 0) {
+    sections.push(
+      `Links\n${parsed.links.map((link) => `${link.label}: ${link.url}`).join("\n")}`,
+    );
+  }
   if (parsed.experiences.length > 0) {
     sections.push(
       ["Experience", ...parsed.experiences.map(serializeExperience)].join("\n\n"),
     );
   }
+  if (parsed.projects.length > 0) {
+    sections.push(
+      ["Projects", ...parsed.projects.map(serializeProject)].join("\n\n"),
+    );
+  }
   if (parsed.skills.length > 0) {
-    sections.push(`Skills\n${parsed.skills.map((skill) => skill.name).join(", ")}`);
+    sections.push(`Skills\n${parsed.skills.join(", ")}`);
   }
   if (parsed.education.length > 0) {
     sections.push(
       ["Education", ...parsed.education.map(serializeEducation)].join("\n\n"),
+    );
+  }
+  if (parsed.certifications.length > 0) {
+    sections.push(
+      ["Certifications", ...parsed.certifications.map(serializeCertification)].join(
+        "\n\n",
+      ),
     );
   }
   return sections.join("\n\n");

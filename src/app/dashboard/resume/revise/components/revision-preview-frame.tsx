@@ -1,5 +1,6 @@
 "use client";
 import { ArrowLeft, CheckCircle, CircleNotch } from "@phosphor-icons/react";
+import { refreshRevisionPreviewUrl } from "@/app/dashboard/actions";
 import { Button } from "@/shadcn-components/button";
 import {
   Card,
@@ -8,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/shadcn-components/card";
+import { PdfDocumentView } from "@/shared-components/pdf-document-view";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -20,6 +22,16 @@ type RevisionPreviewFrameProps = {
   onApply: () => void;
   onBack: () => void;
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Mint a fresh signature when the viewer finds the first one has expired. */
+async function readRefreshedPreviewUrl(): Promise<string | null> {
+  const result = await refreshRevisionPreviewUrl({});
+  return result.ok ? result.data.previewUrl : null;
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -50,11 +62,16 @@ export function RevisionPreviewFrame({
               <p className="text-sm">Rendering your preview…</p>
             </div>
           ) : (
-            <iframe
-              src={previewUrl}
-              title="Resume preview"
-              className="aspect-[1/1.294] w-full"
-            />
+            <div className="max-h-[70vh] overflow-y-auto">
+              <PdfDocumentView
+                sourceUrl={previewUrl}
+                label="Resume preview"
+                // A freshly rendered draft has no extraction diagnostics yet, so
+                // the page count is only known once pdf.js has opened it.
+                pageCount={null}
+                onRefreshSourceUrl={readRefreshedPreviewUrl}
+              />
+            </div>
           )}
         </div>
 

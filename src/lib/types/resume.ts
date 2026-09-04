@@ -74,6 +74,9 @@ export type StoredResumeCounts = {
   experienceCount: number;
   skillCount: number;
   educationCount: number;
+  projectCount: number;
+  certificationCount: number;
+  linkCount: number;
 };
 
 /** A resume row joined to the owning user, returned by the ownership gate. */
@@ -85,6 +88,11 @@ export type OwnedResume = {
   byteSize: number;
 };
 
+/** A freshly signed URL for a stored resume document. */
+export type ResumeDocumentUrlResult = {
+  signedUrl: string;
+};
+
 /** The candidate's live resume, with the text an analysis reads from. */
 export type ActiveResume = {
   id: string;
@@ -93,4 +101,8 @@ export type ActiveResume = {
   contentType: string;
   originalFilename: string;
   extractedText: string | null;
+  /** The candidate's own opening paragraph, or null when the resume has none. */
+  summaryText: string | null;
+  /** Pages the extractor counted, so a viewer reserves the right height. */
+  pageCount: number | null;
 };

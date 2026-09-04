@@ -1,19 +1,23 @@
 import { z } from "zod/v4";
 import {
   RESUME_REVISION_DATE_PATTERN,
+  RESUME_REVISION_MAX_CERTIFICATIONS,
   RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS,
   RESUME_REVISION_MAX_EDUCATION,
   RESUME_REVISION_MAX_EXPERIENCES,
   RESUME_REVISION_MAX_FIELD_CHARACTERS,
+  RESUME_REVISION_MAX_LINKS,
+  RESUME_REVISION_MAX_PROJECTS,
   RESUME_REVISION_MAX_SKILLS,
+  RESUME_REVISION_MAX_SUMMARY_CHARACTERS,
+  RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
 import {
-  ResumeRevisionSection,
-  ResumeSuggestionField,
+  ResumeBlockKind,
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
@@ -78,8 +82,14 @@ export type ResumeUploadConfirmation = z.infer<
 // Nullable, never optional: strict outputs mark every property required, so the
 // model emits null and `.optional()` would reject it on every dateless resume.
 
+// URLs are stored exactly as the resume prints them, never validated: resumes
+// write "github.com/ada" without a scheme constantly, and a rejection costs
+// three paid retries on the very documents most likely to carry links.
+
 /** Structured resume content, exactly as the parse model must return it. */
 export const parsedResumeSchema = z.object({
+  /** The candidate's own opening paragraph; null when the resume has none. */
+  summary: z.string().nullable(),
   experiences: z.array(
     z.object({
       companyName: z.string(),
@@ -91,7 +101,12 @@ export const parsedResumeSchema = z.object({
       description: z.string().nullable(),
     }),
   ),
-  skills: z.array(z.object({ name: z.string() })),
+  /**
+   * Bare names, not `{ name }` objects. The one-field wrapper carried no
+   * information on the wire and only mirrored the DB column, and small models
+   * dropped it often enough to fail every retry on an otherwise fine resume.
+   */
+  skills: z.array(z.string()),
   education: z.array(
     z.object({
       institution: z.string(),
@@ -99,6 +114,31 @@ export const parsedResumeSchema = z.object({
       fieldOfStudy: z.string().nullable(),
       startedOn: z.string().nullable(),
       endedOn: z.string().nullable(),
+    }),
+  ),
+  projects: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string().nullable(),
+      /** Verbatim, scheme or not; normalized only when an href is built. */
+      url: z.string().nullable(),
+      startedOn: z.string().nullable(),
+      endedOn: z.string().nullable(),
+    }),
+  ),
+  certifications: z.array(
+    z.object({
+      name: z.string(),
+      issuer: z.string().nullable(),
+      issuedOn: z.string().nullable(),
+      credentialUrl: z.string().nullable(),
+    }),
+  ),
+  links: z.array(
+    z.object({
+      /** What the resume calls the link, such as "GitHub" or "Portfolio". */
+      label: z.string(),
+      url: z.string(),
     }),
   ),
 });
@@ -140,21 +180,40 @@ export const resumeAnalysisSchema = z.object({
   overallAssessment: z.string(),
   suggestions: z.array(
     z.object({
-      section: z.enum(ResumeRevisionSection),
-      /** 1-based number of the experience in the prompt; null off the experience section. */
-      experienceNumber: z.number().int().nullable(),
-      field: z.enum(ResumeSuggestionField),
+      /** The block the suggestion is written about; null for the resume as a whole. */
+      blockKind: z.enum(ResumeBlockKind).nullable(),
+      /** 1-based number after the "#" on the block id; null for one-off blocks. */
+      entryNumber: z.number().int().nullable(),
       severity: z.enum(ResumeSuggestionSeverity),
       issue: z.string(),
       recommendation: z.string(),
       /** Drop-in replacement text, or null when the fix is not a rewrite. */
       suggestedText: z.string().nullable(),
-      /** Verbatim quote the suggestion targets, so the edit form can anchor it. */
+      /** Verbatim quote the suggestion targets, so the gutter can anchor it. */
       sourceQuote: z.string().nullable(),
     }),
   ),
 });
 export type ResumeAnalysis = z.infer<typeof resumeAnalysisSchema>;
+
+// The analysis column is jsonb behind a compile-time cast, so a row written
+// before suggestions carried anchors would otherwise rehydrate as undefined.
+/** One stored suggestion, revalidated on the way out of the database. */
+export const storedResumeSuggestionSchema = z.object({
+  id: z.string().min(1),
+  anchor: z
+    .object({
+      kind: z.enum(ResumeBlockKind),
+      entryIndex: z.number().int().min(0),
+    })
+    .nullable(),
+  resumeExperienceId: z.string().nullable(),
+  severity: z.enum(ResumeSuggestionSeverity),
+  issue: z.string(),
+  recommendation: z.string(),
+  suggestedText: z.string().nullable(),
+  sourceQuote: z.string().nullable(),
+});
 
 // An emptied date persists as null, same as candidateProfileDetailsSchema, so a
 // cleared field reads as unknown rather than failing the pattern check.
@@ -177,8 +236,24 @@ const revisionOptionalLineSchema = z
   .transform((value) => (value === "" ? null : value))
   .nullable();
 
+// Length-capped but never shape-checked, for the same reason the parse schema
+// leaves URLs alone: a candidate's own "github.com/ada" is not an error.
+/** A draft URL field, kept exactly as written and emptied to null. */
+const revisionOptionalUrlSchema = z
+  .string()
+  .trim()
+  .max(RESUME_REVISION_MAX_URL_CHARACTERS)
+  .transform((value) => (value === "" ? null : value))
+  .nullable();
+
 /** The edited resume content a candidate submits from the revise form. */
 export const resumeRevisionDraftSchema = z.object({
+  summary: z
+    .string()
+    .trim()
+    .max(RESUME_REVISION_MAX_SUMMARY_CHARACTERS)
+    .transform((value) => (value === "" ? null : value))
+    .nullable(),
   experiences: z
     .array(
       z.object({
@@ -232,14 +307,63 @@ export const resumeRevisionDraftSchema = z.object({
       }),
     )
     .max(RESUME_REVISION_MAX_EDUCATION),
+  projects: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter the project name")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        description: z
+          .string()
+          .trim()
+          .max(RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS)
+          .transform((value) => (value === "" ? null : value))
+          .nullable(),
+        url: revisionOptionalUrlSchema,
+        startedOn: revisionDateSchema,
+        endedOn: revisionDateSchema,
+      }),
+    )
+    .max(RESUME_REVISION_MAX_PROJECTS),
+  certifications: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter the certification")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        issuer: revisionOptionalLineSchema,
+        issuedOn: revisionDateSchema,
+        credentialUrl: revisionOptionalUrlSchema,
+      }),
+    )
+    .max(RESUME_REVISION_MAX_CERTIFICATIONS),
+  links: z
+    .array(
+      z.object({
+        label: z
+          .string()
+          .trim()
+          .min(1, "Enter the link label")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        url: z
+          .string()
+          .trim()
+          .min(1, "Enter the link address")
+          .max(RESUME_REVISION_MAX_URL_CHARACTERS),
+      }),
+    )
+    .max(RESUME_REVISION_MAX_LINKS),
 });
 export type ResumeRevisionDraft = z.infer<typeof resumeRevisionDraftSchema>;
 
-// The analyse action reads the active resume rather than any client input, so
-// its schema only has to accept the empty argument the action is called with.
-/** The (argumentless) request that runs an analysis of the active resume. */
-export const resumeAnalyseRequestSchema = z.object({});
-export type ResumeAnalyseRequest = z.infer<typeof resumeAnalyseRequestSchema>;
+// Some actions read the caller's own resume rather than any client input, so
+// their schema only has to accept the empty argument they are called with.
+/** The contract for an action whose only input is who is signed in. */
+export const argumentlessActionSchema = z.object({});
 
 /** Identifies the revision an action operates on. */
 export const resumeRevisionIdSchema = z.object({
