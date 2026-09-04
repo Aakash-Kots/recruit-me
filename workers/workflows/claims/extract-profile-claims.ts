@@ -51,7 +51,8 @@ export const extractProfileClaimsFunction = inngest.createFunction(
   },
   { event: INNGEST_EVENT_CLAIMS_EXTRACT },
   async ({ event, step }) => {
-    const { candidateProfileId, resumeId } = event.data;
+    const { candidateProfileId, resumeId, scopedExperienceIds, includeSkillClaims } =
+      event.data;
 
     // Memoized, so every retry re-asserts under the same generation and the
     // closing sweep does not mistake an earlier attempt's rows for stale ones.
@@ -63,14 +64,21 @@ export const extractProfileClaimsFunction = inngest.createFunction(
       executeLoadResumeExperiencesActivity({ resumeId }),
     );
 
+    // A revision re-extracts only the experiences it changed; a full parse passes
+    // null for every experience. Intersecting with the loaded ids keeps a stale
+    // scoped id from widening the run beyond rows this resume actually owns.
+    const scopedIds = scopedExperienceIds
+      ? loaded.experienceIds.filter((id) => scopedExperienceIds.includes(id))
+      : loaded.experienceIds;
+
     // A pure function of a memoized step output, which is what makes the fan-out
     // replay-safe. Step ids key on an experience id, never a shifting position.
-    const batches = batchExperiencesForClaimExtraction(
-      loaded.experienceIds,
-    ).flatMap((experienceIds) => {
-      const [first] = experienceIds;
-      return first ? [{ stepKey: first, experienceIds }] : [];
-    });
+    const batches = batchExperiencesForClaimExtraction(scopedIds).flatMap(
+      (experienceIds) => {
+        const [first] = experienceIds;
+        return first ? [{ stepKey: first, experienceIds }] : [];
+      },
+    );
 
     const [experienceResults, skills] = await Promise.all([
       Promise.all(
@@ -85,13 +93,17 @@ export const extractProfileClaimsFunction = inngest.createFunction(
           ),
         ),
       ),
-      step.run("extract-skill-claims", () =>
-        executeExtractSkillClaimsActivity({
-          candidateProfileId,
-          resumeId,
-          extractionRunId,
-        }),
-      ),
+      // Skipped when a revision left the skill set untouched: the preserved skill
+      // claims already carry verdicts, so re-adjudicating them is wasted spend.
+      includeSkillClaims
+        ? step.run("extract-skill-claims", () =>
+            executeExtractSkillClaimsActivity({
+              candidateProfileId,
+              resumeId,
+              extractionRunId,
+            }),
+          )
+        : Promise.resolve({ claimCount: 0 }),
     ]);
 
     // Last rather than first, so a run that dies mid-flight leaves the previous

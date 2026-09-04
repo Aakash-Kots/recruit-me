@@ -53,6 +53,8 @@ export type ResumeSummary = {
   skillCount: number;
   educationCount: number;
   createdAt: Date;
+  /** Null while claim extraction is still running for this resume. */
+  claimsExtractedAt: Date | null;
 };
 
 /** A skill as the candidate wrote it, beside the key it joins evidence on. */
@@ -81,4 +83,14 @@ export type OwnedResume = {
   storageKey: string;
   contentType: string;
   byteSize: number;
+};
+
+/** The candidate's live resume, with the text an analysis reads from. */
+export type ActiveResume = {
+  id: string;
+  candidateProfileId: string;
+  storageKey: string;
+  contentType: string;
+  originalFilename: string;
+  extractedText: string | null;
 };

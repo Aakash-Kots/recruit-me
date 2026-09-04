@@ -5,22 +5,62 @@ import {
   RateLimiterRes,
 } from "rate-limiter-flexible";
 import {
+  INNGEST_EVENT_CHUNKS_EMBED,
+  INNGEST_EVENT_CLAIMS_EXTRACT,
+} from "@/lib/constants/inngest-events";
+import {
+  RESUME_ANALYSIS_RATE_LIMIT,
+  RESUME_ANALYSIS_RATE_LIMIT_WINDOW_SECONDS,
+  RESUME_REVISION_APPLY_RATE_LIMIT,
+  RESUME_REVISION_APPLY_RATE_LIMIT_WINDOW_SECONDS,
+  RESUME_REVISION_PDF_FILENAME,
+} from "@/lib/constants/resume-revision";
+import {
+  RESUME_PDF_CONTENT_TYPE,
+  RESUME_SIGNED_URL_TTL_SECONDS,
   RESUME_UPLOAD_RATE_LIMIT,
   RESUME_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
 } from "@/lib/constants/resume";
 import { ResumeUploadRateLimitError } from "@/lib/errors/resume";
 import {
+  ResumeAnalysisRateLimitError,
+  ResumeRevisionApplyRateLimitError,
+  ResumeRevisionSourceError,
+} from "@/lib/errors/resume-revision";
+import {
   candidateProfileDetailsSchema,
+  resumeAnalyseRequestSchema,
+  resumeRevisionDraftSaveSchema,
+  resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
   resumeUploadRequestSchema,
   searchVisibilitySchema,
 } from "@/lib/schemas";
+import type {
+  ResumeRevisionAnalysisResult,
+  ResumeRevisionApplyResult,
+  ResumeRevisionPreviewResult,
+} from "@/lib/types/resume-revision";
 import { createAuthenticatedAction } from "@/server/action-helpers";
+import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
+import { findActiveResume } from "@/server/services/resume/find-active-resume";
+import { findResumeEducation } from "@/server/services/resume/find-resume-education";
+import { findResumeExperiences } from "@/server/services/resume/find-resume-experiences";
+import { findResumeSkills } from "@/server/services/resume/find-resume-skills";
 import { startResumeParse } from "@/server/services/resume/start-resume-parse";
+import { uploadObject, createSignedUrl } from "@/server/storage";
+import { analyseResumeContent } from "@/server/services/resume-revision/analyse-resume-content";
+import { buildRevisionHeader } from "@/server/services/resume-revision/build-revision-header";
+import { createRevisedResume } from "@/server/services/resume-revision/create-revised-resume";
+import { discardResumeRevision } from "@/server/services/resume-revision/discard-resume-revision";
+import { ensureResumeRevision } from "@/server/services/resume-revision/ensure-resume-revision";
+import { renderResumePdf } from "@/server/services/resume-revision/render-resume-pdf";
+import { saveRevisionDraft } from "@/server/services/resume-revision/save-revision-draft";
+import { storeRevisionAnalysis } from "@/server/services/resume-revision/store-revision-analysis";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -38,6 +78,32 @@ const uploadRateLimiter = new RateLimiterRedis({
   insuranceLimiter: new RateLimiterMemory({
     points: RESUME_UPLOAD_RATE_LIMIT,
     duration: RESUME_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+  }),
+});
+
+// Each analysis is a high-reasoning model call the user pays for, so the budget
+// caps deliberate re-runs rather than the once-per-visit common case.
+const analysisRateLimiter = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: "resume-analysis",
+  points: RESUME_ANALYSIS_RATE_LIMIT,
+  duration: RESUME_ANALYSIS_RATE_LIMIT_WINDOW_SECONDS,
+  insuranceLimiter: new RateLimiterMemory({
+    points: RESUME_ANALYSIS_RATE_LIMIT,
+    duration: RESUME_ANALYSIS_RATE_LIMIT_WINDOW_SECONDS,
+  }),
+});
+
+// Each apply re-runs the claim pipeline over the changed rows, so the budget
+// caps repeated promotions rather than the single apply a revision normally ends in.
+const applyRateLimiter = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: "resume-revision-apply",
+  points: RESUME_REVISION_APPLY_RATE_LIMIT,
+  duration: RESUME_REVISION_APPLY_RATE_LIMIT_WINDOW_SECONDS,
+  insuranceLimiter: new RateLimiterMemory({
+    points: RESUME_REVISION_APPLY_RATE_LIMIT,
+    duration: RESUME_REVISION_APPLY_RATE_LIMIT_WINDOW_SECONDS,
   }),
 });
 
@@ -66,12 +132,177 @@ export const requestResumeUpload = createAuthenticatedAction({
   },
 });
 
+/** Critique the candidate's active resume and persist the paid analysis. */
+export const analyseResumeRevision = createAuthenticatedAction({
+  schema: resumeAnalyseRequestSchema,
+  handler: async ({ user }): Promise<ResumeRevisionAnalysisResult> => {
+    try {
+      await analysisRateLimiter.consume(user.id);
+    } catch (error) {
+      if (error instanceof RateLimiterRes) throw new ResumeAnalysisRateLimitError();
+      throw error;
+    }
+
+    const activeResume = await findActiveResume({ userId: user.id });
+    if (!activeResume) throw new ResumeRevisionSourceError();
+
+    const revision = await ensureResumeRevision({
+      candidateProfileId: activeResume.candidateProfileId,
+      activeResumeId: activeResume.id,
+    });
+
+    const [experiences, skills, education] = await Promise.all([
+      findResumeExperiences({ resumeId: activeResume.id }),
+      findResumeSkills({ resumeId: activeResume.id }),
+      findResumeEducation({ resumeId: activeResume.id }),
+    ]);
+
+    const analysis = await analyseResumeContent({
+      experiences,
+      skills,
+      education,
+      extractedText: activeResume.extractedText,
+    });
+    await storeRevisionAnalysis({ revisionId: revision.id, analysis });
+
+    return { revisionId: revision.id, analysis };
+  },
+});
+
 /** Verify the uploaded bytes landed, then queue the parse. */
 export const confirmResumeUpload = createAuthenticatedAction({
   schema: resumeUploadConfirmationSchema,
   handler: async ({ input, user }) => {
     await startResumeParse({ resumeId: input.resumeId, userId: user.id });
   },
+});
+
+/** Persist the candidate's in-progress edits onto their revision draft. */
+export const saveResumeRevisionDraft = createAuthenticatedAction({
+  schema: resumeRevisionDraftSaveSchema,
+  handler: ({ input, user }) =>
+    saveRevisionDraft({
+      userId: user.id,
+      revisionId: input.revisionId,
+      draft: input.draft,
+    }),
+});
+
+/** Render the current edits to a PDF and return a signed URL to preview it. */
+export const previewResumeRevision = createAuthenticatedAction({
+  schema: resumeRevisionDraftSaveSchema,
+  handler: async ({ input, user }): Promise<ResumeRevisionPreviewResult> => {
+    const activeResume = await findActiveResume({ userId: user.id });
+    if (!activeResume) throw new ResumeRevisionSourceError();
+
+    const header = await buildRevisionHeader({
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+    });
+    const pdf = await renderResumePdf({ draft: input.draft, header });
+
+    const draftPdfKey = `resume-drafts/${activeResume.candidateProfileId}/${input.revisionId}.pdf`;
+    await uploadObject({
+      key: draftPdfKey,
+      body: pdf,
+      contentType: RESUME_PDF_CONTENT_TYPE,
+    });
+
+    // Persist the draft and its preview key together, so a refresh restores the
+    // same edits and a later discard knows which object to delete.
+    await saveRevisionDraft({
+      userId: user.id,
+      revisionId: input.revisionId,
+      draft: input.draft,
+      draftPdfKey,
+    });
+
+    const previewUrl = await createSignedUrl(
+      draftPdfKey,
+      RESUME_SIGNED_URL_TTL_SECONDS,
+    );
+    return { previewUrl };
+  },
+});
+
+/** Promote the edited draft to the candidate's live resume and re-run extraction. */
+export const applyResumeRevision = createAuthenticatedAction({
+  schema: resumeRevisionDraftSaveSchema,
+  handler: async ({ input, user }): Promise<ResumeRevisionApplyResult> => {
+    try {
+      await applyRateLimiter.consume(user.id);
+    } catch (error) {
+      if (error instanceof RateLimiterRes) {
+        throw new ResumeRevisionApplyRateLimitError();
+      }
+      throw error;
+    }
+
+    const activeResume = await findActiveResume({ userId: user.id });
+    if (!activeResume) throw new ResumeRevisionSourceError();
+
+    // Persist the draft first, so the transaction reads exactly the edits shown.
+    await saveRevisionDraft({
+      userId: user.id,
+      revisionId: input.revisionId,
+      draft: input.draft,
+    });
+
+    const header = await buildRevisionHeader({
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+    });
+    const pdf = await renderResumePdf({ draft: input.draft, header });
+
+    // Render then upload then write: a failed transaction leaves only an orphaned
+    // object, never an active resume whose bytes were never stored.
+    const newResumeId = crypto.randomUUID();
+    const storageKey = `resumes/${activeResume.candidateProfileId}/${newResumeId}.pdf`;
+    await uploadObject({
+      key: storageKey,
+      body: pdf,
+      contentType: RESUME_PDF_CONTENT_TYPE,
+    });
+
+    const result = await createRevisedResume({
+      revisionId: input.revisionId,
+      newResumeId,
+      storageKey,
+      byteSize: pdf.byteLength,
+      originalFilename: RESUME_REVISION_PDF_FILENAME,
+    });
+
+    // Always sent, even with an empty scope: its cancelOn kills the old resume's
+    // in-flight extraction and the run's superseded sweep purges dead claims.
+    await inngest.send([
+      {
+        id: `revision-apply-claims-${result.resumeId}`,
+        name: INNGEST_EVENT_CLAIMS_EXTRACT,
+        data: {
+          candidateProfileId: activeResume.candidateProfileId,
+          resumeId: result.resumeId,
+          scopedExperienceIds: result.scopedExperienceIds,
+          includeSkillClaims: result.includeSkillClaims,
+        },
+      },
+      {
+        id: `revision-apply-embed-${result.resumeId}`,
+        name: INNGEST_EVENT_CHUNKS_EMBED,
+        data: { candidateProfileId: activeResume.candidateProfileId },
+      },
+    ]);
+
+    return { resumeId: result.resumeId };
+  },
+});
+
+/** Abandon the candidate's live revision draft and delete its preview PDF. */
+export const discardResumeRevisionAction = createAuthenticatedAction({
+  schema: resumeRevisionIdSchema,
+  handler: ({ input, user }) =>
+    discardResumeRevision({ userId: user.id, revisionId: input.revisionId }),
 });
 
 /** Opt the candidate into or out of appearing in recruiter search. */

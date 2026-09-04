@@ -40,6 +40,7 @@ export async function findLatestResume(
       extractionMethod: resume.extractionMethod,
       isActive: resume.isActive,
       createdAt: resume.createdAt,
+      claimsExtractedAt: resume.claimsExtractedAt,
       experienceCount: sql<number>`(
         select count(*)::int from ${resumeExperience}
         where ${resumeExperience.resumeId} = ${resume.id}

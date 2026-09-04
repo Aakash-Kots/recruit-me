@@ -11,6 +11,7 @@ import type {
   resume,
   resumeEducation,
   resumeExperience,
+  resumeRevision,
   resumeSkill,
   user,
 } from "@/server/db/schema";
@@ -41,6 +42,8 @@ export type ResumeExperience = InferSelectModel<typeof resumeExperience>;
 export type ResumeSkill = InferSelectModel<typeof resumeSkill>;
 
 export type ResumeEducation = InferSelectModel<typeof resumeEducation>;
+
+export type ResumeRevision = InferSelectModel<typeof resumeRevision>;
 
 export type ProfileClaim = InferSelectModel<typeof profileClaim>;
 

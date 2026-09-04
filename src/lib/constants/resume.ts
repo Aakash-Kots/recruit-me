@@ -24,6 +24,9 @@ export const RESUME_ACCEPTED_CONTENT_TYPES = Object.keys(
   RESUME_CONTENT_TYPE_FORMATS,
 );
 
+/** The content type of every resume the revise flow renders and stores. */
+export const RESUME_PDF_CONTENT_TYPE = "application/pdf";
+
 /** Extensions offered to the file picker; the real gate is the magic-byte check. */
 export const RESUME_ACCEPTED_EXTENSIONS = [".pdf", ".docx"] as const;
 

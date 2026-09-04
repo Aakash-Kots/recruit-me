@@ -21,3 +21,6 @@ export const MODEL_RESUME_PARSE = "z-ai/glm-5.3-flash";
 
 /** Small parse on the user-facing latency path. */
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
+
+/** Suggestion quality is the product of the revise upsell; one call per click. */
+export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";

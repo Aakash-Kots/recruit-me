@@ -1,8 +1,21 @@
 import { z } from "zod/v4";
+import {
+  RESUME_REVISION_DATE_PATTERN,
+  RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS,
+  RESUME_REVISION_MAX_EDUCATION,
+  RESUME_REVISION_MAX_EXPERIENCES,
+  RESUME_REVISION_MAX_FIELD_CHARACTERS,
+  RESUME_REVISION_MAX_SKILLS,
+} from "@/lib/constants/resume-revision";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
+import {
+  ResumeRevisionSection,
+  ResumeSuggestionField,
+  ResumeSuggestionSeverity,
+} from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
   SearchIntentFacet,
@@ -115,6 +128,132 @@ export const candidateProfileDetailsSchema = z.object({
 });
 export type CandidateProfileDetailsInput = z.infer<
   typeof candidateProfileDetailsSchema
+>;
+
+// /////////////////////////////////////////////
+/* Resume revision */
+// /////////////////////////////////////////////
+
+/** Improvement suggestions for one resume, exactly as the analysis model returns them. */
+export const resumeAnalysisSchema = z.object({
+  /** Two or three plain sentences on how the resume reads overall. */
+  overallAssessment: z.string(),
+  suggestions: z.array(
+    z.object({
+      section: z.enum(ResumeRevisionSection),
+      /** 1-based number of the experience in the prompt; null off the experience section. */
+      experienceNumber: z.number().int().nullable(),
+      field: z.enum(ResumeSuggestionField),
+      severity: z.enum(ResumeSuggestionSeverity),
+      issue: z.string(),
+      recommendation: z.string(),
+      /** Drop-in replacement text, or null when the fix is not a rewrite. */
+      suggestedText: z.string().nullable(),
+      /** Verbatim quote the suggestion targets, so the edit form can anchor it. */
+      sourceQuote: z.string().nullable(),
+    }),
+  ),
+});
+export type ResumeAnalysis = z.infer<typeof resumeAnalysisSchema>;
+
+// An emptied date persists as null, same as candidateProfileDetailsSchema, so a
+// cleared field reads as unknown rather than failing the pattern check.
+/** A partial date as the edit form submits it: "YYYY", "YYYY-MM", or "YYYY-MM-DD". */
+const revisionDateSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === "" || RESUME_REVISION_DATE_PATTERN.test(value),
+    "Use YYYY, YYYY-MM, or YYYY-MM-DD",
+  )
+  .transform((value) => (value === "" ? null : value))
+  .nullable();
+
+/** A single-line draft field that persists an emptied value as null. */
+const revisionOptionalLineSchema = z
+  .string()
+  .trim()
+  .max(RESUME_REVISION_MAX_FIELD_CHARACTERS)
+  .transform((value) => (value === "" ? null : value))
+  .nullable();
+
+/** The edited resume content a candidate submits from the revise form. */
+export const resumeRevisionDraftSchema = z.object({
+  experiences: z
+    .array(
+      z.object({
+        /** The resume_experience row this entry started from; null for a new entry. */
+        sourceExperienceId: z.string().min(1).nullable(),
+        companyName: z
+          .string()
+          .trim()
+          .min(1, "Enter the company name")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        title: z
+          .string()
+          .trim()
+          .min(1, "Enter the role title")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        startedOn: revisionDateSchema,
+        endedOn: revisionDateSchema,
+        isCurrent: z.boolean(),
+        description: z
+          .string()
+          .trim()
+          .max(RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS)
+          .transform((value) => (value === "" ? null : value))
+          .nullable(),
+      }),
+    )
+    .max(RESUME_REVISION_MAX_EXPERIENCES),
+  skills: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter the skill")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+      }),
+    )
+    .max(RESUME_REVISION_MAX_SKILLS),
+  education: z
+    .array(
+      z.object({
+        institution: z
+          .string()
+          .trim()
+          .min(1, "Enter the institution")
+          .max(RESUME_REVISION_MAX_FIELD_CHARACTERS),
+        credential: revisionOptionalLineSchema,
+        fieldOfStudy: revisionOptionalLineSchema,
+        startedOn: revisionDateSchema,
+        endedOn: revisionDateSchema,
+      }),
+    )
+    .max(RESUME_REVISION_MAX_EDUCATION),
+});
+export type ResumeRevisionDraft = z.infer<typeof resumeRevisionDraftSchema>;
+
+// The analyse action reads the active resume rather than any client input, so
+// its schema only has to accept the empty argument the action is called with.
+/** The (argumentless) request that runs an analysis of the active resume. */
+export const resumeAnalyseRequestSchema = z.object({});
+export type ResumeAnalyseRequest = z.infer<typeof resumeAnalyseRequestSchema>;
+
+/** Identifies the revision an action operates on. */
+export const resumeRevisionIdSchema = z.object({
+  revisionId: z.string().min(1),
+});
+export type ResumeRevisionIdInput = z.infer<typeof resumeRevisionIdSchema>;
+
+/** A draft submission: which revision it belongs to, and the edited content. */
+export const resumeRevisionDraftSaveSchema = z.object({
+  revisionId: z.string().min(1),
+  draft: resumeRevisionDraftSchema,
+});
+export type ResumeRevisionDraftSaveInput = z.infer<
+  typeof resumeRevisionDraftSaveSchema
 >;
 
 // /////////////////////////////////////////////
@@ -655,6 +794,10 @@ export type ResumeParseEvent = z.infer<typeof resumeParseEventSchema>;
 export const claimsExtractEventSchema = z.object({
   candidateProfileId: z.string(),
   resumeId: z.string(),
+  /** Experience row ids to extract from, or null to cover every experience. */
+  scopedExperienceIds: z.array(z.string()).nullable(),
+  /** False when a revision preserved the skill set and its claims wholesale. */
+  includeSkillClaims: z.boolean(),
 });
 export type ClaimsExtractEvent = z.infer<typeof claimsExtractEventSchema>;
 

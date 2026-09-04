@@ -2,10 +2,10 @@ import { and, eq, gt, ne } from "drizzle-orm";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { NotFoundError } from "@/lib/errors/common";
 import { ResumeSupersededError } from "@/lib/errors/resume";
-import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
+import { toDistinctSkills } from "@/lib/helpers/resume/to-distinct-skills";
 import { toResumeDate } from "@/lib/helpers/resume/to-resume-date";
 import type { ParsedResume } from "@/lib/schemas";
-import type { NormalizedSkill, StoredResumeCounts } from "@/lib/types/resume";
+import type { StoredResumeCounts } from "@/lib/types/resume";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   resume,
@@ -24,22 +24,6 @@ type StoreParsedResumeInput = {
   parsed: ParsedResume;
   database?: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** Collapse spellings that normalize alike, keeping the candidate's wording. */
-function toDistinctSkills(skills: ParsedResume["skills"]): NormalizedSkill[] {
-  const seen = new Map<string, string>();
-  for (const skill of skills) {
-    const normalizedName = normalizeSkillName(skill.name);
-    if (normalizedName && !seen.has(normalizedName)) {
-      seen.set(normalizedName, skill.name.trim());
-    }
-  }
-  return [...seen].map(([normalizedName, name]) => ({ name, normalizedName }));
-}
 
 // /////////////////////////////////////////////
 /* Service */
