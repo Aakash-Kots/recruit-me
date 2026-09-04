@@ -2,7 +2,6 @@ import {
   SEARCH_TERMINAL_APPLIED_FACETS,
   SEARCH_TERMINAL_FACET_FLAGS,
 } from "@/lib/constants/search-terminal";
-import { AppRoute } from "@/lib/enums/routes";
 import { SearchIntentFacet } from "@/lib/enums/search-terminal";
 import { buildSearchUrl } from "@/lib/helpers/search/build-search-url";
 import type { SearchIntent, SearchIntentDrop } from "@/lib/schemas";
@@ -17,6 +16,8 @@ type BuildIntentTokensInput = {
   intent: SearchIntent;
   rawQuery: string;
   drops: SearchIntentDrop[];
+  /** The workspace's search page, which every remove link navigates within. */
+  searchRoute: string;
 };
 
 type TokenSource = {
@@ -62,6 +63,7 @@ export function buildIntentTokens({
   intent,
   rawQuery,
   drops,
+  searchRoute,
 }: BuildIntentTokensInput): SearchIntentToken[] {
   return toTokenSources(intent).map((source) => ({
     facet: source.facet,
@@ -70,7 +72,7 @@ export function buildIntentTokens({
     removeHref: buildSearchUrl({
       query: rawQuery,
       drops: [...drops, { facet: source.facet, value: source.value }],
-      route: AppRoute.Search,
+      route: searchRoute,
     }),
     isApplied: SEARCH_TERMINAL_APPLIED_FACETS.includes(source.facet),
   }));

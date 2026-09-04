@@ -1,0 +1,78 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Warning } from "@phosphor-icons/react";
+import { createWorkspace } from "@/app/org/actions";
+import { ORGANIZATION_NAME_MAX_CHARACTERS } from "@/lib/constants/organizations";
+import { AppRoute } from "@/lib/enums/routes";
+import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
+import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
+import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { Button } from "@/shadcn-components/button";
+import { Input } from "@/shadcn-components/input";
+import { Label } from "@/shadcn-components/label";
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** Names the workspace and previews the URL it will get. */
+export function CreateWorkspaceForm() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const previewSlug = toOrganizationSlug(name);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setErrorMessage(null);
+
+    const result = await createWorkspace({ name });
+    if (!result.ok) {
+      setIsSubmitting(false);
+      setErrorMessage(result.error.message);
+      return;
+    }
+
+    router.push(buildOrgRoute({ slug: result.data.slug }));
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="workspace-name">Workspace name</Label>
+        <Input
+          id="workspace-name"
+          value={name}
+          maxLength={ORGANIZATION_NAME_MAX_CHARACTERS}
+          placeholder="Acme Robotics"
+          autoFocus
+          onChange={(event) => setName(event.target.value)}
+        />
+        <p className="text-muted-foreground font-mono text-xs">
+          {AppRoute.OrgRoot}/{previewSlug === "" ? "…" : previewSlug}
+        </p>
+      </div>
+
+      {errorMessage ? (
+        <Alert variant="destructive">
+          <Warning />
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <Button
+        type="submit"
+        className="cursor-pointer"
+        disabled={isSubmitting || previewSlug === ""}
+      >
+        {isSubmitting ? "Creating…" : "Create workspace"}
+      </Button>
+    </form>
+  );
+}

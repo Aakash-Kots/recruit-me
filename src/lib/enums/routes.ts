@@ -10,14 +10,22 @@ export enum AppRoute {
   Login = "/login",
   Signup = "/signup",
   Dashboard = "/dashboard",
-  /** Nested under Dashboard, so the existing protected prefix already gates it. */
-  Search = "/dashboard/search",
   /** Resume management tab, gated by the same protected Dashboard prefix. */
   Resume = "/dashboard/resume",
   /** Resume analyse-and-revise flow, nested under the Resume tab. */
   ResumeRevise = "/dashboard/resume/revise",
   /** GitHub connection tab, and where the OAuth callback lands. */
   Github = "/dashboard/github",
+  // Workspace pages live under /org/[orgSlug], which no enum can spell; the
+  // helpers in src/lib/helpers/routes/build-org-route.ts build those.
+  /** Business workspaces; the bare root only redirects to one of them. */
+  OrgRoot = "/org",
+  /** Where a business user creates their first (or next) workspace. */
+  OrgNew = "/org/new",
+  /** Prefix of open join links, which carry a token as their last segment. */
+  OrgJoin = "/org/join",
+  /** Prefix of email-bound invitation pages, keyed by the invitation id. */
+  OrgInvitations = "/org/invitations",
   // A Next route handler rather than a Hono one: the session cookie is
   // host-scoped to the web app, and EventSource cannot carry a bearer token.
   /** Server-Sent Events endpoint the search terminal streams a run from. */

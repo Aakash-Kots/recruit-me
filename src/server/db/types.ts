@@ -6,6 +6,10 @@ import type {
   githubCommit,
   githubRepository,
   githubRepositoryLanguage,
+  invitation,
+  member,
+  organization,
+  organizationJoinLink,
   profileChunk,
   profileClaim,
   resume,
@@ -25,6 +29,14 @@ import type {
 // Row types inferred from the schema. Import these instead of re-deriving.
 
 export type User = InferSelectModel<typeof user>;
+
+export type Organization = InferSelectModel<typeof organization>;
+
+export type OrganizationMember = InferSelectModel<typeof member>;
+
+export type OrganizationInvitation = InferSelectModel<typeof invitation>;
+
+export type OrganizationJoinLink = InferSelectModel<typeof organizationJoinLink>;
 
 export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
 

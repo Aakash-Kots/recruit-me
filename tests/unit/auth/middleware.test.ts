@@ -62,6 +62,15 @@ describe("middleware", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  test("a workspace route without a session redirects to login", () => {
+    const response = middleware(buildRequest(`${AppRoute.OrgRoot}/acme/members`));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000${AppRoute.Login}`,
+    );
+  });
+
   // PROTECTED_ROUTES holds prefixes, so nested routes must be gated too.
   test("a nested route under a protected prefix is gated", () => {
     const response = middleware(buildRequest(`${AppRoute.Dashboard}/settings`));

@@ -4,6 +4,8 @@ import { DashboardSidebar } from "@/app/dashboard/components/dashboard-sidebar";
 import { AppRoute } from "@/lib/enums/routes";
 import { getUser } from "@/server/auth";
 import { findProfileSearchability } from "@/server/services/candidate-profile/find-profile-searchability";
+import { listPendingInvitationsForEmail } from "@/server/services/organizations/list-pending-invitations-for-email";
+import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
 import {
   SidebarInset,
   SidebarProvider,
@@ -30,11 +32,19 @@ export default async function DashboardLayout({
   const user = await getUser();
   if (!user) redirect(AppRoute.Login);
 
-  const isSearchable = await findProfileSearchability({ userId: user.id });
+  const [isSearchable, workspaces, pendingInvitations] = await Promise.all([
+    findProfileSearchability({ userId: user.id }),
+    listUserOrganizations({ userId: user.id }),
+    listPendingInvitationsForEmail({ email: user.email }),
+  ]);
 
   return (
     <SidebarProvider>
-      <DashboardSidebar isSearchable={isSearchable} />
+      <DashboardSidebar
+        isSearchable={isSearchable}
+        workspaces={workspaces}
+        pendingInvitations={pendingInvitations}
+      />
       <SidebarInset>
         <header className="border-border/60 bg-background/70 sticky top-0 z-10 flex h-14 items-center gap-2 border-b px-4 backdrop-blur-md">
           <SidebarTrigger className="cursor-pointer" />

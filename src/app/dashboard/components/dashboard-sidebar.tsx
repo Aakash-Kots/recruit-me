@@ -4,20 +4,31 @@ import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Buildings,
+  EnvelopeSimple,
   FileText,
   GithubLogo,
-  MagnifyingGlass,
+  Plus,
   UserCircle,
 } from "@phosphor-icons/react";
 import { SidebarVisibilityToggle } from "@/app/dashboard/components/sidebar-visibility-toggle";
-import { SignOutButton } from "@/app/dashboard/components/sign-out-button";
+import { SignOutButton } from "@/shared-components/sign-out-button";
 import { AppRoute } from "@/lib/enums/routes";
+import {
+  buildOrgInvitationRoute,
+  buildOrgRoute,
+} from "@/lib/helpers/routes/build-org-route";
+import type {
+  PendingInvitationSummary,
+  WorkspaceSummary,
+} from "@/lib/types/organizations";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -32,6 +43,13 @@ import { ThemeToggle } from "@/shared-components/theme-toggle";
 
 type DashboardSidebarProps = {
   isSearchable: boolean;
+  workspaces: WorkspaceSummary[];
+  pendingInvitations: PendingInvitationSummary[];
+};
+
+type WorkspacesGroupProps = {
+  workspaces: WorkspaceSummary[];
+  pendingInvitations: PendingInvitationSummary[];
 };
 
 type NavItem = {
@@ -46,7 +64,6 @@ type NavItem = {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { route: AppRoute.Dashboard, label: "Profile", icon: UserCircle },
-  { route: AppRoute.Search, label: "Search", icon: MagnifyingGlass },
   { route: AppRoute.Resume, label: "Resume", icon: FileText },
   { route: AppRoute.Github, label: "GitHub", icon: GithubLogo },
 ];
@@ -64,11 +81,70 @@ function isRouteActive(pathname: string, route: AppRoute): boolean {
 }
 
 // /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// Pending invitations are listed here because the login flow keeps no return
+// path: someone who signed up from an invitation link needs a way back to it.
+function WorkspacesGroup({
+  workspaces,
+  pendingInvitations,
+}: WorkspacesGroupProps) {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Workspaces</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {workspaces.map((workspace) => (
+            <SidebarMenuItem key={workspace.id}>
+              <SidebarMenuButton asChild>
+                <Link
+                  href={buildOrgRoute({ slug: workspace.slug })}
+                  className="cursor-pointer"
+                >
+                  <Buildings />
+                  <span>{workspace.name}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+          {pendingInvitations.map((invitation) => (
+            <SidebarMenuItem key={invitation.id}>
+              <SidebarMenuButton asChild>
+                <Link
+                  href={buildOrgInvitationRoute({ invitationId: invitation.id })}
+                  className="cursor-pointer"
+                >
+                  <EnvelopeSimple />
+                  <span>Join {invitation.organizationName}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild>
+              <Link href={AppRoute.OrgNew} className="cursor-pointer">
+                <Plus />
+                <span>Create a workspace</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+// /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 /** The dashboard app-shell nav: sections, plus footer session controls. */
-export function DashboardSidebar({ isSearchable }: DashboardSidebarProps) {
+export function DashboardSidebar({
+  isSearchable,
+  workspaces,
+  pendingInvitations,
+}: DashboardSidebarProps) {
   const pathname = usePathname();
 
   return (
@@ -103,6 +179,10 @@ export function DashboardSidebar({ isSearchable }: DashboardSidebarProps) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <WorkspacesGroup
+          workspaces={workspaces}
+          pendingInvitations={pendingInvitations}
+        />
       </SidebarContent>
 
       <SidebarFooter>

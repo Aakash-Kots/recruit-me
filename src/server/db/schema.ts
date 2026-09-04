@@ -93,6 +93,12 @@ export const chunkTypeEnum = pgEnum("chunk_type", [
   "claim_statement",
 ]);
 
+export const organizationRoleEnum = pgEnum("organization_role", [
+  "owner",
+  "admin",
+  "member",
+]);
+
 export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "resume_parse",
   "resume_skill_classification",
@@ -131,6 +137,9 @@ export const session = pgTable("session", {
   expiresAt: timestamp("expires_at").notNull(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
+  // Written by the organization plugin when an invitation is accepted. Nothing
+  // of ours reads it: the workspace a page belongs to comes from its URL.
+  activeOrganizationId: text("active_organization_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -165,6 +174,71 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// Column names follow the organization plugin's model exactly, because its
+// adapter writes `invitation` rows and reads all three tables by field name.
+// Our services own every organization and member write; the plugin's own
+// create/delete endpoints are switched off in auth-config.ts.
+export const organization = pgTable("organization", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  logo: text("logo"),
+  metadata: text("metadata"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// `role` is plain text rather than the pgEnum because the plugin declares the
+// column as a string and its accept-invitation path writes it directly.
+export const member = pgTable(
+  "member",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("member_org_user_idx").on(table.organizationId, table.userId),
+    index("member_user_idx").on(table.userId),
+  ],
+);
+
+export const invitation = pgTable(
+  "invitation",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    status: text("status").notNull().default("pending"),
+    // The plugin writes both on every invite even with teams disabled, and the
+    // adapter insert fails on a column it cannot find.
+    teamId: text("team_id"),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("invitation_org_status_idx").on(table.organizationId, table.status),
+    index("invitation_email_idx").on(table.email),
+  ],
+);
+
 // /////////////////////////////////////////////
 /* Domain tables */
 // /////////////////////////////////////////////
@@ -190,6 +264,39 @@ export const candidateProfile = pgTable("candidate_profile", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+// Ours rather than the plugin's: its invitations are bound to one email, and a
+// link anyone can follow needs a token that outlives a single recipient.
+export const organizationJoinLink = pgTable(
+  "organization_join_link",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    token: text("token")
+      .notNull()
+      .unique()
+      .$defaultFn(() => crypto.randomUUID()),
+    role: organizationRoleEnum("role").notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at"),
+    revokedAt: timestamp("revoked_at"),
+    useCount: integer("use_count").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("organization_join_link_org_idx").on(table.organizationId),
+  ],
+);
 
 // /////////////////////////////////////////////
 /* GitHub ingestion tables */

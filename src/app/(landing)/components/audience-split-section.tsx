@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Buildings, Check, UserCircle } from "@phosphor-icons/react/ssr";
 import { LandingSectionId } from "@/lib/enums/landing";
+import { AppRoute } from "@/lib/enums/routes";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
 
@@ -13,6 +15,7 @@ type AudienceCardProps = {
   heading: string;
   points: string[];
   cta: string;
+  href: string;
   isPrimary: boolean;
 };
 
@@ -31,6 +34,7 @@ const AUDIENCES: AudienceCardProps[] = [
       "Curate exactly what a recruiter sees",
     ],
     cta: "Build my profile",
+    href: `#${LandingSectionId.Features}`,
     isPrimary: true,
   },
   {
@@ -42,7 +46,8 @@ const AUDIENCES: AudienceCardProps[] = [
       "Watch a recorded walkthrough of a candidate's work",
       "Shortlist from evidence and reach out with context",
     ],
-    cta: "Browse candidates",
+    cta: "Create a workspace",
+    href: AppRoute.OrgNew,
     isPrimary: false,
   },
 ];
@@ -57,6 +62,7 @@ function AudienceCard({
   heading,
   points,
   cta,
+  href,
   isPrimary,
 }: AudienceCardProps) {
   return (
@@ -84,7 +90,7 @@ function AudienceCard({
         variant={isPrimary ? "default" : "outline"}
         asChild
       >
-        <a href={`#${LandingSectionId.Features}`}>{cta}</a>
+        <Link href={href}>{cta}</Link>
       </Button>
     </div>
   );

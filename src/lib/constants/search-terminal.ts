@@ -56,6 +56,11 @@ export const SEARCH_QUERY_PARAM = "q";
 /** URL parameter carrying each removed filter, repeated once per drop. */
 export const SEARCH_DROP_PARAM = "drop";
 
+// Only on the stream URL, never on the page: the page already knows its
+// workspace from the path, and the stream is what the budget is charged to.
+/** URL parameter naming the workspace a search run is charged to. */
+export const SEARCH_ORGANIZATION_PARAM = "org";
+
 /** The flag each droppable facet renders as. */
 export const SEARCH_TERMINAL_FACET_FLAGS: Record<SearchIntentFacet, string> = {
   [SearchIntentFacet.Language]: "--lang",
