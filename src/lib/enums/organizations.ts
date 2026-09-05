@@ -32,6 +32,8 @@ export enum InvitationPageState {
 
 /** Pages nested under a workspace, as the last path segment of each. */
 export enum OrgSection {
+  Pipelines = "pipelines",
+  Leads = "leads",
   Members = "members",
   Settings = "settings",
   Search = "search",

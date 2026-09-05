@@ -1,14 +1,17 @@
 import { SearchTerminal } from "@/app/org/[orgSlug]/search/components/search-terminal";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { OrgSection } from "@/lib/enums/organizations";
+import { PipelineStatus } from "@/lib/enums/pipelines";
 import { AppRoute } from "@/lib/enums/routes";
 import { TerminalLineKind } from "@/lib/enums/search-terminal";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { buildSearchUrl } from "@/lib/helpers/search/build-search-url";
 import { parseSearchIntentDrops } from "@/lib/helpers/search/parse-search-intent-drops";
 import { searchQuerySchema } from "@/lib/schemas";
+import type { ShortlistContext } from "@/lib/types/pipelines";
 import type { SearchTerminalLine } from "@/lib/types/search-terminal";
 import { requireWorkspace } from "@/server/organizations";
+import { listPipelines } from "@/server/services/pipelines/list-pipelines";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -47,6 +50,20 @@ export async function SearchTerminalShell({
   const searchRoute = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
 
   const drops = parseSearchIntentDrops(rawDrops);
+
+  // Closed pipelines are left out rather than disabled: shortlisting into one
+  // is refused by the service anyway, so offering it would only mislead.
+  const pipelines = await listPipelines({
+    organizationId: workspace.organizationId,
+    actorUserId: workspace.userId,
+  });
+  const shortlist: ShortlistContext = {
+    organizationId: workspace.organizationId,
+    orgSlug,
+    pipelines: pipelines
+      .filter((pipeline) => pipeline.status === PipelineStatus.Open)
+      .map((pipeline) => ({ id: pipeline.id, name: pipeline.name })),
+  };
 
   // Enforced here as well as in the browser: a query pasted from a chat window
   // never passed through the input, and every accepted query is a paid call.
@@ -98,6 +115,7 @@ export async function SearchTerminalShell({
       drops={drops}
       searchRoute={searchRoute}
       viewerUserId={workspace.userId}
+      shortlist={shortlist}
     />
   );
 }

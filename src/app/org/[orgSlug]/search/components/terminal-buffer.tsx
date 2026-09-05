@@ -16,6 +16,8 @@ import {
   TerminalLineKind,
 } from "@/lib/enums/search-terminal";
 import type { SearchIntentDrop } from "@/lib/schemas";
+import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { ShortlistContext } from "@/lib/types/pipelines";
 import type { SearchTerminalLine } from "@/lib/types/search-terminal";
 
 // /////////////////////////////////////////////
@@ -32,7 +34,9 @@ type TerminalBufferProps = {
   drops: SearchIntentDrop[];
   searchRoute: string;
   viewerUserId: string;
+  shortlist: ShortlistContext;
   onToggleDetails: (lineId: string) => void;
+  onShortlist: (lineId: string, lead: CandidateLeadSummary) => void;
   onUseExample: (example: string) => void;
   onFocusPrompt: () => void;
 };
@@ -127,7 +131,9 @@ export function TerminalBuffer({
   drops,
   searchRoute,
   viewerUserId,
+  shortlist,
   onToggleDetails,
+  onShortlist,
   onUseExample,
   onFocusPrompt,
 }: TerminalBufferProps) {
@@ -177,7 +183,9 @@ export function TerminalBuffer({
                     line={line}
                     isDetailsOpen={openLineIds.includes(line.id)}
                     isViewer={line.result.userId === viewerUserId}
+                    shortlist={shortlist}
                     onToggleDetails={onToggleDetails}
+                    onShortlist={onShortlist}
                   />
                 </div>
               </CandidateCardReveal>

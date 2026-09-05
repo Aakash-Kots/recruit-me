@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Gear,
   GithubLogo,
-  House,
+  Kanban,
   MagnifyingGlass,
   UserCircle,
   Users,
@@ -48,8 +48,6 @@ type OrgNavItem = {
   href: string;
   label: string;
   icon: Icon;
-  /** The overview owns the bare workspace root, so only it matches exactly. */
-  isExact: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -61,22 +59,19 @@ function buildNavItems(workspace: WorkspaceContext): OrgNavItem[] {
   const slug = workspace.organizationSlug;
   const items: OrgNavItem[] = [
     {
-      href: buildOrgRoute({ slug }),
-      label: "Overview",
-      icon: House,
-      isExact: true,
+      href: buildOrgRoute({ slug, section: OrgSection.Pipelines }),
+      label: "Pipelines",
+      icon: Kanban,
     },
     {
       href: buildOrgRoute({ slug, section: OrgSection.Search }),
       label: "Search",
       icon: MagnifyingGlass,
-      isExact: false,
     },
     {
       href: buildOrgRoute({ slug, section: OrgSection.Members }),
       label: "Members",
       icon: Users,
-      isExact: false,
     },
   ];
 
@@ -87,14 +82,12 @@ function buildNavItems(workspace: WorkspaceContext): OrgNavItem[] {
       href: buildOrgRoute({ slug, section: OrgSection.Settings }),
       label: "Settings",
       icon: Gear,
-      isExact: false,
     },
   ];
 }
 
 /** Whether a nav item is the one the current pathname belongs to. */
 function isNavItemActive(pathname: string, item: OrgNavItem): boolean {
-  if (item.isExact) return pathname === item.href;
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 

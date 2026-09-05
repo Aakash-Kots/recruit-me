@@ -1,16 +1,11 @@
-import { and, eq, inArray } from "drizzle-orm";
 import { SEARCH_CLAIM_RELEVANCE_MIN_SCORE } from "@/lib/constants/search";
-import { CLAIM_EVIDENCE_VERSION } from "@/lib/constants/verification";
 import { LlmCallStage } from "@/lib/enums/ai";
 import { VoyageRequestError } from "@/lib/errors/ai";
-import { toClaimType } from "@/lib/helpers/claims/to-claim-type";
-import { toClaimVerdict } from "@/lib/helpers/claims/to-claim-verdict";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import type { SearchIntent } from "@/lib/schemas";
 import type { ClaimRelevance, SearchClaimVerdict } from "@/lib/types/search";
 import { rerankDocuments } from "@/server/ai/voyage";
-import { dbRead } from "@/server/db/client";
-import { claimEvidence, profileClaim } from "@/server/db/schema";
+import { readAdjudicatedClaimVerdicts } from "@/server/services/search/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -92,39 +87,8 @@ export async function loadClaimVerdicts(
     return { verdicts: [], isRerankMatched: false };
   }
 
-  const rows = await dbRead
-    .select({
-      profileClaimId: profileClaim.id,
-      candidateProfileId: profileClaim.candidateProfileId,
-      claimType: profileClaim.claimType,
-      statement: profileClaim.statement,
-      subject: profileClaim.subject,
-      normalizedSubject: profileClaim.normalizedSubject,
-      verdict: claimEvidence.verdict,
-      confidence: claimEvidence.confidence,
-      rationale: claimEvidence.rationale,
-      adjudicatedAt: claimEvidence.adjudicatedAt,
-      citedRepositoryIds: claimEvidence.citedRepositoryIds,
-      citedCommitIds: claimEvidence.citedCommitIds,
-    })
-    .from(claimEvidence)
-    .innerJoin(profileClaim, eq(profileClaim.id, claimEvidence.profileClaimId))
-    .where(
-      and(
-        inArray(profileClaim.candidateProfileId, input.candidateProfileIds),
-        // Per-version unique key, so an unfiltered read would return both
-        // generations side by side after a bump.
-        eq(claimEvidence.evidenceVersion, CLAIM_EVIDENCE_VERSION),
-      ),
-    );
-
-  // Narrowed at the boundary so the scorer indexes VERDICT_WEIGHTS with an enum
-  // rather than whatever string the column happened to hold.
-  const verdicts: SearchClaimVerdict[] = rows.flatMap((row) => {
-    const verdict = toClaimVerdict(row.verdict);
-    const claimType = toClaimType(row.claimType);
-    if (!verdict || !claimType) return [];
-    return [{ ...row, verdict, claimType }];
+  const verdicts = await readAdjudicatedClaimVerdicts({
+    candidateProfileIds: input.candidateProfileIds,
   });
 
   const bySubject = selectBySubject(verdicts, input.intent);

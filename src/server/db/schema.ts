@@ -99,6 +99,29 @@ export const organizationRoleEnum = pgEnum("organization_role", [
   "member",
 ]);
 
+export const pipelineStatusEnum = pgEnum("pipeline_status", [
+  "open",
+  "closed",
+]);
+
+export const pipelineStageKindEnum = pgEnum("pipeline_stage_kind", [
+  "sourced",
+  "screening",
+  "call",
+  "assessment",
+  "offer",
+  "custom",
+]);
+
+export const leadStatusEnum = pgEnum("lead_status", [
+  "active",
+  "hired",
+  "rejected",
+  "withdrawn",
+]);
+
+export const leadSourceEnum = pgEnum("lead_source", ["search", "manual"]);
+
 export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "resume_parse",
   "resume_skill_classification",
@@ -296,6 +319,159 @@ export const organizationJoinLink = pgTable(
   (table) => [
     index("organization_join_link_org_idx").on(table.organizationId),
   ],
+);
+
+// /////////////////////////////////////////////
+/* Pipeline tables */
+// /////////////////////////////////////////////
+
+// The CRM layer: a workspace's hiring process, its named stages, and the people
+// moving through them. Every table hangs off `organization`, so leaving a
+// workspace takes its pipelines with it.
+export const pipeline = pgTable(
+  "pipeline",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    status: pipelineStatusEnum("status").notNull().default("open"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [index("pipeline_org_idx").on(table.organizationId)],
+);
+
+// `position` is spaced in steps rather than kept contiguous, so a reorder
+// rewrites the moved rows rather than every row after them.
+export const pipelineStage = pgTable(
+  "pipeline_stage",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    pipelineId: text("pipeline_id")
+      .notNull()
+      .references(() => pipeline.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: pipelineStageKindEnum("kind").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("pipeline_stage_position_idx").on(
+      table.pipelineId,
+      table.position,
+    ),
+  ],
+);
+
+// organizationId is denormalized off pipeline so every workspace-scoped read
+// filters on the lead row itself rather than joining to prove ownership.
+// currentStageId restricts: a stage holding leads cannot be deleted out from
+// under them, which is what forces the reassignment step in the stage editor.
+export const lead = pgTable(
+  "lead",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pipelineId: text("pipeline_id")
+      .notNull()
+      .references(() => pipeline.id, { onDelete: "cascade" }),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    currentStageId: text("current_stage_id")
+      .notNull()
+      .references(() => pipelineStage.id, { onDelete: "restrict" }),
+    status: leadStatusEnum("status").notNull().default("active"),
+    source: leadSourceEnum("source").notNull(),
+    ownerUserId: text("owner_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("lead_pipeline_candidate_idx").on(
+      table.pipelineId,
+      table.candidateProfileId,
+    ),
+    index("lead_org_status_idx").on(table.organizationId, table.status),
+    index("lead_candidate_idx").on(table.candidateProfileId),
+    index("lead_pipeline_stage_idx").on(table.pipelineId, table.currentStageId),
+  ],
+);
+
+// Both stage columns are nullable and set null on delete: a removed stage must
+// neither block the history nor erase it, and the timeline renders a null side
+// as "a removed stage". leadStatus records what the lead was after the move, so
+// a row whose from and to are equal reads as "marked hired while in Offer"
+// rather than as a move that went nowhere.
+export const leadStageTransition = pgTable(
+  "lead_stage_transition",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => lead.id, { onDelete: "cascade" }),
+    fromStageId: text("from_stage_id").references(() => pipelineStage.id, {
+      onDelete: "set null",
+    }),
+    toStageId: text("to_stage_id").references(() => pipelineStage.id, {
+      onDelete: "set null",
+    }),
+    leadStatus: leadStatusEnum("lead_status").notNull().default("active"),
+    movedByUserId: text("moved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    movedAt: timestamp("moved_at").notNull().defaultNow(),
+  },
+  (table) => [index("lead_stage_transition_lead_idx").on(table.leadId)],
+);
+
+export const leadNote = pgTable(
+  "lead_note",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => lead.id, { onDelete: "cascade" }),
+    authorUserId: text("author_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [index("lead_note_lead_idx").on(table.leadId)],
 );
 
 // /////////////////////////////////////////////

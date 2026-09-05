@@ -7,9 +7,14 @@ import type {
   githubRepository,
   githubRepositoryLanguage,
   invitation,
+  lead,
+  leadNote,
+  leadStageTransition,
   member,
   organization,
   organizationJoinLink,
+  pipeline,
+  pipelineStage,
   profileChunk,
   profileClaim,
   resume,
@@ -71,3 +76,13 @@ export type ProfileClaim = InferSelectModel<typeof profileClaim>;
 export type ClaimEvidence = InferSelectModel<typeof claimEvidence>;
 
 export type ProfileChunk = InferSelectModel<typeof profileChunk>;
+
+export type Pipeline = InferSelectModel<typeof pipeline>;
+
+export type PipelineStage = InferSelectModel<typeof pipelineStage>;
+
+export type Lead = InferSelectModel<typeof lead>;
+
+export type LeadStageTransition = InferSelectModel<typeof leadStageTransition>;
+
+export type LeadNote = InferSelectModel<typeof leadNote>;

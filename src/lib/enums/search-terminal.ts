@@ -72,6 +72,9 @@ export enum TerminalDispatchKind {
   // ordinal in the newest run. A click already knows the exact line, and older
   // runs stay on screen where that ordinal means something else.
   ToggleEvidence = "toggle_evidence",
+  // The card is the only place that knows the lead the server just created, and
+  // re-running the search to see it would be a paid call to render a badge.
+  ShortlistLead = "shortlist_lead",
 }
 
 /** Lifecycle of the terminal itself. */
