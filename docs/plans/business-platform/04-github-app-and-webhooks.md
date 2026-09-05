@@ -153,46 +153,64 @@ POST /api/webhooks/github          (Hono, server/routes/github-webhooks.ts)
   ├── read raw body                                   (before any JSON parse)
   ├── verify X-Hub-Signature-256 (HMAC-SHA256, timing-safe compare)      → 401
   ├── require X-GitHub-Delivery, X-GitHub-Event                          → 400
-  ├── insert github_webhook_delivery { deliveryId, event, action, installationId,
-  │     repositoryGithubId, payload }  onConflictDoNothing on deliveryId
+  ├── insert webhook_delivery { provider: github, deliveryId, event, action,
+  │     installationId, repositoryGithubId, payload }
+  │     onConflictDoNothing on (provider, deliveryId)
   ├── if inserted: inngest.send({ id: deliveryId, name: GITHUB_WEBHOOK_PROCESS, data: { deliveryId } })
   └── 202
 ```
 
-**Log first, process later.** GitHub redelivers on timeout and operators redeliver by hand; the unique `deliveryId` makes both a no-op. The Inngest event is keyed on the same id, so a route that crashed between insert and send can be recovered by a sweep that sends for any `pending` delivery older than a minute (`09-operations.md`). The raw payload is what makes replay possible after a bug in a processor — reprocessing reads from the table, not from GitHub.
+The delivery table is provider-agnostic from the start. `10-cal-com-scheduling.md` is the second writer, and the recovery sweep and retention purge in `09` are written once rather than per provider. See *One delivery table* below.
 
-**Signature over the raw bytes.** `zValidator("json", …)` parses before a handler runs and would consume the body; this route reads `c.req.raw.text()` itself, verifies, then parses. The parsed object is validated against `githubWebhookEnvelopeSchema` in `src/lib/schemas.ts` — only the fields the dispatcher needs (`installation.id`, `repository.id`, `action`), with the rest left as `unknown` for the per-event processors in `07`.
+**Log first, process later.** GitHub redelivers on timeout and operators redeliver by hand; the unique `(provider, deliveryId)` makes both a no-op. The Inngest event is keyed on the same id, so a route that crashed between insert and send can be recovered by a sweep that sends for any `pending` delivery older than a minute (`09-operations.md`). The raw payload is what makes replay possible after a bug in a processor — reprocessing reads from the table, not from GitHub.
+
+**Signature over the raw bytes.** `zValidator("json", …)` parses before a handler runs and would consume the body; this route reads `c.req.raw.text()` itself, verifies, then parses. This applies to every signed ingress, not just this one — `10` repeats it for Cal.com. The parsed object is validated against `githubWebhookEnvelopeSchema` in `src/lib/schemas.ts` — only the fields the dispatcher needs (`installation.id`, `repository.id`, `action`), with the rest left as `unknown` for the per-event processors in `07`.
 
 **Ignore what is not ours.** A processor that cannot match `repository.id` to an `assessment_repository` row (`06`) marks the delivery `ignored` and stops. The App may be installed on an account with hundreds of repositories; only the ones the platform created are ever read.
 
 ### Schema
 
 ```ts
-export const githubWebhookDelivery = pgTable(
-  "github_webhook_delivery",
+export const webhookDelivery = pgTable(
+  "webhook_delivery",
   {
     id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-    deliveryId: text("delivery_id").notNull().unique(),
+    provider: webhookProviderEnum("provider").notNull(),
+    // Provider-supplied where one exists (GitHub's X-GitHub-Delivery); a hash of
+    // the raw body where none does (Cal.com, see 10). Unique per provider.
+    deliveryId: text("delivery_id").notNull(),
     event: text("event").notNull(),
     action: text("action"),
+    // GitHub-only denormalizations, kept for the index and the future
+    // concurrency key rather than re-read from the payload on every sweep.
     installationId: text("installation_id"),
     repositoryGithubId: text("repository_github_id"),
-    payload: jsonb("payload").$type<GithubWebhookPayload>().notNull(),
-    status: githubWebhookDeliveryStatusEnum("status").notNull().default("pending"),
+    payload: jsonb("payload").$type<WebhookPayload>().notNull(),
+    status: webhookDeliveryStatusEnum("status").notNull().default("pending"),
     error: text("error"),
     receivedAt: timestamp("received_at").notNull().defaultNow(),
     processedAt: timestamp("processed_at"),
   },
   (table) => [
-    index("github_webhook_delivery_status_received_idx").on(table.status, table.receivedAt),
-    index("github_webhook_delivery_repo_idx").on(table.repositoryGithubId),
+    uniqueIndex("webhook_delivery_provider_delivery_idx").on(table.provider, table.deliveryId),
+    index("webhook_delivery_status_received_idx").on(table.status, table.receivedAt),
+    index("webhook_delivery_repo_idx").on(table.repositoryGithubId),
   ],
 );
 ```
 
+**One delivery table, and what it costs.** `installationId` and `repositoryGithubId` are GitHub routing columns on a shared table and are null for every Cal.com row; the eventual `concurrency: { key: "event.data.repositoryGithubId", limit: 1 }` stays GitHub-only. That sparseness is the price. What it buys is one recovery cron, one retention purge, and one replay runbook in `09` instead of a copy per provider. The envelope — `provider`, `deliveryId`, `event`, `payload`, `status`, timestamps — is genuinely shared, and the envelope is the part the operations doc touches.
+
+Generalizing now is free: a search-and-replace in a doc that has not started. After `04` ships it is a migration on a table carrying a live 30-day window and an in-flight `pending` set, plus rewrites of both crons and the retention table in `09`. This is the exact case the README's "cheap to change before its PR starts and expensive after" was written to catch, and the table is the right shape even if the second provider turns out to be something other than Cal.com.
+
+**Synthesizing a delivery id where the provider has none.** GitHub's `X-GitHub-Delivery` is both the idempotency key and the Inngest event id. Cal.com sends no per-delivery identifier, so its ingress hashes the raw body: `sha256(rawBody)`, hex. A byte-identical retry dedupes exactly like a GitHub redelivery, and a reschedule carries different timestamps so it hashes differently and lands as a new row. The known limitation, stated rather than discovered later: two genuinely distinct events with byte-identical bodies would collapse into one. Booking created, rescheduled, and cancelled payloads all carry timestamps, so this does not arise in practice.
+
+**Shared table and shared route shape; a separate Inngest function per provider.** The ingress body — read raw, timing-safe HMAC compare, insert `onConflictDoNothing`, `inngest.send`, `202` — is factored into `server/lib/webhooks/log-delivery.ts`, parameterized on the signature header name, the secret resolver, and the delivery-id extractor. This PR calls it once; `10` calls it a second time and adds no infrastructure. Processing is *not* shared: GitHub's dispatcher has nothing to say about bookings, and one function switching on `provider` would make the per-repository concurrency key meaningless for half its rows.
+
+
 `event` and `action` are `text`, not enums: GitHub adds event types and actions without notice, and an enum that rejects an unknown delivery at the ingress loses it. The *dispatcher* switches on a TS enum of the events it handles and marks everything else `ignored`.
 
-`github_webhook_delivery_status`: `pending`, `processed`, `ignored`, `failed`.
+`webhook_delivery_status`: `pending`, `processed`, `ignored`, `failed`. `webhook_provider`: `github`, `cal_com`.
 
 ### The processing function
 
@@ -211,7 +229,7 @@ Webhooks need a public URL. `gh webhook forward --repo … --events … --url ht
 | Path | Change |
 |---|---|
 | `src/env.ts`, `.env.example` | four `GITHUB_APP_*` variables |
-| `src/server/db/schema.ts` | `github_app_installation`, `github_webhook_delivery`, three enums |
+| `src/server/db/schema.ts` | `github_app_installation`, `webhook_delivery`, four enums |
 | `src/server/db/types.ts` | two row types |
 | `src/lib/enums/github-app.ts` | **new** — `GithubAccountType`, `GithubInstallationStatus`, `GithubWebhookDeliveryStatus`, `GithubWebhookEvent` (handled subset) |
 | `src/lib/types/github-app.ts` | **new** — `GithubGrantedPermissions`, `GithubWebhookPayload`, token types |
@@ -224,6 +242,7 @@ Webhooks need a public URL. `gh webhook forward --repo … --events … --url ht
 | `src/server/github/rest-client.ts` | **new** |
 | `src/server/services/github-app/*.ts` | **new** — `connect-installation`, `find-installation`, `mark-installation-status`, `record-webhook-delivery`, `mark-delivery-status` |
 | `server/routes/github-webhooks.ts` | **new** — first real Hono route; mounted in `server/index.ts` at `/api/webhooks/github` |
+| `server/lib/webhooks/log-delivery.ts` | **new** — the provider-agnostic ingress body; `10` is its second caller |
 | `server/lib/helpers/github/read-raw-body.ts` | **new** |
 | `workers/workflows/github/process-webhook-delivery.ts` | **new**; registered in `functions.ts` |
 | `workers/activities/github-app/*.ts` | **new** — `load-delivery`, `sync-installation`, `mark-delivery` |
@@ -263,7 +282,7 @@ Webhooks need a public URL. `gh webhook forward --repo … --events … --url ht
 2. With the App registered against a development account and the four variables set, click Connect; confirm the redirect carries a signed `state`, that GitHub returns to the settings page, and that an `active` installation row exists with the granted permissions recorded.
 3. Tamper with `state` in the callback URL; confirm rejection before any GitHub call (check the App's advanced tab shows no request).
 4. Sign in as a `member`-role user; confirm Connect and Disconnect are refused.
-5. Point a forwarder at the Hono route. Trigger a `ping`; confirm a `github_webhook_delivery` row and that an unhandled event ends `ignored`.
+5. Point a forwarder at the Hono route. Trigger a `ping`; confirm a `webhook_delivery` row with `provider = github` and that an unhandled event ends `ignored`.
 6. Replay the same delivery from GitHub's UI; confirm exactly one row and one Inngest run.
 7. Send a request with a bad signature; confirm 401 and no row.
 8. Uninstall the App from GitHub; confirm the `installation.deleted` delivery marks the row `removed` and the settings page offers Connect again.

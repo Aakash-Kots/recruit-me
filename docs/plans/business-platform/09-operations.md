@@ -20,7 +20,7 @@ Three crons, each an Inngest function with `{ cron }` as its trigger and `single
 |---|---|---|
 | `assessments-reconcile-active` | hourly | For every `assessment_repository` whose assessment is `in_progress` or `submitted` in the last 24h: run the commit and PR reconcile activities from `07`. Catches missed deliveries; also refreshes check runs at each open PR's head. |
 | `assessments-expire-overdue` | hourly | `in_progress` with `dueAt < now()` → `expired`, through `transition-assessment.ts`, then the freeze workflow. Batched, keyed per assessment so a failure on one does not stop the rest. |
-| `github-recover-pending-deliveries` | every 5 min | Any `github_webhook_delivery` still `pending` and older than two minutes gets its Inngest event re-sent with the same `id`. Closes the gap named in `04`'s verification step 10. |
+| `recover-pending-deliveries` | every 5 min | Any `webhook_delivery` still `pending` and older than two minutes gets its Inngest event re-sent with the same `id`, for every provider. Closes the gap named in `04`'s verification step 10. |
 
 Reconcile fans out one step per repository, keyed on the repository id — never a loop index — and returns counts only. A workspace with fifty active assessments is fifty cheap GraphQL calls an hour against a 5,000-point budget per installation; the `assert-rate-limit-headroom` pattern from GitHub ingestion applies unchanged.
 
@@ -37,7 +37,8 @@ These are decisions about data on identifiable people, and they are recorded her
 | `assessment`, `assessment_repository`, activity, human reviews | The workspace | Cascade | Cascade | Until either deletion |
 | `assessment_model_review` + scores | The platform, about the candidate's work | Cascade | Cascade | Until either deletion |
 | The GitHub repository | The company | Untouched | Untouched | The company's choice |
-| `github_webhook_delivery` | The platform | Not linked | Not linked | **30 days**, purged by a daily cron |
+| `webhook_delivery` | The platform | Not linked | Not linked | **30 days**, purged by a daily cron, all providers |
+| `cal_unmatched_booking` (`10`) | The platform | Not linked | Attendee name and email | **30 days**, and the purge is mandatory rather than optional — these rows hold PII for someone who is not a lead and so do not cascade from `candidate_profile`. See `10`'s open questions. |
 | `llm_usage` rows for reviews | The platform | Not linked (no subject id, by design) | Not linked | Indefinite; carries no PII |
 
 The cascade from `candidate_profile` means a candidate who deletes their account takes every note a workspace wrote about them. That is the correct default for a platform that holds the data and the one most data-protection regimes expect; a workspace that wants its notes to survive is asking for a copy, and a "your notes on X were removed because X left the platform" line on the lead list is more honest than silently keeping them.
@@ -57,6 +58,7 @@ New write paths that a single account could spam, each a `RateLimiterRedis` with
 | Create workspace | `userId` | Low — a handful per day |
 | Invite member | `organizationId` | Modest |
 | Issue assessment | `organizationId` | Modest — every issue is a provisioning run and a GitHub invitation email |
+| Webhook ingress (Cal.com, `10`) | `organizationId` | Generous — a dropped booking is a lost call, so the limit is a backstop against abuse, not a throttle |
 | Webhook ingress | `installationId` | Generous — GitHub's own bursts on a busy repository are the ceiling, and a limit here returns 429 which GitHub treats as a failed delivery and redelivers |
 | Model review | `assessmentId` | The per-assessment budget from `08` is the real limit; no Redis limiter |
 
@@ -66,7 +68,7 @@ The search stream's limit already moved to `organizationId:userId` in `01`.
 
 ## The notification gap
 
-Nothing in this series sends an email or a push. Every state change a person would want to hear about — an invitation to a workspace, a scheduled call, an assessment invitation, a submission, a completed review — is visible only when they next open the app.
+Nothing in this series sends an email or a push. (`10` connects Cal.com, which sends its own booking confirmations. That is Cal.com emailing attendees it already has; the platform still has no email provider and no address book, and this gap is unchanged.) Every state change a person would want to hear about — an invitation to a workspace, a scheduled call, an assessment invitation, a submission, a completed review — is visible only when they next open the app.
 
 This is stated rather than solved because it is a vendor decision. The reversal, whenever it is taken:
 
@@ -84,6 +86,10 @@ Until then, the candidate dashboard's sidebar shows a count of pending invitatio
 ### Webhook secret rotation
 
 Register the new secret on the App with the old one still configured, update `GITHUB_APP_WEBHOOK_SECRET`, deploy, then remove the old. The signature check accepts one secret; during the window, deliveries signed with the old secret fail and are redelivered by GitHub once the deploy lands. Expect a few `failed` deliveries, not lost ones.
+
+### Cal.com webhook secret rotation (`10`)
+
+Not the same shape, and the difference matters: **Cal.com does not redeliver**, so a failed delivery is a lost booking rather than a delayed one. The secret is also per workspace and in the database, not an environment variable, so rotation is self-serve and there is no deploy. `10` therefore keeps the previous secret alongside the current one for 24 hours and verifies against either — rotation loses nothing, and the reconcile cron in `10` catches anything that still slips.
 
 ### App private key rotation
 

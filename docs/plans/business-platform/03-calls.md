@@ -98,7 +98,11 @@ export const call = pgTable(
 
 `call_participant` is `(callId, userId)` with a unique index, cascade on both. The creator is inserted as a participant by default.
 
-`call_link_kind` (`zoom`, `google_meet`, `microsoft_teams`, `cal_com`, `calendly`, `other`) is cosmetic — it picks an icon and tells the form whether the link is a *room* (Zoom, Meet) or a *booking page* (Cal.com, Calendly). For a booking page the platform records the link and the candidate books; `scheduledAt` is then edited after the fact. The form handles both without pretending to be a calendar.
+`call_link_kind` (`zoom`, `google_meet`, `microsoft_teams`, `cal_com`, `calendly`, `other`) picks an icon and tells the form whether the link is a *room* (Zoom, Meet) or a *booking page* (Cal.com, Calendly). For a room, a member enters the time. For a booking page, the platform records the link and the candidate books, and a member enters the time afterwards.
+
+The kind stays cosmetic, and it stays cosmetic after [`10-cal-com-scheduling.md`](./10-cal-com-scheduling.md). `cal_com` means "this saved link is a booking page", never "this workspace has a live integration" — `10` keys entirely off `organization_integration.status` and never off this enum. Conflating the two is a confusing bug waiting to happen, and one sentence here is cheaper than finding it later.
+
+In **this** PR every kind behaves the same way and every `scheduledAt` is typed by a human. Manual entry never goes away: it is the only path for every other kind, and the only path any workspace sees until it connects something.
 
 The partial unique index on `isDefault` mirrors the one-active-resume trick in `resume`: one default link per workspace, enforced by the database rather than the action.
 
@@ -170,7 +174,7 @@ The lead timeline from `02` interleaves transitions and calls by time; `lead-tim
 | `src/app/org/[orgSlug]/actions.ts`, `src/app/dashboard/actions.ts` | call actions; no candidate-side mutation yet |
 | `src/lib/enums/routes.ts` | `Calls` |
 
-No new environment variables, no packages.
+No new environment variables, no packages. This PR is deliberately buildable off `02` alone — `10` is where that budget changes, and keeping this line true verbatim is why the Cal.com work is a separate PR rather than a section of this one.
 
 ---
 
@@ -178,7 +182,9 @@ No new environment variables, no packages.
 
 **Copy the URL onto the call.** See the schema comment.
 
-**No calendar, no email, no video.** The stack has none of the three and each is a vendor decision. What a startup actually loses today is the *record*, not the invite; the invite they already send from their calendar. Recorded in `09` as a gap with a named reversal.
+**No email and no video in this PR, and no calendar the platform drives — ever.** The record is what a startup actually lacks; the invite they already send from their own calendar. Email is a gap with a named reversal in `09-operations.md`. Video is permanently out of scope: the platform does not host or dial.
+
+Calendar arrives in [`10-cal-com-scheduling.md`](./10-cal-com-scheduling.md) as an optional, per-workspace, read-only booking source that fills this same `call` table. Nothing in this PR anticipates it, and a deployment that never connects Cal.com is complete as shipped. It is split out rather than folded in here precisely so this PR keeps its "no env vars, no packages, depends only on `02`" budget — a change that violates a PR's stated budget line is a different PR.
 
 **The candidate view is a separate service with an allowlisted column set.** The rest of the call row is workspace-private.
 
@@ -190,7 +196,7 @@ No new environment variables, no packages.
 
 - **Generating meeting links.** Requires a Zoom or Meet integration. The company already has links.
 - **ICS attachments or "add to calendar" buttons.** Cheap, but they need an email or a download, and the download version is a half-feature. Reconsider with the provider decision.
-- **Candidate-side confirm or decline.** Implies a notification back to the workspace. Same dependency.
+- **Candidate-side confirm or decline.** Implies a notification back to the workspace. Still blocked on email for the manual path; for a Cal.com booking the cancel and reschedule webhooks in `10` cover it without one.
 
 ---
 
@@ -210,5 +216,5 @@ No new environment variables, no packages.
 ## Open questions
 
 - **Time zones.** `scheduledAt` is stored UTC and rendered in the viewer's browser zone. A workspace in one zone and a candidate in another see different clock times of the same instant, which is correct, but the *form* should probably say which zone the entered time is in.
-- **Does the candidate get a way to say "I can't make it"?** Without notifications it would be a message nobody sees. Revisit with the provider.
+- **Does the candidate get a way to say "I can't make it"?** Without notifications it would be a message nobody sees. Answered for Cal.com bookings in `10` (they reschedule or cancel in Cal.com and the webhook updates the row); still open for manually entered calls.
 - **Should calls be schedulable from a pipeline-level view rather than only a lead?** Probably; it is a UI-only change.
