@@ -14,6 +14,7 @@ import type {
   SearchTerminalResult,
 } from "@/lib/schemas";
 import type { EventStreamClientEvent } from "@/lib/types/event-stream";
+import type { CandidateLeadSummary } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -74,6 +75,8 @@ export type TerminalResultLine = TerminalLineBase & {
   /** Which search produced this, so `open 3` means the newest run's third. */
   runIndex: number;
   result: SearchTerminalResult;
+  /** This person's leads in the workspace, so a reload shows them without a round trip. */
+  leads: CandidateLeadSummary[];
 };
 
 /** Anything the terminal can render, in one switchable union. */
@@ -136,4 +139,17 @@ export type SearchTerminalDispatch =
     }
   | { kind: TerminalDispatchKind.Draft; draft: string }
   | { kind: TerminalDispatchKind.Command; action: SearchTerminalAction }
-  | { kind: TerminalDispatchKind.ToggleEvidence; lineId: string };
+  | { kind: TerminalDispatchKind.ToggleEvidence; lineId: string }
+  | {
+      kind: TerminalDispatchKind.ShortlistLead;
+      lineId: string;
+      lead: CandidateLeadSummary;
+    };
+
+// The lead page has the same four facts off a different row, and fabricating a
+// whole SearchTerminalResult to reuse the helper would be a lie in a type.
+/** The fields buildCandidateFacts reads, from a result or from a lead. */
+export type CandidateFactsSource = Pick<
+  SearchTerminalResult,
+  "headline" | "location" | "yearsExperience" | "repositories"
+>;

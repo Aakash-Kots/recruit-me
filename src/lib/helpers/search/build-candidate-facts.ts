@@ -1,32 +1,14 @@
 import { SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT } from "@/lib/constants/search-terminal";
 import { formatMonthYear } from "@/lib/helpers/common/format-month-year";
-import type { SearchTerminalResult } from "@/lib/schemas";
+import { rankLanguagesByFrequency } from "@/lib/helpers/search/rank-languages-by-frequency";
+import type { CandidateFactsSource } from "@/lib/types/search-terminal";
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The languages this person's repositories are written in, most common first. */
-function toTopLanguages(result: SearchTerminalResult): string[] {
-  const counts = new Map<string, number>();
-  for (const repository of result.repositories) {
-    for (const language of repository.languages) {
-      counts.set(language, (counts.get(language) ?? 0) + 1);
-    }
-  }
-
-  return [...counts.entries()]
-    .sort(
-      ([leftLanguage, leftCount], [rightLanguage, rightCount]) =>
-        // Tie-broken on the name, or the row reorders between two identical runs.
-        rightCount - leftCount || leftLanguage.localeCompare(rightLanguage),
-    )
-    .slice(0, SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT)
-    .map(([language]) => language);
-}
-
-/** The most recent push across the repositories carried on this result. */
-function toLastActiveLabel(result: SearchTerminalResult): string | null {
+/** The most recent push across the repositories carried on this source. */
+function toLastActiveLabel(result: CandidateFactsSource): string | null {
   const timestamps = result.repositories
     .map((repository) => repository.lastActiveAt)
     .filter((value): value is string => value !== null);
@@ -50,7 +32,7 @@ function toLastActiveLabel(result: SearchTerminalResult): string | null {
 // ingestion actually produced is what stops a card from reading as broken; when
 // those columns start filling, the profile fields win without a code change.
 /** The one-line facts row under a candidate's name, best available source first. */
-export function buildCandidateFacts(result: SearchTerminalResult): string[] {
+export function buildCandidateFacts(result: CandidateFactsSource): string[] {
   const profileFacts = [
     result.headline,
     result.yearsExperience === null ? null : `${result.yearsExperience} yrs`,
@@ -59,7 +41,10 @@ export function buildCandidateFacts(result: SearchTerminalResult): string[] {
 
   if (profileFacts.length > 0) return profileFacts;
 
-  const languages = toTopLanguages(result);
+  const languages = rankLanguagesByFrequency({
+    languageLists: result.repositories.map((repository) => repository.languages),
+    limit: SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT,
+  });
   const lastActive = toLastActiveLabel(result);
 
   // Deliberately no repository count. `repositories` is the shortlist this

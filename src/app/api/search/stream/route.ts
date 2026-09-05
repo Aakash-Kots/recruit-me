@@ -25,6 +25,7 @@ import {
   type SearchStreamMessage,
 } from "@/lib/schemas";
 import type { EventStreamMessage } from "@/lib/types/event-stream";
+import type { CandidateLeadSummary } from "@/lib/types/leads";
 import { embedQuery } from "@/server/ai/voyage";
 import { getUser } from "@/server/auth";
 import {
@@ -35,6 +36,7 @@ import {
   readCachedSearchIntent,
   writeCachedSearchIntent,
 } from "@/server/cache/search-intent-cache";
+import { listCandidateLeads } from "@/server/services/leads/list-candidate-leads";
 import { findOrganizationMember } from "@/server/services/organizations/find-organization-member";
 import { redis } from "@/server/redis";
 import { rerankCandidates } from "@/server/services/search/rerank-candidates";
@@ -53,6 +55,8 @@ type RunSearchStreamInput = {
   signal: AbortSignal;
   /** The workspace whose search budget this run draws down. */
   organizationId: string;
+  /** Whose leads the result frames carry, which is the searcher's own view. */
+  actorUserId: string;
 };
 
 // /////////////////////////////////////////////
@@ -116,6 +120,7 @@ async function* runSearchStream({
   drops,
   signal,
   organizationId,
+  actorUserId,
 }: RunSearchStreamInput): AsyncGenerator<SearchStreamMessage> {
   let stage = SearchStage.Understand;
 
@@ -206,6 +211,22 @@ async function* runSearchStream({
       return;
     }
 
+    // One read for the whole page rather than one per card, so a result frame
+    // already knows which pipelines this person is in.
+    const leads = await listCandidateLeads({
+      organizationId,
+      actorUserId,
+      candidateProfileIds: results.map((result) => result.candidateProfileId),
+    });
+    const leadsByCandidate = leads.reduce(
+      (byCandidate, entry) =>
+        byCandidate.set(entry.candidateProfileId, [
+          ...(byCandidate.get(entry.candidateProfileId) ?? []),
+          entry,
+        ]),
+      new Map<string, CandidateLeadSummary[]>(),
+    );
+
     // One frame per person, emitted back to back and never paced: they are all
     // ready at the same instant, and a delay between them would be an animation
     // pretending to be work. The stagger on screen is a transition, not progress.
@@ -214,6 +235,7 @@ async function* runSearchStream({
         event: SearchStreamEvent.Result,
         result: toSearchTerminalResult(result),
         ordinal: index + 1,
+        leads: leadsByCandidate.get(result.candidateProfileId) ?? [],
       };
     }
   } catch (error) {
@@ -284,6 +306,7 @@ export async function GET(request: Request): Promise<Response> {
         ),
         signal: request.signal,
         organizationId,
+        actorUserId: user.id,
       }),
     ),
     signal: request.signal,

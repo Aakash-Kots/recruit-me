@@ -6,6 +6,8 @@ import { CandidateCardMatchReason } from "@/app/org/[orgSlug]/search/components/
 import { CandidateCardRepositories } from "@/app/org/[orgSlug]/search/components/candidate-card-repositories";
 import { CandidateCardSection } from "@/app/org/[orgSlug]/search/components/candidate-card-section";
 import { CandidateCardVerdicts } from "@/app/org/[orgSlug]/search/components/candidate-card-verdicts";
+import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { ShortlistContext } from "@/lib/types/pipelines";
 import type { TerminalResultLine } from "@/lib/types/search-terminal";
 import { Card, CardContent } from "@/shadcn-components/card";
 
@@ -18,7 +20,9 @@ type CandidateCardProps = {
   isDetailsOpen: boolean;
   /** True for the signed-in user's own profile, which search does not exclude. */
   isViewer: boolean;
+  shortlist: ShortlistContext;
   onToggleDetails: (lineId: string) => void;
+  onShortlist: (lineId: string, lead: CandidateLeadSummary) => void;
 };
 
 // /////////////////////////////////////////////
@@ -33,7 +37,9 @@ export function CandidateCard({
   line,
   isDetailsOpen,
   isViewer,
+  shortlist,
   onToggleDetails,
+  onShortlist,
 }: CandidateCardProps) {
   const detailsId = `${line.id}:details`;
 
@@ -46,7 +52,10 @@ export function CandidateCard({
           isViewer={isViewer}
           isDetailsOpen={isDetailsOpen}
           detailsId={detailsId}
+          shortlist={shortlist}
+          leads={line.leads}
           onToggleDetails={() => onToggleDetails(line.id)}
+          onShortlisted={(lead) => onShortlist(line.id, lead)}
         />
 
         {line.result.matchedChunks.length > 0 ? (

@@ -20,6 +20,8 @@ import {
   type SearchStreamMessage,
 } from "@/lib/schemas";
 import type { EventStreamClientEvent } from "@/lib/types/event-stream";
+import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { ShortlistContext } from "@/lib/types/pipelines";
 import type {
   SearchTerminalLine,
   SearchTerminalState,
@@ -41,6 +43,7 @@ type SearchTerminalProps = {
   /** The workspace's search page, which every query and drop navigates within. */
   searchRoute: string;
   viewerUserId: string;
+  shortlist: ShortlistContext;
 };
 
 // /////////////////////////////////////////////
@@ -75,7 +78,8 @@ function toInitialState({
 
 /** The whole search surface: one scroll buffer and one prompt. */
 export function SearchTerminal(props: SearchTerminalProps) {
-  const { pendingQuery, streamUrl, drops, searchRoute, viewerUserId } = props;
+  const { pendingQuery, streamUrl, drops, searchRoute, viewerUserId, shortlist } =
+    props;
 
   const router = useRouter();
   const promptRef = useRef<HTMLInputElement | null>(null);
@@ -154,6 +158,10 @@ export function SearchTerminal(props: SearchTerminalProps) {
     dispatch({ kind: TerminalDispatchKind.ToggleEvidence, lineId });
   }
 
+  function handleShortlist(lineId: string, lead: CandidateLeadSummary) {
+    dispatch({ kind: TerminalDispatchKind.ShortlistLead, lineId, lead });
+  }
+
   function handleFocusPrompt() {
     promptRef.current?.focus();
   }
@@ -169,7 +177,9 @@ export function SearchTerminal(props: SearchTerminalProps) {
         drops={drops}
         searchRoute={searchRoute}
         viewerUserId={viewerUserId}
+        shortlist={shortlist}
         onToggleDetails={handleToggleDetails}
+        onShortlist={handleShortlist}
         onUseExample={(example) =>
           dispatch({ kind: TerminalDispatchKind.Draft, draft: example })
         }

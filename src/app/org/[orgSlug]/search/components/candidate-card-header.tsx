@@ -1,8 +1,11 @@
 "use client";
 
 import { CaretDown } from "@phosphor-icons/react/ssr";
+import { ShortlistControl } from "@/app/org/[orgSlug]/search/components/shortlist-control";
 import { buildCandidateFacts } from "@/lib/helpers/search/build-candidate-facts";
 import type { SearchTerminalResult } from "@/lib/schemas";
+import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { ShortlistContext } from "@/lib/types/pipelines";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -16,7 +19,11 @@ type CandidateCardHeaderProps = {
   isDetailsOpen: boolean;
   /** The id of the expansion this header's button controls. */
   detailsId: string;
+  shortlist: ShortlistContext;
+  /** The pipelines this person is already in, as the card knows them. */
+  leads: CandidateLeadSummary[];
   onToggleDetails: () => void;
+  onShortlisted: (lead: CandidateLeadSummary) => void;
 };
 
 type CandidateCardFactsProps = {
@@ -55,7 +62,10 @@ export function CandidateCardHeader({
   isViewer,
   isDetailsOpen,
   detailsId,
+  shortlist,
+  leads,
   onToggleDetails,
+  onShortlisted,
 }: CandidateCardHeaderProps) {
   return (
     <div className="flex flex-col gap-1">
@@ -90,9 +100,20 @@ export function CandidateCardHeader({
 
         {/* Outside the button, so the accessible name stays "3 Dana Okafor"
             rather than trailing a number nobody asked to have read out. */}
-        <span className="text-muted-foreground shrink-0 font-mono text-sm">
-          {result.finalScore.toFixed(2)} fit
-        </span>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-muted-foreground font-mono text-sm">
+            {result.finalScore.toFixed(2)} fit
+          </span>
+
+          {/* Offered on your own card too, for the same reason search returns
+              you at all: with one profile in the corpus, nothing else is testable. */}
+          <ShortlistControl
+            candidateProfileId={result.candidateProfileId}
+            shortlist={shortlist}
+            leads={leads}
+            onShortlisted={onShortlisted}
+          />
+        </div>
       </div>
 
       <CandidateCardFacts result={result} />

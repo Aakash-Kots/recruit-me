@@ -180,6 +180,12 @@ export type CandidateRepository = {
   isMatched: boolean;
 };
 
+/** One frequency ranking over several lists of languages. */
+export type RankLanguagesInput = {
+  languageLists: string[][];
+  limit: number;
+};
+
 /** One ranked person, with everything a recruiter needs to interrogate the rank. */
 export type SearchResult = RerankedCandidate & {
   finalScore: number;

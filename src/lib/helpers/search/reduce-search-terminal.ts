@@ -183,6 +183,7 @@ function reduceStreamMessage(
         ordinal: message.ordinal,
         runIndex: state.runIndex,
         result: message.result,
+        leads: message.leads,
       };
 
       return state.lines.some((existing) => existing.id === id)
@@ -344,6 +345,18 @@ export function reduceSearchTerminal(
 
     case TerminalDispatchKind.ToggleEvidence:
       return toggleEvidence(state, dispatch.lineId);
+
+    // Appended to the line the card was rendered from rather than refetched:
+    // the server has already named the stage the lead landed in.
+    case TerminalDispatchKind.ShortlistLead:
+      return {
+        ...state,
+        lines: state.lines.map((line) =>
+          line.id === dispatch.lineId && line.kind === TerminalLineKind.Result
+            ? { ...line, leads: [...line.leads, dispatch.lead] }
+            : line,
+        ),
+      };
 
     case TerminalDispatchKind.Stream: {
       const { event } = dispatch;

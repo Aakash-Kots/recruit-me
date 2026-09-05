@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
-import { WorkspaceOverview } from "@/app/org/[orgSlug]/components/workspace-overview";
+import { redirect } from "next/navigation";
+import { OrgSection } from "@/lib/enums/organizations";
+import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -10,18 +11,14 @@ type OrgOverviewPageProps = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-export const metadata: Metadata = { title: "Workspace · recruit-me" };
-
-// /////////////////////////////////////////////
 /* Page */
 // /////////////////////////////////////////////
 
-/** The workspace's front door; the layout gates access. */
+// Pipelines is the work, so the workspace root forwards to it rather than
+// holding a summary page nobody would come back to twice.
+/** The workspace's front door, which is its pipelines. */
 export default async function OrgOverviewPage({ params }: OrgOverviewPageProps) {
   const { orgSlug } = await params;
 
-  return <WorkspaceOverview orgSlug={orgSlug} />;
+  redirect(buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines }));
 }

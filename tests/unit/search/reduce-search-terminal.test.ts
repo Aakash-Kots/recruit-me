@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 import { EventStreamClientEventKind } from "@/lib/enums/event-stream";
+import { LeadStatus } from "@/lib/enums/leads";
 import {
   SearchStage,
   SearchStreamEvent,
@@ -95,6 +96,7 @@ function applyResults(
           event: SearchStreamEvent.Result,
           result,
           ordinal: index + 1,
+          leads: [],
         }),
       ),
     state,
@@ -335,6 +337,28 @@ describe("reduceSearchTerminal", () => {
       kind: TerminalLineKind.Error,
       text: "The connection was lost. Press enter to re-run.",
     });
+  });
+
+  test("shortlisting appends the lead to that card and no other", () => {
+    const withResults = applyResults(buildState(), [
+      buildResult("a"),
+      buildResult("b"),
+    ]);
+    const next = reduceSearchTerminal(withResults, {
+      kind: TerminalDispatchKind.ShortlistLead,
+      lineId: "1:result:a",
+      lead: {
+        leadId: "ld-1",
+        candidateProfileId: "a",
+        pipelineId: "pl-1",
+        pipelineName: "Backend hire",
+        stageName: "Sourced",
+        status: LeadStatus.Active,
+      },
+    });
+
+    expect(next.lines[0]).toMatchObject({ id: "1:result:a", leads: [{ leadId: "ld-1" }] });
+    expect(next.lines[1]).toMatchObject({ id: "1:result:b", leads: [] });
   });
 
   test("clear empties the buffer and any expansions with it", () => {

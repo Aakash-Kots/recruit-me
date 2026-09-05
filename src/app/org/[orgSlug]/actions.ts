@@ -1,22 +1,38 @@
 "use server";
 import { headers } from "next/headers";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { LeadSource } from "@/lib/enums/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
+  addLeadNoteSchema,
   createJoinLinkSchema,
+  createPipelineSchema,
   invitationIdSchema,
   inviteMemberSchema,
   joinLinkIdSchema,
+  leadNoteIdSchema,
+  moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
+  setLeadStatusSchema,
+  shortlistCandidateSchema,
+  updateLeadNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
+  updatePipelineSchema,
+  updatePipelineStagesSchema,
 } from "@/lib/schemas";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
+import { addLeadNote } from "@/server/services/leads/add-lead-note";
+import { createLead } from "@/server/services/leads/create-lead";
+import { deleteLeadNote } from "@/server/services/leads/delete-lead-note";
+import { moveLead } from "@/server/services/leads/move-lead";
+import { setLeadStatus } from "@/server/services/leads/set-lead-status";
+import { updateLeadNote } from "@/server/services/leads/update-lead-note";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { createJoinLink } from "@/server/services/organizations/create-join-link";
@@ -26,6 +42,9 @@ import { removeMember } from "@/server/services/organizations/remove-member";
 import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link";
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
+import { createPipeline } from "@/server/services/pipelines/create-pipeline";
+import { updatePipeline } from "@/server/services/pipelines/update-pipeline";
+import { updatePipelineStages } from "@/server/services/pipelines/update-pipeline-stages";
 
 // /////////////////////////////////////////////
 /* Actions */
@@ -150,5 +169,116 @@ export const revokeWorkspaceJoinLink = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       joinLinkId: input.joinLinkId,
+    }),
+});
+
+/** Open a new pipeline, already carrying the default stages. */
+export const createWorkspacePipeline = createAuthenticatedAction({
+  schema: createPipelineSchema,
+  handler: ({ input, user }) =>
+    createPipeline({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      name: input.name,
+      description: input.description,
+    }),
+});
+
+/** Rename a pipeline, rewrite its description, or open and close it. */
+export const updateWorkspacePipeline = createAuthenticatedAction({
+  schema: updatePipelineSchema,
+  handler: ({ input, user }) =>
+    updatePipeline({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      pipelineId: input.pipelineId,
+      name: input.name,
+      description: input.description,
+      status: input.status,
+    }),
+});
+
+/** Save a pipeline's whole stage list: adds, renames, reorders and deletes. */
+export const saveWorkspacePipelineStages = createAuthenticatedAction({
+  schema: updatePipelineStagesSchema,
+  handler: ({ input, user }) =>
+    updatePipelineStages({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      pipelineId: input.pipelineId,
+      stages: input.stages,
+      reassignments: input.reassignments,
+    }),
+});
+
+/** Put a candidate found in search into a pipeline as a new lead. */
+export const shortlistCandidate = createAuthenticatedAction({
+  schema: shortlistCandidateSchema,
+  handler: ({ input, user }) =>
+    createLead({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      pipelineId: input.pipelineId,
+      candidateProfileId: input.candidateProfileId,
+      source: LeadSource.Search,
+    }),
+});
+
+/** Move a lead to another stage of its own pipeline. */
+export const moveWorkspaceLead = createAuthenticatedAction({
+  schema: moveLeadSchema,
+  handler: ({ input, user }) =>
+    moveLead({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      leadId: input.leadId,
+      toStageId: input.toStageId,
+    }),
+});
+
+/** Record a lead's outcome, or reopen it. */
+export const setWorkspaceLeadStatus = createAuthenticatedAction({
+  schema: setLeadStatusSchema,
+  handler: ({ input, user }) =>
+    setLeadStatus({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      leadId: input.leadId,
+      status: input.status,
+    }),
+});
+
+/** Write a note on a lead. */
+export const addWorkspaceLeadNote = createAuthenticatedAction({
+  schema: addLeadNoteSchema,
+  handler: ({ input, user }) =>
+    addLeadNote({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      leadId: input.leadId,
+      body: input.body,
+    }),
+});
+
+/** Rewrite one of your own notes. */
+export const editWorkspaceLeadNote = createAuthenticatedAction({
+  schema: updateLeadNoteSchema,
+  handler: ({ input, user }) =>
+    updateLeadNote({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      noteId: input.noteId,
+      body: input.body,
+    }),
+});
+
+/** Delete one of your own notes. */
+export const removeWorkspaceLeadNote = createAuthenticatedAction({
+  schema: leadNoteIdSchema,
+  handler: ({ input, user }) =>
+    deleteLeadNote({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      noteId: input.noteId,
     }),
 });

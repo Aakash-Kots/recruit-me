@@ -22,6 +22,8 @@ export const ORGANIZATION_RESERVED_SLUGS: readonly string[] = [
   "settings",
   "members",
   "search",
+  "pipelines",
+  "leads",
 ];
 
 /** How long an open join link stays usable when no expiry is chosen. */

@@ -12,6 +12,13 @@ import {
   RESUME_REVISION_MAX_SUMMARY_CHARACTERS,
   RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
+import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
+import {
+  PIPELINE_DESCRIPTION_MAX_CHARACTERS,
+  PIPELINE_NAME_MAX_CHARACTERS,
+  PIPELINE_STAGE_MAX_COUNT,
+  PIPELINE_STAGE_NAME_MAX_CHARACTERS,
+} from "@/lib/constants/pipelines";
 import {
   ORGANIZATION_JOIN_LINK_MAX_TTL_SECONDS,
   ORGANIZATION_JOIN_LINK_ROLES,
@@ -27,7 +34,9 @@ import {
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
+import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
+import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
 import {
   SearchIntentFacet,
   SearchStage,
@@ -37,6 +46,9 @@ import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
 import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
+// Type-only, so the cycle with types/leads.ts (which imports the terminal shapes
+// from here) is erased at compile time and never reaches the bundle.
+import type { CandidateLeadSummary } from "@/lib/types/leads";
 // Type-only, so the cycle with types/search.ts (which imports SearchIntent from
 // here) is erased at compile time and never reaches the bundle.
 import type { CitedEvidence, ScoreBreakdown } from "@/lib/types/search";
@@ -628,6 +640,19 @@ export const searchTerminalResultSchema = z.object({
 });
 export type SearchTerminalResult = z.infer<typeof searchTerminalResultSchema>;
 
+// `satisfies` for the same reason the evidence schema uses it: the shape is
+// carried whole from src/lib/types/leads.ts and cannot be derived from it.
+/** One of a candidate's leads in this workspace, as the stream carries it. */
+export const searchTerminalLeadSchema = z.object({
+  leadId: z.string(),
+  candidateProfileId: z.string(),
+  pipelineId: z.string(),
+  pipelineName: z.string(),
+  stageName: z.string(),
+  status: z.enum(LeadStatus),
+}) satisfies z.ZodType<CandidateLeadSummary>;
+export type SearchTerminalLead = z.infer<typeof searchTerminalLeadSchema>;
+
 /** Every message the search stream can emit, discriminated by its event name. */
 export const searchStreamMessageSchema = z.discriminatedUnion("event", [
   // Only the stage, never a count or a duration: the sentence the page shows
@@ -654,6 +679,10 @@ export const searchStreamMessageSchema = z.discriminatedUnion("event", [
     result: searchTerminalResultSchema,
     /** 1-based rank, decided by the server so the client never counts frames. */
     ordinal: z.number().int().positive(),
+    // Carried on the frame rather than fetched by the card: a reloaded search
+    // shows the badge without a second round trip per person.
+    /** This person's leads in the workspace that ran the search. */
+    leads: z.array(searchTerminalLeadSchema),
   }),
   // Sent only when nobody came back. Both counts, because "chunks matched but
   // nobody survived hydration" and "nothing matched at all" look identical on
@@ -771,6 +800,138 @@ export const joinLinkTokenSchema = z.object({
   token: z.string().min(1),
 });
 export type JoinLinkTokenInput = z.infer<typeof joinLinkTokenSchema>;
+
+// /////////////////////////////////////////////
+/* Pipelines */
+// /////////////////////////////////////////////
+
+/** A pipeline being created inside a workspace. */
+export const createPipelineSchema = z.object({
+  organizationId: z.string().min(1),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a pipeline name")
+    .max(PIPELINE_NAME_MAX_CHARACTERS),
+  description: z
+    .string()
+    .trim()
+    .max(PIPELINE_DESCRIPTION_MAX_CHARACTERS)
+    .nullable(),
+});
+export type CreatePipelineInput = z.infer<typeof createPipelineSchema>;
+
+/** The fields of a pipeline its settings page changes. */
+export const updatePipelineSchema = z.object({
+  organizationId: z.string().min(1),
+  pipelineId: z.string().min(1),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a pipeline name")
+    .max(PIPELINE_NAME_MAX_CHARACTERS),
+  description: z
+    .string()
+    .trim()
+    .max(PIPELINE_DESCRIPTION_MAX_CHARACTERS)
+    .nullable(),
+  status: z.enum(PipelineStatus),
+});
+export type UpdatePipelineInput = z.infer<typeof updatePipelineSchema>;
+
+// A null id is a stage that does not exist yet, which is what lets the editor
+// submit added, renamed and reordered stages as one list.
+/** One stage as the editor submits it. */
+export const pipelineStageEditSchema = z.object({
+  id: z.string().min(1).nullable(),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a stage name")
+    .max(PIPELINE_STAGE_NAME_MAX_CHARACTERS),
+  kind: z.enum(PipelineStageKind),
+});
+export type PipelineStageEdit = z.infer<typeof pipelineStageEditSchema>;
+
+/** Where the leads of a stage being deleted should go instead. */
+export const stageReassignmentSchema = z.object({
+  fromStageId: z.string().min(1),
+  toStageId: z.string().min(1),
+});
+export type StageReassignment = z.infer<typeof stageReassignmentSchema>;
+
+/** The whole stage list of one pipeline, submitted as a single edit. */
+export const updatePipelineStagesSchema = z.object({
+  organizationId: z.string().min(1),
+  pipelineId: z.string().min(1),
+  stages: z
+    .array(pipelineStageEditSchema)
+    .min(1, "A pipeline needs at least one stage")
+    .max(PIPELINE_STAGE_MAX_COUNT),
+  reassignments: z.array(stageReassignmentSchema),
+});
+export type UpdatePipelineStagesInput = z.infer<
+  typeof updatePipelineStagesSchema
+>;
+
+// /////////////////////////////////////////////
+/* Leads */
+// /////////////////////////////////////////////
+
+/** A candidate being put into a pipeline from the search page. */
+export const shortlistCandidateSchema = z.object({
+  organizationId: z.string().min(1),
+  pipelineId: z.string().min(1),
+  candidateProfileId: z.string().min(1),
+});
+export type ShortlistCandidateInput = z.infer<typeof shortlistCandidateSchema>;
+
+/** A lead being moved to another stage of its own pipeline. */
+export const moveLeadSchema = z.object({
+  organizationId: z.string().min(1),
+  leadId: z.string().min(1),
+  toStageId: z.string().min(1),
+});
+export type MoveLeadInput = z.infer<typeof moveLeadSchema>;
+
+/** A lead's outcome being recorded, or the lead being reopened. */
+export const setLeadStatusSchema = z.object({
+  organizationId: z.string().min(1),
+  leadId: z.string().min(1),
+  status: z.enum(LeadStatus),
+});
+export type SetLeadStatusInput = z.infer<typeof setLeadStatusSchema>;
+
+/** A note being written on a lead. */
+export const addLeadNoteSchema = z.object({
+  organizationId: z.string().min(1),
+  leadId: z.string().min(1),
+  body: z
+    .string()
+    .trim()
+    .min(1, "Write something first")
+    .max(LEAD_NOTE_MAX_CHARACTERS),
+});
+export type AddLeadNoteInput = z.infer<typeof addLeadNoteSchema>;
+
+/** A note being rewritten by its author. */
+export const updateLeadNoteSchema = z.object({
+  organizationId: z.string().min(1),
+  noteId: z.string().min(1),
+  body: z
+    .string()
+    .trim()
+    .min(1, "Write something first")
+    .max(LEAD_NOTE_MAX_CHARACTERS),
+});
+export type UpdateLeadNoteInput = z.infer<typeof updateLeadNoteSchema>;
+
+/** Identifies one note inside a workspace. */
+export const leadNoteIdSchema = z.object({
+  organizationId: z.string().min(1),
+  noteId: z.string().min(1),
+});
+export type LeadNoteIdInput = z.infer<typeof leadNoteIdSchema>;
 
 // /////////////////////////////////////////////
 /* Evaluation harness */

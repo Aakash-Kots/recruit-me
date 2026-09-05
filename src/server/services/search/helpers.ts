@@ -4,6 +4,7 @@ import {
   cosineDistance,
   desc,
   eq,
+  inArray,
   isNotNull,
   type SQL,
   sql,
@@ -14,11 +15,19 @@ import {
   SEARCH_HNSW_EF_SEARCH,
   SEARCH_HNSW_ITERATIVE_SCAN_MODE,
 } from "@/lib/constants/search";
+import { CLAIM_EVIDENCE_VERSION } from "@/lib/constants/verification";
 import { toChunkType } from "@/lib/helpers/chunks/to-chunk-type";
+import { toClaimType } from "@/lib/helpers/claims/to-claim-type";
+import { toClaimVerdict } from "@/lib/helpers/claims/to-claim-verdict";
 import type { SearchIntent } from "@/lib/schemas";
-import type { RankedChunk } from "@/lib/types/search";
-import { dbRead } from "@/server/db/client";
-import { candidateProfile, profileChunk } from "@/server/db/schema";
+import type { RankedChunk, SearchClaimVerdict } from "@/lib/types/search";
+import { type DbOrTransaction, dbRead } from "@/server/db/client";
+import {
+  candidateProfile,
+  claimEvidence,
+  profileChunk,
+  profileClaim,
+} from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -32,6 +41,11 @@ type VectorRetrievalInput = {
 type FullTextRetrievalInput = {
   semanticQuery: string;
   filters: SQL[];
+};
+
+type ReadAdjudicatedClaimVerdictsInput = {
+  candidateProfileIds: string[];
+  database?: DbOrTransaction;
 };
 
 type RetrievedRow = {
@@ -86,6 +100,51 @@ export function supportsIterativeScan(): Promise<boolean> {
   return iterativeScanSupport;
 }
 
+// Shared by search, which then filters these down to the claims one query is
+// asking about, and by the lead page, which shows every one of them.
+/** Every adjudicated verdict on these people, narrowed to the enums. */
+export async function readAdjudicatedClaimVerdicts({
+  candidateProfileIds,
+  database = dbRead,
+}: ReadAdjudicatedClaimVerdictsInput): Promise<SearchClaimVerdict[]> {
+  if (candidateProfileIds.length === 0) return [];
+
+  const rows = await database
+    .select({
+      profileClaimId: profileClaim.id,
+      candidateProfileId: profileClaim.candidateProfileId,
+      claimType: profileClaim.claimType,
+      statement: profileClaim.statement,
+      subject: profileClaim.subject,
+      normalizedSubject: profileClaim.normalizedSubject,
+      verdict: claimEvidence.verdict,
+      confidence: claimEvidence.confidence,
+      rationale: claimEvidence.rationale,
+      adjudicatedAt: claimEvidence.adjudicatedAt,
+      citedRepositoryIds: claimEvidence.citedRepositoryIds,
+      citedCommitIds: claimEvidence.citedCommitIds,
+    })
+    .from(claimEvidence)
+    .innerJoin(profileClaim, eq(profileClaim.id, claimEvidence.profileClaimId))
+    .where(
+      and(
+        inArray(profileClaim.candidateProfileId, candidateProfileIds),
+        // Per-version unique key, so an unfiltered read would return both
+        // generations side by side after a bump.
+        eq(claimEvidence.evidenceVersion, CLAIM_EVIDENCE_VERSION),
+      ),
+    );
+
+  // Narrowed at the boundary so the scorer indexes VERDICT_WEIGHTS with an enum
+  // rather than whatever string the column happened to hold.
+  return rows.flatMap((row) => {
+    const verdict = toClaimVerdict(row.verdict);
+    const claimType = toClaimType(row.claimType);
+    if (!verdict || !claimType) return [];
+    return [{ ...row, verdict, claimType }];
+  });
+}
+
 /** Narrow retrieved rows to the enum, dropping any chunk type we cannot read. */
 function toRankedChunks(rows: RetrievedRow[]): RankedChunk[] {
   return rows.flatMap((row) => {
@@ -119,9 +178,9 @@ export function buildHardFilters(intent: SearchIntent): SQL[] {
     isNotNull(profileChunk.embedding),
   ];
 
-  // A searcher currently sees themselves. Deliberate and temporary, so that a
-  // corpus holding one profile returns anything at all; reverse by adding
-  // ne(candidateProfile.userId, viewerUserId) once there is a second profile.
+  // A searcher currently sees themselves, and CandidateCardHeader lets them
+  // shortlist themselves for the same reason. Both reverse together once there
+  // is a second profile: add ne(candidateProfile.userId, viewerUserId) here.
 
   // minYearsExperience and locations are parsed but never filtered on:
   // candidate_profile.years_experience and .location have no writer yet, so every

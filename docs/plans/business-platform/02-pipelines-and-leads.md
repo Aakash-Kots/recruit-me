@@ -256,3 +256,13 @@ Optimistic UI on move and status, per `.claude/rules/code-style.md`, rolling bac
 - **Should notes support mentions or be plain text?** Plain text. Mentions imply notifications, which imply a provider.
 - **Pipeline templates across workspaces?** The default ladder is the only template. A "copy stages from another pipeline" action is cheap and probably wanted.
 - **What does a workspace see of a candidate who opted out after being shortlisted?** The lead row stays; the profile panel says they withdrew. Whether notes should be frozen at that point is a retention decision for `09`.
+
+---
+
+## Execution notes
+
+Two deviations from the design above, decided while implementing:
+
+- **Transition rows record the lead's status after the move.** `lead_stage_transition` carries a `lead_status` column (default `active`). The "from = to" convention alone cannot tell the timeline *what* happened, so an outcome recorded without leaving a stage would be indistinguishable from a no-op; with the column the timeline can say "Marked hired" against the stage it happened in.
+- **Both stage foreign keys on a transition are nullable and `set null`.** `lead.current_stage_id` still restricts, so a stage holding leads cannot be deleted without reassigning them. History is the opposite case: a deleted stage must neither block the delete through its transitions nor have them erased, so the timeline renders a null stage as "a removed stage". Reassignment writes its transition (deleted stage → target) before the stage row goes, so the move stays in the log.
+  - Consequence: a move *out of* a deleted stage has a null `from_stage_id`, which `buildLeadTimeline` reads as the lead arriving. The row survives and is dated correctly; only its wording is wrong, and only for stages that no longer exist.
