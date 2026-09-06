@@ -1,5 +1,6 @@
 // Keep every worktree on a single, shared Drizzle migration sequence by syncing
-// the migrations folder from origin/main and publishing new migrations back to it.
+// the migrations folder from origin/main and publishing new migrations — plus the
+// schema.ts they were generated from — back to it.
 
 import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +11,7 @@ import { join } from "node:path";
 // /////////////////////////////////////////////
 
 const MIGRATIONS_DIR = "src/server/db/migrations";
+const SCHEMA_FILE = "src/server/db/schema.ts";
 const MAIN_REF = "origin/main";
 
 // /////////////////////////////////////////////
@@ -48,7 +50,7 @@ export function syncMigrationsFromMain(): void {
   git(["reset", "--quiet", "--", MIGRATIONS_DIR]);
 }
 
-/** Publish the current migrations folder to origin/main via a throwaway worktree. */
+/** Publish the current migrations folder and schema.ts to origin/main via a throwaway worktree. */
 export function pushMigrationsToMain(commitMessage: string): void {
   const worktreePath = mkdtempSync(join(tmpdir(), "rm-migrations-"));
   try {
@@ -56,7 +58,12 @@ export function pushMigrationsToMain(commitMessage: string): void {
     const target = join(worktreePath, MIGRATIONS_DIR);
     rmSync(target, { recursive: true, force: true });
     cpSync(MIGRATIONS_DIR, target, { recursive: true });
-    git(["-C", worktreePath, "add", MIGRATIONS_DIR]);
+    // Publish schema.ts alongside its migrations so main's schema always matches
+    // the sequence; otherwise db:generate on main would emit a reverse migration.
+    const schemaTarget = join(worktreePath, SCHEMA_FILE);
+    rmSync(schemaTarget, { force: true });
+    cpSync(SCHEMA_FILE, schemaTarget);
+    git(["-C", worktreePath, "add", MIGRATIONS_DIR, SCHEMA_FILE]);
     git(["-C", worktreePath, "commit", "-m", commitMessage]);
     // No force: a rejected non-fast-forward push means another worktree pushed
     // first, so re-run db:generate to rebuild on top of the new sequence.

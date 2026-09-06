@@ -27,6 +27,8 @@ if (created.length === 0) {
 
 const tags = created.map((file) => file.replace(/\.sql$/, "")).join(", ");
 pushMigrationsToMain(`chore(db): add migration ${tags}`);
-console.log(`Pushed ${tags} to origin/main. Commit it on your feature branch too.`);
+console.log(
+  `Pushed ${tags} and schema.ts to origin/main. Commit schema.ts on your feature branch too.`,
+);
 
 export {};
