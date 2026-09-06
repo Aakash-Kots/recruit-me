@@ -185,6 +185,22 @@ export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
   "archived",
 ]);
 
+export const assessmentStatusEnum = pgEnum("assessment_status", [
+  "invited",
+  "accepted",
+  "in_progress",
+  "submitted",
+  "completed",
+  "declined",
+  "expired",
+  "cancelled",
+]);
+
+export const assessmentRepositoryStatusEnum = pgEnum(
+  "assessment_repository_status",
+  ["provisioned", "collaborator_accepted", "frozen", "archived"],
+);
+
 export const webhookProviderEnum = pgEnum("webhook_provider", [
   "github",
   "cal_com",
@@ -902,6 +918,91 @@ export const assessmentRubricCriterion = pgTable(
     ),
   ],
 );
+
+// An issued brief: one candidate, one lead, one workspace. Every milestone is a
+// timestamp column rather than an event log, because the milestones are exactly
+// what the company is allowed to see and a column per milestone keeps that
+// visible set legible in the schema.
+export const assessment = pgTable(
+  "assessment",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => lead.id, { onDelete: "cascade" }),
+    // Denormalized so the candidate dashboard never joins through lead to find
+    // its own assessments, and so a cascade from the profile is direct.
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    briefId: text("brief_id")
+      .notNull()
+      .references(() => assessmentBrief.id, { onDelete: "restrict" }),
+    briefVersion: integer("brief_version").notNull(),
+    status: assessmentStatusEnum("status").notNull().default("invited"),
+    disclosureVersion: integer("disclosure_version"),
+    dueAt: timestamp("due_at"),
+    invitedAt: timestamp("invited_at").notNull().defaultNow(),
+    acceptedAt: timestamp("accepted_at"),
+    startedAt: timestamp("started_at"),
+    submittedAt: timestamp("submitted_at"),
+    completedAt: timestamp("completed_at"),
+    closedAt: timestamp("closed_at"),
+    submissionPullRequestNumber: integer("submission_pull_request_number"),
+    provisioningError: text("provisioning_error"),
+    issuedByUserId: text("issued_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("assessment_org_status_idx").on(table.organizationId, table.status),
+    index("assessment_candidate_idx").on(table.candidateProfileId),
+    index("assessment_lead_idx").on(table.leadId),
+    index("assessment_due_status_idx").on(table.status, table.dueAt),
+  ],
+);
+
+// The repository provisioned in the company's account for one assessment.
+// `githubRepoId` is the join key the webhook dispatcher uses to decide whether a
+// delivery is one of ours.
+export const assessmentRepository = pgTable("assessment_repository", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  assessmentId: text("assessment_id")
+    .notNull()
+    .unique()
+    .references(() => assessment.id, { onDelete: "cascade" }),
+  installationId: text("installation_id")
+    .notNull()
+    .references(() => githubAppInstallation.id, { onDelete: "restrict" }),
+  githubRepoId: text("github_repo_id").notNull().unique(),
+  fullName: text("full_name").notNull(),
+  htmlUrl: text("html_url").notNull(),
+  defaultBranch: text("default_branch").notNull(),
+  candidateGithubLogin: text("candidate_github_login").notNull(),
+  // The SHA the repository had before the candidate could push. Everything at or
+  // before it is template, not work, and 07 excludes it by this line.
+  baselineSha: text("baseline_sha"),
+  status: assessmentRepositoryStatusEnum("status")
+    .notNull()
+    .default("provisioned"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
 
 // /////////////////////////////////////////////
 /* Resume ingestion tables */
