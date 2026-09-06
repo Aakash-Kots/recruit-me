@@ -1,8 +1,12 @@
 import {
   AssessmentBriefStatus,
+  AssessmentDisclosureVersion,
   AssessmentStatus,
+  CheckRunConclusion,
+  PullRequestSizeBucket,
 } from "@/lib/enums/assessments";
 import type {
+  AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
   DefaultRubricCriterion,
 } from "@/lib/types/assessments";
@@ -122,7 +126,7 @@ export const ASSESSMENT_BRIEF_STATUS_LABELS: Record<
 export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDisclosure[] =
   [
     {
-      version: 1,
+      version: AssessmentDisclosureVersion.V1,
       seen: [
         "when you accepted, started, and submitted",
         "each pull request: title, description, size, files, commits, CI results, reviews, and the dates it was opened and merged",
@@ -137,7 +141,8 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
   ];
 
 /** The disclosure version a candidate accepting today is shown. */
-export const ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION = 1;
+export const ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION =
+  AssessmentDisclosureVersion.V1;
 
 // The four states an assessment never leaves: the lifecycle is over, so a cancel
 // has nothing to act on and the lists file them apart from the live ones.
@@ -187,3 +192,71 @@ export const ASSESSMENT_COLLABORATOR_FROZEN_PERMISSION = "pull";
 
 /** The file a blank repository's brief is written to. */
 export const ASSESSMENT_BRIEF_README_PATH = "README.md";
+
+/** Commits requested per page of the assessment history walk; GitHub's maximum. */
+export const ASSESSMENT_COMMIT_PAGE_SIZE = 100;
+
+// 2,000 commits is far past any take-home, so hitting this means a walk went
+// wrong rather than a candidate being prolific.
+/** Pages the assessment history walk makes before it stops and warns. */
+export const ASSESSMENT_COMMIT_PAGE_LIMIT = 20;
+
+// Re-walking a day of already-stored history costs one page and covers a commit
+// that arrived while a previous walk was mid-flight.
+/** How far before the newest stored commit an incremental walk restarts. */
+export const ASSESSMENT_COMMIT_SYNC_OVERLAP_DAYS = 1;
+
+/** Attempts the activity reconcile makes before it fails. */
+export const ASSESSMENT_RECONCILE_RETRIES = 3;
+
+// Half-open bands: a band owns everything from its own `minLines` up to the next
+// one's, so 400 lines falls in exactly one bucket and 1000 is never dropped.
+/** The pull request size bands the distribution is drawn from, smallest first. */
+export const ASSESSMENT_PULL_REQUEST_SIZE_BUCKETS: readonly AssessmentPullRequestSizeBand[] =
+  [
+    {
+      bucket: PullRequestSizeBucket.UnderOneHundred,
+      minLines: 0,
+      label: "< 100",
+    },
+    {
+      bucket: PullRequestSizeBucket.OneHundredToFourHundred,
+      minLines: 100,
+      label: "100–399",
+    },
+    {
+      bucket: PullRequestSizeBucket.FourHundredToOneThousand,
+      minLines: 400,
+      label: "400–999",
+    },
+    {
+      bucket: PullRequestSizeBucket.OverOneThousand,
+      minLines: 1000,
+      label: "1000+",
+    },
+  ];
+
+// Neutral and skipped are passes, not failures: a matrix leg a path filter
+// skipped never ran, and failing a pull request for it would misread every
+// workflow that uses `if:`.
+/** The check run conclusions the CI verdict treats as passing. */
+export const ASSESSMENT_PASSING_CHECK_CONCLUSIONS: readonly CheckRunConclusion[] =
+  [
+    CheckRunConclusion.Success,
+    CheckRunConclusion.Neutral,
+    CheckRunConclusion.Skipped,
+  ];
+
+/** Lowest score a reviewer may give one rubric criterion. */
+export const ASSESSMENT_HUMAN_REVIEW_MIN_SCORE = 1;
+
+/** Highest score a reviewer may give one rubric criterion. */
+export const ASSESSMENT_HUMAN_REVIEW_MAX_SCORE = 5;
+
+// Bare numbers rather than labels: the criterion's own description is the anchor,
+// and inventing "Poor"/"Excellent" would be a rubric the company never wrote.
+/** Every score a reviewer may pick, lowest first. */
+export const ASSESSMENT_HUMAN_REVIEW_SCORES: readonly number[] = [1, 2, 3, 4, 5];
+
+/** Longest comment a reviewer may leave on one criterion, in characters. */
+export const ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS = 1_000;

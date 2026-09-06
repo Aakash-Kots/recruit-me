@@ -1,7 +1,14 @@
 import type {
   AssessmentBriefStatus,
+  AssessmentDisclosureVersion,
   AssessmentRepositoryStatus,
   AssessmentStatus,
+  CheckRunConclusion,
+  CheckRunStatus,
+  PullRequestCiVerdict,
+  PullRequestReviewState,
+  PullRequestSizeBucket,
+  PullRequestState,
 } from "@/lib/enums/assessments";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 
@@ -207,4 +214,256 @@ export type AssessmentRepositoryProvisionResult = {
   baselineSha: string | null;
   /** True when the repository was generated from a template, so it needs no README. */
   wasTemplated: boolean;
+};
+
+// /////////////////////////////////////////////
+/* Activity ingestion types */
+// /////////////////////////////////////////////
+
+// Everything a delivery handler or reconcile needs to act on one repository,
+// resolved in one join. All strings, so it crosses a step boundary intact.
+/** What an activity handler resolves before it touches GitHub or the database. */
+export type AssessmentActivityContext = {
+  assessmentId: string;
+  assessmentRepositoryId: string;
+  /** GitHub's numeric installation id, for minting a token. */
+  installationId: string;
+  ownerLogin: string;
+  repositoryName: string;
+  defaultBranch: string;
+  candidateGithubLogin: string;
+  baselineSha: string | null;
+};
+
+// ISO strings rather than Dates: this crosses an Inngest step boundary, where a
+// Date arrives back as a string anyway.
+/** Where an incremental commit walk restarts, and where the baseline sits. */
+export type AssessmentCommitWatermark = {
+  /** Null means walk the whole history, which is what anchors the baseline. */
+  since: string | null;
+  baselineCommittedAt: string | null;
+};
+
+/** One commit as the mapper produces it, before it is written. */
+export type IngestedAssessmentCommit = {
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  additions: number;
+  deletions: number;
+  changedFileCount: number | null;
+  isCandidateAuthored: boolean;
+  isBaseline: boolean;
+  isMergeCommit: boolean;
+};
+
+// Null when the source object carried none: `pulls.list` returns a summary
+// without them, and a reconcile must leave stored numbers alone rather than zero
+// them.
+/** The size fields a full pull request object carries. */
+export type IngestedPullRequestStats = {
+  additions: number;
+  deletions: number;
+  changedFileCount: number;
+  commitCount: number;
+};
+
+/** One pull request as the mapper produces it, before it is written. */
+export type IngestedAssessmentPullRequest = {
+  number: number;
+  title: string;
+  body: string | null;
+  state: PullRequestState;
+  isDraft: boolean;
+  headSha: string;
+  headRef: string;
+  stats: IngestedPullRequestStats | null;
+  openedAt: Date;
+  mergedAt: Date | null;
+  closedAt: Date | null;
+  githubUpdatedAt: Date;
+};
+
+/** One submitted review as the mapper produces it, before it is written. */
+export type IngestedAssessmentPullRequestReview = {
+  githubReviewId: string;
+  pullRequestNumber: number;
+  reviewerLogin: string;
+  state: PullRequestReviewState;
+  body: string | null;
+  submittedAt: Date;
+};
+
+/** One check run as the mapper produces it, before it is written. */
+export type IngestedAssessmentCheckRun = {
+  githubCheckRunId: string;
+  headSha: string;
+  name: string;
+  status: CheckRunStatus;
+  conclusion: CheckRunConclusion | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  htmlUrl: string | null;
+};
+
+// /////////////////////////////////////////////
+/* Metric types */
+// /////////////////////////////////////////////
+
+/** One line-count band of the pull request size distribution. */
+export type AssessmentPullRequestSizeBand = {
+  bucket: PullRequestSizeBucket;
+  /** The lowest line count in this band; the band runs up to the next one's. */
+  minLines: number;
+  label: string;
+};
+
+/** The commit fields the metrics read, including the three exclusion flags. */
+export type AssessmentCommitMetric = {
+  additions: number;
+  deletions: number;
+  isCandidateAuthored: boolean;
+  isBaseline: boolean;
+  isMergeCommit: boolean;
+};
+
+/** The pull request fields the metrics read. */
+export type AssessmentPullRequestMetric = {
+  state: PullRequestState;
+  isDraft: boolean;
+  additions: number;
+  deletions: number;
+  changedFileCount: number;
+  commitCount: number;
+  openedAt: Date;
+  ciVerdict: PullRequestCiVerdict;
+};
+
+/** The review fields the metrics read. */
+export type AssessmentReviewMetric = {
+  state: PullRequestReviewState;
+  /** A review the candidate left on their own pull request is not feedback. */
+  isCandidateAuthored: boolean;
+};
+
+/** Everything the metric computation reads, and nothing it does not. */
+export type ComputeAssessmentMetricsInput = {
+  commits: readonly AssessmentCommitMetric[];
+  pullRequests: readonly AssessmentPullRequestMetric[];
+  reviews: readonly AssessmentReviewMetric[];
+  acceptedAt: Date | null;
+  submittedAt: Date | null;
+};
+
+// Counts are 0 when nothing matched; anything with a denominator or an extremum
+// is null, because "wrote no code" and "we have no data" are different answers.
+/** The computed shape of a candidate's work, as both dashboards render it. */
+export type AssessmentMetrics = {
+  pullRequestCount: number;
+  mergedPullRequestCount: number;
+  meanPullRequestSize: number | null;
+  medianPullRequestSize: number | null;
+  pullRequestSizeBuckets: Record<PullRequestSizeBucket, number>;
+  meanFilesPerPullRequest: number | null;
+  meanCommitsPerPullRequest: number | null;
+  commitCount: number;
+  totalAdditions: number;
+  totalDeletions: number;
+  meanCommitSize: number | null;
+  largestCommitSize: number | null;
+  reviewCount: number;
+  changesRequestedCount: number;
+  /** An unrounded fraction, formatted at render. */
+  ciPassRate: number | null;
+  /** How many pull requests the pass rate is over, so the tile can say so. */
+  ciRatedPullRequestCount: number;
+  daysFromAcceptToFirstPullRequest: number | null;
+  daysFromAcceptToSubmit: number | null;
+};
+
+// /////////////////////////////////////////////
+/* Dashboard read models */
+// /////////////////////////////////////////////
+
+/** One check run at a pull request's head, as the checks list renders it. */
+export type AssessmentCheckRunView = {
+  name: string;
+  status: CheckRunStatus;
+  conclusion: CheckRunConclusion | null;
+  htmlUrl: string | null;
+};
+
+/** A check run before the latest-per-name rule has picked a winner. */
+export type AssessmentCheckRunCandidate = AssessmentCheckRunView & {
+  /** Compared numerically: a re-run has a greater id and no completion time yet. */
+  githubCheckRunId: string;
+  headSha: string;
+};
+
+/** One pull request row, which only the business ever sees. */
+export type AssessmentPullRequestView = {
+  number: number;
+  title: string;
+  htmlUrl: string;
+  state: PullRequestState;
+  isDraft: boolean;
+  additions: number;
+  deletions: number;
+  changedFileCount: number;
+  commitCount: number;
+  reviewCount: number;
+  changesRequestedCount: number;
+  ciVerdict: PullRequestCiVerdict;
+  checkRuns: readonly AssessmentCheckRunView[];
+  openedAt: Date;
+  mergedAt: Date | null;
+};
+
+// The disclosure a candidate accepted under decides what this may carry, so it
+// is a version-tagged union rather than one optional-laden shape. Adding V2 makes
+// every reader narrow, and makes the builder's switch stop compiling.
+/** What both dashboards show under disclosure version 1. */
+export type AssessmentDashboardV1 = {
+  disclosureVersion: AssessmentDisclosureVersion.V1;
+  /** False before a repository exists, so the tiles render dashes not an error. */
+  hasActivity: boolean;
+  metrics: AssessmentMetrics;
+};
+
+/** What a dashboard loader returns, tagged by the disclosure it was built under. */
+export type AssessmentDashboard = AssessmentDashboardV1;
+
+// /////////////////////////////////////////////
+/* Human review read models */
+// /////////////////////////////////////////////
+
+/** One reviewer's score against one criterion. */
+export type AssessmentHumanReviewScore = {
+  criterionId: string;
+  score: number;
+  comment: string | null;
+};
+
+// A weighted mean is null unless the reviewer covered every criterion: the
+// shares sum to less than one otherwise, so a partial mean reads low.
+/** One reviewer's whole sheet. */
+export type AssessmentHumanReviewSummary = {
+  reviewerUserId: string;
+  reviewerName: string;
+  scores: readonly AssessmentHumanReviewScore[];
+  weightedScore: number | null;
+  isComplete: boolean;
+};
+
+/** Everything the review page renders: the rubric, every sheet, and the actor's own. */
+export type AssessmentHumanReviewBoard = {
+  criteria: readonly RubricCriterionView[];
+  reviewers: readonly AssessmentHumanReviewSummary[];
+  /** The signed-in reviewer's own scores, seeding the form. */
+  ownScores: readonly AssessmentHumanReviewScore[];
+  /** The mean of the complete sheets, or null when no sheet is complete. */
+  overallWeightedMean: number | null;
+  /** Whether some single reviewer covered every criterion, which gates completion. */
+  hasCompleteScoreSet: boolean;
 };
