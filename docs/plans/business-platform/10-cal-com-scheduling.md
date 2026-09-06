@@ -81,7 +81,7 @@ POST /api/webhooks/cal/:endpointToken       (Hono, server/routes/cal-webhooks.ts
 
 The route resolves the workspace from the path, loads that workspace's secret, then verifies. `endpointToken` is opaque, unique, and rotatable, mirroring `organizationJoinLink.token` from `01`. It is not a secret — it identifies, and `X-Cal-Signature-256` authenticates.
 
-Everything after that is `04`'s `server/lib/webhooks/log-delivery.ts` with a different header name, a different secret resolver, and `sha256(rawBody)` as the delivery id. This PR adds no ingress infrastructure.
+Everything after that is `04`'s `server/lib/helpers/webhooks/log-delivery.ts` with a different header name, a different secret, an empty signature prefix (Cal.com sends a bare hex digest, GitHub prefixes `sha256=`), and `sha256(rawBody)` as the delivery id. It takes `{ headers, rawBody, config }` rather than a Hono `Context`, and it does not send the Inngest event — this route does, with its own event name. This PR adds no ingress infrastructure.
 
 Subscribed events: `BOOKING_CREATED`, `BOOKING_RESCHEDULED`, `BOOKING_CANCELLED`, `BOOKING_REJECTED`, `MEETING_ENDED`. Anything else is logged and marked `ignored`.
 
