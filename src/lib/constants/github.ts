@@ -7,6 +7,12 @@ import { GithubSyncStatus } from "@/lib/enums/github";
 /** Root of every GitHub link we compose; no table stores a URL. */
 export const GITHUB_BASE_URL = "https://github.com";
 
+// Owner logins are alphanumeric with hyphens and at most 39 characters;
+// repository names also allow dots and underscores, so `foo.github.io` is legal.
+/** Shape of an `owner/name` repository reference, checked before any request. */
+export const GITHUB_REPOSITORY_FULL_NAME_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+
 /** Display copy for each ingestion status. */
 export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
   [GithubSyncStatus.Pending]: "Queued",

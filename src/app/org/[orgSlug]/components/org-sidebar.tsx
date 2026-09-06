@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDots,
+  ClipboardText,
   Gear,
   GithubLogo,
   Kanban,
@@ -68,6 +69,11 @@ function buildNavItems(workspace: WorkspaceContext): OrgNavItem[] {
       href: buildOrgRoute({ slug, section: OrgSection.Calls }),
       label: "Calls",
       icon: CalendarDots,
+    },
+    {
+      href: buildOrgRoute({ slug, section: OrgSection.Briefs }),
+      label: "Briefs",
+      icon: ClipboardText,
     },
     {
       href: buildOrgRoute({ slug, section: OrgSection.Search }),
