@@ -146,6 +146,30 @@ Two details from the same delivery, both confirming design assumptions: `videoCa
 
 The spike should also settle that hidden booking questions are available on the free individual plan. Webhooks with a per-webhook signing secret and personal API keys are both free-tier features; what is paid is the Platform API for managed provisioning, which this PR explicitly does not do.
 
+**Settled during the build: the webhook is provisioned, not pasted.** Setting 10a up on a real account broke, and the failure mode was inherent to the design rather than incidental. The panel mints a fresh secret and endpoint token on every connect, so a reconnect silently invalidated the secret already pasted into Cal.com and every delivery came back `401` — with nothing in the product able to say why, because the app was right, Cal.com was right, and the two disagreed. Asking a human to keep two systems' secrets in sync is what produced that.
+
+Cal.com's v2 API exposes full webhook CRUD to a plain personal key on the free tier. This was probed live rather than read off the docs, and the docs are wrong in one place that matters:
+
+| Fact | Evidence |
+|---|---|
+| v1 is gone | `GET /v1/me` → `410`, with or without a key |
+| A free personal key authenticates against v2 | `GET /v2/me` → `200` with `Authorization: Bearer cal_…` |
+| Full webhook CRUD works on the free tier | `POST` → `201`, `GET /{id}` → `200`, `DELETE` → `200` |
+| **The webhook `id` is a UUID string** | `"c7bccc53-93b8-45a8-b441-922efb4a2ec4"` — **the docs say `number`**, so `provider_webhook_id` is `text` |
+| `userId` on the same object *is* a number | `3202915` — the two are not the same shape, and the schema encodes both |
+| `secret` is returned on read | which is a fact about Cal.com's API that is deliberately not a fact about ours |
+| Default `version` is `2021-10-20` | pinned explicitly, since `2026-07-27` exists and a moving default would reshape the payload under D4's parser |
+| Cal.com's own form over-subscribes | a hand-made webhook carries **22** triggers, not the five `CAL_SUBSCRIBED_WEBHOOK_EVENTS` declares |
+| `/v2/event-types` returns no URL | event types nest under `eventTypeGroups`; `bookerUrl` and `profile.slug` are on the group, `slug` on the type, and only the three together address a booking page |
+
+So `connectCalCom` registers the webhook itself. Setup collapses from "paste a key, fill in a form in another product, save a link, verify" to **"paste a key, pick your link, book once."** The secret cannot drift, because no human ever holds it.
+
+Three things this deliberately does not do. Provisioning **never fails the connect**: a key too narrow to manage webhooks, or a Cal.com outage, leaves `provider_webhook_id` null and the panel falls back to the manual checklist verbatim — an org with a narrow key keeps a working integration. Provisioning runs **after** the insert, because the subscriber URL needs the endpoint token that insert mints, and a failure must never orphan a Cal.com webhook pointing at a workspace we did not save. And it **adopts by subscriber URL before creating**, because reconnecting would otherwise leave the old webhook live and Cal.com would deliver every booking twice — the delivery-id hash dedupes the copy, so it is not a correctness bug, but it doubles volume and orphans a webhook we can no longer name.
+
+Rotation moves to `PATCH`, and the dual-secret window from 10b is absorbed into 10a rather than deferred, because it is what makes rotation safe: a `PATCH` is not atomic with deliveries already in flight and Cal.com does not redeliver, so a booking signed with the outgoing secret between the write and the read would be lost for good. `secrets[]` on `WebhookIngressConfig` was already widened for exactly this.
+
+The hidden `recruitMeRef` booking question is demoted from requirement to recommendation throughout, per the spike result below: `metadata` round-trips on a plain booking page, so attribution works without it and the question is a second carrier rather than a gate.
+
 **Settled during the build: the API base is v2.** `api.cal.com/v1` was decommissioned and now answers every request with `410 Gone` and a migration notice, so the `?apiKey=` query-parameter auth this build first shipped could never have worked. `readCalAccount` sends the personal API key as an `Authorization: Bearer` header against `api.cal.com/v2` and reads the account out of v2's `data` envelope rather than v1's `user` one. Versioned v2 endpoints also want a `cal-api-version` header — `/me` is not one of them, but `GET /bookings` is, so 10b's reconcile has to add it.
 
 ---
@@ -160,7 +184,7 @@ Ordered so `bun run check` can pass after each step.
 
 Three new tables, all cascading from `organization`:
 
-- **`organization_integration`** — per provider, `uniqueIndex(organizationId, provider)`, `endpointToken` unique. 10a omits `encryptedPreviousWebhookSecret` / `previousWebhookSecretExpiresAt`; 10b adds them.
+- **`organization_integration`** — per provider, `uniqueIndex(organizationId, provider)`, `endpointToken` unique. Also carries `provider_webhook_id` (`text` unique, null means never provisioned), `webhook_provisioned_at`, and the rotation pair `sealed_previous_webhook_secret` / `previous_webhook_secret_expires_at` — absorbed from 10b, since rotation is unsafe without them.
 - **`call_booking_invite`** — `(organizationId, leadId, token unique, kind, bookingUrl, bookingCount, expiresAt, revokedAt, createdByUserId)`, cascading from `lead`. Status is **derived, not stored**, and deliberately has no `booked` value: a booked invite must keep resolving forever so reschedules land.
 - **`cal_unmatched_booking`** — `organizationId`, `externalBookingUid`, `unmatchedReason`, `attendeeName`, `attendeeEmail`, `startsAt`, `meetingUrl`, `payload`, `resolvedCallId`, `receivedAt`, `dismissedAt`.
 

@@ -24,6 +24,7 @@ This file is the repo-wide briefing for coding agents. Keep it short: only rules
 - **Diffs** — always against `main`: `git diff main...HEAD`, `git log main..HEAD`.
 - **Commits** — conventional format (`feat:`, `fix:`, `refactor:`, `chore:`, `perf:`), under 72 chars. Never `git add .` — stage files by name.
 - **Never push to `main`.** Always push to the feature branch: `git push origin HEAD:<feature-branch>`. Confirm the branch with `git rev-parse --abbrev-ref HEAD` first.
+  - **One carve-out, and it is not yours to invoke by hand:** `bun run db:generate` publishes `src/server/db/migrations/` and `schema.ts` straight to `main`. Migration files are shared append-only infrastructure — a distributed counter — so a per-branch sequence collides the moment two worktrees branch at the same number. The tooling reserves the next number at generate time and refuses to push a commit touching anything else. Never hand-write a commit to `main` to imitate this.
 
 ---
 
@@ -51,6 +52,7 @@ so several worktrees can run stacks at once. Set `PORT` to pin the frontend port
 ### Critical Warnings
 
 - **Never run db commands** — do not run `db:generate`, `db:migrate`, or `db:studio`. After schema changes, tell the user what to run.
+  - Both commands do git work on purpose, and it is in scope rather than something to route around: `db:generate` merges `origin/main` into the branch first, so `schema.ts` and `migrations/` advance together. They diverged once and drizzle read the difference as deletions, generating `DROP TABLE` for every table `main` had added. If a merge conflicts, the command aborts rather than handing `drizzle-kit` a conflicted `schema.ts`.
 - **Never hand-write migrations** — edit only `src/server/db/schema.ts`; never edit `src/server/db/migrations/`.
 - **Never install or update packages without being asked**, and never `git add .`.
 - **Never start dev servers** — do not run `bun run all`, `bun dev`, `bun run server`, or `bun run inngest:dev`, in the foreground or the background, on any port. The user runs the stack themselves. To verify a change, use `bun run check` and unit tests; when something genuinely needs a running server, say what you want to exercise and ask the user to start it.
