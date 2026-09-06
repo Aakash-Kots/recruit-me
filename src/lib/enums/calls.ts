@@ -19,6 +19,8 @@ export enum CallKind {
 /** Where a call stands, from booked to closed out. */
 export enum CallStatus {
   Scheduled = "scheduled",
+  /** Moved to a new time, which is a new row: this one keeps its own url. */
+  Rescheduled = "rescheduled",
   Completed = "completed",
   Cancelled = "cancelled",
   NoShow = "no_show",
@@ -49,4 +51,31 @@ export enum CallCardForm {
   None = "none",
   Reschedule = "reschedule",
   Complete = "complete",
+}
+
+// Mirrors the `call_booking_source` pgEnum in schema.ts. Null on every row the
+// manual path wrote, which is why nothing reads this without a fallback.
+/** Who created the call: a person in this app, or a provider webhook. */
+export enum CallBookingSource {
+  Manual = "manual",
+  CalCom = "cal_com",
+}
+
+// Derived at read time rather than stored, and deliberately has no `booked`
+// value: a booked invite must keep resolving so later reschedules still land.
+/** Whether a minted booking link will still attribute a booking. */
+export enum CallBookingInviteStatus {
+  Active = "active",
+  Revoked = "revoked",
+  Expired = "expired",
+}
+
+// Mirrors the `cal_unmatched_reason` pgEnum in schema.ts.
+/** Why a verified booking could not be attributed to a lead. */
+export enum CalUnmatchedReason {
+  /** No token on the booking at all, usually a raw event-type link. */
+  RefMissing = "ref_missing",
+  RefUnknown = "ref_unknown",
+  InviteRevoked = "invite_revoked",
+  LeadDeleted = "lead_deleted",
 }

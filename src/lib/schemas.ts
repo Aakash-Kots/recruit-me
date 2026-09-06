@@ -61,6 +61,7 @@ import {
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import { GithubSetupAction } from "@/lib/enums/github-app";
+import { IntegrationProvider } from "@/lib/enums/integrations";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
@@ -1419,6 +1420,114 @@ export type OpenRouterEndpointsResponse = z.infer<
 >;
 
 // /////////////////////////////////////////////
+/* Integrations */
+// /////////////////////////////////////////////
+// Cal.com's envelope is read in two passes on purpose. The outer one needs only
+// the trigger, so a booking whose body we cannot parse is still logged and
+// replayable rather than rejected at the door and lost.
+
+/** A workspace connecting its own Cal.com account. */
+export const connectCalIntegrationSchema = z.object({
+  organizationId: z.string().min(1),
+  apiKey: z.string().trim().min(1, "Paste your Cal.com API key"),
+});
+export type ConnectCalIntegrationInput = z.infer<
+  typeof connectCalIntegrationSchema
+>;
+
+/** Identifies one workspace's connection to one provider. */
+export const integrationProviderSchema = z.object({
+  organizationId: z.string().min(1),
+  provider: z.enum(IntegrationProvider),
+});
+export type IntegrationProviderInput = z.infer<
+  typeof integrationProviderSchema
+>;
+
+/** A saved Cal.com link being proven to carry the hidden booking question. */
+export const verifyCallLinkSchema = z.object({
+  organizationId: z.string().min(1),
+  callLinkId: z.string().min(1),
+});
+export type VerifyCallLinkInput = z.infer<typeof verifyCallLinkSchema>;
+
+/** A booking link being minted for one lead. */
+export const createBookingInviteSchema = z.object({
+  organizationId: z.string().min(1),
+  leadId: z.string().min(1),
+  callLinkId: z.string().min(1),
+  kind: z.enum(CallKind),
+});
+export type CreateBookingInviteInput = z.infer<
+  typeof createBookingInviteSchema
+>;
+
+/** Identifies one booking link inside a workspace. */
+export const bookingInviteIdSchema = z.object({
+  organizationId: z.string().min(1),
+  bookingInviteId: z.string().min(1),
+});
+export type BookingInviteIdInput = z.infer<typeof bookingInviteIdSchema>;
+
+/** Identifies one unmatched booking inside a workspace. */
+export const unmatchedBookingIdSchema = z.object({
+  organizationId: z.string().min(1),
+  unmatchedBookingId: z.string().min(1),
+});
+export type UnmatchedBookingIdInput = z.infer<
+  typeof unmatchedBookingIdSchema
+>;
+
+// The lead is named by a person rather than inferred from the attendee email:
+// addresses here are unverified and linked accounts may differ from them.
+/** An unmatched booking being attached to the lead a member picked. */
+export const attachUnmatchedBookingSchema = unmatchedBookingIdSchema.extend({
+  leadId: z.string().min(1),
+  kind: z.enum(CallKind),
+});
+export type AttachUnmatchedBookingInput = z.infer<
+  typeof attachUnmatchedBookingSchema
+>;
+
+// Loose throughout: Cal.com adds fields without notice, and an unknown key is
+// never a reason to drop a booking somebody is going to show up to.
+/** One Cal.com booking, wherever in the envelope its fields were found. */
+export const calBookingPayloadSchema = z.looseObject({
+  uid: z.string().min(1),
+  title: z.string().nullish(),
+  startTime: z.string().min(1),
+  endTime: z.string().min(1),
+  location: z.string().nullish(),
+  videoCallData: z.looseObject({ url: z.string().nullish() }).nullish(),
+  attendees: z
+    .array(
+      z.looseObject({
+        name: z.string().nullish(),
+        email: z.string().nullish(),
+        timeZone: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+  /** Answers to booking questions; the token's pessimistic carrier. */
+  responses: z.record(z.string(), z.unknown()).nullish(),
+  /** Free-form booking metadata; the token's optimistic carrier. */
+  metadata: z.record(z.string(), z.unknown()).nullish(),
+  /** Present on a reschedule, naming the booking this one replaces. */
+  rescheduleUid: z.string().nullish(),
+  cancellationReason: z.string().nullish(),
+});
+export type CalBookingPayload = z.infer<typeof calBookingPayloadSchema>;
+
+/** The outer Cal.com envelope, before the booking fields are located. */
+export const calWebhookEnvelopeSchema = z.looseObject({
+  triggerEvent: z.string().min(1),
+  createdAt: z.string().nullish(),
+  /** Absent on MEETING_ENDED, which puts the booking fields at the top level. */
+  payload: z.looseObject({}).nullish(),
+});
+export type CalWebhookEnvelope = z.infer<typeof calWebhookEnvelopeSchema>;
+
+// /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
 // One schema per event name in src/lib/constants/inngest-events.ts. These type
@@ -1470,4 +1579,17 @@ export const githubWebhookProcessEventSchema = z.object({
 });
 export type GithubWebhookProcessEvent = z.infer<
   typeof githubWebhookProcessEventSchema
+>;
+
+// Our row's primary key, not the hash the delivery is keyed on. bookingUid
+// rides along because it is the concurrency key: created, rescheduled and
+// cancelled for one booking must never run against each other.
+/** Payload for processing one logged Cal.com webhook delivery. */
+export const calWebhookProcessEventSchema = z.object({
+  webhookDeliveryId: z.string(),
+  /** Falls back to the delivery id when the booking body could not be read. */
+  bookingUid: z.string(),
+});
+export type CalWebhookProcessEvent = z.infer<
+  typeof calWebhookProcessEventSchema
 >;

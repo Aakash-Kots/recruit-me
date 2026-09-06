@@ -26,6 +26,8 @@ export const env = createEnv({
     /** The App's PEM private key, base64-encoded so its newlines survive. */
     GITHUB_APP_PRIVATE_KEY: z.string().min(1),
     GITHUB_APP_WEBHOOK_SECRET: z.string().min(1),
+    /** 32 random bytes, base64, sealing third-party credentials at rest. */
+    INTEGRATION_ENCRYPTION_KEY: z.string().min(1),
     INNGEST_EVENT_KEY: z.string().optional(),
     INNGEST_SIGNING_KEY: z.string().optional(),
     OPENROUTER_API_KEY: z.string().min(1),

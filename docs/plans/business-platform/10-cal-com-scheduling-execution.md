@@ -93,14 +93,18 @@ The design doc calls this "the risk the PR must not ship without mitigating". Un
 
 ### D9. A reschedule creates a new row, and four existing call sites must learn `CallStatus.Rescheduled`
 
-`03`'s invariant is that no row's `meetingUrl` is ever rewritten, so the old row moves to `Rescheduled` and a new row is created pointing back via `rescheduledFromCallId`. Adding the enum value is the easy half. These are the places that silently do the wrong thing if missed:
+`03`'s invariant is that no row's `meetingUrl` is ever rewritten, so the old row moves to `Rescheduled` and a new row is created pointing back via `rescheduledFromCallId`. **Checked against the code after the fact, and the audit came back clean.** Every existing call site branches on `=== CallStatus.Scheduled` or `!== CallStatus.Scheduled` rather than enumerating the closed statuses, so `Rescheduled` lands on the correct side of all of them for free:
 
-- `src/lib/helpers/calls/to-call-status.ts` — the parser, which defaults to `Scheduled`.
-- `src/server/services/calls/list-candidate-calls.ts` — the candidate must not see a rescheduled shell.
-- `src/app/org/[orgSlug]/calls/components/calls-panel.tsx` — splits Open / Closed out; `Rescheduled` is closed.
-- `src/app/org/[orgSlug]/leads/[leadId]/components/call-card.tsx` — must render it as a move rather than offering Reschedule or Complete on it.
+- `to-call-status.ts` parses `Object.values(CallStatus)`, so it picks the new value up with no edit.
+- `list-candidate-calls.ts` filters on `CANDIDATE_VISIBLE_CALL_STATUSES`, which is an allowlist of `Scheduled` and `Completed` — a rescheduled shell is already invisible to the candidate.
+- `calls-panel.tsx` splits Open (`=== Scheduled`) from Closed (`!== Scheduled`).
+- `call-card.tsx` offers Reschedule and Complete only when `=== Scheduled`.
+- `build-lead-timeline.ts` counts only `Scheduled` as upcoming.
+- `complete-call.ts`, `update-call.ts` and `cancel-call.ts` all throw `CallNotScheduledError` unless the row is `Scheduled`, which makes a rescheduled row immutable without a line of new code.
 
-`CALL_OUTCOME_STATUSES`, which `completeCall` validates against, is unaffected.
+The only edit the new enum value actually required was a key in `CALL_STATUS_LABELS`, which is a `Record<CallStatus, string>` and therefore failed the typecheck until it was added. `CALL_OUTCOME_STATUSES`, which `completeCall` validates against, is unaffected.
+
+The lesson is worth keeping: the allowlist idiom this codebase already used is what made adding a status a one-line change.
 
 ### D10. A webhook may never move a stage or complete a call
 

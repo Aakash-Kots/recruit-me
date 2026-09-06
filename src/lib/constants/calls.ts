@@ -16,6 +16,7 @@ export const CALL_KIND_LABELS: Record<CallKind, string> = {
 /** Display copy for where a call stands. */
 export const CALL_STATUS_LABELS: Record<CallStatus, string> = {
   [CallStatus.Scheduled]: "Scheduled",
+  [CallStatus.Rescheduled]: "Rescheduled",
   [CallStatus.Completed]: "Completed",
   [CallStatus.Cancelled]: "Cancelled",
   [CallStatus.NoShow]: "No-show",
