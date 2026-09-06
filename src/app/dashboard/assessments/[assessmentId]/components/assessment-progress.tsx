@@ -1,0 +1,126 @@
+import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react/ssr";
+import { RetryProvisioningButton } from "@/app/dashboard/assessments/[assessmentId]/components/retry-provisioning-button";
+import { SubmitAssessmentForm } from "@/app/dashboard/assessments/[assessmentId]/components/submit-assessment-form";
+import {
+  AssessmentRepositoryStatus,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import type {
+  AssessmentCandidateDetail,
+  AssessmentPullRequestOption,
+} from "@/lib/types/assessments";
+import { Alert, AlertDescription, AlertTitle } from "@/shadcn-components/alert";
+import { Button } from "@/shadcn-components/button";
+import { Card, CardContent } from "@/shadcn-components/card";
+import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
+import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type AssessmentProgressProps = {
+  detail: AssessmentCandidateDetail;
+  pullRequests: AssessmentPullRequestOption[];
+};
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+// Everything after acceptance: waiting on the repository, working in it, and
+// submitting. The candidate never sees the workspace side of the assessment.
+/** The working screen for an assessment past its invitation. */
+export function AssessmentProgress({
+  detail,
+  pullRequests,
+}: AssessmentProgressProps) {
+  const isAwaitingRepository =
+    detail.status === AssessmentStatus.Accepted && detail.repository === null;
+  const isAwaitingInvite =
+    detail.repository !== null &&
+    detail.repository.status === AssessmentRepositoryStatus.Provisioned;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <span className="text-muted-foreground text-xs">
+          {detail.workspaceName}
+        </span>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {detail.briefTitle}
+          </h1>
+          <AssessmentStatusBadge
+            status={detail.status}
+            isOverdue={detail.isOverdue}
+          />
+        </div>
+        {detail.dueAt === null ? null : (
+          <span className="text-muted-foreground font-mono text-xs">
+            Due {formatCalendarDate(detail.dueAt)}
+          </span>
+        )}
+      </div>
+
+      {isAwaitingRepository ? (
+        <Alert>
+          <GithubLogo />
+          <AlertTitle>Setting up your repository</AlertTitle>
+          <AlertDescription className="flex flex-col gap-3">
+            We are creating your private repository and inviting you to it. This
+            usually takes a moment — refresh to check.
+            <RetryProvisioningButton assessmentId={detail.id} />
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {detail.repository === null ? null : (
+        <Card>
+          <CardContent className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium">Your repository</h2>
+            <AssessmentRepositoryLink repository={detail.repository} />
+            {isAwaitingInvite ? (
+              <p className="text-muted-foreground text-sm text-pretty">
+                Accept the invitation on GitHub to start working. Check your
+                email or the repository page for the invite.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      )}
+
+      {detail.status === AssessmentStatus.InProgress ? (
+        <Card>
+          <CardContent className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium">Submit your work</h2>
+            <SubmitAssessmentForm
+              assessmentId={detail.id}
+              pullRequests={pullRequests}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {detail.repository !== null &&
+      detail.submissionPullRequestNumber !== null ? (
+        <Card>
+          <CardContent className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium">Submitted work</h2>
+            <Button variant="outline" asChild className="w-fit cursor-pointer">
+              <a
+                href={`${detail.repository.htmlUrl}/pull/${detail.submissionPullRequestNumber}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ArrowSquareOut aria-hidden />
+                Pull request #{detail.submissionPullRequestNumber}
+              </a>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+    </div>
+  );
+}

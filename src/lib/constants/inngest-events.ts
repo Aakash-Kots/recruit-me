@@ -21,3 +21,10 @@ export const INNGEST_EVENT_CHUNKS_EMBED = "chunks/profile.embed";
 
 /** Fired once a GitHub webhook delivery is verified and logged. */
 export const INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS = "github/webhook.process";
+
+/** Fired when a candidate accepts an assessment and its repository must be created. */
+export const INNGEST_EVENT_ASSESSMENT_PROVISION =
+  "assessment/repository.provision";
+
+/** Fired on submission or cancellation to downgrade the candidate to read access. */
+export const INNGEST_EVENT_ASSESSMENT_FREEZE = "assessment/repository.freeze";

@@ -1,6 +1,8 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
+  assessment,
   assessmentBrief,
+  assessmentRepository,
   assessmentRubricCriterion,
   call,
   callParticipant,
@@ -70,6 +72,12 @@ export type AssessmentBrief = InferSelectModel<typeof assessmentBrief>;
 
 export type AssessmentRubricCriterion = InferSelectModel<
   typeof assessmentRubricCriterion
+>;
+
+export type Assessment = InferSelectModel<typeof assessment>;
+
+export type AssessmentRepository = InferSelectModel<
+  typeof assessmentRepository
 >;
 
 export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;

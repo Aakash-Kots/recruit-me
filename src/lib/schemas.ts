@@ -1191,6 +1191,60 @@ export type ValidateTemplateRepositoryInput = z.infer<
 >;
 
 // /////////////////////////////////////////////
+/* Assessments */
+// /////////////////////////////////////////////
+
+// The due date is optional: left null, provisioning computes it from the brief's
+// deadline at acceptance; set here, this absolute date overrides that.
+/** Issuing one brief to one lead as an assessment. */
+export const issueAssessmentSchema = z.object({
+  organizationId: z.string().min(1),
+  leadId: z.string().min(1),
+  briefId: z.string().min(1),
+  dueAt: z.iso.datetime().nullable(),
+});
+export type IssueAssessmentInput = z.infer<typeof issueAssessmentSchema>;
+
+// The acknowledgement must be true: the candidate confirms they have read what
+// the company will see before the platform provisions anything.
+/** A candidate accepting an assessment after acknowledging the disclosure. */
+export const acceptAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+  acknowledgedDisclosure: z.literal(true, {
+    error: "Acknowledge what the company will see before accepting",
+  }),
+});
+export type AcceptAssessmentInput = z.infer<typeof acceptAssessmentSchema>;
+
+/** A candidate declining an assessment. */
+export const declineAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type DeclineAssessmentInput = z.infer<typeof declineAssessmentSchema>;
+
+/** A candidate submitting, naming the pull request that is their work. */
+export const submitAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+  pullRequestNumber: z.int().positive(),
+});
+export type SubmitAssessmentInput = z.infer<typeof submitAssessmentSchema>;
+
+/** A candidate asking to run repository provisioning again after it failed. */
+export const retryAssessmentProvisioningSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type RetryAssessmentProvisioningInput = z.infer<
+  typeof retryAssessmentProvisioningSchema
+>;
+
+/** A workspace cancelling an assessment it issued. */
+export const cancelAssessmentSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+});
+export type CancelAssessmentInput = z.infer<typeof cancelAssessmentSchema>;
+
+// /////////////////////////////////////////////
 /* Evaluation harness */
 // /////////////////////////////////////////////
 // scripts/eval/golden-queries.json is a hand-authored artifact, so it is parsed
@@ -1470,4 +1524,20 @@ export const githubWebhookProcessEventSchema = z.object({
 });
 export type GithubWebhookProcessEvent = z.infer<
   typeof githubWebhookProcessEventSchema
+>;
+
+/** Payload for provisioning the repository behind one accepted assessment. */
+export const assessmentProvisionEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentProvisionEvent = z.infer<
+  typeof assessmentProvisionEventSchema
+>;
+
+/** Payload for freezing one submitted or cancelled assessment's repository. */
+export const assessmentFreezeEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentFreezeEvent = z.infer<
+  typeof assessmentFreezeEventSchema
 >;

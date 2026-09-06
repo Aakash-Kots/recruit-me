@@ -10,6 +10,7 @@ import {
   GithubLogo,
   Kanban,
   MagnifyingGlass,
+  PaperPlaneTilt,
   UserCircle,
   Users,
 } from "@phosphor-icons/react";
@@ -74,6 +75,11 @@ function buildNavItems(workspace: WorkspaceContext): OrgNavItem[] {
       href: buildOrgRoute({ slug, section: OrgSection.Briefs }),
       label: "Briefs",
       icon: ClipboardText,
+    },
+    {
+      href: buildOrgRoute({ slug, section: OrgSection.Assessments }),
+      label: "Assessments",
+      icon: PaperPlaneTilt,
     },
     {
       href: buildOrgRoute({ slug, section: OrgSection.Search }),

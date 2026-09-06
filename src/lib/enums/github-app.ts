@@ -23,6 +23,25 @@ export enum GithubInstallationStatus {
 /** GitHub webhook event names this codebase processes. */
 export enum GithubWebhookEvent {
   Installation = "installation",
+  Member = "member",
+  Repository = "repository",
+}
+
+// TS-only: the `member` action the collaborator-acceptance handler acts on.
+/** The `action` values a `member` webhook arrives with. */
+export enum GithubMemberAction {
+  Added = "added",
+  Removed = "removed",
+  Edited = "edited",
+}
+
+// TS-only: the `repository` actions that change an assessment repository row.
+/** The `action` values a `repository` webhook arrives with. */
+export enum GithubRepositoryAction {
+  Archived = "archived",
+  Unarchived = "unarchived",
+  Renamed = "renamed",
+  Deleted = "deleted",
 }
 
 /** The `action` values an `installation` webhook arrives with. */

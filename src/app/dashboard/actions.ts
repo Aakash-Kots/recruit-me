@@ -29,13 +29,17 @@ import {
   ResumeRevisionStateError,
 } from "@/lib/errors/resume-revision";
 import {
+  acceptAssessmentSchema,
   argumentlessActionSchema,
   candidateProfileDetailsSchema,
+  declineAssessmentSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
   resumeUploadRequestSchema,
+  retryAssessmentProvisioningSchema,
   searchVisibilitySchema,
+  submitAssessmentSchema,
 } from "@/lib/schemas";
 import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
 import type {
@@ -46,6 +50,10 @@ import type {
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
+import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
+import { declineAssessment } from "@/server/services/assessments/decline-assessment";
+import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
+import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
@@ -378,5 +386,42 @@ export const updateCandidateProfileDetails = createAuthenticatedAction({
       headline: input.headline,
       location: input.location,
       yearsExperience: input.yearsExperience,
+    }),
+});
+
+// The acknowledgement is enforced by the schema's literal-true field; accepting
+// is what triggers the repository to be provisioned in the background.
+/** Accept an assessment invitation after acknowledging the disclosure. */
+export const acceptAssessmentInvitation = createAuthenticatedAction({
+  schema: acceptAssessmentSchema,
+  handler: ({ input, user }) =>
+    acceptAssessment({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
+/** Decline an assessment invitation in one click. */
+export const declineAssessmentInvitation = createAuthenticatedAction({
+  schema: declineAssessmentSchema,
+  handler: ({ input, user }) =>
+    declineAssessment({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
+/** Submit the chosen pull request as the candidate's assessment work. */
+export const submitAssessmentWork = createAuthenticatedAction({
+  schema: submitAssessmentSchema,
+  handler: ({ input, user }) =>
+    submitAssessment({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      pullRequestNumber: input.pullRequestNumber,
+    }),
+});
+
+/** Run repository provisioning again for an assessment whose first run failed. */
+export const retryAssessmentProvisioningWork = createAuthenticatedAction({
+  schema: retryAssessmentProvisioningSchema,
+  handler: ({ input, user }) =>
+    retryAssessmentProvisioning({
+      userId: user.id,
+      assessmentId: input.assessmentId,
     }),
 });

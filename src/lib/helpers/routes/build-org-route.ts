@@ -29,6 +29,11 @@ type BuildOrgBriefRouteInput = {
   briefId: string;
 };
 
+type BuildOrgAssessmentRouteInput = {
+  slug: string;
+  assessmentId: string;
+};
+
 type BuildOrgJoinRouteInput = {
   token: string;
 };
@@ -73,6 +78,14 @@ export function buildOrgBriefRoute({
   briefId,
 }: BuildOrgBriefRouteInput): string {
   return `${buildOrgRoute({ slug, section: OrgSection.Briefs })}/${encodeURIComponent(briefId)}`;
+}
+
+/** The path of one assessment's business detail page. */
+export function buildOrgAssessmentRoute({
+  slug,
+  assessmentId,
+}: BuildOrgAssessmentRouteInput): string {
+  return `${buildOrgRoute({ slug, section: OrgSection.Assessments })}/${encodeURIComponent(assessmentId)}`;
 }
 
 /** The path an open join link points at. */

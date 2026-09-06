@@ -9,6 +9,7 @@ import {
   EnvelopeSimple,
   FileText,
   GithubLogo,
+  PaperPlaneTilt,
   Plus,
   UserCircle,
 } from "@phosphor-icons/react";
@@ -68,6 +69,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { route: AppRoute.Resume, label: "Resume", icon: FileText },
   { route: AppRoute.Github, label: "GitHub", icon: GithubLogo },
   { route: AppRoute.Calls, label: "Calls", icon: CalendarDots },
+  { route: AppRoute.Assessments, label: "Assessments", icon: PaperPlaneTilt },
 ];
 
 // /////////////////////////////////////////////

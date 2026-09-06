@@ -1,14 +1,20 @@
 import { notFound } from "next/navigation";
+import { AssessmentCard } from "@/app/org/[orgSlug]/leads/[leadId]/components/assessment-card";
 import { CallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-form";
+import { IssueAssessmentForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/issue-assessment-form";
 import { LeadHeader } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-header";
 import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-notes";
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
+import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { CallFormMode } from "@/lib/enums/calls";
+import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import type { LeadCallControls } from "@/lib/types/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { requireWorkspace } from "@/server/organizations";
+import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
+import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
 import { loadLeadDetail } from "@/server/services/leads/load-lead-detail";
 
 // /////////////////////////////////////////////
@@ -50,6 +56,24 @@ export async function LeadDetailPanel({
     members: detail.members,
   };
 
+  const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
+  const [assessments, briefs] = await Promise.all([
+    listLeadAssessments({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+      leadId,
+    }),
+    isManager
+      ? listBriefs({
+          organizationId: workspace.organizationId,
+          actorUserId: workspace.userId,
+        })
+      : Promise.resolve([]),
+  ]);
+  const activeBriefs = briefs.filter(
+    (brief) => brief.status === AssessmentBriefStatus.Active,
+  );
+
   return (
     <div className="flex w-full flex-col gap-6">
       <LeadHeader
@@ -79,6 +103,34 @@ export async function LeadDetailPanel({
                 callLinks={detail.callLinks}
                 members={detail.members}
               />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex flex-col gap-3">
+              <h2 className="text-sm font-medium">Assessments</h2>
+              {isManager ? (
+                <IssueAssessmentForm
+                  organizationId={workspace.organizationId}
+                  leadId={leadId}
+                  briefs={activeBriefs}
+                />
+              ) : null}
+              {assessments.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No assessments issued to this lead yet.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {assessments.map((assessment) => (
+                    <AssessmentCard
+                      key={assessment.id}
+                      orgSlug={orgSlug}
+                      assessment={assessment}
+                    />
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
