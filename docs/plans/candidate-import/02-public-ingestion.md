@@ -1,0 +1,164 @@
+# 02 — Public Ingestion
+
+## Goal
+
+Teach the existing ingestion pipeline to sync a profile it was not handed a token for: resolve a platform credential instead of the candidate's, and ask GitHub about a named login instead of about the token holder.
+
+Three of the five workflow steps need no change at all.
+
+## Depends on
+
+Nothing, in the shape the spike needs. This file ships **before** `01`, alongside `00-evaluation-spike.md`.
+
+The one seam is display identity: the public identity query is the only place that learns a profile's `name` and `avatarUrl`, and the columns to persist them arrive in `01`. Under `00` the synthetic `user` row already holds both, so the write is skipped; when `01` lands, `start-sync` starts persisting them to the profile. Everything else here — the credential, the query shapes, the discriminated payload — is complete on its own.
+
+---
+
+## What actually blocks this
+
+Two things, both narrower than they look.
+
+**The token.** Every ingest activity independently calls `findGithubAccountToken({ candidateProfileId })` (`start-sync.ts:50`, `sync-repositories.ts:96`, `sync-repository-commits.ts:217`), which joins Better Auth's `account` table and throws `GithubAccountNotLinkedError` when there is no row. An imported profile has no `account` row by construction.
+
+**The query shape.** `start-sync.ts:38` asks for `viewer { id databaseId login }` and `sync-repositories.ts:59` pages `viewer.repositories`. `viewer` resolves to whoever owns the bearer token. Handing these a platform token does not make them read a target profile — it makes them re-read the platform account, and `upsertGithubAccount` then writes that identity under the imported candidate's profile id. **This fails silently rather than loudly**, which is why the mode has to be explicit in the type rather than inferred from whether a token was found.
+
+### What does not need to change
+
+| Step | Why it already works |
+|---|---|
+| `sync-repository-commits` | `buildRepositoryCommitsQuery` takes `repositories` (owner/name pairs) and `authorId` as explicit inputs and queries `repository(owner:, name:) { history(author:) }`. Repository-scoped, not viewer-scoped. Measured: author attribution held under a foreign token, 250 of 250 commits. |
+| `apply-exclusions` | Pure database pass keyed on `githubAccountId`. |
+| `mark-sync-status` | Pure database pass keyed on `candidateProfileId`. |
+
+---
+
+## The credential
+
+A new server env var, added to the `server` section of `src/env.ts` and documented in `.env.example`:
+
+```ts
+GITHUB_IMPORT_TOKEN: z.string().min(1),
+```
+
+**A PAT with no scopes at all.** This is not a compromise — it is the correct least privilege. The measurement in the README showed the entire stored dataset is reachable with no authentication whatsoever; the token exists only to lift the anonymous rate limit, not to unlock data. A scoped token would grant the import path access to private repositories it must never read, and would make an accidental `viewer` query silently succeed with the platform account's own private history.
+
+`createInstallationOctokit` (`src/server/github/app-auth.ts:84`, written but never called) is the natural later swap for more headroom, since installation limits scale with installations rather than being one fixed 5,000/hour pool. It is not used here because installation tokens are scoped to the repositories of an installation, which is the wrong shape for reading arbitrary public profiles.
+
+### Resolution
+
+```ts
+// src/server/services/github/resolve-ingestion-token.ts
+export type IngestionSource =
+  | { mode: GithubIngestionMode.Linked; candidateProfileId: string }
+  | { mode: GithubIngestionMode.Public; candidateProfileId: string; login: string };
+```
+
+```ts
+// src/lib/enums/github.ts — with a matching pgEnum only if it is ever stored
+export enum GithubIngestionMode {
+  Linked = "linked",
+  Public = "public",
+}
+```
+
+`Linked` resolves through `findGithubAccountToken` exactly as today and throws when the token is missing. `Public` returns `env.GITHUB_IMPORT_TOKEN`. The mode is carried in the type, so no activity can reach a `viewer` query without a linked token — the discriminant is what makes the silent-corruption path unrepresentable.
+
+Per the existing comment in `start-sync.ts:15-16`, the token is still never returned as step output: Inngest checkpoints step results into run state where they are readable from the dashboard. Each activity re-resolves it.
+
+---
+
+## Query shapes
+
+`start-sync` and `sync-repositories` each gain a second query. The two shapes stay side by side rather than being built by string interpolation, so both are greppable and neither can be produced by accident.
+
+```graphql
+query IngestPublicIdentity($login: String!) {
+  rateLimit { cost remaining resetAt nodeCount }
+  user(login: $login) { id databaseId login name avatarUrl }
+}
+```
+
+`name` and `avatarUrl` are new selections, and are why this file — not `03` — populates `candidate_profile.display_name` and `avatar_url`. The public identity query is the only place that knows them. `name` is frequently null on GitHub, so the fallback is the login.
+
+```graphql
+query IngestPublicRepositories($login: String!, $pageSize: Int!, $cursor: String, $languageLimit: Int!) {
+  rateLimit { cost remaining resetAt nodeCount }
+  user(login: $login) {
+    repositories(
+      first: $pageSize
+      after: $cursor
+      ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+      orderBy: { field: PUSHED_AT, direction: DESC }
+    ) { ...same selection set as the viewer query }
+  }
+}
+```
+
+The affiliation list is copied verbatim from the viewer query. The measurement showed `COLLABORATOR` survives for public repositories — the one collaborator-owned repository in the test set is visible with no token at all. `ORGANIZATION_MEMBER` is unverified and is the open question below.
+
+A `user(login:)` that returns null means the login does not exist or was renamed. That is a per-item failure for `03` to record, not a workflow failure.
+
+---
+
+## Event payload
+
+`INNGEST_EVENT_GITHUB_ACCOUNT_INGEST` currently carries `{ candidateProfileId }` and nothing else. It gains the discriminant:
+
+```ts
+{ candidateProfileId: string; mode: GithubIngestionMode; login?: string }
+```
+
+`mode` defaults to `Linked` when absent, so events already in flight when the deploy lands still run. `login` is required when `mode` is `Public` — validated in the workflow, since Inngest event data is not schema-checked at the boundary.
+
+The workflow's `singleton: { key: candidateProfileId, mode: "skip" }` and `onFailure` handler are unchanged: both key on the profile, which exists in either mode.
+
+---
+
+## Rate limit
+
+This is the real operational change, and it is a regression in kind rather than degree.
+
+Today each linked candidate brings their own 5,000 points/hour, so budget scales with signups and `assertRateLimitHeadroom` (reserve 50) effectively never fires. Under import, every profile shares one token's pool for the first time.
+
+Two guards already exist and now start to matter:
+
+- `GITHUB_INGEST_CONCURRENCY_LIMIT = 5` — five runs in flight, all now spending from one budget.
+- `GITHUB_INGEST_THROTTLE_LIMIT = 30` per minute — 1,800 runs/hour, which is above what 5,000 points/hour sustains for anything but the smallest profiles.
+
+The measured 5 points for a 15-repository profile is a floor. A profile at the caps (100 repositories with commit sync, 1,000 commits each) costs orders of magnitude more. `03` therefore throttles the fan-out itself rather than relying on these, and the concrete number should come from the sweep the README asks for.
+
+A shared budget also means one pathological profile can starve the queue. `GithubRateLimitError` already becomes a `RetryAfterError` that waits for GitHub's `resetAt`, so the failure mode is a stall rather than data loss — but a stall that now blocks other candidates, including real linked users whose sync happens to be queued behind an import.
+
+**Consider a separate Inngest function id for imports** so linked-user syncs keep their own concurrency lane. This is the strongest argument for splitting the workflow rather than adding a mode to it, and it is the open question below.
+
+---
+
+## Files touched
+
+| File | Change |
+|---|---|
+| `src/env.ts` | `GITHUB_IMPORT_TOKEN` under `server` |
+| `.env.example` | document it |
+| `src/lib/enums/github.ts` | `GithubIngestionMode` |
+| `src/server/services/github/resolve-ingestion-token.ts` | new |
+| `workers/activities/github/start-sync.ts` | public identity query, mode branch, writes `displayName`/`avatarUrl` |
+| `workers/activities/github/sync-repositories.ts` | public repositories query, mode branch |
+| `workers/workflows/github/ingest-account.ts` | threads `mode`/`login` |
+| `src/lib/constants/inngest.ts` | payload type |
+
+---
+
+## Test plan
+
+- Unit: `resolveIngestionToken` returns the env token for `Public` and throws `GithubAccountNotLinkedError` for `Linked` with no account row.
+- Unit: the public identity mapper falls back to the login when GitHub returns a null `name`.
+- Unit: a `Public` event without a `login` fails validation before any network call.
+- Integration (manual, needs the operator to run the stack): import a known public login and diff the result against `scratchpad/probe-public-github.ts` for the same login. They should agree exactly.
+
+---
+
+## Open questions
+
+1. **One workflow with a mode, or two workflows?** A mode keeps the pipeline single-sourced; two functions give imports their own concurrency lane so a bulk load cannot delay a real user's first sync. The rate-limit section argues for splitting, and this should be settled before the PR starts because it determines the shape of the whole file.
+2. **Is `ORGANIZATION_MEMBER` visible third-party?** Unverified — the test account has no organization-owned repositories. If private organization membership hides them, imported profiles from organization-heavy populations lose their most professionally relevant work, which changes how much the whole feature is worth.
+3. **Does the import token need rotation handling?** A revoked PAT fails every import at once with a 401 that today's error mapping turns into `GithubTokenInvalidError` per run, with no alert.
