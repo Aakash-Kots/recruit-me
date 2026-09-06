@@ -3,7 +3,9 @@ import {
   AssessmentDisclosureVersion,
   AssessmentStatus,
   CheckRunConclusion,
+  PullRequestCiVerdict,
   PullRequestSizeBucket,
+  PullRequestState,
 } from "@/lib/enums/assessments";
 import type {
   AssessmentPullRequestSizeBand,
@@ -154,6 +156,15 @@ export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Cancelled,
 ];
 
+// Before work starts there is nothing in the repository to read back, and after
+// completion the numbers are what the decision was made on.
+/** The statuses at which a candidate is shown the metrics the business sees. */
+export const ASSESSMENT_MIRRORED_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.InProgress,
+  AssessmentStatus.Submitted,
+  AssessmentStatus.Completed,
+];
+
 /** Display copy for each assessment status. */
 export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
   [AssessmentStatus.Invited]: "Invited",
@@ -260,3 +271,35 @@ export const ASSESSMENT_HUMAN_REVIEW_SCORES: readonly number[] = [1, 2, 3, 4, 5]
 
 /** Longest comment a reviewer may leave on one criterion, in characters. */
 export const ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS = 1_000;
+
+// "No CI configured" rather than "none": a template without a workflow is a
+// choice the company made, not a candidate who ran nothing.
+/** Display copy for the single CI verdict shown against a pull request. */
+export const PULL_REQUEST_CI_VERDICT_LABELS: Record<
+  PullRequestCiVerdict,
+  string
+> = {
+  [PullRequestCiVerdict.Passing]: "Passing",
+  [PullRequestCiVerdict.Failing]: "Failing",
+  [PullRequestCiVerdict.Running]: "Running",
+  [PullRequestCiVerdict.NoRuns]: "No CI configured",
+};
+
+/** Display copy for what a completed check run concluded. */
+export const CHECK_RUN_CONCLUSION_LABELS: Record<CheckRunConclusion, string> = {
+  [CheckRunConclusion.Success]: "Passed",
+  [CheckRunConclusion.Failure]: "Failed",
+  [CheckRunConclusion.Neutral]: "Neutral",
+  [CheckRunConclusion.Cancelled]: "Cancelled",
+  [CheckRunConclusion.TimedOut]: "Timed out",
+  [CheckRunConclusion.ActionRequired]: "Action required",
+  [CheckRunConclusion.Skipped]: "Skipped",
+  [CheckRunConclusion.Stale]: "Stale",
+};
+
+/** Display copy for where a pull request stands. */
+export const PULL_REQUEST_STATE_LABELS: Record<PullRequestState, string> = {
+  [PullRequestState.Open]: "Open",
+  [PullRequestState.Closed]: "Closed",
+  [PullRequestState.Merged]: "Merged",
+};

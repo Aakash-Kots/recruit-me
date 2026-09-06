@@ -114,6 +114,7 @@ export type AssessmentBusinessDetail = {
   id: string;
   leadId: string;
   status: AssessmentStatus;
+  briefId: string;
   briefTitle: string;
   briefVersion: number;
   candidateName: string;

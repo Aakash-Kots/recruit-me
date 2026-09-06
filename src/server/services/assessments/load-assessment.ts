@@ -103,6 +103,7 @@ export async function loadBusinessAssessment({
     id: row.id,
     leadId: row.leadId,
     status,
+    briefId: row.briefId,
     briefTitle: brief?.title ?? "",
     briefVersion: row.briefVersion,
     candidateName: candidate?.name ?? "",
