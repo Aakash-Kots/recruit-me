@@ -148,6 +148,13 @@
       "when": 1788681335394,
       "tag": "0020_thick_frightful_four",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1788683214547,
+      "tag": "0021_crazy_gunslinger",
+      "breakpoints": true
     }
   ]
 }
