@@ -31,6 +31,9 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     ".worktrees/**",
+    // Agent worktrees are full checkouts of other branches; linting them
+    // reports another branch's problems as this one's.
+    ".claude/worktrees/**",
     "report/**",
     // Minified pdf.js runtime assets, copied out of node_modules by postinstall.
     "public/pdfjs/**",
