@@ -19,10 +19,10 @@ type CalAccount = {
 /* Constants */
 // /////////////////////////////////////////////
 
-// v1 rather than v2 because a personal API key authenticates against it with a
-// query parameter; v2 is the Platform API and wants a bearer token plus a
-// version header. One constant, so moving is a one-line change.
-const CAL_API_BASE_URL = "https://api.cal.com/v1";
+// v1 is decommissioned — it answers every request with 410 — so a personal API
+// key authenticates as a bearer token against v2. Endpoints that are versioned
+// also want a `cal-api-version` header; /me is not one of them.
+const CAL_API_BASE_URL = "https://api.cal.com/v2";
 
 // Long enough for a cold Cal.com response, short enough that a connect form
 // does not hang on a provider outage.
@@ -47,11 +47,11 @@ async function requestCal(input: {
   path: string;
   apiKey: string;
 }): Promise<unknown> {
-  const url = new URL(`${CAL_API_BASE_URL}${input.path}`);
-  url.searchParams.set("apiKey", input.apiKey);
-
-  const response = await fetch(url, {
-    headers: { accept: "application/json" },
+  const response = await fetch(`${CAL_API_BASE_URL}${input.path}`, {
+    headers: {
+      accept: "application/json",
+      authorization: `Bearer ${input.apiKey}`,
+    },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   }).catch((error: unknown) => {
     throw new IntegrationUnavailableError(
@@ -83,7 +83,7 @@ export async function readCalAccount(apiKey: string): Promise<CalAccount> {
     );
   }
 
-  const { id, username, email } = parsed.data.user;
+  const { id, username, email } = parsed.data.data;
 
   return {
     externalAccountId: String(id),

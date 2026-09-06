@@ -1519,10 +1519,11 @@ export const calBookingPayloadSchema = z.looseObject({
 export type CalBookingPayload = z.infer<typeof calBookingPayloadSchema>;
 
 // Loose because /me returns a large user object this only needs three fields
-// of, and a Cal.com addition must not fail a connect.
+// of, and a Cal.com addition must not fail a connect. The `data` envelope is
+// API v2's; v1 nested the same fields under `user` and is decommissioned.
 /** What Cal.com's /me says about the account an API key belongs to. */
 export const calAccountResponseSchema = z.object({
-  user: z.looseObject({
+  data: z.looseObject({
     id: z.union([z.number(), z.string()]),
     username: z.string().nullish(),
     email: z.string().nullish(),

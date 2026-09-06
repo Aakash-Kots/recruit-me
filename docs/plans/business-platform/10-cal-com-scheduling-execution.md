@@ -133,7 +133,9 @@ If B round-traips on a plain booking page, the setup checklist drops from three 
 4. Add a hidden Short Text booking question with identifier `recruitMeRef` under the event type's Advanced tab; book again; re-read.
 5. Confirm `MEETING_ENDED` really is flat (D4).
 
-Two things the spike should also settle rather than assume: that hidden booking questions are available on the free individual plan, and which API base the key authenticates against — `api.cal.com/v1` takes `?apiKey=`, `api.cal.com/v2` takes a bearer token plus a `cal-api-version` header. Keep that in one constant in `src/server/cal/cal-client.ts` so it is a one-line change either way. Webhooks with a per-webhook signing secret and personal API keys are both free-tier features; what is paid is the Platform API v2 for managed provisioning, which this PR explicitly does not do.
+The spike should also settle that hidden booking questions are available on the free individual plan. Webhooks with a per-webhook signing secret and personal API keys are both free-tier features; what is paid is the Platform API for managed provisioning, which this PR explicitly does not do.
+
+**Settled during the build: the API base is v2.** `api.cal.com/v1` was decommissioned and now answers every request with `410 Gone` and a migration notice, so the `?apiKey=` query-parameter auth this build first shipped could never have worked. `readCalAccount` sends the personal API key as an `Authorization: Bearer` header against `api.cal.com/v2` and reads the account out of v2's `data` envelope rather than v1's `user` one. Versioned v2 endpoints also want a `cal-api-version` header — `/me` is not one of them, but `GET /bookings` is, so 10b's reconcile has to add it.
 
 ---
 
