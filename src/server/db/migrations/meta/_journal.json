@@ -113,6 +113,13 @@
       "when": 1788575503777,
       "tag": "0015_steep_cassandra_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1788645400599,
+      "tag": "0016_bent_talon",
+      "breakpoints": true
     }
   ]
 }

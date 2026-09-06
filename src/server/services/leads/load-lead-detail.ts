@@ -22,11 +22,14 @@ import {
   pipelineStage,
   user,
 } from "@/server/db/schema";
+import { readLeadCallViews } from "@/server/services/calls/helpers";
+import { listCallLinks } from "@/server/services/calls/list-call-links";
 import {
   findLatestTransitionsByLeadId,
   readLeadCandidateSummaries,
 } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
 import { listPipelineStageSummaries } from "@/server/services/pipelines/helpers";
 import { readAdjudicatedClaimVerdicts } from "@/server/services/search/helpers";
 import { loadCandidateActivity } from "@/server/services/search/load-candidate-activity";
@@ -154,16 +157,29 @@ export async function loadLeadDetail({
   }
 
   const candidateProfileIds = [row.candidateProfileId];
-  const [candidates, stages, verdicts, activity, transitions, notes, movedAt] =
-    await Promise.all([
-      readLeadCandidateSummaries({ candidateProfileIds, database }),
-      listPipelineStageSummaries({ pipelineId: row.pipelineId, database }),
-      readAdjudicatedClaimVerdicts({ candidateProfileIds, database }),
-      loadCandidateActivity({ candidateProfileIds }),
-      readLeadTransitions({ leadId, database }),
-      readLeadNotes({ leadId, database }),
-      findLatestTransitionsByLeadId({ leadIds: [leadId], database }),
-    ]);
+  const [
+    candidates,
+    stages,
+    verdicts,
+    activity,
+    transitions,
+    notes,
+    movedAt,
+    calls,
+    callLinks,
+    members,
+  ] = await Promise.all([
+    readLeadCandidateSummaries({ candidateProfileIds, database }),
+    listPipelineStageSummaries({ pipelineId: row.pipelineId, database }),
+    readAdjudicatedClaimVerdicts({ candidateProfileIds, database }),
+    loadCandidateActivity({ candidateProfileIds }),
+    readLeadTransitions({ leadId, database }),
+    readLeadNotes({ leadId, database }),
+    findLatestTransitionsByLeadId({ leadIds: [leadId], database }),
+    readLeadCallViews({ leadId, database }),
+    listCallLinks({ organizationId, actorUserId, database }),
+    listOrganizationMembers({ organizationId, actorUserId, database }),
+  ]);
 
   const candidate = candidates[0];
   if (!candidate) throw new LeadNotFoundError();
@@ -211,7 +227,9 @@ export async function loadLeadDetail({
     verdicts: verdicts.map(toSearchTerminalVerdict),
     repositories: repositories.map(toSearchTerminalRepository),
     citedEvidence: [...citedEvidence.values()],
-    timeline: buildLeadTimeline(transitions),
+    timeline: buildLeadTimeline({ transitions, calls, now }),
     notes,
+    callLinks,
+    members,
   };
 }

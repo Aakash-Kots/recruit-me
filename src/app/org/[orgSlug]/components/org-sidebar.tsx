@@ -4,6 +4,7 @@ import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CalendarDots,
   Gear,
   GithubLogo,
   Kanban,
@@ -62,6 +63,11 @@ function buildNavItems(workspace: WorkspaceContext): OrgNavItem[] {
       href: buildOrgRoute({ slug, section: OrgSection.Pipelines }),
       label: "Pipelines",
       icon: Kanban,
+    },
+    {
+      href: buildOrgRoute({ slug, section: OrgSection.Calls }),
+      label: "Calls",
+      icon: CalendarDots,
     },
     {
       href: buildOrgRoute({ slug, section: OrgSection.Search }),

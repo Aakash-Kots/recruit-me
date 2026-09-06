@@ -122,6 +122,30 @@ export const leadStatusEnum = pgEnum("lead_status", [
 
 export const leadSourceEnum = pgEnum("lead_source", ["search", "manual"]);
 
+export const callKindEnum = pgEnum("call_kind", [
+  "intro",
+  "technical",
+  "founder",
+  "final",
+  "custom",
+]);
+
+export const callStatusEnum = pgEnum("call_status", [
+  "scheduled",
+  "completed",
+  "cancelled",
+  "no_show",
+]);
+
+export const callLinkKindEnum = pgEnum("call_link_kind", [
+  "zoom",
+  "google_meet",
+  "microsoft_teams",
+  "cal_com",
+  "calendly",
+  "other",
+]);
+
 export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "resume_parse",
   "resume_skill_classification",
@@ -472,6 +496,102 @@ export const leadNote = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [index("lead_note_lead_idx").on(table.leadId)],
+);
+
+// /////////////////////////////////////////////
+/* Call tables */
+// /////////////////////////////////////////////
+
+// The saved links a workspace reuses. A call copies the url rather than
+// pointing here, so editing one of these never retargets a booked candidate.
+export const organizationCallLink = pgTable(
+  "organization_call_link",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    url: text("url").notNull(),
+    kind: callLinkKindEnum("kind").notNull(),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("organization_call_link_org_idx").on(table.organizationId),
+    // One default link per workspace, enforced here rather than in application
+    // code so two admins racing each other fail loudly instead of both winning.
+    uniqueIndex("organization_call_link_single_default_idx")
+      .on(table.organizationId)
+      .where(sql`is_default`),
+  ],
+);
+
+// organizationId is denormalized off the lead so the workspace-wide list is one
+// predicate on one table, exactly as it is for leads.
+export const call = pgTable(
+  "call",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => lead.id, { onDelete: "cascade" }),
+    kind: callKindEnum("kind").notNull(),
+    status: callStatusEnum("status").notNull().default("scheduled"),
+    scheduledAt: timestamp("scheduled_at").notNull(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    // Copied from the saved link at creation, never joined: the candidate was
+    // sent this exact URL and an edited default must not retarget them.
+    meetingUrl: text("meeting_url").notNull(),
+    summary: text("summary"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("call_lead_scheduled_idx").on(table.leadId, table.scheduledAt),
+    index("call_org_scheduled_idx").on(table.organizationId, table.scheduledAt),
+  ],
+);
+
+// userId cascades rather than setting null: a participant row naming nobody
+// says nothing, unlike a note whose text outlives its author.
+export const callParticipant = pgTable(
+  "call_participant",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    callId: text("call_id")
+      .notNull()
+      .references(() => call.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("call_participant_call_user_idx").on(
+      table.callId,
+      table.userId,
+    ),
+  ],
 );
 
 // /////////////////////////////////////////////

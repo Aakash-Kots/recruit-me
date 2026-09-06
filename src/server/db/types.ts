@@ -1,5 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
+  call,
+  callParticipant,
   candidateProfile,
   claimEvidence,
   githubAccount,
@@ -12,6 +14,7 @@ import type {
   leadStageTransition,
   member,
   organization,
+  organizationCallLink,
   organizationJoinLink,
   pipeline,
   pipelineStage,
@@ -86,3 +89,9 @@ export type Lead = InferSelectModel<typeof lead>;
 export type LeadStageTransition = InferSelectModel<typeof leadStageTransition>;
 
 export type LeadNote = InferSelectModel<typeof leadNote>;
+
+export type OrganizationCallLink = InferSelectModel<typeof organizationCallLink>;
+
+export type Call = InferSelectModel<typeof call>;
+
+export type CallParticipant = InferSelectModel<typeof callParticipant>;

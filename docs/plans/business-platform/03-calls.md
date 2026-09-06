@@ -218,3 +218,19 @@ Calendar arrives in [`10-cal-com-scheduling.md`](./10-cal-com-scheduling.md) as 
 - **Time zones.** `scheduledAt` is stored UTC and rendered in the viewer's browser zone. A workspace in one zone and a candidate in another see different clock times of the same instant, which is correct, but the *form* should probably say which zone the entered time is in.
 - **Does the candidate get a way to say "I can't make it"?** Without notifications it would be a message nobody sees. Answered for Cal.com bookings in `10` (they reschedule or cancel in Cal.com and the webhook updates the row); still open for manually entered calls.
 - **Should calls be schedulable from a pipeline-level view rather than only a lead?** Probably; it is a UI-only change.
+
+---
+
+## Execution notes
+
+Deviations from the design above, decided while implementing:
+
+- **`list-organization-calls.ts` exists, though the service table above has no entry for it.** The UI tree specifies a workspace-wide `calls/page.tsx` "across pipelines" and nothing was written to feed it. The service reads off `call.organization_id` rather than joining through the pipeline, so the list spans every pipeline in one predicate, and it groups by status rather than by the clock: a call nobody closed out is still something to do, however long ago it was meant to happen.
+- **A fifth error, `CallWriteError`.** The partial unique index on `is_default` means a losing racer gets a unique violation rather than a wrong answer; `isUniqueViolation` maps it to this rather than a 500, mirroring `LeadWriteError`.
+- **Default-link writes take a `FOR UPDATE` lock on the workspace's `organization` row.** Clear-then-set alone is not enough: two admins promoting different links can take the two row locks in opposite orders and deadlock (40P01), which is not a unique violation and so is not translatable into a message. The same lock covers the zero-links case, where two concurrent creates would each see no default and both insert one.
+- **The candidate sees `scheduled` and `completed` calls.** `cancelled` is excluded because verification step 7 requires a cancelled call to leave their list, and `no_show` because it is the workspace's judgement about the candidate rather than something they can act on. `CandidateCallView` carries no `status` field at all, so the split into "coming up" and "already happened" is purely temporal and no workspace judgement can leak through it.
+- **`LeadDetail` grew `callLinks` and `members`.** The schedule form needs both, and the lead page stays one read rather than three.
+- **No `list-lead-calls.ts`.** It would have been a one-line forward to the `readLeadCallViews` helper that `load-lead-detail.ts` already calls, which the repo's no-wrapper rule rules out.
+- **One `call-form.tsx` serves both booking and rescheduling**, on a discriminated union keyed by `CallFormMode`, rather than the planned `schedule-call-form.tsx` alone. The two ask the same six questions and differ only in which action they are sent to.
+- **`LocalDateTime` renders in UTC first, then swaps to the browser's zone in an effect.** Leaving the zone to resolve locally, as the plan had it, is a guaranteed hydration mismatch for any reader who is not on the server's zone — the server HTML and the first client paint have to agree before the zone can be applied. The schedule form labels its `datetime-local` input the same way, which closes the doc's first open question: the entered time is in the reader's own zone, and it crosses the wire as an ISO instant.
+- **Future-dated calls sort to the top of the timeline**, because `buildLeadTimeline` dates a call by `scheduledAt` and sorts newest-first. In practice that reads well: the next conversation is the most useful row on the page, and it sits above the move that scheduled it.
