@@ -15,6 +15,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
+import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
 import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
@@ -94,6 +95,11 @@ export const chunkTypeEnum = pgEnum("chunk_type", [
   "repo_summary",
   "commit_cluster",
   "claim_statement",
+]);
+
+export const candidateProfileOriginEnum = pgEnum("candidate_profile_origin", [
+  "self_registered",
+  "imported",
 ]);
 
 export const organizationRoleEnum = pgEnum("organization_role", [
@@ -191,6 +197,52 @@ export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
   "draft",
   "active",
   "archived",
+]);
+
+export const assessmentStatusEnum = pgEnum("assessment_status", [
+  "invited",
+  "accepted",
+  "in_progress",
+  "submitted",
+  "completed",
+  "declined",
+  "expired",
+  "cancelled",
+]);
+
+export const assessmentRepositoryStatusEnum = pgEnum(
+  "assessment_repository_status",
+  ["provisioned", "collaborator_accepted", "frozen", "archived"],
+);
+
+export const pullRequestStateEnum = pgEnum("pull_request_state", [
+  "open",
+  "closed",
+  "merged",
+]);
+
+export const pullRequestReviewStateEnum = pgEnum("pull_request_review_state", [
+  "approved",
+  "changes_requested",
+  "commented",
+  "dismissed",
+]);
+
+export const checkRunStatusEnum = pgEnum("check_run_status", [
+  "queued",
+  "in_progress",
+  "completed",
+]);
+
+export const checkRunConclusionEnum = pgEnum("check_run_conclusion", [
+  "success",
+  "failure",
+  "neutral",
+  "cancelled",
+  "timed_out",
+  "action_required",
+  "skipped",
+  "stale",
 ]);
 
 export const webhookProviderEnum = pgEnum("webhook_provider", [
@@ -345,16 +397,26 @@ export const invitation = pgTable(
 /* Domain tables */
 // /////////////////////////////////////////////
 
-// One row per user, created at signup — every user is a candidate, so no role
-// column exists. isSearchable is the only gate on the search index: opt-in only.
+// One row per candidate. Self-registered rows are created at signup; imported
+// rows carry no user until the person signs up and claims one. isSearchable is
+// the only gate on the search index: opt-in only.
 export const candidateProfile = pgTable("candidate_profile", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
+  // Nullable so an imported profile can exist with no account behind it.
+  // Postgres treats every NULL as distinct, so the unique constraint still
+  // holds one profile per real user while permitting many unclaimed rows.
   userId: text("user_id")
-    .notNull()
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
+  origin: candidateProfileOriginEnum("origin")
+    .notNull()
+    .default(CandidateProfileOrigin.SelfRegistered),
+  // Display identity lives here rather than being joined from `user`, because
+  // an imported profile has no user row to join to.
+  displayName: text("display_name"),
+  avatarUrl: text("avatar_url"),
   headline: text("headline"),
   location: text("location"),
   yearsExperience: integer("years_experience"),
@@ -730,35 +792,46 @@ export const callParticipant = pgTable(
 // githubUserNodeId is the GraphQL node ID that history(author:) filters on;
 // githubUserDatabaseId is the numeric id Better Auth stores in account.accountId.
 // Neither substitutes for the other, so both are kept.
-export const githubAccount = pgTable("github_account", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  candidateProfileId: text("candidate_profile_id")
-    .notNull()
-    .unique()
-    .references(() => candidateProfile.id, { onDelete: "cascade" }),
-  githubUserNodeId: text("github_user_node_id").notNull(),
-  githubUserDatabaseId: text("github_user_database_id").notNull(),
-  login: text("login").notNull(),
-  syncStatus: githubSyncStatusEnum("sync_status").notNull().default("pending"),
-  // Makes a run that died before its failure handler could reach it detectable;
-  // without it a stuck "syncing" row is indistinguishable from a live one.
-  syncStartedAt: timestamp("sync_started_at"),
-  lastSyncedAt: timestamp("last_synced_at"),
-  lastSyncError: text("last_sync_error"),
-  // GitHub still had repository pages left when the page guard stopped paging.
-  // Recorded because evidence must be able to say "capped", and a bundle that
-  // cannot tell a cap from an absence invites a verdict of contradicted.
-  repositoryListTruncated: boolean("repository_list_truncated")
-    .notNull()
-    .default(false),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at")
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const githubAccount = pgTable(
+  "github_account",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .unique()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    githubUserNodeId: text("github_user_node_id").notNull(),
+    githubUserDatabaseId: text("github_user_database_id").notNull(),
+    login: text("login").notNull(),
+    syncStatus: githubSyncStatusEnum("sync_status").notNull().default("pending"),
+    // Makes a run that died before its failure handler could reach it detectable;
+    // without it a stuck "syncing" row is indistinguishable from a live one.
+    syncStartedAt: timestamp("sync_started_at"),
+    lastSyncedAt: timestamp("last_synced_at"),
+    lastSyncError: text("last_sync_error"),
+    // GitHub still had repository pages left when the page guard stopped paging.
+    // Recorded because evidence must be able to say "capped", and a bundle that
+    // cannot tell a cap from an absence invites a verdict of contradicted.
+    repositoryListTruncated: boolean("repository_list_truncated")
+      .notNull()
+      .default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // GitHub's numeric id, not the login: logins can be renamed, ids cannot.
+    // Without this, importing a login that already exists silently produces two
+    // profiles for one human, and a recruiter sees them twice.
+    uniqueIndex("github_account_user_database_id_idx").on(
+      table.githubUserDatabaseId,
+    ),
+  ],
+);
 
 export const githubRepository = pgTable(
   "github_repository",
@@ -972,6 +1045,265 @@ export const assessmentRubricCriterion = pgTable(
       table.briefVersion,
       table.position,
     ),
+  ],
+);
+
+// An issued brief: one candidate, one lead, one workspace. Every milestone is a
+// timestamp column rather than an event log, because the milestones are exactly
+// what the company is allowed to see and a column per milestone keeps that
+// visible set legible in the schema.
+export const assessment = pgTable(
+  "assessment",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => lead.id, { onDelete: "cascade" }),
+    // Denormalized so the candidate dashboard never joins through lead to find
+    // its own assessments, and so a cascade from the profile is direct.
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    briefId: text("brief_id")
+      .notNull()
+      .references(() => assessmentBrief.id, { onDelete: "restrict" }),
+    briefVersion: integer("brief_version").notNull(),
+    status: assessmentStatusEnum("status").notNull().default("invited"),
+    disclosureVersion: integer("disclosure_version"),
+    dueAt: timestamp("due_at"),
+    invitedAt: timestamp("invited_at").notNull().defaultNow(),
+    acceptedAt: timestamp("accepted_at"),
+    startedAt: timestamp("started_at"),
+    submittedAt: timestamp("submitted_at"),
+    completedAt: timestamp("completed_at"),
+    closedAt: timestamp("closed_at"),
+    submissionPullRequestNumber: integer("submission_pull_request_number"),
+    provisioningError: text("provisioning_error"),
+    issuedByUserId: text("issued_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("assessment_org_status_idx").on(table.organizationId, table.status),
+    index("assessment_candidate_idx").on(table.candidateProfileId),
+    index("assessment_lead_idx").on(table.leadId),
+    index("assessment_due_status_idx").on(table.status, table.dueAt),
+  ],
+);
+
+// The repository provisioned in the company's account for one assessment.
+// `githubRepoId` is the join key the webhook dispatcher uses to decide whether a
+// delivery is one of ours.
+export const assessmentRepository = pgTable("assessment_repository", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  assessmentId: text("assessment_id")
+    .notNull()
+    .unique()
+    .references(() => assessment.id, { onDelete: "cascade" }),
+  installationId: text("installation_id")
+    .notNull()
+    .references(() => githubAppInstallation.id, { onDelete: "restrict" }),
+  githubRepoId: text("github_repo_id").notNull().unique(),
+  fullName: text("full_name").notNull(),
+  htmlUrl: text("html_url").notNull(),
+  defaultBranch: text("default_branch").notNull(),
+  candidateGithubLogin: text("candidate_github_login").notNull(),
+  // The SHA the repository had before the candidate could push. Everything at or
+  // before it is template, not work, and 07 excludes it by this line.
+  baselineSha: text("baseline_sha"),
+  status: assessmentRepositoryStatusEnum("status")
+    .notNull()
+    .default("provisioned"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+
+// One row per commit reachable from a walked ref. Every commit is stored and
+// marked rather than filtered at ingest, so a disputed metric can be shown
+// exactly which commits it counted and which three flags excluded the rest.
+export const assessmentCommit = pgTable(
+  "assessment_commit",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentRepositoryId: text("assessment_repository_id")
+      .notNull()
+      .references(() => assessmentRepository.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    message: text("message").notNull(),
+    authoredAt: timestamp("authored_at").notNull(),
+    committedAt: timestamp("committed_at").notNull(),
+    additions: integer("additions").notNull().default(0),
+    deletions: integer("deletions").notNull().default(0),
+    // Nullable because GitHub returns null when it times out computing this. A
+    // real zero and an unknown must stay distinct or the size metrics misfire.
+    changedFileCount: integer("changed_file_count"),
+    // A commit whose author GitHub cannot link to the candidate's account reads
+    // false, so a company pushing a fix never lands in the candidate's numbers.
+    isCandidateAuthored: boolean("is_candidate_authored")
+      .notNull()
+      .default(false),
+    // At or before the repository's baseline SHA: template, not work.
+    isBaseline: boolean("is_baseline").notNull().default(false),
+    // GitHub computes a merge commit's diff against its first parent, so counting
+    // it double-counts the branch it merged.
+    isMergeCommit: boolean("is_merge_commit").notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex("assessment_commit_repo_sha_idx").on(
+      table.assessmentRepositoryId,
+      table.sha,
+    ),
+    index("assessment_commit_repo_committed_at_idx").on(
+      table.assessmentRepositoryId,
+      table.committedAt,
+    ),
+  ],
+);
+
+// `githubUpdatedAt` is the staleness guard, not decoration: the reconcile runs
+// outside the dispatcher's per-repository serialization, so an upsert only wins
+// when it carries a version of the pull request at least as new as the stored one.
+export const assessmentPullRequest = pgTable(
+  "assessment_pull_request",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentRepositoryId: text("assessment_repository_id")
+      .notNull()
+      .references(() => assessmentRepository.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    state: pullRequestStateEnum("state").notNull(),
+    isDraft: boolean("is_draft").notNull().default(false),
+    headSha: text("head_sha").notNull(),
+    headRef: text("head_ref").notNull(),
+    additions: integer("additions").notNull().default(0),
+    deletions: integer("deletions").notNull().default(0),
+    changedFileCount: integer("changed_file_count").notNull().default(0),
+    commitCount: integer("commit_count").notNull().default(0),
+    openedAt: timestamp("opened_at").notNull(),
+    mergedAt: timestamp("merged_at"),
+    closedAt: timestamp("closed_at"),
+    githubUpdatedAt: timestamp("github_updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("assessment_pull_request_repo_number_idx").on(
+      table.assessmentRepositoryId,
+      table.number,
+    ),
+  ],
+);
+
+// Reviews hang off the pull request rather than the repository so a deleted pull
+// request takes its reviews with it, and so the dashboard fetches them in one join.
+export const assessmentPullRequestReview = pgTable(
+  "assessment_pull_request_review",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    pullRequestId: text("pull_request_id")
+      .notNull()
+      .references(() => assessmentPullRequest.id, { onDelete: "cascade" }),
+    githubReviewId: text("github_review_id").notNull().unique(),
+    reviewerLogin: text("reviewer_login").notNull(),
+    state: pullRequestReviewStateEnum("state").notNull(),
+    body: text("body"),
+    submittedAt: timestamp("submitted_at").notNull(),
+  },
+  (table) => [
+    index("assessment_pull_request_review_pr_idx").on(table.pullRequestId),
+  ],
+);
+
+// Keyed on the repository rather than the pull request, because a check run
+// names a head SHA and never a pull request number. The CI verdict resolves the
+// latest run per check name at a pull request's head at read time.
+export const assessmentCheckRun = pgTable(
+  "assessment_check_run",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentRepositoryId: text("assessment_repository_id")
+      .notNull()
+      .references(() => assessmentRepository.id, { onDelete: "cascade" }),
+    githubCheckRunId: text("github_check_run_id").notNull(),
+    headSha: text("head_sha").notNull(),
+    name: text("name").notNull(),
+    status: checkRunStatusEnum("status").notNull(),
+    // Null while the run is queued or in progress: GitHub states no conclusion
+    // until it finishes, and a completed run without one is not a pass.
+    conclusion: checkRunConclusionEnum("conclusion"),
+    startedAt: timestamp("started_at"),
+    completedAt: timestamp("completed_at"),
+    htmlUrl: text("html_url"),
+  },
+  (table) => [
+    uniqueIndex("assessment_check_run_repo_run_idx").on(
+      table.assessmentRepositoryId,
+      table.githubCheckRunId,
+    ),
+    index("assessment_check_run_repo_head_sha_idx").on(
+      table.assessmentRepositoryId,
+      table.headSha,
+    ),
+  ],
+);
+
+// One row per reviewer per criterion, so two reviewers disagreeing stays visible
+// rather than collapsing into an average nobody wrote. The criterion reference
+// restricts on delete: a score whose criterion vanished cannot be read back.
+export const assessmentHumanReview = pgTable(
+  "assessment_human_review",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    reviewerUserId: text("reviewer_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    criterionId: text("criterion_id")
+      .notNull()
+      .references(() => assessmentRubricCriterion.id, { onDelete: "restrict" }),
+    score: integer("score").notNull(),
+    comment: text("comment"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_human_review_assessment_reviewer_criterion_idx").on(
+      table.assessmentId,
+      table.reviewerUserId,
+      table.criterionId,
+    ),
+    index("assessment_human_review_assessment_idx").on(table.assessmentId),
   ],
 );
 

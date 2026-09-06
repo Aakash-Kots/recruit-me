@@ -17,6 +17,7 @@ import {
   bookingInviteIdSchema,
   callIdSchema,
   callLinkIdSchema,
+  cancelAssessmentSchema,
   completeCallSchema,
   connectCalIntegrationSchema,
   createBookingInviteSchema,
@@ -26,6 +27,7 @@ import {
   integrationProviderSchema,
   invitationIdSchema,
   inviteMemberSchema,
+  issueAssessmentSchema,
   joinLinkIdSchema,
   leadNoteIdSchema,
   moveLeadSchema,
@@ -52,6 +54,8 @@ import type { GithubInstallStart } from "@/lib/types/github-app";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
+import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
+import { issueAssessment } from "@/server/services/assessments/issue-assessment";
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
@@ -616,5 +620,31 @@ export const dismissWorkspaceBooking = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       unmatchedBookingId: input.unmatchedBookingId,
+    }),
+});
+
+// The ISO due date crosses the wire as a string and becomes a Date here; left
+// null, provisioning derives the deadline from the brief at acceptance.
+/** Issue an active brief to a lead as a new assessment invitation. */
+export const issueLeadAssessment = createAuthenticatedAction({
+  schema: issueAssessmentSchema,
+  handler: ({ input, user }) =>
+    issueAssessment({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      leadId: input.leadId,
+      briefId: input.briefId,
+      dueAt: input.dueAt === null ? null : new Date(input.dueAt),
+    }),
+});
+
+/** Cancel an assessment the workspace issued, freezing it if work had begun. */
+export const cancelWorkspaceAssessment = createAuthenticatedAction({
+  schema: cancelAssessmentSchema,
+  handler: ({ input, user }) =>
+    cancelAssessment({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      assessmentId: input.assessmentId,
     }),
 });

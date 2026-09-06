@@ -47,3 +47,40 @@ export class BriefWriteError extends AppError {
     super("BRIEF_WRITE_FAILED", message);
   }
 }
+
+/** No assessment with that id exists for this workspace or candidate. */
+export class AssessmentNotFoundError extends AppError {
+  constructor(message = "Assessment not found") {
+    super("ASSESSMENT_NOT_FOUND", message);
+  }
+}
+
+// The status the caller expected to act on is not the status the row is in,
+// either because the edge is illegal or because someone else moved it first.
+/** The requested status change is not a legal move from the current status. */
+export class AssessmentInvalidTransitionError extends AppError {
+  constructor(message = "That assessment can no longer change this way") {
+    super("ASSESSMENT_INVALID_TRANSITION", message);
+  }
+}
+
+/** The candidate must link a GitHub account before an assessment can provision. */
+export class AssessmentGithubNotLinkedError extends AppError {
+  constructor(message = "Link your GitHub account before accepting") {
+    super("ASSESSMENT_GITHUB_NOT_LINKED", message);
+  }
+}
+
+/** Submission needs at least one open or merged pull request on the repository. */
+export class AssessmentNoPullRequestError extends AppError {
+  constructor(message = "Open a pull request before submitting") {
+    super("ASSESSMENT_NO_PULL_REQUEST", message);
+  }
+}
+
+/** The assessment repository could not be provisioned on GitHub. */
+export class AssessmentProvisioningError extends AppError {
+  constructor(message = "Could not provision the assessment repository") {
+    super("ASSESSMENT_PROVISIONING_FAILED", message);
+  }
+}

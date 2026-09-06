@@ -1,5 +1,5 @@
 {
-  "id": "87ef36eb-496d-4693-a49e-17bf84fb6e34",
+  "id": "968f7cfa-05cb-46de-92ba-09d110704998",
   "prevId": "b2a56b27-235c-4cef-afa9-cf0661d0dec6",
   "version": "7",
   "dialect": "postgresql",
@@ -111,8 +111,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.cal_unmatched_booking": {
-      "name": "cal_unmatched_booking",
+    "public.assessment": {
+      "name": "assessment",
       "schema": "",
       "columns": {
         "id": {
@@ -127,96 +127,123 @@
           "primaryKey": false,
           "notNull": true
         },
-        "webhook_delivery_id": {
-          "name": "webhook_delivery_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_booking_uid": {
-          "name": "external_booking_uid",
+        "lead_id": {
+          "name": "lead_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "trigger_event": {
-          "name": "trigger_event",
+        "candidate_profile_id": {
+          "name": "candidate_profile_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "unmatched_reason": {
-          "name": "unmatched_reason",
-          "type": "cal_unmatched_reason",
-          "typeSchema": "public",
+        "brief_id": {
+          "name": "brief_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "attendee_name": {
-          "name": "attendee_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attendee_email": {
-          "name": "attendee_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "duration_minutes": {
-          "name": "duration_minutes",
+        "brief_version": {
+          "name": "brief_version",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
-        "meeting_url": {
-          "name": "meeting_url",
-          "type": "text",
+        "status": {
+          "name": "status",
+          "type": "assessment_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'invited'"
+        },
+        "disclosure_version": {
+          "name": "disclosure_version",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resolved_call_id": {
-          "name": "resolved_call_id",
-          "type": "text",
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },
-        "resolved_by_user_id": {
-          "name": "resolved_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_at": {
-          "name": "received_at",
+        "invited_at": {
+          "name": "invited_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
-        "dismissed_at": {
-          "name": "dismissed_at",
+        "accepted_at": {
+          "name": "accepted_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submission_pull_request_number": {
+          "name": "submission_pull_request_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provisioning_error": {
+          "name": "provisioning_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_by_user_id": {
+          "name": "issued_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {
-        "cal_unmatched_booking_org_received_idx": {
-          "name": "cal_unmatched_booking_org_received_idx",
+        "assessment_org_status_idx": {
+          "name": "assessment_org_status_idx",
           "columns": [
             {
               "expression": "organization_id",
@@ -225,7 +252,7 @@
               "nulls": "last"
             },
             {
-              "expression": "received_at",
+              "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -236,11 +263,47 @@
           "method": "btree",
           "with": {}
         },
-        "cal_unmatched_booking_uid_idx": {
-          "name": "cal_unmatched_booking_uid_idx",
+        "assessment_candidate_idx": {
+          "name": "assessment_candidate_idx",
           "columns": [
             {
-              "expression": "external_booking_uid",
+              "expression": "candidate_profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assessment_lead_idx": {
+          "name": "assessment_lead_idx",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assessment_due_status_idx": {
+          "name": "assessment_due_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -253,9 +316,9 @@
         }
       },
       "foreignKeys": {
-        "cal_unmatched_booking_organization_id_organization_id_fk": {
-          "name": "cal_unmatched_booking_organization_id_organization_id_fk",
-          "tableFrom": "cal_unmatched_booking",
+        "assessment_organization_id_organization_id_fk": {
+          "name": "assessment_organization_id_organization_id_fk",
+          "tableFrom": "assessment",
           "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
@@ -266,43 +329,436 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "cal_unmatched_booking_webhook_delivery_id_webhook_delivery_id_fk": {
-          "name": "cal_unmatched_booking_webhook_delivery_id_webhook_delivery_id_fk",
-          "tableFrom": "cal_unmatched_booking",
-          "tableTo": "webhook_delivery",
+        "assessment_lead_id_lead_id_fk": {
+          "name": "assessment_lead_id_lead_id_fk",
+          "tableFrom": "assessment",
+          "tableTo": "lead",
           "columnsFrom": [
-            "webhook_delivery_id"
+            "lead_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "cal_unmatched_booking_resolved_call_id_call_id_fk": {
-          "name": "cal_unmatched_booking_resolved_call_id_call_id_fk",
-          "tableFrom": "cal_unmatched_booking",
-          "tableTo": "call",
+        "assessment_candidate_profile_id_candidate_profile_id_fk": {
+          "name": "assessment_candidate_profile_id_candidate_profile_id_fk",
+          "tableFrom": "assessment",
+          "tableTo": "candidate_profile",
           "columnsFrom": [
-            "resolved_call_id"
+            "candidate_profile_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "cal_unmatched_booking_resolved_by_user_id_user_id_fk": {
-          "name": "cal_unmatched_booking_resolved_by_user_id_user_id_fk",
-          "tableFrom": "cal_unmatched_booking",
+        "assessment_brief_id_assessment_brief_id_fk": {
+          "name": "assessment_brief_id_assessment_brief_id_fk",
+          "tableFrom": "assessment",
+          "tableTo": "assessment_brief",
+          "columnsFrom": [
+            "brief_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "assessment_issued_by_user_id_user_id_fk": {
+          "name": "assessment_issued_by_user_id_user_id_fk",
+          "tableFrom": "assessment",
           "tableTo": "user",
           "columnsFrom": [
-            "resolved_by_user_id"
+            "issued_by_user_id"
           ],
           "columnsTo": [
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assessment_brief": {
+      "name": "assessment_brief",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expected_hours": {
+          "name": "expected_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deadline_days": {
+          "name": "deadline_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stack_tags": {
+          "name": "stack_tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "template_repository_full_name": {
+          "name": "template_repository_full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "assessment_brief_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "first_issued_at": {
+          "name": "first_issued_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "assessment_brief_org_status_idx": {
+          "name": "assessment_brief_org_status_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assessment_brief_organization_id_organization_id_fk": {
+          "name": "assessment_brief_organization_id_organization_id_fk",
+          "tableFrom": "assessment_brief",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assessment_brief_created_by_user_id_user_id_fk": {
+          "name": "assessment_brief_created_by_user_id_user_id_fk",
+          "tableFrom": "assessment_brief",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assessment_repository": {
+      "name": "assessment_repository",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "assessment_id": {
+          "name": "assessment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "installation_id": {
+          "name": "installation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "github_repo_id": {
+          "name": "github_repo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "html_url": {
+          "name": "html_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_branch": {
+          "name": "default_branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "candidate_github_login": {
+          "name": "candidate_github_login",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "baseline_sha": {
+          "name": "baseline_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "assessment_repository_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'provisioned'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "assessment_repository_assessment_id_assessment_id_fk": {
+          "name": "assessment_repository_assessment_id_assessment_id_fk",
+          "tableFrom": "assessment_repository",
+          "tableTo": "assessment",
+          "columnsFrom": [
+            "assessment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "assessment_repository_installation_id_github_app_installation_id_fk": {
+          "name": "assessment_repository_installation_id_github_app_installation_id_fk",
+          "tableFrom": "assessment_repository",
+          "tableTo": "github_app_installation",
+          "columnsFrom": [
+            "installation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assessment_repository_assessment_id_unique": {
+          "name": "assessment_repository_assessment_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "assessment_id"
+          ]
+        },
+        "assessment_repository_github_repo_id_unique": {
+          "name": "assessment_repository_github_repo_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "github_repo_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.assessment_rubric_criterion": {
+      "name": "assessment_rubric_criterion",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "brief_id": {
+          "name": "brief_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brief_version": {
+          "name": "brief_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "weight": {
+          "name": "weight",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "assessment_rubric_criterion_brief_version_position_idx": {
+          "name": "assessment_rubric_criterion_brief_version_position_idx",
+          "columns": [
+            {
+              "expression": "brief_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "brief_version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "assessment_rubric_criterion_brief_id_assessment_brief_id_fk": {
+          "name": "assessment_rubric_criterion_brief_id_assessment_brief_id_fk",
+          "tableFrom": "assessment_rubric_criterion",
+          "tableTo": "assessment_brief",
+          "columnsFrom": [
+            "brief_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -373,55 +829,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "booking_source": {
-          "name": "booking_source",
-          "type": "call_booking_source",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "booking_invite_id": {
-          "name": "booking_invite_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_booking_uid": {
-          "name": "external_booking_uid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "booked_at": {
-          "name": "booked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelled_at": {
-          "name": "cancelled_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meeting_ended_at": {
-          "name": "meeting_ended_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rescheduled_from_call_id": {
-          "name": "rescheduled_from_call_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_synced_at": {
-          "name": "last_synced_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by_user_id": {
           "name": "created_by_user_id",
           "type": "text",
@@ -485,28 +892,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "call_org_external_booking_idx": {
-          "name": "call_org_external_booking_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_booking_uid",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "external_booking_uid is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -536,32 +921,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "call_booking_invite_id_call_booking_invite_id_fk": {
-          "name": "call_booking_invite_id_call_booking_invite_id_fk",
-          "tableFrom": "call",
-          "tableTo": "call_booking_invite",
-          "columnsFrom": [
-            "booking_invite_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "call_rescheduled_from_call_id_call_id_fk": {
-          "name": "call_rescheduled_from_call_id_call_id_fk",
-          "tableFrom": "call",
-          "tableTo": "call",
-          "columnsFrom": [
-            "rescheduled_from_call_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "call_created_by_user_id_user_id_fk": {
           "name": "call_created_by_user_id_user_id_fk",
           "tableFrom": "call",
@@ -578,178 +937,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.call_booking_invite": {
-      "name": "call_booking_invite",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lead_id": {
-          "name": "lead_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token": {
-          "name": "token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "call_link_id": {
-          "name": "call_link_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "call_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_url": {
-          "name": "booking_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_count": {
-          "name": "booking_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "call_booking_invite_lead_idx": {
-          "name": "call_booking_invite_lead_idx",
-          "columns": [
-            {
-              "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "call_booking_invite_organization_id_organization_id_fk": {
-          "name": "call_booking_invite_organization_id_organization_id_fk",
-          "tableFrom": "call_booking_invite",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "call_booking_invite_lead_id_lead_id_fk": {
-          "name": "call_booking_invite_lead_id_lead_id_fk",
-          "tableFrom": "call_booking_invite",
-          "tableTo": "lead",
-          "columnsFrom": [
-            "lead_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "call_booking_invite_call_link_id_organization_call_link_id_fk": {
-          "name": "call_booking_invite_call_link_id_organization_call_link_id_fk",
-          "tableFrom": "call_booking_invite",
-          "tableTo": "organization_call_link",
-          "columnsFrom": [
-            "call_link_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "call_booking_invite_created_by_user_id_user_id_fk": {
-          "name": "call_booking_invite_created_by_user_id_user_id_fk",
-          "tableFrom": "call_booking_invite",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "call_booking_invite_token_unique": {
-          "name": "call_booking_invite_token_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2587,12 +2774,6 @@
           "notNull": true,
           "default": false
         },
-        "booking_field_verified_at": {
-          "name": "booking_field_verified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -2658,153 +2839,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.organization_integration": {
-      "name": "organization_integration",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "integration_provider",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "integration_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending_verification'"
-        },
-        "endpoint_token": {
-          "name": "endpoint_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sealed_api_key": {
-          "name": "sealed_api_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sealed_webhook_secret": {
-          "name": "sealed_webhook_secret",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_account_label": {
-          "name": "external_account_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_verified_at": {
-          "name": "last_verified_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connected_by_user_id": {
-          "name": "connected_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "organization_integration_org_provider_idx": {
-          "name": "organization_integration_org_provider_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "organization_integration_organization_id_organization_id_fk": {
-          "name": "organization_integration_organization_id_organization_id_fk",
-          "tableFrom": "organization_integration",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organization_integration_connected_by_user_id_user_id_fk": {
-          "name": "organization_integration_connected_by_user_id_user_id_fk",
-          "tableFrom": "organization_integration",
-          "tableTo": "user",
-          "columnsFrom": [
-            "connected_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "organization_integration_endpoint_token_unique": {
-          "name": "organization_integration_endpoint_token_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "endpoint_token"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -4737,274 +4771,40 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
-    },
-    "public.assessment_brief": {
-      "name": "assessment_brief",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected_hours": {
-          "name": "expected_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deadline_days": {
-          "name": "deadline_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stack_tags": {
-          "name": "stack_tags",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "template_repository_full_name": {
-          "name": "template_repository_full_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "assessment_brief_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "first_issued_at": {
-          "name": "first_issued_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "assessment_brief_org_status_idx": {
-          "name": "assessment_brief_org_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "assessment_brief_organization_id_organization_id_fk": {
-          "name": "assessment_brief_organization_id_organization_id_fk",
-          "tableFrom": "assessment_brief",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "assessment_brief_created_by_user_id_user_id_fk": {
-          "name": "assessment_brief_created_by_user_id_user_id_fk",
-          "tableFrom": "assessment_brief",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.assessment_rubric_criterion": {
-      "name": "assessment_rubric_criterion",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "brief_id": {
-          "name": "brief_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "brief_version": {
-          "name": "brief_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "weight": {
-          "name": "weight",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "assessment_rubric_criterion_brief_version_position_idx": {
-          "name": "assessment_rubric_criterion_brief_version_position_idx",
-          "columns": [
-            {
-              "expression": "brief_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "brief_version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "assessment_rubric_criterion_brief_id_assessment_brief_id_fk": {
-          "name": "assessment_rubric_criterion_brief_id_assessment_brief_id_fk",
-          "tableFrom": "assessment_rubric_criterion",
-          "tableTo": "assessment_brief",
-          "columnsFrom": [
-            "brief_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
     }
   },
   "enums": {
-    "public.cal_unmatched_reason": {
-      "name": "cal_unmatched_reason",
+    "public.assessment_brief_status": {
+      "name": "assessment_brief_status",
       "schema": "public",
       "values": [
-        "ref_missing",
-        "ref_unknown",
-        "invite_revoked",
-        "lead_deleted"
+        "draft",
+        "active",
+        "archived"
       ]
     },
-    "public.call_booking_source": {
-      "name": "call_booking_source",
+    "public.assessment_repository_status": {
+      "name": "assessment_repository_status",
       "schema": "public",
       "values": [
-        "manual",
-        "cal_com"
+        "provisioned",
+        "collaborator_accepted",
+        "frozen",
+        "archived"
+      ]
+    },
+    "public.assessment_status": {
+      "name": "assessment_status",
+      "schema": "public",
+      "values": [
+        "invited",
+        "accepted",
+        "in_progress",
+        "submitted",
+        "completed",
+        "declined",
+        "expired",
+        "cancelled"
       ]
     },
     "public.call_kind": {
@@ -5035,7 +4835,6 @@
       "schema": "public",
       "values": [
         "scheduled",
-        "rescheduled",
         "completed",
         "cancelled",
         "no_show"
@@ -5125,23 +4924,6 @@
         "syncing",
         "synced",
         "failed"
-      ]
-    },
-    "public.integration_provider": {
-      "name": "integration_provider",
-      "schema": "public",
-      "values": [
-        "cal_com"
-      ]
-    },
-    "public.integration_status": {
-      "name": "integration_status",
-      "schema": "public",
-      "values": [
-        "pending_verification",
-        "active",
-        "invalid_credentials",
-        "disabled"
       ]
     },
     "public.lead_source": {
@@ -5253,15 +5035,6 @@
       "values": [
         "github",
         "cal_com"
-      ]
-    },
-    "public.assessment_brief_status": {
-      "name": "assessment_brief_status",
-      "schema": "public",
-      "values": [
-        "draft",
-        "active",
-        "archived"
       ]
     }
   },

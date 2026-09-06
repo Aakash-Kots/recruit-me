@@ -43,7 +43,9 @@ async function findCandidateProfiles(
   return dbRead
     .select({
       candidateProfileId: candidateProfile.id,
-      userId: candidateProfile.userId,
+      // user.id rather than candidate_profile.user_id: the same value across the
+      // inner join, but non-nullable, since an imported profile has no user row.
+      userId: user.id,
       name: user.name,
       headline: candidateProfile.headline,
       location: candidateProfile.location,

@@ -1,0 +1,103 @@
+import { eq } from "drizzle-orm";
+import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentGithubNotLinkedError,
+  AssessmentInvalidTransitionError,
+  AssessmentNotFoundError,
+  AssessmentProvisioningError,
+  BriefNotFoundError,
+} from "@/lib/errors/assessments";
+import { buildAssessmentRepositoryName } from "@/lib/helpers/assessments/build-repository-name";
+import { toGithubAccountType } from "@/lib/helpers/github-app/to-account-type";
+import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
+import { db, type DbOrTransaction } from "@/server/db/client";
+import {
+  assessment,
+  assessmentBrief,
+  githubAccount,
+  githubAppInstallation,
+} from "@/server/db/schema";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type LoadAssessmentProvisioningContextInput = {
+  assessmentId: string;
+  database?: DbOrTransaction;
+};
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+// Resolved once, before any GitHub call, so the workflow's later steps never
+// re-read these tables. Requires the assessment to still be accepted: a run that
+// starts after a cancel or a completed sibling has nothing to provision.
+/** Everything the provisioning workflow needs to create and record a repository. */
+export async function loadAssessmentProvisioningContext({
+  assessmentId,
+  database = db,
+}: LoadAssessmentProvisioningContextInput): Promise<AssessmentProvisioningContext> {
+  const [row] = await database
+    .select()
+    .from(assessment)
+    .where(eq(assessment.id, assessmentId))
+    .limit(1);
+  if (!row) throw new AssessmentNotFoundError();
+  if (row.status !== AssessmentStatus.Accepted) {
+    throw new AssessmentInvalidTransitionError();
+  }
+
+  const [brief] = await database
+    .select({
+      title: assessmentBrief.title,
+      body: assessmentBrief.body,
+      templateRepositoryFullName: assessmentBrief.templateRepositoryFullName,
+    })
+    .from(assessmentBrief)
+    .where(eq(assessmentBrief.id, row.briefId))
+    .limit(1);
+  if (!brief) throw new BriefNotFoundError();
+
+  const [installation] = await database
+    .select({
+      id: githubAppInstallation.id,
+      installationId: githubAppInstallation.installationId,
+      accountLogin: githubAppInstallation.accountLogin,
+      accountType: githubAppInstallation.accountType,
+    })
+    .from(githubAppInstallation)
+    .where(eq(githubAppInstallation.organizationId, row.organizationId))
+    .limit(1);
+  if (!installation) {
+    throw new AssessmentProvisioningError(
+      "This workspace has not connected a GitHub App installation",
+    );
+  }
+
+  const [linked] = await database
+    .select({ login: githubAccount.login })
+    .from(githubAccount)
+    .where(eq(githubAccount.candidateProfileId, row.candidateProfileId))
+    .limit(1);
+  if (!linked) throw new AssessmentGithubNotLinkedError();
+
+  return {
+    assessmentId,
+    organizationId: row.organizationId,
+    installationRowId: installation.id,
+    installationId: installation.installationId,
+    accountLogin: installation.accountLogin,
+    accountType: toGithubAccountType(installation.accountType),
+    candidateLogin: linked.login,
+    repositoryName: buildAssessmentRepositoryName({
+      briefTitle: brief.title,
+      candidateLogin: linked.login,
+      assessmentId,
+    }),
+    templateRepositoryFullName: brief.templateRepositoryFullName,
+    briefTitle: brief.title,
+    briefBody: brief.body,
+  };
+}

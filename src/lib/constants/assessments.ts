@@ -1,4 +1,7 @@
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import type {
   AssessmentVisibilityDisclosure,
   DefaultRubricCriterion,
@@ -135,3 +138,52 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
 
 /** The disclosure version a candidate accepting today is shown. */
 export const ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION = 1;
+
+// The four states an assessment never leaves: the lifecycle is over, so a cancel
+// has nothing to act on and the lists file them apart from the live ones.
+/** The assessment statuses that are terminal. */
+export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Completed,
+  AssessmentStatus.Declined,
+  AssessmentStatus.Expired,
+  AssessmentStatus.Cancelled,
+];
+
+/** Display copy for each assessment status. */
+export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
+  [AssessmentStatus.Invited]: "Invited",
+  [AssessmentStatus.Accepted]: "Provisioning",
+  [AssessmentStatus.InProgress]: "In progress",
+  [AssessmentStatus.Submitted]: "Submitted",
+  [AssessmentStatus.Completed]: "Completed",
+  [AssessmentStatus.Declined]: "Declined",
+  [AssessmentStatus.Expired]: "Expired",
+  [AssessmentStatus.Cancelled]: "Cancelled",
+};
+
+// Deterministic from (brief slug, candidate login, short assessment id) so a
+// provisioning replay can find the repository it already created and a company
+// scanning its GitHub account can tell what a repository is.
+/** Separator between the parts of a generated repository name. */
+export const ASSESSMENT_REPOSITORY_NAME_SEPARATOR = "-";
+
+/** Longest the brief-slug part of a repository name may be, in characters. */
+export const ASSESSMENT_REPOSITORY_SLUG_MAX_CHARACTERS = 40;
+
+/** How many characters of the assessment id disambiguate a repository name. */
+export const ASSESSMENT_REPOSITORY_SHORT_ID_LENGTH = 8;
+
+/** Attempts the provisioning workflow makes before it gives up and records the error. */
+export const ASSESSMENT_PROVISION_RETRIES = 3;
+
+/** Attempts the freeze workflow makes before it fails. */
+export const ASSESSMENT_FREEZE_RETRIES = 3;
+
+/** The permission a candidate collaborator is invited with while working. */
+export const ASSESSMENT_COLLABORATOR_WORKING_PERMISSION = "push";
+
+/** The permission a candidate collaborator is downgraded to once frozen. */
+export const ASSESSMENT_COLLABORATOR_FROZEN_PERMISSION = "pull";
+
+/** The file a blank repository's brief is written to. */
+export const ASSESSMENT_BRIEF_README_PATH = "README.md";

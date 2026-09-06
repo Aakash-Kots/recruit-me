@@ -1,2 +1,0 @@
-ALTER TABLE "organization_call_link" ADD COLUMN "booking_field_verification_token" text;--> statement-breakpoint
-ALTER TABLE "organization_call_link" ADD CONSTRAINT "organization_call_link_booking_field_verification_token_unique" UNIQUE("booking_field_verification_token");

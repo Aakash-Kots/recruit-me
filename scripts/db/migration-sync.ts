@@ -1,6 +1,6 @@
 // Keep every worktree on a single, shared Drizzle migration sequence: merge
 // origin/main into the branch before generating, so schema.ts and the
-// migrations folder advance together, then publish new migrations back to main.
+// migrations folder advance together, then publish both back to main.
 
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +11,12 @@ import { join } from "node:path";
 // /////////////////////////////////////////////
 
 const MIGRATIONS_DIR = "src/server/db/migrations";
+const SCHEMA_FILE = "src/server/db/schema.ts";
 const MAIN_REF = "origin/main";
+
+// The only paths a published commit may touch. Everything else on main belongs
+// to whoever merged it, and a generate run has no business rewriting it.
+const PUBLISHABLE_PATHS = [MIGRATIONS_DIR, SCHEMA_FILE];
 
 // Drizzle emits these when schema.ts lacks something the snapshot has, which on
 // a shared sequence nearly always means a stale branch rather than an intent.
@@ -34,14 +39,22 @@ function git(args: string[]): void {
 }
 
 /** Run a git command quietly, reporting whether it worked and what it said. */
-function tryGit(args: string[]): { success: boolean; stderr: string } {
+function tryGit(args: string[]): {
+  success: boolean;
+  stdout: string;
+  stderr: string;
+} {
   const result = Bun.spawnSync(["git", ...args], {
     stdin: "inherit",
     stdout: "pipe",
     stderr: "pipe",
   });
 
-  return { success: result.success, stderr: result.stderr.toString().trim() };
+  return {
+    success: result.success,
+    stdout: result.stdout.toString().trim(),
+    stderr: result.stderr.toString().trim(),
+  };
 }
 
 // /////////////////////////////////////////////
@@ -55,8 +68,8 @@ export function listMigrationFiles(): string[] {
     .sort();
 }
 
-// Syncing migrations/ from main while schema.ts stayed on the branch was the
-// original bug: drizzle read the difference as deletions and generated DROP
+// Checking out migrations/ from main while schema.ts stayed on the branch was
+// the original bug: drizzle read the difference as deletions and generated DROP
 // TABLE for everything main had added. Moving both together is the fix.
 /** Merge origin/main into the current branch so schema and migrations agree. */
 export function pullMainIntoBranch(): void {
@@ -107,16 +120,48 @@ export function discardGeneratedMigrations(): void {
   git(["clean", "-fdq", MIGRATIONS_DIR]);
 }
 
-/** Publish the current migrations folder to origin/main via a throwaway worktree. */
+// A worktree built on a stale MAIN_REF carries stale copies of every file main
+// has changed since, and committing there silently reverts them. This is not
+// hypothetical: 8569dc2 reverted four enum files that way and broke main's
+// typecheck. Fetching first, then refusing to push a commit that touches
+// anything outside PUBLISHABLE_PATHS, closes both halves of that failure.
+/** Publish the current migrations folder and schema.ts to origin/main via a throwaway worktree. */
 export function pushMigrationsToMain(commitMessage: string): void {
+  git(["fetch", "origin", "main"]);
+
   const worktreePath = mkdtempSync(join(tmpdir(), "rm-migrations-"));
   try {
     git(["worktree", "add", "--detach", worktreePath, MAIN_REF]);
     const target = join(worktreePath, MIGRATIONS_DIR);
     rmSync(target, { recursive: true, force: true });
     cpSync(MIGRATIONS_DIR, target, { recursive: true });
-    git(["-C", worktreePath, "add", MIGRATIONS_DIR]);
+    // Publish schema.ts alongside its migrations so main's schema always matches
+    // the sequence; otherwise db:generate on main would emit a reverse migration.
+    const schemaTarget = join(worktreePath, SCHEMA_FILE);
+    rmSync(schemaTarget, { force: true });
+    cpSync(SCHEMA_FILE, schemaTarget);
+    git(["-C", worktreePath, "add", ...PUBLISHABLE_PATHS]);
     git(["-C", worktreePath, "commit", "-m", commitMessage]);
+
+    const changed = tryGit([
+      "-C",
+      worktreePath,
+      "diff",
+      "--name-only",
+      MAIN_REF,
+      "HEAD",
+    ]);
+    const strays = changed.stdout
+      .split("\n")
+      .filter((path) => path.length > 0)
+      .filter((path) => !PUBLISHABLE_PATHS.some((allowed) => path.startsWith(allowed)));
+    if (strays.length > 0) {
+      throw new Error(
+        `Refusing to push: the commit would also change ${strays.join(", ")}.\n` +
+          `This means the worktree was built on an out-of-date ${MAIN_REF}, so pushing would revert those files.`,
+      );
+    }
+
     // No force: a rejected non-fast-forward push means another worktree pushed
     // first, so re-run db:generate to rebuild on top of the new sequence.
     git(["-C", worktreePath, "push", "origin", "HEAD:main"]);
