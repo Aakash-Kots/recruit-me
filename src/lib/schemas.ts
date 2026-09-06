@@ -1620,21 +1620,33 @@ export type CalWebhookListResponse = z.infer<
   typeof calWebhookListResponseSchema
 >;
 
-// Only the fields the picker renders and stores; an event type carries dozens
-// more that nothing here reads.
+// Cal.com nests event types under one group per profile, and the bookable URL
+// is only constructible from the group: bookerUrl and the profile slug live
+// there, the event slug on the type. Loose because a type carries roughly
+// eighty fields, five of which the picker reads.
 /** One bookable link on the connected Cal.com account. */
 export const calEventTypeSchema = z.looseObject({
-  id: z.union([z.number(), z.string()]),
+  id: z.number(),
   title: z.string().min(1),
   slug: z.string().min(1),
-  lengthInMinutes: z.number().nullish(),
+  length: z.number().nullish(),
   hidden: z.boolean().nullish(),
 });
 export type CalEventType = z.infer<typeof calEventTypeSchema>;
 
+/** The event types belonging to one Cal.com profile or team. */
+export const calEventTypeGroupSchema = z.looseObject({
+  bookerUrl: z.string().min(1),
+  profile: z.looseObject({ slug: z.string().nullish() }),
+  eventTypes: z.array(calEventTypeSchema),
+});
+export type CalEventTypeGroup = z.infer<typeof calEventTypeGroupSchema>;
+
 /** The event types the connected account can be booked through. */
 export const calEventTypeListResponseSchema = z.object({
-  data: z.array(calEventTypeSchema),
+  data: z.looseObject({
+    eventTypeGroups: z.array(calEventTypeGroupSchema),
+  }),
 });
 export type CalEventTypeListResponse = z.infer<
   typeof calEventTypeListResponseSchema

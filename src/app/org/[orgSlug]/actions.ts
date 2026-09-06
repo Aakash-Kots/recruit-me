@@ -76,6 +76,8 @@ import { updateCall } from "@/server/services/calls/update-call";
 import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
 import { connectCalIntegration } from "@/server/services/integrations/connect-integration";
 import { disconnectIntegration } from "@/server/services/integrations/disconnect-integration";
+import { listWorkspaceEventTypes } from "@/server/services/integrations/list-event-types";
+import { rotateWebhookSecret } from "@/server/services/integrations/rotate-webhook-secret";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
@@ -549,6 +551,33 @@ export const connectCalCom = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       apiKey: input.apiKey,
+      apiBaseUrl: env.NEXT_PUBLIC_API_URL,
+    }),
+});
+
+// The picker's blind spots are real — a team event type may not appear under a
+// personal key — so the editor keeps a paste field rather than replacing it.
+/** The bookable links on the connected Cal.com account. */
+export const listCalLinks = createAuthenticatedAction({
+  schema: integrationProviderSchema,
+  handler: ({ input, user }) =>
+    listWorkspaceEventTypes({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      provider: input.provider,
+    }),
+});
+
+// Only reachable on a provisioned connection: a hand-made webhook's secret
+// lives in Cal.com's form, where nothing here can replace it.
+/** Replace the signing secret, keeping the old one briefly valid. */
+export const rotateCalWebhookSecret = createAuthenticatedAction({
+  schema: integrationProviderSchema,
+  handler: ({ input, user }) =>
+    rotateWebhookSecret({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      provider: input.provider,
       apiBaseUrl: env.NEXT_PUBLIC_API_URL,
     }),
 });

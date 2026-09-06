@@ -1,9 +1,16 @@
 "use client";
 
-import { Plus, Star, Trash, Warning } from "@phosphor-icons/react";
+import {
+  CalendarBlank,
+  Plus,
+  Star,
+  Trash,
+  Warning,
+} from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  listCalLinks,
   makeCallLinkDefault,
   removeCallLink,
   saveCallLink,
@@ -16,6 +23,8 @@ import {
 } from "@/lib/constants/calls";
 import { BOOKING_REF_FIELD } from "@/lib/constants/integrations";
 import { CallLinkKind } from "@/lib/enums/calls";
+import { IntegrationProvider } from "@/lib/enums/integrations";
+import type { CalEventTypeOption } from "@/lib/types/integrations";
 import type { CallLinkSummary } from "@/lib/types/calls";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Badge } from "@/shadcn-components/badge";
@@ -64,6 +73,11 @@ type CallLinkDraft = {
   kind: CallLinkKind;
 };
 
+type CalEventTypePickerProps = {
+  organizationId: string;
+  onPick: (option: CalEventTypeOption) => void;
+};
+
 type CallLinkFieldsProps = {
   draft: CallLinkDraft;
   idPrefix: string;
@@ -104,6 +118,94 @@ const EMPTY_DRAFT: CallLinkDraft = {
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+// Loaded on demand rather than with the page: most visits to this card are to
+// rename a link, and a workspace with a slow Cal.com account should not pay for
+// the list every time. Pasting stays available alongside it, because a team or
+// organization event type may not appear under a personal key.
+function CalEventTypePicker({
+  organizationId,
+  onPick,
+}: CalEventTypePickerProps) {
+  const [options, setOptions] = useState<CalEventTypeOption[] | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  async function handleLoad() {
+    setIsLoading(true);
+    setErrorMessage(null);
+
+    const result = await listCalLinks({
+      organizationId,
+      provider: IntegrationProvider.CalCom,
+    });
+    setIsLoading(false);
+    if (!result.ok) {
+      setErrorMessage(result.error.message);
+      return;
+    }
+    setOptions(result.data);
+  }
+
+  if (options === null) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isLoading}
+          className="w-fit cursor-pointer"
+          onClick={handleLoad}
+        >
+          <CalendarBlank />
+          {isLoading ? "Reading your links…" : "Pick from your Cal.com links"}
+        </Button>
+        {errorMessage === null ? null : (
+          <span className="text-destructive text-xs">{errorMessage}</span>
+        )}
+      </div>
+    );
+  }
+
+  if (options.length === 0) {
+    return (
+      <span className="text-muted-foreground text-xs">
+        No bookable links on that Cal.com account yet. Paste one below instead.
+      </span>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="cal-event-type">Your Cal.com links</Label>
+      <Select
+        onValueChange={(value) => {
+          const picked = options.find((option) => option.bookingUrl === value);
+          if (picked) onPick(picked);
+        }}
+      >
+        <SelectTrigger id="cal-event-type" className="cursor-pointer">
+          <SelectValue placeholder="Choose a link to fill in below" />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem
+              key={option.bookingUrl}
+              value={option.bookingUrl}
+              className="cursor-pointer"
+            >
+              {option.title}
+              {option.durationMinutes === null
+                ? ""
+                : ` · ${option.durationMinutes} min`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 function CallLinkFields({ draft, idPrefix, onChange }: CallLinkFieldsProps) {
   return (
@@ -489,6 +591,18 @@ export function CallLinkEditor({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {hasSchedulingIntegration ? (
+          <CalEventTypePicker
+            organizationId={organizationId}
+            onPick={(option) =>
+              setDraft({
+                label: option.title,
+                url: option.bookingUrl,
+                kind: CallLinkKind.CalCom,
+              })
+            }
+          />
+        ) : null}
         <CallLinkFields
           draft={draft}
           idPrefix="new-call-link"

@@ -20,3 +20,11 @@ export enum IntegrationStatus {
   InvalidCredentials = "invalid_credentials",
   Disabled = "disabled",
 }
+
+// TS-only: which of the two setup stories the panel tells. Provisioning is
+// best-effort, so both are reachable on a working connection.
+/** Whether we registered the webhook ourselves or the operator must. */
+export enum CalSetupMode {
+  Provisioned = "provisioned",
+  Manual = "manual",
+}

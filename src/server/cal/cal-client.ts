@@ -5,7 +5,9 @@ import {
   IntegrationScopeError,
   IntegrationUnavailableError,
 } from "@/lib/errors/integrations";
-import type { CalEventType, CalWebhook } from "@/lib/schemas";
+import { toCalEventTypeOptions } from "@/lib/helpers/integrations/to-cal-event-type-options";
+import type { CalWebhook } from "@/lib/schemas";
+import type { CalEventTypeOption } from "@/lib/types/integrations";
 import {
   calAccountResponseSchema,
   calBookingListResponseSchema,
@@ -230,7 +232,7 @@ export async function deleteCalWebhook(input: {
 /** The bookable links on the connected account, for the call-link picker. */
 export async function listCalEventTypes(
   apiKey: string,
-): Promise<CalEventType[]> {
+): Promise<CalEventTypeOption[]> {
   const parsed = calEventTypeListResponseSchema.safeParse(
     await requestCal({ path: "/event-types", apiKey }),
   );
@@ -241,7 +243,7 @@ export async function listCalEventTypes(
     );
   }
 
-  return parsed.data.data;
+  return toCalEventTypeOptions(parsed.data.data.eventTypeGroups);
 }
 
 /** Booking uids and statuses, for reconciling against call rows. */

@@ -1,11 +1,17 @@
 "use client";
 
-import { CalendarCheck, Warning } from "@phosphor-icons/react";
+import {
+  ArrowsClockwise,
+  CalendarCheck,
+  CheckCircle,
+  Warning,
+} from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   connectCalCom,
   disconnectCalCom,
+  rotateCalWebhookSecret,
 } from "@/app/org/[orgSlug]/actions";
 import { env } from "@/env";
 import {
@@ -13,7 +19,11 @@ import {
   CAL_SUBSCRIBED_WEBHOOK_EVENTS,
   INTEGRATION_STATUS_LABELS,
 } from "@/lib/constants/integrations";
-import { IntegrationProvider, IntegrationStatus } from "@/lib/enums/integrations";
+import {
+  CalSetupMode,
+  IntegrationProvider,
+  IntegrationStatus,
+} from "@/lib/enums/integrations";
 import { buildCalWebhookUrl } from "@/lib/helpers/integrations/build-cal-webhook-url";
 import type { IntegrationSummary } from "@/lib/types/integrations";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
@@ -53,11 +63,17 @@ type SecretFieldProps = {
   copyLabel: string;
 };
 
-type SetupChecklistProps = {
-  webhookUrl: string;
-  /** Shown only on the render that minted it; nothing can read it back. */
-  signingSecret: string | null;
-};
+// A discriminated union rather than optional fields, because the two modes
+// share no data: the provisioned one deliberately has no URL and no secret to
+// render, and giving it nullable ones would invite showing them.
+type SetupGuideProps =
+  | { mode: CalSetupMode.Provisioned }
+  | {
+      mode: CalSetupMode.Manual;
+      webhookUrl: string;
+      /** Shown only on the render that minted it; nothing can read it back. */
+      signingSecret: string | null;
+    };
 
 type DisconnectDialogProps = {
   isOpen: boolean;
@@ -83,21 +99,44 @@ function SecretField({ label, value, copyLabel }: SecretFieldProps) {
   );
 }
 
-function SetupChecklist({ webhookUrl, signingSecret }: SetupChecklistProps) {
+function SetupGuide(props: SetupGuideProps) {
+  if (props.mode === CalSetupMode.Provisioned) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="text-muted-foreground flex items-start gap-2 text-sm">
+          <CheckCircle className="text-primary mt-0.5 shrink-0" />
+          <span>
+            Cal.com is wired up. The webhook, its {""}
+            {CAL_SUBSCRIBED_WEBHOOK_EVENTS.length} triggers and the signing
+            secret were all set up for you, and nobody has to hold the secret
+            for it to keep working.
+          </span>
+        </div>
+        <ol className="text-muted-foreground flex list-decimal flex-col gap-2 pl-4 text-sm">
+          <li>
+            Save a Cal.com link in Meeting links above, then book through it
+            once. A link is not sendable until a booking has come back through
+            it.
+          </li>
+        </ol>
+      </div>
+    );
+  }
+
   return (
     <ol className="text-muted-foreground flex list-decimal flex-col gap-3 pl-4 text-sm">
       <li className="flex flex-col gap-2">
         <span>
-          In Cal.com, open Settings → Developer → Webhooks and add a webhook
-          pointing here, subscribed to{" "}
+          Your key could not manage webhooks, so add one by hand: in Cal.com,
+          open Settings → Developer → Webhooks and point it here, subscribed to{" "}
           {CAL_SUBSCRIBED_WEBHOOK_EVENTS.join(", ")}.
         </span>
         <SecretField
           label="Subscriber URL"
-          value={webhookUrl}
+          value={props.webhookUrl}
           copyLabel="Copy URL"
         />
-        {signingSecret === null ? (
+        {props.signingSecret === null ? (
           <span className="text-xs">
             The signing secret was shown once when you connected. Disconnect and
             connect again if you no longer have it.
@@ -105,16 +144,18 @@ function SetupChecklist({ webhookUrl, signingSecret }: SetupChecklistProps) {
         ) : (
           <SecretField
             label="Secret"
-            value={signingSecret}
+            value={props.signingSecret}
             copyLabel="Copy secret"
           />
         )}
       </li>
       <li>
-        On every event type you send candidates to, open Advanced and add a
-        hidden Short Text booking question with the identifier{" "}
-        <code className="font-mono text-xs">{BOOKING_REF_FIELD}</code>. Without
-        it a booking arrives with no name on it.
+        Optional, but worth doing: on the event types you send candidates to,
+        open Advanced and add a hidden Short Text booking question with the
+        identifier{" "}
+        <code className="font-mono text-xs">{BOOKING_REF_FIELD}</code>. Bookings
+        are attributed through the link&apos;s metadata without it; the question
+        is a second carrier for the cases metadata does not survive.
       </li>
       <li>
         Back in Meeting links above, verify each Cal.com link. A link is not
@@ -135,9 +176,10 @@ function DisconnectDialog({
         <DialogHeader>
           <DialogTitle>Disconnect Cal.com?</DialogTitle>
           <DialogDescription>
-            The stored key and signing secret are deleted, and bookings stop
-            becoming calls. Calls already on your leads are untouched. Connecting
-            again mints a new URL and secret, so you would re-add the webhook.
+            The stored key and signing secret are deleted, the webhook is
+            removed from Cal.com, and bookings stop becoming calls. Calls
+            already on your leads are untouched. Connecting again sets the
+            webhook up from scratch.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -181,6 +223,7 @@ export function IntegrationPanel({
   const [isBusy, setIsBusy] = useState(false);
   const [isConfirmingDisconnect, setIsConfirmingDisconnect] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [rotatedUntil, setRotatedUntil] = useState<Date | null>(null);
 
   async function handleConnect() {
     setIsBusy(true);
@@ -193,7 +236,28 @@ export function IntegrationPanel({
       return;
     }
     setApiKey("");
-    setMintedSecret(result.data.webhookSigningSecret);
+    // Only worth showing when the operator has to paste it somewhere; on the
+    // provisioned path Cal.com already has it and nobody should see it.
+    setMintedSecret(
+      result.data.wasProvisioned ? null : result.data.webhookSigningSecret,
+    );
+    router.refresh();
+  }
+
+  async function handleRotate() {
+    setIsBusy(true);
+    setErrorMessage(null);
+
+    const result = await rotateCalWebhookSecret({
+      organizationId,
+      provider: IntegrationProvider.CalCom,
+    });
+    setIsBusy(false);
+    if (!result.ok) {
+      setErrorMessage(result.error.message);
+      return;
+    }
+    setRotatedUntil(result.data.previousSecretExpiresAt);
     router.refresh();
   }
 
@@ -263,13 +327,29 @@ export function IntegrationPanel({
               )}
             </div>
 
-            <SetupChecklist
-              webhookUrl={buildCalWebhookUrl({
-                apiBaseUrl: env.NEXT_PUBLIC_API_URL,
-                endpointToken: integration.endpointToken,
-              })}
-              signingSecret={mintedSecret}
-            />
+            {integration.webhookProvisionedAt === null ? (
+              <SetupGuide
+                mode={CalSetupMode.Manual}
+                webhookUrl={buildCalWebhookUrl({
+                  apiBaseUrl: env.NEXT_PUBLIC_API_URL,
+                  endpointToken: integration.endpointToken,
+                })}
+                signingSecret={mintedSecret}
+              />
+            ) : (
+              <SetupGuide mode={CalSetupMode.Provisioned} />
+            )}
+
+            {rotatedUntil === null ? null : (
+              <Alert>
+                <CheckCircle />
+                <AlertDescription>
+                  New signing secret is live. The old one keeps working until{" "}
+                  {rotatedUntil.toLocaleString()}, so bookings already in flight
+                  are not lost.
+                </AlertDescription>
+              </Alert>
+            )}
           </div>
         )}
 
@@ -292,15 +372,29 @@ export function IntegrationPanel({
               Connect Cal.com
             </Button>
           ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={isBusy}
-              className="cursor-pointer"
-              onClick={() => setIsConfirmingDisconnect(true)}
-            >
-              Disconnect
-            </Button>
+            <>
+              {integration.webhookProvisionedAt === null ? null : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBusy}
+                  className="cursor-pointer"
+                  onClick={handleRotate}
+                >
+                  <ArrowsClockwise />
+                  Replace signing secret
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isBusy}
+                className="cursor-pointer"
+                onClick={() => setIsConfirmingDisconnect(true)}
+              >
+                Disconnect
+              </Button>
+            </>
           )}
         </div>
       </CardContent>

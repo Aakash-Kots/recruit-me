@@ -48,6 +48,13 @@ export type RotateWebhookSecretResult = {
   previousSecretExpiresAt: Date;
 };
 
+/** One bookable Cal.com link, as the call-link picker offers it. */
+export type CalEventTypeOption = {
+  title: string;
+  bookingUrl: string;
+  durationMinutes: number | null;
+};
+
 /** One minted booking link as the lead page renders it. */
 export type BookingInviteSummary = {
   bookingInviteId: string;
