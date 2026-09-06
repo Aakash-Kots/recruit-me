@@ -76,6 +76,11 @@ export const GITHUB_COMMIT_UPDATE_BATCH_SIZE = 10_000;
 /** Rate-limit points kept in reserve before a query refuses to run. */
 export const GITHUB_RATE_LIMIT_RESERVE = 50;
 
+// GitHub omits both reset headers on some 403s, and a wait with no upper bound
+// would park an Inngest attempt forever.
+/** How long to wait when a rate-limited response names no reset time. */
+export const GITHUB_RATE_LIMIT_FALLBACK_WAIT_MS = 60_000;
+
 /** Ingestion runs executing in parallel across all candidates. */
 export const GITHUB_INGEST_CONCURRENCY_LIMIT = 5;
 

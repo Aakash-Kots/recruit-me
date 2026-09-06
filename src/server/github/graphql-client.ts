@@ -6,6 +6,7 @@ import {
   GithubTokenInvalidError,
   GithubTransientError,
 } from "@/lib/errors/github";
+import { resolveGithubRateLimitReset } from "@/lib/helpers/github/resolve-rate-limit-reset";
 import type {
   GithubGraphqlPathError,
   GithubGraphqlResult,
@@ -39,28 +40,9 @@ const SKIPPABLE_ERROR_TYPES = new Set<string>([
   GithubGraphqlErrorType.Forbidden,
 ]);
 
-const FALLBACK_RATE_LIMIT_WAIT_MS = 60_000;
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-function readHeader(headers: unknown, name: string): string | null {
-  if (typeof headers !== "object" || headers === null) return null;
-  const value = Reflect.get(headers, name);
-  return typeof value === "string" ? value : null;
-}
-
-function resolveResetAt(headers: unknown): Date {
-  const reset = readHeader(headers, "x-ratelimit-reset");
-  if (reset !== null) return new Date(Number(reset) * 1_000);
-
-  const retryAfter = readHeader(headers, "retry-after");
-  if (retryAfter !== null) {
-    return new Date(Date.now() + Number(retryAfter) * 1_000);
-  }
-  return new Date(Date.now() + FALLBACK_RATE_LIMIT_WAIT_MS);
-}
 
 function toPathError(error: GraphqlFieldError): GithubGraphqlPathError {
   return {
@@ -112,7 +94,7 @@ function toTransportError(error: unknown): Error {
 
   if (status === 401) return new GithubTokenInvalidError();
   if (status === 403 || status === 429) {
-    return new GithubRateLimitError(resolveResetAt(headers));
+    return new GithubRateLimitError(resolveGithubRateLimitReset(headers));
   }
   if (status >= 500) {
     return new GithubTransientError(`GitHub returned ${status}`);
@@ -147,7 +129,7 @@ export async function githubGraphqlRequest<TResponse>(
     );
     if (rateLimited !== undefined) {
       throw new GithubRateLimitError(
-        resolveResetAt(error.headers),
+        resolveGithubRateLimitReset(error.headers),
         rateLimited.message,
       );
     }

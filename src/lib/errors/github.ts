@@ -55,3 +55,47 @@ export class GithubTransientError extends AppError {
     super("GITHUB_TRANSIENT_FAILURE", message);
   }
 }
+
+/** REST answered 404 — deleted, renamed, or never visible to this token. */
+export class GithubResourceNotFoundError extends AppError {
+  constructor(message = "GitHub resource not found") {
+    super("GITHUB_RESOURCE_NOT_FOUND", message);
+  }
+}
+
+/** REST rejected the request for a reason no retry will change. */
+export class GithubRestError extends AppError {
+  constructor(message = "GitHub REST request failed") {
+    super("GITHUB_REST_FAILED", message);
+  }
+}
+
+/** No App installation is recorded for the workspace, or GitHub does not know it. */
+export class GithubInstallationNotFoundError extends AppError {
+  constructor(message = "No GitHub App installation for this workspace") {
+    super("GITHUB_INSTALLATION_NOT_FOUND", message);
+  }
+}
+
+/** The installation is already bound to a different workspace. */
+export class GithubInstallationAlreadyConnectedError extends AppError {
+  constructor(
+    message = "That GitHub installation is already connected to another workspace",
+  ) {
+    super("GITHUB_INSTALLATION_ALREADY_CONNECTED", message);
+  }
+}
+
+/** The install `state` was absent, tampered with, expired, or replayed. */
+export class GithubInstallStateInvalidError extends AppError {
+  constructor(message = "The GitHub installation link is no longer valid") {
+    super("GITHUB_INSTALL_STATE_INVALID", message);
+  }
+}
+
+/** A GITHUB_APP_* variable is missing or not the shape the App auth needs. */
+export class GithubAppConfigurationError extends AppError {
+  constructor(message = "The GitHub App is not configured correctly") {
+    super("GITHUB_APP_MISCONFIGURED", message);
+  }
+}

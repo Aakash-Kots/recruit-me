@@ -1,0 +1,56 @@
+import {
+  GithubConnectOutcome,
+  GithubInstallationStatus,
+} from "@/lib/enums/github-app";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** Bumped whenever the install `state` payload changes shape. */
+export const GITHUB_INSTALL_STATE_VERSION = 1;
+
+// Long enough to read GitHub's permission screen and pick an account, short
+// enough that a state left in a browser history is useless by the time it leaks.
+/** How long a signed install `state` stays acceptable, in seconds. */
+export const GITHUB_INSTALL_STATE_TTL_SECONDS = 600;
+
+// sameSite "lax" is load-bearing: GitHub's return is a cross-site top-level GET,
+// which "lax" permits and "strict" drops, taking the single-use check with it.
+/** Cookie holding the nonce that makes one install `state` single-use. */
+export const GITHUB_INSTALL_STATE_COOKIE = "github_install_state";
+
+/** Where an App's public installation page lives, before the slug. */
+export const GITHUB_APPS_BASE_URL = "https://github.com/apps";
+
+/** Query parameter the settings page reads the installation outcome from. */
+export const GITHUB_CONNECT_PARAM = "github";
+
+/** Display copy for each installation status. */
+export const GITHUB_INSTALLATION_STATUS_LABELS: Record<
+  GithubInstallationStatus,
+  string
+> = {
+  [GithubInstallationStatus.Active]: "Connected",
+  [GithubInstallationStatus.Suspended]: "Suspended on GitHub",
+  [GithubInstallationStatus.Removed]: "Uninstalled on GitHub",
+};
+
+// The failure copy is deliberately generic: the route logs the typed error, and
+// naming it in a URL would tell an attacker which of the checks they tripped.
+/** What the settings banner says about each way the return from GitHub ended. */
+export const GITHUB_CONNECT_OUTCOME_MESSAGES: Record<
+  GithubConnectOutcome,
+  string
+> = {
+  [GithubConnectOutcome.Connected]: "GitHub is connected to this workspace.",
+  [GithubConnectOutcome.StateMissing]:
+    "GitHub finished installing but did not say which workspace it belongs to. Click Connect again from the workspace you want it on.",
+  [GithubConnectOutcome.RequestPending]:
+    "An owner of that GitHub account still has to approve the installation. Connect again once they have.",
+  [GithubConnectOutcome.Failed]:
+    "GitHub could not be connected. Click Connect and complete the installation again.",
+};
+
+/** Attempts a webhook delivery is processed with before it is marked failed. */
+export const GITHUB_WEBHOOK_PROCESS_RETRIES = 3;
