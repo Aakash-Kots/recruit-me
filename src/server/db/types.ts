@@ -1,5 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
+  assessmentBrief,
+  assessmentRubricCriterion,
   call,
   callParticipant,
   candidateProfile,
@@ -62,6 +64,12 @@ export type GithubCommit = InferSelectModel<typeof githubCommit>;
 
 export type GithubAppInstallation = InferSelectModel<
   typeof githubAppInstallation
+>;
+
+export type AssessmentBrief = InferSelectModel<typeof assessmentBrief>;
+
+export type AssessmentRubricCriterion = InferSelectModel<
+  typeof assessmentRubricCriterion
 >;
 
 export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;

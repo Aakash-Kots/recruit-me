@@ -127,6 +127,13 @@
       "when": 1788659977193,
       "tag": "0017_lively_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1788674667956,
+      "tag": "0018_omniscient_thunderbolt",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,21 @@ import {
   CALL_SUMMARY_MAX_CHARACTERS,
   CALL_URL_MAX_CHARACTERS,
 } from "@/lib/constants/calls";
+import {
+  ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS,
+  ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS,
+  ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS,
+  ASSESSMENT_BRIEF_MAX_STACK_TAGS,
+  ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS,
+  ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
+  ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS,
+  ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
+  ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS,
+  ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS,
+  ASSESSMENT_RUBRIC_MAX_CRITERIA,
+  ASSESSMENT_RUBRIC_MAX_WEIGHT,
+} from "@/lib/constants/assessments";
+import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
@@ -37,6 +52,7 @@ import {
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { CallKind, CallLinkKind } from "@/lib/enums/calls";
+import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
 import {
@@ -1065,6 +1081,113 @@ export const githubInstallationCallbackSchema = z.object({
 });
 export type GithubInstallationCallback = z.infer<
   typeof githubInstallationCallbackSchema
+>;
+
+// /////////////////////////////////////////////
+/* Assessment briefs */
+// /////////////////////////////////////////////
+
+/** A brief being started inside a workspace, before it has any content. */
+export const createBriefSchema = z.object({
+  organizationId: z.string().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a brief title")
+    .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
+});
+export type CreateBriefInput = z.infer<typeof createBriefSchema>;
+
+// The body is allowed to be empty here: a draft is written over several
+// sittings, and it is activation that refuses to publish nothing.
+/** A brief's prose and expectations, submitted as one save. */
+export const updateBriefSchema = z.object({
+  organizationId: z.string().min(1),
+  briefId: z.string().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a brief title")
+    .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
+  body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
+  expectedHours: z
+    .int()
+    .min(ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS, "Expected hours must be at least 1")
+    .max(ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS),
+  deadlineDays: z
+    .int()
+    .min(ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS, "Give the candidate at least a day")
+    .max(ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS),
+  stackTags: z
+    .array(
+      z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS),
+    )
+    .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS),
+  templateRepositoryFullName: z
+    .string()
+    .trim()
+    .regex(
+      GITHUB_REPOSITORY_FULL_NAME_PATTERN,
+      "Enter the repository as owner/name",
+    )
+    .nullable(),
+});
+export type UpdateBriefInput = z.infer<typeof updateBriefSchema>;
+
+// A null id is a criterion that does not exist yet, which is what lets the
+// editor submit added, renamed and reordered criteria as one list.
+/** One rubric criterion as the editor submits it. */
+export const rubricCriterionEditSchema = z.object({
+  id: z.string().min(1).nullable(),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a criterion title")
+    .max(ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Say what this criterion is looking for")
+    .max(ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS),
+  weight: z
+    .int()
+    .min(1, "Weights must be above zero")
+    .max(ASSESSMENT_RUBRIC_MAX_WEIGHT),
+});
+export type RubricCriterionEdit = z.infer<typeof rubricCriterionEditSchema>;
+
+/** The whole rubric of one brief, submitted as a single edit. */
+export const updateRubricSchema = z.object({
+  organizationId: z.string().min(1),
+  briefId: z.string().min(1),
+  criteria: z
+    .array(rubricCriterionEditSchema)
+    .min(1, "A rubric needs at least one criterion")
+    .max(ASSESSMENT_RUBRIC_MAX_CRITERIA),
+});
+export type UpdateRubricInput = z.infer<typeof updateRubricSchema>;
+
+/** Publishing, un-publishing, or archiving one brief. */
+export const setBriefStatusSchema = z.object({
+  organizationId: z.string().min(1),
+  briefId: z.string().min(1),
+  status: z.enum(AssessmentBriefStatus),
+});
+export type SetBriefStatusInput = z.infer<typeof setBriefStatusSchema>;
+
+/** A template repository being checked against the workspace's installation. */
+export const validateTemplateRepositorySchema = z.object({
+  organizationId: z.string().min(1),
+  templateRepositoryFullName: z
+    .string()
+    .trim()
+    .regex(
+      GITHUB_REPOSITORY_FULL_NAME_PATTERN,
+      "Enter the repository as owner/name",
+    ),
+});
+export type ValidateTemplateRepositoryInput = z.infer<
+  typeof validateTemplateRepositorySchema
 >;
 
 // /////////////////////////////////////////////
