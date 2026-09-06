@@ -6,8 +6,10 @@ import { candidateProfile } from "@/server/db/schema";
 /* Types */
 // /////////////////////////////////////////////
 
+// A discriminated target rather than two services: an imported profile's
+// `user_id` is null, so keying on it would silently match no row.
 type SyncCandidateProfileIdentityInput = {
-  userId: string;
+  target: { userId: string } | { candidateProfileId: string };
   displayName: string;
   avatarUrl: string | null;
   database?: DbOrTransaction;
@@ -17,9 +19,9 @@ type SyncCandidateProfileIdentityInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Matching no row is normal, not an error: imported profiles have no user, and
-// a user whose provisioning hook failed has no profile yet.
-/** Copy a user's display identity onto the profile recruiter-facing reads use. */
+// Matching no row is normal, not an error: a user whose provisioning hook failed
+// has no profile yet, and a profile id can be purged mid-sync.
+/** Copy a display identity onto the profile recruiter-facing reads use. */
 export async function syncCandidateProfileIdentity(
   input: SyncCandidateProfileIdentityInput,
 ): Promise<void> {
@@ -28,5 +30,9 @@ export async function syncCandidateProfileIdentity(
   await database
     .update(candidateProfile)
     .set({ displayName: input.displayName, avatarUrl: input.avatarUrl })
-    .where(eq(candidateProfile.userId, input.userId));
+    .where(
+      "userId" in input.target
+        ? eq(candidateProfile.userId, input.target.userId)
+        : eq(candidateProfile.id, input.target.candidateProfileId),
+    );
 }

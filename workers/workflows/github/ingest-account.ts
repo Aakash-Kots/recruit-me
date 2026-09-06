@@ -51,14 +51,17 @@ export const ingestGithubAccountFunction = inngest.createFunction(
   { event: INNGEST_EVENT_GITHUB_ACCOUNT_INGEST },
   async ({ event, step }) => {
     const { candidateProfileId } = event.data;
+    // A login is what says to read somebody else's public profile; without one
+    // this is the candidate's own linked account.
+    const source = { candidateProfileId, login: event.data.login ?? null };
 
     const account = await step.run("start-sync", () =>
-      executeStartSyncActivity({ candidateProfileId }),
+      executeStartSyncActivity({ source }),
     );
 
     const repositories = await step.run("sync-repositories", () =>
       executeSyncRepositoriesActivity({
-        candidateProfileId,
+        source,
         githubAccountId: account.githubAccountId,
       }),
     );
@@ -119,6 +122,7 @@ export const ingestGithubAccountFunction = inngest.createFunction(
       commitSyncedRepositoryCount: repositories.targets.length,
       excludedCommitCount: exclusions.excludedCommitCount,
       wasTruncated: repositories.wasTruncated,
+      privateSkippedCount: repositories.privateSkippedCount,
     };
   },
 );

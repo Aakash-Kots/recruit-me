@@ -1,6 +1,15 @@
 import { GithubGraphqlError } from "@/lib/errors/github";
+import { toCandidateDisplayIdentity } from "@/lib/helpers/github/to-candidate-display-identity";
+import type {
+  CandidateDisplayIdentity,
+  GithubIdentityNode,
+  IngestionSource,
+} from "@/lib/types/github";
+import { db } from "@/server/db/client";
 import { githubGraphqlRequest } from "@/server/github/graphql-client";
-import { findGithubAccountToken } from "@/server/services/github/find-github-account-token";
+import { syncCandidateProfileIdentity } from "@/server/services/candidate-profile/sync-candidate-profile-identity";
+import { readPublicGithubIdentity } from "@/server/services/github/read-public-github-identity";
+import { resolveIngestionToken } from "@/server/services/github/resolve-ingestion-token";
 import { upsertGithubAccount } from "@/server/services/github/upsert-github-account";
 import { toInngestError } from "./to-inngest-error";
 
@@ -9,7 +18,7 @@ import { toInngestError } from "./to-inngest-error";
 // /////////////////////////////////////////////
 
 type StartSyncActivityInput = {
-  candidateProfileId: string;
+  source: IngestionSource;
 };
 
 // The access token is deliberately absent: step output is checkpointed into
@@ -21,12 +30,19 @@ type StartSyncActivityResult = {
   login: string;
 };
 
+type ResolvedIdentity = {
+  node: GithubIdentityNode;
+  /** Null on the linked branch, where the viewer query cannot select it. */
+  display: CandidateDisplayIdentity | null;
+};
+
 type ViewerResponse = {
-  viewer: {
-    id: string;
-    databaseId: number | null;
-    login: string;
-  };
+  viewer: GithubIdentityNode;
+};
+
+type ResolveIdentityInput = {
+  login: string | null;
+  accessToken: string;
 };
 
 // /////////////////////////////////////////////
@@ -39,6 +55,43 @@ const VIEWER_QUERY = `query IngestViewer {
 }`;
 
 // /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+async function resolveIdentity(
+  input: ResolveIdentityInput,
+): Promise<ResolvedIdentity> {
+  if (input.login !== null) {
+    const node = await readPublicGithubIdentity({
+      login: input.login,
+      accessToken: input.accessToken,
+    });
+    // Absent here rather than at load time means the login was renamed or the
+    // account deleted between the two reads. Permanent either way.
+    if (node === null) {
+      throw new GithubGraphqlError(
+        `GitHub has no user named ${input.login}; it was renamed or the account is gone`,
+      );
+    }
+    return { node, display: toCandidateDisplayIdentity(node) };
+  }
+
+  return readViewerIdentity(input.accessToken);
+}
+
+async function readViewerIdentity(
+  accessToken: string,
+): Promise<ResolvedIdentity> {
+  const { data } = await githubGraphqlRequest<ViewerResponse>({
+    query: VIEWER_QUERY,
+    variables: {},
+    accessToken,
+  });
+
+  return { node: data.viewer, display: null };
+}
+
+// /////////////////////////////////////////////
 /* Activity */
 // /////////////////////////////////////////////
 
@@ -47,27 +100,43 @@ export async function executeStartSyncActivity(
   input: StartSyncActivityInput,
 ): Promise<StartSyncActivityResult> {
   try {
-    const token = await findGithubAccountToken({
-      candidateProfileId: input.candidateProfileId,
-    });
+    const { candidateProfileId, login } = input.source;
+    const token = await resolveIngestionToken({ source: input.source });
 
-    const { data } = await githubGraphqlRequest<ViewerResponse>({
-      query: VIEWER_QUERY,
-      variables: {},
+    const identity = await resolveIdentity({
+      login,
       accessToken: token.accessToken,
     });
 
-    if (data.viewer.databaseId === null) {
+    const { databaseId } = identity.node;
+    if (databaseId === null) {
       throw new GithubGraphqlError(
-        "GitHub returned a viewer with no databaseId, so commits cannot be attributed",
+        "GitHub returned an account with no databaseId, so commits cannot be attributed",
       );
     }
 
-    const account = await upsertGithubAccount({
-      candidateProfileId: input.candidateProfileId,
-      githubUserNodeId: data.viewer.id,
-      githubUserDatabaseId: String(data.viewer.databaseId),
-      login: data.viewer.login,
+    // One transaction: a profile linked to a GitHub account but left without the
+    // display identity that account supplied renders as an unnamed candidate.
+    const account = await db.transaction(async (transaction) => {
+      const upserted = await upsertGithubAccount({
+        candidateProfileId,
+        githubUserNodeId: identity.node.id,
+        githubUserDatabaseId: String(databaseId),
+        login: identity.node.login,
+        database: transaction,
+      });
+
+      // Public branch only: a linked candidate's copy is kept current from
+      // `user.name` by the auth hook, and writing GitHub's here would fight it.
+      if (identity.display !== null) {
+        await syncCandidateProfileIdentity({
+          target: { candidateProfileId },
+          displayName: identity.display.displayName,
+          avatarUrl: identity.display.avatarUrl,
+          database: transaction,
+        });
+      }
+      return upserted;
     });
 
     return {

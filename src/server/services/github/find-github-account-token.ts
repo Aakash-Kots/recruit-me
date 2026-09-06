@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { AuthProviderId } from "@/lib/enums/auth";
 import { GithubAccountNotLinkedError } from "@/lib/errors/github";
+import type { GithubAccessToken } from "@/lib/types/github";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { account, candidateProfile } from "@/server/db/schema";
 
@@ -13,12 +14,6 @@ type FindGithubAccountTokenInput = {
   database?: DbOrTransaction;
 };
 
-type GithubAccountToken = {
-  accessToken: string;
-  /** GitHub's numeric user id, as Better Auth stored it at link time. */
-  providerAccountId: string;
-};
-
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -28,14 +23,11 @@ type GithubAccountToken = {
 /** Read the candidate's GitHub OAuth token, throwing when none is usable. */
 export async function findGithubAccountToken(
   input: FindGithubAccountTokenInput,
-): Promise<GithubAccountToken> {
+): Promise<GithubAccessToken> {
   const database = input.database ?? db;
 
   const [linked] = await database
-    .select({
-      accessToken: account.accessToken,
-      providerAccountId: account.accountId,
-    })
+    .select({ accessToken: account.accessToken })
     .from(account)
     .innerJoin(candidateProfile, eq(candidateProfile.userId, account.userId))
     .where(
@@ -58,8 +50,5 @@ export async function findGithubAccountToken(
     );
   }
 
-  return {
-    accessToken: linked.accessToken,
-    providerAccountId: linked.providerAccountId,
-  };
+  return { accessToken: linked.accessToken };
 }

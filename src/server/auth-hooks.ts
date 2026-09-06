@@ -99,7 +99,7 @@ export const authDatabaseHooks = {
 
         try {
           await syncCandidateProfileIdentity({
-            userId: updatedUser.id,
+            target: { userId: updatedUser.id },
             displayName: updatedUser.name,
             avatarUrl: updatedUser.image ?? null,
           });
