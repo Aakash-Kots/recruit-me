@@ -23,16 +23,29 @@ export type IntegrationSummary = {
   endpointToken: string;
   externalAccountLabel: string | null;
   lastVerifiedAt: Date | null;
+  /** Null when the webhook was never provisioned, which is the manual-setup state. */
+  webhookProvisionedAt: Date | null;
   connectedAt: Date;
 };
 
 // The signing secret is minted here rather than in Cal.com because the ingress
 // has to know it before the first delivery, and Cal.com will not tell us one.
+// The secret is still returned because a key too narrow to manage webhooks
+// leaves the operator to paste it into Cal.com's form by hand.
 /** What connecting hands back, including the secret shown exactly once. */
 export type ConnectIntegrationResult = {
   integration: IntegrationSummary;
   /** Paste-once value; nothing can read it back, only replace it. */
   webhookSigningSecret: string;
+  /** False when the key could not manage webhooks, so the panel shows the manual checklist. */
+  wasProvisioned: boolean;
+};
+
+// The new secret is deliberately absent: on a provisioned connection nobody
+// ever needs to see it, and a shape without a field for it cannot leak one.
+/** What a rotation tells the panel, which is only when the old secret stops working. */
+export type RotateWebhookSecretResult = {
+  previousSecretExpiresAt: Date;
 };
 
 /** One minted booking link as the lead page renders it. */

@@ -84,6 +84,7 @@ export function toIntegrationSummary(
     endpointToken: row.endpointToken,
     externalAccountLabel: row.externalAccountLabel,
     lastVerifiedAt: row.lastVerifiedAt,
+    webhookProvisionedAt: row.webhookProvisionedAt,
     connectedAt: row.createdAt,
   };
 }

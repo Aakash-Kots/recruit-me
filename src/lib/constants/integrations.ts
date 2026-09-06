@@ -42,6 +42,12 @@ export const CAL_WEBHOOK_PATH = "/api/webhooks/cal";
 /** How much entropy a minted webhook signing secret carries, in bytes. */
 export const WEBHOOK_SIGNING_SECRET_BYTES = 32;
 
+// A PATCH is not atomic with deliveries already in flight and Cal.com never
+// redelivers, so a booking signed with the outgoing secret between the write
+// and the read would otherwise be lost for good.
+/** How long a replaced signing secret keeps verifying deliveries, in hours. */
+export const WEBHOOK_SECRET_ROTATION_WINDOW_HOURS = 24;
+
 /** Attempts a Cal.com delivery is processed with before it is marked failed. */
 export const CAL_WEBHOOK_PROCESS_RETRIES = 3;
 

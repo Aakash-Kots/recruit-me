@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { WEBHOOK_SIGNING_SECRET_BYTES } from "@/lib/constants/integrations";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { IntegrationProvider, IntegrationStatus } from "@/lib/enums/integrations";
@@ -6,11 +7,14 @@ import {
   IntegrationAlreadyConnectedError,
   IntegrationNotFoundError,
 } from "@/lib/errors/integrations";
+import { buildCalWebhookUrl } from "@/lib/helpers/integrations/build-cal-webhook-url";
 import type { ConnectIntegrationResult } from "@/lib/types/integrations";
 import { readCalAccount } from "@/server/cal/cal-client";
+import { provisionCalWebhook } from "@/server/services/integrations/provision-webhook";
 import { sealSecret } from "@/server/crypto/seal-secret";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { organizationIntegration } from "@/server/db/schema";
+import type { OrganizationIntegration } from "@/server/db/types";
 import {
   findOrganizationIntegration,
   toIntegrationSummary,
@@ -26,8 +30,44 @@ type ConnectCalIntegrationInput = {
   actorUserId: string;
   /** The workspace's own Cal.com personal API key, sealed before it is stored. */
   apiKey: string;
+  /** Where the Hono server answers, so the subscriber URL can be built; services read no env. */
+  apiBaseUrl: string;
   database?: DbOrTransaction;
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Every provisioning failure is swallowed, not just a scope refusal: a Cal.com
+// outage during connect must not cost the workspace its connection either, and
+// both leave the same recoverable state of a null provider_webhook_id.
+/** Provision the webhook and record it, returning null if the provider refused. */
+async function stampProvisionedWebhook(input: {
+  integrationId: string;
+  apiKey: string;
+  subscriberUrl: string;
+  webhookSigningSecret: string;
+  database: DbOrTransaction;
+}): Promise<OrganizationIntegration | null> {
+  try {
+    const providerWebhookId = await provisionCalWebhook({
+      apiKey: input.apiKey,
+      subscriberUrl: input.subscriberUrl,
+      webhookSigningSecret: input.webhookSigningSecret,
+    });
+
+    const [stamped] = await input.database
+      .update(organizationIntegration)
+      .set({ providerWebhookId, webhookProvisionedAt: new Date() })
+      .where(eq(organizationIntegration.id, input.integrationId))
+      .returning();
+
+    return stamped ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -41,6 +81,7 @@ export async function connectCalIntegration({
   organizationId,
   actorUserId,
   apiKey,
+  apiBaseUrl,
   database = db,
 }: ConnectCalIntegrationInput): Promise<ConnectIntegrationResult> {
   await assertOrganizationRole({
@@ -79,8 +120,23 @@ export async function connectCalIntegration({
     .returning();
   if (!created) throw new IntegrationNotFoundError("Connection was not saved");
 
-  return {
-    integration: toIntegrationSummary(created),
+  // Deliberately after the insert and deliberately not fatal: the subscriber URL
+  // needs the endpoint token this row just minted, and a key too narrow to
+  // manage webhooks still leaves a workspace that works via manual setup.
+  const provisioned = await stampProvisionedWebhook({
+    integrationId: created.id,
+    apiKey,
+    subscriberUrl: buildCalWebhookUrl({
+      apiBaseUrl,
+      endpointToken: created.endpointToken,
+    }),
     webhookSigningSecret,
+    database,
+  });
+
+  return {
+    integration: toIntegrationSummary(provisioned ?? created),
+    webhookSigningSecret,
+    wasProvisioned: provisioned !== null,
   };
 }

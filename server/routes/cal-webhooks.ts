@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { INNGEST_EVENT_CAL_WEBHOOK_PROCESS } from "@/lib/constants/inngest-events";
 import { WebhookProvider } from "@/lib/enums/webhooks";
 import { readCalBooking } from "@/lib/helpers/cal/read-cal-booking";
+import { collectActiveWebhookSecrets } from "@/lib/helpers/integrations/collect-active-webhook-secrets";
 import { calWebhookEnvelopeSchema } from "@/lib/schemas";
 import { openSecret } from "@/server/crypto/seal-secret";
 import { findIntegrationByEndpointToken } from "@/server/services/integrations/helpers";
@@ -63,7 +64,17 @@ export const calWebhookRoutes = new Hono().post(
         provider: WebhookProvider.CalCom,
         signatureHeader: CAL_WEBHOOK_SIGNATURE_HEADER,
         signaturePrefix: CAL_WEBHOOK_SIGNATURE_PREFIX,
-        secrets: [openSecret(integration.sealedWebhookSecret)],
+        // Both secrets during a rotation window: Cal.com never redelivers, so a
+        // booking signed with the outgoing one would otherwise be lost.
+        secrets: collectActiveWebhookSecrets({
+          currentSecret: openSecret(integration.sealedWebhookSecret),
+          previousSecret:
+            integration.sealedPreviousWebhookSecret === null
+              ? null
+              : openSecret(integration.sealedPreviousWebhookSecret),
+          previousSecretExpiresAt: integration.previousWebhookSecretExpiresAt,
+          now: new Date(),
+        }),
         extractDeliveryFacts: buildCalDeliveryFactsExtractor({ deliveryId }),
       },
     });

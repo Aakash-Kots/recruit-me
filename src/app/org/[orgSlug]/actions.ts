@@ -538,8 +538,9 @@ export const checkBriefTemplateRepository = createAuthenticatedAction({
     }),
 });
 
-// Returns the signing secret exactly once, because nothing can read it back
-// afterwards: the panel shows it, the operator pastes it into Cal.com, done.
+// The signing secret still comes back exactly once, because a key too narrow to
+// provision leaves the operator pasting it into Cal.com's form by hand. On the
+// provisioned path nothing ever shows it.
 /** Connect this workspace's own Cal.com account. */
 export const connectCalCom = createAuthenticatedAction({
   schema: connectCalIntegrationSchema,
@@ -548,6 +549,7 @@ export const connectCalCom = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       apiKey: input.apiKey,
+      apiBaseUrl: env.NEXT_PUBLIC_API_URL,
     }),
 });
 

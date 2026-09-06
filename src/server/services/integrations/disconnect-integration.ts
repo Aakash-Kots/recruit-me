@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import type { IntegrationProvider } from "@/lib/enums/integrations";
 import { IntegrationNotFoundError } from "@/lib/errors/integrations";
+import { deleteCalWebhook } from "@/server/cal/cal-client";
+import { openSecret } from "@/server/crypto/seal-secret";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { organizationIntegration } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -46,6 +48,17 @@ export async function disconnectIntegration({
         eq(organizationIntegration.provider, provider),
       ),
     )
-    .returning({ id: organizationIntegration.id });
-  if (deleted.length === 0) throw new IntegrationNotFoundError();
+    .returning();
+  const removed = deleted[0];
+  if (!removed) throw new IntegrationNotFoundError();
+
+  // After the delete, and never allowed to fail it: once the row is gone the
+  // webhook can no longer reach anything, so an orphan left on the provider's
+  // side is untidy rather than harmful, and a Cal.com outage must not block a
+  // workspace from revoking its own credentials.
+  if (removed.providerWebhookId === null) return;
+  await deleteCalWebhook({
+    apiKey: openSecret(removed.sealedApiKey),
+    webhookId: removed.providerWebhookId,
+  }).catch(() => undefined);
 }
