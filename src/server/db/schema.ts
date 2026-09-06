@@ -1820,6 +1820,17 @@ export const organizationIntegration = pgTable(
       .$defaultFn(() => crypto.randomUUID().replaceAll("-", "")),
     sealedApiKey: text("sealed_api_key").notNull(),
     sealedWebhookSecret: text("sealed_webhook_secret").notNull(),
+    // Cal.com's docs type this as a number; the live v2 API returns a UUID
+    // string. Null means the webhook was never provisioned, which is the
+    // manual-setup fallback rather than an error state.
+    providerWebhookId: text("provider_webhook_id").unique(),
+    webhookProvisionedAt: timestamp("webhook_provisioned_at"),
+    // A rotation is not atomic with deliveries already in flight, and Cal.com
+    // never redelivers, so the outgoing secret stays valid for a short window.
+    sealedPreviousWebhookSecret: text("sealed_previous_webhook_secret"),
+    previousWebhookSecretExpiresAt: timestamp(
+      "previous_webhook_secret_expires_at",
+    ),
     // What the panel shows so an admin can tell which account is connected,
     // without any path that could return the key itself.
     externalAccountLabel: text("external_account_label"),
