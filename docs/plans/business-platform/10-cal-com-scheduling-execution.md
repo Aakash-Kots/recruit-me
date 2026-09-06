@@ -188,13 +188,17 @@ Then `src/server/db/types.ts` for the three row types.
 
 ### Step 6 — Services
 
-`src/server/services/integrations/` — `connect-integration.ts`, `disconnect-integration.ts`, `read-integration.ts`, `verify-call-link.ts`. All gated on `ORGANIZATION_MANAGER_ROLES`; no path returns a plaintext credential to a client.
+`src/server/services/integrations/` — `connect-integration.ts`, `disconnect-integration.ts`, `read-integration.ts`, `read-integration-status.ts`. The first three are gated on `ORGANIZATION_MANAGER_ROLES`; no path returns a plaintext credential to a client.
 
-`src/server/services/calls/` — `create-booking-invite.ts` (refuses an unverified `cal_com` link — the gate), `revoke-booking-invite.ts`, `list-booking-invites.ts`, **`ingest-booking.ts`**, `apply-booking-change.ts`, `attach-unmatched-booking.ts`, `dismiss-unmatched-booking.ts`, `list-unmatched-bookings.ts`.
+`read-integration.ts` is manager-gated because `IntegrationSummary` carries the `endpointToken`, which is the unguessable half of the ingress URL. `read-integration-status.ts` exists because the lead page needs to know only whether scheduling works, and is member-gated for exactly that reason. Verification lives with the links it is about, at `src/server/services/calls/start-call-link-verification.ts`.
+
+`src/server/services/calls/` — `create-booking-invite.ts` (refuses an unverified `cal_com` link — the gate), `revoke-booking-invite.ts`, `list-booking-invites.ts`, **`ingest-booking.ts`**, `attach-unmatched-booking.ts`, `dismiss-unmatched-booking.ts`, `list-unmatched-bookings.ts`, `start-call-link-verification.ts`.
+
+`apply-booking-change.ts` was planned and then not written: everything it would have held is one transaction in `ingest-booking.ts`, and splitting it would have left a function that only forwarded a call. The single write path both the webhook and manual attach go through is `insertBookingCall` in `helpers.ts`.
 
 `ingest-booking.ts` owns, in one transaction: resolve the token → create or update the `call`, or write `cal_unmatched_booking`; idempotency on `(organizationId, externalBookingUid)`; the reschedule-creates-a-new-row rule; and the `lastSyncedAt` ordering guard that drops a delivery older than what the row already knows. It is the single code path for webhook, reconcile, and manual attach — no drift.
 
-`update-call.ts` grows a refusal: a `bookingSource = cal_com` call cannot have its `scheduledAt` or `meetingUrl` edited here, because the next delivery would overwrite it and the member would watch their edit snap back. The form says "Managed by Cal.com — reschedule there" with a deep link.
+`update-call.ts` grows a refusal: a `bookingSource = cal_com` call cannot have its `scheduledAt` or `meetingUrl` edited here, because the next delivery would overwrite it and the member would watch their edit snap back. The card drops the Reschedule button entirely and says to move it in Cal.com, rather than offering a control the service will refuse.
 
 ### Step 7 — Ingress
 
@@ -206,6 +210,8 @@ Then `src/server/db/types.ts` for the three row types.
 
 The concurrency key means the event data carries `bookingUid`, so the **route** extracts it. It already parses the body to compute facts, so this is free.
 
+The event also carries `organizationId`. `webhook_delivery` is provider-discriminated but records no workspace, so a worker holding only the delivery row cannot tell which workspace the endpoint token resolved to. Passing it on the event avoids a migration on `04`'s shipped table; if a second per-workspace provider ever lands, moving it onto the row is the better answer.
+
 ### Step 8 — Environment
 
 `src/env.ts` gains `INTEGRATION_ENCRYPTION_KEY`. `.env.example` gains an `# --- Integrations (Cal.com) ---` section with the generator command and a note that the Cal.com API key and signing secret are **per workspace and live in the database**, not here.
@@ -213,16 +219,17 @@ The concurrency key means the event data carries `bookingUid`, so the **route** 
 ### Step 9 — UI
 
 - `src/app/org/[orgSlug]/components/integration-panel.tsx` — connect / disconnect, mounted from `settings-panel.tsx` beside `GithubInstallationPanel`, which is the shape to copy. Shows the workspace's own webhook URL and minted secret with copy buttons, plus the setup checklist.
-- `call-link-editor.tsx` — the verification state and the disabled send affordance (D7).
+- `call-link-editor.tsx` — the verification state per Cal.com link, rendered only where an integration exists (D7). Editing a link's URL clears its `bookingFieldVerifiedAt`: a different URL is a different event type, which has proven nothing.
 - `leads/[leadId]/components/booking-invite-panel.tsx` — mint, copy, revoke. **Renders only when the workspace has an active integration.** No disabled button, no upsell panel, no "connect Cal.com to enable" empty state on a working surface: a workspace that types its times in is not a second-class citizen of its own product.
 - `calls/components/unmatched-bookings.tsx` — grouped by booking uid showing the latest, with attendee, time, a ranked email *suggestion*, attach, and dismiss.
-- Actions appended to `src/app/org/[orgSlug]/actions.ts`.
+- Actions appended to `src/app/org/[orgSlug]/actions.ts`: `connectCalCom`, `disconnectCalCom`, `verifyCallLinkBookingField`, `createLeadBookingInvite`, `revokeLeadBookingInvite`, `attachWorkspaceBooking`, `dismissWorkspaceBooking`.
+- Two supporting reads the plan did not anticipate: `src/server/services/leads/list-lead-options.ts`, so the unmatched queue can offer a lead picker rather than only the email suggestion, and `CallView.bookingSource`, so the lead page can tell a Cal.com-owned call from one typed in by hand. `src/shared-components/copy-value-button.tsx` copies a verbatim value, where the existing `CopyLinkButton` prepends the origin.
 
 Email never attributes. `emailVerified` is never set true by anything in this app, `auth-config.ts` sets `accountLinking: { allowDifferentEmails: true }`, and `lead`'s unique index is `(pipelineId, candidateProfileId)` rather than per-organization. A wrong call record is worse than a missing one, so email is demoted to a ranked suggestion a member confirms — which is the difference between a queue people work and a queue people ignore.
 
 ### Step 10 — Tests
 
-`tests/unit/cal/` and `tests/unit/integrations/`: `build-booking-url`, `extract-booking-ref` (metadata wins over responses; missing; malformed prefix), `resolve-meeting-url` (each rung), `to-booking-invite-status` (revoked / expired / exhausted / active at a fixed clock), `seal-secret` (round trip, tamper detection), and `cal-webhook-envelope-schema` (both envelope shapes).
+`tests/unit/cal/`, `tests/unit/integrations/` and `tests/unit/calls/`: `build-booking-url`, `extract-booking-ref` (metadata wins over responses; missing; malformed prefix), `resolve-booking-meeting-url` (each rung), `read-cal-booking` (both envelope shapes, and `calWebhookEnvelopeSchema` accepting a body it cannot read), `to-booking-window`, `to-cal-webhook-event`, `to-booking-invite-status` (revoked / expired / exhausted / active at a fixed clock), `seal-secret` (round trip, tamper detection), `build-cal-webhook-url`, `build-cal-delivery-id` (D2's per-workspace property), `verify-cal-signature` (the empty prefix), and `to-call-booking-source`.
 
 ---
 
