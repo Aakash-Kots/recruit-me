@@ -3,7 +3,9 @@ import type {
   assessmentBrief,
   assessmentRubricCriterion,
   call,
+  callBookingInvite,
   callParticipant,
+  calUnmatchedBooking,
   candidateProfile,
   claimEvidence,
   githubAccount,
@@ -18,6 +20,7 @@ import type {
   member,
   organization,
   organizationCallLink,
+  organizationIntegration,
   organizationJoinLink,
   pipeline,
   pipelineStage,
@@ -111,3 +114,11 @@ export type OrganizationCallLink = InferSelectModel<typeof organizationCallLink>
 export type Call = InferSelectModel<typeof call>;
 
 export type CallParticipant = InferSelectModel<typeof callParticipant>;
+
+export type CallBookingInvite = InferSelectModel<typeof callBookingInvite>;
+
+export type OrganizationIntegration = InferSelectModel<
+  typeof organizationIntegration
+>;
+
+export type CalUnmatchedBooking = InferSelectModel<typeof calUnmatchedBooking>;

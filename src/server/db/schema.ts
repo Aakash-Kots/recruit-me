@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   index,
@@ -134,6 +135,7 @@ export const callKindEnum = pgEnum("call_kind", [
 
 export const callStatusEnum = pgEnum("call_status", [
   "scheduled",
+  "rescheduled",
   "completed",
   "cancelled",
   "no_show",
@@ -146,6 +148,18 @@ export const callLinkKindEnum = pgEnum("call_link_kind", [
   "cal_com",
   "calendly",
   "other",
+]);
+
+export const callBookingSourceEnum = pgEnum("call_booking_source", [
+  "manual",
+  "cal_com",
+]);
+
+export const calUnmatchedReasonEnum = pgEnum("cal_unmatched_reason", [
+  "ref_missing",
+  "ref_unknown",
+  "invite_revoked",
+  "lead_deleted",
 ]);
 
 export const llmCallStageEnum = pgEnum("llm_call_stage", [
@@ -189,6 +203,17 @@ export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
   "processed",
   "ignored",
   "failed",
+]);
+
+export const integrationProviderEnum = pgEnum("integration_provider", [
+  "cal_com",
+]);
+
+export const integrationStatusEnum = pgEnum("integration_status", [
+  "pending_verification",
+  "active",
+  "invalid_credentials",
+  "disabled",
 ]);
 
 // /////////////////////////////////////////////
@@ -547,6 +572,11 @@ export const organizationCallLink = pgTable(
     url: text("url").notNull(),
     kind: callLinkKindEnum("kind").notNull(),
     isDefault: boolean("is_default").notNull().default(false),
+    // Per link rather than per workspace: the hidden booking question belongs
+    // to one Cal.com event type, so verifying one link proves nothing about
+    // another. Null blocks sending, because an unverified link loses bookings
+    // silently rather than failing.
+    bookingFieldVerifiedAt: timestamp("booking_field_verified_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
       .notNull()
@@ -561,6 +591,49 @@ export const organizationCallLink = pgTable(
       .on(table.organizationId)
       .where(sql`is_default`),
   ],
+);
+
+// One minted booking link for one lead. The token is what a Cal.com booking
+// carries back, so this row is the only thing that can attribute one.
+export const callBookingInvite = pgTable(
+  "call_booking_invite",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => lead.id, { onDelete: "cascade" }),
+    // Prefixed so the extractor can reject a non-token without a database read,
+    // and so an operator reading a booking in Cal.com's own UI knows what it is.
+    token: text("token")
+      .notNull()
+      .unique()
+      .$defaultFn(() => `rm_${crypto.randomUUID().replaceAll("-", "")}`),
+    callLinkId: text("call_link_id").references(
+      () => organizationCallLink.id,
+      { onDelete: "set null" },
+    ),
+    kind: callKindEnum("kind").notNull(),
+    // Copied at mint for the same reason a call copies its meeting url: the
+    // candidate was sent this exact URL and an edited link must not move them.
+    bookingUrl: text("booking_url").notNull(),
+    bookingCount: integer("booking_count").notNull().default(0),
+    expiresAt: timestamp("expires_at").notNull(),
+    revokedAt: timestamp("revoked_at"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [index("call_booking_invite_lead_idx").on(table.leadId)],
 );
 
 // organizationId is denormalized off the lead so the workspace-wide list is one
@@ -585,6 +658,26 @@ export const call = pgTable(
     // sent this exact URL and an edited default must not retarget them.
     meetingUrl: text("meeting_url").notNull(),
     summary: text("summary"),
+    // Null on every row 03 wrote, which is why it reads as manual: an
+    // unconnected workspace must keep behaving exactly as it did.
+    bookingSource: callBookingSourceEnum("booking_source"),
+    bookingInviteId: text("booking_invite_id").references(
+      () => callBookingInvite.id,
+      { onDelete: "set null" },
+    ),
+    externalBookingUid: text("external_booking_uid"),
+    bookedAt: timestamp("booked_at"),
+    cancelledAt: timestamp("cancelled_at"),
+    // The meeting ending is a fact; completing the call is a human act. This
+    // records the first and never performs the second.
+    meetingEndedAt: timestamp("meeting_ended_at"),
+    rescheduledFromCallId: text("rescheduled_from_call_id").references(
+      (): AnyPgColumn => call.id,
+      { onDelete: "set null" },
+    ),
+    // What the row already knows, so a delivery that arrives out of order can
+    // be dropped rather than resurrecting a cancelled call.
+    lastSyncedAt: timestamp("last_synced_at"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -597,6 +690,11 @@ export const call = pgTable(
   (table) => [
     index("call_lead_scheduled_idx").on(table.leadId, table.scheduledAt),
     index("call_org_scheduled_idx").on(table.organizationId, table.scheduledAt),
+    // Partial so the manual path is unconstrained: a redelivered create cannot
+    // produce a second call, and rows with no booking never collide.
+    uniqueIndex("call_org_external_booking_idx")
+      .on(table.organizationId, table.externalBookingUid)
+      .where(sql`external_booking_uid is not null`),
   ],
 );
 
@@ -1359,5 +1457,97 @@ export const webhookDelivery = pgTable(
       table.receivedAt,
     ),
     index("webhook_delivery_repo_idx").on(table.repositoryGithubId),
+  ],
+);
+
+// /////////////////////////////////////////////
+/* Integration tables */
+// /////////////////////////////////////////////
+
+// Credentials are per workspace and sealed at rest, so a database dump is not a
+// set of live Cal.com keys. Nothing here is ever returned to a client.
+export const organizationIntegration = pgTable(
+  "organization_integration",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    provider: integrationProviderEnum("provider").notNull(),
+    status: integrationStatusEnum("status")
+      .notNull()
+      .default("pending_verification"),
+    // The path segment the provider posts to. Unguessable and per workspace, so
+    // one Cal.com account serving two workspaces still resolves to the right one.
+    endpointToken: text("endpoint_token")
+      .notNull()
+      .unique()
+      .$defaultFn(() => crypto.randomUUID().replaceAll("-", "")),
+    sealedApiKey: text("sealed_api_key").notNull(),
+    sealedWebhookSecret: text("sealed_webhook_secret").notNull(),
+    // What the panel shows so an admin can tell which account is connected,
+    // without any path that could return the key itself.
+    externalAccountLabel: text("external_account_label"),
+    lastVerifiedAt: timestamp("last_verified_at"),
+    connectedByUserId: text("connected_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("organization_integration_org_provider_idx").on(
+      table.organizationId,
+      table.provider,
+    ),
+  ],
+);
+
+// A verified booking that named no lead. Kept rather than dropped because the
+// alternative is a candidate who booked and a workspace that never finds out.
+export const calUnmatchedBooking = pgTable(
+  "cal_unmatched_booking",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    webhookDeliveryId: text("webhook_delivery_id").references(
+      () => webhookDelivery.id,
+      { onDelete: "set null" },
+    ),
+    externalBookingUid: text("external_booking_uid").notNull(),
+    triggerEvent: text("trigger_event").notNull(),
+    unmatchedReason: calUnmatchedReasonEnum("unmatched_reason").notNull(),
+    attendeeName: text("attendee_name"),
+    // Suggests a lead, never selects one: emails here are unverified and this
+    // app allows linked accounts with different addresses.
+    attendeeEmail: text("attendee_email"),
+    startsAt: timestamp("starts_at").notNull(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    meetingUrl: text("meeting_url"),
+    payload: jsonb("payload").$type<WebhookDeliveryPayload>().notNull(),
+    resolvedCallId: text("resolved_call_id").references(() => call.id, {
+      onDelete: "set null",
+    }),
+    resolvedByUserId: text("resolved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    receivedAt: timestamp("received_at").notNull().defaultNow(),
+    dismissedAt: timestamp("dismissed_at"),
+  },
+  (table) => [
+    index("cal_unmatched_booking_org_received_idx").on(
+      table.organizationId,
+      table.receivedAt,
+    ),
+    index("cal_unmatched_booking_uid_idx").on(table.externalBookingUid),
   ],
 );

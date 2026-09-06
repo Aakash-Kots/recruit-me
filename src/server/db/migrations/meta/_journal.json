@@ -134,6 +134,13 @@
       "when": 1788674667956,
       "tag": "0018_omniscient_thunderbolt",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1788674996739,
+      "tag": "0019_great_midnight",
+      "breakpoints": true
     }
   ]
 }
