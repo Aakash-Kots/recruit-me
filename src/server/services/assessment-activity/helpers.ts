@@ -1,5 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import type { AssessmentActivityContext } from "@/lib/types/assessments";
+import type {
+  AssessmentActivityContext,
+  AssessmentPullRequestRef,
+} from "@/lib/types/assessments";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
@@ -27,6 +30,11 @@ type FindContextByAssessmentInput = {
 type FindAssessmentPullRequestIdInput = {
   assessmentRepositoryId: string;
   number: number;
+  database: DbOrTransaction;
+};
+
+type ListAssessmentPullRequestRefsInput = {
+  assessmentRepositoryId: string;
   database: DbOrTransaction;
 };
 
@@ -132,4 +140,25 @@ export async function findAssessmentPullRequestId({
     .limit(1);
 
   return row?.id ?? null;
+}
+
+// Serves both reconciles from one query: the commit walk needs the distinct head
+// refs, and the pull request reconcile needs to know which rows still have no
+// stats so it can spend a `pulls.get` on those alone.
+/** Every stored pull request of a repository, with its ref and its stat totals. */
+export async function listAssessmentPullRequestRefs({
+  assessmentRepositoryId,
+  database,
+}: ListAssessmentPullRequestRefsInput): Promise<AssessmentPullRequestRef[]> {
+  return database
+    .select({
+      number: assessmentPullRequest.number,
+      headRef: assessmentPullRequest.headRef,
+      changedFileCount: assessmentPullRequest.changedFileCount,
+      commitCount: assessmentPullRequest.commitCount,
+    })
+    .from(assessmentPullRequest)
+    .where(
+      eq(assessmentPullRequest.assessmentRepositoryId, assessmentRepositoryId),
+    );
 }

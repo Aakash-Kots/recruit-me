@@ -239,6 +239,16 @@ export type AssessmentActivityContext = {
   baselineSha: string | null;
 };
 
+// What a reconcile needs to know about what is already stored: which refs to
+// walk, and which rows never got their stats.
+/** One stored pull request, reduced to what the reconcile reads. */
+export type AssessmentPullRequestRef = {
+  number: number;
+  headRef: string;
+  changedFileCount: number;
+  commitCount: number;
+};
+
 // ISO strings rather than Dates: this crosses an Inngest step boundary, where a
 // Date arrives back as a string anyway.
 /** Where an incremental commit walk restarts, and where the baseline sits. */

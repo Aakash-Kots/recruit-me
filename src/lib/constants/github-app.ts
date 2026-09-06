@@ -61,3 +61,6 @@ export const GITHUB_WEBHOOK_PROCESS_RETRIES = 5;
 // function, so a fanout across many repositories cannot exhaust the DB pool.
 /** Deliveries processed at once across every repository. */
 export const GITHUB_WEBHOOK_PROCESS_CONCURRENCY_LIMIT = 20;
+
+/** The prefix a fully qualified branch ref carries, as `push` deliveries send it. */
+export const GITHUB_BRANCH_REF_PREFIX = "refs/heads/";

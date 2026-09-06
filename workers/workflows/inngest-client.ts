@@ -1,5 +1,6 @@
 import { EventSchemas, Inngest } from "inngest";
 import {
+  INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_CHUNKS_EMBED,
@@ -10,6 +11,7 @@ import {
   INNGEST_EVENT_RESUME_PARSE,
 } from "@/lib/constants/inngest-events";
 import type {
+  AssessmentActivityReconcileEvent,
   AssessmentFreezeEvent,
   AssessmentProvisionEvent,
   ChunksEmbedEvent,
@@ -35,6 +37,9 @@ type InngestEvents = {
   [INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS]: { data: GithubWebhookProcessEvent };
   [INNGEST_EVENT_ASSESSMENT_PROVISION]: { data: AssessmentProvisionEvent };
   [INNGEST_EVENT_ASSESSMENT_FREEZE]: { data: AssessmentFreezeEvent };
+  [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
+    data: AssessmentActivityReconcileEvent;
+  };
 };
 
 // /////////////////////////////////////////////

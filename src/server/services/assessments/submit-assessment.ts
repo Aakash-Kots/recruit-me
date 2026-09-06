@@ -1,4 +1,7 @@
-import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
+import {
+  INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+  INNGEST_EVENT_ASSESSMENT_FREEZE,
+} from "@/lib/constants/inngest-events";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import {
   AssessmentInvalidTransitionError,
@@ -125,9 +128,18 @@ export async function submitAssessment({
     database,
   });
 
-  await inngest.send({
-    id: `assessment-freeze-${assessmentId}`,
-    name: INNGEST_EVENT_ASSESSMENT_FREEZE,
-    data: { assessmentId },
-  });
+  // Freeze and reconcile are independent: the repository stops accepting pushes
+  // while the reconcile reads back whatever the deliveries missed.
+  await inngest.send([
+    {
+      id: `assessment-freeze-${assessmentId}`,
+      name: INNGEST_EVENT_ASSESSMENT_FREEZE,
+      data: { assessmentId },
+    },
+    {
+      id: `assessment-reconcile-${assessmentId}-submit`,
+      name: INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+      data: { assessmentId },
+    },
+  ]);
 }
