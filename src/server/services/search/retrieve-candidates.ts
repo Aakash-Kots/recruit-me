@@ -43,7 +43,9 @@ async function findCandidateProfiles(
   return dbRead
     .select({
       candidateProfileId: candidateProfile.id,
-      userId: candidateProfile.userId,
+      // Read through the join rather than the nullable column: an imported
+      // candidate has no account, and the inner join already excludes them.
+      userId: user.id,
       name: user.name,
       headline: candidateProfile.headline,
       location: candidateProfile.location,
