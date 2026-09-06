@@ -1,9 +1,12 @@
 import { notFound } from "next/navigation";
+import { CallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-form";
 import { LeadHeader } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-header";
 import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-notes";
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
+import { CallFormMode } from "@/lib/enums/calls";
 import { LeadNotFoundError } from "@/lib/errors/leads";
+import type { LeadCallControls } from "@/lib/types/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { requireWorkspace } from "@/server/organizations";
 import { loadLeadDetail } from "@/server/services/leads/load-lead-detail";
@@ -40,6 +43,13 @@ export async function LeadDetailPanel({
     throw error;
   });
 
+  const callControls: LeadCallControls = {
+    organizationId: workspace.organizationId,
+    stages: detail.stages,
+    callLinks: detail.callLinks,
+    members: detail.members,
+  };
+
   return (
     <div className="flex w-full flex-col gap-6">
       <LeadHeader
@@ -61,8 +71,24 @@ export async function LeadDetailPanel({
         <div className="flex flex-col gap-6">
           <Card>
             <CardContent className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium">History</h2>
-              <LeadTimeline entries={detail.timeline} />
+              <h2 className="text-sm font-medium">Schedule a call</h2>
+              <CallForm
+                mode={CallFormMode.Create}
+                organizationId={workspace.organizationId}
+                leadId={leadId}
+                callLinks={detail.callLinks}
+                members={detail.members}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex flex-col gap-3">
+              <h2 className="text-sm font-medium">Timeline</h2>
+              <LeadTimeline
+                entries={detail.timeline}
+                controls={callControls}
+              />
             </CardContent>
           </Card>
 

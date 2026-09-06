@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Buildings,
+  CalendarDots,
   EnvelopeSimple,
   FileText,
   GithubLogo,
@@ -66,6 +67,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { route: AppRoute.Dashboard, label: "Profile", icon: UserCircle },
   { route: AppRoute.Resume, label: "Resume", icon: FileText },
   { route: AppRoute.Github, label: "GitHub", icon: GithubLogo },
+  { route: AppRoute.Calls, label: "Calls", icon: CalendarDots },
 ];
 
 // /////////////////////////////////////////////

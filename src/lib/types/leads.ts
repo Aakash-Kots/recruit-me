@@ -1,5 +1,7 @@
 import type { LeadSource, LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/leads";
 import type { SearchTerminalEvidence, SearchTerminalRepository, SearchTerminalVerdict } from "@/lib/schemas";
+import type { CallLinkSummary, CallView } from "@/lib/types/calls";
+import type { WorkspaceMemberRow } from "@/lib/types/organizations";
 import type { PipelineStageSummary } from "@/lib/types/pipelines";
 
 // /////////////////////////////////////////////
@@ -87,11 +89,24 @@ export type LeadStatusChangedEntry = LeadTimelineEntryBase & {
   status: LeadStatus;
 };
 
-/** Everything a lead's history can say, in one switchable union. */
-export type LeadTimelineEntry =
+// Carried whole rather than flattened, because a call is the one entry that
+// renders controls instead of a sentence.
+/** A call held or planned on this lead. */
+export type LeadCallEntry = LeadTimelineEntryBase & {
+  kind: LeadTimelineEntryKind.Call;
+  call: CallView;
+  /** Still ahead of the reader, which is why it sorts above what has happened. */
+  isUpcoming: boolean;
+};
+
+/** The entries a transition row becomes, every one of them a line of text. */
+export type LeadTransitionEntry =
   | LeadCreatedEntry
   | LeadStageChangedEntry
   | LeadStatusChangedEntry;
+
+/** Everything a lead's history can say, in one switchable union. */
+export type LeadTimelineEntry = LeadTransitionEntry | LeadCallEntry;
 
 /** One note on a lead, with the author resolved for display. */
 export type LeadNoteView = {
@@ -120,6 +135,17 @@ export type LeadHeaderSummary = {
 // The verdicts and repositories are the ones search already computed, read back
 // rather than re-derived: nothing here runs a model or a reranker.
 /** Everything the lead page renders, from one read. */
+// Read once by the lead page and handed down rather than fetched per card:
+// every call on the timeline offers the same three actions and needs the same
+// three lists to offer them.
+/** What a call card needs to act on the call it renders. */
+export type LeadCallControls = {
+  organizationId: string;
+  stages: PipelineStageSummary[];
+  callLinks: CallLinkSummary[];
+  members: WorkspaceMemberRow[];
+};
+
 export type LeadDetail = {
   lead: LeadHeaderSummary;
   candidate: LeadCandidateSummary;
@@ -130,4 +156,8 @@ export type LeadDetail = {
   citedEvidence: SearchTerminalEvidence[];
   timeline: LeadTimelineEntry[];
   notes: LeadNoteView[];
+  /** The workspace's saved meeting links, so the schedule form needs no read. */
+  callLinks: CallLinkSummary[];
+  /** Everyone who could be put on a call, for the same reason. */
+  members: WorkspaceMemberRow[];
 };

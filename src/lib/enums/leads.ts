@@ -25,4 +25,5 @@ export enum LeadTimelineEntryKind {
   Created = "created",
   StageChanged = "stage_changed",
   StatusChanged = "status_changed",
+  Call = "call",
 }

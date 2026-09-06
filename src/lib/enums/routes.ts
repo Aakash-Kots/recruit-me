@@ -16,6 +16,8 @@ export enum AppRoute {
   ResumeRevise = "/dashboard/resume/revise",
   /** GitHub connection tab, and where the OAuth callback lands. */
   Github = "/dashboard/github",
+  /** The calls a workspace has booked with this candidate. */
+  Calls = "/dashboard/calls",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the
   // helpers in src/lib/helpers/routes/build-org-route.ts build those.
   /** Business workspaces; the bare root only redirects to one of them. */
