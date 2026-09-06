@@ -56,6 +56,23 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
         skippedCount: 0,
         verdictCounts: {},
         skippedForMissingEvidence: true,
+        skippedForEmptyClaimSet: false,
+      };
+    }
+
+    // Synced but with nothing to adjudicate. Every producer of this event fans
+    // out unconditionally, so the skip has to be decided here.
+    if (loaded.profileClaimIds.length === 0) {
+      return {
+        claimCount: 0,
+        notVerifiableCount: loaded.notVerifiableCount,
+        cappedCount: loaded.cappedCount,
+        adjudicatedCount: 0,
+        failedCount: 0,
+        skippedCount: 0,
+        verdictCounts: {},
+        skippedForMissingEvidence: false,
+        skippedForEmptyClaimSet: true,
       };
     }
 
@@ -104,6 +121,7 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
       ruleDecidedCount,
       verdictCounts,
       skippedForMissingEvidence: false,
+      skippedForEmptyClaimSet: false,
     };
   },
 );

@@ -31,3 +31,14 @@ export type ProfileCompleteness = {
   totalCount: number;
   percentComplete: number;
 };
+
+// Four facts rather than one boolean, because a guard has to distinguish
+// "nothing to build" from "nothing to build and nothing to prune".
+/** What a candidate profile actually holds, for deciding if ingest work exists. */
+export type IngestSourceSummary = {
+  hasClaims: boolean;
+  hasRepositories: boolean;
+  hasResumeContent: boolean;
+  /** Chunks already stored, which a shrunk source set would need pruned. */
+  hasChunks: boolean;
+};

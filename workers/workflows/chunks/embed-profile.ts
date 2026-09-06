@@ -6,6 +6,8 @@ import { INNGEST_EVENT_CHUNKS_EMBED } from "@/lib/constants/inngest-events";
 import { batchChunkIdsForEmbedding } from "@/lib/helpers/chunks/batch-chunk-ids-for-embedding";
 import { executeEmbedChunkBatchActivity } from "../../activities/chunks/embed-chunk-batch";
 import { executeListPendingChunksActivity } from "../../activities/chunks/list-pending-chunks";
+import { hasIngestWork } from "@/lib/helpers/candidate-profile/has-ingest-work";
+import { executeSummarizeIngestSourcesActivity } from "../../activities/candidate-profile/summarize-ingest-sources";
 import { executePlanCommitClustersActivity } from "../../activities/chunks/plan-commit-clusters";
 import { executeRebuildSourceChunksActivity } from "../../activities/chunks/rebuild-source-chunks";
 import { executeSummarizeCommitClusterActivity } from "../../activities/chunks/summarize-commit-cluster";
@@ -34,6 +36,30 @@ export const embedProfileChunksFunction = inngest.createFunction(
   { event: INNGEST_EVENT_CHUNKS_EMBED },
   async ({ event, step }) => {
     const { candidateProfileId } = event.data;
+
+    const sources = await step.run("summarize-ingest-sources", () =>
+      executeSummarizeIngestSourcesActivity({ candidateProfileId }),
+    );
+
+    // Nothing to build or prune — true of every profile between signup and its
+    // first sync — so skip opening a transaction to issue no-op deletes.
+    if (!hasIngestWork(sources)) {
+      return {
+        writtenCount: 0,
+        prunedCount: 0,
+        claimCappedCount: 0,
+        clusterKeptCount: 0,
+        clusterSkippedCount: 0,
+        clusterPrunedCount: 0,
+        clusterUndersizedCount: 0,
+        clusterCappedCount: 0,
+        clusterSummarizedCount: 0,
+        clusterFailedCount: 0,
+        pendingCount: 0,
+        embeddedCount: 0,
+        skippedForNoSources: true,
+      };
+    }
 
     const rebuilt = await step.run("rebuild-source-chunks", () =>
       executeRebuildSourceChunksActivity({ candidateProfileId }),
@@ -103,6 +129,7 @@ export const embedProfileChunksFunction = inngest.createFunction(
       clusterFailedCount: failedClusterCount,
       pendingCount: pending.chunkIds.length,
       embeddedCount,
+      skippedForNoSources: false,
     };
   },
 );

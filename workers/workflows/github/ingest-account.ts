@@ -9,7 +9,9 @@ import {
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
 } from "@/lib/constants/inngest-events";
 import { GithubSyncStatus } from "@/lib/enums/github";
+import { hasIngestWork } from "@/lib/helpers/candidate-profile/has-ingest-work";
 import { batchRepositoriesForCommitSync } from "@/lib/helpers/github/batch-repositories-for-commit-sync";
+import { executeSummarizeIngestSourcesActivity } from "../../activities/candidate-profile/summarize-ingest-sources";
 import { executeApplyExclusionsActivity } from "../../activities/github/apply-exclusions";
 import { executeMarkSyncStatusActivity } from "../../activities/github/mark-sync-status";
 import { executeStartSyncActivity } from "../../activities/github/start-sync";
@@ -102,20 +104,37 @@ export const ingestGithubAccountFunction = inngest.createFunction(
       }),
     );
 
-    // Keyed on the triggering event rather than the candidate: two genuinely
-    // distinct syncs must both re-verify, and only a retried tail collapses.
-    await step.sendEvent("trigger-downstream", [
-      {
+    const sources = await step.run("plan-downstream", () =>
+      executeSummarizeIngestSourcesActivity({ candidateProfileId }),
+    );
+
+    // No claims means no verdicts, so a run would hold a slot in a shared lane
+    // to adjudicate nothing.
+    const skippedClaimVerification = !sources.hasClaims;
+    // A sync that stored no repositories still has to re-embed if anything is
+    // left to prune, or stale chunks keep serving.
+    const skippedChunkEmbedding =
+      repositories.repositoryCount === 0 && !hasIngestWork(sources);
+
+    // Guarded separately because each skips on its own evidence; Inngest
+    // memoizes by step id, so an absent step replays as absent.
+    if (!skippedChunkEmbedding) {
+      await step.sendEvent("trigger-chunk-embedding", {
         id: `chunks-embed-${candidateProfileId}-${event.id}`,
         name: INNGEST_EVENT_CHUNKS_EMBED,
         data: { candidateProfileId },
-      },
-      {
+      });
+    }
+
+    if (!skippedClaimVerification) {
+      // Keyed on the triggering event, not the candidate: two distinct syncs
+      // must both re-verify, and only a retried tail collapses.
+      await step.sendEvent("trigger-claim-verification", {
         id: `claims-verify-${candidateProfileId}-${event.id}`,
         name: INNGEST_EVENT_CLAIMS_VERIFY,
         data: { candidateProfileId },
-      },
-    ]);
+      });
+    }
 
     return {
       repositoryCount: repositories.repositoryCount,
@@ -123,6 +142,10 @@ export const ingestGithubAccountFunction = inngest.createFunction(
       excludedCommitCount: exclusions.excludedCommitCount,
       wasTruncated: repositories.wasTruncated,
       privateSkippedCount: repositories.privateSkippedCount,
+      // Reported rather than silent: a skipped fan-out is indistinguishable
+      // from a lost event otherwise.
+      skippedClaimVerification,
+      skippedChunkEmbedding,
     };
   },
 );
