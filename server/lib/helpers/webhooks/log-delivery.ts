@@ -50,17 +50,26 @@ export async function logWebhookDelivery({
     return {
       outcome: WebhookIngressOutcome.InvalidSignature,
       webhookDeliveryId: null,
+      facts: null,
     };
   }
 
   const payload = parseJsonObject(rawBody);
   if (payload === null) {
-    return { outcome: WebhookIngressOutcome.Malformed, webhookDeliveryId: null };
+    return {
+      outcome: WebhookIngressOutcome.Malformed,
+      webhookDeliveryId: null,
+      facts: null,
+    };
   }
 
   const facts = config.extractDeliveryFacts({ headers, payload });
   if (facts === null) {
-    return { outcome: WebhookIngressOutcome.Malformed, webhookDeliveryId: null };
+    return {
+      outcome: WebhookIngressOutcome.Malformed,
+      webhookDeliveryId: null,
+      facts: null,
+    };
   }
 
   const recorded = await recordWebhookDelivery({
@@ -75,6 +84,7 @@ export async function logWebhookDelivery({
     return {
       outcome: WebhookIngressOutcome.Accepted,
       webhookDeliveryId: recorded.webhookDeliveryId,
+      facts,
     };
   }
   return {
@@ -83,5 +93,6 @@ export async function logWebhookDelivery({
         ? WebhookIngressOutcome.DuplicatePending
         : WebhookIngressOutcome.Duplicate,
     webhookDeliveryId: recorded.webhookDeliveryId,
+    facts,
   };
 }

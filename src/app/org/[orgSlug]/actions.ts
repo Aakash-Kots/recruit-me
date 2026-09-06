@@ -16,6 +16,7 @@ import {
   callIdSchema,
   callLinkIdSchema,
   cancelAssessmentSchema,
+  completeAssessmentSchema,
   completeCallSchema,
   createBriefSchema,
   createJoinLinkSchema,
@@ -28,6 +29,7 @@ import {
   moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
+  saveHumanReviewSchema,
   scheduleCallSchema,
   setBriefStatusSchema,
   setLeadStatusSchema,
@@ -48,7 +50,9 @@ import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
+import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
+import { saveHumanReview } from "@/server/services/assessments/save-human-review";
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
@@ -547,5 +551,31 @@ export const cancelWorkspaceAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       assessmentId: input.assessmentId,
+    }),
+});
+
+/** Write one reviewer's scores against the rubric the assessment was issued at. */
+export const saveAssessmentHumanReview = createAuthenticatedAction({
+  schema: saveHumanReviewSchema,
+  handler: ({ input, user }) =>
+    saveHumanReview({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      assessmentId: input.assessmentId,
+      scores: input.scores,
+    }),
+});
+
+// The stage move rides along because the decision about the candidate usually is
+// the outcome of the review, so the two are one submit.
+/** Close a reviewed assessment and, when the review decided one, move the lead. */
+export const completeWorkspaceAssessment = createAuthenticatedAction({
+  schema: completeAssessmentSchema,
+  handler: ({ input, user }) =>
+    completeAssessment({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      assessmentId: input.assessmentId,
+      toStageId: input.toStageId,
     }),
 });

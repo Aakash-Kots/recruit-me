@@ -5,6 +5,8 @@ import { WebhookProvider } from "@/lib/enums/webhooks";
 import { inngest } from "../../workers/workflows/functions";
 import {
   GITHUB_WEBHOOK_DELIVERY_HEADER,
+  GITHUB_WEBHOOK_DELIVERY_KEY_PREFIX,
+  GITHUB_WEBHOOK_REPOSITORY_KEY_PREFIX,
   GITHUB_WEBHOOK_SIGNATURE_HEADER,
   GITHUB_WEBHOOK_SIGNATURE_PREFIX,
 } from "../lib/constants/github-webhooks";
@@ -39,7 +41,7 @@ export const githubWebhookRoutes = new Hono().post("/", async (c) => {
   // body stays readable, while the latter consumes the stream once.
   const rawBody = await c.req.text();
 
-  const { outcome, webhookDeliveryId } = await logWebhookDelivery({
+  const { outcome, webhookDeliveryId, facts } = await logWebhookDelivery({
     headers: c.req.raw.headers,
     rawBody,
     config: GITHUB_INGRESS_CONFIG,
@@ -62,13 +64,21 @@ export const githubWebhookRoutes = new Hono().post("/", async (c) => {
     return c.json({ data: { accepted: false } }, 200);
   }
 
+  // Two pushes to one repository must not walk its history concurrently, so the
+  // key the processor serializes on travels on the event: a concurrency
+  // expression can read event data and nothing else.
+  const concurrencyKey =
+    facts?.repositoryGithubId != null
+      ? `${GITHUB_WEBHOOK_REPOSITORY_KEY_PREFIX}${facts.repositoryGithubId}`
+      : `${GITHUB_WEBHOOK_DELIVERY_KEY_PREFIX}${webhookDeliveryId}`;
+
   // The event id is GitHub's delivery id because that is the dedup key an
   // operator sees in both systems; the payload is the row's own id, since the
   // delivery id is only unique per provider on a shared table.
   await inngest.send({
     id: `github-webhook-${c.req.header(GITHUB_WEBHOOK_DELIVERY_HEADER)}`,
     name: INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
-    data: { webhookDeliveryId },
+    data: { webhookDeliveryId, concurrencyKey },
   });
 
   return c.json({ data: { accepted: true } }, 202);

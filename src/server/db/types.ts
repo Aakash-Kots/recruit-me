@@ -2,6 +2,11 @@ import type { InferSelectModel } from "drizzle-orm";
 import type {
   assessment,
   assessmentBrief,
+  assessmentCheckRun,
+  assessmentCommit,
+  assessmentHumanReview,
+  assessmentPullRequest,
+  assessmentPullRequestReview,
   assessmentRepository,
   assessmentRubricCriterion,
   call,
@@ -78,6 +83,22 @@ export type Assessment = InferSelectModel<typeof assessment>;
 
 export type AssessmentRepository = InferSelectModel<
   typeof assessmentRepository
+>;
+
+export type AssessmentCommit = InferSelectModel<typeof assessmentCommit>;
+
+export type AssessmentPullRequest = InferSelectModel<
+  typeof assessmentPullRequest
+>;
+
+export type AssessmentPullRequestReview = InferSelectModel<
+  typeof assessmentPullRequestReview
+>;
+
+export type AssessmentCheckRun = InferSelectModel<typeof assessmentCheckRun>;
+
+export type AssessmentHumanReview = InferSelectModel<
+  typeof assessmentHumanReview
 >;
 
 export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;

@@ -8,12 +8,15 @@ import {
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type {
   AssessmentCandidateDetail,
+  AssessmentDashboard,
   AssessmentPullRequestOption,
 } from "@/lib/types/assessments";
 import { Alert, AlertDescription, AlertTitle } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
+import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
+import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
 import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
 
 // /////////////////////////////////////////////
@@ -23,6 +26,8 @@ import { AssessmentStatusBadge } from "@/shared-components/assessment-status-bad
 type AssessmentProgressProps = {
   detail: AssessmentCandidateDetail;
   pullRequests: AssessmentPullRequestOption[];
+  /** Null before any work could have been read from the repository. */
+  dashboard: AssessmentDashboard | null;
 };
 
 // /////////////////////////////////////////////
@@ -35,6 +40,7 @@ type AssessmentProgressProps = {
 export function AssessmentProgress({
   detail,
   pullRequests,
+  dashboard,
 }: AssessmentProgressProps) {
   const isAwaitingRepository =
     detail.status === AssessmentStatus.Accepted && detail.repository === null;
@@ -87,6 +93,18 @@ export function AssessmentProgress({
                 email or the repository page for the invite.
               </p>
             ) : null}
+          </CardContent>
+        </Card>
+      )}
+
+      {dashboard === null ? null : (
+        <Card>
+          <CardContent className="flex flex-col gap-4">
+            <h2 className="text-sm font-medium">
+              What {detail.workspaceName} can see right now
+            </h2>
+            <AssessmentMetricTiles metrics={dashboard.metrics} />
+            <AssessmentSizeDistribution metrics={dashboard.metrics} />
           </CardContent>
         </Card>
       )}

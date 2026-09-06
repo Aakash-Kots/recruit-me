@@ -84,3 +84,19 @@ export class AssessmentProvisioningError extends AppError {
     super("ASSESSMENT_PROVISIONING_FAILED", message);
   }
 }
+
+// Read as one reviewer having covered every criterion, not as some rows
+// existing: two reviewers each scoring half is not a completed review.
+/** No single reviewer has scored every criterion of the pinned rubric. */
+export class AssessmentReviewIncompleteError extends AppError {
+  constructor(message = "Score every criterion before completing") {
+    super("ASSESSMENT_REVIEW_INCOMPLETE", message);
+  }
+}
+
+/** Activity could not be read back from GitHub for this assessment. */
+export class AssessmentActivityIngestionError extends AppError {
+  constructor(message = "Could not read assessment activity from GitHub") {
+    super("ASSESSMENT_ACTIVITY_INGESTION_FAILED", message);
+  }
+}

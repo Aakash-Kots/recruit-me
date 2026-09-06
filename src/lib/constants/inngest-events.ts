@@ -28,3 +28,7 @@ export const INNGEST_EVENT_ASSESSMENT_PROVISION =
 
 /** Fired on submission or cancellation to downgrade the candidate to read access. */
 export const INNGEST_EVENT_ASSESSMENT_FREEZE = "assessment/repository.freeze";
+
+/** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
+export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
+  "assessment/activity.reconcile";

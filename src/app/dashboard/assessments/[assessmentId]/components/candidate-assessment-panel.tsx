@@ -1,10 +1,15 @@
 import { notFound } from "next/navigation";
 import { AssessmentAcceptance } from "@/app/dashboard/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/assessments/[assessmentId]/components/assessment-progress";
+import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import type { AssessmentPullRequestOption } from "@/lib/types/assessments";
+import type {
+  AssessmentDashboard,
+  AssessmentPullRequestOption,
+} from "@/lib/types/assessments";
 import { requireUser } from "@/server/auth";
+import { loadCandidateAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequests } from "@/server/services/assessments/list-assessment-pull-requests";
 import { loadCandidateAssessment } from "@/server/services/assessments/load-assessment";
 import { AssessmentVisibilityDisclosure } from "@/shared-components/assessment-visibility-disclosure";
@@ -72,9 +77,23 @@ export async function CandidateAssessmentPanel({
         }).catch(() => [])
       : [];
 
+  // Nothing has been read from the repository before work starts, so the mirror
+  // is absent rather than a card full of dashes.
+  const dashboard: AssessmentDashboard | null =
+    ASSESSMENT_MIRRORED_STATUSES.includes(detail.status)
+      ? await loadCandidateAssessmentDashboard({
+          userId: user.id,
+          assessmentId,
+        })
+      : null;
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <AssessmentProgress detail={detail} pullRequests={pullRequests} />
+      <AssessmentProgress
+        detail={detail}
+        pullRequests={pullRequests}
+        dashboard={dashboard}
+      />
     </div>
   );
 }

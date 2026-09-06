@@ -45,8 +45,11 @@ export type LogWebhookDeliveryInput = {
   config: WebhookIngressConfig;
 };
 
-/** How the request was handled, and which row it became. */
+/** How the request was handled, which row it became, and what it said. */
 export type LogWebhookDeliveryResult = {
   outcome: WebhookIngressOutcome;
   webhookDeliveryId: string | null;
+  // Returned so a route can key queued work on the delivery without re-parsing
+  // the body it already verified. Null where extraction never ran.
+  facts: WebhookDeliveryFacts | null;
 };

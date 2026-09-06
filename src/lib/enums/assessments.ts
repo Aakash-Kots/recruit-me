@@ -31,3 +31,66 @@ export enum AssessmentRepositoryStatus {
   Frozen = "frozen",
   Archived = "archived",
 }
+
+// Mirrors the `pull_request_state` pgEnum in schema.ts.
+/** Where a pull request stands, with merged distinguished from merely closed. */
+export enum PullRequestState {
+  Open = "open",
+  Closed = "closed",
+  Merged = "merged",
+}
+
+// Mirrors the `pull_request_review_state` pgEnum in schema.ts.
+/** The verdict a submitted pull request review carries. */
+export enum PullRequestReviewState {
+  Approved = "approved",
+  ChangesRequested = "changes_requested",
+  Commented = "commented",
+  Dismissed = "dismissed",
+}
+
+// Mirrors the `check_run_status` pgEnum in schema.ts.
+/** How far along a CI check run is. */
+export enum CheckRunStatus {
+  Queued = "queued",
+  InProgress = "in_progress",
+  Completed = "completed",
+}
+
+// Mirrors the `check_run_conclusion` pgEnum in schema.ts.
+/** What a completed CI check run concluded. */
+export enum CheckRunConclusion {
+  Success = "success",
+  Failure = "failure",
+  Neutral = "neutral",
+  Cancelled = "cancelled",
+  TimedOut = "timed_out",
+  ActionRequired = "action_required",
+  Skipped = "skipped",
+  Stale = "stale",
+}
+
+// TS-only: a read-time bucketing of pull request sizes, not a stored column.
+/** The half-open line-count bands the size distribution is drawn from. */
+export enum PullRequestSizeBucket {
+  UnderOneHundred = "under_one_hundred",
+  OneHundredToFourHundred = "one_hundred_to_four_hundred",
+  FourHundredToOneThousand = "four_hundred_to_one_thousand",
+  OverOneThousand = "over_one_thousand",
+}
+
+// TS-only: derived from the latest check run per name at a pull request's head.
+/** The single CI verdict shown against one pull request. */
+export enum PullRequestCiVerdict {
+  Passing = "passing",
+  Failing = "failing",
+  Running = "running",
+  NoRuns = "no_runs",
+}
+
+// Numeric because `assessment.disclosure_version` is an integer column: the
+// version a candidate accepted under decides what the dashboard may return.
+/** Which version of the visibility disclosure an assessment was accepted under. */
+export enum AssessmentDisclosureVersion {
+  V1 = 1,
+}

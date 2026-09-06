@@ -12,6 +12,7 @@ import {
   assessmentBrief,
   candidateProfile,
   githubAccount,
+  lead,
   organization,
   user,
 } from "@/server/db/schema";
@@ -23,6 +24,7 @@ import {
   toAssessmentRepositoryView,
 } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import { listPipelineStageSummaries } from "@/server/services/pipelines/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -80,6 +82,20 @@ export async function loadBusinessAssessment({
     .where(eq(candidateProfile.id, row.candidateProfileId))
     .limit(1);
 
+  // The lead's pipeline, so the complete form can offer the stages it may move
+  // them to without a page reaching into the pipelines service folder itself.
+  const [leadRow] = await database
+    .select({ pipelineId: lead.pipelineId })
+    .from(lead)
+    .where(eq(lead.id, row.leadId))
+    .limit(1);
+  const stages = leadRow
+    ? await listPipelineStageSummaries({
+        pipelineId: leadRow.pipelineId,
+        database,
+      })
+    : [];
+
   const repository = await findAssessmentRepository({ assessmentId, database });
   const status = toAssessmentStatus(row.status);
 
@@ -87,6 +103,7 @@ export async function loadBusinessAssessment({
     id: row.id,
     leadId: row.leadId,
     status,
+    briefId: row.briefId,
     briefTitle: brief?.title ?? "",
     briefVersion: row.briefVersion,
     candidateName: candidate?.name ?? "",
@@ -97,6 +114,8 @@ export async function loadBusinessAssessment({
     provisioningError: row.provisioningError,
     milestones: toAssessmentMilestones(row),
     repository: repository ? toAssessmentRepositoryView(repository) : null,
+    pipelineId: leadRow?.pipelineId ?? "",
+    stages,
   };
 }
 
