@@ -14,26 +14,72 @@ This was measured, not assumed. The GitHub OAuth flow requests no `repo` scope (
 
 So an import loses no data. What it lacks is an *identity* to hang the data on, because every table in the candidate graph is rooted in a Better Auth `user` row.
 
-### The series is gated, not sequential
+### Two PRs and a gate
 
-`00` and `02` ship first, together. Everything after them is **conditional on what `00` measures**.
+**PR 1 — `01` + `02`.** Imported profiles can exist, can be ingested from a login, and are visible to search. `01` makes `candidate_profile.user_id` nullable, moves display identity onto the profile, replaces the four `innerJoin(user)` sites that would otherwise hide every imported row, makes a GitHub identity unique, and handles claiming when the real person eventually signs up. `02` teaches the pipeline to resolve a credential that is not the candidate's and to ask `user(login:)` instead of `viewer`.
 
-The reason is that `01`, `03` and `04` are production scaffolding — a nullable-FK migration, a claiming flow, a platform-admin role, a consent gate — built around an assumption nobody has tested: *that a profile with no resume produces useful search results.* Recall runs on `profile_chunk`, and an imported profile has only `RepoSummary` and `CommitCluster` chunks where a registered one also has `ResumeExperience`, `ResumeSummary` and `ClaimStatement`. If that mix does not recall well, the answer is to fix chunking — not to build an admin screen on top of a search experience that does not work.
+**Then measure.** See *The gate* below.
 
-1. **Evaluation spike** (`00`). A throwaway corpus behind synthetic users, measured for recall, rank and cost. Answers whether the rest is worth building.
-2. **Public ingestion** (`02`). The two `viewer`-scoped GraphQL queries learn a second shape, `user(login:)`, and the pipeline learns to resolve a credential that is not the candidate's. **Irreducible** — required by the spike and by production alike, and ships unchanged into both.
-3. **Imported profiles** (`01`). `candidate_profile.user_id` becomes nullable, display identity moves onto the profile, and a GitHub identity becomes unique so the same person cannot be loaded twice — or forked in half when they later sign up.
-4. **Admin import** (`03`). A platform-admin role (there is none today), a batch table, and an admin screen that takes a list of logins and reports what happened to each.
-5. **Surfacing** (`04`). Four `innerJoin(user)` sites that would silently hide every imported profile, and the ranking asymmetry that follows from having no resume.
+**PR 2 — `03` + `04`.** The admin role and import screen, the searchability decision and its takedown path, and whatever the ranking asymmetry turns out to need. **Conditional on the gate.**
 
-Files are numbered by dependency, not by ship order: `01` is numbered first because `03` and `04` build on it, but `02` reaches production before it.
+The split is not arbitrary. `01` and `02` are needed by any version of this feature — without the nullable column nothing can be stored, without the join rewrites nothing can be seen, and without `02` nothing can be fetched. `03` and `04` are production scaffolding — a platform-admin role, a batch UI, a consent gate — built on a premise nobody has tested: *that a profile with no resume produces useful search results.* If it does not, the next work is fixing chunking, not building an admin screen on top of a search experience that does not work.
+
+An earlier draft put a throwaway spike in front of PR 1, seeding a corpus behind synthetic users. It was cut: the shortcut bought skipping the nullable column and the join rewrites, which are needed regardless, and paid for it by running the same profiles through ingestion twice. PR 1 is the smallest thing that produces a real measurement, so it is also the right thing to measure on.
+
+---
+
+## The gate
+
+PR 1 loads a real corpus once. What it measures decides whether PR 2 is the right next work.
+
+### Corpus
+
+20–30 logins in a checked-in fixture, chosen to stress what a happy-path list would hide:
+
+- **Organization-heavy accounts** — `ORGANIZATION_MEMBER` is the one affiliation still unverified, and a profile whose real work sits in organization repositories is the case most likely to degrade.
+- **A range of sizes** — a 3-repository account and a 200-repository account cost differently and truncate differently.
+- **A renamed login and a deleted account** — to confirm failure is a recorded per-item outcome, not a workflow crash.
+- **Languages overlapping the existing candidates**, so rank comparisons are like-for-like rather than measuring vocabulary mismatch.
+
+### What to measure
+
+**Ingestion** — repositories per profile and how many are organization-owned; failure rate and reasons; GraphQL points per profile at p50 and max; wall-clock at `concurrency.limit = 5`. `scratchpad/probe-public-github.ts` already reports most of this and takes logins as arguments, so running it over the fixture first makes the ingest a confirmation rather than the first measurement.
+
+**Search** — this is the part that decides PR 2:
+
+| Metric | Why |
+|---|---|
+| Recall: do imported profiles appear at all for queries they should match? | The central question. Zero recall means the chunk mix is inadequate and chunking is the real work |
+| Rank against registered candidates for the same query | Whether the 0.75 ceiling buries them or is a rounding error behind a 0.55 relevance term |
+| Score breakdown on retrieved imported profiles | Confirms evidence is exactly 0 and shows what relevance, recency and depth contribute |
+| Qualitative read of the retrieved chunks | Whether a `CommitCluster` summary reads as something a recruiter would act on |
+
+`src/server/services/eval/` already holds the shape for this — `run-instrumented-vector-scan.ts`, `read-corpus-snapshot.ts` — and a sweep belongs there rather than in a new harness. The last row is not automatable and not optional: a profile can retrieve well on cosine similarity and still be useless to read.
+
+### Go / no-go
+
+Written down before the numbers arrive, so the result is read honestly.
+
+| Outcome | Next |
+|---|---|
+| Imported profiles recall and rank plausibly | PR 2 as written |
+| They recall but rank far below registered candidates | The 25% ceiling is urgent, not a v2 note — settle `04`'s open question 2 before `03` |
+| They barely recall | Chunking is the real work. `03` and `04` are premature; the next design doc is what a resume-less profile should embed |
+| Organization repositories are largely invisible | Revisit `02`. The value of the feature depends on which population is being imported |
+
+Two open questions on the measurement itself: **which database** (development is safe but has almost no registered candidates to rank against, which is the comparison that matters), and **who writes the query set** (recall against queries invented by someone hoping the feature works is not evidence — real recruiter searches from the logs would be).
 
 ---
 
 ## Data flow
 
 ```text
-ADMIN IMPORT
+LOADING  (PR 1: an ops script. PR 2: the admin screen below)
+
+  scripts/ops/import-profiles.ts <fixture.json>
+        └─► candidate_profile (user_id NULL, origin=imported) + github/account.ingest
+
+ADMIN IMPORT  (PR 2)
 
   admin pastes logins ──► github_import_batch ──< github_import_item (one per login)
         │                                              │
@@ -72,13 +118,14 @@ CLAIMING (the imported person eventually signs up)
 
 ## What each file covers
 
-| File | Scope |
-|---|---|
-| [`00-evaluation-spike.md`](./00-evaluation-spike.md) | The throwaway corpus: synthetic users, what to measure, teardown, and the go/no-go criteria for everything below |
-| [`01-imported-profiles.md`](./01-imported-profiles.md) | Schema foundation: nullable `user_id`, the `origin` enum, display identity, GitHub-identity uniqueness, and the claiming flow |
-| [`02-public-ingestion.md`](./02-public-ingestion.md) | The import credential, `user(login:)` query shapes, and the discriminated ingest payload |
-| [`03-admin-import.md`](./03-admin-import.md) | Platform-admin role, batch and item tables, the admin screen, and the fan-out workflow |
-| [`04-surfacing.md`](./04-surfacing.md) | The four joins that hide imported profiles, `isSearchable`, and the 25% scoring ceiling |
+| File | PR | Scope |
+|---|---|---|
+| [`01-imported-profiles.md`](./01-imported-profiles.md) | 1 | Nullable `user_id`, the `origin` enum, display identity and the four join rewrites, GitHub-identity uniqueness, and the claiming flow |
+| [`02-public-ingestion.md`](./02-public-ingestion.md) | 1 | The import credential, `user(login:)` query shapes, and the discriminated ingest payload |
+| [`03-admin-import.md`](./03-admin-import.md) | 2 | Platform-admin role, batch and item tables, the admin screen, and the fan-out workflow |
+| [`04-surfacing.md`](./04-surfacing.md) | 2 | `isSearchable` as a recorded decision, the takedown path, and the 25% scoring ceiling |
+
+Each file is one PR, and no file straddles the gate. The four `innerJoin(user)` rewrites live in `01` rather than `04` because they are a consequence of the nullable column — a profile that cannot be seen cannot be measured — not a question of surfacing policy.
 
 ---
 
@@ -121,9 +168,7 @@ The 5-point cost is a **floor, not a mean** — it covered 15 repositories and t
 
 Each is cheap to change now and expensive later.
 
-1. **The immediate goal is to evaluate the pipeline, not to ship a sourcing product.** `00` loads a throwaway corpus to find out how ingestion and search behave on public-profile data. Production import — `01`, `03`, `04` — is conditional on that result.
-
-   This assumption is load-bearing in one direction: it is what makes synthetic users acceptable in `00` and unacceptable in `01`. For a corpus that gets deleted, a placeholder email is a purge key and none of the objections in *Why not a sentinel value* apply, because nobody signs up to collide with it and no read path branches on it. For rows that persist and can be claimed, every one of those objections applies. Do not carry `00`'s shortcut into `01`.
+1. **The immediate goal is to learn how ingestion and search behave on public-profile data, not to ship a sourcing product.** PR 1 exists to produce that measurement; PR 2 is conditional on it. The rows PR 1 creates are nonetheless real and durable — they are claimable, they cascade correctly, and they are not fixtures. That is deliberate: a corpus built to be thrown away would have to be built twice.
 2. **A profile is imported once and claimed at most once.** GitHub's numeric user id is the identity key, not the login, because logins can be renamed.
 3. **Imported candidates carry no resume, and therefore no claims.** `profile_claim.resume_id` is `NOT NULL`; making it nullable is out of scope here and tracked as an open question in `04`.
 4. **The import credential is a single platform-owned token,** not a per-candidate one. Rate limit becomes a shared resource for the first time.

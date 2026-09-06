@@ -2,13 +2,13 @@
 
 ## Goal
 
-Make a candidate profile able to exist without a registered user, be recognisable as imported, carry its own display identity, and be claimed by the real person if they ever sign up — without forking into two profiles.
+Make a candidate profile able to exist without a registered user, be recognisable as imported, carry its own display identity, **be visible to every read path**, and be claimed by the real person if they ever sign up — without forking into two profiles.
 
 This is the foundation every later file attaches to. It ships no ingestion and no UI.
 
 ## Depends on
 
-Nothing.
+Nothing. Ships in PR 1 alongside `02-public-ingestion.md`.
 
 ---
 
@@ -158,6 +158,37 @@ Better Auth commits the `user` row and fires `user.create.after` before `account
 
 ---
 
+## The four joins
+
+A nullable column that no query can read is not a feature. Four places inner-join `user` from `candidate_profile`, and an inner join against a null `user_id` does not error — it **drops the row**. Every one is a silent hide, which is the failure mode hardest to catch in review and in production.
+
+| File:line | What breaks |
+|---|---|
+| `src/server/services/search/retrieve-candidates.ts:53` | **Recall.** Imported profiles never appear in any search result. This alone defeats the feature — and defeats the measurement the gate depends on. The file's own comment says "missing nobody matters more than ordering well" |
+| `src/server/services/leads/helpers.ts:99` | Lead cards and pipeline boards. `load-pipeline-board.ts` treats a missing candidate as "drop the lead", so it disappears without an error |
+| `src/server/services/verification/find-contradicted-verdicts.ts:66` | The contradicted-verdict review queue. Moot while imported profiles have no claims, but it would silently exclude them the moment they do |
+| `src/server/services/calls/list-organization-calls.ts:67` | A workspace's call list drops calls scheduled against an imported candidate |
+
+### Why not `leftJoin` + `coalesce`
+
+The mechanical fix is to make each a left join and coalesce `user.name` with a fallback. This file does not, because it leaves four sites that must each remember the fallback, and every future read path inherits the same obligation.
+
+Instead, **`candidate_profile` owns display identity.** That is what `display_name` and `avatar_url` are for, and once reads point at them the join disappears entirely:
+
+```ts
+// before
+.innerJoin(user, eq(candidateProfile.userId, user.id))   // select: user.name
+
+// after — no join at all
+// select: candidateProfile.displayName, candidateProfile.avatarUrl
+```
+
+Keeping the profile's copy current for registered users is one write in `user.update.after`, alongside the existing handlers in `auth-hooks.ts`. That is the whole cost: one hook and a denormalised column, against four coalesce sites now plus every future one. `user.name` stays the source of truth for account and auth surfaces; the profile's copy is the display identity for recruiter-facing reads.
+
+Once nothing reads `user` for display, `display_name` can be tightened to `NOT NULL` in a later change.
+
+---
+
 ## Deletion
 
 Imported profiles have no owning user, so nothing cascades to them. Two consequences:
@@ -173,10 +204,15 @@ Imported profiles have no owning user, so nothing cascades to them. Two conseque
 |---|---|
 | `src/server/db/schema.ts` | `candidateProfileOriginEnum`; `candidate_profile` gains `origin`, `displayName`, `avatarUrl`, loses `notNull` on `userId`; `github_account` gains a unique index |
 | `src/lib/enums/candidate-profile.ts` | new — `CandidateProfileOrigin` |
-| `src/server/auth-hooks.ts` | `account.create.after` runs the claim check before ensuring a profile |
+| `src/server/auth-hooks.ts` | `account.create.after` runs the claim check before ensuring a profile; `user.update.after` keeps `display_name`/`avatar_url` current |
 | `src/server/services/candidate-profile/claim-imported-profile.ts` | new — the transactional claim |
 | `src/server/services/github/find-github-account-by-user-id.ts` | new — lookup by `githubUserDatabaseId` |
-| `scripts/db/backfill-display-name.ts` | new — one-off, sets `display_name` from `user.name` |
+| `scripts/db/backfill-display-name.ts` | new — one-off, sets `display_name`/`avatar_url` from `user.name`/`user.image` |
+| `src/server/services/search/retrieve-candidates.ts` | drop the `user` join, read `displayName` |
+| `src/server/services/leads/helpers.ts` | same |
+| `src/server/services/verification/find-contradicted-verdicts.ts` | same |
+| `src/server/services/calls/list-organization-calls.ts` | same |
+| `src/lib/types/search.ts`, `src/lib/types/leads.ts` | summary types lose their `user` dependency |
 
 After the schema edit, the operator runs `bun run db:generate` then `bun run db:migrate`, then the backfill script. Agents do not run database commands.
 
@@ -188,6 +224,9 @@ After the schema edit, the operator runs `bun run db:generate` then `bun run db:
 - Claiming: given an imported profile for GitHub id X, a signup that links X attaches to it, deletes the orphan, and leaves `origin = imported`.
 - Claiming refuses when the found profile belongs to a different user.
 - The unique index rejects a second `github_account` for the same `github_user_database_id`.
+- **A profile with `user_id` null appears in search recall.** This is the regression test the whole series exists for.
+- Leads, contradicted verdicts, and organization calls all include profiles with a null `user_id`.
+- `display_name` and `avatar_url` stay in sync when a registered user changes their name or image.
 
 ---
 

@@ -2,47 +2,13 @@
 
 ## Goal
 
-Make imported profiles actually appear. Four queries would silently hide every one of them, display identity has to come from somewhere other than `user`, and the ranking model has a ceiling imported candidates cannot reach.
+Decide what it means to publish an imported profile: who turns searchability on and how it is turned off again, what a recruiter sees when a candidate has no resume, and what to do about the ranking ceiling that follows.
 
-Without this file the previous three load data nobody can see.
+`01` already made imported profiles *visible*. This file is about whether and how they are *published*.
 
 ## Depends on
 
-`01-imported-profiles.md`, `02-public-ingestion.md`, `03-admin-import.md`.
-
----
-
-## The four joins
-
-Each of these inner-joins `user` from `candidate_profile`. An inner join against a null `user_id` does not error — it drops the row. Every one of these is a silent hide, which is the failure mode hardest to notice in review and in production.
-
-| File:line | What breaks |
-|---|---|
-| `src/server/services/search/retrieve-candidates.ts:53` | **Recall.** Imported profiles never appear in any search result. This alone defeats the feature. The file's own comment says "missing nobody matters more than ordering well". |
-| `src/server/services/leads/helpers.ts:99` | Lead cards and pipeline boards. A lead pointing at an imported candidate vanishes from the board — and `load-pipeline-board.ts` treats a missing candidate as "drop the lead", so it disappears without an error. |
-| `src/server/services/verification/find-contradicted-verdicts.ts:66` | The contradicted-verdict review queue. Moot while imported profiles have no claims (see below), but it would silently exclude them the moment they do. |
-| `src/server/services/calls/list-organization-calls.ts:67` | A workspace's call list drops calls scheduled against an imported candidate. |
-
-### The fix, and why not `leftJoin` + `coalesce`
-
-The mechanical fix is to make each a `leftJoin` and coalesce `user.name` with something. This file does not do that, because it leaves four sites that must each remember the fallback — and every future read path inherits the same obligation.
-
-Instead, **`candidate_profile` owns display identity.** `01` added `display_name` and `avatar_url`; this file backfills them for existing rows, points every read at them, and deletes the join.
-
-```ts
-// before
-.innerJoin(user, eq(candidateProfile.userId, user.id))
-// select: user.name
-```
-
-```ts
-// after — no join at all
-// select: candidateProfile.displayName, candidateProfile.avatarUrl
-```
-
-Keeping the profile's copy current for real users is one write in `user.update.after`, alongside the existing `auth-hooks.ts` handlers. That is the cost: one hook and a denormalised column, against four coalesce sites plus every future one. `user.name` remains the source of truth for account and auth surfaces; the profile's copy is the display identity for recruiter-facing reads.
-
-Once nothing reads `user` for display, `display_name` can be tightened to `NOT NULL` in a later change.
+`01-imported-profiles.md`, `02-public-ingestion.md`, `03-admin-import.md`. Ships in PR 2, conditional on the gate in the README.
 
 ---
 
@@ -107,24 +73,21 @@ So the visible gap is one section: claims. Everything else either populates from
 
 | File | Change |
 |---|---|
-| `src/server/services/search/retrieve-candidates.ts` | drop the `user` join, read `displayName` |
-| `src/server/services/leads/helpers.ts` | same |
-| `src/server/services/verification/find-contradicted-verdicts.ts` | same |
-| `src/server/services/calls/list-organization-calls.ts` | same |
-| `src/server/auth-hooks.ts` | `user.update.after` keeps `display_name` / `avatar_url` current |
-| `src/lib/types/search.ts`, `src/lib/types/leads.ts` | summary types lose their `user` dependency |
 | `src/app/org/[orgSlug]/search/components/*` | imported badge, claims empty state |
+| `src/app/admin/imports/*` | the bulk searchability control on batch detail |
 | `src/server/services/imports/set-batch-searchability.ts` | new — bulk on/off, the takedown path |
+
+The four join rewrites and the display-identity columns that used to live here moved to `01`, because a profile that cannot be seen cannot be measured, and the measurement gates this file.
 
 ---
 
 ## Test plan
 
-- Unit: a profile with `user_id` null appears in search recall. This is the regression test the whole series exists for.
-- Unit: leads, contradicted verdicts, and organization calls all include imported profiles.
 - Unit: `computeCompositeScore` with no verdicts returns a score capped at 0.75 and a breakdown whose evidence term is exactly 0.
-- Unit: `display_name` stays in sync when a registered user changes their name.
+- Unit: `setBatchSearchability` flips every profile in a batch and nothing outside it.
 - Manual: a batch imported with the searchability checkbox off appears nowhere in search; turning it on for the batch makes every profile appear; turning it off removes them all.
+
+Recall and join coverage are tested in `01`, where those changes now live.
 
 ---
 

@@ -8,7 +8,9 @@ This is the first platform-admin surface in the codebase, so it also introduces 
 
 ## Depends on
 
-`01-imported-profiles.md`, `02-public-ingestion.md`.
+`01-imported-profiles.md`, `02-public-ingestion.md`. Ships in PR 2, conditional on the gate in the README.
+
+This file replaces the ops script from `02` with a real surface: batch records, per-item outcomes, retry, and a role that makes "who loaded these people" answerable.
 
 ---
 

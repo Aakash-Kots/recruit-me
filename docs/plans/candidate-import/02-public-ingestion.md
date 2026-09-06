@@ -8,9 +8,7 @@ Three of the five workflow steps need no change at all.
 
 ## Depends on
 
-Nothing, in the shape the spike needs. This file ships **before** `01`, alongside `00-evaluation-spike.md`.
-
-The one seam is display identity: the public identity query is the only place that learns a profile's `name` and `avatarUrl`, and the columns to persist them arrive in `01`. Under `00` the synthetic `user` row already holds both, so the write is skipped; when `01` lands, `start-sync` starts persisting them to the profile. Everything else here — the credential, the query shapes, the discriminated payload — is complete on its own.
+`01-imported-profiles.md`, for the profile row to ingest into and the `display_name`/`avatar_url` columns to write. Both ship in PR 1; order them `01` then `02` within it.
 
 ---
 
@@ -133,11 +131,34 @@ A shared budget also means one pathological profile can starve the queue. `Githu
 
 ---
 
+## Loading a corpus without an admin screen
+
+`03` builds the admin surface, but it is in PR 2 and gated on a measurement that PR 1 has to produce first. So PR 1 needs some way to create imported profiles and start their ingestion — otherwise there is nothing to measure.
+
+That is one ops script, not a UI:
+
+```text
+scripts/ops/import-profiles.ts <fixture.json>
+  for each login:
+    user(login:) resolves?                        no ──► report and continue
+    github_account exists for that database id?  yes ──► report and continue
+    insert candidate_profile (userId null, origin imported, isSearchable false)
+    sendEvent("github/account.ingest", { candidateProfileId, mode: "public", login })
+```
+
+It writes no batch records and has no retry — that is exactly what `03` adds, and why `03` exists. `isSearchable` is left false; the measurement flips it deliberately for a run rather than the loader deciding.
+
+The script stays after `03` ships. An operator loading a fixture from a terminal is a different job from a staff member pasting logins into a screen, and the first one is what a scripted measurement sweep uses.
+
+---
+
 ## Files touched
 
 | File | Change |
 |---|---|
 | `src/env.ts` | `GITHUB_IMPORT_TOKEN` under `server` |
+| `scripts/ops/import-profiles.ts` | new — the PR 1 loader described above |
+| `tests/fixtures/import-corpus.json` | the login list the gate measures |
 | `.env.example` | document it |
 | `src/lib/enums/github.ts` | `GithubIngestionMode` |
 | `src/server/services/github/resolve-ingestion-token.ts` | new |
