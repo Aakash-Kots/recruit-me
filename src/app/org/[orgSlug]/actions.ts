@@ -1,5 +1,11 @@
 "use server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { env } from "@/env";
+import {
+  GITHUB_APPS_BASE_URL,
+  GITHUB_INSTALL_STATE_COOKIE,
+  GITHUB_INSTALL_STATE_TTL_SECONDS,
+} from "@/lib/constants/github-app";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { LeadSource } from "@/lib/enums/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
@@ -30,9 +36,11 @@ import {
   updatePipelineStagesSchema,
   upsertCallLinkSchema,
 } from "@/lib/schemas";
+import type { GithubInstallStart } from "@/lib/types/github-app";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
+import { signGithubInstallState } from "@/server/github/install-state";
 import { cancelCall } from "@/server/services/calls/cancel-call";
 import { completeCall } from "@/server/services/calls/complete-call";
 import { deleteCallLink } from "@/server/services/calls/delete-call-link";
@@ -40,6 +48,7 @@ import { scheduleCall } from "@/server/services/calls/schedule-call";
 import { setDefaultCallLink } from "@/server/services/calls/set-default-call-link";
 import { updateCall } from "@/server/services/calls/update-call";
 import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
+import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
 import { deleteLeadNote } from "@/server/services/leads/delete-lead-note";
@@ -390,5 +399,48 @@ export const closeLeadCall = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       callId: input.callId,
+    }),
+});
+
+// The install URL is built here rather than in the browser because the same call
+// has to sign the state and set the nonce cookie that makes it single-use, and
+// because the App slug never belongs in the client bundle.
+/** Start an App installation bound to this workspace, and say where to send the browser. */
+export const beginGithubInstallation = createAuthenticatedAction({
+  schema: organizationIdSchema,
+  handler: async ({ input, user }): Promise<GithubInstallStart> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+
+    const { state, nonce } = signGithubInstallState({
+      organizationId: input.organizationId,
+      userId: user.id,
+    });
+
+    const cookieStore = await cookies();
+    cookieStore.set(GITHUB_INSTALL_STATE_COOKIE, nonce, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: GITHUB_INSTALL_STATE_TTL_SECONDS,
+      path: "/",
+    });
+
+    return {
+      installUrl: `${GITHUB_APPS_BASE_URL}/${env.GITHUB_APP_SLUG}/installations/new?state=${encodeURIComponent(state)}`,
+    };
+  },
+});
+
+/** Uninstall the App from GitHub and mark the workspace disconnected. */
+export const disconnectGithub = createAuthenticatedAction({
+  schema: organizationIdSchema,
+  handler: ({ input, user }) =>
+    disconnectGithubInstallation({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
     }),
 });
