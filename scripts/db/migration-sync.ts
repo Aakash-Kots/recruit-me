@@ -12,6 +12,9 @@ import { join } from "node:path";
 
 const MIGRATIONS_DIR = "src/server/db/migrations";
 const SCHEMA_FILE = "src/server/db/schema.ts";
+// Every pgEnum pairs with a TS enum schema.ts imports, so main cannot compile
+// the published schema without these.
+const ENUMS_DIR = "src/lib/enums";
 const MAIN_REF = "origin/main";
 
 // /////////////////////////////////////////////
@@ -63,7 +66,9 @@ export function pushMigrationsToMain(commitMessage: string): void {
     const schemaTarget = join(worktreePath, SCHEMA_FILE);
     rmSync(schemaTarget, { force: true });
     cpSync(SCHEMA_FILE, schemaTarget);
-    git(["-C", worktreePath, "add", MIGRATIONS_DIR, SCHEMA_FILE]);
+    // Copied over rather than replaced, so an enum only main has survives.
+    cpSync(ENUMS_DIR, join(worktreePath, ENUMS_DIR), { recursive: true });
+    git(["-C", worktreePath, "add", MIGRATIONS_DIR, SCHEMA_FILE, ENUMS_DIR]);
     git(["-C", worktreePath, "commit", "-m", commitMessage]);
     // No force: a rejected non-fast-forward push means another worktree pushed
     // first, so re-run db:generate to rebuild on top of the new sequence.
