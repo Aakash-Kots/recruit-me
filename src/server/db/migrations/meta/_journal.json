@@ -120,6 +120,13 @@
       "when": 1788645400599,
       "tag": "0016_bent_talon",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1788659977193,
+      "tag": "0017_lively_chamber",
+      "breakpoints": true
     }
   ]
 }

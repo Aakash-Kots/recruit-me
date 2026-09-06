@@ -44,6 +44,7 @@ import {
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
+import { GithubSetupAction } from "@/lib/enums/github-app";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
@@ -1040,6 +1041,33 @@ export const callIdSchema = z.object({
 export type CallIdInput = z.infer<typeof callIdSchema>;
 
 // /////////////////////////////////////////////
+/* GitHub App */
+// /////////////////////////////////////////////
+
+// Loose and wholly optional by design. This schema runs at the webhook ingress,
+// where rejecting an unfamiliar delivery loses it; it exists to pull out routing
+// facts, not to describe GitHub's payloads.
+/** The few envelope fields the webhook dispatcher routes on. */
+export const githubWebhookEnvelopeSchema = z.looseObject({
+  action: z.string().optional(),
+  installation: z.looseObject({ id: z.number() }).optional(),
+  repository: z.looseObject({ id: z.number() }).optional(),
+});
+export type GithubWebhookEnvelope = z.infer<typeof githubWebhookEnvelopeSchema>;
+
+/** What GitHub returns to the setup callback after an install or an update. */
+export const githubInstallationCallbackSchema = z.object({
+  installationId: z.string().min(1),
+  setupAction: z.enum(GithubSetupAction),
+  state: z.string().min(1),
+  /** The user-authorization code, present because OAuth-on-install is enabled. */
+  code: z.string().min(1),
+});
+export type GithubInstallationCallback = z.infer<
+  typeof githubInstallationCallbackSchema
+>;
+
+// /////////////////////////////////////////////
 /* Evaluation harness */
 // /////////////////////////////////////////////
 // scripts/eval/golden-queries.json is a hand-authored artifact, so it is parsed
@@ -1310,3 +1338,13 @@ export const chunksEmbedEventSchema = z.object({
   candidateProfileId: z.string(),
 });
 export type ChunksEmbedEvent = z.infer<typeof chunksEmbedEventSchema>;
+
+// Our row's primary key, not GitHub's delivery id: the latter is unique only
+// per provider on a table every signed ingress writes to.
+/** Payload for processing one logged GitHub webhook delivery. */
+export const githubWebhookProcessEventSchema = z.object({
+  webhookDeliveryId: z.string(),
+});
+export type GithubWebhookProcessEvent = z.infer<
+  typeof githubWebhookProcessEventSchema
+>;

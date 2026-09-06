@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { SettingsPanel } from "@/app/org/[orgSlug]/components/settings-panel";
+import { GITHUB_CONNECT_PARAM } from "@/lib/constants/github-app";
+import { toGithubConnectOutcome } from "@/lib/helpers/github-app/to-connect-outcome";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -7,6 +9,7 @@ import { SettingsPanel } from "@/app/org/[orgSlug]/components/settings-panel";
 
 type SettingsPageProps = {
   params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 // /////////////////////////////////////////////
@@ -20,8 +23,19 @@ export const metadata: Metadata = { title: "Settings · recruit-me" };
 // /////////////////////////////////////////////
 
 /** Workspace settings, for owners and admins only. */
-export default async function SettingsPage({ params }: SettingsPageProps) {
+export default async function SettingsPage({
+  params,
+  searchParams,
+}: SettingsPageProps) {
   const { orgSlug } = await params;
+  const outcome = (await searchParams)[GITHUB_CONNECT_PARAM];
 
-  return <SettingsPanel orgSlug={orgSlug} />;
+  return (
+    <SettingsPanel
+      orgSlug={orgSlug}
+      connectOutcome={toGithubConnectOutcome(
+        typeof outcome === "string" ? outcome : null,
+      )}
+    />
+  );
 }

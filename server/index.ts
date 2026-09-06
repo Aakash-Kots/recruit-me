@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { serve as serveInngest } from "inngest/hono";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
+import { githubWebhookRoutes } from "./routes/github-webhooks";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -28,6 +29,8 @@ app.use(
 
 // Health probe — extend with DB/Redis pings once those are load-bearing.
 app.get("/health", (c) => c.json({ status: "ok" }));
+
+app.route("/api/webhooks/github", githubWebhookRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.
 app.on(

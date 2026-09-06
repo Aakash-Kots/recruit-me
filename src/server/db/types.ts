@@ -5,6 +5,7 @@ import type {
   candidateProfile,
   claimEvidence,
   githubAccount,
+  githubAppInstallation,
   githubCommit,
   githubRepository,
   githubRepositoryLanguage,
@@ -29,6 +30,7 @@ import type {
   resumeRevision,
   resumeSkill,
   user,
+  webhookDelivery,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
@@ -57,6 +59,12 @@ export type GithubRepositoryLanguage = InferSelectModel<
 >;
 
 export type GithubCommit = InferSelectModel<typeof githubCommit>;
+
+export type GithubAppInstallation = InferSelectModel<
+  typeof githubAppInstallation
+>;
+
+export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;
 
 export type Resume = InferSelectModel<typeof resume>;
 

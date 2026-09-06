@@ -17,8 +17,10 @@ import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
 import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
+import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
+import type { WebhookDeliveryPayload } from "@/lib/types/webhooks";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -159,6 +161,28 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "claim_rerank",
   "resume_analysis",
   "model_bakeoff",
+]);
+
+export const githubAccountTypeEnum = pgEnum("github_account_type", [
+  "user",
+  "organization",
+]);
+
+export const githubInstallationStatusEnum = pgEnum(
+  "github_installation_status",
+  ["active", "suspended", "removed"],
+);
+
+export const webhookProviderEnum = pgEnum("webhook_provider", [
+  "github",
+  "cal_com",
+]);
+
+export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
+  "pending",
+  "processed",
+  "ignored",
+  "failed",
 ]);
 
 // /////////////////////////////////////////////
@@ -736,6 +760,40 @@ export const githubCommit = pgTable(
 );
 
 // /////////////////////////////////////////////
+/* GitHub App tables */
+// /////////////////////////////////////////////
+
+// The workspace's own integration, not candidate ingestion: the company installs
+// the App on its account and the platform acts as the installation, never as a
+// person. The row is never deleted — assessments will reference it.
+export const githubAppInstallation = pgTable("github_app_installation", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  organizationId: text("organization_id")
+    .notNull()
+    .unique()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  installationId: text("installation_id").notNull().unique(),
+  accountLogin: text("account_login").notNull(),
+  accountType: githubAccountTypeEnum("account_type").notNull(),
+  status: githubInstallationStatusEnum("status").notNull().default("active"),
+  // What GitHub granted, not what the App asked for: the two diverge when an
+  // App's permission set is widened and an installation has not re-accepted.
+  grantedPermissions: jsonb("granted_permissions")
+    .$type<GithubGrantedPermissions>()
+    .notNull(),
+  connectedByUserId: text("connected_by_user_id").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+// /////////////////////////////////////////////
 /* Resume ingestion tables */
 // /////////////////////////////////////////////
 
@@ -1178,5 +1236,45 @@ export const llmUsage = pgTable(
   },
   (table) => [
     index("llm_usage_stage_created_idx").on(table.stage, table.createdAt),
+  ],
+);
+
+// Provider-agnostic on purpose: every signed ingress logs here before anything
+// processes, so the recovery sweep, the retention purge and the replay runbook
+// are written once rather than once per provider.
+export const webhookDelivery = pgTable(
+  "webhook_delivery",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    provider: webhookProviderEnum("provider").notNull(),
+    // Provider-supplied where one exists (GitHub's X-GitHub-Delivery); a hash of
+    // the raw body where none does. Unique per provider.
+    deliveryId: text("delivery_id").notNull(),
+    // text, not an enum: GitHub adds events and actions without notice, and
+    // rejecting an unknown delivery at the door loses it.
+    event: text("event").notNull(),
+    action: text("action"),
+    // GitHub-only denormalizations, kept for the index and the eventual
+    // per-repository concurrency key rather than re-read from the payload.
+    installationId: text("installation_id"),
+    repositoryGithubId: text("repository_github_id"),
+    payload: jsonb("payload").$type<WebhookDeliveryPayload>().notNull(),
+    status: webhookDeliveryStatusEnum("status").notNull().default("pending"),
+    error: text("error"),
+    receivedAt: timestamp("received_at").notNull().defaultNow(),
+    processedAt: timestamp("processed_at"),
+  },
+  (table) => [
+    uniqueIndex("webhook_delivery_provider_delivery_idx").on(
+      table.provider,
+      table.deliveryId,
+    ),
+    index("webhook_delivery_status_received_idx").on(
+      table.status,
+      table.receivedAt,
+    ),
+    index("webhook_delivery_repo_idx").on(table.repositoryGithubId),
   ],
 );
