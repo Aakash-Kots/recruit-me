@@ -232,6 +232,9 @@ After the schema edit, the operator runs `bun run db:generate` then `bun run db:
 
 ## Open questions
 
-1. **Are imported profiles production data or a purgeable test corpus?** The series assumes production. If they are fixtures, `origin` needs a third value and every read path needs an exclusion filter — see the assumption at the top of the README. This changes `04` substantially and should be answered before this PR starts.
-2. **Should a claimed profile keep `origin = imported` forever?** This file says yes, on the grounds that how a person arrived is a durable fact. The counter-argument is that after claiming there is no operational difference and the value only invites stale branching.
-3. **What happens to an imported profile whose GitHub account is deleted or renamed?** Renames are handled — the numeric id is the key — but a deleted account leaves a profile whose evidence can never refresh, and nothing marks it.
+Neither blocks this PR.
+
+1. **Should a claimed profile keep `origin = imported` forever?** This file says yes, on the grounds that how a person arrived is a durable fact. The counter-argument is that after claiming there is no operational difference and the value only invites stale branching.
+2. **What happens to an imported profile whose GitHub account is deleted or renamed?** Renames are handled — the numeric id is the key — but a deleted account leaves a profile whose evidence can never refresh, and nothing marks it.
+
+> **Settled:** whether imported profiles are production data or a purgeable test corpus. They are production data — real, durable, claimable rows, not fixtures. See assumption 1 in the README. A corpus built to be thrown away would have to be built twice.

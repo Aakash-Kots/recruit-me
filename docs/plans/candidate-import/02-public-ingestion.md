@@ -180,6 +180,7 @@ The script stays after `03` ships. An operator loading a fixture from a terminal
 
 ## Open questions
 
-1. **One workflow with a mode, or two workflows?** A mode keeps the pipeline single-sourced; two functions give imports their own concurrency lane so a bulk load cannot delay a real user's first sync. The rate-limit section argues for splitting, and this should be settled before the PR starts because it determines the shape of the whole file.
-2. **Is `ORGANIZATION_MEMBER` visible third-party?** Unverified — the test account has no organization-owned repositories. If private organization membership hides them, imported profiles from organization-heavy populations lose their most professionally relevant work, which changes how much the whole feature is worth.
-3. **Does the import token need rotation handling?** A revoked PAT fails every import at once with a 401 that today's error mapping turns into `GithubTokenInvalidError` per run, with no alert.
+1. **Is `ORGANIZATION_MEMBER` visible third-party?** Unverified — the test account has no organization-owned repositories. If private organization membership hides them, imported profiles from organization-heavy populations lose their most professionally relevant work, which changes how much the whole feature is worth.
+2. **Does the import token need rotation handling?** A revoked PAT fails every import at once with a 401 that today's error mapping turns into `GithubTokenInvalidError` per run, with no alert.
+
+> **Settled:** one workflow or two. **PR 1 adds a mode to the existing function; PR 2 splits it.** At PR 1 volumes — a fixture of 20–30 logins — an import cannot meaningfully delay a new user's first sync, so a second function would be scaffolding with nothing to hold up. Bulk volume arrives with `03`, and that is where the split belongs; the shape it takes is recorded there under *Throttling*.

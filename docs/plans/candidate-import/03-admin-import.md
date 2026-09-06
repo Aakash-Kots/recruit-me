@@ -184,7 +184,15 @@ Two properties worth stating, because both are easy to get wrong:
 
 The fan-out is the only place that knows how many profiles are queued, so it owns the pacing rather than delegating to the ingest workflow's per-run limits. Concretely: a bounded loop with `step.sleep` between slices, sized from the sweep the README asks for, and a new `GITHUB_IMPORT_FANOUT_*` constant set in `src/lib/constants/github.ts`.
 
-If `02` resolves its open question by splitting imports into their own Inngest function, this throttle becomes the only thing standing between a bulk load and the shared rate-limit pool — which is the argument for setting it conservatively and raising it with evidence.
+### Splitting the ingest function
+
+`02` ships one function with a mode, which is right at fixture volumes. Bulk volume arrives here, and with it the starvation problem: at `throttle.limit = 30`/minute, a 10,000-profile load holds the lane for roughly five and a half hours. A new user who signs up and links GitHub queues behind it, and waiting hours to see their own profile populate is a first-impression path, not a background job.
+
+So this PR gives imports their own lane: a second Inngest function on its own event, with its own `concurrency` and `throttle`, leaving `github-ingest-account` free for real signups.
+
+`inngest.md` requires one function per file, so the orchestration moves to a shared handler module that both function files import — not duplicated, and not two functions exported from one file. One caveat to record: `singleton` is per-function, so a linked sync and an import sync for the same profile could run concurrently. In practice a profile is one or the other at a time and claiming transitions it, but the claim path should not enqueue an import.
+
+The fan-out throttle above is then the only thing between a bulk load and the shared rate-limit pool — which is the argument for setting it conservatively and raising it with evidence.
 
 ---
 
@@ -232,6 +240,12 @@ Standard conventions apply: Phosphor icons, semantic Tailwind tokens, shadcn pri
 
 ## Open questions
 
-1. **Where do the logins come from?** This file takes a pasted list. Nothing in the repo discovers candidates, and a real pool needs a source — GitHub search by language and location, a conference attendee list, an org's member list. That is its own design.
-2. **Should re-running a batch refresh existing profiles?** Today `Skipped` means untouched. "Refresh" is a different verb and probably belongs on the profile, not the batch.
-3. **Is one admin role enough?** A single boolean-ish role covers this screen. The moment a second admin surface exists with different risk (deleting profiles, changing searchability in bulk), it will want granularity, and retrofitting is harder than starting with it.
+1. **Should re-running a batch refresh existing profiles?** Today `Skipped` means untouched. "Refresh" is a different verb and probably belongs on the profile, not the batch.
+2. **Is one admin role enough?** A single boolean-ish role covers this screen. The moment a second admin surface exists with different risk (deleting profiles, changing searchability in bulk), it will want granularity, and retrofitting is harder than starting with it.
+
+> **Settled:** where the logins come from. **A hand-assembled list, pasted by an admin — that is the whole sourcing story for this series.** Discovery is deliberately a later stage with its own design doc.
+>
+> Two things that design will have to carry, recorded here so they are not rediscovered:
+>
+> - **The filter matters more than the source.** Without a quality floor — minimum repositories, recent activity, commits authored — a large discovered list spends ingest and embedding budget on profiles too thin to rank, diluting the results the feature exists to improve.
+> - **Discovery is a confound in the gate.** A hand-picked fixture measures the ceiling; a discovery source produces a long tail of thin profiles, which is what the pool would actually look like. PR 1's fixture should therefore include weak profiles on purpose, or the measurement flatters itself.
