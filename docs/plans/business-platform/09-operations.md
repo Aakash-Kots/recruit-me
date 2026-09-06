@@ -68,7 +68,7 @@ The search stream's limit already moved to `organizationId:userId` in `01`.
 
 ## The notification gap
 
-Nothing in this series sends an email or a push. (`10` connects Cal.com, which sends its own booking confirmations. That is Cal.com emailing attendees it already has; the platform still has no email provider and no address book, and this gap is unchanged.) Every state change a person would want to hear about — an invitation to a workspace, a scheduled call, an assessment invitation, a submission, a completed review — is visible only when they next open the app.
+Nothing in this series sends an email or a push. (`10` connects Cal.com, which sends its own booking confirmations. That is Cal.com emailing attendees it already has; the platform still has no email provider, and this gap is unchanged. `11`–`13` connect a member's mailbox read-only and give the platform a per-lead address book, which makes the *reversal* below cheaper to aim but closes none of it: one scope is requested, `gmail.readonly`, and nothing in the series can send.) Every state change a person would want to hear about — an invitation to a workspace, a scheduled call, an assessment invitation, a submission, a completed review — is visible only when they next open the app.
 
 This is stated rather than solved because it is a vendor decision. The reversal, whenever it is taken:
 
