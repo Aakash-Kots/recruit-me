@@ -45,21 +45,17 @@ GITHUB_IMPORT_TOKEN: z.string().min(1),
 ### Resolution
 
 ```ts
-// src/server/services/github/resolve-ingestion-token.ts
+// src/lib/types/github.ts
 export type IngestionSource =
-  | { mode: GithubIngestionMode.Linked; candidateProfileId: string }
-  | { mode: GithubIngestionMode.Public; candidateProfileId: string; login: string };
+  | { candidateProfileId: string; login: null }
+  | { candidateProfileId: string; login: string };
 ```
 
-```ts
-// src/lib/enums/github.ts — with a matching pgEnum only if it is ever stored
-export enum GithubIngestionMode {
-  Linked = "linked",
-  Public = "public",
-}
-```
+A null login resolves through `findGithubAccountToken` exactly as today and throws when the token is missing. A login returns `env.GITHUB_IMPORT_TOKEN`. The credential and the query shape are chosen from the same narrowed branch, so no activity can reach a `viewer` query without a linked token — that pairing is what makes the silent-corruption path unrepresentable.
 
-`Linked` resolves through `findGithubAccountToken` exactly as today and throws when the token is missing. `Public` returns `env.GITHUB_IMPORT_TOKEN`. The mode is carried in the type, so no activity can reach a `viewer` query without a linked token — the discriminant is what makes the silent-corruption path unrepresentable.
+An earlier draft of this file carried a separate `GithubIngestionMode` enum as the discriminant. It was dropped during implementation: `mode` was 1:1 with whether a `login` is present, so it encoded a fact `login` already carried, and keeping the two in agreement cost a validator, an error class and a test. The argument above never depended on the enum, only on the credential and the query being picked together. A third credential — an installation token — would be the reason to reintroduce a named mode, and `03` is where that decision lives.
+
+The mismatched case fails loudly on its own rather than needing validation: an imported profile whose event arrives with no login takes the linked branch, finds no `account` row, and throws `GithubAccountNotLinkedError`, which is already non-retriable and already recorded as `sync_status = failed`.
 
 Per the existing comment in `start-sync.ts:15-16`, the token is still never returned as step output: Inngest checkpoints step results into run state where they are readable from the dashboard. Each activity re-resolves it.
 
@@ -100,15 +96,15 @@ A `user(login:)` that returns null means the login does not exist or was renamed
 
 ## Event payload
 
-`INNGEST_EVENT_GITHUB_ACCOUNT_INGEST` currently carries `{ candidateProfileId }` and nothing else. It gains the discriminant:
+`INNGEST_EVENT_GITHUB_ACCOUNT_INGEST` currently carries `{ candidateProfileId }` and nothing else. It gains one optional field:
 
 ```ts
-{ candidateProfileId: string; mode: GithubIngestionMode; login?: string }
+{ candidateProfileId: string; login?: string }
 ```
 
-`mode` defaults to `Linked` when absent, so events already in flight when the deploy lands still run. `login` is required when `mode` is `Public` — validated in the workflow, since Inngest event data is not schema-checked at the boundary.
+Absent means the candidate's own linked account, which is also what every event in flight at deploy time carries — so no default has to be declared and no version of the payload is invalid. A `login` present means read that public profile instead.
 
-The workflow's `singleton: { key: candidateProfileId, mode: "skip" }` and `onFailure` handler are unchanged: both key on the profile, which exists in either mode.
+The workflow's `singleton: { key: candidateProfileId, mode: "skip" }` and `onFailure` handler are unchanged: both key on the profile, which exists either way.
 
 ---
 
@@ -143,7 +139,7 @@ scripts/ops/import-profiles.ts <fixture.json>
     user(login:) resolves?                        no ──► report and continue
     github_account exists for that database id?  yes ──► report and continue
     insert candidate_profile (userId null, origin imported, isSearchable false)
-    sendEvent("github/account.ingest", { candidateProfileId, mode: "public", login })
+    sendEvent("github/account.ingest", { candidateProfileId, login })
 ```
 
 It writes no batch records and has no retry — that is exactly what `03` adds, and why `03` exists. `isSearchable` is left false; the measurement flips it deliberately for a run rather than the loader deciding.
@@ -160,7 +156,7 @@ The script stays after `03` ships. An operator loading a fixture from a terminal
 | `scripts/ops/import-profiles.ts` | new — the PR 1 loader described above |
 | `tests/fixtures/import-corpus.json` | the login list the gate measures |
 | `.env.example` | document it |
-| `src/lib/enums/github.ts` | `GithubIngestionMode` |
+| `src/lib/types/github.ts` | `IngestionSource`, keyed on `login` |
 | `src/server/services/github/resolve-ingestion-token.ts` | new |
 | `workers/activities/github/start-sync.ts` | public identity query, mode branch, writes `displayName`/`avatarUrl` |
 | `workers/activities/github/sync-repositories.ts` | public repositories query, mode branch |
@@ -173,14 +169,14 @@ The script stays after `03` ships. An operator loading a fixture from a terminal
 
 - Unit: `resolveIngestionToken` returns the env token for `Public` and throws `GithubAccountNotLinkedError` for `Linked` with no account row.
 - Unit: the public identity mapper falls back to the login when GitHub returns a null `name`.
-- Unit: a `Public` event without a `login` fails validation before any network call.
 - Integration (manual, needs the operator to run the stack): import a known public login and diff the result against `scratchpad/probe-public-github.ts` for the same login. They should agree exactly.
 
 ---
 
 ## Open questions
 
-1. **Is `ORGANIZATION_MEMBER` visible third-party?** Unverified — the test account has no organization-owned repositories. If private organization membership hides them, imported profiles from organization-heavy populations lose their most professionally relevant work, which changes how much the whole feature is worth.
+1. ~~**Is `ORGANIZATION_MEMBER` visible third-party?**~~ **Answered: yes.** Measured with the import credential against `defunkt`, whose first page of `user(login:).repositories` returns repositories owned by the `mustache` and `fakefs` organizations alongside collaborator repositories owned by other users. Organization-owned work is visible to a third party, so an organization-heavy population does not lose its most professionally relevant repositories.
 2. **Does the import token need rotation handling?** A revoked PAT fails every import at once with a 401 that today's error mapping turns into `GithubTokenInvalidError` per run, with no alert.
+3. **Nothing enforces that the credential is scopeless.** The first token configured in development carried `repo`, `admin:org`, `gist` and `user`, and the public repositories query duly returned three private repositories for a test login that an anonymous read cannot see. `sync-repositories` now drops private repositories on the public branch and warns with a count, so the leak is contained and audible rather than silent — but that guard is a backstop, not the control. A startup assertion against `X-OAuth-Scopes`, or moving to an installation credential, is the real answer and belongs in `03`.
 
 > **Settled:** one workflow or two. **PR 1 adds a mode to the existing function; PR 2 splits it.** At PR 1 volumes — a fixture of 20–30 logins — an import cannot meaningfully delay a new user's first sync, so a second function would be scaffolding with nothing to hold up. Bulk volume arrives with `03`, and that is where the split belongs; the shape it takes is recorded there under *Throttling*.

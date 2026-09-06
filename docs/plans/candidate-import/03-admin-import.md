@@ -86,6 +86,12 @@ export enum GithubImportItemStatus {
 
 `Completed` means every item reached a terminal state, not that every item succeeded. A batch is `Failed` only if it could not run at all.
 
+**The batch's `status` and its four counts are denormalised on purpose, and that needs saying.** Every one of them is derivable from `github_import_item` — `status` is "have all items reached a terminal state", and the counts are `count(*) group by status`. Only `Failed` is not derivable, because a batch that never ran has no items to aggregate. They are stored anyway because the batch list is the first screen an admin opens, and computing five aggregates per row over a thousand-item batch to render a progress bar is the wrong trade.
+
+What makes that safe is naming the single writer: **the rollup is written in the same transaction as the item's terminal write**, never by a separate pass, so a count cannot disagree with the rows it summarises. Without that, this is exactly the drift the series argues against elsewhere — `01` earns its denormalised `display_name` by naming `user.update.after` as the one thing that keeps it current, and this table has to meet the same standard.
+
+Note that `github_import_item.status` is *not* the same kind of column: `Imported` cannot be replaced by "has a non-null `candidate_profile_id`", because `onDelete: "set null"` deliberately breaks that equivalence so purging an imported profile still leaves the record that we imported it. That is what a consent audit reads.
+
 ---
 
 ## Schema changes
@@ -169,8 +175,7 @@ github/import.batch (new workflow)
   │     ├─ insert candidate_profile (userId null, origin imported,
   │     │                            isSearchable from the batch)
   │     ├─ mark item Imported, record candidateProfileId
-  │     └─ sendEvent("github/account.ingest", { candidateProfileId,
-  │                                             mode: "public", login })
+  │     └─ sendEvent("github/account.ingest", { candidateProfileId, login })
   └─ mark batch Completed, roll up counts
 ```
 
@@ -186,7 +191,7 @@ The fan-out is the only place that knows how many profiles are queued, so it own
 
 ### Splitting the ingest function
 
-`02` ships one function with a mode, which is right at fixture volumes. Bulk volume arrives here, and with it the starvation problem: at `throttle.limit = 30`/minute, a 10,000-profile load holds the lane for roughly five and a half hours. A new user who signs up and links GitHub queues behind it, and waiting hours to see their own profile populate is a first-impression path, not a background job.
+`02` ships one function that branches on whether a login was supplied, which is right at fixture volumes. Bulk volume arrives here, and with it the starvation problem: at `throttle.limit = 30`/minute, a 10,000-profile load holds the lane for roughly five and a half hours. A new user who signs up and links GitHub queues behind it, and waiting hours to see their own profile populate is a first-impression path, not a background job.
 
 So this PR gives imports their own lane: a second Inngest function on its own event, with its own `concurrency` and `throttle`, leaving `github-ingest-account` free for real signups.
 

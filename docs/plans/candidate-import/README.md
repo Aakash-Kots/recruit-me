@@ -90,7 +90,7 @@ ADMIN IMPORT  (PR 2)
         │                                              │
         └──────────────────────────────────────────────┘
                                                        ▼
-                              inngest: github/account.ingest { source: "public" }
+                              inngest: github/account.ingest { candidateProfileId, login }
                                                        │
                         ┌──────────────────────────────┴──────────────────────────────┐
                         ▼                                                             ▼

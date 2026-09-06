@@ -28,7 +28,7 @@ This is where the consent question becomes concrete rather than abstract. Turnin
 
 ## The 25% ceiling
 
-`profile_claim.resume_id` is `NOT NULL` (`src/server/db/schema.ts:1040`), so a candidate with no resume can hold no claims, and therefore no verdicts. The composite score is a weighted sum:
+`profile_claim.resume_id` is `NOT NULL` (`src/server/db/schema.ts:1123`), so a candidate with no resume can hold no claims, and therefore no verdicts. The composite score is a weighted sum:
 
 ```
 relevance  0.55
