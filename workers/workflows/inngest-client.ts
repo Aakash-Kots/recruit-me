@@ -1,5 +1,7 @@
 import { EventSchemas, Inngest } from "inngest";
 import {
+  INNGEST_EVENT_ASSESSMENT_FREEZE,
+  INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
@@ -8,6 +10,8 @@ import {
   INNGEST_EVENT_RESUME_PARSE,
 } from "@/lib/constants/inngest-events";
 import type {
+  AssessmentFreezeEvent,
+  AssessmentProvisionEvent,
   ChunksEmbedEvent,
   ClaimsExtractEvent,
   ClaimsVerifyEvent,
@@ -29,6 +33,8 @@ type InngestEvents = {
   [INNGEST_EVENT_CLAIMS_VERIFY]: { data: ClaimsVerifyEvent };
   [INNGEST_EVENT_CHUNKS_EMBED]: { data: ChunksEmbedEvent };
   [INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS]: { data: GithubWebhookProcessEvent };
+  [INNGEST_EVENT_ASSESSMENT_PROVISION]: { data: AssessmentProvisionEvent };
+  [INNGEST_EVENT_ASSESSMENT_FREEZE]: { data: AssessmentFreezeEvent };
 };
 
 // /////////////////////////////////////////////

@@ -47,3 +47,9 @@ export type GithubInstallationFacts = {
 export type GithubInstallStart = {
   installUrl: string;
 };
+
+/** A repository's `owner/repo` full name split into the parts a REST call needs. */
+export type RepositoryCoordinates = {
+  ownerLogin: string;
+  repositoryName: string;
+};

@@ -1,0 +1,161 @@
+import { eq } from "drizzle-orm";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
+import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
+import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import type {
+  AssessmentBusinessDetail,
+  AssessmentCandidateDetail,
+} from "@/lib/types/assessments";
+import { dbRead, type DbOrTransaction } from "@/server/db/client";
+import {
+  assessmentBrief,
+  candidateProfile,
+  githubAccount,
+  organization,
+  user,
+} from "@/server/db/schema";
+import {
+  findAssessmentForCandidate,
+  findAssessmentForOrganization,
+  findAssessmentRepository,
+  toAssessmentMilestones,
+  toAssessmentRepositoryView,
+} from "@/server/services/assessments/helpers";
+import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type LoadBusinessAssessmentInput = {
+  organizationId: string;
+  actorUserId: string;
+  assessmentId: string;
+  database?: DbOrTransaction;
+};
+
+type LoadCandidateAssessmentInput = {
+  userId: string;
+  assessmentId: string;
+  database?: DbOrTransaction;
+};
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+// The workspace view: milestones, the pinned brief version, and the repository
+// link. isOverdue is computed for display only; no cron acts on it until PR 09.
+/** Everything the business assessment detail page reads. */
+export async function loadBusinessAssessment({
+  organizationId,
+  actorUserId,
+  assessmentId,
+  database = dbRead,
+}: LoadBusinessAssessmentInput): Promise<AssessmentBusinessDetail> {
+  await assertOrganizationMember({
+    organizationId,
+    userId: actorUserId,
+    database,
+  });
+
+  const row = await findAssessmentForOrganization({
+    organizationId,
+    assessmentId,
+    database,
+  });
+  if (!row) throw new AssessmentNotFoundError();
+
+  const [brief] = await database
+    .select({ title: assessmentBrief.title })
+    .from(assessmentBrief)
+    .where(eq(assessmentBrief.id, row.briefId))
+    .limit(1);
+
+  const [candidate] = await database
+    .select({ name: user.name })
+    .from(candidateProfile)
+    .innerJoin(user, eq(user.id, candidateProfile.userId))
+    .where(eq(candidateProfile.id, row.candidateProfileId))
+    .limit(1);
+
+  const repository = await findAssessmentRepository({ assessmentId, database });
+  const status = toAssessmentStatus(row.status);
+
+  return {
+    id: row.id,
+    leadId: row.leadId,
+    status,
+    briefTitle: brief?.title ?? "",
+    briefVersion: row.briefVersion,
+    candidateName: candidate?.name ?? "",
+    disclosureVersion: row.disclosureVersion,
+    dueAt: row.dueAt,
+    isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
+    submissionPullRequestNumber: row.submissionPullRequestNumber,
+    provisioningError: row.provisioningError,
+    milestones: toAssessmentMilestones(row),
+    repository: repository ? toAssessmentRepositoryView(repository) : null,
+  };
+}
+
+// The candidate view: brief prose, the resolved disclosure, whether GitHub is
+// linked, and the repository once provisioned. It never carries lead, stage,
+// notes, or score.
+/** Everything the candidate assessment page reads. */
+export async function loadCandidateAssessment({
+  userId,
+  assessmentId,
+  database = dbRead,
+}: LoadCandidateAssessmentInput): Promise<AssessmentCandidateDetail> {
+  const row = await findAssessmentForCandidate({
+    userId,
+    assessmentId,
+    database,
+  });
+  if (!row) throw new AssessmentNotFoundError();
+
+  const [brief] = await database
+    .select({
+      title: assessmentBrief.title,
+      body: assessmentBrief.body,
+      expectedHours: assessmentBrief.expectedHours,
+      deadlineDays: assessmentBrief.deadlineDays,
+    })
+    .from(assessmentBrief)
+    .where(eq(assessmentBrief.id, row.briefId))
+    .limit(1);
+  if (!brief) throw new AssessmentNotFoundError();
+
+  const [workspace] = await database
+    .select({ name: organization.name })
+    .from(organization)
+    .where(eq(organization.id, row.organizationId))
+    .limit(1);
+
+  const [linked] = await database
+    .select({ id: githubAccount.id })
+    .from(githubAccount)
+    .where(eq(githubAccount.candidateProfileId, row.candidateProfileId))
+    .limit(1);
+
+  const repository = await findAssessmentRepository({ assessmentId, database });
+  const status = toAssessmentStatus(row.status);
+
+  return {
+    id: row.id,
+    status,
+    workspaceName: workspace?.name ?? "",
+    briefTitle: brief.title,
+    briefBody: brief.body,
+    expectedHours: brief.expectedHours,
+    deadlineDays: brief.deadlineDays,
+    dueAt: row.dueAt,
+    isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
+    disclosure: resolveVisibilityDisclosure(row.disclosureVersion),
+    hasLinkedGithub: linked !== undefined,
+    submissionPullRequestNumber: row.submissionPullRequestNumber,
+    repository: repository ? toAssessmentRepositoryView(repository) : null,
+  };
+}

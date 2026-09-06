@@ -37,6 +37,7 @@ export enum OrgSection {
   Members = "members",
   Calls = "calls",
   Briefs = "briefs",
+  Assessments = "assessments",
   Settings = "settings",
   Search = "search",
 }
