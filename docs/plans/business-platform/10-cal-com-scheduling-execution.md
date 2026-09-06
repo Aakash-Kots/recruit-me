@@ -123,7 +123,18 @@ The whole attribution design rests on one unverified assumption about a third pa
 
 Cal.com's docs confirm B round-trips for **embeds**; they do not confirm it for a plain public booking page. The build therefore assumes the pessimistic case: **the URL builder emits both carriers always** — an unrecognised query param on a booking page is ignored, so there is no cost — and the extractor reads metadata first, then responses. Designing for B and discovering A is a rewrite; designing for A and discovering B is a deletion.
 
-If B round-traips on a plain booking page, the setup checklist drops from three steps to two and the gate in D7 becomes belt-and-braces rather than load-bearing.
+If B round-trips on a plain booking page, the setup checklist drops from three steps to two and the gate in D7 becomes belt-and-braces rather than load-bearing.
+
+**Spike result, run 2026-09-06 against a free account on `cal.com/<user>/30min`: both carriers round-trip.** A single `BOOKING_CREATED` came back with the token under *both*:
+
+```
+payload.metadata.recruitMeRef  = "rm_7a57b0d4…"
+payload.responses.recruitMeRef = { label: "Recruit Me", value: "rm_7a57b0d4…", isHidden: true }
+```
+
+So B works on a plain public booking page, not only in an embed — the optimistic case. Emitting both carriers stays right regardless: it costs an ignored query parameter, and the 2024 report of metadata being dropped on the routing-form path is unverified either way. What it changes is the *setup burden* — a workspace that never adds the hidden question is still attributed, so the question is a recommendation rather than a prerequisite, and the D7 gate now proves a link round-trips *something* rather than proving the question exists.
+
+Two details from the same delivery, both confirming design assumptions: `videoCallData.url` was populated (rung 1 of D5's fallback chain, with `location` holding the unusable `"integrations:daily"`), and a saved link carrying its own query string (`?overlayCalendar=true`) survived the builder intact.
 
 **Spike steps** (30 minutes, on a free Cal.com account):
 
