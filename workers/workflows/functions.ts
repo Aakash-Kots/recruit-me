@@ -1,4 +1,5 @@
 import type { InngestFunction } from "inngest";
+import { processCalWebhookDeliveryFunction } from "./calls/process-cal-delivery";
 import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
@@ -14,6 +15,7 @@ import { verifyProfileClaimsFunction } from "./verification/verify-profile-claim
 // Add functions here as they are created — one import per function, no globbing.
 export const functions: InngestFunction.Any[] = [
   embedProfileChunksFunction,
+  processCalWebhookDeliveryFunction,
   extractProfileClaimsFunction,
   ingestGithubAccountFunction,
   processGithubWebhookDeliveryFunction,

@@ -1599,6 +1599,8 @@ export type GithubWebhookProcessEvent = z.infer<
 /** Payload for processing one logged Cal.com webhook delivery. */
 export const calWebhookProcessEventSchema = z.object({
   webhookDeliveryId: z.string(),
+  /** The workspace the endpoint token resolved to, which the row does not record. */
+  organizationId: z.string(),
   /** Falls back to the delivery id when the booking body could not be read. */
   bookingUid: z.string(),
 });

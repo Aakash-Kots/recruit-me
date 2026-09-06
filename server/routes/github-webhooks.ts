@@ -21,7 +21,7 @@ const GITHUB_INGRESS_CONFIG: WebhookIngressConfig = {
   provider: WebhookProvider.Github,
   signatureHeader: GITHUB_WEBHOOK_SIGNATURE_HEADER,
   signaturePrefix: GITHUB_WEBHOOK_SIGNATURE_PREFIX,
-  secret: env.GITHUB_APP_WEBHOOK_SECRET,
+  secrets: [env.GITHUB_APP_WEBHOOK_SECRET],
   extractDeliveryFacts: extractGithubDeliveryFacts,
 };
 

@@ -21,3 +21,6 @@ export const INNGEST_EVENT_CHUNKS_EMBED = "chunks/profile.embed";
 
 /** Fired once a GitHub webhook delivery is verified and logged. */
 export const INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS = "github/webhook.process";
+
+/** Fired once a Cal.com webhook delivery is verified and logged. */
+export const INNGEST_EVENT_CAL_WEBHOOK_PROCESS = "cal/webhook.process";

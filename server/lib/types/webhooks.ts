@@ -30,7 +30,10 @@ export type WebhookIngressConfig = {
   provider: WebhookProvider;
   signatureHeader: string;
   signaturePrefix: string;
-  secret: string;
+  // A list rather than one value so a rotating secret can be accepted alongside
+  // the one it replaces: Cal.com never redelivers, so a signature rejected
+  // mid-rotation is a booking lost for good.
+  secrets: readonly string[];
   /** Null when the delivery is missing something the row cannot be written without. */
   extractDeliveryFacts: (
     input: ExtractDeliveryFactsInput,

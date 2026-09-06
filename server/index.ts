@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { serve as serveInngest } from "inngest/hono";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
+import { calWebhookRoutes } from "./routes/cal-webhooks";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
 
 // /////////////////////////////////////////////
@@ -31,6 +32,7 @@ app.use(
 app.get("/health", (c) => c.json({ status: "ok" }));
 
 app.route("/api/webhooks/github", githubWebhookRoutes);
+app.route("/api/webhooks/cal", calWebhookRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.
 app.on(

@@ -39,13 +39,19 @@ export async function logWebhookDelivery({
   config,
 }: LogWebhookDeliveryInput): Promise<LogWebhookDeliveryResult> {
   // Verified before the headers are even read, so an unsigned request can never
-  // influence what gets written.
-  const isSigned = verifyWebhookSignature({
-    rawBody,
-    secret: config.secret,
-    signature: headers.get(config.signatureHeader),
-    prefix: config.signaturePrefix,
-  });
+  // influence what gets written. Every secret is a real HMAC either way, so a
+  // request that matches the first is not answered measurably faster.
+  const signature = headers.get(config.signatureHeader);
+  const isSigned = config.secrets
+    .map((secret) =>
+      verifyWebhookSignature({
+        rawBody,
+        secret,
+        signature,
+        prefix: config.signaturePrefix,
+      }),
+    )
+    .includes(true);
   if (!isSigned) {
     return {
       outcome: WebhookIngressOutcome.InvalidSignature,
