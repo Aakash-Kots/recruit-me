@@ -1,4 +1,9 @@
-import type { CallKind, CallLinkKind, CallStatus } from "@/lib/enums/calls";
+import type {
+  CallBookingSource,
+  CallKind,
+  CallLinkKind,
+  CallStatus,
+} from "@/lib/enums/calls";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -11,6 +16,8 @@ export type CallLinkSummary = {
   url: string;
   kind: CallLinkKind;
   isDefault: boolean;
+  /** Null until a booking through this link has come back carrying its token. */
+  bookingFieldVerifiedAt: Date | null;
   createdAt: Date;
 };
 
@@ -30,6 +37,8 @@ export type CallView = {
   durationMinutes: number;
   meetingUrl: string;
   summary: string | null;
+  /** Cal.com-sourced calls are read-only here: the next delivery would win. */
+  bookingSource: CallBookingSource;
   participants: CallParticipantSummary[];
   /** Null once whoever scheduled it has left the workspace. */
   scheduledByName: string | null;

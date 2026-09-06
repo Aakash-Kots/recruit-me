@@ -13,12 +13,17 @@ import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
   addLeadNoteSchema,
+  attachUnmatchedBookingSchema,
+  bookingInviteIdSchema,
   callIdSchema,
   callLinkIdSchema,
   completeCallSchema,
+  connectCalIntegrationSchema,
+  createBookingInviteSchema,
   createBriefSchema,
   createJoinLinkSchema,
   createPipelineSchema,
+  integrationProviderSchema,
   invitationIdSchema,
   inviteMemberSchema,
   joinLinkIdSchema,
@@ -37,8 +42,10 @@ import {
   updateOrganizationSchema,
   updatePipelineSchema,
   updatePipelineStagesSchema,
+  unmatchedBookingIdSchema,
   updateRubricSchema,
   upsertCallLinkSchema,
+  verifyCallLinkSchema,
   validateTemplateRepositorySchema,
 } from "@/lib/schemas";
 import type { GithubInstallStart } from "@/lib/types/github-app";
@@ -51,13 +58,20 @@ import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
 import { updateRubric } from "@/server/services/assessment-briefs/update-rubric";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
+import { attachUnmatchedBooking } from "@/server/services/calls/attach-unmatched-booking";
 import { cancelCall } from "@/server/services/calls/cancel-call";
 import { completeCall } from "@/server/services/calls/complete-call";
+import { createBookingInvite } from "@/server/services/calls/create-booking-invite";
 import { deleteCallLink } from "@/server/services/calls/delete-call-link";
+import { dismissUnmatchedBooking } from "@/server/services/calls/dismiss-unmatched-booking";
+import { revokeBookingInvite } from "@/server/services/calls/revoke-booking-invite";
 import { scheduleCall } from "@/server/services/calls/schedule-call";
 import { setDefaultCallLink } from "@/server/services/calls/set-default-call-link";
+import { startCallLinkVerification } from "@/server/services/calls/start-call-link-verification";
 import { updateCall } from "@/server/services/calls/update-call";
 import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
+import { connectCalIntegration } from "@/server/services/integrations/connect-integration";
+import { disconnectIntegration } from "@/server/services/integrations/disconnect-integration";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
@@ -517,5 +531,90 @@ export const checkBriefTemplateRepository = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       templateRepositoryFullName: input.templateRepositoryFullName,
+    }),
+});
+
+// Returns the signing secret exactly once, because nothing can read it back
+// afterwards: the panel shows it, the operator pastes it into Cal.com, done.
+/** Connect this workspace's own Cal.com account. */
+export const connectCalCom = createAuthenticatedAction({
+  schema: connectCalIntegrationSchema,
+  handler: ({ input, user }) =>
+    connectCalIntegration({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      apiKey: input.apiKey,
+    }),
+});
+
+/** Forget a workspace's connection and the credentials sealed inside it. */
+export const disconnectCalCom = createAuthenticatedAction({
+  schema: integrationProviderSchema,
+  handler: ({ input, user }) =>
+    disconnectIntegration({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      provider: input.provider,
+    }),
+});
+
+// Hands back a URL rather than doing anything: proving the link carries the
+// hidden booking question takes a real booking through Cal.com's own page.
+/** Start proving that a saved link round-trips its attribution token. */
+export const verifyCallLinkBookingField = createAuthenticatedAction({
+  schema: verifyCallLinkSchema,
+  handler: ({ input, user }) =>
+    startCallLinkVerification({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      callLinkId: input.callLinkId,
+    }),
+});
+
+/** Mint a booking link that attributes whatever is booked through it. */
+export const createLeadBookingInvite = createAuthenticatedAction({
+  schema: createBookingInviteSchema,
+  handler: ({ input, user }) =>
+    createBookingInvite({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      leadId: input.leadId,
+      callLinkId: input.callLinkId,
+      kind: input.kind,
+    }),
+});
+
+/** Stop a minted booking link resolving to its lead. */
+export const revokeLeadBookingInvite = createAuthenticatedAction({
+  schema: bookingInviteIdSchema,
+  handler: ({ input, user }) =>
+    revokeBookingInvite({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      bookingInviteId: input.bookingInviteId,
+    }),
+});
+
+/** Put an unattributed booking on the lead a member picked. */
+export const attachWorkspaceBooking = createAuthenticatedAction({
+  schema: attachUnmatchedBookingSchema,
+  handler: ({ input, user }) =>
+    attachUnmatchedBooking({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      unmatchedBookingId: input.unmatchedBookingId,
+      leadId: input.leadId,
+      kind: input.kind,
+    }),
+});
+
+/** Take a booking off the unmatched queue without attaching it to anyone. */
+export const dismissWorkspaceBooking = createAuthenticatedAction({
+  schema: unmatchedBookingIdSchema,
+  handler: ({ input, user }) =>
+    dismissUnmatchedBooking({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      unmatchedBookingId: input.unmatchedBookingId,
     }),
 });

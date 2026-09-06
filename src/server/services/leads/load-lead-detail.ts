@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { IntegrationProvider } from "@/lib/enums/integrations";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import { buildLeadTimeline } from "@/lib/helpers/leads/build-lead-timeline";
 import { computeDaysInStage } from "@/lib/helpers/leads/compute-days-in-stage";
@@ -23,11 +24,13 @@ import {
   user,
 } from "@/server/db/schema";
 import { readLeadCallViews } from "@/server/services/calls/helpers";
+import { listBookingInvites } from "@/server/services/calls/list-booking-invites";
 import { listCallLinks } from "@/server/services/calls/list-call-links";
 import {
   findLatestTransitionsByLeadId,
   readLeadCandidateSummaries,
 } from "@/server/services/leads/helpers";
+import { readIntegrationStatus } from "@/server/services/integrations/read-integration-status";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
 import { listPipelineStageSummaries } from "@/server/services/pipelines/helpers";
@@ -168,6 +171,8 @@ export async function loadLeadDetail({
     calls,
     callLinks,
     members,
+    schedulingStatus,
+    bookingInvites,
   ] = await Promise.all([
     readLeadCandidateSummaries({ candidateProfileIds, database }),
     listPipelineStageSummaries({ pipelineId: row.pipelineId, database }),
@@ -179,6 +184,13 @@ export async function loadLeadDetail({
     readLeadCallViews({ leadId, database }),
     listCallLinks({ organizationId, actorUserId, database }),
     listOrganizationMembers({ organizationId, actorUserId, database }),
+    readIntegrationStatus({
+      organizationId,
+      actorUserId,
+      provider: IntegrationProvider.CalCom,
+      database,
+    }),
+    listBookingInvites({ organizationId, actorUserId, leadId, database }),
   ]);
 
   const candidate = candidates[0];
@@ -231,5 +243,7 @@ export async function loadLeadDetail({
     notes,
     callLinks,
     members,
+    schedulingStatus,
+    bookingInvites,
   };
 }

@@ -1,3 +1,8 @@
+import { CalWebhookEvent } from "@/lib/enums/cal";
+import {
+  CalUnmatchedReason,
+  CallBookingInviteStatus,
+} from "@/lib/enums/calls";
 import { IntegrationStatus } from "@/lib/enums/integrations";
 
 // /////////////////////////////////////////////
@@ -46,4 +51,35 @@ export const INTEGRATION_STATUS_LABELS: Record<IntegrationStatus, string> = {
   [IntegrationStatus.Active]: "Connected",
   [IntegrationStatus.InvalidCredentials]: "Key rejected",
   [IntegrationStatus.Disabled]: "Disabled",
+};
+
+// BOOKING_REQUESTED is deliberately absent: a confirmation-required event type
+// emits it before anybody has agreed to meet, and it is not yet a call.
+/** The triggers the setup checklist tells a workspace to subscribe to. */
+export const CAL_SUBSCRIBED_WEBHOOK_EVENTS: readonly CalWebhookEvent[] = [
+  CalWebhookEvent.BookingCreated,
+  CalWebhookEvent.BookingRescheduled,
+  CalWebhookEvent.BookingCancelled,
+  CalWebhookEvent.BookingRejected,
+  CalWebhookEvent.MeetingEnded,
+];
+
+/** Display copy for where a minted booking link stands. */
+export const BOOKING_INVITE_STATUS_LABELS: Record<
+  CallBookingInviteStatus,
+  string
+> = {
+  [CallBookingInviteStatus.Active]: "Active",
+  [CallBookingInviteStatus.Revoked]: "Revoked",
+  [CallBookingInviteStatus.Expired]: "Expired",
+};
+
+// Phrased as what a member should do about it rather than as the enum value:
+// the queue is read by whoever has to decide where the booking belongs.
+/** Display copy for why a booking could not be attributed. */
+export const UNMATCHED_REASON_LABELS: Record<CalUnmatchedReason, string> = {
+  [CalUnmatchedReason.RefMissing]: "Booked on a raw link",
+  [CalUnmatchedReason.RefUnknown]: "Link no longer recognised",
+  [CalUnmatchedReason.InviteRevoked]: "Link was revoked",
+  [CalUnmatchedReason.LeadDeleted]: "Lead is gone",
 };

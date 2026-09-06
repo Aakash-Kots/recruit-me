@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CallKind, CallStatus } from "@/lib/enums/calls";
+import { CallBookingSource, CallKind, CallStatus } from "@/lib/enums/calls";
 import { LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/leads";
 import { buildLeadTimeline } from "@/lib/helpers/leads/build-lead-timeline";
 import type { CallView } from "@/lib/types/calls";
@@ -47,6 +47,7 @@ const SCHEDULED_CALL: CallView = {
   durationMinutes: 30,
   meetingUrl: "https://example.com/room",
   summary: null,
+  bookingSource: CallBookingSource.Manual,
   participants: [],
   scheduledByName: "Rae",
 };

@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
+import { BookingInvitePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/booking-invite-panel";
 import { CallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-form";
 import { LeadHeader } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-header";
 import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-notes";
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
-import { CallFormMode } from "@/lib/enums/calls";
+import { CallFormMode, CallLinkKind } from "@/lib/enums/calls";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import type { LeadCallControls } from "@/lib/types/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -42,6 +43,14 @@ export async function LeadDetailPanel({
     if (error instanceof LeadNotFoundError) notFound();
     throw error;
   });
+
+  // Only a link that has proven it round-trips its token can be sent: an
+  // unverified one loses every booking through it and says nothing about it.
+  const verifiedCallLinks = detail.callLinks.filter(
+    (callLink) =>
+      callLink.kind === CallLinkKind.CalCom &&
+      callLink.bookingFieldVerifiedAt !== null,
+  );
 
   const callControls: LeadCallControls = {
     organizationId: workspace.organizationId,
@@ -81,6 +90,20 @@ export async function LeadDetailPanel({
               />
             </CardContent>
           </Card>
+
+          {detail.schedulingStatus === null ? null : (
+            <Card>
+              <CardContent className="flex flex-col gap-3">
+                <h2 className="text-sm font-medium">Send a booking link</h2>
+                <BookingInvitePanel
+                  organizationId={workspace.organizationId}
+                  leadId={leadId}
+                  verifiedCallLinks={verifiedCallLinks}
+                  invites={detail.bookingInvites}
+                />
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardContent className="flex flex-col gap-3">

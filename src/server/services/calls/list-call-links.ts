@@ -40,6 +40,7 @@ export async function listCallLinks({
       url: organizationCallLink.url,
       kind: organizationCallLink.kind,
       isDefault: organizationCallLink.isDefault,
+      bookingFieldVerifiedAt: organizationCallLink.bookingFieldVerifiedAt,
       createdAt: organizationCallLink.createdAt,
     })
     .from(organizationCallLink)

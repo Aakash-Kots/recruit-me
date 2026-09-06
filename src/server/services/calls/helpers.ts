@@ -5,6 +5,7 @@ import {
   CallParticipantNotMemberError,
   CallWriteError,
 } from "@/lib/errors/calls";
+import { toCallBookingSource } from "@/lib/helpers/calls/to-call-booking-source";
 import { toCallKind } from "@/lib/helpers/calls/to-call-kind";
 import { toCallStatus } from "@/lib/helpers/calls/to-call-status";
 import type { CallParticipantSummary, CallView } from "@/lib/types/calls";
@@ -66,6 +67,7 @@ type CallRow = {
   durationMinutes: number;
   meetingUrl: string;
   summary: string | null;
+  bookingSource: string | null;
   scheduledByName: string | null;
 };
 
@@ -248,6 +250,7 @@ export async function attachCallParticipants({
     ...row,
     kind: toCallKind(row.kind),
     status: toCallStatus(row.status),
+    bookingSource: toCallBookingSource(row.bookingSource),
     participants: participants.get(row.callId) ?? [],
   }));
 }
@@ -269,6 +272,7 @@ export async function readLeadCallViews({
       durationMinutes: call.durationMinutes,
       meetingUrl: call.meetingUrl,
       summary: call.summary,
+      bookingSource: call.bookingSource,
       scheduledByName: user.name,
     })
     .from(call)

@@ -7,12 +7,14 @@ import {
   makeCallLinkDefault,
   removeCallLink,
   saveCallLink,
+  verifyCallLinkBookingField,
 } from "@/app/org/[orgSlug]/actions";
 import {
   CALL_LINK_KIND_LABELS,
   CALL_LINK_LABEL_MAX_CHARACTERS,
   CALL_URL_MAX_CHARACTERS,
 } from "@/lib/constants/calls";
+import { BOOKING_REF_FIELD } from "@/lib/constants/integrations";
 import { CallLinkKind } from "@/lib/enums/calls";
 import type { CallLinkSummary } from "@/lib/types/calls";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
@@ -35,6 +37,7 @@ import {
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { CopyValueButton } from "@/shared-components/copy-value-button";
 import {
   Select,
   SelectContent,
@@ -50,6 +53,8 @@ import {
 type CallLinkEditorProps = {
   organizationId: string;
   callLinks: CallLinkSummary[];
+  /** False when nothing has been connected, so verification cannot be started. */
+  hasSchedulingIntegration: boolean;
 };
 
 /** What both the add form and an inline edit are filling in. */
@@ -65,9 +70,16 @@ type CallLinkFieldsProps = {
   onChange: (draft: CallLinkDraft) => void;
 };
 
+type BookingFieldVerificationProps = {
+  organizationId: string;
+  callLink: CallLinkSummary;
+};
+
 type CallLinkRowProps = {
   callLink: CallLinkSummary;
   isBusy: boolean;
+  /** Set only for a Cal.com link in a workspace that has connected Cal.com. */
+  verificationOrganizationId: string | null;
   onSave: (draft: CallLinkDraft) => void;
   onMakeDefault: () => void;
   onDelete: () => void;
@@ -146,9 +158,86 @@ function CallLinkFields({ draft, idPrefix, onChange }: CallLinkFieldsProps) {
   );
 }
 
+// The gate the whole attribution design rests on: if the event type behind
+// this link is missing the hidden booking question, every booking through it
+// arrives unattributable and nothing errors. One real booking proves it.
+/** Shows whether a saved Cal.com link round-trips its token, and starts proving it. */
+function BookingFieldVerification({
+  organizationId,
+  callLink,
+}: BookingFieldVerificationProps) {
+  const [verificationUrl, setVerificationUrl] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  async function handleStart() {
+    setIsBusy(true);
+    setErrorMessage(null);
+
+    const result = await verifyCallLinkBookingField({
+      organizationId,
+      callLinkId: callLink.id,
+    });
+    setIsBusy(false);
+    if (!result.ok) {
+      setErrorMessage(result.error.message);
+      return;
+    }
+    setVerificationUrl(result.data.verificationUrl);
+  }
+
+  if (callLink.bookingFieldVerifiedAt !== null) {
+    return <Badge variant="secondary">Booking question verified</Badge>;
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-muted-foreground text-xs">
+        Not verified. Until a booking comes back through this link carrying its
+        token, it cannot be sent to a candidate.
+      </span>
+
+      {verificationUrl === null ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isBusy}
+          className="w-fit cursor-pointer"
+          onClick={handleStart}
+        >
+          Verify booking question
+        </Button>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <span className="text-muted-foreground text-xs">
+            Add a hidden Short Text booking question with the identifier{" "}
+            <code className="font-mono">{BOOKING_REF_FIELD}</code> to this event
+            type, then book this URL once. It produces no call.
+          </span>
+          <div className="flex items-center gap-2">
+            <code className="bg-muted text-muted-foreground min-w-0 flex-1 truncate rounded-md px-2 py-1.5 font-mono text-xs">
+              {verificationUrl}
+            </code>
+            <CopyValueButton value={verificationUrl} label="Copy" />
+          </div>
+        </div>
+      )}
+
+      {errorMessage === null ? null : (
+        <Alert variant="destructive">
+          <Warning />
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  );
+}
+
 function CallLinkRow({
   callLink,
   isBusy,
+  verificationOrganizationId,
   onSave,
   onMakeDefault,
   onDelete,
@@ -167,7 +256,9 @@ function CallLinkRow({
           <Button
             type="button"
             size="sm"
-            disabled={isBusy || draft.label.trim() === "" || draft.url.trim() === ""}
+            disabled={
+              isBusy || draft.label.trim() === "" || draft.url.trim() === ""
+            }
             className="cursor-pointer"
             onClick={() => {
               onSave(draft);
@@ -191,59 +282,70 @@ function CallLinkRow({
   }
 
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col">
-        <span className="flex items-center gap-2 text-sm font-medium">
-          {callLink.label}
-          {callLink.isDefault ? <Badge variant="secondary">Default</Badge> : null}
-        </span>
-        <span className="text-muted-foreground truncate font-mono text-xs">
-          {CALL_LINK_KIND_LABELS[callLink.kind]} · {callLink.url}
-        </span>
-      </div>
+    <li className="flex flex-col gap-2 py-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            {callLink.label}
+            {callLink.isDefault ? (
+              <Badge variant="secondary">Default</Badge>
+            ) : null}
+          </span>
+          <span className="text-muted-foreground truncate font-mono text-xs">
+            {CALL_LINK_KIND_LABELS[callLink.kind]} · {callLink.url}
+          </span>
+        </div>
 
-      <div className="flex items-center gap-2">
-        {callLink.isDefault ? null : (
+        <div className="flex items-center gap-2">
+          {callLink.isDefault ? null : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={isBusy}
+              className="cursor-pointer"
+              onClick={onMakeDefault}
+            >
+              <Star />
+              Make default
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
             variant="ghost"
             disabled={isBusy}
             className="cursor-pointer"
-            onClick={onMakeDefault}
+            onClick={() =>
+              setDraft({
+                label: callLink.label,
+                url: callLink.url,
+                kind: callLink.kind,
+              })
+            }
           >
-            <Star />
-            Make default
+            Edit
           </Button>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={isBusy}
-          className="cursor-pointer"
-          onClick={() =>
-            setDraft({
-              label: callLink.label,
-              url: callLink.url,
-              kind: callLink.kind,
-            })
-          }
-        >
-          Edit
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={isBusy}
-          className="cursor-pointer"
-          onClick={onDelete}
-        >
-          <Trash />
-          Delete
-        </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={isBusy}
+            className="cursor-pointer"
+            onClick={onDelete}
+          >
+            <Trash />
+            Delete
+          </Button>
+        </div>
       </div>
+
+      {verificationOrganizationId === null ? null : (
+        <BookingFieldVerification
+          organizationId={verificationOrganizationId}
+          callLink={callLink}
+        />
+      )}
     </li>
   );
 }
@@ -299,11 +401,14 @@ function DeleteCallLinkDialog({
 export function CallLinkEditor({
   organizationId,
   callLinks: initialCallLinks,
+  hasSchedulingIntegration,
 }: CallLinkEditorProps) {
   const router = useRouter();
   const [callLinks, setCallLinks] = useState(initialCallLinks);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
-  const [linkToDelete, setLinkToDelete] = useState<CallLinkSummary | null>(null);
+  const [linkToDelete, setLinkToDelete] = useState<CallLinkSummary | null>(
+    null,
+  );
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -325,10 +430,7 @@ export function CallLinkEditor({
     }
 
     const saved = result.data;
-    setCallLinks([
-      ...callLinks.filter((link) => link.id !== saved.id),
-      saved,
-    ]);
+    setCallLinks([...callLinks.filter((link) => link.id !== saved.id), saved]);
     if (callLinkId === null) setDraft(EMPTY_DRAFT);
     router.refresh();
   }
@@ -418,6 +520,12 @@ export function CallLinkEditor({
                 key={callLink.id}
                 callLink={callLink}
                 isBusy={isBusy}
+                verificationOrganizationId={
+                  hasSchedulingIntegration &&
+                  callLink.kind === CallLinkKind.CalCom
+                    ? organizationId
+                    : null
+                }
                 onSave={(next) => handleSave(callLink.id, next)}
                 onMakeDefault={() => handleMakeDefault(callLink.id)}
                 onDelete={() => setLinkToDelete(callLink)}

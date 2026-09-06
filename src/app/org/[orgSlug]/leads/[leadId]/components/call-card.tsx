@@ -7,7 +7,12 @@ import { closeLeadCall } from "@/app/org/[orgSlug]/actions";
 import { CallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-form";
 import { CompleteCallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/complete-call-form";
 import { CALL_KIND_LABELS, CALL_STATUS_LABELS } from "@/lib/constants/calls";
-import { CallCardForm, CallFormMode, CallStatus } from "@/lib/enums/calls";
+import {
+  CallBookingSource,
+  CallCardForm,
+  CallFormMode,
+  CallStatus,
+} from "@/lib/enums/calls";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { CallView } from "@/lib/types/calls";
 import type { LeadCallControls } from "@/lib/types/leads";
@@ -94,6 +99,11 @@ export function CallCard({ call, isUpcoming, controls }: CallCardProps) {
   const [isCancelling, setIsCancelling] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Cal.com owns the time and the URL on a call it booked: editing either here
+  // would be overwritten by the next delivery, so the service refuses it and
+  // the button is not offered rather than failing under the reader's hands.
+  const isManagedExternally = call.bookingSource === CallBookingSource.CalCom;
+
   const crew =
     call.participants.length === 0
       ? "Nobody from the workspace"
@@ -165,15 +175,21 @@ export function CallCard({ call, isUpcoming, controls }: CallCardProps) {
               >
                 Close it out
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="cursor-pointer"
-                onClick={() => setOpenForm(CallCardForm.Reschedule)}
-              >
-                Reschedule
-              </Button>
+              {isManagedExternally ? (
+                <span className="text-muted-foreground text-xs">
+                  Move it in Cal.com — it lands back here.
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="cursor-pointer"
+                  onClick={() => setOpenForm(CallCardForm.Reschedule)}
+                >
+                  Reschedule
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

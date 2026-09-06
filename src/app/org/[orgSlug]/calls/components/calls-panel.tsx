@@ -1,5 +1,6 @@
 import { ArrowSquareOut } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
+import { UnmatchedBookings } from "@/app/org/[orgSlug]/calls/components/unmatched-bookings";
 import { CALL_KIND_LABELS, CALL_STATUS_LABELS } from "@/lib/constants/calls";
 import { CallStatus } from "@/lib/enums/calls";
 import { pluralize } from "@/lib/helpers/common/pluralize";
@@ -10,6 +11,8 @@ import { Card, CardContent } from "@/shadcn-components/card";
 import { LocalDateTime } from "@/shared-components/local-date-time";
 import { requireWorkspace } from "@/server/organizations";
 import { listOrganizationCalls } from "@/server/services/calls/list-organization-calls";
+import { listUnmatchedBookings } from "@/server/services/calls/list-unmatched-bookings";
+import { listLeadOptions } from "@/server/services/leads/list-lead-options";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -111,10 +114,20 @@ function CallSection({
 export async function CallsPanel({ orgSlug }: CallsPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
-  const rows = await listOrganizationCalls({
-    organizationId: workspace.organizationId,
-    actorUserId: workspace.userId,
-  });
+  const [rows, unmatchedBookings, leadOptions] = await Promise.all([
+    listOrganizationCalls({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+    }),
+    listUnmatchedBookings({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+    }),
+    listLeadOptions({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+    }),
+  ]);
   const open = rows.filter((row) => row.call.status === CallStatus.Scheduled);
   const closed = rows
     .filter((row) => row.call.status !== CallStatus.Scheduled)
@@ -123,6 +136,12 @@ export async function CallsPanel({ orgSlug }: CallsPanelProps) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Calls</h1>
+
+      <UnmatchedBookings
+        organizationId={workspace.organizationId}
+        bookings={unmatchedBookings}
+        leadOptions={leadOptions}
+      />
 
       <CallSection
         title="Open"

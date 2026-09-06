@@ -51,9 +51,28 @@ export async function upsertCallLink({
       await lockOrganizationForCallLinks({ organizationId, database: transaction });
 
       if (callLinkId !== null) {
+        const [existing] = await transaction
+          .select({ url: organizationCallLink.url })
+          .from(organizationCallLink)
+          .where(
+            and(
+              eq(organizationCallLink.id, callLinkId),
+              eq(organizationCallLink.organizationId, organizationId),
+            ),
+          )
+          .limit(1);
+        if (!existing) throw new CallLinkNotFoundError();
+
         const [updated] = await transaction
           .update(organizationCallLink)
-          .set({ label, url, kind })
+          .set({
+            label,
+            url,
+            kind,
+            // A different URL is a different event type, which has proven
+            // nothing about carrying the hidden booking question.
+            bookingFieldVerifiedAt: existing.url === url ? undefined : null,
+          })
           .where(
             and(
               eq(organizationCallLink.id, callLinkId),
@@ -98,6 +117,7 @@ export async function upsertCallLink({
       url: row.url,
       kind: toCallLinkKind(row.kind),
       isDefault: row.isDefault,
+      bookingFieldVerifiedAt: row.bookingFieldVerifiedAt,
       createdAt: row.createdAt,
     };
   } catch (error) {

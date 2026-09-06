@@ -1,6 +1,8 @@
 import type { LeadSource, LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/leads";
+import type { IntegrationStatus } from "@/lib/enums/integrations";
 import type { SearchTerminalEvidence, SearchTerminalRepository, SearchTerminalVerdict } from "@/lib/schemas";
 import type { CallLinkSummary, CallView } from "@/lib/types/calls";
+import type { BookingInviteSummary } from "@/lib/types/integrations";
 import type { WorkspaceMemberRow } from "@/lib/types/organizations";
 import type { PipelineStageSummary } from "@/lib/types/pipelines";
 
@@ -11,6 +13,15 @@ import type { PipelineStageSummary } from "@/lib/types/pipelines";
 // isSearchable travels with the summary because a lead outlives the opt-in that
 // created it: someone can withdraw from search after being shortlisted, and the
 // lead page has to say so rather than quietly showing a stale profile.
+// Deliberately three fields: this is a picker, and anything more about a lead
+// belongs on the lead's own page rather than in a dropdown.
+/** One lead as a picker names it. */
+export type LeadOption = {
+  leadId: string;
+  candidateName: string;
+  pipelineName: string;
+};
+
 /** The person behind a lead, as every lead surface renders them. */
 export type LeadCandidateSummary = {
   candidateProfileId: string;
@@ -160,4 +171,8 @@ export type LeadDetail = {
   callLinks: CallLinkSummary[];
   /** Everyone who could be put on a call, for the same reason. */
   members: WorkspaceMemberRow[];
+  /** Null when the workspace has connected no scheduling provider at all. */
+  schedulingStatus: IntegrationStatus | null;
+  /** Every booking link minted for this lead, newest first. */
+  bookingInvites: BookingInviteSummary[];
 };
