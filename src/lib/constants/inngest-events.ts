@@ -18,3 +18,6 @@ export const INNGEST_EVENT_CLAIMS_VERIFY = "claims/profile.verify";
 
 /** Fired when a source row changes and its chunks need re-embedding. */
 export const INNGEST_EVENT_CHUNKS_EMBED = "chunks/profile.embed";
+
+/** Fired once a GitHub webhook delivery is verified and logged. */
+export const INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS = "github/webhook.process";

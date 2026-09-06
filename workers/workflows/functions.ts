@@ -2,6 +2,7 @@ import type { InngestFunction } from "inngest";
 import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
+import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 
@@ -15,6 +16,7 @@ export const functions: InngestFunction.Any[] = [
   embedProfileChunksFunction,
   extractProfileClaimsFunction,
   ingestGithubAccountFunction,
+  processGithubWebhookDeliveryFunction,
   parseResumeDocumentFunction,
   verifyProfileClaimsFunction,
 ];
