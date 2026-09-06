@@ -1594,6 +1594,67 @@ export const calWebhookEnvelopeSchema = z.looseObject({
 });
 export type CalWebhookEnvelope = z.infer<typeof calWebhookEnvelopeSchema>;
 
+// `id` is a UUID string and `userId` is a number on the same object — Cal.com's
+// docs type both as numbers, and a live POST proved only the second right.
+// Loose because a read carries createdAt, teamId and eventTypeId that a create
+// response omits, and provisioning reads neither.
+/** One webhook as Cal.com's v2 API describes it. */
+export const calWebhookSchema = z.looseObject({
+  id: z.string().min(1),
+  subscriberUrl: z.string().min(1),
+  triggers: z.array(z.string()),
+  active: z.boolean(),
+  version: z.string().nullish(),
+});
+export type CalWebhook = z.infer<typeof calWebhookSchema>;
+
+/** A single-webhook response from create, read or delete. */
+export const calWebhookResponseSchema = z.object({ data: calWebhookSchema });
+export type CalWebhookResponse = z.infer<typeof calWebhookResponseSchema>;
+
+/** Every webhook on the account the key belongs to. */
+export const calWebhookListResponseSchema = z.object({
+  data: z.array(calWebhookSchema),
+});
+export type CalWebhookListResponse = z.infer<
+  typeof calWebhookListResponseSchema
+>;
+
+// Only the fields the picker renders and stores; an event type carries dozens
+// more that nothing here reads.
+/** One bookable link on the connected Cal.com account. */
+export const calEventTypeSchema = z.looseObject({
+  id: z.union([z.number(), z.string()]),
+  title: z.string().min(1),
+  slug: z.string().min(1),
+  lengthInMinutes: z.number().nullish(),
+  hidden: z.boolean().nullish(),
+});
+export type CalEventType = z.infer<typeof calEventTypeSchema>;
+
+/** The event types the connected account can be booked through. */
+export const calEventTypeListResponseSchema = z.object({
+  data: z.array(calEventTypeSchema),
+});
+export type CalEventTypeListResponse = z.infer<
+  typeof calEventTypeListResponseSchema
+>;
+
+// Reconcile compares these against call rows, so uid and status are the only
+// required fields; everything else is read from the booking payload parser.
+/** The bookings Cal.com holds, as the reconcile pass reads them. */
+export const calBookingListResponseSchema = z.object({
+  data: z.array(
+    z.looseObject({
+      uid: z.string().min(1),
+      status: z.string().nullish(),
+    }),
+  ),
+});
+export type CalBookingListResponse = z.infer<
+  typeof calBookingListResponseSchema
+>;
+
 // /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
