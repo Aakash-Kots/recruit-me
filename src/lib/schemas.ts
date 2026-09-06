@@ -643,7 +643,7 @@ export type SearchTerminalRepository = z.infer<
 export const searchTerminalResultSchema = z.object({
   candidateProfileId: z.string(),
   /** Carried so the viewer's own row can say so, rather than appearing unexplained. */
-  userId: z.string(),
+  userId: z.string().nullable(),
   name: z.string(),
   headline: z.string().nullable(),
   location: z.string().nullable(),

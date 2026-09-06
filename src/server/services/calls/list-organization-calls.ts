@@ -1,5 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { toCandidateDisplayName } from "@/lib/helpers/candidate-profile/to-candidate-display-name";
 import type { WorkspaceCallRow } from "@/lib/types/calls";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -40,7 +41,6 @@ export async function listOrganizationCalls({
     database,
   });
 
-  const candidateUser = alias(user, "candidate_user");
   const schedulerUser = alias(user, "scheduler_user");
 
   const rows = await database
@@ -54,7 +54,7 @@ export async function listOrganizationCalls({
       meetingUrl: call.meetingUrl,
       summary: call.summary,
       scheduledByName: schedulerUser.name,
-      candidateName: candidateUser.name,
+      candidateDisplayName: candidateProfile.displayName,
       pipelineName: pipeline.name,
     })
     .from(call)
@@ -64,7 +64,6 @@ export async function listOrganizationCalls({
       candidateProfile,
       eq(candidateProfile.id, lead.candidateProfileId),
     )
-    .innerJoin(candidateUser, eq(candidateUser.id, candidateProfile.userId))
     .leftJoin(schedulerUser, eq(schedulerUser.id, call.createdByUserId))
     .where(eq(call.organizationId, organizationId))
     .orderBy(asc(call.scheduledAt));
@@ -93,7 +92,7 @@ export async function listOrganizationCalls({
       : [
           {
             call: view,
-            candidateName: row.candidateName,
+            candidateName: toCandidateDisplayName(row.candidateDisplayName),
             pipelineName: row.pipelineName,
           },
         ];

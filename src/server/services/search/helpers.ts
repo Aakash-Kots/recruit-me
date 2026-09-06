@@ -180,7 +180,8 @@ export function buildHardFilters(intent: SearchIntent): SQL[] {
 
   // A searcher currently sees themselves, and CandidateCardHeader lets them
   // shortlist themselves for the same reason. Both reverse together once there
-  // is a second profile: add ne(candidateProfile.userId, viewerUserId) here.
+  // is a second profile: add or(isNull(candidateProfile.userId), ne(...)) here,
+  // since a bare ne() drops every imported profile — NULL <> 'x' is NULL.
 
   // minYearsExperience and locations are parsed but never filtered on:
   // candidate_profile.years_experience and .location have no writer yet, so every

@@ -1,4 +1,5 @@
 import { and, eq, inArray, max } from "drizzle-orm";
+import { toCandidateDisplayName } from "@/lib/helpers/candidate-profile/to-candidate-display-name";
 import type { LeadCandidateSummary } from "@/lib/types/leads";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
@@ -6,7 +7,6 @@ import {
   lead,
   leadNote,
   leadStageTransition,
-  user,
 } from "@/server/db/schema";
 import type { Lead, LeadNote } from "@/server/db/types";
 
@@ -84,20 +84,26 @@ export async function readLeadCandidateSummaries({
 }: ReadLeadCandidateSummariesInput): Promise<LeadCandidateSummary[]> {
   if (candidateProfileIds.length === 0) return [];
 
-  return database
+  const rows = await database
     .select({
       candidateProfileId: candidateProfile.id,
-      userId: user.id,
-      name: user.name,
-      image: user.image,
+      displayName: candidateProfile.displayName,
       headline: candidateProfile.headline,
       location: candidateProfile.location,
       yearsExperience: candidateProfile.yearsExperience,
       isSearchable: candidateProfile.isSearchable,
     })
     .from(candidateProfile)
-    .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(inArray(candidateProfile.id, candidateProfileIds));
+
+  return rows.map((row) => ({
+    candidateProfileId: row.candidateProfileId,
+    name: toCandidateDisplayName(row.displayName),
+    headline: row.headline,
+    location: row.location,
+    yearsExperience: row.yearsExperience,
+    isSearchable: row.isSearchable,
+  }));
 }
 
 // The latest transition is when the lead entered where it stands now, which is

@@ -14,6 +14,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
+import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
 import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
@@ -93,6 +94,11 @@ export const chunkTypeEnum = pgEnum("chunk_type", [
   "repo_summary",
   "commit_cluster",
   "claim_statement",
+]);
+
+export const candidateProfileOriginEnum = pgEnum("candidate_profile_origin", [
+  "self_registered",
+  "imported",
 ]);
 
 export const organizationRoleEnum = pgEnum("organization_role", [
@@ -320,16 +326,26 @@ export const invitation = pgTable(
 /* Domain tables */
 // /////////////////////////////////////////////
 
-// One row per user, created at signup — every user is a candidate, so no role
-// column exists. isSearchable is the only gate on the search index: opt-in only.
+// One row per candidate. Self-registered rows are created at signup; imported
+// rows carry no user until the person signs up and claims one. isSearchable is
+// the only gate on the search index: opt-in only.
 export const candidateProfile = pgTable("candidate_profile", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
+  // Nullable so an imported profile can exist with no account behind it.
+  // Postgres treats every NULL as distinct, so the unique constraint still
+  // holds one profile per real user while permitting many unclaimed rows.
   userId: text("user_id")
-    .notNull()
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
+  origin: candidateProfileOriginEnum("origin")
+    .notNull()
+    .default(CandidateProfileOrigin.SelfRegistered),
+  // Display identity lives here rather than being joined from `user`, because
+  // an imported profile has no user row to join to.
+  displayName: text("display_name"),
+  avatarUrl: text("avatar_url"),
   headline: text("headline"),
   location: text("location"),
   yearsExperience: integer("years_experience"),
@@ -631,35 +647,46 @@ export const callParticipant = pgTable(
 // githubUserNodeId is the GraphQL node ID that history(author:) filters on;
 // githubUserDatabaseId is the numeric id Better Auth stores in account.accountId.
 // Neither substitutes for the other, so both are kept.
-export const githubAccount = pgTable("github_account", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  candidateProfileId: text("candidate_profile_id")
-    .notNull()
-    .unique()
-    .references(() => candidateProfile.id, { onDelete: "cascade" }),
-  githubUserNodeId: text("github_user_node_id").notNull(),
-  githubUserDatabaseId: text("github_user_database_id").notNull(),
-  login: text("login").notNull(),
-  syncStatus: githubSyncStatusEnum("sync_status").notNull().default("pending"),
-  // Makes a run that died before its failure handler could reach it detectable;
-  // without it a stuck "syncing" row is indistinguishable from a live one.
-  syncStartedAt: timestamp("sync_started_at"),
-  lastSyncedAt: timestamp("last_synced_at"),
-  lastSyncError: text("last_sync_error"),
-  // GitHub still had repository pages left when the page guard stopped paging.
-  // Recorded because evidence must be able to say "capped", and a bundle that
-  // cannot tell a cap from an absence invites a verdict of contradicted.
-  repositoryListTruncated: boolean("repository_list_truncated")
-    .notNull()
-    .default(false),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at")
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const githubAccount = pgTable(
+  "github_account",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .unique()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    githubUserNodeId: text("github_user_node_id").notNull(),
+    githubUserDatabaseId: text("github_user_database_id").notNull(),
+    login: text("login").notNull(),
+    syncStatus: githubSyncStatusEnum("sync_status").notNull().default("pending"),
+    // Makes a run that died before its failure handler could reach it detectable;
+    // without it a stuck "syncing" row is indistinguishable from a live one.
+    syncStartedAt: timestamp("sync_started_at"),
+    lastSyncedAt: timestamp("last_synced_at"),
+    lastSyncError: text("last_sync_error"),
+    // GitHub still had repository pages left when the page guard stopped paging.
+    // Recorded because evidence must be able to say "capped", and a bundle that
+    // cannot tell a cap from an absence invites a verdict of contradicted.
+    repositoryListTruncated: boolean("repository_list_truncated")
+      .notNull()
+      .default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // GitHub's numeric id, not the login: logins can be renamed, ids cannot.
+    // Without this, importing a login that already exists silently produces two
+    // profiles for one human, and a recruiter sees them twice.
+    uniqueIndex("github_account_user_database_id_idx").on(
+      table.githubUserDatabaseId,
+    ),
+  ],
+);
 
 export const githubRepository = pgTable(
   "github_repository",

@@ -46,7 +46,8 @@ export type AggregatedCandidate = {
 /** The profile fields a recalled person is rendered with. */
 export type CandidateProfileSummary = {
   candidateProfileId: string;
-  userId: string;
+  /** Null for an imported profile that has never claimed a Better Auth user. */
+  userId: string | null;
   name: string;
   headline: string | null;
   location: string | null;

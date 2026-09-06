@@ -3,6 +3,7 @@ import { GithubPersistenceError } from "@/lib/errors/github";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubAccount } from "@/server/db/schema";
 import type { GithubAccount } from "@/server/db/types";
+import { isUniqueViolation } from "@/server/services/organizations/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -34,6 +35,8 @@ export async function upsertGithubAccount(
     lastSyncError: null,
   };
 
+  // One GitHub identity on two profiles trips a unique index no conflict
+  // clause covers, so it arrives as a raw driver error rather than an upsert.
   const [upserted] = await database
     .insert(githubAccount)
     .values({ candidateProfileId: input.candidateProfileId, ...identity })
@@ -42,7 +45,15 @@ export async function upsertGithubAccount(
       // $onUpdate does not fire inside a conflict set clause, so updatedAt is explicit.
       set: { ...identity, updatedAt: new Date() },
     })
-    .returning();
+    .returning()
+    .catch((error: unknown) => {
+      if (isUniqueViolation(error)) {
+        throw new GithubPersistenceError(
+          `GitHub user ${input.githubUserDatabaseId} (${input.login}) is already attached to a candidate profile other than ${input.candidateProfileId}`,
+        );
+      }
+      throw error;
+    });
 
   if (!upserted) {
     throw new GithubPersistenceError(
