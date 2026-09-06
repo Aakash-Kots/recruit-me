@@ -7,7 +7,7 @@ import { env } from "@/env";
 /* Types */
 // /////////////////////////////////////////////
 
-type CreateInstallationOctokitInput = {
+type CreateInstallationTokenInput = {
   installationId: string;
   /** Bare repository names, never `owner/repo`; omitted for an account-wide token. */
   repositoryNames?: string[];
@@ -77,21 +77,30 @@ export function createAppOctokit(): Octokit {
   });
 }
 
-// The token is minted here and handed to a plain Octokit rather than left to the
-// strategy, so every caller shares one cache. A token must never cross an
-// Inngest step boundary: activities call this themselves.
-/** An Octokit acting as one installation, optionally narrowed to some repositories. */
-export async function createInstallationOctokit({
+// A token must never cross an Inngest step boundary, and must never be returned
+// from a step: step output is checkpointed into run state and readable from the
+// dashboard. Callers that need one mint it themselves, inside the activity.
+/** A raw installation token, for the GraphQL client Octokit does not cover. */
+export async function createInstallationToken({
   installationId,
   repositoryNames,
-}: CreateInstallationOctokitInput): Promise<Octokit> {
+}: CreateInstallationTokenInput): Promise<string> {
   const authentication = await readAppAuth()({
     type: "installation",
     installationId,
     ...(repositoryNames === undefined ? {} : { repositoryNames }),
   });
 
-  return new Octokit({ auth: authentication.token });
+  return authentication.token;
+}
+
+// Built on the token rather than on the auth strategy so that both callers share
+// one cache: a strategy instance per Octokit would re-mint on every request.
+/** An Octokit acting as one installation, optionally narrowed to some repositories. */
+export async function createInstallationOctokit(
+  input: CreateInstallationTokenInput,
+): Promise<Octokit> {
+  return new Octokit({ auth: await createInstallationToken(input) });
 }
 
 // Revocation lags this cache by up to an hour per process, so a token that still

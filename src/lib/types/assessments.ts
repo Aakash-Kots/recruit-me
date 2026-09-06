@@ -11,6 +11,7 @@ import type {
   PullRequestState,
 } from "@/lib/enums/assessments";
 import type { GithubAccountType } from "@/lib/enums/github-app";
+import type { PipelineStageSummary } from "@/lib/types/pipelines";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -123,6 +124,9 @@ export type AssessmentBusinessDetail = {
   provisioningError: string | null;
   milestones: AssessmentMilestones;
   repository: AssessmentRepositoryView | null;
+  /** The pipeline the lead sits in, so completion can offer its stages. */
+  pipelineId: string;
+  stages: PipelineStageSummary[];
 };
 
 /** One assessment as the candidate list renders it. */
