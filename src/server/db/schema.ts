@@ -173,6 +173,12 @@ export const githubInstallationStatusEnum = pgEnum(
   ["active", "suspended", "removed"],
 );
 
+export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
+  "draft",
+  "active",
+  "archived",
+]);
+
 export const webhookProviderEnum = pgEnum("webhook_provider", [
   "github",
   "cal_com",
@@ -792,6 +798,83 @@ export const githubAppInstallation = pgTable("github_app_installation", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+// /////////////////////////////////////////////
+/* Assessment tables */
+// /////////////////////////////////////////////
+
+// What a workspace asks candidates to build: authored once, issued many times.
+// Editing a brief that has been issued bumps `version` rather than rewriting
+// what an assessment was sent with.
+export const assessmentBrief = pgTable(
+  "assessment_brief",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    expectedHours: integer("expected_hours").notNull(),
+    deadlineDays: integer("deadline_days").notNull(),
+    stackTags: text("stack_tags").array().notNull().default([]),
+    // Validated against the installation when it is saved, so a typo fails at
+    // authoring. GitHub can un-template or archive it afterwards, so
+    // provisioning re-checks rather than trusting this column.
+    templateRepositoryFullName: text("template_repository_full_name"),
+    status: assessmentBriefStatusEnum("status").notNull().default("draft"),
+    // Bumped on any edit after the first issue; criteria and assessments pin it.
+    version: integer("version").notNull().default(1),
+    // Stamped when a brief is first issued. Non-null is the whole versioning
+    // trigger: an edit after it copies the criteria forward under a new version.
+    firstIssuedAt: timestamp("first_issued_at"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("assessment_brief_org_status_idx").on(
+      table.organizationId,
+      table.status,
+    ),
+  ],
+);
+
+// Rows rather than a JSON blob on the brief, because scoring joins on the
+// criterion id. A row is never rewritten across versions: an edit to an issued
+// brief inserts a whole new generation, so every reader must filter by
+// `briefVersion` as well as `briefId`.
+export const assessmentRubricCriterion = pgTable(
+  "assessment_rubric_criterion",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    briefId: text("brief_id")
+      .notNull()
+      .references(() => assessmentBrief.id, { onDelete: "cascade" }),
+    briefVersion: integer("brief_version").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    // Summing to whatever the company likes; shares are normalized at read time.
+    weight: integer("weight").notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    uniqueIndex("assessment_rubric_criterion_brief_version_position_idx").on(
+      table.briefId,
+      table.briefVersion,
+      table.position,
+    ),
+  ],
+);
 
 // /////////////////////////////////////////////
 /* Resume ingestion tables */

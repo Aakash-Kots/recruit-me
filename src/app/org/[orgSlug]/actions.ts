@@ -16,6 +16,7 @@ import {
   callIdSchema,
   callLinkIdSchema,
   completeCallSchema,
+  createBriefSchema,
   createJoinLinkSchema,
   createPipelineSchema,
   invitationIdSchema,
@@ -26,20 +27,29 @@ import {
   organizationIdSchema,
   organizationMemberSchema,
   scheduleCallSchema,
+  setBriefStatusSchema,
   setLeadStatusSchema,
   shortlistCandidateSchema,
+  updateBriefSchema,
   updateCallSchema,
   updateLeadNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
   updatePipelineSchema,
   updatePipelineStagesSchema,
+  updateRubricSchema,
   upsertCallLinkSchema,
+  validateTemplateRepositorySchema,
 } from "@/lib/schemas";
 import type { GithubInstallStart } from "@/lib/types/github-app";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
+import { createBrief } from "@/server/services/assessment-briefs/create-brief";
+import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
+import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
+import { updateRubric } from "@/server/services/assessment-briefs/update-rubric";
+import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
 import { cancelCall } from "@/server/services/calls/cancel-call";
 import { completeCall } from "@/server/services/calls/complete-call";
@@ -442,5 +452,70 @@ export const disconnectGithub = createAuthenticatedAction({
     disconnectGithubInstallation({
       organizationId: input.organizationId,
       actorUserId: user.id,
+    }),
+});
+
+/** Start a brief in this workspace, already carrying the default rubric. */
+export const createWorkspaceBrief = createAuthenticatedAction({
+  schema: createBriefSchema,
+  handler: ({ input, user }) =>
+    createBrief({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      title: input.title,
+    }),
+});
+
+/** Save a brief's prose and expectations. */
+export const saveWorkspaceBrief = createAuthenticatedAction({
+  schema: updateBriefSchema,
+  handler: ({ input, user }) =>
+    updateBrief({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      briefId: input.briefId,
+      title: input.title,
+      body: input.body,
+      expectedHours: input.expectedHours,
+      deadlineDays: input.deadlineDays,
+      stackTags: input.stackTags,
+      templateRepositoryFullName: input.templateRepositoryFullName,
+    }),
+});
+
+/** Save a brief's whole rubric: adds, renames, reorders and deletes. */
+export const saveWorkspaceBriefRubric = createAuthenticatedAction({
+  schema: updateRubricSchema,
+  handler: ({ input, user }) =>
+    updateRubric({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      briefId: input.briefId,
+      criteria: input.criteria,
+    }),
+});
+
+/** Publish, un-publish, or archive a brief. */
+export const setWorkspaceBriefStatus = createAuthenticatedAction({
+  schema: setBriefStatusSchema,
+  handler: ({ input, user }) =>
+    setBriefStatus({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      briefId: input.briefId,
+      status: input.status,
+    }),
+});
+
+// Fired on blur rather than on save so a typo is caught while the author is
+// still looking at the field, and so each check is one deliberate round trip.
+/** Check a template repository against the workspace's App installation. */
+export const checkBriefTemplateRepository = createAuthenticatedAction({
+  schema: validateTemplateRepositorySchema,
+  handler: ({ input, user }) =>
+    validateTemplateRepository({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      templateRepositoryFullName: input.templateRepositoryFullName,
     }),
 });
