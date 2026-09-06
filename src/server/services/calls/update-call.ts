@@ -1,6 +1,10 @@
 import { eq } from "drizzle-orm";
-import { CallStatus, type CallKind } from "@/lib/enums/calls";
-import { CallNotFoundError, CallNotScheduledError } from "@/lib/errors/calls";
+import { CallBookingSource, CallStatus, type CallKind } from "@/lib/enums/calls";
+import {
+  CallManagedExternallyError,
+  CallNotFoundError,
+  CallNotScheduledError,
+} from "@/lib/errors/calls";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { call, callParticipant } from "@/server/db/schema";
 import {
@@ -33,8 +37,8 @@ type UpdateCallInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Only a call that is still ahead can be rewritten: a completed one is a
-// record of what happened, not a plan anybody can move.
+// Only a call that is still ahead and booked here can be rewritten: a completed
+// one is a record of what happened, and a Cal.com one is moved in Cal.com.
 /** Reschedule a booked call, re-point its link, or change who is on it. */
 export async function updateCall({
   organizationId,
@@ -62,6 +66,12 @@ export async function updateCall({
     });
     if (!row) throw new CallNotFoundError();
     if (row.status !== CallStatus.Scheduled) throw new CallNotScheduledError();
+    // Cal.com owns the time and the link on a booked call, and the next
+    // delivery would overwrite an edit made here, so the member would watch
+    // their own change snap back rather than being told it did not take.
+    if (row.bookingSource === CallBookingSource.CalCom) {
+      throw new CallManagedExternallyError();
+    }
 
     const url = await resolveMeetingUrl({
       organizationId,

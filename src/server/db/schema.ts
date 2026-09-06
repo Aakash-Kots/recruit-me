@@ -613,10 +613,7 @@ export const callBookingInvite = pgTable(
       .references(() => lead.id, { onDelete: "cascade" }),
     // Prefixed so the extractor can reject a non-token without a database read,
     // and so an operator reading a booking in Cal.com's own UI knows what it is.
-    token: text("token")
-      .notNull()
-      .unique()
-      .$defaultFn(() => `rm_${crypto.randomUUID().replaceAll("-", "")}`),
+    token: text("token").notNull().unique(),
     callLinkId: text("call_link_id").references(
       () => organizationCallLink.id,
       { onDelete: "set null" },

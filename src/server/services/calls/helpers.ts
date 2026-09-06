@@ -1,18 +1,28 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { CallLinkNotFoundError, CallParticipantNotMemberError } from "@/lib/errors/calls";
+import { CallBookingSource, type CallKind, type CallStatus } from "@/lib/enums/calls";
+import {
+  CallLinkNotFoundError,
+  CallParticipantNotMemberError,
+  CallWriteError,
+} from "@/lib/errors/calls";
 import { toCallKind } from "@/lib/helpers/calls/to-call-kind";
 import { toCallStatus } from "@/lib/helpers/calls/to-call-status";
 import type { CallParticipantSummary, CallView } from "@/lib/types/calls";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   call,
+  callBookingInvite,
   callParticipant,
   member,
   organization,
   organizationCallLink,
   user,
 } from "@/server/db/schema";
-import type { Call } from "@/server/db/types";
+import type {
+  Call,
+  CallBookingInvite,
+  OrganizationCallLink,
+} from "@/server/db/types";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -66,6 +76,44 @@ type AttachCallParticipantsInput = {
 
 type ReadLeadCallViewsInput = {
   leadId: string;
+  database: DbOrTransaction;
+};
+
+type FindBookingInviteByTokenInput = {
+  organizationId: string;
+  token: string;
+  database: DbOrTransaction;
+};
+
+type FindCallLinkByVerificationTokenInput = {
+  organizationId: string;
+  token: string;
+  database: DbOrTransaction;
+};
+
+type FindCallByExternalBookingUidInput = {
+  organizationId: string;
+  externalBookingUid: string;
+  database: DbOrTransaction;
+};
+
+type InsertBookingCallInput = {
+  organizationId: string;
+  leadId: string;
+  kind: CallKind;
+  status: CallStatus;
+  scheduledAt: Date;
+  durationMinutes: number;
+  meetingUrl: string;
+  /** Null when a member attached a booking that carried no token. */
+  bookingInviteId: string | null;
+  externalBookingUid: string;
+  bookedAt: Date;
+  cancelledAt: Date | null;
+  rescheduledFromCallId: string | null;
+  lastSyncedAt: Date;
+  /** Whoever sent the link, put on the call the way a booker is. */
+  hostUserId: string | null;
   database: DbOrTransaction;
 };
 
@@ -228,4 +276,121 @@ export async function readLeadCallViews({
     .where(eq(call.leadId, leadId));
 
   return attachCallParticipants({ rows, database });
+}
+
+// The token is unique across every workspace, but the organization is still in
+// the predicate: a token from another workspace must read as unknown, not leak.
+/** The invite one attribution token names, or null when nothing matches. */
+export async function findBookingInviteByToken({
+  organizationId,
+  token,
+  database,
+}: FindBookingInviteByTokenInput): Promise<CallBookingInvite | null> {
+  const [row] = await database
+    .select()
+    .from(callBookingInvite)
+    .where(
+      and(
+        eq(callBookingInvite.token, token),
+        eq(callBookingInvite.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
+// A verification booking carries a link-scoped token rather than a lead's, so
+// it proves the round trip without an invite and produces no call at all.
+/** The saved link one verification token belongs to, or null. */
+export async function findCallLinkByVerificationToken({
+  organizationId,
+  token,
+  database,
+}: FindCallLinkByVerificationTokenInput): Promise<OrganizationCallLink | null> {
+  const [row] = await database
+    .select()
+    .from(organizationCallLink)
+    .where(
+      and(
+        eq(organizationCallLink.bookingFieldVerificationToken, token),
+        eq(organizationCallLink.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
+/** The call one provider booking already produced, or null. */
+export async function findCallByExternalBookingUid({
+  organizationId,
+  externalBookingUid,
+  database,
+}: FindCallByExternalBookingUidInput): Promise<Call | null> {
+  const [row] = await database
+    .select()
+    .from(call)
+    .where(
+      and(
+        eq(call.organizationId, organizationId),
+        eq(call.externalBookingUid, externalBookingUid),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
+// The one place a provider booking becomes a call, shared by the webhook and by
+// a member attaching an unmatched booking by hand, so the two cannot drift.
+/** Write a call for one external booking and put its host on it. */
+export async function insertBookingCall({
+  organizationId,
+  leadId,
+  kind,
+  status,
+  scheduledAt,
+  durationMinutes,
+  meetingUrl,
+  bookingInviteId,
+  externalBookingUid,
+  bookedAt,
+  cancelledAt,
+  rescheduledFromCallId,
+  lastSyncedAt,
+  hostUserId,
+  database,
+}: InsertBookingCallInput): Promise<string> {
+  const [created] = await database
+    .insert(call)
+    .values({
+      organizationId,
+      leadId,
+      kind,
+      status,
+      scheduledAt,
+      durationMinutes,
+      meetingUrl,
+      bookingSource: CallBookingSource.CalCom,
+      bookingInviteId,
+      externalBookingUid,
+      bookedAt,
+      cancelledAt,
+      rescheduledFromCallId,
+      lastSyncedAt,
+      createdByUserId: hostUserId,
+    })
+    .returning({ id: call.id });
+  if (!created) throw new CallWriteError();
+
+  // Whoever sent the booking link is the host, exactly as whoever books a call
+  // by hand is on it. A booking nobody minted a link for has no host to add.
+  if (hostUserId !== null) {
+    await database
+      .insert(callParticipant)
+      .values({ callId: created.id, userId: hostUserId });
+  }
+
+  return created.id;
 }

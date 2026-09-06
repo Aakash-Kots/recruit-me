@@ -19,11 +19,20 @@ export type IntegrationSummary = {
   integrationId: string;
   provider: IntegrationProvider;
   status: IntegrationStatus;
-  /** Where this workspace's provider posts, for the operator to copy in. */
-  webhookUrl: string;
+  /** The path segment this workspace's provider posts to; the URL is built from it. */
+  endpointToken: string;
   externalAccountLabel: string | null;
   lastVerifiedAt: Date | null;
   connectedAt: Date;
+};
+
+// The signing secret is minted here rather than in Cal.com because the ingress
+// has to know it before the first delivery, and Cal.com will not tell us one.
+/** What connecting hands back, including the secret shown exactly once. */
+export type ConnectIntegrationResult = {
+  integration: IntegrationSummary;
+  /** Paste-once value; nothing can read it back, only replace it. */
+  webhookSigningSecret: string;
 };
 
 /** One minted booking link as the lead page renders it. */
@@ -35,6 +44,21 @@ export type BookingInviteSummary = {
   bookingCount: number;
   expiresAt: Date;
   createdAt: Date;
+};
+
+/** When a booking starts and how long it runs, read off its two timestamps. */
+export type BookingWindow = {
+  startsAt: Date;
+  durationMinutes: number;
+};
+
+/** Where one saved link stands on proving it carries the booking question. */
+export type CallLinkVerification = {
+  callLinkId: string;
+  /** Book this once to prove the round trip; it produces no call. */
+  verificationUrl: string;
+  /** Null until a booking has come back carrying the link's own token. */
+  verifiedAt: Date | null;
 };
 
 /** A booking that arrived verified but named no lead. */

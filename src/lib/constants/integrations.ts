@@ -27,6 +27,16 @@ export const BOOKING_INVITE_TTL_DAYS = 30;
 /** Most bookings one link may produce before it stops attributing. */
 export const BOOKING_INVITE_MAX_BOOKINGS = 5;
 
+// Mounted on the Hono server rather than the web app: webhooks are exactly the
+// non-web client that server exists for.
+/** Where Cal.com's per-workspace ingress is mounted, without its token. */
+export const CAL_WEBHOOK_PATH = "/api/webhooks/cal";
+
+// 32 bytes because the signature is HMAC-SHA256: a shorter secret weakens it
+// and a longer one is folded down to this anyway.
+/** How much entropy a minted webhook signing secret carries, in bytes. */
+export const WEBHOOK_SIGNING_SECRET_BYTES = 32;
+
 /** Attempts a Cal.com delivery is processed with before it is marked failed. */
 export const CAL_WEBHOOK_PROCESS_RETRIES = 3;
 
