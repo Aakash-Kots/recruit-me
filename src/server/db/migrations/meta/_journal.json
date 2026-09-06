@@ -141,6 +141,13 @@
       "when": 1788674996739,
       "tag": "0019_great_midnight",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1788675799110,
+      "tag": "0020_sour_guardsmen",
+      "breakpoints": true
     }
   ]
 }

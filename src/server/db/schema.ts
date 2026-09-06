@@ -577,6 +577,10 @@ export const organizationCallLink = pgTable(
     // another. Null blocks sending, because an unverified link loses bookings
     // silently rather than failing.
     bookingFieldVerifiedAt: timestamp("booking_field_verified_at"),
+    // Named on a booking that proves the round trip works. Separate from a lead
+    // invite because verifying a link cannot require an invite minted from it.
+    bookingFieldVerificationToken: text("booking_field_verification_token")
+      .unique(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
       .notNull()

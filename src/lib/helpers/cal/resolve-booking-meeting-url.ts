@@ -4,7 +4,7 @@ import type { CalBookingPayload } from "@/lib/schemas";
 /* Types */
 // /////////////////////////////////////////////
 
-type ResolveMeetingUrlInput = {
+type ResolveBookingMeetingUrlInput = {
   booking: CalBookingPayload;
   /** The invite's own booking URL, which is always a real link. */
   fallbackUrl: string;
@@ -28,10 +28,10 @@ function toHttpsUrl(value: string | null | undefined): string | null {
 // call.meetingUrl is not null, and a phone or in-person booking carries no URL
 // at all, so the invite's link is the floor rather than an empty string.
 /** Pick the best real meeting URL a booking offers, never returning null. */
-export function resolveMeetingUrl({
+export function resolveBookingMeetingUrl({
   booking,
   fallbackUrl,
-}: ResolveMeetingUrlInput): string {
+}: ResolveBookingMeetingUrlInput): string {
   return (
     toHttpsUrl(booking.videoCallData?.url) ??
     toHttpsUrl(booking.location) ??

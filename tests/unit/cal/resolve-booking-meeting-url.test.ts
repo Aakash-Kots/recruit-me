@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { resolveMeetingUrl } from "@/lib/helpers/cal/resolve-meeting-url";
+import { resolveBookingMeetingUrl } from "@/lib/helpers/cal/resolve-booking-meeting-url";
 import { type CalBookingPayload, calBookingPayloadSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -25,14 +25,14 @@ function buildBooking(overrides: Record<string, unknown>): CalBookingPayload {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("resolveMeetingUrl", () => {
+describe("resolveBookingMeetingUrl", () => {
   test("prefers the generated video call url", () => {
     const booking = buildBooking({
       videoCallData: { url: "https://meet.cal.com/room-1" },
       location: "https://zoom.us/j/2",
     });
 
-    expect(resolveMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
+    expect(resolveBookingMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
       "https://meet.cal.com/room-1",
     );
   });
@@ -40,7 +40,7 @@ describe("resolveMeetingUrl", () => {
   test("falls back to a location that is itself a link", () => {
     const booking = buildBooking({ location: "https://zoom.us/j/2" });
 
-    expect(resolveMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
+    expect(resolveBookingMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
       "https://zoom.us/j/2",
     );
   });
@@ -50,7 +50,7 @@ describe("resolveMeetingUrl", () => {
   test("falls back to the invite url for a phone booking", () => {
     const booking = buildBooking({ location: "+1 555 0100" });
 
-    expect(resolveMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
+    expect(resolveBookingMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
       FALLBACK_URL,
     );
   });
@@ -58,7 +58,7 @@ describe("resolveMeetingUrl", () => {
   test("falls back to the invite url for an in-person address", () => {
     const booking = buildBooking({ location: "12 Rue de Rivoli, Paris" });
 
-    expect(resolveMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
+    expect(resolveBookingMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
       FALLBACK_URL,
     );
   });
@@ -66,14 +66,14 @@ describe("resolveMeetingUrl", () => {
   test("refuses a non-https location scheme", () => {
     const booking = buildBooking({ location: "tel:+15550100" });
 
-    expect(resolveMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
+    expect(resolveBookingMeetingUrl({ booking, fallbackUrl: FALLBACK_URL })).toBe(
       FALLBACK_URL,
     );
   });
 
   test("falls back when the booking carries no location at all", () => {
     expect(
-      resolveMeetingUrl({ booking: buildBooking({}), fallbackUrl: FALLBACK_URL }),
+      resolveBookingMeetingUrl({ booking: buildBooking({}), fallbackUrl: FALLBACK_URL }),
     ).toBe(FALLBACK_URL);
   });
 });
