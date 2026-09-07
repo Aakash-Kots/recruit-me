@@ -35,10 +35,8 @@ type ParsePreviewProps = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The parser deliberately never splits on spaces (a stray sentence would
-// otherwise import a stranger), so a pasted space-separated list lands here
-// whole. Every piece being a plausible login on its own is what distinguishes
-// that mistake from an ordinary unrecognised line.
+// The parser never splits on spaces, so a space-separated list lands here whole;
+// every piece being a valid login is what marks it as that mistake.
 /** Whether an unrecognised token looks like several logins joined by spaces. */
 function looksSpaceSeparated(token: string): boolean {
   const parts = token.trim().split(/\s+/).filter(Boolean);

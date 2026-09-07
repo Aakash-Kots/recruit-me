@@ -23,6 +23,9 @@ export const runImportBatchFunction = inngest.createFunction(
   {
     id: "imports-run-batch",
     retries: IMPORT_BATCH_ITEM_RETRIES,
+    // Two runs of one batch would both claim its pending items, importing a
+    // login twice and double-counting the rollup.
+    singleton: { key: "event.data.batchId", mode: "skip" },
     onFailure: async ({ event, step }) => {
       const { batchId } = event.data.event.data;
       // Guarded inside the activity: a run that already completed is left alone.

@@ -52,6 +52,8 @@ export const retryFailedImportItemsAction = createAuthenticatedAction({
 
     if (retriedCount > 0) {
       await inngest.send({
+        // Not stable on purpose: a fixed id would drop every retry after the
+        // first. The workflow's singleton is what collapses a double click.
         id: `imports-batch-run-${input.batchId}-retry-${Date.now()}`,
         name: INNGEST_EVENT_IMPORTS_BATCH_RUN,
         data: { batchId: input.batchId },

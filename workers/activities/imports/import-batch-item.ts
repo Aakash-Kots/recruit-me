@@ -42,6 +42,9 @@ export async function executeImportBatchItemActivity(
 
     if (outcome.status === GithubImportItemStatus.Imported) {
       await inngest.send({
+        // A retried step must not queue a second ingest for the profile it
+        // already created; the id is unique to this import by construction.
+        id: `github-ingest-imported-${outcome.candidateProfileId}`,
         name: INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST,
         data: { candidateProfileId: outcome.candidateProfileId, login: input.login },
       });

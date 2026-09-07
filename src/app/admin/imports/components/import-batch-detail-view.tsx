@@ -55,6 +55,28 @@ type MeterSegmentProps = {
   colorClassName: string;
 };
 
+type BatchMeterProps = {
+  batch: ImportBatchSummary;
+};
+
+type RetryPanelProps = {
+  batch: ImportBatchSummary;
+  retryableFailedCount: number;
+  isRetrying: boolean;
+  retryError: string | null;
+  onRetry: () => void;
+};
+
+type ItemFilterBarProps = {
+  itemCount: number;
+  statusFilter: StatusFilter;
+  onChange: (statusFilter: StatusFilter) => void;
+};
+
+type ImportItemTableProps = {
+  items: ImportBatchItemDetail[];
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -92,7 +114,131 @@ function MeterSegment({ count, total, label, colorClassName }: MeterSegmentProps
   );
 }
 
-function BatchMeter({ batch }: { batch: ImportBatchSummary }) {
+function RetryPanel({
+  batch,
+  retryableFailedCount,
+  isRetrying,
+  retryError,
+  onRetry,
+}: RetryPanelProps) {
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border p-4">
+      <BatchMeter batch={batch} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-muted-foreground text-sm">
+          {retryableFailedCount === 0
+            ? "No retryable failures"
+            : `${pluralize(retryableFailedCount, "failure")} can be retried`}
+        </span>
+        <Button
+          variant="outline"
+          className="w-fit cursor-pointer"
+          disabled={retryableFailedCount === 0 || isRetrying}
+          onClick={onRetry}
+        >
+          {isRetrying ? "Retrying…" : "Retry failed"}
+        </Button>
+      </div>
+      {retryError === null ? null : (
+        <Alert variant="destructive">
+          <Warning />
+          <AlertDescription>{retryError}</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  );
+}
+
+function ItemFilterBar({ itemCount, statusFilter, onChange }: ItemFilterBarProps) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-medium">{pluralize(itemCount, "item")}</span>
+      <Select
+        value={statusFilter}
+        onValueChange={(value) => onChange(value as StatusFilter)}
+      >
+        <SelectTrigger className="w-48 cursor-pointer">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={STATUS_FILTER_ALL} className="cursor-pointer">
+            All statuses
+          </SelectItem>
+          {Object.values(GithubImportItemStatus).map((status) => (
+            <SelectItem key={status} value={status} className="cursor-pointer">
+              {GITHUB_IMPORT_ITEM_STATUS_LABELS[status]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function ImportItemTable({ items }: ImportItemTableProps) {
+  if (items.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        No items match this filter.
+      </p>
+    );
+  }
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Login</TableHead>
+          <TableHead>Outcome</TableHead>
+          <TableHead>Profile</TableHead>
+          <TableHead>Sync</TableHead>
+          <TableHead>Detail</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((item) => (
+          <TableRow key={item.id}>
+            <TableCell className="font-mono">{item.login}</TableCell>
+            <TableCell>
+              <Badge variant={toItemStatusBadgeVariant(item.status)}>
+                {item.status === null
+                  ? "Unknown"
+                  : GITHUB_IMPORT_ITEM_STATUS_LABELS[item.status]}
+              </Badge>
+            </TableCell>
+            <TableCell>
+              {item.candidateProfileId === null ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                <a
+                  href={`${GITHUB_BASE_URL}/${item.login}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary flex w-fit cursor-pointer items-center gap-1 hover:underline"
+                >
+                  {item.candidateDisplayName ?? item.login}
+                  <ArrowSquareOut className="size-3.5" />
+                </a>
+              )}
+            </TableCell>
+            <TableCell>
+              {item.githubSyncStatus === null ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                GITHUB_SYNC_STATUS_LABELS[item.githubSyncStatus]
+              )}
+            </TableCell>
+            <TableCell className="max-w-80 truncate">
+              {item.error ?? <span className="text-muted-foreground">—</span>}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function BatchMeter({ batch }: BatchMeterProps) {
   const pendingCount = Math.max(
     0,
     batch.totalCount -
@@ -183,113 +329,19 @@ export function ImportBatchDetailView({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 rounded-lg border p-4">
-        <BatchMeter batch={batch} />
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-muted-foreground text-sm">
-            {retryableFailedCount === 0
-              ? "No retryable failures"
-              : `${pluralize(retryableFailedCount, "failure")} can be retried`}
-          </span>
-          <Button
-            variant="outline"
-            className="w-fit cursor-pointer"
-            disabled={retryableFailedCount === 0 || isRetrying}
-            onClick={handleRetry}
-          >
-            {isRetrying ? "Retrying…" : "Retry failed"}
-          </Button>
-        </div>
-        {retryError === null ? null : (
-          <Alert variant="destructive">
-            <Warning />
-            <AlertDescription>{retryError}</AlertDescription>
-          </Alert>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium">
-          {pluralize(filteredItems.length, "item")}
-        </span>
-        <Select
-          value={statusFilter}
-          onValueChange={(value) => setStatusFilter(value as StatusFilter)}
-        >
-          <SelectTrigger className="w-48 cursor-pointer">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={STATUS_FILTER_ALL} className="cursor-pointer">
-              All statuses
-            </SelectItem>
-            {Object.values(GithubImportItemStatus).map((status) => (
-              <SelectItem key={status} value={status} className="cursor-pointer">
-                {GITHUB_IMPORT_ITEM_STATUS_LABELS[status]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {filteredItems.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          No items match this filter.
-        </p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Login</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>Profile</TableHead>
-              <TableHead>Sync</TableHead>
-              <TableHead>Detail</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredItems.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell className="font-mono">{item.login}</TableCell>
-                <TableCell>
-                  <Badge variant={toItemStatusBadgeVariant(item.status)}>
-                    {item.status === null
-                      ? "Unknown"
-                      : GITHUB_IMPORT_ITEM_STATUS_LABELS[item.status]}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {item.candidateProfileId === null ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    <a
-                      href={`${GITHUB_BASE_URL}/${item.login}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-primary flex w-fit cursor-pointer items-center gap-1 hover:underline"
-                    >
-                      {item.candidateDisplayName ?? item.login}
-                      <ArrowSquareOut className="size-3.5" />
-                    </a>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {item.githubSyncStatus === null ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    GITHUB_SYNC_STATUS_LABELS[item.githubSyncStatus]
-                  )}
-                </TableCell>
-                <TableCell className="max-w-80 truncate">
-                  {item.error ?? (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <RetryPanel
+        batch={batch}
+        retryableFailedCount={retryableFailedCount}
+        isRetrying={isRetrying}
+        retryError={retryError}
+        onRetry={handleRetry}
+      />
+      <ItemFilterBar
+        itemCount={filteredItems.length}
+        statusFilter={statusFilter}
+        onChange={setStatusFilter}
+      />
+      <ImportItemTable items={filteredItems} />
     </div>
   );
 }
