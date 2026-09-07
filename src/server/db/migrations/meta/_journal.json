@@ -155,6 +155,13 @@
       "when": 1788683214547,
       "tag": "0021_crazy_gunslinger",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1788755361277,
+      "tag": "0022_superb_namorita",
+      "breakpoints": true
     }
   ]
 }
