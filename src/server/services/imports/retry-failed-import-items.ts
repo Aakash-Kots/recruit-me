@@ -1,5 +1,8 @@
 import { and, count, eq, inArray, sql } from "drizzle-orm";
-import { UNFINISHED_IMPORT_ITEM_STATUSES } from "@/lib/constants/imports";
+import {
+  ACTIVE_IMPORT_BATCH_STATUSES,
+  UNFINISHED_IMPORT_ITEM_STATUSES,
+} from "@/lib/constants/imports";
 import { GithubImportBatchStatus, GithubImportItemStatus } from "@/lib/enums/imports";
 import {
   ImportBatchNotFoundError,
@@ -7,6 +10,7 @@ import {
 } from "@/lib/errors/imports";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubImportBatch, githubImportItem } from "@/server/db/schema";
+import { toGithubImportBatchStatus } from "@/server/services/imports/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -40,10 +44,8 @@ export async function retryFailedImportItems({
       .limit(1);
 
     if (batch === undefined) throw new ImportBatchNotFoundError();
-    if (
-      batch.status === GithubImportBatchStatus.Running ||
-      batch.status === GithubImportBatchStatus.Pending
-    ) {
+    const batchStatus = toGithubImportBatchStatus(batch.status);
+    if (batchStatus !== null && ACTIVE_IMPORT_BATCH_STATUSES.includes(batchStatus)) {
       throw new ImportBatchRunningError();
     }
 
