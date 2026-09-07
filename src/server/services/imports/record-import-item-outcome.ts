@@ -20,12 +20,9 @@ type RecordImportItemOutcomeInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The single writer of a terminal item outcome. Everything here runs in one
-// transaction so a batch's counts can never disagree with the rows they
-// summarise: the item write, the count increment, and the completion check all
-// land together, and the increment is SQL-side so two items finishing at once
-// can never race a read-then-write.
-/** Write one item's terminal outcome, roll it into the batch's counts, and complete the batch if that was the last item. */
+// One transaction, so a batch's counts can never disagree with the rows they
+// summarise; the increment is SQL-side so two items finishing cannot race.
+/** Write an item's terminal outcome, roll it into the batch counts, and complete the batch. */
 export async function recordImportItemOutcome({
   itemId,
   batchId,

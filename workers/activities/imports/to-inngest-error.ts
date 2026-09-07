@@ -6,10 +6,8 @@ import { toInngestError as toGithubInngestError } from "../github/to-inngest-err
 /* Helper */
 // /////////////////////////////////////////////
 
-// A missing batch will never appear on retry, so it gets its own case; every
-// other error an import activity can throw originates from the GitHub client
-// that import-github-login calls, so that translation is reused rather than
-// duplicated here.
+// A missing batch never reappears on retry; every other error an import activity
+// throws comes from the GitHub client, so that translation is reused.
 /** Translate an imports domain error into the Inngest error with the right retry policy. */
 export function toInngestError(error: unknown): Error {
   if (error instanceof ImportBatchNotFoundError) {

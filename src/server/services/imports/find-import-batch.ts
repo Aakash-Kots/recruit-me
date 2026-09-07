@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { GithubSyncStatus } from "@/lib/enums/github";
+import { toGithubSyncStatus } from "@/lib/helpers/github/to-github-sync-status";
 import type { ImportBatchDetail } from "@/lib/types/imports";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -83,12 +83,7 @@ export async function findImportBatch({
     items: itemRows.map((row) => ({
       ...row,
       status: toGithubImportItemStatus(row.status),
-      githubSyncStatus:
-        row.githubSyncStatus === null
-          ? null
-          : (Object.values(GithubSyncStatus).find(
-              (status) => status === row.githubSyncStatus,
-            ) ?? null),
+      githubSyncStatus: toGithubSyncStatus(row.githubSyncStatus),
     })),
   };
 }

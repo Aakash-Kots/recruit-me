@@ -17,9 +17,8 @@ type RetryFailedImportItemsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Only isRetryable items reopen: an unrecognised-login row or a "no such GitHub
-// account" row will fail identically on every retry, so resetting it would only
-// spend another run finding the same answer.
+// Only isRetryable rows reopen: an unrecognised login fails identically every
+// time, so resetting it would spend another run finding the same answer.
 /** Reopen a batch's retryable failed items to Pending, and reopen the batch to run again. */
 export async function retryFailedImportItems({
   batchId,

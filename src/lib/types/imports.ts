@@ -39,9 +39,8 @@ export type PendingImportItem = {
   login: string;
 };
 
-// Narrowed to null rather than cast, so a status this app did not write (a pgEnum
-// value added without a matching TS member) surfaces as unknown instead of a
-// string masquerading as the enum.
+// Narrowed to null rather than cast, so a pgEnum value with no TS member surfaces
+// as unknown instead of a string masquerading as the enum.
 /** One import batch as the admin batch list and detail screens summarize it. */
 export type ImportBatchSummary = {
   id: string;

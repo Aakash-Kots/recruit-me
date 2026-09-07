@@ -22,9 +22,8 @@ type ImportGithubLoginInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The one definition of "what one login import means", shared by the batch
-// workflow and the record-free ops script. Never sends the ingest event itself:
-// the caller decides that from the outcome, so a dry run can inspect it first.
+// The one definition of what importing a login means, shared by the workflow and
+// the ops script. The caller sends the ingest event, deciding from the outcome.
 /** Import one public GitHub login as a candidate profile, or report why it did not. */
 export async function importGithubLogin({
   login,
