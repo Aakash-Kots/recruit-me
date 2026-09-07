@@ -9,10 +9,16 @@ import {
   GITHUB_BASE_URL,
   GITHUB_SYNC_STATUS_LABELS,
 } from "@/lib/constants/github";
-import { GITHUB_IMPORT_ITEM_STATUS_LABELS } from "@/lib/constants/imports";
+import {
+  ACTIVE_IMPORT_BATCH_STATUSES,
+  GITHUB_IMPORT_ITEM_STATUS_LABELS,
+  IMPORT_PROGRESS_REFRESH_MS,
+} from "@/lib/constants/imports";
+import { GithubSyncStatus } from "@/lib/enums/github";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { cn } from "@/lib/helpers/common/cn";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import type {
   ImportBatchItemDetail,
   ImportBatchSummary,
@@ -323,6 +329,16 @@ export function ImportBatchDetailView({
   );
   const [isRetrying, setIsRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+
+  const isBatchRunning =
+    batch.status !== null &&
+    ACTIVE_IMPORT_BATCH_STATUSES.includes(batch.status);
+  const isAnySyncPending = items.some(
+    (item) =>
+      item.githubSyncStatus === GithubSyncStatus.Pending ||
+      item.githubSyncStatus === GithubSyncStatus.Syncing,
+  );
+  useAutoRefresh(isBatchRunning || isAnySyncPending, IMPORT_PROGRESS_REFRESH_MS);
 
   const retryableFailedCount = useMemo(
     () =>

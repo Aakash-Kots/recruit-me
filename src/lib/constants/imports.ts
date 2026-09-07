@@ -51,3 +51,8 @@ export const ACTIVE_IMPORT_BATCH_STATUSES: readonly GithubImportBatchStatus[] = 
   GithubImportBatchStatus.Pending,
   GithubImportBatchStatus.Running,
 ];
+
+// A batch works ten items then pauses, and ingestion continues after the batch
+// itself completes, so the screens poll rather than render one stale snapshot.
+/** How often the import screens re-read a batch that is still progressing. */
+export const IMPORT_PROGRESS_REFRESH_MS = 5_000;

@@ -1,6 +1,7 @@
 import { Plus } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { ImportBatchTable } from "@/app/dashboard/imports/components/import-batch-table";
+import { ImportProgressRefresher } from "@/app/dashboard/imports/components/import-progress-refresher";
 import { AppRoute } from "@/lib/enums/routes";
 import { requirePlatformAdmin } from "@/server/platform";
 import { listImportBatches } from "@/server/services/imports/list-import-batches";
@@ -33,6 +34,7 @@ export async function ImportBatchListPanel() {
       </div>
 
       <ImportBatchTable batches={batches} />
+      <ImportProgressRefresher batches={batches} />
     </div>
   );
 }
