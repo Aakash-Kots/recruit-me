@@ -16,6 +16,11 @@ import {
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
+import {
+  GithubImportBatchStatus,
+  GithubImportItemStatus,
+} from "@/lib/enums/imports";
+import { PlatformRole } from "@/lib/enums/platform";
 import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
@@ -105,6 +110,24 @@ export const organizationRoleEnum = pgEnum("organization_role", [
   "owner",
   "admin",
   "member",
+]);
+
+// Platform-wide, unlike organizationRoleEnum above, which is scoped to one
+// workspace. Two values because the only admin surface is staff-only; a second
+// surface with different risk is what would justify granularity.
+export const platformRoleEnum = pgEnum("platform_role", ["member", "admin"]);
+
+export const githubImportBatchStatusEnum = pgEnum(
+  "github_import_batch_status",
+  ["pending", "running", "completed", "failed"],
+);
+
+export const githubImportItemStatusEnum = pgEnum("github_import_item_status", [
+  "pending",
+  "running",
+  "imported",
+  "skipped",
+  "failed",
 ]);
 
 export const pipelineStatusEnum = pgEnum("pipeline_status", [
@@ -253,6 +276,12 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  // Not declared to Better Auth as an additionalField, so it never rides in
+  // session state and never goes stale; the default is what keeps the plugin's
+  // signup insert valid without it knowing this column exists.
+  platformRole: platformRoleEnum("platform_role")
+    .notNull()
+    .default(PlatformRole.Member),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -1691,5 +1720,92 @@ export const webhookDelivery = pgTable(
       table.receivedAt,
     ),
     index("webhook_delivery_repo_idx").on(table.repositoryGithubId),
+  ],
+);
+
+// /////////////////////////////////////////////
+/* Import tables */
+// /////////////////////////////////////////////
+
+// One admin submission of GitHub logins. The four counts are all derivable from
+// github_import_item, and stored anyway because the batch list is the first
+// screen an admin opens and five aggregates per row is the wrong trade. What
+// makes that safe is a single writer: the rollup is written in the same
+// transaction as the item's terminal write, never by a later pass.
+export const githubImportBatch = pgTable("github_import_batch", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  // Set null rather than cascade: the audit record of what was loaded must
+  // outlive the staff account that loaded it.
+  createdByUserId: text("created_by_user_id").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  status: githubImportBatchStatusEnum("status")
+    .notNull()
+    .default(GithubImportBatchStatus.Pending),
+  // Recorded per batch, not read from a constant, so the decision to expose a
+  // set of people to recruiters is attributable to a person and a moment.
+  isSearchableOnImport: boolean("is_searchable_on_import")
+    .notNull()
+    .default(false),
+  note: text("note"),
+  totalCount: integer("total_count").notNull().default(0),
+  importedCount: integer("imported_count").notNull().default(0),
+  skippedCount: integer("skipped_count").notNull().default(0),
+  failedCount: integer("failed_count").notNull().default(0),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+// One login within a batch. Items exist so a partial failure is inspectable and
+// retryable: with a thousand logins, "847 succeeded" is not an answer to "what
+// happened to octocat". Unrecognised pasted tokens are stored here too, already
+// failed, so the batch records the whole submission rather than what parsed.
+export const githubImportItem = pgTable(
+  "github_import_item",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    batchId: text("batch_id")
+      .notNull()
+      .references(() => githubImportBatch.id, { onDelete: "cascade" }),
+    login: text("login").notNull(),
+    status: githubImportItemStatusEnum("status")
+      .notNull()
+      .default(GithubImportItemStatus.Pending),
+    // Set null rather than cascade: purging an imported profile must not erase
+    // the record that we imported it, which is what a consent audit reads. That
+    // is also why Imported is a stored status rather than "has a profile id".
+    candidateProfileId: text("candidate_profile_id").references(
+      () => candidateProfile.id,
+      { onDelete: "set null" },
+    ),
+    // Set when a failure could never succeed on a retry, so "retry failed" can
+    // skip the rows that will fail again for the same reason.
+    isRetryable: boolean("is_retryable").notNull().default(true),
+    error: text("error"),
+    startedAt: timestamp("started_at"),
+    completedAt: timestamp("completed_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // Makes a pasted list idempotent within its own batch: a login repeated
+    // across two lines is dropped at insert rather than imported twice.
+    uniqueIndex("github_import_item_batch_login_idx").on(
+      table.batchId,
+      table.login,
+    ),
+    index("github_import_item_batch_status_idx").on(table.batchId, table.status),
   ],
 );
