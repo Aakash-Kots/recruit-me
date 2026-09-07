@@ -12,6 +12,7 @@ import {
 import { GITHUB_IMPORT_ITEM_STATUS_LABELS } from "@/lib/constants/imports";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
 import { pluralize } from "@/lib/helpers/common/pluralize";
+import { cn } from "@/lib/helpers/common/cn";
 import type {
   ImportBatchItemDetail,
   ImportBatchSummary,
@@ -190,9 +191,10 @@ function ExpandableDetail({ detail }: ExpandableDetailProps) {
       onClick={() => setIsExpanded((expanded) => !expanded)}
       aria-expanded={isExpanded}
       title={isExpanded ? "Collapse" : "Show the full message"}
-      className={`hover:text-foreground cursor-pointer text-left ${
-        isExpanded ? "whitespace-pre-wrap" : "block w-full truncate"
-      }`}
+      className={cn(
+        "hover:text-foreground cursor-pointer text-left",
+        isExpanded ? "whitespace-pre-wrap" : "block w-full truncate",
+      )}
     >
       {detail}
     </button>
