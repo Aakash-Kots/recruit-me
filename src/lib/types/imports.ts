@@ -52,6 +52,8 @@ export type ImportBatchSummary = {
   skippedCount: number;
   failedCount: number;
   createdByUserId: string | null;
+  /** Null when the batch outlived the staff account that submitted it. */
+  createdByName: string | null;
   startedAt: Date | null;
   completedAt: Date | null;
   createdAt: Date;

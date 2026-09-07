@@ -7,6 +7,7 @@ import {
   githubAccount,
   githubImportBatch,
   githubImportItem,
+  user,
 } from "@/server/db/schema";
 import {
   toGithubImportBatchStatus,
@@ -44,11 +45,13 @@ export async function findImportBatch({
       skippedCount: githubImportBatch.skippedCount,
       failedCount: githubImportBatch.failedCount,
       createdByUserId: githubImportBatch.createdByUserId,
+      createdByName: user.name,
       startedAt: githubImportBatch.startedAt,
       completedAt: githubImportBatch.completedAt,
       createdAt: githubImportBatch.createdAt,
     })
     .from(githubImportBatch)
+    .leftJoin(user, eq(user.id, githubImportBatch.createdByUserId))
     .where(eq(githubImportBatch.id, batchId))
     .limit(1);
   if (!batchRow) return null;
