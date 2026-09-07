@@ -25,13 +25,15 @@ type ClaimImportedProfileResult = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// These three suffice: profile_claim needs a resume and profile_chunk needs a
-// resume or a github account, so both are covered transitively.
+// The related rows cover profile_claim and profile_chunk transitively, but not
+// the profile's own columns: someone can fill in a headline and tick searchable
+// without ever uploading a resume, and deleting that is silent data loss.
 async function hasCandidateProfileEvidence(
   candidateProfileId: string,
   transaction: DbOrTransaction,
 ): Promise<boolean> {
-  const [[ownedResume], [ownedAccount], [ownedLead]] = await Promise.all([
+  const [[ownedResume], [ownedAccount], [ownedLead], [ownDetails]] =
+    await Promise.all([
     transaction
       .select({ id: resume.id })
       .from(resume)
@@ -47,9 +49,26 @@ async function hasCandidateProfileEvidence(
       .from(lead)
       .where(eq(lead.candidateProfileId, candidateProfileId))
       .limit(1),
+    transaction
+      .select({
+        headline: candidateProfile.headline,
+        location: candidateProfile.location,
+        yearsExperience: candidateProfile.yearsExperience,
+        isSearchable: candidateProfile.isSearchable,
+      })
+      .from(candidateProfile)
+      .where(eq(candidateProfile.id, candidateProfileId))
+      .limit(1),
   ]);
 
-  return Boolean(ownedResume ?? ownedAccount ?? ownedLead);
+  const hasOwnDetails =
+    ownDetails !== undefined &&
+    (ownDetails.headline !== null ||
+      ownDetails.location !== null ||
+      ownDetails.yearsExperience !== null ||
+      ownDetails.isSearchable);
+
+  return Boolean(ownedResume ?? ownedAccount ?? ownedLead) || hasOwnDetails;
 }
 
 async function runClaim(

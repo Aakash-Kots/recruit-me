@@ -3,6 +3,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import { toCandidateDisplayName } from "@/lib/helpers/candidate-profile/to-candidate-display-name";
 import type {
   AssessmentBusinessDetail,
   AssessmentCandidateDetail,
@@ -14,7 +15,6 @@ import {
   githubAccount,
   lead,
   organization,
-  user,
 } from "@/server/db/schema";
 import {
   findAssessmentForCandidate,
@@ -75,10 +75,11 @@ export async function loadBusinessAssessment({
     .where(eq(assessmentBrief.id, row.briefId))
     .limit(1);
 
+  // Read from the profile rather than joined from `user`: an imported profile
+  // has no user row, and an inner join would render the candidate nameless.
   const [candidate] = await database
-    .select({ name: user.name })
+    .select({ displayName: candidateProfile.displayName })
     .from(candidateProfile)
-    .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(eq(candidateProfile.id, row.candidateProfileId))
     .limit(1);
 
@@ -106,7 +107,7 @@ export async function loadBusinessAssessment({
     briefId: row.briefId,
     briefTitle: brief?.title ?? "",
     briefVersion: row.briefVersion,
-    candidateName: candidate?.name ?? "",
+    candidateName: toCandidateDisplayName(candidate?.displayName ?? null),
     disclosureVersion: row.disclosureVersion,
     dueAt: row.dueAt,
     isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
