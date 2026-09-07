@@ -27,6 +27,40 @@ export type CommitExclusion = {
   reason: GithubCommitExclusionReason;
 };
 
+// Keyed on `login`, not a separate mode field, so credential and query shape
+// can never disagree — a platform token on `viewer` silently stores the wrong
+// identity.
+/** Whose GitHub account to ingest: a linked candidate's own, or a public login. */
+export type IngestionSource =
+  | { candidateProfileId: string; login: null }
+  | { candidateProfileId: string; login: string };
+
+/** A bearer token an ingestion run reads GitHub with. */
+export type GithubAccessToken = {
+  accessToken: string;
+};
+
+/** The identity fields both ingest identity queries select in common. */
+export type GithubIdentityNode = {
+  id: string;
+  databaseId: number | null;
+  login: string;
+};
+
+// `name` and `avatarUrl` are selectable on `user(login:)` but not on `viewer`,
+// which is why only the public branch can populate a profile's display identity.
+/** A public GitHub account as `user(login:)` returns it. */
+export type GithubPublicIdentityNode = GithubIdentityNode & {
+  name: string | null;
+  avatarUrl: string;
+};
+
+/** A profile's recruiter-facing display identity, derived from GitHub. */
+export type CandidateDisplayIdentity = {
+  displayName: string;
+  avatarUrl: string | null;
+};
+
 // Every field is JSON-safe on purpose: this type crosses an Inngest step
 // boundary, where a Date would arrive back as a string.
 /** The repository fields commit batching and the aliased query need. */
@@ -185,8 +219,7 @@ export type UnlinkedGithubConnection = {
 
 /** A candidate's GitHub connection as the dashboard reads it. */
 export type GithubConnection =
-  | LinkedGithubConnection
-  | UnlinkedGithubConnection;
+  LinkedGithubConnection | UnlinkedGithubConnection;
 
 /** One repository highlighted on the candidate's own profile. */
 export type GithubProfileRepository = {
@@ -209,4 +242,16 @@ export type GithubProfileSummary = {
   candidateCommitCount: number;
   topLanguages: string[];
   topRepositories: GithubProfileRepository[];
+};
+
+/** What one pasted block of GitHub logins resolved to. */
+export type ParsedGithubLogins = {
+  /** Valid logins, deduped case-insensitively, in first-occurrence order. */
+  logins: string[];
+  /** Tokens that are not logins, deduped and truncated, kept so a batch records them. */
+  unrecognized: string[];
+  /** Tokens dropped because an earlier line already carried them. */
+  duplicateCount: number;
+  /** Lines dropped as comments. */
+  commentCount: number;
 };

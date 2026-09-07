@@ -7,7 +7,9 @@ import {
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
+  INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
+  INNGEST_EVENT_IMPORTS_BATCH_RUN,
   INNGEST_EVENT_RESUME_PARSE,
 } from "@/lib/constants/inngest-events";
 import type {
@@ -19,6 +21,7 @@ import type {
   ClaimsVerifyEvent,
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
+  ImportsBatchRunEvent,
   ResumeParseEvent,
 } from "@/lib/schemas";
 
@@ -30,11 +33,17 @@ import type {
 // v4. Types still derive from src/lib/schemas.ts, so the two cannot drift.
 type InngestEvents = {
   [INNGEST_EVENT_GITHUB_ACCOUNT_INGEST]: { data: GithubAccountIngestEvent };
+  // Same payload shape as account.ingest: an import outcome is just another
+  // reason to ingest one candidate's account, so it reuses the schema.
+  [INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST]: {
+    data: GithubAccountIngestEvent;
+  };
   [INNGEST_EVENT_RESUME_PARSE]: { data: ResumeParseEvent };
   [INNGEST_EVENT_CLAIMS_EXTRACT]: { data: ClaimsExtractEvent };
   [INNGEST_EVENT_CLAIMS_VERIFY]: { data: ClaimsVerifyEvent };
   [INNGEST_EVENT_CHUNKS_EMBED]: { data: ChunksEmbedEvent };
   [INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS]: { data: GithubWebhookProcessEvent };
+  [INNGEST_EVENT_IMPORTS_BATCH_RUN]: { data: ImportsBatchRunEvent };
   [INNGEST_EVENT_ASSESSMENT_PROVISION]: { data: AssessmentProvisionEvent };
   [INNGEST_EVENT_ASSESSMENT_FREEZE]: { data: AssessmentFreezeEvent };
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {

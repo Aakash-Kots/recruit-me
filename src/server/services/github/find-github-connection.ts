@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { AuthProviderId } from "@/lib/enums/auth";
-import { GithubLinkState, GithubSyncStatus } from "@/lib/enums/github";
+import { GithubLinkState } from "@/lib/enums/github";
+import { toGithubSyncStatus } from "@/lib/helpers/github/to-github-sync-status";
 import type { GithubConnection } from "@/lib/types/github";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { account, candidateProfile, githubAccount } from "@/server/db/schema";
@@ -58,12 +59,7 @@ export async function findGithubConnection(
   return {
     state: GithubLinkState.Linked,
     login: linked.login,
-    // Narrowed by lookup rather than cast, so a pgEnum that gains a value here
-    // surfaces as null instead of a string masquerading as the TS enum.
-    syncStatus:
-      Object.values(GithubSyncStatus).find(
-        (status) => status === linked.syncStatus,
-      ) ?? null,
+    syncStatus: toGithubSyncStatus(linked.syncStatus),
     syncStartedAt: linked.syncStartedAt,
     lastSyncedAt: linked.lastSyncedAt,
   };

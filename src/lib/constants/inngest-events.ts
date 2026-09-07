@@ -7,6 +7,10 @@
 /** Fired when a candidate connects GitHub or requests a resync. */
 export const INNGEST_EVENT_GITHUB_ACCOUNT_INGEST = "github/account.ingest";
 
+/** Fired when a bulk import successfully creates a candidate's GitHub account. */
+export const INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST =
+  "github/account.ingest-imported";
+
 /** Fired when a resume finishes uploading to storage. */
 export const INNGEST_EVENT_RESUME_PARSE = "resume/document.parse";
 
@@ -22,6 +26,8 @@ export const INNGEST_EVENT_CHUNKS_EMBED = "chunks/profile.embed";
 /** Fired once a GitHub webhook delivery is verified and logged. */
 export const INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS = "github/webhook.process";
 
+/** Fired when an admin submits a batch of GitHub logins to import. */
+export const INNGEST_EVENT_IMPORTS_BATCH_RUN = "imports/batch.run";
 /** Fired when a candidate accepts an assessment and its repository must be created. */
 export const INNGEST_EVENT_ASSESSMENT_PROVISION =
   "assessment/repository.provision";

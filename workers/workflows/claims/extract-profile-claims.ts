@@ -108,6 +108,8 @@ export const extractProfileClaimsFunction = inngest.createFunction(
 
     // Last rather than first, so a run that dies mid-flight leaves the previous
     // claims and their verdicts intact instead of leaving the candidate with none.
+    // Unconditional: an empty run is exactly when a claim the last extraction
+    // asserted and this one dropped still needs sweeping.
     const sweptClaimCount = await step.run("drop-unasserted-claims", () =>
       executeDropUnassertedClaimsActivity({
         candidateProfileId,

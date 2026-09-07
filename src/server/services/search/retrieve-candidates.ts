@@ -1,5 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { SEARCH_CANDIDATE_LIMIT } from "@/lib/constants/search";
+import { toCandidateDisplayName } from "@/lib/helpers/candidate-profile/to-candidate-display-name";
 import { aggregateChunksToCandidates } from "@/lib/helpers/search/aggregate-chunks-to-candidates";
 import { fuseByReciprocalRank } from "@/lib/helpers/search/fuse-by-reciprocal-rank";
 import type { SearchIntent } from "@/lib/schemas";
@@ -10,7 +11,7 @@ import type {
   CandidateRetrieval,
 } from "@/lib/types/search";
 import { dbRead } from "@/server/db/client";
-import { candidateProfile, user } from "@/server/db/schema";
+import { candidateProfile } from "@/server/db/schema";
 import { findChunkContents } from "@/server/services/chunks/find-chunk-contents";
 import {
   buildHardFilters,
@@ -40,20 +41,26 @@ async function findCandidateProfiles(
 ): Promise<CandidateProfileSummary[]> {
   if (candidateProfileIds.length === 0) return [];
 
-  return dbRead
+  const rows = await dbRead
     .select({
       candidateProfileId: candidateProfile.id,
-      // user.id rather than candidate_profile.user_id: the same value across the
-      // inner join, but non-nullable, since an imported profile has no user row.
-      userId: user.id,
-      name: user.name,
+      userId: candidateProfile.userId,
+      displayName: candidateProfile.displayName,
       headline: candidateProfile.headline,
       location: candidateProfile.location,
       yearsExperience: candidateProfile.yearsExperience,
     })
     .from(candidateProfile)
-    .innerJoin(user, eq(candidateProfile.userId, user.id))
     .where(inArray(candidateProfile.id, candidateProfileIds));
+
+  return rows.map((row) => ({
+    candidateProfileId: row.candidateProfileId,
+    userId: row.userId,
+    name: toCandidateDisplayName(row.displayName),
+    headline: row.headline,
+    location: row.location,
+    yearsExperience: row.yearsExperience,
+  }));
 }
 
 // /////////////////////////////////////////////

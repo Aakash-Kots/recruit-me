@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { ClaimVerdict } from "@/lib/enums/claims";
+import { toCandidateDisplayName } from "@/lib/helpers/candidate-profile/to-candidate-display-name";
 import { toClaimType } from "@/lib/helpers/claims/to-claim-type";
 import type {
   ClaimVerdictCitation,
@@ -11,7 +12,6 @@ import {
   claimEvidence,
   githubRepository,
   profileClaim,
-  user,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
@@ -45,7 +45,7 @@ export async function findContradictedVerdicts(
       claimEvidenceId: claimEvidence.id,
       profileClaimId: profileClaim.id,
       candidateProfileId: candidateProfile.id,
-      candidateName: user.name,
+      displayName: candidateProfile.displayName,
       claimType: profileClaim.claimType,
       statement: profileClaim.statement,
       subject: profileClaim.subject,
@@ -63,7 +63,6 @@ export async function findContradictedVerdicts(
       candidateProfile,
       eq(candidateProfile.id, profileClaim.candidateProfileId),
     )
-    .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(
       and(
         eq(claimEvidence.verdict, ClaimVerdict.Contradicted),
@@ -106,7 +105,7 @@ export async function findContradictedVerdicts(
         claimEvidenceId: row.claimEvidenceId,
         profileClaimId: row.profileClaimId,
         candidateProfileId: row.candidateProfileId,
-        candidateName: row.candidateName,
+        candidateName: toCandidateDisplayName(row.displayName),
         claimType,
         statement: row.statement,
         subject: row.subject,

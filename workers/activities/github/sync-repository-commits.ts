@@ -9,10 +9,11 @@ import type {
   GithubCommitNode,
   GithubRateLimitStatus,
   IngestedCommit,
+  IngestionSource,
   RepositoryCommitSyncTarget,
 } from "@/lib/types/github";
 import { githubGraphqlRequest } from "@/server/github/graphql-client";
-import { findGithubAccountToken } from "@/server/services/github/find-github-account-token";
+import { resolveIngestionToken } from "@/server/services/github/resolve-ingestion-token";
 import { persistRepositoryCommits } from "@/server/services/github/persist-repository-commits";
 import { assertRateLimitHeadroom } from "./assert-rate-limit-headroom";
 import { toInngestError } from "./to-inngest-error";
@@ -22,7 +23,7 @@ import { toInngestError } from "./to-inngest-error";
 // /////////////////////////////////////////////
 
 type SyncRepositoryCommitsActivityInput = {
-  candidateProfileId: string;
+  source: IngestionSource;
   viewerNodeId: string;
   viewerDatabaseId: string;
   repositories: RepositoryCommitSyncTarget[];
@@ -214,9 +215,7 @@ export async function executeSyncRepositoryCommitsActivity(
   input: SyncRepositoryCommitsActivityInput,
 ): Promise<SyncRepositoryCommitsActivityResult> {
   try {
-    const token = await findGithubAccountToken({
-      candidateProfileId: input.candidateProfileId,
-    });
+    const token = await resolveIngestionToken({ source: input.source });
 
     let result;
     try {

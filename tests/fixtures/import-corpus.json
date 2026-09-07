@@ -1,0 +1,4 @@
+{
+  "note": "The gate corpus. Chosen to stress what a happy-path list hides: organization-heavy accounts (ORGANIZATION_MEMBER is the one unverified affiliation), a range of sizes that truncate differently, a renamed login and a deleted account so per-item failure is proven to be recorded rather than fatal, deliberately thin profiles so the measurement does not flatter itself, and languages overlapping the existing candidates so rank comparisons are like-for-like. Replace the placeholders below before running the sweep.",
+  "logins": []
+}

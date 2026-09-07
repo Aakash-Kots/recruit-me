@@ -26,6 +26,10 @@ export const env = createEnv({
     /** The App's PEM private key, base64-encoded so its newlines survive. */
     GITHUB_APP_PRIVATE_KEY: z.string().min(1),
     GITHUB_APP_WEBHOOK_SECRET: z.string().min(1),
+    // Deliberately scopeless: the entire imported dataset is readable with no
+    // auth at all, so this only lifts the anonymous rate limit.
+    /** Platform PAT used to read public profiles nobody has linked to us. */
+    GITHUB_IMPORT_TOKEN: z.string().min(1),
     /** smee.io channel used as the App's Webhook URL in development; read only by the local forwarder. */
     GITHUB_APP_WEBHOOK_PROXY_URL: z.string().url().optional(),
     INNGEST_EVENT_KEY: z.string().optional(),

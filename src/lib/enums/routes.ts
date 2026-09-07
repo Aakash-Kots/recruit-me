@@ -20,6 +20,8 @@ export enum AppRoute {
   Calls = "/dashboard/calls",
   /** Assessments a workspace has issued to this candidate. */
   Assessments = "/dashboard/assessments",
+  /** Platform-admin imports tab, invisible to everyone without the admin role. */
+  DashboardImports = "/dashboard/imports",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the
   // helpers in src/lib/helpers/routes/build-org-route.ts build those.
   /** Business workspaces; the bare root only redirects to one of them. */

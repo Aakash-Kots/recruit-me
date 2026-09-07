@@ -93,7 +93,62 @@ export const GITHUB_INGEST_CONCURRENCY_LIMIT = 5;
 /** Ingestion runs started per minute across all candidates. */
 export const GITHUB_INGEST_THROTTLE_LIMIT = 30;
 
+// Both lanes draw from one shared GITHUB_IMPORT_TOKEN rate-limit pool, so the
+// bulk lane stays well under the signup lane's share and never starves it.
+/** Import ingestion runs executing in parallel across all candidates. */
+export const GITHUB_IMPORT_INGEST_CONCURRENCY_LIMIT = 2;
+
+/** Import ingestion runs started per minute across all candidates. */
+export const GITHUB_IMPORT_INGEST_THROTTLE_LIMIT = 10;
+
 // Higher than the Inngest default of 3 because a rate-limit wait consumes an
 // attempt, and a primary-limit reset can be an hour out.
 /** Attempts an ingestion run makes before it fails. */
 export const GITHUB_INGEST_RETRIES = 5;
+
+// Stricter than the owner half of GITHUB_REPOSITORY_FULL_NAME_PATTERN above,
+// which tolerates consecutive and trailing hyphens because a repository path
+// is only ever checked, never constructed from user input.
+/** A GitHub login: 1-39 alphanumerics with single internal hyphens. */
+export const GITHUB_LOGIN_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+
+/** Shape of a profile URL a login may be pasted as, capturing the path after the host. */
+export const GITHUB_PROFILE_URL_PATTERN =
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/(.*)$/i;
+
+// First path segments github.com reserves for its own pages. Without this,
+// pasting github.com/orgs/rust-lang would import a candidate named "orgs".
+/** Path segments that look like logins but never belong to an account. */
+export const GITHUB_RESERVED_LOGINS: ReadonlySet<string> = new Set([
+  "about", "account", "apps", "collections", "contact", "enterprise",
+  "explore", "features", "issues", "join", "login", "logout", "marketplace",
+  "new", "notifications", "orgs", "premium", "pricing", "pulls", "readme",
+  "search", "security", "settings", "site", "sitemap", "sponsors", "team",
+  "topics", "trending",
+]);
+
+// Bounded by Inngest's per-run step budget, not by taste: each login costs one
+// step plus a sleep per slice, so a larger batch needs child runs, not a bigger cap.
+/** Logins accepted in one pasted submission. */
+export const GITHUB_IMPORT_BATCH_MAX_LOGINS = 200;
+
+// Bounds the server action's request body well inside Next's default limit.
+/** Characters accepted in the raw paste before it is parsed. */
+export const GITHUB_IMPORT_RAW_MAX_CHARACTERS = 50_000;
+
+// An unrecognised line is stored verbatim so an admin can see what they pasted;
+// a stray paragraph would otherwise become the row's whole login column.
+/** Characters of a pasted token stored on an import item. */
+export const GITHUB_IMPORT_ITEM_LOGIN_MAX_CHARACTERS = 120;
+
+// The fan-out is the only place that knows how many profiles are queued, so it
+// paces the load rather than leaning on the ingest lane's own per-run limits.
+/** Import items processed between pauses in the fan-out. */
+export const GITHUB_IMPORT_FANOUT_SLICE_SIZE = 10;
+
+/** How long the fan-out waits between slices. */
+export const GITHUB_IMPORT_FANOUT_SLICE_PAUSE = "30s";
+
+/** Characters accepted in an import batch's free-text note. */
+export const GITHUB_IMPORT_BATCH_NOTE_MAX_CHARACTERS = 200;

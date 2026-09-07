@@ -38,7 +38,11 @@ import {
   ASSESSMENT_RUBRIC_MAX_CRITERIA,
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
 } from "@/lib/constants/assessments";
-import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
+import {
+  GITHUB_IMPORT_BATCH_NOTE_MAX_CHARACTERS,
+  GITHUB_IMPORT_RAW_MAX_CHARACTERS,
+  GITHUB_REPOSITORY_FULL_NAME_PATTERN,
+} from "@/lib/constants/github";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
@@ -57,7 +61,11 @@ import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification"
 import { CallKind, CallLinkKind } from "@/lib/enums/calls";
 import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
-import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
+import {
+  ClaimType,
+  ClaimVerdict,
+  ClaimVerifiability,
+} from "@/lib/enums/claims";
 import {
   ResumeBlockKind,
   ResumeSuggestionSeverity,
@@ -646,7 +654,7 @@ export type SearchTerminalRepository = z.infer<
 export const searchTerminalResultSchema = z.object({
   candidateProfileId: z.string(),
   /** Carried so the viewer's own row can say so, rather than appearing unexplained. */
-  userId: z.string(),
+  userId: z.string().nullable(),
   name: z.string(),
   headline: z.string().nullable(),
   location: z.string().nullable(),
@@ -752,7 +760,8 @@ export const createOrganizationSchema = z
     path: ["name"],
   })
   .refine(
-    ({ name }) => !ORGANIZATION_RESERVED_SLUGS.includes(toOrganizationSlug(name)),
+    ({ name }) =>
+      !ORGANIZATION_RESERVED_SLUGS.includes(toOrganizationSlug(name)),
     { message: "That name is reserved; choose another", path: ["name"] },
   );
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
@@ -980,7 +989,9 @@ export const upsertCallLinkSchema = z.object({
     .trim()
     .min(1, "Give the link a name")
     .max(CALL_LINK_LABEL_MAX_CHARACTERS),
-  url: z.url("That does not look like a meeting link").max(CALL_URL_MAX_CHARACTERS),
+  url: z
+    .url("That does not look like a meeting link")
+    .max(CALL_URL_MAX_CHARACTERS),
   kind: z.enum(CallLinkKind),
 });
 export type UpsertCallLinkInput = z.infer<typeof upsertCallLinkSchema>;
@@ -1003,7 +1014,10 @@ const callDetailsSchema = z.object({
   /** Null when the meeting URL was pasted in rather than picked. */
   callLinkId: z.string().min(1).nullable(),
   /** Null when a saved link was picked instead. */
-  meetingUrl: z.url("That does not look like a meeting link").max(CALL_URL_MAX_CHARACTERS).nullable(),
+  meetingUrl: z
+    .url("That does not look like a meeting link")
+    .max(CALL_URL_MAX_CHARACTERS)
+    .nullable(),
   participantUserIds: z.array(z.string().min(1)).max(CALL_MAX_PARTICIPANTS),
 });
 
@@ -1214,11 +1228,17 @@ export const updateBriefSchema = z.object({
   body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
   expectedHours: z
     .int()
-    .min(ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS, "Expected hours must be at least 1")
+    .min(
+      ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
+      "Expected hours must be at least 1",
+    )
     .max(ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS),
   deadlineDays: z
     .int()
-    .min(ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS, "Give the candidate at least a day")
+    .min(
+      ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS,
+      "Give the candidate at least a day",
+    )
     .max(ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS),
   stackTags: z
     .array(
@@ -1448,7 +1468,8 @@ export const goldenQuerySetSchema = z
   .array(goldenQuerySchema)
   .min(1)
   .refine(
-    (queries) => new Set(queries.map((query) => query.id)).size === queries.length,
+    (queries) =>
+      new Set(queries.map((query) => query.id)).size === queries.length,
     { message: "Golden query ids must be unique" },
   );
 export type GoldenQuerySet = z.infer<typeof goldenQuerySetSchema>;
@@ -1614,6 +1635,26 @@ export type OpenRouterEndpointsResponse = z.infer<
 >;
 
 // /////////////////////////////////////////////
+/* Imports */
+// /////////////////////////////////////////////
+
+// Takes the paste verbatim rather than a parsed array, so parseGithubLogins
+// runs server-side as the authority; the browser runs it only for the preview.
+/** One admin submission of GitHub logins to import. */
+export const createImportBatchSchema = z.object({
+  rawLogins: z.string().min(1).max(GITHUB_IMPORT_RAW_MAX_CHARACTERS),
+  note: z.string().max(GITHUB_IMPORT_BATCH_NOTE_MAX_CHARACTERS).nullable(),
+  isSearchableOnImport: z.boolean(),
+});
+export type CreateImportBatchInput = z.infer<typeof createImportBatchSchema>;
+
+/** One batch addressed by id, for retrying its failed items. */
+export const importBatchIdSchema = z.object({
+  batchId: z.string().min(1),
+});
+export type ImportBatchIdInput = z.infer<typeof importBatchIdSchema>;
+
+// /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
 // One schema per event name in src/lib/constants/inngest-events.ts. These type
@@ -1622,10 +1663,18 @@ export type OpenRouterEndpointsResponse = z.infer<
 /** Payload for a GitHub ingestion run over one candidate's account. */
 export const githubAccountIngestEventSchema = z.object({
   candidateProfileId: z.string(),
+  /** The public GitHub login to read; absent means the candidate's own account. */
+  login: z.string().optional(),
 });
 export type GithubAccountIngestEvent = z.infer<
   typeof githubAccountIngestEventSchema
 >;
+
+/** Payload for running one admin-submitted batch of GitHub logins. */
+export const importsBatchRunEventSchema = z.object({
+  batchId: z.string(),
+});
+export type ImportsBatchRunEvent = z.infer<typeof importsBatchRunEventSchema>;
 
 /** Payload for parsing one uploaded resume document. */
 export const resumeParseEventSchema = z.object({

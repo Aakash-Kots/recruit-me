@@ -80,7 +80,9 @@ export const parseResumeDocumentFunction = inngest.createFunction(
           candidateProfileId,
           resumeId,
           scopedExperienceIds: null,
-          includeSkillClaims: true,
+          // False when the parse found no skills at all: the step would load an
+          // empty set and assert nothing.
+          includeSkillClaims: stored.skillCount > 0,
         },
       },
       {

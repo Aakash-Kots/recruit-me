@@ -14,9 +14,7 @@ import type { PipelineStageSummary } from "@/lib/types/pipelines";
 /** The person behind a lead, as every lead surface renders them. */
 export type LeadCandidateSummary = {
   candidateProfileId: string;
-  userId: string;
   name: string;
-  image: string | null;
   headline: string | null;
   location: string | null;
   yearsExperience: number | null;

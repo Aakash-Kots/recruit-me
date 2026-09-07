@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
+import { toCandidateDisplayName } from "@/lib/helpers/candidate-profile/to-candidate-display-name";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -16,7 +17,6 @@ import {
   assessmentRepository,
   candidateProfile,
   githubAppInstallation,
-  user,
 } from "@/server/db/schema";
 import type { Assessment, AssessmentRepository } from "@/server/db/types";
 
@@ -230,13 +230,19 @@ export async function readAssessmentSummaries({
     briefRows.map((row) => [row.id, row.title] as const),
   );
 
+  // Read from the profile rather than joined from `user`: an imported profile
+  // has no user row, and an inner join drops it out of the list entirely.
   const candidateRows = await database
-    .select({ id: candidateProfile.id, name: user.name })
+    .select({
+      id: candidateProfile.id,
+      displayName: candidateProfile.displayName,
+    })
     .from(candidateProfile)
-    .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(inArray(candidateProfile.id, candidateProfileIds));
   const candidateNameById = new Map(
-    candidateRows.map((row) => [row.id, row.name] as const),
+    candidateRows.map(
+      (row) => [row.id, toCandidateDisplayName(row.displayName)] as const,
+    ),
   );
 
   return rows.map((row) => {
