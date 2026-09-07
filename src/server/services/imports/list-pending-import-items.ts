@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { GithubImportItemStatus } from "@/lib/enums/imports";
+import { UNFINISHED_IMPORT_ITEM_STATUSES } from "@/lib/constants/imports";
 import type { PendingImportItem } from "@/lib/types/imports";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubImportItem } from "@/server/db/schema";
@@ -12,18 +12,6 @@ type ListPendingImportItemsInput = {
   batchId: string;
   database?: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Running is included because a run that died after claiming an item leaves it
-// there, and nothing else reopens it; re-working one is safe because the
-// activity reuses whatever the first attempt already recorded.
-const UNFINISHED_ITEM_STATUSES = [
-  GithubImportItemStatus.Pending,
-  GithubImportItemStatus.Running,
-];
 
 // /////////////////////////////////////////////
 /* Service */
@@ -42,7 +30,9 @@ export async function listPendingImportItems({
     .where(
       and(
         eq(githubImportItem.batchId, batchId),
-        inArray(githubImportItem.status, UNFINISHED_ITEM_STATUSES),
+        // Running included: a run that died after claiming an item leaves it
+        // there, and re-working one is safe because the activity is idempotent.
+        inArray(githubImportItem.status, UNFINISHED_IMPORT_ITEM_STATUSES),
       ),
     );
 }

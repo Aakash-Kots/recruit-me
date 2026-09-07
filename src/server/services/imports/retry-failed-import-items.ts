@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { UNFINISHED_IMPORT_ITEM_STATUSES } from "@/lib/constants/imports";
 import { GithubImportBatchStatus, GithubImportItemStatus } from "@/lib/enums/imports";
 import {
   ImportBatchNotFoundError,
@@ -22,7 +23,7 @@ type RetryFailedImportItemsInput = {
 
 // Only isRetryable rows reopen: an unrecognised login fails identically every
 // time, so resetting it would spend another run finding the same answer.
-/** Reopen a batch's retryable failed items to Pending, and reopen the batch to run again. */
+/** Reopen a batch's retryable failures and resume it, returning how many items will run. */
 export async function retryFailedImportItems({
   batchId,
   database = db,
@@ -62,7 +63,21 @@ export async function retryFailedImportItems({
       )
       .returning({ id: githubImportItem.id });
 
-    if (reset.length === 0) return 0;
+    // A run that died mid-batch leaves items Pending or Running, not Failed, so
+    // reopening failures alone would report nothing to do and leave the batch
+    // stuck. Resuming counts that outstanding work too.
+    const [outstanding] = await transaction
+      .select({ count: count() })
+      .from(githubImportItem)
+      .where(
+        and(
+          eq(githubImportItem.batchId, batchId),
+          inArray(githubImportItem.status, UNFINISHED_IMPORT_ITEM_STATUSES),
+        ),
+      );
+
+    const resumableCount = outstanding?.count ?? reset.length;
+    if (resumableCount === 0) return 0;
 
     const [updatedBatch] = await transaction
       .update(githubImportBatch)
@@ -75,6 +90,6 @@ export async function retryFailedImportItems({
       .returning({ id: githubImportBatch.id });
     if (!updatedBatch) throw new ImportBatchNotFoundError();
 
-    return reset.length;
+    return resumableCount;
   });
 }

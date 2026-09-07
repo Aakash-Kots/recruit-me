@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { UNFINISHED_IMPORT_ITEM_STATUSES } from "@/lib/constants/imports";
 import { GithubImportBatchStatus, GithubImportItemStatus } from "@/lib/enums/imports";
 import { ImportBatchNotFoundError } from "@/lib/errors/imports";
 import type { ImportGithubLoginOutcome } from "@/lib/types/imports";
@@ -15,17 +16,6 @@ type RecordImportItemOutcomeInput = {
   outcome: ImportGithubLoginOutcome;
   database?: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// The statuses an item may still be moved out of; anything else has already
-// been counted once and must never be counted again.
-const NON_TERMINAL_ITEM_STATUSES = [
-  GithubImportItemStatus.Pending,
-  GithubImportItemStatus.Running,
-];
 
 // /////////////////////////////////////////////
 /* Service */
@@ -63,7 +53,7 @@ export async function recordImportItemOutcome({
       .where(
         and(
           eq(githubImportItem.id, itemId),
-          inArray(githubImportItem.status, NON_TERMINAL_ITEM_STATUSES),
+          inArray(githubImportItem.status, UNFINISHED_IMPORT_ITEM_STATUSES),
         ),
       )
       .returning({ id: githubImportItem.id });
