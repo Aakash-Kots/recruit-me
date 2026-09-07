@@ -77,6 +77,10 @@ type ImportItemTableProps = {
   items: ImportBatchItemDetail[];
 };
 
+type ExpandableDetailProps = {
+  detail: string | null;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -175,6 +179,26 @@ function ItemFilterBar({ itemCount, statusFilter, onChange }: ItemFilterBarProps
   );
 }
 
+function ExpandableDetail({ detail }: ExpandableDetailProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  if (detail === null) return <span className="text-muted-foreground">—</span>;
+
+  return (
+    <button
+      type="button"
+      onClick={() => setIsExpanded((expanded) => !expanded)}
+      aria-expanded={isExpanded}
+      title={isExpanded ? "Collapse" : "Show the full message"}
+      className={`hover:text-foreground cursor-pointer text-left ${
+        isExpanded ? "whitespace-pre-wrap" : "block w-full truncate"
+      }`}
+    >
+      {detail}
+    </button>
+  );
+}
+
 function ImportItemTable({ items }: ImportItemTableProps) {
   if (items.length === 0) {
     return (
@@ -228,8 +252,10 @@ function ImportItemTable({ items }: ImportItemTableProps) {
                 GITHUB_SYNC_STATUS_LABELS[item.githubSyncStatus]
               )}
             </TableCell>
-            <TableCell className="max-w-80 truncate">
-              {item.error ?? <span className="text-muted-foreground">—</span>}
+            <TableCell className="max-w-80">
+              {/* The import error and the ingest error are different failures at
+                  different stages, and an item can only ever carry one. */}
+              <ExpandableDetail detail={item.error ?? item.githubSyncError} />
             </TableCell>
           </TableRow>
         ))}

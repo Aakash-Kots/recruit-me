@@ -66,6 +66,7 @@ export async function findImportBatch({
       candidateProfileId: githubImportItem.candidateProfileId,
       candidateDisplayName: candidateProfile.displayName,
       githubSyncStatus: githubAccount.syncStatus,
+      githubSyncError: githubAccount.lastSyncError,
       startedAt: githubImportItem.startedAt,
       completedAt: githubImportItem.completedAt,
     })

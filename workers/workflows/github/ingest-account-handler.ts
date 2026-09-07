@@ -77,7 +77,7 @@ export async function runIngestAccountHandler({
 
     await step.run(`sync-commits-${first.githubRepoId}`, () =>
       executeSyncRepositoryCommitsActivity({
-        candidateProfileId,
+        source,
         viewerNodeId: account.viewerNodeId,
         viewerDatabaseId: account.viewerDatabaseId,
         repositories: batch,

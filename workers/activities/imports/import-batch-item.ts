@@ -1,14 +1,8 @@
 import { INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
-import { ImportedIdentityTakenError } from "@/lib/errors/imports";
-import type {
-  ImportGithubLoginOutcome,
-  ResolvedImportCandidate,
-} from "@/lib/types/imports";
-import { db } from "@/server/db/client";
-import { findGithubAccountByGithubUserDatabaseId } from "@/server/services/github/find-github-account-by-github-user-database-id";
-import { createImportedCandidateProfile } from "@/server/services/imports/create-imported-candidate-profile";
+import { TERMINAL_IMPORT_ITEM_STATUSES } from "@/lib/constants/imports";
 import { findImportItem } from "@/server/services/imports/find-import-item";
+import { importResolvedCandidate } from "@/server/services/imports/import-resolved-candidate";
 import { resolveImportCandidate } from "@/server/services/imports/resolve-import-candidate";
 import { startImportItem } from "@/server/services/imports/start-import-item";
 import { recordImportItemOutcome } from "@/server/services/imports/record-import-item-outcome";
@@ -35,12 +29,6 @@ type SendImportedAccountIngestInput = {
   login: string;
 };
 
-type ImportResolvedCandidateInput = {
-  resolved: Extract<ResolvedImportCandidate, { isImportable: true }>;
-  itemId: string;
-  batchId: string;
-  isSearchable: boolean;
-};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -60,59 +48,6 @@ async function sendImportedAccountIngest({
   });
 }
 
-// Losing the race for a GitHub identity means the person arrived by another
-// batch, which is a skip rather than a failure — the same answer the read-based
-// check gives once that other import's account row is visible.
-/** Write an importable candidate, resolving a lost identity race as a skip. */
-async function importResolvedCandidate({
-  resolved,
-  itemId,
-  batchId,
-  isSearchable,
-}: ImportResolvedCandidateInput): Promise<ImportGithubLoginOutcome> {
-  const outcome = await db
-    .transaction<ImportGithubLoginOutcome>(async (transaction) => {
-      const candidateProfileId = await createImportedCandidateProfile({
-        login: resolved.login,
-        githubUserNodeId: resolved.githubUserNodeId,
-        githubUserDatabaseId: resolved.githubUserDatabaseId,
-        displayName: resolved.displayName,
-        avatarUrl: resolved.avatarUrl,
-        isSearchable,
-        database: transaction,
-      });
-      const imported = {
-        status: GithubImportItemStatus.Imported,
-        candidateProfileId,
-      } as const;
-
-      await recordImportItemOutcome({
-        itemId,
-        batchId,
-        outcome: imported,
-        database: transaction,
-      });
-      return imported;
-    })
-    .catch(async (error: unknown) => {
-      if (!(error instanceof ImportedIdentityTakenError)) throw error;
-
-      const existing = await findGithubAccountByGithubUserDatabaseId({
-        githubUserDatabaseId: resolved.githubUserDatabaseId,
-      });
-      if (existing === null) throw error;
-
-      const skipped = {
-        status: GithubImportItemStatus.Skipped,
-        candidateProfileId: existing.candidateProfileId,
-      } as const;
-      await recordImportItemOutcome({ itemId, batchId, outcome: skipped });
-      return skipped;
-    });
-
-  return outcome;
-}
-
 // /////////////////////////////////////////////
 /* Activity */
 // /////////////////////////////////////////////
@@ -122,16 +57,21 @@ export async function executeImportBatchItemActivity(
   input: ImportBatchItemActivityInput,
 ): Promise<ImportBatchItemActivityResult> {
   try {
-    // A step retried after its first attempt already imported must not import
-    // again: github_account is written later by the sync, so the duplicate
-    // check would still miss and a second profile would be created.
+    // A retried step must not redo an attempt that already settled: re-importing
+    // would create a second profile, and re-resolving a failure would spend a
+    // GitHub call on an answer already recorded.
     const recorded = await findImportItem({ itemId: input.itemId });
-    if (recorded?.candidateProfileId) {
-      await sendImportedAccountIngest({
-        candidateProfileId: recorded.candidateProfileId,
-        login: input.login,
-      });
-      return { status: recorded.status ?? GithubImportItemStatus.Imported };
+    if (
+      recorded?.status != null &&
+      TERMINAL_IMPORT_ITEM_STATUSES.includes(recorded.status)
+    ) {
+      if (recorded.candidateProfileId !== null) {
+        await sendImportedAccountIngest({
+          candidateProfileId: recorded.candidateProfileId,
+          login: input.login,
+        });
+      }
+      return { status: recorded.status };
     }
 
     await startImportItem({ itemId: input.itemId });

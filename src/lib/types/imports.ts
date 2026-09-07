@@ -95,6 +95,8 @@ export type ImportBatchItemDetail = {
   candidateProfileId: string | null;
   candidateDisplayName: string | null;
   githubSyncStatus: GithubSyncStatus | null;
+  /** Why ingestion failed, which the import item's own error never holds. */
+  githubSyncError: string | null;
   startedAt: Date | null;
   completedAt: Date | null;
 };
