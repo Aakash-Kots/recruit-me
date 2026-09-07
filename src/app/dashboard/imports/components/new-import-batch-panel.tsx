@@ -1,6 +1,6 @@
 import { ArrowLeft } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { NewImportBatchForm } from "@/app/admin/imports/components/new-import-batch-form";
+import { NewImportBatchForm } from "@/app/dashboard/imports/components/new-import-batch-form";
 import { AppRoute } from "@/lib/enums/routes";
 import { requirePlatformAdmin } from "@/server/platform";
 
@@ -16,7 +16,7 @@ export async function NewImportBatchPanel() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-3">
         <Link
-          href={AppRoute.AdminImports}
+          href={AppRoute.DashboardImports}
           className="text-muted-foreground hover:text-foreground flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
         >
           <ArrowLeft aria-hidden className="size-3.5" />

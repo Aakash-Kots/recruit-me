@@ -100,7 +100,7 @@ export function ImportBatchTable({ batches }: ImportBatchTableProps) {
             <TableCell>
               <Button variant="ghost" size="icon-sm" asChild>
                 <Link
-                  href={`${AppRoute.AdminImports}/${batch.id}`}
+                  href={`${AppRoute.DashboardImports}/${batch.id}`}
                   className="cursor-pointer"
                   aria-label="View batch"
                 >

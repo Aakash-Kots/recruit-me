@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { NewImportBatchPanel } from "@/app/admin/imports/components/new-import-batch-panel";
+import { NewImportBatchPanel } from "@/app/dashboard/imports/components/new-import-batch-panel";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "New import · recruit-me admin" };
+export const metadata: Metadata = { title: "New import · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */

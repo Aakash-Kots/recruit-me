@@ -20,6 +20,8 @@ export enum AppRoute {
   Calls = "/dashboard/calls",
   /** Assessments a workspace has issued to this candidate. */
   Assessments = "/dashboard/assessments",
+  /** Platform-admin imports tab, invisible to everyone without the admin role. */
+  DashboardImports = "/dashboard/imports",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the
   // helpers in src/lib/helpers/routes/build-org-route.ts build those.
   /** Business workspaces; the bare root only redirects to one of them. */
@@ -30,12 +32,6 @@ export enum AppRoute {
   OrgJoin = "/org/join",
   /** Prefix of email-bound invitation pages, keyed by the invitation id. */
   OrgInvitations = "/org/invitations",
-  // Platform staff, not workspace members. The cookie gate below only proves a
-  // session; requirePlatformAdmin in the layout is the authorization.
-  /** Platform-admin area, invisible to everyone without the admin role. */
-  Admin = "/admin",
-  /** Where an admin pastes GitHub logins and reads past batches. */
-  AdminImports = "/admin/imports",
   // A Next route handler rather than a Hono one: the session cookie is
   // host-scoped to the web app, and EventSource cannot carry a bearer token.
   /** Server-Sent Events endpoint the search terminal streams a run from. */

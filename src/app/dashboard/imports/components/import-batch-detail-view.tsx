@@ -4,7 +4,7 @@ import type { VariantProps } from "class-variance-authority";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowSquareOut, Warning } from "@phosphor-icons/react";
-import { retryFailedImportItemsAction } from "@/app/admin/actions";
+import { retryFailedImportItemsAction } from "@/app/dashboard/actions";
 import {
   GITHUB_BASE_URL,
   GITHUB_SYNC_STATUS_LABELS,

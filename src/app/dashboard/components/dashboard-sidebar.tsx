@@ -57,6 +57,10 @@ type WorkspacesGroupProps = {
   pendingInvitations: PendingInvitationSummary[];
 };
 
+type PlatformGroupProps = {
+  pathname: string;
+};
+
 type NavItem = {
   route: AppRoute;
   label: string;
@@ -143,16 +147,19 @@ function WorkspacesGroup({
 }
 
 // Rendered only for staff. The link being hidden is presentation, not
-// authorization: /admin is gated by requirePlatformAdmin in its own layout.
-function PlatformGroup() {
+// authorization: /dashboard/imports is gated by requirePlatformAdmin in its own layout.
+function PlatformGroup({ pathname }: PlatformGroupProps) {
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Platform</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild>
-              <Link href={AppRoute.AdminImports} className="cursor-pointer">
+            <SidebarMenuButton
+              asChild
+              isActive={isRouteActive(pathname, AppRoute.DashboardImports)}
+            >
+              <Link href={AppRoute.DashboardImports} className="cursor-pointer">
                 <ShieldCheck />
                 <span>Imports</span>
               </Link>
@@ -213,7 +220,7 @@ export function DashboardSidebar({
           workspaces={workspaces}
           pendingInvitations={pendingInvitations}
         />
-        {isPlatformAdmin && <PlatformGroup />}
+        {isPlatformAdmin && <PlatformGroup pathname={pathname} />}
       </SidebarContent>
 
       <SidebarFooter>

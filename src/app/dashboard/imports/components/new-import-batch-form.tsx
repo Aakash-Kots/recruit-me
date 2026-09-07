@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Info, Warning } from "@phosphor-icons/react";
-import { createImportBatchAction } from "@/app/admin/actions";
+import { createImportBatchAction } from "@/app/dashboard/actions";
 import {
   GITHUB_IMPORT_BATCH_NOTE_MAX_CHARACTERS,
   GITHUB_IMPORT_RAW_MAX_CHARACTERS,
@@ -143,7 +143,7 @@ export function NewImportBatchForm() {
       return;
     }
 
-    router.push(`${AppRoute.AdminImports}/${result.data.batchId}`);
+    router.push(`${AppRoute.DashboardImports}/${result.data.batchId}`);
   }
 
   return (

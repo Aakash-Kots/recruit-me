@@ -1,6 +1,6 @@
 import { Plus } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { ImportBatchTable } from "@/app/admin/imports/components/import-batch-table";
+import { ImportBatchTable } from "@/app/dashboard/imports/components/import-batch-table";
 import { AppRoute } from "@/lib/enums/routes";
 import { requirePlatformAdmin } from "@/server/platform";
 import { listImportBatches } from "@/server/services/imports/list-import-batches";
@@ -25,7 +25,7 @@ export async function ImportBatchListPanel() {
           </p>
         </div>
         <Button asChild className="cursor-pointer">
-          <Link href={`${AppRoute.AdminImports}/new`}>
+          <Link href={`${AppRoute.DashboardImports}/new`}>
             <Plus />
             New batch
           </Link>

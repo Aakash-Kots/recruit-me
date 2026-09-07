@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ImportBatchDetailPanel } from "@/app/admin/imports/components/import-batch-detail-panel";
+import { ImportBatchDetailPanel } from "@/app/dashboard/imports/components/import-batch-detail-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -13,7 +13,7 @@ type ImportBatchDetailPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Import batch · recruit-me admin" };
+export const metadata: Metadata = { title: "Import batch · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */
