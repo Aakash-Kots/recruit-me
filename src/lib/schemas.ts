@@ -30,6 +30,9 @@ import {
   ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
   ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS,
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
+  ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS,
+  ASSESSMENT_HUMAN_REVIEW_MAX_SCORE,
+  ASSESSMENT_HUMAN_REVIEW_MIN_SCORE,
   ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_MAX_CRITERIA,
@@ -1097,6 +1100,105 @@ export type GithubInstallationCallback = z.infer<
   typeof githubInstallationCallbackSchema
 >;
 
+// Loose and narrowly-selected for the same reason as the envelope: a delivery
+// rejected by a strict schema is a delivery nobody can replay. These describe
+// only the fields ingestion stores.
+
+// `pulls.list` returns a summary object without the four size fields, so they
+// are optional and the mapper reports no stats rather than zeroes — a reconcile
+// must never overwrite stored numbers with nothing.
+/** One pull request, from either a webhook payload or the REST list. */
+export const githubPullRequestObjectSchema = z.looseObject({
+  number: z.number(),
+  title: z.string(),
+  body: z.string().nullish(),
+  state: z.string(),
+  draft: z.boolean().optional(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  merged_at: z.string().nullish(),
+  closed_at: z.string().nullish(),
+  head: z.looseObject({ sha: z.string(), ref: z.string() }),
+  additions: z.number().optional(),
+  deletions: z.number().optional(),
+  changed_files: z.number().optional(),
+  commits: z.number().optional(),
+});
+export type GithubPullRequestObject = z.infer<
+  typeof githubPullRequestObjectSchema
+>;
+
+/** One submitted review, from either a webhook payload or the REST list. */
+export const githubPullRequestReviewObjectSchema = z.looseObject({
+  id: z.number(),
+  state: z.string(),
+  body: z.string().nullish(),
+  submitted_at: z.string().nullish(),
+  user: z.looseObject({ login: z.string() }).nullish(),
+});
+export type GithubPullRequestReviewObject = z.infer<
+  typeof githubPullRequestReviewObjectSchema
+>;
+
+/** One check run, from either a webhook payload or the suite backfill. */
+export const githubCheckRunObjectSchema = z.looseObject({
+  id: z.number(),
+  name: z.string(),
+  head_sha: z.string(),
+  status: z.string(),
+  conclusion: z.string().nullish(),
+  started_at: z.string().nullish(),
+  completed_at: z.string().nullish(),
+  html_url: z.string().nullish(),
+});
+export type GithubCheckRunObject = z.infer<typeof githubCheckRunObjectSchema>;
+
+/** A `push` delivery, which triggers a commit walk over the ref it names. */
+export const githubPushDeliverySchema = z.looseObject({
+  ref: z.string(),
+  deleted: z.boolean().optional(),
+  repository: z.looseObject({ id: z.number() }),
+});
+export type GithubPushDelivery = z.infer<typeof githubPushDeliverySchema>;
+
+/** A `pull_request` delivery, whose every action carries the current object. */
+export const githubPullRequestDeliverySchema = z.looseObject({
+  repository: z.looseObject({ id: z.number() }),
+  pull_request: githubPullRequestObjectSchema,
+});
+export type GithubPullRequestDelivery = z.infer<
+  typeof githubPullRequestDeliverySchema
+>;
+
+/** A `pull_request_review` delivery, which names the pull request it belongs to. */
+export const githubPullRequestReviewDeliverySchema = z.looseObject({
+  repository: z.looseObject({ id: z.number() }),
+  review: githubPullRequestReviewObjectSchema,
+  pull_request: z.looseObject({ number: z.number() }),
+});
+export type GithubPullRequestReviewDelivery = z.infer<
+  typeof githubPullRequestReviewDeliverySchema
+>;
+
+/** A `check_run` delivery, which carries the run itself. */
+export const githubCheckRunDeliverySchema = z.looseObject({
+  repository: z.looseObject({ id: z.number() }),
+  check_run: githubCheckRunObjectSchema,
+});
+export type GithubCheckRunDelivery = z.infer<
+  typeof githubCheckRunDeliverySchema
+>;
+
+// A suite payload carries no runs at all, only the id to fetch them by.
+/** A `check_suite` delivery, which the handler backfills runs from. */
+export const githubCheckSuiteDeliverySchema = z.looseObject({
+  repository: z.looseObject({ id: z.number() }),
+  check_suite: z.looseObject({ id: z.number() }),
+});
+export type GithubCheckSuiteDelivery = z.infer<
+  typeof githubCheckSuiteDeliverySchema
+>;
+
 // /////////////////////////////////////////////
 /* Assessment briefs */
 // /////////////////////////////////////////////
@@ -1209,6 +1311,99 @@ export const validateTemplateRepositorySchema = z.object({
 export type ValidateTemplateRepositoryInput = z.infer<
   typeof validateTemplateRepositorySchema
 >;
+
+// /////////////////////////////////////////////
+/* Assessments */
+// /////////////////////////////////////////////
+
+// The due date is optional: left null, provisioning computes it from the brief's
+// deadline at acceptance; set here, this absolute date overrides that.
+/** Issuing one brief to one lead as an assessment. */
+export const issueAssessmentSchema = z.object({
+  organizationId: z.string().min(1),
+  leadId: z.string().min(1),
+  briefId: z.string().min(1),
+  dueAt: z.iso.datetime().nullable(),
+});
+export type IssueAssessmentInput = z.infer<typeof issueAssessmentSchema>;
+
+// The acknowledgement must be true: the candidate confirms they have read what
+// the company will see before the platform provisions anything.
+/** A candidate accepting an assessment after acknowledging the disclosure. */
+export const acceptAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+  acknowledgedDisclosure: z.literal(true, {
+    error: "Acknowledge what the company will see before accepting",
+  }),
+});
+export type AcceptAssessmentInput = z.infer<typeof acceptAssessmentSchema>;
+
+/** A candidate declining an assessment. */
+export const declineAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type DeclineAssessmentInput = z.infer<typeof declineAssessmentSchema>;
+
+/** A candidate submitting, naming the pull request that is their work. */
+export const submitAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+  pullRequestNumber: z.int().positive(),
+});
+export type SubmitAssessmentInput = z.infer<typeof submitAssessmentSchema>;
+
+/** A candidate asking to run repository provisioning again after it failed. */
+export const retryAssessmentProvisioningSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type RetryAssessmentProvisioningInput = z.infer<
+  typeof retryAssessmentProvisioningSchema
+>;
+
+/** A workspace cancelling an assessment it issued. */
+export const cancelAssessmentSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+});
+export type CancelAssessmentInput = z.infer<typeof cancelAssessmentSchema>;
+
+// The score is nullable rather than optional because the whole sheet is
+// submitted at once: null is the reviewer clearing a criterion they had scored.
+/** One criterion on a reviewer's rubric sheet. */
+export const humanReviewScoreSchema = z.object({
+  criterionId: z.string().min(1),
+  score: z
+    .number()
+    .int()
+    .min(ASSESSMENT_HUMAN_REVIEW_MIN_SCORE)
+    .max(ASSESSMENT_HUMAN_REVIEW_MAX_SCORE)
+    .nullable(),
+  comment: z
+    .string()
+    .max(ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS)
+    .nullable(),
+});
+export type HumanReviewScore = z.infer<typeof humanReviewScoreSchema>;
+
+/** One reviewer saving their scores against a submitted assessment. */
+export const saveHumanReviewSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  scores: z
+    .array(humanReviewScoreSchema)
+    .min(1)
+    .max(ASSESSMENT_RUBRIC_MAX_CRITERIA),
+});
+export type SaveHumanReviewInput = z.infer<typeof saveHumanReviewSchema>;
+
+// The stage move is nullable because the decision about the candidate usually is
+// the outcome of the review, but completing without moving them is legitimate.
+/** A workspace completing a reviewed assessment, optionally moving the lead. */
+export const completeAssessmentSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  toStageId: z.string().min(1).nullable(),
+});
+export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
 
 // /////////////////////////////////////////////
 /* Evaluation harness */
@@ -1516,7 +1711,35 @@ export type ChunksEmbedEvent = z.infer<typeof chunksEmbedEventSchema>;
 /** Payload for processing one logged GitHub webhook delivery. */
 export const githubWebhookProcessEventSchema = z.object({
   webhookDeliveryId: z.string(),
+  // Read by the function's concurrency expression, which can only see event
+  // data — so it travels on the event rather than being resolved in a step.
+  /** The bucket deliveries are serialized within, one per repository. */
+  concurrencyKey: z.string(),
 });
 export type GithubWebhookProcessEvent = z.infer<
   typeof githubWebhookProcessEventSchema
+>;
+
+/** Payload for provisioning the repository behind one accepted assessment. */
+export const assessmentProvisionEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentProvisionEvent = z.infer<
+  typeof assessmentProvisionEventSchema
+>;
+
+/** Payload for reconciling one assessment's activity against GitHub. */
+export const assessmentActivityReconcileEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentActivityReconcileEvent = z.infer<
+  typeof assessmentActivityReconcileEventSchema
+>;
+
+/** Payload for freezing one submitted or cancelled assessment's repository. */
+export const assessmentFreezeEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentFreezeEvent = z.infer<
+  typeof assessmentFreezeEventSchema
 >;

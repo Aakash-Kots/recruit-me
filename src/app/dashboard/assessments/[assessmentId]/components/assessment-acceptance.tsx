@@ -1,0 +1,177 @@
+"use client";
+
+import { GithubLogo, Warning } from "@phosphor-icons/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import {
+  acceptAssessmentInvitation,
+  declineAssessmentInvitation,
+} from "@/app/dashboard/actions";
+import { AppRoute } from "@/lib/enums/routes";
+import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { Button } from "@/shadcn-components/button";
+import { Card, CardContent } from "@/shadcn-components/card";
+import { Label } from "@/shadcn-components/label";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type AssessmentAcceptanceProps = {
+  assessmentId: string;
+  workspaceName: string;
+  briefTitle: string;
+  expectedHours: number;
+  deadlineDays: number;
+  /** Whether the candidate has a GitHub account they can be invited with. */
+  hasLinkedGithub: boolean;
+  /** The brief prose, rendered on the server so the parser stays off the client. */
+  briefBody: React.ReactNode;
+  /** The resolved visibility disclosure, rendered on the server. */
+  disclosure: React.ReactNode;
+};
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+// The acknowledgement gates Accept rather than living only in the schema, so the
+// candidate cannot agree to the visibility terms without having seen them.
+/** The invitation screen: brief, disclosure, and the accept/decline choice. */
+export function AssessmentAcceptance({
+  assessmentId,
+  workspaceName,
+  briefTitle,
+  expectedHours,
+  deadlineDays,
+  hasLinkedGithub,
+  briefBody,
+  disclosure,
+}: AssessmentAcceptanceProps) {
+  const router = useRouter();
+  const [isAcknowledged, setIsAcknowledged] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  async function handleAccept() {
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    const result = await acceptAssessmentInvitation({
+      assessmentId,
+      acknowledgedDisclosure: true,
+    });
+    if (!result.ok) {
+      setIsSubmitting(false);
+      setErrorMessage(result.error.message);
+      return;
+    }
+    router.refresh();
+  }
+
+  async function handleDecline() {
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    const result = await declineAssessmentInvitation({ assessmentId });
+    if (!result.ok) {
+      setIsSubmitting(false);
+      setErrorMessage(result.error.message);
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <span className="text-muted-foreground text-xs">{workspaceName}</span>
+        <h1 className="text-2xl font-semibold tracking-tight">{briefTitle}</h1>
+        <span className="text-muted-foreground font-mono text-xs">
+          ~{expectedHours} hours of work · {deadlineDays} days to submit
+        </span>
+      </div>
+
+      {briefBody === null ? null : (
+        <Card>
+          <CardContent>{briefBody}</CardContent>
+        </Card>
+      )}
+
+      <p className="text-muted-foreground text-sm text-pretty">
+        Using AI tools is expected. The rubric asks about your reasoning, so be
+        ready to explain the choices behind what you submit.
+      </p>
+
+      {disclosure}
+
+      {errorMessage === null ? null : (
+        <Alert variant="destructive">
+          <Warning />
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      )}
+
+      {hasLinkedGithub ? (
+        <div className="flex flex-col gap-4">
+          <Label className="flex cursor-pointer items-start gap-2.5 text-sm text-pretty">
+            <input
+              type="checkbox"
+              checked={isAcknowledged}
+              onChange={(event) => setIsAcknowledged(event.target.checked)}
+              className="accent-primary mt-0.5 size-4 cursor-pointer"
+            />
+            I understand what {workspaceName} will and will not see of my work.
+          </Label>
+
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              className="cursor-pointer"
+              disabled={!isAcknowledged || isSubmitting}
+              onClick={handleAccept}
+            >
+              {isSubmitting ? "Accepting…" : "Accept invitation"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isSubmitting}
+              onClick={handleDecline}
+            >
+              Decline
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <Alert>
+            <GithubLogo />
+            <AlertDescription>
+              Link a GitHub account before accepting, so the company can invite
+              you to your private repository.
+            </AlertDescription>
+          </Alert>
+
+          <div className="flex items-center gap-3">
+            <Button asChild className="cursor-pointer">
+              <Link href={AppRoute.Github}>
+                <GithubLogo aria-hidden />
+                Link GitHub
+              </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isSubmitting}
+              onClick={handleDecline}
+            >
+              Decline
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

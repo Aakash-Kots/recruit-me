@@ -52,5 +52,15 @@ export const GITHUB_CONNECT_OUTCOME_MESSAGES: Record<
     "GitHub could not be connected. Click Connect and complete the installation again.",
 };
 
+// Higher than the Inngest default because a delivery that walks commit history
+// can hit a rate limit, and the wait consumes an attempt.
 /** Attempts a webhook delivery is processed with before it is marked failed. */
-export const GITHUB_WEBHOOK_PROCESS_RETRIES = 3;
+export const GITHUB_WEBHOOK_PROCESS_RETRIES = 5;
+
+// The per-repository key serializes one repository; this bounds the whole
+// function, so a fanout across many repositories cannot exhaust the DB pool.
+/** Deliveries processed at once across every repository. */
+export const GITHUB_WEBHOOK_PROCESS_CONCURRENCY_LIMIT = 20;
+
+/** The prefix a fully qualified branch ref carries, as `push` deliveries send it. */
+export const GITHUB_BRANCH_REF_PREFIX = "refs/heads/";

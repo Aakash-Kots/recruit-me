@@ -18,6 +18,8 @@ export enum AppRoute {
   Github = "/dashboard/github",
   /** The calls a workspace has booked with this candidate. */
   Calls = "/dashboard/calls",
+  /** Assessments a workspace has issued to this candidate. */
+  Assessments = "/dashboard/assessments",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the
   // helpers in src/lib/helpers/routes/build-org-route.ts build those.
   /** Business workspaces; the bare root only redirects to one of them. */

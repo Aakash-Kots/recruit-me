@@ -23,6 +23,61 @@ export enum GithubInstallationStatus {
 /** GitHub webhook event names this codebase processes. */
 export enum GithubWebhookEvent {
   Installation = "installation",
+  Member = "member",
+  Repository = "repository",
+  Push = "push",
+  PullRequest = "pull_request",
+  PullRequestReview = "pull_request_review",
+  CheckRun = "check_run",
+  CheckSuite = "check_suite",
+}
+
+// TS-only: the `member` action the collaborator-acceptance handler acts on.
+/** The `action` values a `member` webhook arrives with. */
+export enum GithubMemberAction {
+  Added = "added",
+  Removed = "removed",
+  Edited = "edited",
+}
+
+// TS-only: the `repository` actions that change an assessment repository row.
+/** The `action` values a `repository` webhook arrives with. */
+export enum GithubRepositoryAction {
+  Archived = "archived",
+  Unarchived = "unarchived",
+  Renamed = "renamed",
+  Deleted = "deleted",
+}
+
+// TS-only. Every action carries a full pull request object, so ingestion acts on
+// all of them: `ready_for_review` and `converted_to_draft` move the draft flag,
+// which moves what the metrics count.
+/** The `action` values a `pull_request` webhook arrives with. */
+export enum GithubPullRequestAction {
+  Opened = "opened",
+  Edited = "edited",
+  Closed = "closed",
+  Reopened = "reopened",
+  Synchronize = "synchronize",
+  ReadyForReview = "ready_for_review",
+  ConvertedToDraft = "converted_to_draft",
+}
+
+// TS-only: a review is stored when submitted and re-read when edited or dismissed.
+/** The `action` values a `pull_request_review` webhook arrives with. */
+export enum GithubPullRequestReviewAction {
+  Submitted = "submitted",
+  Edited = "edited",
+  Dismissed = "dismissed",
+}
+
+// TS-only: only `completed` is acted on, because a suite payload carries no runs
+// and the handler has to fetch them.
+/** The `action` values a `check_suite` webhook arrives with. */
+export enum GithubCheckSuiteAction {
+  Completed = "completed",
+  Requested = "requested",
+  Rerequested = "rerequested",
 }
 
 /** The `action` values an `installation` webhook arrives with. */

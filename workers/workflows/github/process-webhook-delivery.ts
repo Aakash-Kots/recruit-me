@@ -1,7 +1,17 @@
-import { GITHUB_WEBHOOK_PROCESS_RETRIES } from "@/lib/constants/github-app";
+import {
+  GITHUB_WEBHOOK_PROCESS_CONCURRENCY_LIMIT,
+  GITHUB_WEBHOOK_PROCESS_RETRIES,
+} from "@/lib/constants/github-app";
 import { INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS } from "@/lib/constants/inngest-events";
 import { GithubWebhookEvent } from "@/lib/enums/github-app";
 import { WebhookDeliveryStatus } from "@/lib/enums/webhooks";
+import { executeApplyCheckRunWebhookActivity } from "../../activities/assessment-activity/apply-check-run-webhook";
+import { executeApplyCheckSuiteWebhookActivity } from "../../activities/assessment-activity/apply-check-suite-webhook";
+import { executeApplyPullRequestReviewWebhookActivity } from "../../activities/assessment-activity/apply-pull-request-review-webhook";
+import { executeApplyPullRequestWebhookActivity } from "../../activities/assessment-activity/apply-pull-request-webhook";
+import { executeApplyPushWebhookActivity } from "../../activities/assessment-activity/apply-push-webhook";
+import { executeApplyMemberWebhookActivity } from "../../activities/assessments/apply-member-webhook";
+import { executeApplyRepositoryWebhookActivity } from "../../activities/assessments/apply-repository-webhook";
 import { executeLoadDeliveryActivity } from "../../activities/github-app/load-delivery";
 import { executeMarkDeliveryActivity } from "../../activities/github-app/mark-delivery";
 import { executeSyncInstallationActivity } from "../../activities/github-app/sync-installation";
@@ -11,14 +21,19 @@ import { inngest } from "../inngest-client";
 /* Workflow */
 // /////////////////////////////////////////////
 
-// Only `installation` is acted on. Everything else is recorded and marked
-// ignored rather than dropped, so the events assessment repositories will need
-// are already flowing through a pipe that works before anything reads them.
-/** Apply one logged GitHub delivery to the installation it belongs to. */
+// Installation, member, repository and the five activity events are acted on;
+// everything else is recorded and marked ignored rather than dropped. The
+// per-repository key serializes one repository's deliveries so a push's commit
+// walk and the check runs it triggers cannot interleave their writes.
+/** Apply one logged GitHub delivery to the installation, repository, or assessment. */
 export const processGithubWebhookDeliveryFunction = inngest.createFunction(
   {
     id: "github-process-webhook-delivery",
     retries: GITHUB_WEBHOOK_PROCESS_RETRIES,
+    concurrency: [
+      { key: "event.data.concurrencyKey", limit: 1 },
+      { limit: GITHUB_WEBHOOK_PROCESS_CONCURRENCY_LIMIT },
+    ],
     onFailure: async ({ event, step }) => {
       const { webhookDeliveryId } = event.data.event.data;
       await step.run("mark-failed", () =>
@@ -41,20 +56,69 @@ export const processGithubWebhookDeliveryFunction = inngest.createFunction(
       executeLoadDeliveryActivity({ webhookDeliveryId }),
     );
 
-    const isHandled =
-      routing.event === GithubWebhookEvent.Installation &&
-      routing.installationId !== null;
-
-    const wasApplied = isHandled
-      ? await step.run("sync-installation", () =>
-          executeSyncInstallationActivity({
+    // One branch runs per delivery, and each step id is named for its event, so
+    // the ids stay stable across replays.
+    let wasApplied = false;
+    switch (routing.event) {
+      case GithubWebhookEvent.Installation:
+        if (routing.installationId !== null) {
+          wasApplied = await step.run("sync-installation", () =>
+            executeSyncInstallationActivity({
+              webhookDeliveryId,
+              // Narrowed above, which the closure cannot carry through.
+              installationId: routing.installationId ?? "",
+              action: routing.action,
+            }),
+          );
+        }
+        break;
+      case GithubWebhookEvent.Member:
+        wasApplied = await step.run("apply-member", () =>
+          executeApplyMemberWebhookActivity({
             webhookDeliveryId,
-            // Narrowed by isHandled, which the closure cannot carry through.
-            installationId: routing.installationId ?? "",
             action: routing.action,
           }),
-        )
-      : false;
+        );
+        break;
+      case GithubWebhookEvent.Repository:
+        wasApplied = await step.run("apply-repository", () =>
+          executeApplyRepositoryWebhookActivity({
+            webhookDeliveryId,
+            action: routing.action,
+          }),
+        );
+        break;
+      case GithubWebhookEvent.Push:
+        wasApplied = await step.run("apply-push", () =>
+          executeApplyPushWebhookActivity({ webhookDeliveryId }),
+        );
+        break;
+      case GithubWebhookEvent.PullRequest:
+        wasApplied = await step.run("apply-pull-request", () =>
+          executeApplyPullRequestWebhookActivity({ webhookDeliveryId }),
+        );
+        break;
+      case GithubWebhookEvent.PullRequestReview:
+        wasApplied = await step.run("apply-pull-request-review", () =>
+          executeApplyPullRequestReviewWebhookActivity({ webhookDeliveryId }),
+        );
+        break;
+      case GithubWebhookEvent.CheckRun:
+        wasApplied = await step.run("apply-check-run", () =>
+          executeApplyCheckRunWebhookActivity({ webhookDeliveryId }),
+        );
+        break;
+      case GithubWebhookEvent.CheckSuite:
+        wasApplied = await step.run("apply-check-suite", () =>
+          executeApplyCheckSuiteWebhookActivity({
+            webhookDeliveryId,
+            action: routing.action,
+          }),
+        );
+        break;
+      default:
+        break;
+    }
 
     // An installation nobody here connected is a delivery to ignore, not a run
     // to fail: GitHub sends events for every installation of the App.

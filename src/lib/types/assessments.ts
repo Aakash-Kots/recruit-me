@@ -1,4 +1,17 @@
-import type { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import type {
+  AssessmentBriefStatus,
+  AssessmentDisclosureVersion,
+  AssessmentRepositoryStatus,
+  AssessmentStatus,
+  CheckRunConclusion,
+  CheckRunStatus,
+  PullRequestCiVerdict,
+  PullRequestReviewState,
+  PullRequestSizeBucket,
+  PullRequestState,
+} from "@/lib/enums/assessments";
+import type { GithubAccountType } from "@/lib/enums/github-app";
+import type { PipelineStageSummary } from "@/lib/types/pipelines";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -61,4 +74,411 @@ export type AssessmentBriefDetail = {
   brief: AssessmentBriefSummary;
   body: string;
   criteria: RubricCriterionView[];
+};
+
+// The six milestone timestamps, exactly the set the disclosure promises the
+// company can see. Null until the milestone is reached.
+/** When each stage of an assessment happened. */
+export type AssessmentMilestones = {
+  invitedAt: Date;
+  acceptedAt: Date | null;
+  startedAt: Date | null;
+  submittedAt: Date | null;
+  completedAt: Date | null;
+  closedAt: Date | null;
+};
+
+/** The provisioned repository as either dashboard renders it. */
+export type AssessmentRepositoryView = {
+  fullName: string;
+  htmlUrl: string;
+  defaultBranch: string;
+  status: AssessmentRepositoryStatus;
+};
+
+/** One assessment as the business list and lead timeline render it. */
+export type AssessmentSummary = {
+  id: string;
+  status: AssessmentStatus;
+  briefId: string;
+  briefTitle: string;
+  candidateName: string;
+  dueAt: Date | null;
+  isOverdue: boolean;
+  milestones: AssessmentMilestones;
+  updatedAt: Date;
+};
+
+/** Everything the business assessment detail page reads. */
+export type AssessmentBusinessDetail = {
+  id: string;
+  leadId: string;
+  status: AssessmentStatus;
+  briefId: string;
+  briefTitle: string;
+  briefVersion: number;
+  candidateName: string;
+  disclosureVersion: number | null;
+  dueAt: Date | null;
+  isOverdue: boolean;
+  submissionPullRequestNumber: number | null;
+  provisioningError: string | null;
+  milestones: AssessmentMilestones;
+  repository: AssessmentRepositoryView | null;
+  /** The pipeline the lead sits in, so completion can offer its stages. */
+  pipelineId: string;
+  stages: PipelineStageSummary[];
+};
+
+/** One assessment as the candidate list renders it. */
+export type AssessmentCandidateSummary = {
+  id: string;
+  status: AssessmentStatus;
+  workspaceName: string;
+  briefTitle: string;
+  dueAt: Date | null;
+  isOverdue: boolean;
+  invitedAt: Date;
+};
+
+// Never carries anything from the workspace side: not the lead, the stage,
+// notes, or any score.
+/** Everything the candidate assessment page reads. */
+export type AssessmentCandidateDetail = {
+  id: string;
+  status: AssessmentStatus;
+  workspaceName: string;
+  briefTitle: string;
+  briefBody: string;
+  expectedHours: number;
+  deadlineDays: number;
+  dueAt: Date | null;
+  isOverdue: boolean;
+  /** The disclosure the candidate is shown before accepting. */
+  disclosure: AssessmentVisibilityDisclosure;
+  /** Whether the candidate has linked a GitHub account they can be invited with. */
+  hasLinkedGithub: boolean;
+  submissionPullRequestNumber: number | null;
+  repository: AssessmentRepositoryView | null;
+};
+
+/** One open or merged pull request offered in the submission picker. */
+export type AssessmentPullRequestOption = {
+  number: number;
+  title: string;
+  isMerged: boolean;
+  updatedAt: Date;
+};
+
+/** A proposed move between two assessment statuses. */
+export type AssessmentTransition = {
+  from: AssessmentStatus;
+  to: AssessmentStatus;
+};
+
+/** The parts a deterministic assessment repository name is built from. */
+export type BuildRepositoryNameInput = {
+  briefTitle: string;
+  candidateLogin: string;
+  assessmentId: string;
+};
+
+/** The state an overdue check reads, with the clock passed in so it stays pure. */
+export type AssessmentOverdueInput = {
+  status: AssessmentStatus;
+  dueAt: Date | null;
+  now: Date;
+};
+
+// Everything the provisioning workflow needs, resolved once so no later step
+// re-reads the same tables. All strings, so it crosses a step boundary intact.
+/** What the provisioning workflow resolves before it touches GitHub. */
+export type AssessmentProvisioningContext = {
+  assessmentId: string;
+  organizationId: string;
+  /** The `github_app_installation` row id, for the repository record. */
+  installationRowId: string;
+  /** GitHub's numeric installation id, for minting a token. */
+  installationId: string;
+  accountLogin: string;
+  accountType: GithubAccountType;
+  candidateLogin: string;
+  /** The deterministic bare repository name, without the owner. */
+  repositoryName: string;
+  templateRepositoryFullName: string | null;
+  briefTitle: string;
+  briefBody: string;
+};
+
+/** What creating the assessment repository returns to the steps that follow. */
+export type AssessmentRepositoryProvisionResult = {
+  githubRepoId: string;
+  fullName: string;
+  htmlUrl: string;
+  defaultBranch: string;
+  baselineSha: string | null;
+  /** True when the repository was generated from a template, so it needs no README. */
+  wasTemplated: boolean;
+};
+
+// /////////////////////////////////////////////
+/* Activity ingestion types */
+// /////////////////////////////////////////////
+
+// Everything a delivery handler or reconcile needs to act on one repository,
+// resolved in one join. All strings, so it crosses a step boundary intact.
+/** What an activity handler resolves before it touches GitHub or the database. */
+export type AssessmentActivityContext = {
+  assessmentId: string;
+  assessmentRepositoryId: string;
+  /** GitHub's numeric installation id, for minting a token. */
+  installationId: string;
+  ownerLogin: string;
+  repositoryName: string;
+  defaultBranch: string;
+  candidateGithubLogin: string;
+  baselineSha: string | null;
+};
+
+// What a reconcile needs to know about what is already stored: which refs to
+// walk, and which rows never got their stats.
+/** One stored pull request, reduced to what the reconcile reads. */
+export type AssessmentPullRequestRef = {
+  number: number;
+  headRef: string;
+  changedFileCount: number;
+  commitCount: number;
+};
+
+// ISO strings rather than Dates: this crosses an Inngest step boundary, where a
+// Date arrives back as a string anyway.
+/** Where an incremental commit walk restarts, and where the baseline sits. */
+export type AssessmentCommitWatermark = {
+  /** Null means walk the whole history, which is what anchors the baseline. */
+  since: string | null;
+  baselineCommittedAt: string | null;
+};
+
+/** One commit as the mapper produces it, before it is written. */
+export type IngestedAssessmentCommit = {
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  additions: number;
+  deletions: number;
+  changedFileCount: number | null;
+  isCandidateAuthored: boolean;
+  isBaseline: boolean;
+  isMergeCommit: boolean;
+};
+
+// Null when the source object carried none: `pulls.list` returns a summary
+// without them, and a reconcile must leave stored numbers alone rather than zero
+// them.
+/** The size fields a full pull request object carries. */
+export type IngestedPullRequestStats = {
+  additions: number;
+  deletions: number;
+  changedFileCount: number;
+  commitCount: number;
+};
+
+/** One pull request as the mapper produces it, before it is written. */
+export type IngestedAssessmentPullRequest = {
+  number: number;
+  title: string;
+  body: string | null;
+  state: PullRequestState;
+  isDraft: boolean;
+  headSha: string;
+  headRef: string;
+  stats: IngestedPullRequestStats | null;
+  openedAt: Date;
+  mergedAt: Date | null;
+  closedAt: Date | null;
+  githubUpdatedAt: Date;
+};
+
+/** One submitted review as the mapper produces it, before it is written. */
+export type IngestedAssessmentPullRequestReview = {
+  githubReviewId: string;
+  pullRequestNumber: number;
+  reviewerLogin: string;
+  state: PullRequestReviewState;
+  body: string | null;
+  submittedAt: Date;
+};
+
+/** One check run as the mapper produces it, before it is written. */
+export type IngestedAssessmentCheckRun = {
+  githubCheckRunId: string;
+  headSha: string;
+  name: string;
+  status: CheckRunStatus;
+  conclusion: CheckRunConclusion | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  htmlUrl: string | null;
+};
+
+// /////////////////////////////////////////////
+/* Metric types */
+// /////////////////////////////////////////////
+
+/** One line-count band of the pull request size distribution. */
+export type AssessmentPullRequestSizeBand = {
+  bucket: PullRequestSizeBucket;
+  /** The lowest line count in this band; the band runs up to the next one's. */
+  minLines: number;
+  label: string;
+};
+
+/** The commit fields the metrics read, including the three exclusion flags. */
+export type AssessmentCommitMetric = {
+  additions: number;
+  deletions: number;
+  isCandidateAuthored: boolean;
+  isBaseline: boolean;
+  isMergeCommit: boolean;
+};
+
+/** The pull request fields the metrics read. */
+export type AssessmentPullRequestMetric = {
+  state: PullRequestState;
+  isDraft: boolean;
+  additions: number;
+  deletions: number;
+  changedFileCount: number;
+  commitCount: number;
+  openedAt: Date;
+  ciVerdict: PullRequestCiVerdict;
+};
+
+/** The review fields the metrics read. */
+export type AssessmentReviewMetric = {
+  state: PullRequestReviewState;
+  /** A review the candidate left on their own pull request is not feedback. */
+  isCandidateAuthored: boolean;
+};
+
+/** Everything the metric computation reads, and nothing it does not. */
+export type ComputeAssessmentMetricsInput = {
+  commits: readonly AssessmentCommitMetric[];
+  pullRequests: readonly AssessmentPullRequestMetric[];
+  reviews: readonly AssessmentReviewMetric[];
+  acceptedAt: Date | null;
+  submittedAt: Date | null;
+};
+
+// Counts are 0 when nothing matched; anything with a denominator or an extremum
+// is null, because "wrote no code" and "we have no data" are different answers.
+/** The computed shape of a candidate's work, as both dashboards render it. */
+export type AssessmentMetrics = {
+  pullRequestCount: number;
+  mergedPullRequestCount: number;
+  meanPullRequestSize: number | null;
+  medianPullRequestSize: number | null;
+  pullRequestSizeBuckets: Record<PullRequestSizeBucket, number>;
+  meanFilesPerPullRequest: number | null;
+  meanCommitsPerPullRequest: number | null;
+  commitCount: number;
+  totalAdditions: number;
+  totalDeletions: number;
+  meanCommitSize: number | null;
+  largestCommitSize: number | null;
+  reviewCount: number;
+  changesRequestedCount: number;
+  /** An unrounded fraction, formatted at render. */
+  ciPassRate: number | null;
+  /** How many pull requests the pass rate is over, so the tile can say so. */
+  ciRatedPullRequestCount: number;
+  daysFromAcceptToFirstPullRequest: number | null;
+  daysFromAcceptToSubmit: number | null;
+};
+
+// /////////////////////////////////////////////
+/* Dashboard read models */
+// /////////////////////////////////////////////
+
+/** One check run at a pull request's head, as the checks list renders it. */
+export type AssessmentCheckRunView = {
+  name: string;
+  status: CheckRunStatus;
+  conclusion: CheckRunConclusion | null;
+  htmlUrl: string | null;
+};
+
+/** A check run before the latest-per-name rule has picked a winner. */
+export type AssessmentCheckRunCandidate = AssessmentCheckRunView & {
+  /** Compared numerically: a re-run has a greater id and no completion time yet. */
+  githubCheckRunId: string;
+  headSha: string;
+};
+
+/** One pull request row, which only the business ever sees. */
+export type AssessmentPullRequestView = {
+  number: number;
+  title: string;
+  htmlUrl: string;
+  state: PullRequestState;
+  isDraft: boolean;
+  additions: number;
+  deletions: number;
+  changedFileCount: number;
+  commitCount: number;
+  reviewCount: number;
+  changesRequestedCount: number;
+  ciVerdict: PullRequestCiVerdict;
+  checkRuns: readonly AssessmentCheckRunView[];
+  openedAt: Date;
+  mergedAt: Date | null;
+};
+
+// The disclosure a candidate accepted under decides what this may carry, so it
+// is a version-tagged union rather than one optional-laden shape. Adding V2 makes
+// every reader narrow, and makes the builder's switch stop compiling.
+/** What both dashboards show under disclosure version 1. */
+export type AssessmentDashboardV1 = {
+  disclosureVersion: AssessmentDisclosureVersion.V1;
+  /** False before a repository exists, so the tiles render dashes not an error. */
+  hasActivity: boolean;
+  metrics: AssessmentMetrics;
+};
+
+/** What a dashboard loader returns, tagged by the disclosure it was built under. */
+export type AssessmentDashboard = AssessmentDashboardV1;
+
+// /////////////////////////////////////////////
+/* Human review read models */
+// /////////////////////////////////////////////
+
+/** One reviewer's score against one criterion. */
+export type AssessmentHumanReviewScore = {
+  criterionId: string;
+  score: number;
+  comment: string | null;
+};
+
+// A weighted mean is null unless the reviewer covered every criterion: the
+// shares sum to less than one otherwise, so a partial mean reads low.
+/** One reviewer's whole sheet. */
+export type AssessmentHumanReviewSummary = {
+  reviewerUserId: string;
+  reviewerName: string;
+  scores: readonly AssessmentHumanReviewScore[];
+  weightedScore: number | null;
+  isComplete: boolean;
+};
+
+/** Everything the review page renders: the rubric, every sheet, and the actor's own. */
+export type AssessmentHumanReviewBoard = {
+  criteria: readonly RubricCriterionView[];
+  reviewers: readonly AssessmentHumanReviewSummary[];
+  /** The signed-in reviewer's own scores, seeding the form. */
+  ownScores: readonly AssessmentHumanReviewScore[];
+  /** The mean of the complete sheets, or null when no sheet is complete. */
+  overallWeightedMean: number | null;
+  /** Whether some single reviewer covered every criterion, which gates completion. */
+  hasCompleteScoreSet: boolean;
 };

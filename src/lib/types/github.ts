@@ -151,6 +151,29 @@ export type RepositoryCommitsQuery = {
   aliases: RepositoryCommitsQueryAlias[];
 };
 
+// Selects `login` rather than `databaseId`, because an assessment repository
+// knows the candidate by the login it invited, and `parents` because a merge
+// commit's diff is computed against its first parent and would double-count.
+/** A commit node on one walked assessment ref, as GitHub's GraphQL API returns it. */
+export type AssessmentCommitNode = {
+  oid: string;
+  message: string;
+  authoredDate: string;
+  committedDate: string;
+  additions: number;
+  deletions: number;
+  /** Null when GitHub timed out computing it, which is not the same as zero. */
+  changedFilesIfAvailable: number | null;
+  parents: { totalCount: number };
+  author: { user: { login: string } | null } | null;
+};
+
+/** One page of one ref's commit history, ready to send. */
+export type AssessmentCommitsQuery = {
+  query: string;
+  variables: Record<string, string | number | null>;
+};
+
 /** A GraphQL error scoped to one field, which the caller may absorb and continue past. */
 export type GithubGraphqlPathError = {
   path: string;
