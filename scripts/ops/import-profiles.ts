@@ -59,6 +59,9 @@ for (const login of logins) {
     // isSearchable stays false: publishing people who never signed up is a
     // decision taken deliberately, not one a loader takes.
     const candidateProfileId = await createImportedCandidateProfile({
+      login: resolved.login,
+      githubUserNodeId: resolved.githubUserNodeId,
+      githubUserDatabaseId: resolved.githubUserDatabaseId,
       displayName: resolved.displayName,
       avatarUrl: resolved.avatarUrl,
       isSearchable: false,

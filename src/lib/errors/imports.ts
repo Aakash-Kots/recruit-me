@@ -41,6 +41,16 @@ export class ImportBatchRunningError extends AppError {
   }
 }
 
+// The unique index on github_account is the only thing that can reject a
+// duplicate the moment it happens; the read-based check cannot see a profile
+// whose account row has not been written yet.
+/** Another profile already holds this GitHub identity. */
+export class ImportedIdentityTakenError extends AppError {
+  constructor(message = "That GitHub identity is already on the platform") {
+    super("IMPORTED_IDENTITY_TAKEN", message);
+  }
+}
+
 /** The imported profile insert returned no row. */
 export class ImportedProfileProvisioningError extends AppError {
   constructor(message = "Could not create the imported candidate profile") {

@@ -84,9 +84,13 @@ describe("resolveImportCandidate", () => {
 
     const resolved = await resolveImportCandidate({ login: "octocat" });
 
+    // The GitHub identity travels with the resolution so the caller can write
+    // the account row in the same transaction as the profile.
     expect(resolved).toEqual({
       isImportable: true,
       login: "octocat",
+      githubUserNodeId: "MDQ6VXNlcjE=",
+      githubUserDatabaseId: "583231",
       displayName: "The Octocat",
       avatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
     });

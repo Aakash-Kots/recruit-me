@@ -46,6 +46,8 @@ export type ResolvedImportCandidate =
   | {
       isImportable: true;
       login: string;
+      githubUserNodeId: string;
+      githubUserDatabaseId: string;
       displayName: string;
       avatarUrl: string | null;
     }

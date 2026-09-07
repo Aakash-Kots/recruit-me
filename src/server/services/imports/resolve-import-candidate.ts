@@ -63,6 +63,8 @@ export async function resolveImportCandidate({
   return {
     isImportable: true,
     login: identity.login,
+    githubUserNodeId: identity.id,
+    githubUserDatabaseId: String(identity.databaseId),
     displayName: display.displayName,
     avatarUrl: display.avatarUrl,
   };

@@ -1,13 +1,21 @@
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
-import { ImportedProfileProvisioningError } from "@/lib/errors/imports";
+import { GithubSyncStatus } from "@/lib/enums/github";
+import {
+  ImportedIdentityTakenError,
+  ImportedProfileProvisioningError,
+} from "@/lib/errors/imports";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { candidateProfile } from "@/server/db/schema";
+import { candidateProfile, githubAccount } from "@/server/db/schema";
+import { isUniqueViolation } from "@/server/services/organizations/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type CreateImportedCandidateProfileInput = {
+  login: string;
+  githubUserNodeId: string;
+  githubUserDatabaseId: string;
   displayName: string;
   avatarUrl: string | null;
   isSearchable: boolean;
@@ -18,10 +26,14 @@ type CreateImportedCandidateProfileInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Takes a transaction so the caller can commit this alongside the row that
-// references it; nothing else can find an imported profile nobody points at.
-/** Insert a profile for a person who has never signed up. */
+// The account row is written here rather than left to the sync, so the unique
+// index on the GitHub id rejects a second import of the same person now instead
+// of failing their sync minutes later, once two profiles already exist.
+/** Insert a profile and its GitHub identity for someone who never signed up. */
 export async function createImportedCandidateProfile({
+  login,
+  githubUserNodeId,
+  githubUserDatabaseId,
   displayName,
   avatarUrl,
   isSearchable,
@@ -39,5 +51,20 @@ export async function createImportedCandidateProfile({
     .returning({ id: candidateProfile.id });
 
   if (!created) throw new ImportedProfileProvisioningError();
+
+  try {
+    // Pending, not Syncing: the run that will claim it has not started yet.
+    await database.insert(githubAccount).values({
+      candidateProfileId: created.id,
+      githubUserNodeId,
+      githubUserDatabaseId,
+      login,
+      syncStatus: GithubSyncStatus.Pending,
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new ImportedIdentityTakenError();
+    throw error;
+  }
+
   return created.id;
 }

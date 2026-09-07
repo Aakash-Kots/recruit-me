@@ -1,6 +1,12 @@
 import { INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
+import { ImportedIdentityTakenError } from "@/lib/errors/imports";
+import type {
+  ImportGithubLoginOutcome,
+  ResolvedImportCandidate,
+} from "@/lib/types/imports";
 import { db } from "@/server/db/client";
+import { findGithubAccountByGithubUserDatabaseId } from "@/server/services/github/find-github-account-by-github-user-database-id";
 import { createImportedCandidateProfile } from "@/server/services/imports/create-imported-candidate-profile";
 import { findImportItem } from "@/server/services/imports/find-import-item";
 import { resolveImportCandidate } from "@/server/services/imports/resolve-import-candidate";
@@ -29,6 +35,13 @@ type SendImportedAccountIngestInput = {
   login: string;
 };
 
+type ImportResolvedCandidateInput = {
+  resolved: Extract<ResolvedImportCandidate, { isImportable: true }>;
+  itemId: string;
+  batchId: string;
+  isSearchable: boolean;
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -45,6 +58,59 @@ async function sendImportedAccountIngest({
     name: INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST,
     data: { candidateProfileId, login },
   });
+}
+
+// Losing the race for a GitHub identity means the person arrived by another
+// batch, which is a skip rather than a failure — the same answer the read-based
+// check gives once that other import's account row is visible.
+/** Write an importable candidate, resolving a lost identity race as a skip. */
+async function importResolvedCandidate({
+  resolved,
+  itemId,
+  batchId,
+  isSearchable,
+}: ImportResolvedCandidateInput): Promise<ImportGithubLoginOutcome> {
+  const outcome = await db
+    .transaction<ImportGithubLoginOutcome>(async (transaction) => {
+      const candidateProfileId = await createImportedCandidateProfile({
+        login: resolved.login,
+        githubUserNodeId: resolved.githubUserNodeId,
+        githubUserDatabaseId: resolved.githubUserDatabaseId,
+        displayName: resolved.displayName,
+        avatarUrl: resolved.avatarUrl,
+        isSearchable,
+        database: transaction,
+      });
+      const imported = {
+        status: GithubImportItemStatus.Imported,
+        candidateProfileId,
+      } as const;
+
+      await recordImportItemOutcome({
+        itemId,
+        batchId,
+        outcome: imported,
+        database: transaction,
+      });
+      return imported;
+    })
+    .catch(async (error: unknown) => {
+      if (!(error instanceof ImportedIdentityTakenError)) throw error;
+
+      const existing = await findGithubAccountByGithubUserDatabaseId({
+        githubUserDatabaseId: resolved.githubUserDatabaseId,
+      });
+      if (existing === null) throw error;
+
+      const skipped = {
+        status: GithubImportItemStatus.Skipped,
+        candidateProfileId: existing.candidateProfileId,
+      } as const;
+      await recordImportItemOutcome({ itemId, batchId, outcome: skipped });
+      return skipped;
+    });
+
+  return outcome;
 }
 
 // /////////////////////////////////////////////
@@ -83,33 +149,21 @@ export async function executeImportBatchItemActivity(
       return { status: resolved.outcome.status };
     }
 
-    // The profile and the item that points at it commit together, so a failure
-    // between them cannot leave a profile nothing can ever find again.
-    const outcome = await db.transaction(async (transaction) => {
-      const candidateProfileId = await createImportedCandidateProfile({
-        displayName: resolved.displayName,
-        avatarUrl: resolved.avatarUrl,
-        isSearchable: input.isSearchable,
-        database: transaction,
-      });
-      const imported = {
-        status: GithubImportItemStatus.Imported,
-        candidateProfileId,
-      } as const;
-
-      await recordImportItemOutcome({
-        itemId: input.itemId,
-        batchId: input.batchId,
-        outcome: imported,
-        database: transaction,
-      });
-      return imported;
+    // The profile, its GitHub identity and the item that points at them commit
+    // together, so a failure between them cannot orphan a profile.
+    const outcome = await importResolvedCandidate({
+      resolved,
+      itemId: input.itemId,
+      batchId: input.batchId,
+      isSearchable: input.isSearchable,
     });
 
-    await sendImportedAccountIngest({
-      candidateProfileId: outcome.candidateProfileId,
-      login: input.login,
-    });
+    if (outcome.status === GithubImportItemStatus.Imported) {
+      await sendImportedAccountIngest({
+        candidateProfileId: outcome.candidateProfileId,
+        login: input.login,
+      });
+    }
 
     return { status: outcome.status };
   } catch (error) {
