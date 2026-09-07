@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
 import type { PendingImportItem } from "@/lib/types/imports";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -14,12 +14,24 @@ type ListPendingImportItemsInput = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Running is included because a run that died after claiming an item leaves it
+// there, and nothing else reopens it; re-working one is safe because the
+// activity reuses whatever the first attempt already recorded.
+const UNFINISHED_ITEM_STATUSES = [
+  GithubImportItemStatus.Pending,
+  GithubImportItemStatus.Running,
+];
+
+// /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
 // Ids and logins only: the fan-out step this feeds is memoized by Inngest, and
 // step output is capped well below what a thousand full item rows would cost.
-/** List a batch's still-pending items, for the fan-out to slice and process. */
+/** List a batch's unfinished items, for the fan-out to slice and process. */
 export async function listPendingImportItems({
   batchId,
   database = db,
@@ -30,7 +42,7 @@ export async function listPendingImportItems({
     .where(
       and(
         eq(githubImportItem.batchId, batchId),
-        eq(githubImportItem.status, GithubImportItemStatus.Pending),
+        inArray(githubImportItem.status, UNFINISHED_ITEM_STATUSES),
       ),
     );
 }
