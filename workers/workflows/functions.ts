@@ -5,6 +5,7 @@ import { provisionAssessmentRepositoryFunction } from "./assessments/provision-r
 import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
+import { ingestImportedGithubAccountFunction } from "./github/ingest-imported-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { runImportBatchFunction } from "./imports/run-import-batch";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
@@ -23,6 +24,7 @@ export const functions: InngestFunction.Any[] = [
   embedProfileChunksFunction,
   extractProfileClaimsFunction,
   ingestGithubAccountFunction,
+  ingestImportedGithubAccountFunction,
   processGithubWebhookDeliveryFunction,
   runImportBatchFunction,
   parseResumeDocumentFunction,

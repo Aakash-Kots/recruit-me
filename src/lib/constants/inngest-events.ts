@@ -7,6 +7,10 @@
 /** Fired when a candidate connects GitHub or requests a resync. */
 export const INNGEST_EVENT_GITHUB_ACCOUNT_INGEST = "github/account.ingest";
 
+/** Fired when a bulk import successfully creates a candidate's GitHub account. */
+export const INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST =
+  "github/account.ingest-imported";
+
 /** Fired when a resume finishes uploading to storage. */
 export const INNGEST_EVENT_RESUME_PARSE = "resume/document.parse";
 

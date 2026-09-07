@@ -1,4 +1,4 @@
-import { INNGEST_EVENT_GITHUB_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
+import { INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
 import { importGithubLogin } from "@/server/services/imports/import-github-login";
 import { recordImportItemOutcome } from "@/server/services/imports/record-import-item-outcome";
@@ -42,7 +42,7 @@ export async function executeImportBatchItemActivity(
 
     if (outcome.status === GithubImportItemStatus.Imported) {
       await inngest.send({
-        name: INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
+        name: INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST,
         data: { candidateProfileId: outcome.candidateProfileId, login: input.login },
       });
     }

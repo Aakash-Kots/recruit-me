@@ -93,6 +93,14 @@ export const GITHUB_INGEST_CONCURRENCY_LIMIT = 5;
 /** Ingestion runs started per minute across all candidates. */
 export const GITHUB_INGEST_THROTTLE_LIMIT = 30;
 
+// Both lanes draw from one shared GITHUB_IMPORT_TOKEN rate-limit pool, so the
+// bulk lane stays well under the signup lane's share and never starves it.
+/** Import ingestion runs executing in parallel across all candidates. */
+export const GITHUB_IMPORT_INGEST_CONCURRENCY_LIMIT = 2;
+
+/** Import ingestion runs started per minute across all candidates. */
+export const GITHUB_IMPORT_INGEST_THROTTLE_LIMIT = 10;
+
 // Higher than the Inngest default of 3 because a rate-limit wait consumes an
 // attempt, and a primary-limit reset can be an hour out.
 /** Attempts an ingestion run makes before it fails. */
