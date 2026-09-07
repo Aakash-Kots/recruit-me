@@ -1,0 +1,79 @@
+import type {
+  GithubImportBatchStatus,
+  GithubImportItemStatus,
+} from "@/lib/enums/imports";
+import type { GithubSyncStatus } from "@/lib/enums/github";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+/** A login imported as a new candidate profile. */
+type ImportedGithubLoginOutcome = {
+  status: GithubImportItemStatus.Imported;
+  candidateProfileId: string;
+};
+
+/** A login already on the platform under an earlier import or signup. */
+type SkippedGithubLoginOutcome = {
+  status: GithubImportItemStatus.Skipped;
+  candidateProfileId: string;
+};
+
+/** A login that could not be imported, and whether trying again could help. */
+type FailedGithubLoginOutcome = {
+  status: GithubImportItemStatus.Failed;
+  error: string;
+  isRetryable: boolean;
+};
+
+/** What importing one GitHub login resolved to. */
+export type ImportGithubLoginOutcome =
+  | ImportedGithubLoginOutcome
+  | SkippedGithubLoginOutcome
+  | FailedGithubLoginOutcome;
+
+/** A queued item the fan-out has yet to process. */
+export type PendingImportItem = {
+  id: string;
+  login: string;
+};
+
+// Narrowed to null rather than cast, so a status this app did not write (a pgEnum
+// value added without a matching TS member) surfaces as unknown instead of a
+// string masquerading as the enum.
+/** One import batch as the admin batch list and detail screens summarize it. */
+export type ImportBatchSummary = {
+  id: string;
+  status: GithubImportBatchStatus | null;
+  note: string | null;
+  isSearchableOnImport: boolean;
+  totalCount: number;
+  importedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  createdByUserId: string | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  createdAt: Date;
+};
+
+/** One item within a batch, joined to the profile and sync status it produced. */
+export type ImportBatchItemDetail = {
+  id: string;
+  login: string;
+  status: GithubImportItemStatus | null;
+  error: string | null;
+  isRetryable: boolean;
+  candidateProfileId: string | null;
+  candidateDisplayName: string | null;
+  githubSyncStatus: GithubSyncStatus | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+};
+
+/** A batch plus every item within it, for the admin detail screen. */
+export type ImportBatchDetail = {
+  batch: ImportBatchSummary;
+  items: ImportBatchItemDetail[];
+};

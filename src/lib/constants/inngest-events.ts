@@ -21,3 +21,6 @@ export const INNGEST_EVENT_CHUNKS_EMBED = "chunks/profile.embed";
 
 /** Fired once a GitHub webhook delivery is verified and logged. */
 export const INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS = "github/webhook.process";
+
+/** Fired when an admin submits a batch of GitHub logins to import. */
+export const INNGEST_EVENT_IMPORTS_BATCH_RUN = "imports/batch.run";

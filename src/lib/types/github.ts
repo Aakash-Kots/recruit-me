@@ -220,3 +220,15 @@ export type GithubProfileSummary = {
   topLanguages: string[];
   topRepositories: GithubProfileRepository[];
 };
+
+/** What one pasted block of GitHub logins resolved to. */
+export type ParsedGithubLogins = {
+  /** Valid logins, deduped case-insensitively, in first-occurrence order. */
+  logins: string[];
+  /** Tokens that are not logins, deduped and truncated, kept so a batch records them. */
+  unrecognized: string[];
+  /** Tokens dropped because an earlier line already carried them. */
+  duplicateCount: number;
+  /** Lines dropped as comments. */
+  commentCount: number;
+};

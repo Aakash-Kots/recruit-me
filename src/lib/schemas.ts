@@ -35,7 +35,11 @@ import {
   ASSESSMENT_RUBRIC_MAX_CRITERIA,
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
 } from "@/lib/constants/assessments";
-import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
+import {
+  GITHUB_IMPORT_BATCH_NOTE_MAX_CHARACTERS,
+  GITHUB_IMPORT_RAW_MAX_CHARACTERS,
+  GITHUB_REPOSITORY_FULL_NAME_PATTERN,
+} from "@/lib/constants/github";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
@@ -1436,6 +1440,26 @@ export type OpenRouterEndpointsResponse = z.infer<
 >;
 
 // /////////////////////////////////////////////
+/* Imports */
+// /////////////////////////////////////////////
+
+// Takes the paste verbatim rather than a parsed array, so parseGithubLogins
+// runs server-side as the authority; the browser runs it only for the preview.
+/** One admin submission of GitHub logins to import. */
+export const createImportBatchSchema = z.object({
+  rawLogins: z.string().min(1).max(GITHUB_IMPORT_RAW_MAX_CHARACTERS),
+  note: z.string().max(GITHUB_IMPORT_BATCH_NOTE_MAX_CHARACTERS).nullable(),
+  isSearchableOnImport: z.boolean(),
+});
+export type CreateImportBatchInput = z.infer<typeof createImportBatchSchema>;
+
+/** One batch addressed by id, for retrying its failed items. */
+export const importBatchIdSchema = z.object({
+  batchId: z.string().min(1),
+});
+export type ImportBatchIdInput = z.infer<typeof importBatchIdSchema>;
+
+// /////////////////////////////////////////////
 /* Inngest event payloads */
 // /////////////////////////////////////////////
 // One schema per event name in src/lib/constants/inngest-events.ts. These type
@@ -1450,6 +1474,12 @@ export const githubAccountIngestEventSchema = z.object({
 export type GithubAccountIngestEvent = z.infer<
   typeof githubAccountIngestEventSchema
 >;
+
+/** Payload for running one admin-submitted batch of GitHub logins. */
+export const importsBatchRunEventSchema = z.object({
+  batchId: z.string(),
+});
+export type ImportsBatchRunEvent = z.infer<typeof importsBatchRunEventSchema>;
 
 /** Payload for parsing one uploaded resume document. */
 export const resumeParseEventSchema = z.object({

@@ -10,6 +10,7 @@ import {
   FileText,
   GithubLogo,
   Plus,
+  ShieldCheck,
   UserCircle,
 } from "@phosphor-icons/react";
 import { SidebarVisibilityToggle } from "@/app/dashboard/components/sidebar-visibility-toggle";
@@ -43,6 +44,8 @@ import { ThemeToggle } from "@/shared-components/theme-toggle";
 // /////////////////////////////////////////////
 
 type DashboardSidebarProps = {
+  /** Whether to surface the platform-admin group; false for every normal user. */
+  isPlatformAdmin: boolean;
   isSearchable: boolean;
   workspaces: WorkspaceSummary[];
   pendingInvitations: PendingInvitationSummary[];
@@ -137,12 +140,35 @@ function WorkspacesGroup({
   );
 }
 
+// Rendered only for staff. The link being hidden is presentation, not
+// authorization: /admin is gated by requirePlatformAdmin in its own layout.
+function PlatformGroup() {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Platform</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild>
+              <Link href={AppRoute.AdminImports} className="cursor-pointer">
+                <ShieldCheck />
+                <span>Imports</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 /** The dashboard app-shell nav: sections, plus footer session controls. */
 export function DashboardSidebar({
+  isPlatformAdmin,
   isSearchable,
   workspaces,
   pendingInvitations,
@@ -185,6 +211,7 @@ export function DashboardSidebar({
           workspaces={workspaces}
           pendingInvitations={pendingInvitations}
         />
+        {isPlatformAdmin && <PlatformGroup />}
       </SidebarContent>
 
       <SidebarFooter>
