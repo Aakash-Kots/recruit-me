@@ -2,14 +2,9 @@
 // ingestion. Writes no batch records and has no retry: an operator running a
 // measurement sweep wants a transcript, not a resumable job.
 import { readFile } from "node:fs/promises";
-import { env } from "@/env";
 import { INNGEST_EVENT_GITHUB_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
-import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
-import { toCandidateDisplayIdentity } from "@/lib/helpers/github/to-candidate-display-identity";
-import { db } from "@/server/db/client";
-import { candidateProfile } from "@/server/db/schema";
-import { findGithubAccountByGithubUserDatabaseId } from "@/server/services/github/find-github-account-by-github-user-database-id";
-import { readPublicGithubIdentity } from "@/server/services/github/read-public-github-identity";
+import { GithubImportItemStatus } from "@/lib/enums/imports";
+import { importGithubLogin } from "@/server/services/imports/import-github-login";
 import { inngest } from "@/server/inngest";
 
 const [fixturePath] = process.argv.slice(2);
@@ -41,59 +36,30 @@ let failedCount = 0;
 
 for (const login of logins) {
   try {
-    const identity = await readPublicGithubIdentity({
-      login,
-      accessToken: env.GITHUB_IMPORT_TOKEN,
-    });
+    // isSearchable stays false: publishing people who never signed up is a
+    // decision taken deliberately, not one a loader takes.
+    const outcome = await importGithubLogin({ login, isSearchable: false });
 
-    if (identity === null) {
-      failedCount += 1;
-      console.log(`failed    ${login} — no such GitHub account`);
+    if (outcome.status === GithubImportItemStatus.Imported) {
+      await inngest.send({
+        name: INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
+        data: { candidateProfileId: outcome.candidateProfileId, login },
+      });
+      importedCount += 1;
+      console.log(`imported  ${login} — profile ${outcome.candidateProfileId}`);
       continue;
     }
 
-    // Keyed on the numeric id, not the login: the same person under a renamed
-    // login must read as a duplicate rather than importing twice.
-    const githubUserDatabaseId = String(identity.databaseId);
-    const existing = await findGithubAccountByGithubUserDatabaseId({
-      githubUserDatabaseId,
-    });
-
-    if (existing !== null) {
+    if (outcome.status === GithubImportItemStatus.Skipped) {
       skippedCount += 1;
       console.log(
-        `skipped   ${login} — already on the platform as profile ${existing.candidateProfileId}`,
+        `skipped   ${login} — already on the platform as profile ${outcome.candidateProfileId}`,
       );
       continue;
     }
 
-    const display = toCandidateDisplayIdentity(identity);
-    // isSearchable stays false: publishing people who never signed up is a
-    // decision taken deliberately, not one a loader takes.
-    const [created] = await db
-      .insert(candidateProfile)
-      .values({
-        userId: null,
-        origin: CandidateProfileOrigin.Imported,
-        displayName: display.displayName,
-        avatarUrl: display.avatarUrl,
-        isSearchable: false,
-      })
-      .returning({ id: candidateProfile.id });
-
-    if (created === undefined) {
-      failedCount += 1;
-      console.log(`failed    ${login} — the profile insert returned no row`);
-      continue;
-    }
-
-    await inngest.send({
-      name: INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
-      data: { candidateProfileId: created.id, login: identity.login },
-    });
-
-    importedCount += 1;
-    console.log(`imported  ${login} — profile ${created.id}`);
+    failedCount += 1;
+    console.log(`failed    ${login} — ${outcome.error}`);
   } catch (error) {
     failedCount += 1;
     console.log(

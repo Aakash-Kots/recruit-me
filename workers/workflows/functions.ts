@@ -3,6 +3,7 @@ import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
+import { runImportBatchFunction } from "./imports/run-import-batch";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 
@@ -17,6 +18,7 @@ export const functions: InngestFunction.Any[] = [
   extractProfileClaimsFunction,
   ingestGithubAccountFunction,
   processGithubWebhookDeliveryFunction,
+  runImportBatchFunction,
   parseResumeDocumentFunction,
   verifyProfileClaimsFunction,
 ];

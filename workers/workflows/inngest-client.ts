@@ -5,6 +5,7 @@ import {
   INNGEST_EVENT_CLAIMS_VERIFY,
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
+  INNGEST_EVENT_IMPORTS_BATCH_RUN,
   INNGEST_EVENT_RESUME_PARSE,
 } from "@/lib/constants/inngest-events";
 import type {
@@ -13,6 +14,7 @@ import type {
   ClaimsVerifyEvent,
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
+  ImportsBatchRunEvent,
   ResumeParseEvent,
 } from "@/lib/schemas";
 
@@ -29,6 +31,7 @@ type InngestEvents = {
   [INNGEST_EVENT_CLAIMS_VERIFY]: { data: ClaimsVerifyEvent };
   [INNGEST_EVENT_CHUNKS_EMBED]: { data: ChunksEmbedEvent };
   [INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS]: { data: GithubWebhookProcessEvent };
+  [INNGEST_EVENT_IMPORTS_BATCH_RUN]: { data: ImportsBatchRunEvent };
 };
 
 // /////////////////////////////////////////////
