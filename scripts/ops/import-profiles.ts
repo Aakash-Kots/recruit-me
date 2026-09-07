@@ -8,7 +8,8 @@
 import { readFile } from "node:fs/promises";
 import { INNGEST_EVENT_GITHUB_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
-import { importGithubLogin } from "@/server/services/imports/import-github-login";
+import { createImportedCandidateProfile } from "@/server/services/imports/create-imported-candidate-profile";
+import { resolveImportCandidate } from "@/server/services/imports/resolve-import-candidate";
 import { inngest } from "@/server/inngest";
 
 const [fixturePath] = process.argv.slice(2);
@@ -40,30 +41,35 @@ let failedCount = 0;
 
 for (const login of logins) {
   try {
+    const resolved = await resolveImportCandidate({ login });
+
+    if (!resolved.isImportable) {
+      if (resolved.outcome.status === GithubImportItemStatus.Skipped) {
+        skippedCount += 1;
+        console.log(
+          `skipped   ${login} — already on the platform as profile ${resolved.outcome.candidateProfileId}`,
+        );
+        continue;
+      }
+      failedCount += 1;
+      console.log(`failed    ${login} — ${resolved.outcome.error}`);
+      continue;
+    }
+
     // isSearchable stays false: publishing people who never signed up is a
     // decision taken deliberately, not one a loader takes.
-    const outcome = await importGithubLogin({ login, isSearchable: false });
+    const candidateProfileId = await createImportedCandidateProfile({
+      displayName: resolved.displayName,
+      avatarUrl: resolved.avatarUrl,
+      isSearchable: false,
+    });
 
-    if (outcome.status === GithubImportItemStatus.Imported) {
-      await inngest.send({
-        name: INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
-        data: { candidateProfileId: outcome.candidateProfileId, login },
-      });
-      importedCount += 1;
-      console.log(`imported  ${login} — profile ${outcome.candidateProfileId}`);
-      continue;
-    }
-
-    if (outcome.status === GithubImportItemStatus.Skipped) {
-      skippedCount += 1;
-      console.log(
-        `skipped   ${login} — already on the platform as profile ${outcome.candidateProfileId}`,
-      );
-      continue;
-    }
-
-    failedCount += 1;
-    console.log(`failed    ${login} — ${outcome.error}`);
+    await inngest.send({
+      name: INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
+      data: { candidateProfileId, login },
+    });
+    importedCount += 1;
+    console.log(`imported  ${login} — profile ${candidateProfileId}`);
   } catch (error) {
     failedCount += 1;
     console.log(

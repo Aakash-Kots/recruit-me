@@ -27,11 +27,29 @@ type FailedGithubLoginOutcome = {
   isRetryable: boolean;
 };
 
+/** The outcomes resolution can reach on reads alone, before anything is written. */
+export type UnimportableCandidateOutcome =
+  | SkippedGithubLoginOutcome
+  | FailedGithubLoginOutcome;
+
 /** What importing one GitHub login resolved to. */
 export type ImportGithubLoginOutcome =
   | ImportedGithubLoginOutcome
   | SkippedGithubLoginOutcome
   | FailedGithubLoginOutcome;
+
+// Split from the write so the GitHub round trip happens outside the
+// transaction: holding a pooled connection across a network call, once per
+// item, would starve the pool to prevent a rare orphan.
+/** A login resolved against GitHub, before anything has been written. */
+export type ResolvedImportCandidate =
+  | {
+      isImportable: true;
+      login: string;
+      displayName: string;
+      avatarUrl: string | null;
+    }
+  | { isImportable: false; outcome: UnimportableCandidateOutcome };
 
 /** How far one import item has got, read before a retried attempt redoes it. */
 export type ImportItemProgress = {

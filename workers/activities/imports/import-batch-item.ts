@@ -1,7 +1,9 @@
 import { INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
+import { db } from "@/server/db/client";
+import { createImportedCandidateProfile } from "@/server/services/imports/create-imported-candidate-profile";
 import { findImportItem } from "@/server/services/imports/find-import-item";
-import { importGithubLogin } from "@/server/services/imports/import-github-login";
+import { resolveImportCandidate } from "@/server/services/imports/resolve-import-candidate";
 import { startImportItem } from "@/server/services/imports/start-import-item";
 import { recordImportItemOutcome } from "@/server/services/imports/record-import-item-outcome";
 import { inngest } from "../../workflows/inngest-client";
@@ -68,23 +70,46 @@ export async function executeImportBatchItemActivity(
 
     await startImportItem({ itemId: input.itemId });
 
-    const outcome = await importGithubLogin({
-      login: input.login,
-      isSearchable: input.isSearchable,
-    });
+    // Resolved before the transaction opens: the GitHub round trip must not
+    // hold a pooled connection, and nothing here writes yet.
+    const resolved = await resolveImportCandidate({ login: input.login });
 
-    await recordImportItemOutcome({
-      itemId: input.itemId,
-      batchId: input.batchId,
-      outcome,
-    });
-
-    if (outcome.status === GithubImportItemStatus.Imported) {
-      await sendImportedAccountIngest({
-        candidateProfileId: outcome.candidateProfileId,
-        login: input.login,
+    if (!resolved.isImportable) {
+      await recordImportItemOutcome({
+        itemId: input.itemId,
+        batchId: input.batchId,
+        outcome: resolved.outcome,
       });
+      return { status: resolved.outcome.status };
     }
+
+    // The profile and the item that points at it commit together, so a failure
+    // between them cannot leave a profile nothing can ever find again.
+    const outcome = await db.transaction(async (transaction) => {
+      const candidateProfileId = await createImportedCandidateProfile({
+        displayName: resolved.displayName,
+        avatarUrl: resolved.avatarUrl,
+        isSearchable: input.isSearchable,
+        database: transaction,
+      });
+      const imported = {
+        status: GithubImportItemStatus.Imported,
+        candidateProfileId,
+      } as const;
+
+      await recordImportItemOutcome({
+        itemId: input.itemId,
+        batchId: input.batchId,
+        outcome: imported,
+        database: transaction,
+      });
+      return imported;
+    });
+
+    await sendImportedAccountIngest({
+      candidateProfileId: outcome.candidateProfileId,
+      login: input.login,
+    });
 
     return { status: outcome.status };
   } catch (error) {

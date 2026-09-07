@@ -40,3 +40,10 @@ export class ImportBatchRunningError extends AppError {
     super("IMPORT_BATCH_RUNNING", message);
   }
 }
+
+/** The imported profile insert returned no row. */
+export class ImportedProfileProvisioningError extends AppError {
+  constructor(message = "Could not create the imported candidate profile") {
+    super("IMPORTED_PROFILE_PROVISIONING_FAILED", message);
+  }
+}
