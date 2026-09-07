@@ -33,6 +33,12 @@ export type ImportGithubLoginOutcome =
   | SkippedGithubLoginOutcome
   | FailedGithubLoginOutcome;
 
+/** How far one import item has got, read before a retried attempt redoes it. */
+export type ImportItemProgress = {
+  status: GithubImportItemStatus | null;
+  candidateProfileId: string | null;
+};
+
 /** A queued item the fan-out has yet to process. */
 export type PendingImportItem = {
   id: string;

@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { GithubImportBatchStatus, GithubImportItemStatus } from "@/lib/enums/imports";
 import { ImportBatchNotFoundError } from "@/lib/errors/imports";
 import type { ImportGithubLoginOutcome } from "@/lib/types/imports";
@@ -17,6 +17,17 @@ type RecordImportItemOutcomeInput = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// The statuses an item may still be moved out of; anything else has already
+// been counted once and must never be counted again.
+const NON_TERMINAL_ITEM_STATUSES = [
+  GithubImportItemStatus.Pending,
+  GithubImportItemStatus.Running,
+];
+
+// /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
@@ -32,7 +43,7 @@ export async function recordImportItemOutcome({
   await database.transaction(async (transaction) => {
     const completedAt = new Date();
 
-    await transaction
+    const [transitionedItem] = await transaction
       .update(githubImportItem)
       .set(
         outcome.status === GithubImportItemStatus.Failed
@@ -49,7 +60,17 @@ export async function recordImportItemOutcome({
               completedAt,
             },
       )
-      .where(eq(githubImportItem.id, itemId));
+      .where(
+        and(
+          eq(githubImportItem.id, itemId),
+          inArray(githubImportItem.status, NON_TERMINAL_ITEM_STATUSES),
+        ),
+      )
+      .returning({ id: githubImportItem.id });
+
+    // A retried activity re-records an outcome the first attempt already wrote.
+    // Without this the counts move twice for one item and the batch completes early.
+    if (transitionedItem === undefined) return;
 
     const countIncrement =
       outcome.status === GithubImportItemStatus.Imported

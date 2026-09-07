@@ -31,3 +31,12 @@ export class ImportBatchNotFoundError extends AppError {
     super("IMPORT_BATCH_NOT_FOUND", message);
   }
 }
+
+// Retrying mid-run would reset items the in-flight run has already listed, and
+// its re-queued event is dropped by the singleton, stranding the batch.
+/** The batch is still running, so its failures cannot be reopened yet. */
+export class ImportBatchRunningError extends AppError {
+  constructor(message = "Wait for this batch to finish before retrying it") {
+    super("IMPORT_BATCH_RUNNING", message);
+  }
+}

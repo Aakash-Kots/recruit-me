@@ -1,6 +1,8 @@
 import { INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";
+import { findImportItem } from "@/server/services/imports/find-import-item";
 import { importGithubLogin } from "@/server/services/imports/import-github-login";
+import { startImportItem } from "@/server/services/imports/start-import-item";
 import { recordImportItemOutcome } from "@/server/services/imports/record-import-item-outcome";
 import { inngest } from "../../workflows/inngest-client";
 import { toInngestError } from "./to-inngest-error";
@@ -20,6 +22,29 @@ type ImportBatchItemActivityResult = {
   status: GithubImportItemStatus;
 };
 
+type SendImportedAccountIngestInput = {
+  candidateProfileId: string;
+  login: string;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Keyed on the profile, which is stable once the item records it, so a replay
+// re-sends the same id rather than queueing a second sync.
+/** Queue ingestion for a profile this import created. */
+async function sendImportedAccountIngest({
+  candidateProfileId,
+  login,
+}: SendImportedAccountIngestInput): Promise<void> {
+  await inngest.send({
+    id: `github-ingest-imported-${candidateProfileId}`,
+    name: INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST,
+    data: { candidateProfileId, login },
+  });
+}
+
 // /////////////////////////////////////////////
 /* Activity */
 // /////////////////////////////////////////////
@@ -29,6 +54,20 @@ export async function executeImportBatchItemActivity(
   input: ImportBatchItemActivityInput,
 ): Promise<ImportBatchItemActivityResult> {
   try {
+    // A step retried after its first attempt already imported must not import
+    // again: github_account is written later by the sync, so the duplicate
+    // check would still miss and a second profile would be created.
+    const recorded = await findImportItem({ itemId: input.itemId });
+    if (recorded?.candidateProfileId) {
+      await sendImportedAccountIngest({
+        candidateProfileId: recorded.candidateProfileId,
+        login: input.login,
+      });
+      return { status: recorded.status ?? GithubImportItemStatus.Imported };
+    }
+
+    await startImportItem({ itemId: input.itemId });
+
     const outcome = await importGithubLogin({
       login: input.login,
       isSearchable: input.isSearchable,
@@ -41,12 +80,9 @@ export async function executeImportBatchItemActivity(
     });
 
     if (outcome.status === GithubImportItemStatus.Imported) {
-      await inngest.send({
-        // A retried step must not queue a second ingest for the profile it
-        // already created; the id is unique to this import by construction.
-        id: `github-ingest-imported-${outcome.candidateProfileId}`,
-        name: INNGEST_EVENT_GITHUB_IMPORTED_ACCOUNT_INGEST,
-        data: { candidateProfileId: outcome.candidateProfileId, login: input.login },
+      await sendImportedAccountIngest({
+        candidateProfileId: outcome.candidateProfileId,
+        login: input.login,
       });
     }
 

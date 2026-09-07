@@ -1,6 +1,10 @@
 // Load public GitHub logins as imported candidate profiles and start their
 // ingestion. Writes no batch records and has no retry: an operator running a
 // measurement sweep wants a transcript, not a resumable job.
+//
+// Deliberately the signup ingest lane, not the import one: the gate measurement
+// this script feeds is specified at that lane's concurrency and throttle, and
+// reading it on different settings would not be the number the README asks for.
 import { readFile } from "node:fs/promises";
 import { INNGEST_EVENT_GITHUB_ACCOUNT_INGEST } from "@/lib/constants/inngest-events";
 import { GithubImportItemStatus } from "@/lib/enums/imports";

@@ -1,6 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { GithubImportBatchStatus, GithubImportItemStatus } from "@/lib/enums/imports";
-import { ImportBatchNotFoundError } from "@/lib/errors/imports";
+import {
+  ImportBatchNotFoundError,
+  ImportBatchRunningError,
+} from "@/lib/errors/imports";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubImportBatch, githubImportItem } from "@/server/db/schema";
 
@@ -25,6 +28,24 @@ export async function retryFailedImportItems({
   database = db,
 }: RetryFailedImportItemsInput): Promise<number> {
   return database.transaction(async (transaction) => {
+    // Locked and checked first: a run in flight has already listed its pending
+    // items, and the event this retry queues is dropped by the singleton, so
+    // reopening now would strand the batch Running with work nobody picks up.
+    const [batch] = await transaction
+      .select({ status: githubImportBatch.status })
+      .from(githubImportBatch)
+      .where(eq(githubImportBatch.id, batchId))
+      .for("update")
+      .limit(1);
+
+    if (batch === undefined) throw new ImportBatchNotFoundError();
+    if (
+      batch.status === GithubImportBatchStatus.Running ||
+      batch.status === GithubImportBatchStatus.Pending
+    ) {
+      throw new ImportBatchRunningError();
+    }
+
     const reset = await transaction
       .update(githubImportItem)
       .set({

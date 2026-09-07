@@ -128,8 +128,10 @@ export const GITHUB_RESERVED_LOGINS: ReadonlySet<string> = new Set([
   "topics", "trending",
 ]);
 
+// Bounded by Inngest's per-run step budget, not by taste: each login costs one
+// step plus a sleep per slice, so a larger batch needs child runs, not a bigger cap.
 /** Logins accepted in one pasted submission. */
-export const GITHUB_IMPORT_BATCH_MAX_LOGINS = 1_000;
+export const GITHUB_IMPORT_BATCH_MAX_LOGINS = 200;
 
 // Bounds the server action's request body well inside Next's default limit.
 /** Characters accepted in the raw paste before it is parsed. */
