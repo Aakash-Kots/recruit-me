@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CandidateAssessmentPanel } from "@/app/dashboard/assessments/[assessmentId]/components/candidate-assessment-panel";
+import { CandidateAssessmentPanel } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-assessment-panel";
 
 // /////////////////////////////////////////////
 /* Types */

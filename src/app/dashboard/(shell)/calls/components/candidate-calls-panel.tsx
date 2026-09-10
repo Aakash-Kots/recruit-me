@@ -1,4 +1,4 @@
-import { CandidateCallList } from "@/app/dashboard/calls/components/candidate-call-list";
+import { CandidateCallList } from "@/app/dashboard/(shell)/calls/components/candidate-call-list";
 import { splitCandidateCalls } from "@/lib/helpers/calls/split-candidate-calls";
 import { requireUser } from "@/server/auth";
 import { listCandidateCalls } from "@/server/services/calls/list-candidate-calls";

@@ -1,7 +1,7 @@
 "use client";
 import type { CSSProperties } from "react";
-import { RevisionDocumentBlock } from "@/app/dashboard/resume/revise/components/revision-document-block";
-import { RevisionDocumentPage } from "@/app/dashboard/resume/revise/components/revision-document-page";
+import { RevisionDocumentBlock } from "@/app/dashboard/(shell)/resume/revise/components/revision-document-block";
+import { RevisionDocumentPage } from "@/app/dashboard/(shell)/resume/revise/components/revision-document-page";
 import {
   RESUME_DOCUMENT_COLORS,
   RESUME_DOCUMENT_CREDENTIAL_SEPARATOR,

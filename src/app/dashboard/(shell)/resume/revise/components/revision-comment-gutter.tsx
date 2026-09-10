@@ -1,8 +1,8 @@
 "use client";
 import { type CSSProperties, type RefObject, useMemo } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { RevisionCommentCard } from "@/app/dashboard/resume/revise/components/revision-comment-card";
-import { RevisionCommentConnector } from "@/app/dashboard/resume/revise/components/revision-comment-connector";
+import { RevisionCommentCard } from "@/app/dashboard/(shell)/resume/revise/components/revision-comment-card";
+import { RevisionCommentConnector } from "@/app/dashboard/(shell)/resume/revise/components/revision-comment-connector";
 import {
   RESUME_COMMENT_STACK_GAP,
   RESUME_EDITABLE_BLOCK_KINDS,

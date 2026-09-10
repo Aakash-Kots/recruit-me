@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "@phosphor-icons/react/ssr";
-import { RevisionFlow } from "@/app/dashboard/resume/revise/components/revision-flow";
+import { RevisionFlow } from "@/app/dashboard/(shell)/resume/revise/components/revision-flow";
 import {
   RESUME_PDF_CONTENT_TYPE,
   RESUME_SIGNED_URL_TTL_SECONDS,

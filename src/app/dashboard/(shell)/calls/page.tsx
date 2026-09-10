@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CandidateCallsPanel } from "@/app/dashboard/calls/components/candidate-calls-panel";
+import { CandidateCallsPanel } from "@/app/dashboard/(shell)/calls/components/candidate-calls-panel";
 
 // /////////////////////////////////////////////
 /* Constants */

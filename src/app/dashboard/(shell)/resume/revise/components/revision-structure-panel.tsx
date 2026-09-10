@@ -1,10 +1,10 @@
 "use client";
 import { CaretDown } from "@phosphor-icons/react";
-import { RevisionCertificationFields } from "@/app/dashboard/resume/revise/components/revision-certification-fields";
-import { RevisionEducationFields } from "@/app/dashboard/resume/revise/components/revision-education-fields";
-import { RevisionExperienceFields } from "@/app/dashboard/resume/revise/components/revision-experience-fields";
-import { RevisionLinkFields } from "@/app/dashboard/resume/revise/components/revision-link-fields";
-import { RevisionProjectFields } from "@/app/dashboard/resume/revise/components/revision-project-fields";
+import { RevisionCertificationFields } from "@/app/dashboard/(shell)/resume/revise/components/revision-certification-fields";
+import { RevisionEducationFields } from "@/app/dashboard/(shell)/resume/revise/components/revision-education-fields";
+import { RevisionExperienceFields } from "@/app/dashboard/(shell)/resume/revise/components/revision-experience-fields";
+import { RevisionLinkFields } from "@/app/dashboard/(shell)/resume/revise/components/revision-link-fields";
+import { RevisionProjectFields } from "@/app/dashboard/(shell)/resume/revise/components/revision-project-fields";
 import type { ResumeRevisionDraft } from "@/lib/schemas";
 import type {
   ResumeRevisionDraftCertification,

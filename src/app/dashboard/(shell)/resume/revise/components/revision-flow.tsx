@@ -7,11 +7,11 @@ import {
   analyseResumeRevision,
   previewResumeRevision,
 } from "@/app/dashboard/actions";
-import { RevisionAppliedCard } from "@/app/dashboard/resume/revise/components/revision-applied-card";
-import { RevisionDocumentFrame } from "@/app/dashboard/resume/revise/components/revision-document-frame";
-import { RevisionPreviewFrame } from "@/app/dashboard/resume/revise/components/revision-preview-frame";
-import { RevisionReviewSurface } from "@/app/dashboard/resume/revise/components/revision-review-surface";
-import { RevisionStructurePanel } from "@/app/dashboard/resume/revise/components/revision-structure-panel";
+import { RevisionAppliedCard } from "@/app/dashboard/(shell)/resume/revise/components/revision-applied-card";
+import { RevisionDocumentFrame } from "@/app/dashboard/(shell)/resume/revise/components/revision-document-frame";
+import { RevisionPreviewFrame } from "@/app/dashboard/(shell)/resume/revise/components/revision-preview-frame";
+import { RevisionReviewSurface } from "@/app/dashboard/(shell)/resume/revise/components/revision-review-surface";
+import { RevisionStructurePanel } from "@/app/dashboard/(shell)/resume/revise/components/revision-structure-panel";
 import { RESUME_REVISION_PHASE_TRANSITION_SECONDS } from "@/lib/constants/resume-revision";
 import {
   ResumeRevisionDispatchKind,

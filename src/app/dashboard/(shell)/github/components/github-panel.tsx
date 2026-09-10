@@ -1,4 +1,4 @@
-import { GithubLinkCard } from "@/app/dashboard/github/components/github-link-card";
+import { GithubLinkCard } from "@/app/dashboard/(shell)/github/components/github-link-card";
 import { resolveOAuthErrorMessage } from "@/lib/helpers/auth/resolve-oauth-error-message";
 import { requireUser } from "@/server/auth";
 import { findGithubConnection } from "@/server/services/github/find-github-connection";

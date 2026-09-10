@@ -1,6 +1,6 @@
-import { ClaimVerdictsCard } from "@/app/dashboard/resume/components/claim-verdicts-card";
-import { ResumeCard } from "@/app/dashboard/resume/components/resume-card";
-import { ResumeRevisionCta } from "@/app/dashboard/resume/components/resume-revision-cta";
+import { ClaimVerdictsCard } from "@/app/dashboard/(shell)/resume/components/claim-verdicts-card";
+import { ResumeCard } from "@/app/dashboard/(shell)/resume/components/resume-card";
+import { ResumeRevisionCta } from "@/app/dashboard/(shell)/resume/components/resume-revision-cta";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { requireUser } from "@/server/auth";
 import { findLatestResume } from "@/server/services/resume/find-latest-resume";

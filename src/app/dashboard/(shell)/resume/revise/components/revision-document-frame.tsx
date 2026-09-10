@@ -1,7 +1,7 @@
 "use client";
 import { FileDoc, PencilSimple, Sparkle } from "@phosphor-icons/react";
 import { refreshResumeDocumentUrl } from "@/app/dashboard/actions";
-import { RevisionAnalyseOverlay } from "@/app/dashboard/resume/revise/components/revision-analyse-overlay";
+import { RevisionAnalyseOverlay } from "@/app/dashboard/(shell)/resume/revise/components/revision-analyse-overlay";
 import { ResumeDocumentKind } from "@/lib/enums/resume-revision";
 import type { ResumeRevisionDocument } from "@/lib/types/resume-revision";
 import { Button } from "@/shadcn-components/button";
