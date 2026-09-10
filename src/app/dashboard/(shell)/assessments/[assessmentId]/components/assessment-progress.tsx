@@ -1,6 +1,6 @@
 import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react/ssr";
-import { RetryProvisioningButton } from "@/app/dashboard/assessments/[assessmentId]/components/retry-provisioning-button";
-import { SubmitAssessmentForm } from "@/app/dashboard/assessments/[assessmentId]/components/submit-assessment-form";
+import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
+import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
 import {
   AssessmentRepositoryStatus,
   AssessmentStatus,

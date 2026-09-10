@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CandidateAssessmentsPanel } from "@/app/dashboard/assessments/components/candidate-assessments-panel";
+import { CandidateAssessmentsPanel } from "@/app/dashboard/(shell)/assessments/components/candidate-assessments-panel";
 
 // /////////////////////////////////////////////
 /* Constants */

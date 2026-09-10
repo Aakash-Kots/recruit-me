@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ResumePanel } from "@/app/dashboard/resume/components/resume-panel";
+import { ResumePanel } from "@/app/dashboard/(shell)/resume/components/resume-panel";
 
 // /////////////////////////////////////////////
 /* Constants */

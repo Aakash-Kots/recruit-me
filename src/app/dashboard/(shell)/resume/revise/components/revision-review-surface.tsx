@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import { useCommentMeasurements } from "@/hooks/use-comment-measurements";
-import { RevisionCommentGutter } from "@/app/dashboard/resume/revise/components/revision-comment-gutter";
-import { RevisionDocument } from "@/app/dashboard/resume/revise/components/revision-document";
+import { RevisionCommentGutter } from "@/app/dashboard/(shell)/resume/revise/components/revision-comment-gutter";
+import { RevisionDocument } from "@/app/dashboard/(shell)/resume/revise/components/revision-document";
 import { resolveSuggestionHighlights } from "@/lib/helpers/resume-revision/resolve-suggestion-highlights";
 import { toResumeDocumentBlocks } from "@/lib/helpers/resume-revision/to-resume-document-blocks";
 import type { ResumeRevisionDraft } from "@/lib/schemas";

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { AssessmentAcceptance } from "@/app/dashboard/assessments/[assessmentId]/components/assessment-acceptance";
-import { AssessmentProgress } from "@/app/dashboard/assessments/[assessmentId]/components/assessment-progress";
+import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
+import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";

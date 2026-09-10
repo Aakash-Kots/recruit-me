@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { GithubPanel } from "@/app/dashboard/github/components/github-panel";
+import { GithubPanel } from "@/app/dashboard/(shell)/github/components/github-panel";
 
 // /////////////////////////////////////////////
 /* Types */

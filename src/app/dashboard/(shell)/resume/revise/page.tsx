@@ -1,4 +1,4 @@
-import { RevisePanel } from "@/app/dashboard/resume/revise/components/revise-panel";
+import { RevisePanel } from "@/app/dashboard/(shell)/resume/revise/components/revise-panel";
 
 // /////////////////////////////////////////////
 /* Component */
