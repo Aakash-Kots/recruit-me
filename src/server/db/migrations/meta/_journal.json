@@ -162,6 +162,13 @@
       "when": 1788755361277,
       "tag": "0022_superb_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1789083998980,
+      "tag": "0023_opposite_hitman",
+      "breakpoints": true
     }
   ]
 }

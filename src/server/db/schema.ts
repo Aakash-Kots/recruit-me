@@ -224,6 +224,26 @@ export const assessmentRepositoryStatusEnum = pgEnum(
   ["provisioned", "collaborator_accepted", "frozen", "archived"],
 );
 
+export const assessmentEnvironmentEnum = pgEnum("assessment_environment", [
+  "local",
+  "workbench",
+]);
+
+export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
+
+export const workbenchSandboxStatusEnum = pgEnum("workbench_sandbox_status", [
+  "creating",
+  "running",
+  "paused",
+  "terminated",
+  "failed",
+]);
+
+export const sandboxTerminationReasonEnum = pgEnum(
+  "sandbox_termination_reason",
+  ["assessment_frozen", "assessment_closed", "provider_gone"],
+);
+
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
   "open",
   "closed",
@@ -927,6 +947,11 @@ export const assessmentBrief = pgTable(
     // provisioning re-checks rather than trusting this column.
     templateRepositoryFullName: text("template_repository_full_name"),
     status: assessmentBriefStatusEnum("status").notNull().default("draft"),
+    // Where the candidate works. Defaulting to local is what leaves every
+    // existing brief unchanged with no backfill.
+    environment: assessmentEnvironmentEnum("environment")
+      .notNull()
+      .default("local"),
     // Bumped on any edit after the first issue; criteria and assessments pin it.
     version: integer("version").notNull().default(1),
     // Stamped when a brief is first issued. Non-null is the whole versioning
@@ -1004,6 +1029,11 @@ export const assessment = pgTable(
       .references(() => assessmentBrief.id, { onDelete: "restrict" }),
     briefVersion: integer("brief_version").notNull(),
     status: assessmentStatusEnum("status").notNull().default("invited"),
+    // Pinned from the brief at issue: the brief can change afterwards, an
+    // assessment already sent cannot.
+    environment: assessmentEnvironmentEnum("environment")
+      .notNull()
+      .default("local"),
     disclosureVersion: integer("disclosure_version"),
     dueAt: timestamp("due_at"),
     invitedAt: timestamp("invited_at").notNull().defaultNow(),
@@ -1063,6 +1093,50 @@ export const assessmentRepository = pgTable("assessment_repository", {
     .$onUpdate(() => new Date()),
 });
 
+// One row per cloud sandbox a workbench assessment has had. Terminating never
+// deletes: the row is the history of where the work happened.
+export const assessmentSandbox = pgTable(
+  "assessment_sandbox",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    provider: sandboxProviderEnum("provider").notNull(),
+    // Null in the brief `creating` window before the provider hands one back.
+    providerSandboxId: text("provider_sandbox_id"),
+    status: workbenchSandboxStatusEnum("status").notNull().default("creating"),
+    // Refreshed on resume: the provider may hand back a new host.
+    daemonUrl: text("daemon_url"),
+    // sha256 hex of the per-sandbox daemon token; the plaintext is only injected.
+    daemonTokenHash: text("daemon_token_hash"),
+    daemonVersion: text("daemon_version"),
+    lastActiveAt: timestamp("last_active_at").notNull().defaultNow(),
+    pausedAt: timestamp("paused_at"),
+    terminatedAt: timestamp("terminated_at"),
+    terminationReason: sandboxTerminationReasonEnum("termination_reason"),
+    failureReason: text("failure_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // At most one live sandbox per assessment, enforced here so two tabs racing
+    // each other fail loudly instead of both provisioning a box.
+    uniqueIndex("assessment_sandbox_live_idx")
+      .on(table.assessmentId)
+      .where(sql`status in ('creating', 'running', 'paused')`),
+    // The idle-pause cron scans this.
+    index("assessment_sandbox_status_active_idx").on(
+      table.status,
+      table.lastActiveAt,
+    ),
+  ],
+);
 
 // One row per commit reachable from a walked ref. Every commit is stored and
 // marked rather than filtered at ingest, so a disputed metric can be shown
