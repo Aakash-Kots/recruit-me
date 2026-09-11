@@ -8,6 +8,9 @@ import {
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
+import { SandboxConfigurationError } from "@/lib/errors/workbench";
+import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
+import type { MintedWorkbenchAccessToken } from "@/lib/types/workbench";
 import type { DbOrTransaction } from "@/server/db/client";
 import { assessmentSandbox } from "@/server/db/schema";
 import type { AssessmentSandbox } from "@/server/db/types";
@@ -26,6 +29,12 @@ type BuildSandboxEnvsInput = {
   assessmentId: string;
   sandboxId: string;
   daemonToken: string;
+};
+
+type MintSandboxAccessTokenInput = {
+  assessmentId: string;
+  sandboxId: string;
+  userId: string;
 };
 
 type MarkSandboxRunningInput = {
@@ -94,23 +103,52 @@ export function hashDaemonToken(daemonToken: string): string {
   return createHash("sha256").update(daemonToken).digest("hex");
 }
 
+// Derived rather than stored, so a leaked secret unlocks exactly one box and
+// the root secret can be rotated without touching any row.
+/** The per-sandbox secret both the access token and the daemon are keyed on. */
+export function deriveSandboxAccessSecret(sandboxId: string): string {
+  return createHmac("sha256", env.WORKBENCH_DAEMON_SECRET)
+    .update(sandboxId)
+    .digest("hex");
+}
+
+/** The short-lived credential the browser presents at the daemon's socket upgrade. */
+export async function mintSandboxAccessToken({
+  assessmentId,
+  sandboxId,
+  userId,
+}: MintSandboxAccessTokenInput): Promise<MintedWorkbenchAccessToken> {
+  return mintWorkbenchAccessToken({
+    assessmentId,
+    sandboxId,
+    userId,
+    accessSecret: deriveSandboxAccessSecret(sandboxId),
+  });
+}
+
 // Passed to the daemon's own process, never to the sandbox, so the terminal the
-// candidate gets in 03 does not inherit them. The access secret is derived
-// rather than stored, so a leak unlocks exactly one box.
+// candidate gets in 03b does not inherit them.
 /** The environment the daemon process is started with. */
 export function buildSandboxEnvs({
   assessmentId,
   sandboxId,
   daemonToken,
 }: BuildSandboxEnvsInput): Record<string, string> {
+  // Checked at create rather than at clone: a dev stack with no public URL
+  // should fail while the candidate is still looking at a spinner.
+  if (env.WORKBENCH_API_PUBLIC_URL === undefined) {
+    throw new SandboxConfigurationError(
+      "WORKBENCH_API_PUBLIC_URL is not set, so the sandbox cannot reach the API",
+    );
+  }
+
   return {
     WORKBENCH_DAEMON_TOKEN: daemonToken,
-    WORKBENCH_ACCESS_SECRET: createHmac("sha256", env.WORKBENCH_DAEMON_SECRET)
-      .update(sandboxId)
-      .digest("hex"),
+    WORKBENCH_ACCESS_SECRET: deriveSandboxAccessSecret(sandboxId),
     WORKBENCH_ASSESSMENT_ID: assessmentId,
     WORKBENCH_SANDBOX_ID: sandboxId,
     WORKBENCH_DAEMON_PORT: String(WORKBENCH_DAEMON_PORT),
+    WORKBENCH_API_PUBLIC_URL: env.WORKBENCH_API_PUBLIC_URL,
   };
 }
 

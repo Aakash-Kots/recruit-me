@@ -15,6 +15,7 @@
     "check": "bash scripts/check.sh",
     "lint": "eslint --cache --cache-location .eslintcache",
     "typecheck": "bunx tsc --noEmit",
+    "daemon:check": "cd sandbox-daemon && bunx tsc --noEmit && bun run e2b/build-daemon.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "bun scripts/db/generate.ts",

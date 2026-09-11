@@ -1,13 +1,29 @@
 import { create } from "zustand";
-import { WorkbenchPane } from "@/lib/enums/workbench";
+import {
+  WorkbenchBootstrapStage,
+  WorkbenchConnectionStatus,
+  WorkbenchPane,
+  type WorkbenchSandboxStatus,
+} from "@/lib/enums/workbench";
+import { reduceWorkbenchBootstrap } from "@/lib/helpers/workbench/reduce-workbench-bootstrap";
+import { reduceWorkbenchConnection } from "@/lib/helpers/workbench/reduce-workbench-connection";
+import { reduceWorkbenchWorktrees } from "@/lib/helpers/workbench/reduce-workbench-worktrees";
 import type {
+  WorkbenchBootstrapView,
   WorkbenchConnection,
+  WorkbenchDispatch,
   WorkbenchPaneLayout,
+  WorkbenchWorktreesView,
 } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
+
+type SetSandboxInput = {
+  sandboxStatus: WorkbenchSandboxStatus;
+  daemonUrl: string | null;
+};
 
 type SetPaneOpenInput = {
   pane: WorkbenchPane;
@@ -16,8 +32,11 @@ type SetPaneOpenInput = {
 
 type WorkbenchStore = {
   connection: WorkbenchConnection;
+  bootstrap: WorkbenchBootstrapView;
+  worktrees: WorkbenchWorktreesView;
   paneLayout: WorkbenchPaneLayout;
-  setConnection: (connection: WorkbenchConnection) => void;
+  setSandbox: (input: SetSandboxInput) => void;
+  dispatch: (action: WorkbenchDispatch) => void;
   setPaneOpen: (input: SetPaneOpenInput) => void;
 };
 
@@ -29,13 +48,34 @@ type WorkbenchStore = {
 // source of truth for the layout rather than a mirror of the panels' own state.
 /** The workbench's client state: its sandbox connection and which panes are open. */
 export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
-  connection: { sandboxStatus: null, daemonUrl: null },
+  connection: {
+    sandboxStatus: null,
+    daemonUrl: null,
+    socketStatus: WorkbenchConnectionStatus.Idle,
+    lastErrorMessage: null,
+    reconnectAttempt: 0,
+  },
+  bootstrap: { stage: WorkbenchBootstrapStage.Cloning, detail: null },
+  worktrees: { worktrees: [], activeWorktreeId: null },
   paneLayout: {
     isWorktreeRailOpen: true,
     isTerminalOpen: false,
     isDiffPanelOpen: true,
   },
-  setConnection: (connection) => set({ connection }),
+  // Merged rather than replaced: opening reports the sandbox, the socket
+  // reports itself, and neither may clobber the other's half of the slice.
+  setSandbox: ({ sandboxStatus, daemonUrl }) =>
+    set((state) => ({
+      connection: { ...state.connection, sandboxStatus, daemonUrl },
+    })),
+  // One action, three reducers: every slice sees every transition, so a frame
+  // that moves two of them cannot leave them disagreeing.
+  dispatch: (action) =>
+    set((state) => ({
+      connection: reduceWorkbenchConnection(state.connection, action),
+      bootstrap: reduceWorkbenchBootstrap(state.bootstrap, action),
+      worktrees: reduceWorkbenchWorktrees(state.worktrees, action),
+    })),
   setPaneOpen: ({ pane, isOpen }) =>
     set((state) => {
       switch (pane) {

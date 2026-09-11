@@ -37,6 +37,10 @@ export const env = createEnv({
     E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),
     /** Root secret per-sandbox access secrets are derived from; never enters a sandbox. */
     WORKBENCH_DAEMON_SECRET: z.string().min(1),
+    // Optional so `bun dev` alone still boots; opening a workbench without it
+    // fails loudly, because a sandbox cannot reach a localhost API.
+    /** The origin a sandbox reaches the Hono API on, a tunnel URL in development. */
+    WORKBENCH_API_PUBLIC_URL: z.string().url().optional(),
   },
   client: {
     NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),

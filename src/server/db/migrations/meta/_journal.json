@@ -169,6 +169,13 @@
       "when": 1789083998980,
       "tag": "0023_opposite_hitman",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1789088265670,
+      "tag": "0024_nosy_psynapse",
+      "breakpoints": true
     }
   ]
 }

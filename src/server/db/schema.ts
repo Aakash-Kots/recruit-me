@@ -244,6 +244,11 @@ export const sandboxTerminationReasonEnum = pgEnum(
   ["assessment_frozen", "assessment_closed", "provider_gone"],
 );
 
+export const worktreeStatusEnum = pgEnum("worktree_status", [
+  "active",
+  "deleted",
+]);
+
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
   "open",
   "closed",
@@ -1137,6 +1142,43 @@ export const assessmentSandbox = pgTable(
     ),
   ],
 );
+
+// Postgres holds the worktree record and the daemon materializes it from
+// /bootstrap, so a resumed sandbox rebuilds the same set it was paused with.
+export const assessmentWorktree = pgTable(
+  "assessment_worktree",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    branchName: text("branch_name").notNull(),
+    path: text("path").notNull(),
+    isDefault: boolean("is_default").notNull().default(false),
+    status: worktreeStatusEnum("status").notNull().default("active"),
+    // The commit the branch was cut from; null until the repository has a baseline.
+    createdFromSha: text("created_from_sha"),
+    deletedAt: timestamp("deleted_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // The slug is the branch and the directory name, so it has to be unique per
+    // assessment whatever the row's status says.
+    uniqueIndex("assessment_worktree_slug_idx").on(
+      table.assessmentId,
+      table.slug,
+    ),
+  ],
+);
+
 
 // One row per commit reachable from a walked ref. Every commit is stored and
 // marked rather than filtered at ingest, so a disputed metric can be shown

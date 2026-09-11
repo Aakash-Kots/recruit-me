@@ -1,28 +1,37 @@
+import { WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS } from "@/lib/constants/workbench";
+import { runBootstrap } from "./bootstrap/run-bootstrap.ts";
+import { readDaemonEnv } from "./daemon-env.ts";
+import { createHonoClient } from "./hono-client/hono-client.ts";
+import { startLocalSocketServer } from "./ipc/local-socket-server.ts";
 import { DAEMON_VERSION } from "./version.ts";
+import { createBroadcaster } from "./ws/broadcast.ts";
+import { startWorkbenchServer } from "./ws/server.ts";
 
 // /////////////////////////////////////////////
-/* Constants */
+/* Daemon */
 // /////////////////////////////////////////////
 
-// Injected when the web app starts the daemon, so this package never imports
-// anything from the app it was copied out of.
-const PORT = Number(process.env.WORKBENCH_DAEMON_PORT);
+const env = readDaemonEnv();
+const broadcaster = createBroadcaster();
+const client = createHonoClient(env);
 
-// /////////////////////////////////////////////
-/* Server */
-// /////////////////////////////////////////////
+// Listening before bootstrapping, so a browser that opened the workbench as the
+// sandbox came up watches the clone rather than waiting for it in the dark.
+startWorkbenchServer({ env, broadcaster });
+await startLocalSocketServer({ client });
 
-// The only route for now: the web app polls it to decide when a freshly created
-// sandbox is actually able to answer, before it flips the row to running.
-Bun.serve({
-  port: PORT,
-  fetch(request) {
-    const { pathname } = new URL(request.url);
+// A failed heartbeat is not fatal: the box keeps working and the idle cron will
+// pause it on the stale `last_active_at` that the missed beat leaves behind.
+setInterval(() => {
+  void client
+    .sendHeartbeat({
+      connectedClients: broadcaster.readConnectionCount(),
+      runningTurns: 0,
+      daemonVersion: DAEMON_VERSION,
+    })
+    .catch((error: unknown) => {
+      console.error("[daemon] heartbeat failed", error);
+    });
+}, WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS);
 
-    if (request.method === "GET" && pathname === "/health") {
-      return Response.json({ data: { daemonVersion: DAEMON_VERSION } });
-    }
-
-    return Response.json({ error: { message: "Not found" } }, { status: 404 });
-  },
-});
+await runBootstrap({ client, broadcaster });

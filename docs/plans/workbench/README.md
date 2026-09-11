@@ -117,7 +117,8 @@ New tables, by PR. Same conventions as every series: `text` ids with `$defaultFn
 |---|---|---|
 | 01 | — | — |
 | 02 | `assessment_sandbox`; `environment` column on `assessment_brief` and `assessment` | `sandbox_provider`, `workbench_sandbox_status`, `assessment_environment`; TS `AssessmentDisclosureVersion` gains `V2` |
-| 03 | `assessment_worktree` (default row only) | `worktree_status` |
+| 03a | `assessment_worktree` (default row only) | `worktree_status` |
+| 03b | — | — |
 | 04 | `assessment_session_event` | `assessment_session_event_kind`, `session_event_source` |
 | 05 | `candidate_agent_credential` | `agent_provider`, `agent_credential_status` |
 | 06 | `assessment_agent_session`, `assessment_agent_message` | `agent_session_status`, `agent_message_role` |
@@ -135,17 +136,18 @@ Cascades follow the house rule: everything under an assessment cascades from `as
 |---|---|---|---|
 | 01 | [`01-dashboard-route-groups.md`](./01-dashboard-route-groups.md) | Split the candidate dashboard into route groups so a full-viewport surface can exist; zero visual change | — |
 | 02 | [`02-sandbox-platform.md`](./02-sandbox-platform.md) | `SandboxProvider` + E2B, sandbox lifecycle, the gated workbench shell with resizable panes, disclosure V2 | 01 |
-| 03 | [`03-daemon-terminal-git.md`](./03-daemon-terminal-git.md) | The daemon, the WebSocket protocol, the terminal, clone + git identity + credential helper | 02 |
-| 04 | [`04-telemetry-ingest.md`](./04-telemetry-ingest.md) | Raw event table, both ingest edges, the browser telemetry layer with idle/dwell machines | 03 |
-| 05 | [`05-claude-credential.md`](./05-claude-credential.md) | Connect a Claude subscription: setup-token flow, encrypted escrow, injection, revocation | 03 |
+| 03a | [`03a-daemon-protocol-git.md`](./03a-daemon-protocol-git.md) | The daemon, the WebSocket protocol and its auth, the Hono daemon API, clone + git identity + credential helper | 02 |
+| 03b | [`03b-terminal.md`](./03b-terminal.md) | The PTY, the `terminal` channel, the xterm drawer, the shell hook | 03a |
+| 04 | [`04-telemetry-ingest.md`](./04-telemetry-ingest.md) | Raw event table, both ingest edges, the browser telemetry layer with idle/dwell machines | 03a, 03b |
+| 05 | [`05-claude-credential.md`](./05-claude-credential.md) | Connect a Claude subscription: setup-token flow, encrypted escrow, injection, revocation | 03a, 03b |
 | 06 | [`06-agent-sessions.md`](./06-agent-sessions.md) | `AgentProvider` + Claude impl, chat sessions as tabs, durable transcripts, the stores | 04, 05 |
 | 07 | [`07-worktrees.md`](./07-worktrees.md) | Multiple worktrees: create/delete, the left rail, per-worktree sessions, rebuild on recreate | 06 |
 | 08 | [`08-editor-and-diff.md`](./08-editor-and-diff.md) | CodeMirror editor, file tabs and quick-open, the diff panel, review-dwell capture | 06 |
 | 09 | [`09-metrics-and-prompt-scoring.md`](./09-metrics-and-prompt-scoring.md) | Rollup metrics, prompt-quality scoring, the recruiter's workbench panel | 04, 06 |
 
-01 → 02 → 03 is the spine; nothing renders without it. 04 and 05 both hang off 03 and can land in either order. 06 needs both (transcripts flow through 04's ingest; the agent needs 05's token). 07 and 08 are independent of each other after 06. 09 closes the loop and is the only PR the business side sees.
+01 → 02 → 03a → 03b is the spine; nothing renders without it. 03 was split at the terminal: 03a is the daemon, the protocol and git, 03b is the PTY and xterm, whose native-module risk it isolates. 04 and 05 both hang off 03b (05 reuses its PTY machinery) and can land in either order. 06 needs both (transcripts flow through 04's ingest; the agent needs 05's token). 07 and 08 are independent of each other after 06. 09 closes the loop and is the only PR the business side sees.
 
-A deployment that stops after 03 has a browser terminal on a real clone — already usable. One that stops after 06 has the full agent experience on a single branch. Worktrees, editor, and metrics are additive.
+A deployment that stops after 03b has a browser terminal on a real clone — already usable. One that stops after 06 has the full agent experience on a single branch. Worktrees, editor, and metrics are additive.
 
 ---
 
@@ -172,9 +174,9 @@ A deployment that stops after 03 has a browser terminal on a real clone — alre
 - **A Claude subscription is a hard requirement** (`02`, `05`): the acceptance screen says so, and a candidate without one cannot start a workbench assessment. The recorded future: the company provides an API key with limits, or a company subscription, as a new credential source in `05`'s table — additive, not a migration.
 - **The candidate keeps push access** (`02`, `09`): hybrid local work is tolerated; the dashboard reports workbench coverage rather than enforcing exclusivity. Reversal (downgrade to `pull` for workbench assessments) is a provisioning-time permission change, not a schema change.
 - **Prompts are company-visible under V2** (`02`, `09`): the single most privacy-sensitive call in the series, made deliberately. Reversal to metrics-only is a dashboard predicate and a disclosure edit, not a storage change — the events are stored either way.
-- **One sandbox per assessment, one browser at a time** (`02`, `03`): a second tab attaches to the same daemon; the design fences duplicate agent streams but does not support two active browsers editing at once.
-- **The webhook pipeline needs no changes** (`03`): pushes from the sandbox are ordinary pushes. The one thing `03` must verify in code before relying on it: ingestion keys on commit *author*, never on *pusher* (the pusher becomes the App bot).
-- **The daemon is reachable from the sandbox to Hono** (`03`): in production the Hono origin is public; in development a tunnel URL via `WORKBENCH_API_PUBLIC_URL`, mirroring the existing webhook-proxy pattern.
+- **One sandbox per assessment, one browser at a time** (`02`, `03a`): a second tab attaches to the same daemon; the design fences duplicate agent streams but does not support two active browsers editing at once.
+- **The webhook pipeline needs no changes** (`03a`): pushes from the sandbox are ordinary pushes. The one thing `03a` must verify in code before relying on it: ingestion keys on commit *author*, never on *pusher* (the pusher becomes the App bot).
+- **The daemon is reachable from the sandbox to Hono** (`03a`): in production the Hono origin is public; in development a tunnel URL via `WORKBENCH_API_PUBLIC_URL`, mirroring the existing webhook-proxy pattern.
 - **Submission flow untouched** (`README`, `06`): the workbench adds a "create a pull request" link, never a PR-creating button.
 
 ---
@@ -186,6 +188,6 @@ Questions that reach across the series. Per-PR questions live in each doc.
 - **Does the candidate see their own behavioral metrics?** V1 established the mirror principle — the candidate sees what the company sees. Applied to V2 that means their own prompt-quality scores and review-time metrics, which may shape behavior mid-assessment (gaming the dwell timer, padding prompts). `09` proposes mirroring after submission rather than live, but the tension is real and the disclosure wording depends on the answer.
 - **Time limits in the workbench.** `dueAt` exists; whether the header shows a countdown, and whether expiry hard-closes a live session, is product tone as much as design. Currently: display-only, matching `06`'s expiry posture.
 - **Spend controls.** E2B compute per assessment is bounded by pause-on-idle and terminate-on-freeze, but there is no per-organization budget or usage surface. Becomes urgent the moment assessments are paid.
-- **Caps.** Worktrees per assessment and concurrent agent turns per sandbox have soft caps in `03`/`06`; whether they need to be product-visible limits is open.
+- **Caps.** Worktrees per assessment and concurrent agent turns per sandbox have soft caps in `03a`/`06`; whether they need to be product-visible limits is open.
 - **Accessibility of the recorded terminal.** Terminal commands are captured as events; whether the company sees the raw command stream or only counts is decided in `09` the same way prompts were — currently: visible under V2, same as prompts.
 - **A second agent provider.** The `AgentProvider` seam is designed for a Codex-style CLI; nothing in the series exercises it. The first real second provider will tell us whether the normalized event union was drawn correctly.

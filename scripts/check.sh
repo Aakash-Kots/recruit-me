@@ -25,10 +25,13 @@ trap 'rm -rf "$TMPDIR"' EXIT
 PIDS=()
 
 # Phase 1: lint + test in parallel
-PHASE1_CHECKS=("lint" "test")
+# The daemon bundles `src/lib`, so a shared module that quietly drags in a
+# `node:`-only or infra import must fail here rather than in a candidate's box.
+PHASE1_CHECKS=("lint" "test" "daemon")
 PHASE1_COMMANDS=(
   "bun run lint"
   "bun run test"
+  "bun run daemon:check"
 )
 
 echo ""
@@ -63,7 +66,7 @@ echo ""
 bunx tsc --noEmit > "$TMPDIR/typecheck.out" 2>&1
 echo $? > "$TMPDIR/typecheck.exit"
 
-CHECKS=("lint" "test" "build" "typecheck")
+CHECKS=("lint" "test" "daemon" "build" "typecheck")
 
 echo ""
 echo "========================================"

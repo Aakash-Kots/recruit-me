@@ -1,7 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("@/env", () => ({
-  env: { WORKBENCH_DAEMON_SECRET: "workbench-root-secret" },
+  env: {
+    WORKBENCH_DAEMON_SECRET: "workbench-root-secret",
+    WORKBENCH_API_PUBLIC_URL: "https://tunnel.example.com",
+  },
 }));
 
 const { buildSandboxEnvs } = await import("@/server/services/workbench/helpers");
@@ -31,6 +34,14 @@ describe("buildSandboxEnvs", () => {
     expect(buildSandboxEnvs(ENVS_INPUT).WORKBENCH_ACCESS_SECRET).not.toBe(
       buildSandboxEnvs({ ...ENVS_INPUT, sandboxId: "sbx_2" })
         .WORKBENCH_ACCESS_SECRET,
+    );
+  });
+
+  // The clone is the daemon's first call, so a sandbox with no public API origin
+  // is one that can never bootstrap: it must fail while it is still being made.
+  test("the sandbox is told where to reach the API", () => {
+    expect(buildSandboxEnvs(ENVS_INPUT).WORKBENCH_API_PUBLIC_URL).toBe(
+      "https://tunnel.example.com",
     );
   });
 

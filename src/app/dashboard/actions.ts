@@ -34,6 +34,7 @@ import {
   candidateProfileDetailsSchema,
   declineAssessmentSchema,
   openWorkbenchSchema,
+  refreshWorkbenchAccessSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
@@ -56,6 +57,7 @@ import { declineAssessment } from "@/server/services/assessments/decline-assessm
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { openWorkbench } from "@/server/services/workbench/open-workbench";
+import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
@@ -425,6 +427,15 @@ export const openAssessmentWorkbench = createAuthenticatedAction({
   schema: openWorkbenchSchema,
   handler: ({ input, user }) =>
     openWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
+// Separate from opening, because a socket that reconnects after its ten-minute
+// token expired needs a credential and nothing else: no sandbox lifecycle work.
+/** Mint a fresh workbench socket token for a sandbox that is already running. */
+export const refreshAssessmentWorkbenchAccess = createAuthenticatedAction({
+  schema: refreshWorkbenchAccessSchema,
+  handler: ({ input, user }) =>
+    refreshWorkbenchAccess({ userId: user.id, assessmentId: input.assessmentId }),
 });
 
 /** Run repository provisioning again for an assessment whose first run failed. */

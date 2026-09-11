@@ -1,7 +1,9 @@
 import getPort, { portNumbers } from "get-port";
+import { startWorkbenchApiTunnel } from "./tunnel-workbench-api";
 
-// Launches the full local dev stack (Next.js frontend + Hono server + Inngest dev server) on a
-// coordinated set of free ports so multiple worktrees can run side by side without colliding.
+// Launches the full local dev stack (Next.js frontend + Hono server + Inngest dev server + the
+// GitHub webhook forwarder) on a coordinated set of free ports so multiple worktrees can run side
+// by side without colliding.
 // Reuses the per-process launchers (run-next.ts / run-server.ts) so env validation is inherited
 // rather than duplicated.
 
@@ -13,6 +15,7 @@ const FRONTEND_PORT_START = 3000;
 // The Hono port is derived as frontend + this offset (3001 -> 4001) so the two are easy to correlate.
 const HONO_PORT_OFFSET = 1000;
 const INNGEST_PORT_START = 8288;
+const WEBHOOK_ROUTE_PATH = "/api/webhooks/github";
 const PORT_SCAN_RANGE = 50;
 
 // /////////////////////////////////////////////
@@ -50,18 +53,6 @@ console.log(
 // every URL at the ports this stack actually claimed instead of the fixed .env defaults.
 // INNGEST_DEV pins the SDK's event/API base to the dev server we launched — without it the SDK
 // defaults to :8288, so a port-scanned stack silently sends events to another worktree's instance.
-const frontendProcess = Bun.spawn(["bun", "scripts/dev/run-next.ts"], {
-  stdin: "inherit",
-  stdout: "inherit",
-  stderr: "inherit",
-  env: {
-    ...process.env,
-    PORT: String(frontendPort),
-    NEXT_PUBLIC_API_URL: apiUrl,
-    FRONTEND_URL: frontendUrl,
-    INNGEST_DEV: inngestUrl,
-  },
-});
 
 // FRONTEND_URL is the Hono CORS origin, so it must track the frontend's scanned port too.
 const serverProcess = Bun.spawn(["bun", "scripts/dev/run-server.ts"], {
@@ -75,6 +66,54 @@ const serverProcess = Bun.spawn(["bun", "scripts/dev/run-server.ts"], {
     INNGEST_DEV: inngestUrl,
   },
 });
+
+// An explicit value always wins: a named tunnel or a deployed API is a better
+// origin than a quick tunnel whose hostname changes on every restart.
+const tunnel =
+  process.env.WORKBENCH_API_PUBLIC_URL === undefined
+    ? await startWorkbenchApiTunnel({ port: honoPort })
+    : null;
+
+// Started after the tunnel so the Next process that builds a sandbox's env has
+// the public origin from its first render rather than after a restart.
+const frontendProcess = Bun.spawn(["bun", "scripts/dev/run-next.ts"], {
+  stdin: "inherit",
+  stdout: "inherit",
+  stderr: "inherit",
+  env: {
+    ...process.env,
+    PORT: String(frontendPort),
+    NEXT_PUBLIC_API_URL: apiUrl,
+    FRONTEND_URL: frontendUrl,
+    INNGEST_DEV: inngestUrl,
+    ...(tunnel === null ? {} : { WORKBENCH_API_PUBLIC_URL: tunnel.publicUrl }),
+  },
+});
+
+// Skipped rather than failed when no smee channel is configured: everything except
+// GitHub-driven ingestion works without it, and the forwarder exits 1 on a missing channel.
+// --target is required here because the route lives on the port this stack just scanned.
+const webhookProcess =
+  process.env.GITHUB_APP_WEBHOOK_PROXY_URL === undefined
+    ? null
+    : Bun.spawn(
+        [
+          "bun",
+          "scripts/dev/forward-github-webhooks.ts",
+          `--target=${apiUrl}${WEBHOOK_ROUTE_PATH}`,
+        ],
+        {
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+        },
+      );
+
+if (webhookProcess === null) {
+  console.log(
+    "[dev-stack] No GITHUB_APP_WEBHOOK_PROXY_URL, so GitHub webhooks are not being forwarded.",
+  );
+}
 
 // --ignore-scripts=false lets the CLI's postinstall download its binary.
 const inngestProcess = Bun.spawn(
@@ -99,7 +138,9 @@ const inngestProcess = Bun.spawn(
 /* Shutdown */
 // /////////////////////////////////////////////
 
-const children = [frontendProcess, serverProcess, inngestProcess];
+const children = [frontendProcess, serverProcess, inngestProcess, webhookProcess].filter(
+  (child) => child !== null,
+);
 
 let shuttingDown = false;
 
@@ -109,6 +150,7 @@ function shutdown(signal: NodeJS.Signals): void {
   for (const child of children) {
     child.kill(signal);
   }
+  tunnel?.kill();
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

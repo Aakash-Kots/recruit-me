@@ -31,3 +31,24 @@ export class SandboxConfigurationError extends AppError {
     super("SANDBOX_MISCONFIGURED", message);
   }
 }
+
+/** The bearer token a daemon presented matches no live sandbox row. */
+export class SandboxNotAuthenticatedError extends AppError {
+  constructor(message = "The sandbox is not authenticated") {
+    super("SANDBOX_NOT_AUTHENTICATED", message);
+  }
+}
+
+/** The sandbox cannot be turned into a working clone of the assessment repository. */
+export class WorkbenchBootstrapError extends AppError {
+  constructor(message = "The workbench repository could not be prepared") {
+    super("WORKBENCH_BOOTSTRAP_FAILED", message);
+  }
+}
+
+/** The workbench access token is missing, malformed, expired, or for another sandbox. */
+export class WorkbenchAccessDeniedError extends AppError {
+  constructor(message = "This workbench connection is not authorized") {
+    super("WORKBENCH_ACCESS_DENIED", message);
+  }
+}
