@@ -33,6 +33,7 @@ import {
   argumentlessActionSchema,
   candidateProfileDetailsSchema,
   declineAssessmentSchema,
+  disconnectAgentCredentialSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
   resumeRevisionDraftSaveSchema,
@@ -58,6 +59,7 @@ import { retryAssessmentProvisioning } from "@/server/services/assessments/retry
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
+import { revokeAgentCredential } from "@/server/services/workbench/revoke-agent-credential";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
@@ -436,6 +438,16 @@ export const refreshAssessmentWorkbenchAccess = createAuthenticatedAction({
   schema: refreshWorkbenchAccessSchema,
   handler: ({ input, user }) =>
     refreshWorkbenchAccess({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
+// No connect action: a token is only ever captured by the daemon and escrowed
+// over its own HTTPS call, so it never passes through the web app. Revoking is
+// the one credential mutation the browser owns; the live drop is a control frame.
+/** Destroy the candidate's sealed Claude token and mark the credential revoked. */
+export const disconnectAgentCredential = createAuthenticatedAction({
+  schema: disconnectAgentCredentialSchema,
+  handler: ({ input, user }) =>
+    revokeAgentCredential({ userId: user.id, provider: input.provider }),
 });
 
 /** Run repository provisioning again for an assessment whose first run failed. */

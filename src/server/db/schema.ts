@@ -21,6 +21,7 @@ import {
   GithubImportItemStatus,
 } from "@/lib/enums/imports";
 import { PlatformRole } from "@/lib/enums/platform";
+import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
   ParsedResume,
   ResumeRevisionDraft,
@@ -295,6 +296,14 @@ export const sessionEventSourceEnum = pgEnum("session_event_source", [
   "server",
 ]);
 
+export const agentProviderEnum = pgEnum("agent_provider", ["claude_code"]);
+
+export const agentCredentialStatusEnum = pgEnum("agent_credential_status", [
+  "active",
+  "revoked",
+  "invalid",
+]);
+
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
   "open",
   "closed",
@@ -503,6 +512,43 @@ export const candidateProfile = pgTable("candidate_profile", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+// One agent credential per candidate per provider. Candidate-scoped, not
+// assessment-scoped: the subscription is the person's and outlives any freeze.
+export const candidateAgentCredential = pgTable(
+  "candidate_agent_credential",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    provider: agentProviderEnum("provider").notNull(),
+    // AES-256-GCM via src/server/lib/crypto/encrypt-secret.ts; nulled on revoke.
+    encryptedToken: text("encrypted_token"),
+    // Last 4 chars, for a "•••• 4a2f" display line. Never the token.
+    tokenHint: text("token_hint"),
+    status: agentCredentialStatusEnum("status")
+      .notNull()
+      .default(AgentCredentialStatus.Active),
+    connectedAt: timestamp("connected_at").notNull().defaultNow(),
+    lastVerifiedAt: timestamp("last_verified_at"),
+    revokedAt: timestamp("revoked_at"),
+    invalidatedAt: timestamp("invalidated_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("candidate_agent_credential_profile_provider_idx").on(
+      table.candidateProfileId,
+      table.provider,
+    ),
+  ],
+);
 
 // Ours rather than the plugin's: its invitations are bound to one email, and a
 // link anyone can follow needs a token that outlives a single recipient.

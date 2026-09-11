@@ -9,15 +9,22 @@ import {
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { SandboxConfigurationError } from "@/lib/errors/workbench";
+import { toAgentCredentialStatus } from "@/lib/helpers/workbench/to-agent-credential-status";
+import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
 import type {
+  AgentCredentialView,
   MintedWorkbenchAccessToken,
   ServerSessionEventFact,
 } from "@/lib/types/workbench";
-import type { DbOrTransaction } from "@/server/db/client";
-import { assessmentSandbox } from "@/server/db/schema";
-import type { AssessmentSandbox } from "@/server/db/types";
+import { dbRead, type DbOrTransaction } from "@/server/db/client";
+import { assessment, assessmentSandbox } from "@/server/db/schema";
+import type {
+  AssessmentSandbox,
+  CandidateAgentCredential,
+} from "@/server/db/types";
 import { recordServerSessionEvent } from "@/server/services/workbench/record-server-session-event";
 import { env } from "@/env";
 
@@ -34,6 +41,13 @@ type BuildSandboxEnvsInput = {
   assessmentId: string;
   sandboxId: string;
   daemonToken: string;
+  /** The candidate's decrypted agent token, when they have connected one. */
+  agentToken?: string;
+};
+
+type ResolveCandidateProfileForSandboxInput = {
+  assessmentId: string;
+  database?: DbOrTransaction;
 };
 
 type MintSandboxAccessTokenInput = {
@@ -150,6 +164,7 @@ export function buildSandboxEnvs({
   assessmentId,
   sandboxId,
   daemonToken,
+  agentToken,
 }: BuildSandboxEnvsInput): Record<string, string> {
   // Checked at create rather than at clone: a dev stack with no public URL
   // should fail while the candidate is still looking at a spinner.
@@ -166,6 +181,40 @@ export function buildSandboxEnvs({
     WORKBENCH_SANDBOX_ID: sandboxId,
     WORKBENCH_DAEMON_PORT: String(WORKBENCH_DAEMON_PORT),
     WORKBENCH_API_PUBLIC_URL: env.WORKBENCH_API_PUBLIC_URL,
+    // Lives only in the daemon process env, so the candidate's own shell in 03b
+    // never inherits it; the daemon reads it at boot into its credential store.
+    ...(agentToken === undefined
+      ? {}
+      : { CLAUDE_CODE_OAUTH_TOKEN: agentToken }),
+  };
+}
+
+// The daemon proves its assessment through sandbox-auth, so the candidate is
+// resolved from that assessment rather than trusted from the request body.
+/** The candidate profile that owns an authenticated sandbox's assessment. */
+export async function resolveCandidateProfileForSandbox({
+  assessmentId,
+  database = dbRead,
+}: ResolveCandidateProfileForSandboxInput): Promise<string> {
+  const [row] = await database
+    .select({ candidateProfileId: assessment.candidateProfileId })
+    .from(assessment)
+    .where(eq(assessment.id, assessmentId))
+    .limit(1);
+  if (!row) throw new AssessmentNotFoundError();
+  return row.candidateProfileId;
+}
+
+/** Project a stored credential row to the token-free view UI and routes see. */
+export function toAgentCredentialView(
+  row: CandidateAgentCredential,
+): AgentCredentialView {
+  return {
+    provider: toAgentProviderKind(row.provider),
+    status: toAgentCredentialStatus(row.status),
+    tokenHint: row.tokenHint,
+    connectedAt: row.connectedAt,
+    lastVerifiedAt: row.lastVerifiedAt,
   };
 }
 

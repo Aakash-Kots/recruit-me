@@ -30,6 +30,7 @@ import { resolveSandboxProvider } from "@/server/sandbox/resolve-sandbox-provide
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
 import { ensureDefaultWorktree } from "@/server/services/workbench/ensure-default-worktree";
+import { findActiveAgentCredentialToken } from "@/server/services/workbench/find-agent-credential";
 import {
   buildSandboxEnvs,
   findLiveSandbox,
@@ -39,6 +40,7 @@ import {
   markSandboxRunning,
   markSandboxTerminated,
   mintSandboxAccessToken,
+  resolveCandidateProfileForSandbox,
   touchSandboxActivity,
 } from "@/server/services/workbench/helpers";
 
@@ -118,6 +120,16 @@ async function startSandbox({
   const provider = resolveSandboxProvider(providerKind);
   const daemonToken = generateDaemonToken();
 
+  // Injected only into this candidate's own box and only into the daemon
+  // process env; a missing credential opens normally and the panel gates 06.
+  const candidateProfileId = await resolveCandidateProfileForSandbox({
+    assessmentId,
+    database,
+  });
+  const agentToken =
+    (await findActiveAgentCredentialToken({ candidateProfileId, database })) ??
+    undefined;
+
   try {
     // The daemon calls /bootstrap the instant it boots, inside provider.create,
     // so its token hash has to be on the row before the box exists rather than
@@ -137,6 +149,7 @@ async function startSandbox({
         assessmentId,
         sandboxId: sandbox.id,
         daemonToken,
+        agentToken,
       }),
       timeoutMs: WORKBENCH_SANDBOX_TIMEOUT_MS,
     });

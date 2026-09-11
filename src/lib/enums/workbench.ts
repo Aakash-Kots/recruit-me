@@ -92,12 +92,15 @@ export enum ControlServerFrameKind {
   Status = "status",
   ReplayGap = "replay_gap",
   Error = "error",
+  AgentCredentialChanged = "agent_credential_changed",
 }
 
 /** Browser-to-daemon frames on the `control` channel. */
 export enum ControlClientFrameKind {
   Attach = "attach",
   Heartbeat = "heartbeat",
+  ClaudeConnectStart = "claude_connect_start",
+  ClaudeDisconnect = "claude_disconnect",
 }
 
 /** Every transition the workbench store folds through its reducers. */
@@ -199,10 +202,18 @@ export enum SessionEventSource {
   Server = "server",
 }
 
-// Mirrored by a pgEnum only once the credential table needs one, with these values.
+// Mirrors the `agent_provider` pgEnum in schema.ts.
 /** Which coding agent a candidate connected. */
 export enum AgentProviderKind {
   ClaudeCode = "claude_code",
+}
+
+// Mirrors the `agent_credential_status` pgEnum in schema.ts.
+/** The lifecycle of a candidate's stored agent credential. */
+export enum AgentCredentialStatus {
+  Active = "active",
+  Revoked = "revoked",
+  Invalid = "invalid",
 }
 
 /** Why an agent turn ended without completing. */

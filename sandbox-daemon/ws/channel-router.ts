@@ -1,10 +1,14 @@
-import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
+import {
+  WORKBENCH_PROTOCOL_VERSION,
+  WORKBENCH_SETUP_TOKEN_CHANNEL_ID,
+} from "@/lib/constants/workbench";
 import {
   ControlClientFrameKind,
   ControlServerFrameKind,
   WorkbenchChannel,
 } from "@/lib/enums/workbench";
 import { workbenchClientFrameSchema } from "@/lib/schemas";
+import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "./broadcast.ts";
 import type { WorkbenchSocket } from "./connection.ts";
@@ -18,6 +22,7 @@ type RouteClientFrameInput = {
   raw: string;
   broadcaster: Broadcaster;
   terminals: TerminalChannel;
+  setupToken: SetupTokenFlow;
 };
 
 // /////////////////////////////////////////////
@@ -50,6 +55,7 @@ export function routeClientFrame({
   raw,
   broadcaster,
   terminals,
+  setupToken,
 }: RouteClientFrameInput): void {
   const parsed = workbenchClientFrameSchema.safeParse(parseFrame(raw));
   if (!parsed.success) {
@@ -87,11 +93,28 @@ export function routeClientFrame({
         case ControlClientFrameKind.Heartbeat:
           socket.data.lastPongAt = Date.now();
           return;
+
+        // Drives `claude setup-token` in its own PTY on the reserved channel.
+        case ControlClientFrameKind.ClaudeConnectStart:
+          setupToken.connect();
+          return;
+
+        // The at-rest revoke already ran; drop the live token without a reopen.
+        case ControlClientFrameKind.ClaudeDisconnect:
+          setupToken.disconnect();
+          return;
       }
 
     // A missing arm here compiles and silently does nothing, since this returns
     // `void` — the reason every channel is written out rather than defaulted.
     case WorkbenchChannel.Terminal:
+      // The setup-token PTY rides its own reserved channel, so its frames go to
+      // the exchange rather than the shell manager that owns worktree ids.
+      if (frame.channelId === WORKBENCH_SETUP_TOKEN_CHANNEL_ID) {
+        setupToken.handleTerminalFrame({ socket, frame });
+        return;
+      }
+
       terminals.handleClientFrame({ socket, frame });
       return;
   }
