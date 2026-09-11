@@ -1,10 +1,16 @@
 import { WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS } from "@/lib/constants/workbench";
-import { WorkbenchBootstrapStage } from "@/lib/enums/workbench";
+import {
+  AssessmentSessionEventKind,
+  WorkbenchBootstrapStage,
+} from "@/lib/enums/workbench";
+import type { WorkbenchWorktree } from "@/lib/schemas";
 import { runBootstrap } from "./bootstrap/run-bootstrap.ts";
 import { readDaemonEnv } from "./daemon-env.ts";
 import { createHonoClient } from "./hono-client/hono-client.ts";
 import { startLocalSocketServer } from "./ipc/local-socket-server.ts";
 import { createTerminalChannel } from "./pty/terminal-channel.ts";
+import { createIpcEventHandler } from "./telemetry/ipc-event-handler.ts";
+import { createTelemetryForwarder } from "./telemetry/telemetry-forwarder.ts";
 import { DAEMON_VERSION } from "./version.ts";
 import { createBroadcaster } from "./ws/broadcast.ts";
 import { startWorkbenchServer } from "./ws/server.ts";
@@ -16,6 +22,10 @@ import { startWorkbenchServer } from "./ws/server.ts";
 const env = readDaemonEnv();
 const broadcaster = createBroadcaster();
 const client = createHonoClient(env);
+const forwarder = createTelemetryForwarder({ client });
+
+// A push needs a repository, so nothing reads this before bootstrap sets it.
+let readyWorktrees: readonly WorkbenchWorktree[] = [];
 
 // Listening before bootstrapping, so a browser that opened the workbench as the
 // sandbox came up watches the clone rather than waiting for it in the dark.
@@ -23,7 +33,21 @@ const client = createHonoClient(env);
 // once bootstrap has settled, and the listener deliberately starts before it.
 const terminals = createTerminalChannel({ broadcaster });
 startWorkbenchServer({ env, broadcaster, terminals });
-await startLocalSocketServer({ client });
+await startLocalSocketServer({
+  client,
+  onIpcEvent: createIpcEventHandler({
+    forwarder,
+    readWorktrees: () => readyWorktrees,
+  }),
+});
+
+// A graceful stop is the last chance to send what the queue still holds. The
+// drain gives up on the first unaccepted batch, so a dead API cannot hang exit.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    void forwarder.stop().finally(() => process.exit(0));
+  });
+}
 
 // A failed heartbeat is not fatal: the box keeps working and the idle cron will
 // pause it on the stale `last_active_at` that the missed beat leaves behind.
@@ -43,5 +67,19 @@ const { stage, worktrees } = await runBootstrap({ client, broadcaster });
 
 // Only on `Ready`: a failed bootstrap leaves worktree paths that were never
 // created, and a shell spawned into one of them would fail at `chdir`.
-if (stage === WorkbenchBootstrapStage.Ready)
+if (stage === WorkbenchBootstrapStage.Ready) {
   terminals.adoptWorktrees(worktrees);
+  readyWorktrees = worktrees;
+}
+
+// Measured from process start, so a slow clone shows up as a slow boot.
+forwarder.track({
+  kind: AssessmentSessionEventKind.SandboxBooted,
+  worktreeId: null,
+  agentSessionId: null,
+  payload: {
+    daemonVersion: DAEMON_VERSION,
+    bootMs: Math.round(performance.now()),
+    stage,
+  },
+});

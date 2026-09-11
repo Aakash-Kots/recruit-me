@@ -5,15 +5,20 @@ import {
   WORKBENCH_DAEMON_PORT,
 } from "@/lib/constants/workbench";
 import {
+  AssessmentSessionEventKind,
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
 import { SandboxConfigurationError } from "@/lib/errors/workbench";
 import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
-import type { MintedWorkbenchAccessToken } from "@/lib/types/workbench";
+import type {
+  MintedWorkbenchAccessToken,
+  ServerSessionEventFact,
+} from "@/lib/types/workbench";
 import type { DbOrTransaction } from "@/server/db/client";
 import { assessmentSandbox } from "@/server/db/schema";
 import type { AssessmentSandbox } from "@/server/db/types";
+import { recordServerSessionEvent } from "@/server/services/workbench/record-server-session-event";
 import { env } from "@/env";
 
 // /////////////////////////////////////////////
@@ -37,11 +42,23 @@ type MintSandboxAccessTokenInput = {
   userId: string;
 };
 
+type RunningSandboxEvent = Extract<
+  ServerSessionEventFact,
+  {
+    kind:
+      | AssessmentSessionEventKind.SandboxCreated
+      | AssessmentSessionEventKind.SandboxResumed;
+  }
+>;
+
 type MarkSandboxRunningInput = {
   sandboxId: string;
   providerSandboxId: string;
   daemonUrl: string;
   daemonTokenHash: string;
+  expectedStatus: WorkbenchSandboxStatus;
+  /** Whether this is a first boot or a resume, for the session record. */
+  event: RunningSandboxEvent;
   database: DbOrTransaction;
 };
 
@@ -153,34 +170,54 @@ export function buildSandboxEnvs({
 }
 
 // Every transition is guarded on the status it expects and returns the row it
-// moved, so a loser of a race gets null rather than overwriting the winner.
+// moved, so a loser of a race gets null rather than overwriting the winner. Only
+// the winner records the session event, in the same transaction as the move.
 /** Move a sandbox to running once its daemon answers. */
 export async function markSandboxRunning({
   sandboxId,
   providerSandboxId,
   daemonUrl,
   daemonTokenHash,
+  expectedStatus,
+  event,
   database,
 }: MarkSandboxRunningInput): Promise<AssessmentSandbox | null> {
-  const [row] = await database
-    .update(assessmentSandbox)
-    .set({
-      status: WorkbenchSandboxStatus.Running,
-      providerSandboxId,
-      daemonUrl,
-      daemonTokenHash,
-      lastActiveAt: new Date(),
-      pausedAt: null,
-    })
-    .where(
-      and(
-        eq(assessmentSandbox.id, sandboxId),
-        inArray(assessmentSandbox.status, [...LIVE_SANDBOX_STATUSES]),
-      ),
-    )
-    .returning();
+  return database.transaction(async (transaction) => {
+    const [row] = await transaction
+      .update(assessmentSandbox)
+      .set({
+        status: WorkbenchSandboxStatus.Running,
+        providerSandboxId,
+        daemonUrl,
+        daemonTokenHash,
+        lastActiveAt: new Date(),
+        pausedAt: null,
+      })
+      .where(
+        and(
+          eq(assessmentSandbox.id, sandboxId),
+          eq(assessmentSandbox.status, expectedStatus),
+        ),
+      )
+      .returning();
+    if (!row) {
+      console.error(
+        `[workbench] markSandboxRunning NO-OP: sandbox ${sandboxId} was not in expected status "${expectedStatus}" — hash not written, its daemon will 401 on /bootstrap`,
+      );
+      return null;
+    }
 
-  return row ?? null;
+    console.log(
+      `[workbench] markSandboxRunning: sandbox ${sandboxId} "${expectedStatus}" -> running, daemon_token_hash written`,
+    );
+    await recordServerSessionEvent({
+      assessmentId: row.assessmentId,
+      sandboxId: row.id,
+      event,
+      database: transaction,
+    });
+    return row;
+  });
 }
 
 /** Move a running sandbox to paused. */
@@ -189,18 +226,33 @@ export async function markSandboxPaused({
   expectedStatus,
   database,
 }: MarkSandboxStateInput): Promise<AssessmentSandbox | null> {
-  const [row] = await database
-    .update(assessmentSandbox)
-    .set({ status: WorkbenchSandboxStatus.Paused, pausedAt: new Date() })
-    .where(
-      and(
-        eq(assessmentSandbox.id, sandboxId),
-        eq(assessmentSandbox.status, expectedStatus),
-      ),
-    )
-    .returning();
+  return database.transaction(async (transaction) => {
+    const pausedAt = new Date();
+    const [row] = await transaction
+      .update(assessmentSandbox)
+      .set({ status: WorkbenchSandboxStatus.Paused, pausedAt })
+      .where(
+        and(
+          eq(assessmentSandbox.id, sandboxId),
+          eq(assessmentSandbox.status, expectedStatus),
+        ),
+      )
+      .returning();
+    if (!row) return null;
 
-  return row ?? null;
+    await recordServerSessionEvent({
+      assessmentId: row.assessmentId,
+      sandboxId: row.id,
+      event: {
+        kind: AssessmentSessionEventKind.SandboxPaused,
+        payload: {
+          idleMs: Math.max(0, pausedAt.getTime() - row.lastActiveAt.getTime()),
+        },
+      },
+      database: transaction,
+    });
+    return row;
+  });
 }
 
 /** Retire a sandbox, recording why it will never be resumed. */
@@ -209,22 +261,34 @@ export async function markSandboxTerminated({
   reason,
   database,
 }: MarkSandboxTerminatedInput): Promise<AssessmentSandbox | null> {
-  const [row] = await database
-    .update(assessmentSandbox)
-    .set({
-      status: WorkbenchSandboxStatus.Terminated,
-      terminationReason: reason,
-      terminatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(assessmentSandbox.id, sandboxId),
-        inArray(assessmentSandbox.status, [...LIVE_SANDBOX_STATUSES]),
-      ),
-    )
-    .returning();
+  return database.transaction(async (transaction) => {
+    const [row] = await transaction
+      .update(assessmentSandbox)
+      .set({
+        status: WorkbenchSandboxStatus.Terminated,
+        terminationReason: reason,
+        terminatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(assessmentSandbox.id, sandboxId),
+          inArray(assessmentSandbox.status, [...LIVE_SANDBOX_STATUSES]),
+        ),
+      )
+      .returning();
+    if (!row) return null;
 
-  return row ?? null;
+    await recordServerSessionEvent({
+      assessmentId: row.assessmentId,
+      sandboxId: row.id,
+      event: {
+        kind: AssessmentSessionEventKind.SandboxTerminated,
+        payload: { reason },
+      },
+      database: transaction,
+    });
+    return row;
+  });
 }
 
 /** Retire a sandbox that never came up, recording what went wrong. */

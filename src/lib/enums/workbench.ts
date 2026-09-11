@@ -152,3 +152,133 @@ export enum WorkbenchTerminalDrawerStatus {
   Preparing = "preparing",
   Ready = "ready",
 }
+
+// Mirrors the `assessment_session_event_kind` pgEnum in schema.ts.
+/** Everything a workbench session records, grouped by the edge that emits it. */
+export enum AssessmentSessionEventKind {
+  // server
+  SandboxCreated = "sandbox_created",
+  SandboxResumed = "sandbox_resumed",
+  SandboxPaused = "sandbox_paused",
+  SandboxTerminated = "sandbox_terminated",
+  // daemon
+  SandboxBooted = "sandbox_booted",
+  TerminalCommandExecuted = "terminal_command_executed",
+  BranchPushed = "branch_pushed",
+  AgentCredentialConnected = "agent_credential_connected",
+  AgentSessionStarted = "agent_session_started",
+  AgentSessionClosed = "agent_session_closed",
+  PromptSubmitted = "prompt_submitted",
+  AgentTurnCompleted = "agent_turn_completed",
+  AgentTurnInterrupted = "agent_turn_interrupted",
+  AgentTurnFailed = "agent_turn_failed",
+  AgentToolUsed = "agent_tool_used",
+  WorktreeCreated = "worktree_created",
+  WorktreeDeleted = "worktree_deleted",
+  FileSaved = "file_saved",
+  // browser
+  WorkbenchOpened = "workbench_opened",
+  WorkbenchHeartbeat = "workbench_heartbeat",
+  VisibilityChanged = "visibility_changed",
+  IdleStarted = "idle_started",
+  IdleEnded = "idle_ended",
+  PanelToggled = "panel_toggled",
+  TerminalToggled = "terminal_toggled",
+  TabSwitched = "tab_switched",
+  WorktreeSwitched = "worktree_switched",
+  FileOpened = "file_opened",
+  DiffPanelDwell = "diff_panel_dwell",
+  DiffFileViewed = "diff_file_viewed",
+}
+
+// Mirrors the `session_event_source` pgEnum in schema.ts.
+/** Which edge a session event arrived through, stamped by that edge and never by the client. */
+export enum SessionEventSource {
+  Browser = "browser",
+  Daemon = "daemon",
+  Server = "server",
+}
+
+// Mirrored by a pgEnum only once the credential table needs one, with these values.
+/** Which coding agent a candidate connected. */
+export enum AgentProviderKind {
+  ClaudeCode = "claude_code",
+}
+
+/** Why an agent turn ended without completing. */
+export enum AgentTurnErrorKind {
+  CredentialInvalid = "credential_invalid",
+  RateLimited = "rate_limited",
+  TurnLimit = "turn_limit",
+  ProviderCrashed = "provider_crashed",
+  ExecutionError = "execution_error",
+  Unknown = "unknown",
+}
+
+/** The workbench region that held focus when a heartbeat was taken. */
+export enum TelemetrySurface {
+  Agent = "agent",
+  Editor = "editor",
+  Terminal = "terminal",
+  DiffPanel = "diff_panel",
+}
+
+/** What made the diff panel recompute before the candidate looked at it. */
+export enum DiffRefreshReason {
+  TurnCompleted = "turn_completed",
+  Manual = "manual",
+  WorktreeSwitched = "worktree_switched",
+  FileSaved = "file_saved",
+}
+
+/** The coarse category an agent tool call falls into. */
+export enum WorkbenchToolKind {
+  FileEdit = "file_edit",
+  FileWrite = "file_write",
+  FileRead = "file_read",
+  Bash = "bash",
+  Search = "search",
+  Other = "other",
+}
+
+/** What a workbench editor tab holds. */
+export enum WorkbenchTabKind {
+  AgentSession = "agent_session",
+  File = "file",
+}
+
+/** The messages the sandbox's shell and git hooks post to the daemon's local socket. */
+export enum DaemonIpcEventKind {
+  TerminalCommand = "terminal_command",
+  BranchPushed = "branch_pushed",
+}
+
+/** What a telemetry queue does with a batch once its edge has answered. */
+export enum TelemetrySendOutcomeKind {
+  Accepted = "accepted",
+  Retry = "retry",
+  Drop = "drop",
+  Stop = "stop",
+}
+
+/** Every transition the telemetry queue folds through its reducer. */
+export enum TelemetryQueueActionKind {
+  Enqueued = "enqueued",
+  Ticked = "ticked",
+  SendSettled = "send_settled",
+  FlushRequested = "flush_requested",
+  PageUnloading = "page_unloading",
+}
+
+/** The side effects the telemetry queue reducer asks its shell to perform. */
+export enum TelemetryQueueEffectKind {
+  Send = "send",
+  SendChunks = "send_chunks",
+}
+
+/** How a telemetry batch leaves the client, which decides what survives a closing page. */
+export enum TelemetrySendMode {
+  Normal = "normal",
+  Keepalive = "keepalive",
+  Beacon = "beacon",
+}

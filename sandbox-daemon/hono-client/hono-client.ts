@@ -3,8 +3,10 @@ import {
   gitCredentialsResponseSchema,
   type DaemonBootstrap,
   type DaemonHeartbeat,
+  type DaemonTelemetryBatch,
   type GitCredentialsResponse,
 } from "@/lib/schemas";
+import type { TelemetryResponse } from "@/lib/types/workbench";
 import type { DaemonEnv } from "../daemon-env.ts";
 
 // /////////////////////////////////////////////
@@ -16,6 +18,8 @@ export type HonoClient = {
   readBootstrap: () => Promise<DaemonBootstrap>;
   mintGitCredentials: () => Promise<GitCredentialsResponse>;
   sendHeartbeat: (heartbeat: DaemonHeartbeat) => Promise<void>;
+  /** One attempt, answered with the status; throws only when nothing answered. */
+  postTelemetry: (batch: DaemonTelemetryBatch) => Promise<TelemetryResponse>;
 };
 
 type RequestJsonInput = {
@@ -32,6 +36,10 @@ type RequestJsonInput = {
 // expected; anything the server answered with is final and not retried.
 const MAX_ATTEMPTS = 4;
 const RETRY_BASE_MS = 500;
+
+// The forwarder owns telemetry's retries, so a hung request only has to end in
+// time for the next attempt rather than succeed.
+const TELEMETRY_TIMEOUT_MS = 10_000;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -116,6 +124,29 @@ export function createHonoClient(env: DaemonEnv): HonoClient {
         method: "POST",
         body: heartbeat,
       });
+    },
+
+    // Read status-first and never as JSON: a proxy's HTML error page is still an
+    // answer the forwarder can classify, where a parse failure would be a throw.
+    postTelemetry: async (batch) => {
+      const response = await fetch(
+        `${env.apiBaseUrl}/api/workbench/daemon/telemetry`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.daemonToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(batch),
+          signal: AbortSignal.timeout(TELEMETRY_TIMEOUT_MS),
+        },
+      );
+      await response.body?.cancel();
+
+      return {
+        status: response.status,
+        retryAfter: response.headers.get("Retry-After"),
+      };
     },
   };
 }

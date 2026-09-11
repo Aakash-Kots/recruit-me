@@ -84,8 +84,13 @@ async function startDaemon(
   envs: Record<string, string>,
 ): Promise<string> {
   // The secrets are command-scoped rather than sandbox-scoped so the terminal
-  // 03 opens for the candidate never inherits them.
-  await sandbox.commands.run(DAEMON_START_COMMAND, { background: true, envs });
+  // 03 opens for the candidate never inherits them. `timeoutMs: 0` disables the
+  // default 60s command timeout, which would otherwise reap the daemon a minute in.
+  await sandbox.commands.run(DAEMON_START_COMMAND, {
+    background: true,
+    envs,
+    timeoutMs: 0,
+  });
 
   const daemonUrl = `https://${sandbox.getHost(WORKBENCH_DAEMON_PORT)}`;
   await waitForDaemon(daemonUrl);

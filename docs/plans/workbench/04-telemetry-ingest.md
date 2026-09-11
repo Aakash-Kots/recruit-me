@@ -14,6 +14,61 @@ After this PR nothing *reads* the table except the verification queries. `09` ro
 
 ---
 
+## Deviations from this doc, as built
+
+`04` ships as two PRs. **`04a`** is the table, both enums, all thirty payload schemas, the ingest service, both edges, the server's lifecycle events, and the daemon forwarder with its terminal, push and boot events. **`04b`** is the browser layer: the provider, `useTelemetry`, the idle machine, and the `data-telemetry-surface` roots. The dwell machine and `useDwellTelemetry` move to **`08`**, the only PR that mounts them. Everything else below is otherwise as written.
+
+### 1. One queue reducer, shared by the browser and the daemon
+
+The daemon forwarder and the browser queue are the same algorithm: batch, one send in flight, back off, retry, drop, stop. So `reduce-telemetry-queue.ts` is parameterized by a `TelemetryQueueConfig` (`flushEventCount`, `flushIntervalMs`, `maxEvents`, `maxBatchEvents`, and `beaconMaxBytes`, which is null for the daemon). `create-telemetry-queue.ts` is its imperative shell, with an injected `TelemetryTransport` and no reference to `fetch` or `navigator`, so the daemon bundles it too.
+
+The actions are `Enqueued`, `Ticked`, `SendSettled`, `FlushRequested` and `PageUnloading`:
+- `SendSettled` carries a classified `TelemetrySendOutcome` (`accepted`, `retry`, `drop`, `stop`) and the jitter value, so the reducer stays pure. A 401 stops the queue and discards everything; a 400, 404 or 413 drops that one batch.
+- `PageHidden` is `FlushRequested` with `TelemetrySendMode.Keepalive`.
+
+Batch ids come from a counter. `track(draft, occurredAt?)` takes an optional time, because idle and terminal events happened at a time other than now.
+
+The browser's flush and beacon constants land in `04b` with their only caller.
+
+### 2. The daemon's `telemetry/` module did not exist, and IPC had no subscribers
+
+`03a` never committed an empty `telemetry/`, and `POST /events` read the body and dropped it. It now parses with `daemonIpcEventSchema`: a 400 if invalid, otherwise a 204 after handing the event to an injected `onIpcEvent`, which only queues. The consumers are `telemetry/ipc-event-handler.ts` and `telemetry/read-branch-push-draft.ts`, not `terminal-command-events.ts` and `branch-push-events.ts`. The pure halves are in `src/lib/helpers/workbench/` and have tests: `to-terminal-command-draft`, `read-push-reflog-entry` and `to-branch-push-draft`.
+
+### 3. The git hook fires on fetch and pull, so a push is confirmed from the reflog
+
+The hook reports `{ ref, oldSha, newSha }` for every move of `refs/remotes/origin/*`, including `git fetch`, `git pull`, and the daemon's own `fetch --prune` on restart. The daemon reads `git reflog show --format=%H%x00%gs <ref>` and emits only when the newest entry for `newSha` has the subject `update by push`. `previousRemoteSha` is the next-older reflog entry, or null, and never the hook's `oldSha`: the guess that `oldSha` is all zeros on push is still unverified. `pushedShas` comes from:
+- `git rev-list newSha ^previous` for an existing branch;
+- `git rev-list newSha --not --exclude=origin/<branch> --remotes=origin` for a new branch, so baseline history stays out.
+
+### 4. Server events are written inside the `markSandbox*` helpers
+
+The helpers ran outside any transaction, and every call site ignored the returned row. Now each of `markSandboxRunning`, `markSandboxPaused` and `markSandboxTerminated` opens a transaction, a savepoint when handed one, and writes its event only when its guarded update returned a row. Every emitting transition is therefore atomic and recorded once. `pause-sandbox.ts` and `terminate-sandbox.ts` needed no change.
+
+`markSandboxRunning` now takes an `expectedStatus` rather than guarding on any live status, so two tabs resuming at once cannot both write `sandbox_resumed`. `markSandboxFailed` still emits nothing.
+
+### 5. `sandbox_resumed.pausedMs` is nullable
+
+The Verify path resumes a row that is `running` in the database but that E2B auto-paused (`onTimeout: "pause"`). `pausedAt` is null there, so `pausedMs` is `int | null`, and `resumeSandbox` expects the row's current status rather than `paused`. `sandbox_created.replacedSandboxId` is threaded in from `replaceGoneSandbox`.
+
+### 6. `panel_toggled.panel` reuses `WorkbenchPane`
+
+There is no `WorkbenchPanel`: `02` shipped `WorkbenchPane` (`worktree_rail`, `terminal`, `diff_panel`), and the payload accepts its two non-terminal values. The `paneLayout` slice already exists, and panes toggle by conditional render rather than `react-resizable-panels` callbacks, so `04b` subscribes to the slice with no store change.
+
+### 7. A NUL and well-formedness guard on every payload string
+
+Postgres `jsonb` refuses U+0000 and unpaired surrogates, so one forged `path` or `command` would fail the whole multi-row insert with a 500, and the daemon would retry it forever. Every payload string rejects both, and `path` also rejects a leading `/` or a `..` segment. The terminal draft strips NUL before redacting. Payload schemas stay inline in `sessionEventInputSchema` and are not exported; `SessionEventInput` and `SessionEventDraft` are the public types.
+
+### 8. Smaller corrections
+
+- `readRuntimeStatus` is `readRuntimeState`.
+- There is no `closed` assessment status. The ingest window is open while `in_progress`, and for fifteen minutes after `max(submittedAt, closedAt)`. That rule lives in the tested `is-telemetry-ingest-open.ts`.
+- The daemon's Hono client retried and threw on 429. `postTelemetry` makes one attempt, reads the status before any body, and throws only when nothing answered.
+- The daemon edge has a 2 MiB `bodyLimit` and a per-sandbox in-memory rate limit, both file-local like `HEARTBEAT_BODY_LIMIT_BYTES`.
+- `sandbox_booted` is emitted after `runBootstrap` returns, with `bootMs` measured from process start. The daemon's first signal handling drains the forwarder on `SIGTERM` or `SIGINT`.
+- Nothing supervises the daemon, so a new `sandbox_booted` means a create or recreate, not an automatic restart.
+
+---
+
 ## Principles
 
 - **One row per fact, never updated.** No row is edited after insert; corrections are new events. The table has `receivedAt` and no `updatedAt`, like `webhook_delivery`.

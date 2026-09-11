@@ -1,4 +1,8 @@
-import { WorkbenchSandboxStatus } from "@/lib/enums/workbench";
+import {
+  AssessmentSessionEventKind,
+  SessionEventSource,
+  WorkbenchSandboxStatus,
+} from "@/lib/enums/workbench";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -140,3 +144,129 @@ export const WORKBENCH_TERMINAL_MAX_DIMENSION = 1_000;
 
 /** How many lines of scrollback each worktree's terminal keeps in the browser. */
 export const WORKBENCH_TERMINAL_SCROLLBACK = 5_000;
+
+// Exhaustive on purpose: a new kind cannot compile until someone decides which
+// edge may post it, and server kinds are never accepted from either edge.
+/** The one edge each session event kind may arrive through. */
+export const SESSION_EVENT_SOURCES_BY_KIND: Record<
+  AssessmentSessionEventKind,
+  SessionEventSource
+> = {
+  [AssessmentSessionEventKind.SandboxCreated]: SessionEventSource.Server,
+  [AssessmentSessionEventKind.SandboxResumed]: SessionEventSource.Server,
+  [AssessmentSessionEventKind.SandboxPaused]: SessionEventSource.Server,
+  [AssessmentSessionEventKind.SandboxTerminated]: SessionEventSource.Server,
+  [AssessmentSessionEventKind.SandboxBooted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.TerminalCommandExecuted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.BranchPushed]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentCredentialConnected]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentSessionStarted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentSessionClosed]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.PromptSubmitted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentTurnCompleted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentTurnInterrupted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentTurnFailed]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentToolUsed]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.WorktreeCreated]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.WorktreeDeleted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.FileSaved]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.WorkbenchOpened]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.WorkbenchHeartbeat]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.VisibilityChanged]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.IdleStarted]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.IdleEnded]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.PanelToggled]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.TerminalToggled]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.TabSwitched]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.WorktreeSwitched]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.FileOpened]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.DiffPanelDwell]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.DiffFileViewed]: SessionEventSource.Browser,
+};
+
+/** The longest duration any session event payload may report. */
+export const WORKBENCH_TELEMETRY_MAX_DURATION_MS = 24 * 60 * 60 * 1000;
+
+/** The longest worktree-relative path a session event may carry. */
+export const WORKBENCH_FILE_PATH_MAX_CHARS = 1_024;
+
+/** The longest command line a terminal event keeps; emitters truncate to it. */
+export const WORKBENCH_TERMINAL_COMMAND_MAX_CHARS = 2_000;
+
+/** The longest prompt text an event keeps; emitters truncate to it. */
+export const WORKBENCH_PROMPT_TEXT_MAX_CHARS = 32_000;
+
+/** The most commit SHAs one `branch_pushed` event lists, newest first. */
+export const WORKBENCH_BRANCH_PUSH_MAX_SHAS = 250;
+
+/** Matches one full lowercase git object id. */
+export const GIT_SHA_PATTERN = /^[0-9a-f]{40}$/;
+
+/** The ref namespace a successful push moves in the sandbox's clone. */
+export const WORKBENCH_REMOTE_BRANCH_REF_PREFIX = "refs/remotes/origin/";
+
+// Sized above the prompt-text cap so the one legitimately large payload fits
+// with its counts beside it.
+/** The largest serialized payload the ingest service stores. */
+export const WORKBENCH_TELEMETRY_MAX_PAYLOAD_CHARS = 40_000;
+
+/** The most events one telemetry batch may carry. */
+export const WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS = 200;
+
+// Covers the pagehide beacon as the candidate leaves and the daemon's last
+// flush before terminate, without letting a stale tab write for days.
+/** How long after an assessment closes its telemetry is still accepted. */
+export const WORKBENCH_TELEMETRY_LATE_GRACE_MS = 15 * 60 * 1000;
+
+// Below this the offset is indistinguishable from network latency.
+/** The smallest emitter clock skew the ingest service corrects for. */
+export const WORKBENCH_TELEMETRY_SKEW_CORRECTION_MIN_MS = 2_000;
+
+/** The largest browser telemetry request body accepted. */
+export const WORKBENCH_TELEMETRY_MAX_BODY_BYTES = 256 * 1024;
+
+/** Browser telemetry requests allowed per candidate per window. */
+export const WORKBENCH_TELEMETRY_RATE_LIMIT = 120;
+
+/** The browser telemetry rate-limit window, in seconds. */
+export const WORKBENCH_TELEMETRY_RATE_LIMIT_WINDOW_SECONDS = 60;
+
+/** How often a telemetry queue re-checks whether a batch is due. */
+export const WORKBENCH_TELEMETRY_TICK_INTERVAL_MS = 1_000;
+
+/** The first telemetry retry delay, doubled each consecutive failure. */
+export const WORKBENCH_TELEMETRY_RETRY_BASE_MS = 1_000;
+
+/** The ceiling telemetry retry delay, before jitter. */
+export const WORKBENCH_TELEMETRY_RETRY_MAX_MS = 60_000;
+
+/** How much random jitter is added to a telemetry retry delay, as a fraction of it. */
+export const WORKBENCH_TELEMETRY_RETRY_JITTER_RATIO = 0.25;
+
+/** How many buffered daemon events trigger a flush. */
+export const WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT = 50;
+
+/** How long after its oldest unsent event the daemon flushes anyway. */
+export const WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS = 5_000;
+
+// Memory only: E2B's pause snapshots the process, so a paused backlog resumes
+// intact, and the loss this does not cover is a crash during a Hono outage.
+/** The most unsent events the daemon holds before dropping the oldest. */
+export const WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS = 5_000;
+
+/** The longest base64 command the shell hook may hand the daemon. */
+export const WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS = 1_048_576;
+
+// Replaced wherever a candidate's own typing is recorded: pasting an API key
+// into a terminal must not hand that key to the company reviewing the session.
+/** Credential shapes scrubbed from recorded text before it leaves the sandbox. */
+export const WORKBENCH_SECRET_PATTERNS: readonly RegExp[] = [
+  /\bsk-ant-[A-Za-z0-9_-]{20,}/g,
+  /\bgh[opsu]_[A-Za-z0-9]{20,}/g,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bAuthorization:\s*Bearer\s+[^\s'"]+/gi,
+];
+
+/** What a scrubbed secret reads as. */
+export const WORKBENCH_REDACTED_SECRET = "[redacted]";

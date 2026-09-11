@@ -54,7 +54,16 @@ import {
 } from "@/lib/constants/organizations";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import {
+  GIT_SHA_PATTERN,
+  WORKBENCH_BRANCH_PUSH_MAX_SHAS,
+  WORKBENCH_FILE_PATH_MAX_CHARS,
+  WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS,
+  WORKBENCH_PROMPT_TEXT_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
+  WORKBENCH_REMOTE_BRANCH_REF_PREFIX,
+  WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
+  WORKBENCH_TELEMETRY_MAX_DURATION_MS,
+  WORKBENCH_TERMINAL_COMMAND_MAX_CHARS,
   WORKBENCH_TERMINAL_INPUT_MAX_CHARS,
   WORKBENCH_TERMINAL_MAX_DIMENSION,
 } from "@/lib/constants/workbench";
@@ -72,13 +81,24 @@ import {
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
+  AgentProviderKind,
+  AgentTurnErrorKind,
+  AssessmentSessionEventKind,
   ControlClientFrameKind,
   ControlServerFrameKind,
+  DaemonIpcEventKind,
+  DiffRefreshReason,
+  SandboxProviderKind,
+  SandboxTerminationReason,
+  TelemetrySurface,
   TerminalClientFrameKind,
   TerminalClosedReason,
   TerminalServerFrameKind,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
+  WorkbenchPane,
+  WorkbenchTabKind,
+  WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
 import { LeadStatus } from "@/lib/enums/leads";
@@ -1650,6 +1670,341 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
   ]),
 ]);
 export type WorkbenchClientFrame = z.infer<typeof workbenchClientFrameSchema>;
+
+// Postgres jsonb refuses NUL and unpaired surrogates, and one such string would
+// fail the whole multi-row insert instead of just its own event.
+/** Free text a session event may carry, restricted to what jsonb can store. */
+const sessionEventTextSchema = z
+  .string()
+  .refine((value) => value.isWellFormed() && !value.includes("\u0000"), {
+    message: "Text must be well-formed and contain no NUL character",
+  });
+
+/** A path inside a worktree, relative to its root and unable to climb out of it. */
+const worktreeRelativePathSchema = sessionEventTextSchema
+  .min(1)
+  .max(WORKBENCH_FILE_PATH_MAX_CHARS)
+  .refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), {
+    message: "Path must be relative to the worktree root",
+  });
+
+const telemetryDurationMsSchema = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(WORKBENCH_TELEMETRY_MAX_DURATION_MS);
+
+const telemetryCountSchema = z.number().int().nonnegative();
+
+const gitShaSchema = z.string().regex(GIT_SHA_PATTERN);
+
+const sessionEventEnvelopeSchema = z.object({
+  clientEventId: z.uuid(),
+  occurredAt: z.iso.datetime(),
+});
+
+const requiredEventReferenceSchema = z.string().min(1);
+
+const optionalEventReferenceSchema = z.string().min(1).nullable();
+
+// One branch per kind, each declaring whether the event needs a worktree or an
+// agent session, so the envelope is checked by the same parse as the payload.
+/** One behavioral fact as an emitter posts it; the edge adds source and receivedAt. */
+export const sessionEventInputSchema = z.discriminatedUnion("kind", [
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.SandboxCreated),
+    worktreeId: z.null(),
+    agentSessionId: z.null(),
+    payload: z.object({
+      provider: z.enum(SandboxProviderKind),
+      replacedSandboxId: z.string().min(1).nullable(),
+    }),
+  }),
+  // Null when the provider paused the box on its own and the row never knew.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.SandboxResumed),
+    worktreeId: z.null(),
+    agentSessionId: z.null(),
+    payload: z.object({ pausedMs: z.number().int().nonnegative().nullable() }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.SandboxPaused),
+    worktreeId: z.null(),
+    agentSessionId: z.null(),
+    payload: z.object({ idleMs: z.number().int().nonnegative() }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.SandboxTerminated),
+    worktreeId: z.null(),
+    agentSessionId: z.null(),
+    payload: z.object({ reason: z.enum(SandboxTerminationReason) }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.SandboxBooted),
+    worktreeId: z.null(),
+    agentSessionId: z.null(),
+    payload: z.object({
+      daemonVersion: sessionEventTextSchema.min(1),
+      bootMs: telemetryDurationMsSchema,
+      stage: z.enum(WorkbenchBootstrapStage),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.TerminalCommandExecuted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      command: sessionEventTextSchema.max(WORKBENCH_TERMINAL_COMMAND_MAX_CHARS),
+      commandTruncated: z.boolean(),
+      exitCode: z.number().int().nullable(),
+      durationMs: telemetryDurationMsSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.BranchPushed),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      branch: sessionEventTextSchema.min(1),
+      headSha: gitShaSchema,
+      previousRemoteSha: gitShaSchema.nullable(),
+      pushedShas: z.array(gitShaSchema).max(WORKBENCH_BRANCH_PUSH_MAX_SHAS),
+      shasTruncated: z.boolean(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentCredentialConnected),
+    worktreeId: z.null(),
+    agentSessionId: z.null(),
+    payload: z.object({ provider: z.enum(AgentProviderKind) }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentSessionStarted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      provider: z.enum(AgentProviderKind),
+      resumed: z.boolean(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentSessionClosed),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({ turnCount: telemetryCountSchema }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.PromptSubmitted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      text: sessionEventTextSchema.max(WORKBENCH_PROMPT_TEXT_MAX_CHARS),
+      textTruncated: z.boolean(),
+      charCount: telemetryCountSchema,
+      wordCount: telemetryCountSchema,
+      composeMs: telemetryDurationMsSchema,
+      pastedCharCount: telemetryCountSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentTurnCompleted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      durationMs: telemetryDurationMsSchema,
+      msToFirstToken: telemetryDurationMsSchema.nullable(),
+      inputTokens: telemetryCountSchema,
+      outputTokens: telemetryCountSchema,
+      reportedCostNanoUsd: telemetryCountSchema.nullable(),
+      toolUseCount: telemetryCountSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentTurnInterrupted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({ durationMs: telemetryDurationMsSchema }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentTurnFailed),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      errorKind: z.enum(AgentTurnErrorKind),
+      durationMs: telemetryDurationMsSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentToolUsed),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      toolName: sessionEventTextSchema.min(1),
+      toolKind: z.enum(WorkbenchToolKind),
+      path: worktreeRelativePathSchema.nullable(),
+      durationMs: telemetryDurationMsSchema,
+      isError: z.boolean(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.WorktreeCreated),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      slug: sessionEventTextSchema.min(1),
+      branchName: sessionEventTextSchema.min(1),
+      createdFromSha: gitShaSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.WorktreeDeleted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      slug: sessionEventTextSchema.min(1),
+      branchName: sessionEventTextSchema.min(1),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.FileSaved),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      path: worktreeRelativePathSchema,
+      linesAdded: telemetryCountSchema,
+      linesRemoved: telemetryCountSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.WorkbenchOpened),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      viewportWidth: telemetryCountSchema,
+      viewportHeight: telemetryCountSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.WorkbenchHeartbeat),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      visible: z.boolean(),
+      focused: z.boolean(),
+      activeSurface: z.enum(TelemetrySurface).nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.VisibilityChanged),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({ visible: z.boolean() }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.IdleStarted),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({ thresholdMs: telemetryDurationMsSchema }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.IdleEnded),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({ idleMs: telemetryDurationMsSchema }),
+  }),
+  // The terminal drawer has its own kind, so only the side panes are panels.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.PanelToggled),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      panel: z.enum([WorkbenchPane.WorktreeRail, WorkbenchPane.DiffPanel]),
+      open: z.boolean(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.TerminalToggled),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({ open: z.boolean() }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.TabSwitched),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: optionalEventReferenceSchema,
+    payload: z.object({ tabKind: z.enum(WorkbenchTabKind) }),
+  }),
+  // The envelope names the worktree switched to; the one before is the prior event's.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.WorktreeSwitched),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({}),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.FileOpened),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({ path: worktreeRelativePathSchema }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.DiffPanelDwell),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      ms: telemetryDurationMsSchema,
+      startedAfter: z.enum(DiffRefreshReason).nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.DiffFileViewed),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      path: worktreeRelativePathSchema,
+      ms: telemetryDurationMsSchema,
+    }),
+  }),
+]);
+export type SessionEventInput = z.infer<typeof sessionEventInputSchema>;
+export type SessionEventPayload = SessionEventInput["payload"];
+
+// `events` is deliberately unknown: each one is parsed on its own, so a single
+// bad event is dropped without costing the batch it came in.
+/** A batch from the workbench page, sent by fetch or sendBeacon. */
+export const browserTelemetryBatchSchema = z.object({
+  assessmentId: z.string().min(1),
+  sentAt: z.iso.datetime(),
+  events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
+});
+
+/** A batch from the sandbox daemon, whose assessment the bearer token already names. */
+export const daemonTelemetryBatchSchema = z.object({
+  sentAt: z.iso.datetime(),
+  events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
+});
+export type DaemonTelemetryBatch = z.infer<typeof daemonTelemetryBatchSchema>;
+
+// The shell hook base64-encodes the command because bash cannot JSON-escape
+// arbitrary bytes, and its epoch-millisecond times are the shell's own clock.
+/** What the sandbox's shell and git hooks post to the daemon's local socket. */
+export const daemonIpcEventSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(DaemonIpcEventKind.TerminalCommand),
+    ptyId: z.string().min(1),
+    commandBase64: z.base64().max(WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS),
+    exitCode: z.number().int(),
+    startedAt: z.number().int().nonnegative(),
+    endedAt: z.number().int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal(DaemonIpcEventKind.BranchPushed),
+    ref: z.string().startsWith(WORKBENCH_REMOTE_BRANCH_REF_PREFIX),
+    oldSha: gitShaSchema,
+    newSha: gitShaSchema,
+  }),
+]);
+export type DaemonIpcEvent = z.infer<typeof daemonIpcEventSchema>;
 
 // /////////////////////////////////////////////
 /* Evaluation harness */
