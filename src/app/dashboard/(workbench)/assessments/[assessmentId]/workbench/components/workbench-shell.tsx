@@ -1,0 +1,314 @@
+"use client";
+
+import {
+  ArrowsClockwise,
+  CircleNotch,
+  PauseCircle,
+  Warning,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
+import { openAssessmentWorkbench } from "@/app/dashboard/actions";
+import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
+import { WorkbenchPane, WorkbenchSandboxStatus } from "@/lib/enums/workbench";
+import { Button } from "@/shadcn-components/button";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/shadcn-components/resizable";
+import { useWorkbenchStore } from "@/stores/workbench-store";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type WorkbenchShellProps = {
+  assessmentId: string;
+};
+
+type PlaceholderPaneProps = {
+  title: string;
+  /** Which later PR fills the pane in, so an empty box is not mistaken for a bug. */
+  note: string;
+};
+
+type StatusScreenProps = {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  onRetry: (() => void) | null;
+  isRetrying: boolean;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const CENTER_PANEL_ID = "workbench-center";
+const AGENT_PANEL_ID = "workbench-agent";
+
+// `useDefaultLayout` reads `localStorage` eagerly, which does not exist while
+// the shell is server-rendered; this defers every access to the browser.
+const WORKBENCH_LAYOUT_STORAGE: LayoutStorage = {
+  getItem: (key) =>
+    typeof window === "undefined" ? null : window.localStorage.getItem(key),
+  setItem: (key, value) => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(key, value);
+  },
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function PlaceholderPane({ title, note }: PlaceholderPaneProps) {
+  return (
+    <div className="flex h-full flex-col gap-1 p-4">
+      <span className="text-muted-foreground text-xs font-medium">{title}</span>
+      <span className="text-muted-foreground/70 text-xs text-pretty">
+        {note}
+      </span>
+    </div>
+  );
+}
+
+function StatusScreen({
+  icon,
+  title,
+  description,
+  onRetry,
+  isRetrying,
+}: StatusScreenProps) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-8">
+      {icon}
+      <span className="text-sm font-medium">{title}</span>
+      <span className="text-muted-foreground max-w-sm text-center text-sm text-pretty">
+        {description}
+      </span>
+      {onRetry === null ? null : (
+        <Button
+          type="button"
+          size="sm"
+          className="cursor-pointer"
+          disabled={isRetrying}
+          onClick={onRetry}
+        >
+          {isRetrying ? "Starting…" : "Try again"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+// Opening is idempotent, so a reload, a second tab, and a retry all land on the
+// same sandbox: the shell asks for one and reports whatever it gets back.
+/** The three panes, and the screens shown while the sandbox is not yet ready. */
+export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
+  const connection = useWorkbenchStore((state) => state.connection);
+  const setConnection = useWorkbenchStore((state) => state.setConnection);
+  const paneLayout = useWorkbenchStore((state) => state.paneLayout);
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isOpening, setIsOpening] = useState(false);
+
+  // Each combination of open panes remembers its own drag positions, so
+  // reopening the terminal restores the split it had last time.
+  const outerPanelIds = useMemo(
+    () => [
+      ...(paneLayout.isWorktreeRailOpen ? [WorkbenchPane.WorktreeRail] : []),
+      CENTER_PANEL_ID,
+      ...(paneLayout.isDiffPanelOpen ? [WorkbenchPane.DiffPanel] : []),
+    ],
+    [paneLayout.isWorktreeRailOpen, paneLayout.isDiffPanelOpen],
+  );
+  const centerPanelIds = useMemo(
+    () => [
+      AGENT_PANEL_ID,
+      ...(paneLayout.isTerminalOpen ? [WorkbenchPane.Terminal] : []),
+    ],
+    [paneLayout.isTerminalOpen],
+  );
+
+  const outerLayout = useDefaultLayout({
+    id: "workbench-panes",
+    panelIds: outerPanelIds,
+    storage: WORKBENCH_LAYOUT_STORAGE,
+  });
+  const centerLayout = useDefaultLayout({
+    id: "workbench-center-panes",
+    panelIds: centerPanelIds,
+    storage: WORKBENCH_LAYOUT_STORAGE,
+  });
+
+  const openSandbox = useCallback(async () => {
+    setIsOpening(true);
+    setErrorMessage(null);
+
+    const result = await openAssessmentWorkbench({ assessmentId });
+    setIsOpening(false);
+
+    if (!result.ok) {
+      setErrorMessage(result.error.message);
+      setConnection({
+        sandboxStatus: WorkbenchSandboxStatus.Failed,
+        daemonUrl: null,
+      });
+      return;
+    }
+
+    setConnection({
+      sandboxStatus: result.data.sandboxStatus,
+      daemonUrl: result.data.daemonUrl,
+    });
+  }, [assessmentId, setConnection]);
+
+  useEffect(() => {
+    void openSandbox();
+  }, [openSandbox]);
+
+  // Another tab may be mid-create, so this one waits it out rather than racing it.
+  useEffect(() => {
+    if (connection.sandboxStatus !== WorkbenchSandboxStatus.Creating) return;
+
+    const timer = setTimeout(() => {
+      void openSandbox();
+    }, WORKBENCH_OPEN_POLL_INTERVAL_MS);
+
+    return () => clearTimeout(timer);
+  }, [connection.sandboxStatus, openSandbox]);
+
+  if (errorMessage !== null) {
+    return (
+      <StatusScreen
+        icon={<Warning aria-hidden className="text-destructive size-6" />}
+        title="The workbench could not start"
+        description={errorMessage}
+        onRetry={() => void openSandbox()}
+        isRetrying={isOpening}
+      />
+    );
+  }
+
+  if (
+    connection.sandboxStatus === null ||
+    connection.sandboxStatus === WorkbenchSandboxStatus.Creating
+  ) {
+    return (
+      <StatusScreen
+        icon={
+          <CircleNotch
+            aria-hidden
+            className="text-muted-foreground size-6 animate-spin"
+          />
+        }
+        title="Starting your workbench"
+        description="Your sandbox is coming up. This takes a few seconds the first time."
+        onRetry={null}
+        isRetrying={isOpening}
+      />
+    );
+  }
+
+  if (connection.sandboxStatus === WorkbenchSandboxStatus.Paused) {
+    return (
+      <StatusScreen
+        icon={
+          <PauseCircle aria-hidden className="text-muted-foreground size-6" />
+        }
+        title="Your workbench is paused"
+        description="It was paused while you were away. Everything you had open is still there."
+        onRetry={() => void openSandbox()}
+        isRetrying={isOpening}
+      />
+    );
+  }
+
+  if (connection.sandboxStatus !== WorkbenchSandboxStatus.Running) {
+    return (
+      <StatusScreen
+        icon={
+          <ArrowsClockwise aria-hidden className="text-muted-foreground size-6" />
+        }
+        title="This workbench has closed"
+        description="Its sandbox was shut down. Starting again gives you a fresh one."
+        onRetry={() => void openSandbox()}
+        isRetrying={isOpening}
+      />
+    );
+  }
+
+  return (
+    <ResizablePanelGroup
+      orientation="horizontal"
+      defaultLayout={outerLayout.defaultLayout}
+      onLayoutChanged={outerLayout.onLayoutChanged}
+    >
+      {paneLayout.isWorktreeRailOpen ? (
+        <>
+          <ResizablePanel
+            id={WorkbenchPane.WorktreeRail}
+            defaultSize="18"
+            minSize="12"
+          >
+            <PlaceholderPane
+              title="Worktrees"
+              note="The worktree rail arrives in 06."
+            />
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+        </>
+      ) : null}
+
+      <ResizablePanel id={CENTER_PANEL_ID} minSize="30">
+        <ResizablePanelGroup
+          orientation="vertical"
+          defaultLayout={centerLayout.defaultLayout}
+          onLayoutChanged={centerLayout.onLayoutChanged}
+        >
+          <ResizablePanel id={AGENT_PANEL_ID} minSize="25">
+            <PlaceholderPane
+              title="Agent"
+              note="The agent conversation arrives in 07."
+            />
+          </ResizablePanel>
+
+          {paneLayout.isTerminalOpen ? (
+            <>
+              <ResizableHandle withHandle />
+              <ResizablePanel
+                id={WorkbenchPane.Terminal}
+                defaultSize="35"
+                minSize="15"
+              >
+                <PlaceholderPane
+                  title="Terminal"
+                  note="The live terminal arrives in 03."
+                />
+              </ResizablePanel>
+            </>
+          ) : null}
+        </ResizablePanelGroup>
+      </ResizablePanel>
+
+      {paneLayout.isDiffPanelOpen ? (
+        <>
+          <ResizableHandle withHandle />
+          <ResizablePanel
+            id={WorkbenchPane.DiffPanel}
+            defaultSize="30"
+            minSize="18"
+          >
+            <PlaceholderPane title="Diff" note="The diff panel arrives in 08." />
+          </ResizablePanel>
+        </>
+      ) : null}
+    </ResizablePanelGroup>
+  );
+}

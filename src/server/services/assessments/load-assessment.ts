@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
+import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type {
   AssessmentBusinessDetail,
@@ -161,6 +163,7 @@ export async function loadCandidateAssessment({
 
   const repository = await findAssessmentRepository({ assessmentId, database });
   const status = toAssessmentStatus(row.status);
+  const environment = toAssessmentEnvironment(row.environment);
 
   return {
     id: row.id,
@@ -172,7 +175,12 @@ export async function loadCandidateAssessment({
     deadlineDays: brief.deadlineDays,
     dueAt: row.dueAt,
     isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
-    disclosure: resolveVisibilityDisclosure(row.disclosureVersion),
+    environment,
+    // Before acceptance nothing is stamped, so the preview falls back to the
+    // version this environment will be accepted under.
+    disclosure: resolveVisibilityDisclosure(
+      row.disclosureVersion ?? resolveEnvironmentDisclosureVersion(environment),
+    ),
     hasLinkedGithub: linked !== undefined,
     submissionPullRequestNumber: row.submissionPullRequestNumber,
     repository: repository ? toAssessmentRepositoryView(repository) : null,

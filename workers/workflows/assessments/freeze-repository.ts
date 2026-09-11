@@ -1,7 +1,9 @@
 import { ASSESSMENT_FREEZE_RETRIES } from "@/lib/constants/assessments";
 import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
+import { SandboxTerminationReason } from "@/lib/enums/workbench";
 import { executeFreezeCollaboratorActivity } from "../../activities/assessments/freeze-collaborator";
 import { executeMarkRepositoryFrozenActivity } from "../../activities/assessments/mark-repository-frozen";
+import { executeTerminateSandboxActivity } from "../../activities/workbench/terminate-sandbox";
 import { inngest } from "../inngest-client";
 
 // /////////////////////////////////////////////
@@ -29,6 +31,15 @@ export const freezeAssessmentRepositoryFunction = inngest.createFunction(
 
     await step.run("mark-frozen", () =>
       executeMarkRepositoryFrozenActivity({ assessmentId }),
+    );
+
+    // Last, and a no-op for a local assessment: the work is already frozen in
+    // the repository, so the box has nothing left to protect.
+    await step.run("terminate-sandbox", () =>
+      executeTerminateSandboxActivity({
+        assessmentId,
+        reason: SandboxTerminationReason.AssessmentFrozen,
+      }),
     );
   },
 );

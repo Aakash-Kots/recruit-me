@@ -8,6 +8,7 @@ import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
+import { pauseIdleSandboxesFunction } from "./workbench/pause-idle-sandboxes";
 
 // /////////////////////////////////////////////
 /* Registry */
@@ -25,6 +26,7 @@ export const functions: InngestFunction.Any[] = [
   processGithubWebhookDeliveryFunction,
   parseResumeDocumentFunction,
   verifyProfileClaimsFunction,
+  pauseIdleSandboxesFunction,
 ];
 
 export { inngest } from "./inngest-client";

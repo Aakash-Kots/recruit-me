@@ -32,6 +32,11 @@ export const env = createEnv({
     INNGEST_SIGNING_KEY: z.string().optional(),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
+    E2B_API_KEY: z.string().min(1),
+    /** The E2B template alias `sandbox-daemon`'s build script publishes. */
+    E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),
+    /** Root secret per-sandbox access secrets are derived from; never enters a sandbox. */
+    WORKBENCH_DAEMON_SECRET: z.string().min(1),
   },
   client: {
     NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),

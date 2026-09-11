@@ -1,6 +1,6 @@
 "use client";
 
-import { GithubLogo, Warning } from "@phosphor-icons/react";
+import { GithubLogo, Sparkle, Warning } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -26,6 +26,8 @@ type AssessmentAcceptanceProps = {
   deadlineDays: number;
   /** Whether the candidate has a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
+  /** Whether the work happens in the browser workbench rather than locally. */
+  isWorkbench: boolean;
   /** The brief prose, rendered on the server so the parser stays off the client. */
   briefBody: React.ReactNode;
   /** The resolved visibility disclosure, rendered on the server. */
@@ -46,6 +48,7 @@ export function AssessmentAcceptance({
   expectedHours,
   deadlineDays,
   hasLinkedGithub,
+  isWorkbench,
   briefBody,
   disclosure,
 }: AssessmentAcceptanceProps) {
@@ -103,6 +106,16 @@ export function AssessmentAcceptance({
       </p>
 
       {disclosure}
+
+      {isWorkbench ? (
+        <Alert>
+          <Sparkle />
+          <AlertDescription>
+            You will work in a browser workbench and connect your own Claude
+            subscription to it. Without one you cannot start this assessment.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       {errorMessage === null ? null : (
         <Alert variant="destructive">

@@ -33,6 +33,7 @@ import {
   argumentlessActionSchema,
   candidateProfileDetailsSchema,
   declineAssessmentSchema,
+  openWorkbenchSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
@@ -54,6 +55,7 @@ import { acceptAssessment } from "@/server/services/assessments/accept-assessmen
 import { declineAssessment } from "@/server/services/assessments/decline-assessment";
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
+import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
@@ -414,6 +416,15 @@ export const submitAssessmentWork = createAuthenticatedAction({
       assessmentId: input.assessmentId,
       pullRequestNumber: input.pullRequestNumber,
     }),
+});
+
+// Returns the sandbox's status rather than waiting for it: a box that is still
+// coming up answers `creating`, and the shell polls until it is running.
+/** Bring up the candidate's workbench sandbox, creating or resuming it. */
+export const openAssessmentWorkbench = createAuthenticatedAction({
+  schema: openWorkbenchSchema,
+  handler: ({ input, user }) =>
+    openWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
 });
 
 /** Run repository provisioning again for an assessment whose first run failed. */

@@ -85,6 +85,7 @@ export async function issueAssessment({
         candidateProfileId: leadRow.candidateProfileId,
         briefId,
         briefVersion: brief.version,
+        environment: brief.environment,
         dueAt,
         issuedByUserId: actorUserId,
       })

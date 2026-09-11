@@ -76,6 +76,9 @@ function toAssessmentDashboard({
 
   switch (version) {
     case AssessmentDisclosureVersion.V1:
+    case AssessmentDisclosureVersion.V2:
+      // V2 widens what the candidate agreed the workbench may capture; none of
+      // it reaches these metrics yet, so the shape is unchanged.
       return { disclosureVersion: version, hasActivity, metrics };
   }
 }

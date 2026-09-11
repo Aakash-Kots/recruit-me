@@ -140,6 +140,24 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
         "which days or times you worked",
       ],
     },
+    {
+      version: AssessmentDisclosureVersion.V2,
+      seen: [
+        "everything in the previous disclosure: milestones, and each pull request's title, description, size, files, commits, CI, reviews, and dates",
+        "the prompts you send the AI agent, and how long you paused between them",
+        "the agent's replies and the tools it ran on your behalf",
+        "how long you spent reading each diff before moving on",
+        "your manual edits: which files you saved by hand and how many lines changed",
+        "the terminal commands you ran (the command line, never its output), with secrets removed",
+        "which worktrees and branches you created and pushed",
+        "how long you spent in the workbench, when you were idle or in another tab, and which panels you had open",
+      ],
+      notSeen: [
+        "anything you do outside the workbench, on your own machine or elsewhere",
+        "your keystrokes, your screen, or the content of what you type — only counts, durations, and the prompts and commands themselves",
+        "your Claude account, its billing, or any credential you connect",
+      ],
+    },
   ];
 
 /** The disclosure version a candidate accepting today is shown. */

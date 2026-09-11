@@ -2,7 +2,10 @@ import { notFound } from "next/navigation";
 import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import type {
   AssessmentDashboard,
@@ -52,6 +55,7 @@ export async function CandidateAssessmentPanel({
           expectedHours={detail.expectedHours}
           deadlineDays={detail.deadlineDays}
           hasLinkedGithub={detail.hasLinkedGithub}
+          isWorkbench={detail.environment === AssessmentEnvironment.Workbench}
           briefBody={
             detail.briefBody.trim() === "" ? null : (
               <MarkdownContent content={detail.briefBody} />
@@ -60,6 +64,7 @@ export async function CandidateAssessmentPanel({
           disclosure={
             <AssessmentVisibilityDisclosure
               workspaceName={detail.workspaceName}
+              disclosure={detail.disclosure}
             />
           }
         />

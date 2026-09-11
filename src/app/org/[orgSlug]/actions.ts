@@ -488,6 +488,7 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
       deadlineDays: input.deadlineDays,
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
+      environment: input.environment,
     }),
 });
 

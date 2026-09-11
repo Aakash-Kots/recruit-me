@@ -15,12 +15,15 @@ import {
   ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
 } from "@/lib/constants/assessments";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
 import { Textarea } from "@/shadcn-components/textarea";
 
 // /////////////////////////////////////////////
@@ -31,6 +34,77 @@ type BriefEditorProps = {
   organizationId: string;
   detail: AssessmentBriefDetail;
 };
+
+type EnvironmentFieldProps = {
+  value: AssessmentEnvironment;
+  isBusy: boolean;
+  onChange: (environment: AssessmentEnvironment) => void;
+};
+
+type EnvironmentOption = {
+  environment: AssessmentEnvironment;
+  label: string;
+  description: string;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
+  {
+    environment: AssessmentEnvironment.Local,
+    label: "Their own machine",
+    description:
+      "The candidate clones the repository and works in their usual editor.",
+  },
+  {
+    environment: AssessmentEnvironment.Workbench,
+    label: "Browser workbench",
+    description:
+      "The candidate works in a sandbox in the browser and connects their own Claude subscription to it.",
+  },
+];
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// The choice is pinned onto each assessment when it is issued, so changing it
+// here only affects assessments sent from now on.
+function EnvironmentField({ value, isBusy, onChange }: EnvironmentFieldProps) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>Where candidates work</Label>
+      <RadioGroup
+        value={value}
+        disabled={isBusy}
+        onValueChange={(selected) => onChange(toAssessmentEnvironment(selected))}
+      >
+        {ENVIRONMENT_OPTIONS.map((option) => (
+          <div key={option.environment} className="flex items-start gap-2.5">
+            <RadioGroupItem
+              id={`brief-environment-${option.environment}`}
+              value={option.environment}
+              className="mt-0.5 cursor-pointer"
+            />
+            <div className="flex flex-col gap-0.5">
+              <Label
+                htmlFor={`brief-environment-${option.environment}`}
+                className="cursor-pointer font-normal"
+              >
+                {option.label}
+              </Label>
+              <span className="text-muted-foreground text-xs text-pretty">
+                {option.description}
+              </span>
+            </div>
+          </div>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -47,6 +121,7 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
   const [deadlineDays, setDeadlineDays] = useState(
     String(detail.brief.deadlineDays),
   );
+  const [environment, setEnvironment] = useState(detail.brief.environment);
   const [stackTags, setStackTags] = useState(detail.brief.stackTags);
   const [templateRepositoryFullName, setTemplateRepositoryFullName] = useState(
     detail.brief.templateRepositoryFullName ?? "",
@@ -65,6 +140,7 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
       body,
       expectedHours: Number(expectedHours),
       deadlineDays: Number(deadlineDays),
+      environment,
       stackTags,
       templateRepositoryFullName:
         templateRepositoryFullName.trim() === ""
@@ -141,6 +217,12 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
             />
           </div>
         </div>
+
+        <EnvironmentField
+          value={environment}
+          isBusy={isBusy}
+          onChange={setEnvironment}
+        />
 
         <StackTagField tags={stackTags} isBusy={isBusy} onChange={setStackTags} />
 

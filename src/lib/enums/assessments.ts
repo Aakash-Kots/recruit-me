@@ -93,4 +93,12 @@ export enum PullRequestCiVerdict {
 /** Which version of the visibility disclosure an assessment was accepted under. */
 export enum AssessmentDisclosureVersion {
   V1 = 1,
+  V2 = 2,
+}
+
+// Mirrors the `assessment_environment` pgEnum in schema.ts.
+/** Where a candidate does the work: their own machine, or a browser sandbox. */
+export enum AssessmentEnvironment {
+  Local = "local",
+  Workbench = "workbench",
 }
