@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { INNGEST_EVENT_ASSESSMENT_PROVISION } from "@/lib/constants/inngest-events";
-import { ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION } from "@/lib/constants/assessments";
 import { AssessmentStatus } from "@/lib/enums/assessments";
+import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import {
   AssessmentGithubNotLinkedError,
   AssessmentInvalidTransitionError,
@@ -79,7 +80,9 @@ export async function acceptAssessment({
       to: AssessmentStatus.Accepted,
       expectedFrom: AssessmentStatus.Invited,
       dueAt,
-      disclosureVersion: ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION,
+      disclosureVersion: resolveEnvironmentDisclosureVersion(
+        toAssessmentEnvironment(locked.environment),
+      ),
       database: transaction,
     });
   });

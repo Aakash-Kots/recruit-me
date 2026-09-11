@@ -1,11 +1,14 @@
 import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react/ssr";
+import Link from "next/link";
 import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
 import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
 import {
+  AssessmentEnvironment,
   AssessmentRepositoryStatus,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route";
 import type {
   AssessmentCandidateDetail,
   AssessmentDashboard,
@@ -47,6 +50,9 @@ export function AssessmentProgress({
   const isAwaitingInvite =
     detail.repository !== null &&
     detail.repository.status === AssessmentRepositoryStatus.Provisioned;
+  const isWorkbenchOpenable =
+    detail.status === AssessmentStatus.InProgress &&
+    detail.environment === AssessmentEnvironment.Workbench;
 
   return (
     <div className="flex flex-col gap-6">
@@ -80,6 +86,16 @@ export function AssessmentProgress({
             <RetryProvisioningButton assessmentId={detail.id} />
           </AlertDescription>
         </Alert>
+      ) : null}
+
+      {isWorkbenchOpenable ? (
+        <div className="flex">
+          <Button asChild className="cursor-pointer">
+            <Link href={buildWorkbenchRoute({ assessmentId: detail.id })}>
+              Open workbench
+            </Link>
+          </Button>
+        </div>
       ) : null}
 
       {detail.repository === null ? null : (

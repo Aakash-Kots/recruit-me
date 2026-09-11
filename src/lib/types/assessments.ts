@@ -1,6 +1,7 @@
 import type {
   AssessmentBriefStatus,
   AssessmentDisclosureVersion,
+  AssessmentEnvironment,
   AssessmentRepositoryStatus,
   AssessmentStatus,
   CheckRunConclusion,
@@ -62,6 +63,7 @@ export type AssessmentBriefSummary = {
   deadlineDays: number;
   stackTags: string[];
   templateRepositoryFullName: string | null;
+  environment: AssessmentEnvironment;
   version: number;
   criterionCount: number;
   /** Null until the brief has been issued at least once; editing then versions. */
@@ -154,6 +156,8 @@ export type AssessmentCandidateDetail = {
   deadlineDays: number;
   dueAt: Date | null;
   isOverdue: boolean;
+  /** Where the work happens, pinned from the brief when the assessment was issued. */
+  environment: AssessmentEnvironment;
   /** The disclosure the candidate is shown before accepting. */
   disclosure: AssessmentVisibilityDisclosure;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
@@ -446,8 +450,17 @@ export type AssessmentDashboardV1 = {
   metrics: AssessmentMetrics;
 };
 
+// V2 adds workbench capture to what the candidate agreed to, none of which the
+// business-facing metrics read yet, so the shape is V1's.
+/** The dashboard an assessment accepted under disclosure V2 renders. */
+export type AssessmentDashboardV2 = {
+  disclosureVersion: AssessmentDisclosureVersion.V2;
+  hasActivity: boolean;
+  metrics: AssessmentMetrics;
+};
+
 /** What a dashboard loader returns, tagged by the disclosure it was built under. */
-export type AssessmentDashboard = AssessmentDashboardV1;
+export type AssessmentDashboard = AssessmentDashboardV1 | AssessmentDashboardV2;
 
 // /////////////////////////////////////////////
 /* Human review read models */

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ASSESSMENT_RUBRIC_MAX_CRITERIA } from "@/lib/constants/assessments";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import {
   updateBriefSchema,
   updateRubricSchema,
@@ -23,6 +24,7 @@ const BRIEF = {
   body: "",
   expectedHours: 4,
   deadlineDays: 7,
+  environment: AssessmentEnvironment.Local,
   stackTags: ["typescript"],
   templateRepositoryFullName: null,
 };

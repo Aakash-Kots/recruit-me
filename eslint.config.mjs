@@ -31,6 +31,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     ".worktrees/**",
+    // Its own package with its own deps; it never resolves the app's aliases.
+    "sandbox-daemon/**",
     "report/**",
     // Minified pdf.js runtime assets, copied out of node_modules by postinstall.
     "public/pdfjs/**",

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import type { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -28,6 +29,7 @@ type UpdateBriefServiceInput = {
   deadlineDays: number;
   stackTags: string[];
   templateRepositoryFullName: string | null;
+  environment: AssessmentEnvironment;
   database?: DbOrTransaction;
 };
 
@@ -49,6 +51,7 @@ export async function updateBrief({
   deadlineDays,
   stackTags,
   templateRepositoryFullName,
+  environment,
   database = db,
 }: UpdateBriefServiceInput): Promise<AssessmentBriefDetail> {
   await assertOrganizationRole({
@@ -110,6 +113,7 @@ export async function updateBrief({
         deadlineDays,
         stackTags,
         templateRepositoryFullName: nextTemplateRepositoryFullName,
+        environment,
         version: nextVersion,
       })
       .where(eq(assessmentBrief.id, briefId))

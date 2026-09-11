@@ -55,7 +55,10 @@ import {
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { CallKind, CallLinkKind } from "@/lib/enums/calls";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  AssessmentEnvironment,
+} from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
 import {
@@ -1233,6 +1236,7 @@ export const updateBriefSchema = z.object({
       "Enter the repository as owner/name",
     )
     .nullable(),
+  environment: z.enum(AssessmentEnvironment),
 });
 export type UpdateBriefInput = z.infer<typeof updateBriefSchema>;
 
@@ -1384,6 +1388,16 @@ export const completeAssessmentSchema = z.object({
   toStageId: z.string().min(1).nullable(),
 });
 export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
+
+// /////////////////////////////////////////////
+/* Workbench */
+// /////////////////////////////////////////////
+
+/** A candidate opening the workbench for one of their assessments. */
+export const openWorkbenchSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type OpenWorkbenchInput = z.infer<typeof openWorkbenchSchema>;
 
 // /////////////////////////////////////////////
 /* Evaluation harness */

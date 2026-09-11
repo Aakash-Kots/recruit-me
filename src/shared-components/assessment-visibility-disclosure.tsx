@@ -1,8 +1,5 @@
 import { Eye, EyeSlash } from "@phosphor-icons/react/ssr";
-import {
-  ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION,
-  ASSESSMENT_VISIBILITY_DISCLOSURES,
-} from "@/lib/constants/assessments";
+import type { AssessmentVisibilityDisclosure as AssessmentVisibilityDisclosureEntry } from "@/lib/types/assessments";
 import { Card, CardContent } from "@/shadcn-components/card";
 
 // /////////////////////////////////////////////
@@ -11,6 +8,8 @@ import { Card, CardContent } from "@/shadcn-components/card";
 
 type AssessmentVisibilityDisclosureProps = {
   workspaceName: string;
+  /** The entry the assessment's environment and stamped version resolve to. */
+  disclosure: AssessmentVisibilityDisclosureEntry;
 };
 
 // /////////////////////////////////////////////
@@ -22,12 +21,8 @@ type AssessmentVisibilityDisclosureProps = {
 /** What the company will and will not see of a candidate's assessment work. */
 export function AssessmentVisibilityDisclosure({
   workspaceName,
+  disclosure,
 }: AssessmentVisibilityDisclosureProps) {
-  const disclosure = ASSESSMENT_VISIBILITY_DISCLOSURES.find(
-    (entry) => entry.version === ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION,
-  );
-  if (disclosure === undefined) return null;
-
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">

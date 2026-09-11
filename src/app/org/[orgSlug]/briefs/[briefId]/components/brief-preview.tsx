@@ -1,3 +1,5 @@
+import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
+import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
 import { Badge } from "@/shadcn-components/badge";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -62,7 +64,12 @@ export function BriefPreview({ workspaceName, detail }: BriefPreviewProps) {
         </CardContent>
       </Card>
 
-      <AssessmentVisibilityDisclosure workspaceName={workspaceName} />
+      <AssessmentVisibilityDisclosure
+        workspaceName={workspaceName}
+        disclosure={resolveVisibilityDisclosure(
+          resolveEnvironmentDisclosureVersion(detail.brief.environment),
+        )}
+      />
     </div>
   );
 }
