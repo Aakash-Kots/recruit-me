@@ -15,7 +15,63 @@ It also installs the shell hook `04` consumes, so terminal commands become behav
 
 ---
 
+## Deviations from this doc, as built
+
+Ten of this doc's decisions changed on contact with the code. The wire protocol below is otherwise as written; `04` and `06` can read the frame tables as shipped, with the two corrections noted in 3 and 9.
+
+### 1. `bun-pty`, not `node-pty`
+
+`node-pty` does not work under Bun and no spike would have changed that: Bun's `new net.Socket({ fd })` cannot **read** from an existing fd, which is exactly how `unixTerminal.js` reads the pty master (microsoft/node-pty#748 → `TypeError: this._socket.write is not a function`; oven-sh/bun#7362). `bun-pty@0.4.10` (MIT, pinned exactly) replaces it: a `bun:ffi` `dlopen` over a Rust `portable-pty` shim with prebuilt `.so` for linux x64/arm64 × glibc/musl, a node-pty-shaped API, and `env` passed as the **complete** environment to the Rust side — which is the explicit allow-list this doc wants, for free. It also already runs `TextDecoder(…, { stream: true })`, so the "hold a small decoder buffer" requirement is satisfied by the library; do not re-implement it. It ships its own `.d.ts`, so no hand-written declaration was needed.
+
+### 2. Backpressure cannot pause the PTY
+
+`bun-pty`'s read loop always drains the pty master and exposes no pause, so "pause the PTY read until the socket drains" is not implementable. The bound moves to the daemon→browser boundary: a per-PTY pending buffer capped at `WORKBENCH_TERMINAL_PENDING_MAX_CHARS` that **drops from the front** and counts what it dropped, plus a publish gate on `getBufferedAmount()`. The accepted failure mode is drop-oldest with an explicit `truncated` frame, not unbounded memory. Under a sustained firehose the candidate loses the middle of the stream, is told how many characters vanished, and keeps a correct tail.
+
+### 3. `ptyId === worktreeId`, and `open` carries no `worktreeId`
+
+One PTY per worktree, and `04` needs `ptyId → worktreeId`; with identity that mapping is free and a `fromPtyId` that can fail never has to exist. So the `open` payload in the table below is `{ cols, rows }` — the id is the envelope's `channelId`. `04` should read `ptyId` as a worktree id directly.
+
+### 4. A fourth server frame kind, `truncated`
+
+`truncated { droppedChars }` is its own frame rather than a field on `output` or injected marker text, so the browser can call `term.write(data)` unconditionally. A drop can land mid-escape-sequence, so it is also the browser's cue to write `\x1b[0m` before its marker line.
+
+### 5. Failures arrive as `closed`, not as a control `error`
+
+`TerminalClosedReason` ships exactly three values — `not_ready`, `worktree_unknown`, `spawn_failed`. `not_ready` is the retryable one: bootstrap has not handed the daemon its worktree paths yet. Publishing on the terminal channel is both more precise than `03a`'s `publish(CONTROL_CHANNEL_REF, …)` and avoids fanning one socket's error to every control-attached socket. `07` adds `worktree_deleted` when it has a caller.
+
+### 6. `use-workbench-socket.ts` changed structurally
+
+It returned `void`, kept the `WebSocket` in effect-local scope, looped a hardcoded `[WorkbenchChannel.Control]` in `sendAttachments`, and hardcoded `channelId: null` in `handleMessage` — there was no send path at all. It now returns a `WorkbenchSocketHandle` (`send`, `subscribeChannel`), holds the socket in a ref so `send` is referentially stable across reconnects, replays every registered channel's `attach` on open, and routes each frame to its channel listener **before** the store dispatch so xterm paints in the task the frame arrived in.
+
+### 7. One xterm per worktree, constructed late
+
+xterm 6's typings require `term.open(parent)` to run on a parent that is visible and has dimensions, so the terminal cannot be opened on a detached div. Sessions live in a `useRef<Map<…>>` on `WorkbenchShell`; a miss creates only the `hostElement`, and the `Terminal` is constructed inside the first `ResizeObserver` callback reporting a non-zero box. Remounting is `appendChild` + `fit()` + `refresh()` + `scrollToBottom()`; unmount is `remove()` and `disconnect()`, never `dispose()`.
+
+### 8. `Ctrl+\``, not `Cmd+\``, on every platform
+
+On macOS `Cmd+\`` is an OS window-cycling shortcut that Chrome and Safari consume before the page sees `keydown` — which is why VS Code uses `Ctrl+\`` there too. The listener is on `window` in `workbench-shell.tsx` (the drawer is unmounted in exactly the state the chord must work from) and `attachCustomKeyEventHandler` returns `false` for the same chord so xterm neither writes `\x1c` nor calls `preventDefault` on our behalf.
+
+### 9. The shell hook sends `commandBase64`, not `command`
+
+JSON-escaping arbitrary shell text in bash is a bug factory: quotes, backslashes and newlines are handleable, but any other control character or invalid UTF-8 produces a line `04` must throw away. `base64` is in coreutils and makes the class of bug impossible, so `04` decodes before `redactSecrets`. Timestamps are epoch-millisecond numbers, not ISO strings, since bash 5.1's `EPOCHREALTIME` produces them without a fork and `04` computes `occurredAt`/`durationMs` anyway. The mechanism is `bash-preexec` at a pinned tag rather than a hand-rolled `DEBUG` trap, which fires per *simple* command and only sees the expanded one.
+
+### 10. A third dispatch kind, `TerminalRestartRequested`
+
+The doc's reducer table had `TerminalOpenSent` and `TerminalViewed`. The exit banner's Restart button is a third transition: it clears the exit fields and returns the pty to `Idle` so the open effect fires again, which is a different move from recording that an `open` was just sent.
+
+### The spike was waived
+
+Phases 0a/0b were run only as far as **0a, locally on darwin**: a prompt, `READY=wt_spike`, `80`, then `120` after `pty.resize(120, 40)` (proving a real `TIOCSWINSZ`), then `1` from `env | grep -c WORKBENCH` (only `WORKBENCH_PTY_ID` survived the allow-list), then `EXIT 0`. **The linux/E2B leg is unverified**: whether `bun:ffi` `dlopen` finds `librust_pty.so` inside the microVM, and whether the in-image `bun add bun-pty` reaches npm over the E2B build network, are both still open. `BUN_PTY_LIB` is set in the image env to short-circuit `bun-pty`'s `import.meta.url`-walking resolution, which is the most likely failure. If the in-image install cannot reach npm, `.copy("node_modules/bun-pty", …)` is the fallback — the package ships every platform's prebuilt, so a macOS checkout still carries `linux-x64-gnu`.
+
+### One implementation detail worth keeping
+
+`onExit` **drains** the pending buffer in a loop rather than calling the coalescing flush once, and deliberately skips the backpressure gate while doing it. A single flush publishes at most one `WORKBENCH_TERMINAL_OUTPUT_FRAME_MAX_CHARS` frame, so with more pending the `exit` frame would overtake its own output and a command that printed a screenful would read as one that printed nothing. The slot is kept after exit so `seq` on that channel stays monotonic.
+
+---
+
 ## PTY choice: spike before building
+
+> Superseded by deviations 1 and 2 and by *The spike was waived* above: the library is `bun-pty`, `.bun-version` shipped as described, and only the local half of the spike was run. The reasoning below is kept because the fallback ladder still applies if the E2B leg fails.
 
 **This is the open risk of the whole `03` pair, which is why it was split out of `03a`.** `node-pty` is the primary choice: the mature reference PTY binding (xterm's own demo server uses it), giving a controlling tty (so `less`, `vim`, and progress bars behave), `resize(cols, rows)` driving `SIGWINCH`, and a clean `exit` with code and signal.
 

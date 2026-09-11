@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
   ControlServerFrameKind,
+  TerminalServerFrameKind,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
   WorkbenchDispatchKind,
@@ -117,5 +118,26 @@ describe("reduceWorkbenchWorktrees", () => {
         },
       ).activeWorktreeId,
     ).toBe("wt_main");
+  });
+
+  test("a terminal frame leaves the worktrees untouched", () => {
+    const view: WorkbenchWorktreesView = {
+      worktrees: [MAIN_WORKTREE],
+      activeWorktreeId: "wt_main",
+    };
+
+    expect(
+      reduceWorkbenchWorktrees(view, {
+        kind: WorkbenchDispatchKind.ServerFrame,
+        frame: {
+          v: WORKBENCH_PROTOCOL_VERSION,
+          channel: WorkbenchChannel.Terminal,
+          channelId: "wt_main",
+          seq: 0,
+          kind: TerminalServerFrameKind.Output,
+          payload: { data: "hello" },
+        },
+      }),
+    ).toBe(view);
   });
 });

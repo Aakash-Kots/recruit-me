@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { refreshAssessmentWorkbenchAccess } from "@/app/dashboard/actions";
 import {
   WORKBENCH_PROTOCOL_VERSION,
@@ -15,7 +15,13 @@ import {
   WorkbenchDispatchKind,
 } from "@/lib/enums/workbench";
 import { toWorkbenchChannelKey } from "@/lib/helpers/workbench/to-workbench-channel-key";
+import type { WorkbenchClientFrame, WorkbenchServerFrame } from "@/lib/schemas";
 import { workbenchServerFrameSchema } from "@/lib/schemas";
+import type {
+  WorkbenchChannelRef,
+  WorkbenchChannelSubscription,
+  WorkbenchSocketHandle,
+} from "@/lib/types/workbench";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 
 // /////////////////////////////////////////////
@@ -30,11 +36,21 @@ type UseWorkbenchSocketInput = {
   accessToken: string | null;
 };
 
+type ToAttachFrameInput = {
+  channelRef: WorkbenchChannelRef;
+  lastSeq: number | null;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
 const SOCKET_PATH = "/ws";
+
+const CONTROL_CHANNEL_REF: WorkbenchChannelRef = {
+  channel: WorkbenchChannel.Control,
+  channelId: null,
+};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -70,6 +86,36 @@ function toReconnectDelayMs(attempt: number): number {
   return backoff * (1 + Math.random() * WORKBENCH_WS_RECONNECT_JITTER_RATIO);
 }
 
+/** The `attach` one channel re-subscribes with; always sent on the control channel. */
+function toAttachFrame({
+  channelRef,
+  lastSeq,
+}: ToAttachFrameInput): WorkbenchClientFrame {
+  const key = toWorkbenchChannelKey(channelRef);
+
+  return {
+    v: WORKBENCH_PROTOCOL_VERSION,
+    channel: WorkbenchChannel.Control,
+    requestId: `attach-${key}-${Date.now()}`,
+    kind: ControlClientFrameKind.Attach,
+    payload: { ...channelRef, lastSeq },
+  };
+}
+
+// The control arm carries no `channelId` property at all, so the ref cannot be
+// read off the union without narrowing it first.
+/** Which ring a server frame belongs to, as the key maps and listeners see it. */
+function toServerFrameChannelRef(
+  frame: WorkbenchServerFrame,
+): WorkbenchChannelRef {
+  switch (frame.channel) {
+    case WorkbenchChannel.Control:
+      return CONTROL_CHANNEL_REF;
+    case WorkbenchChannel.Terminal:
+      return { channel: frame.channel, channelId: frame.channelId };
+  }
+}
+
 // /////////////////////////////////////////////
 /* Hook */
 // /////////////////////////////////////////////
@@ -81,7 +127,7 @@ export function useWorkbenchSocket({
   assessmentId,
   daemonUrl,
   accessToken,
-}: UseWorkbenchSocketInput): void {
+}: UseWorkbenchSocketInput): WorkbenchSocketHandle {
   const dispatch = useWorkbenchStore((state) => state.dispatch);
 
   // In a ref rather than a dependency: a refreshed token must not tear down the
@@ -94,11 +140,58 @@ export function useWorkbenchSocket({
   // The last `seq` rendered per channel, which is what a reconnect re-attaches with.
   const lastSeqRef = useRef(new Map<string, number>());
 
+  // The live socket, so `send` stays stable while the socket under it is replaced.
+  const socketRef = useRef<WebSocket | null>(null);
+
+  // Seeded with `control`, which the hook owns; every other channel registers itself.
+  const channelRefsRef = useRef(
+    new Map<string, WorkbenchChannelRef>([
+      [toWorkbenchChannelKey(CONTROL_CHANNEL_REF), CONTROL_CHANNEL_REF],
+    ]),
+  );
+  const frameListenersRef = useRef(
+    new Map<string, (frame: WorkbenchServerFrame) => void>(),
+  );
+
+  // Everything mutable it reads is a ref, so this identity survives every
+  // reconnect — which is what keeps a session effect from re-opening its PTY.
+  const send = useCallback((frame: WorkbenchClientFrame): void => {
+    const socket = socketRef.current;
+    if (socket === null || socket.readyState !== WebSocket.OPEN) return;
+
+    socket.send(JSON.stringify(frame));
+  }, []);
+
+  const subscribeChannel = useCallback(
+    ({ channelRef, onFrame }: WorkbenchChannelSubscription): (() => void) => {
+      const key = toWorkbenchChannelKey(channelRef);
+      channelRefsRef.current.set(key, channelRef);
+      frameListenersRef.current.set(key, onFrame);
+
+      send(
+        toAttachFrame({
+          channelRef,
+          lastSeq: lastSeqRef.current.get(key) ?? null,
+        }),
+      );
+
+      // `lastSeq` is deliberately kept: the same worktree's terminal resumes
+      // where it left off rather than replaying what it already rendered.
+      return () => {
+        channelRefsRef.current.delete(key);
+        frameListenersRef.current.delete(key);
+      };
+    },
+    [send],
+  );
+
   // The external system is the WebSocket and its reconnect timer.
   useEffect(() => {
     if (daemonUrl === null) return;
 
     const attachments = lastSeqRef.current;
+    const channelRefs = channelRefsRef.current;
+    const frameListeners = frameListenersRef.current;
     let isCancelled = false;
     let attempt = 0;
     let socket: WebSocket | null = null;
@@ -112,20 +205,17 @@ export function useWorkbenchSocket({
     }
 
     // Re-attaching from the last rendered `seq` is the whole reconnect protocol:
-    // the daemon replays what was missed, or says it cannot.
+    // the daemon replays what was missed, or says it cannot. Written to the
+    // socket directly because `onopen` runs before `socketRef` is observed.
     function sendAttachments(openSocket: WebSocket): void {
-      const channels: readonly WorkbenchChannel[] = [WorkbenchChannel.Control];
-
-      for (const channel of channels) {
-        const key = toWorkbenchChannelKey({ channel, channelId: null });
+      for (const [key, channelRef] of channelRefs) {
         openSocket.send(
-          JSON.stringify({
-            v: WORKBENCH_PROTOCOL_VERSION,
-            channel: WorkbenchChannel.Control,
-            requestId: `attach-${key}-${Date.now()}`,
-            kind: ControlClientFrameKind.Attach,
-            payload: { channel, channelId: null, lastSeq: attachments.get(key) ?? null },
-          }),
+          JSON.stringify(
+            toAttachFrame({
+              channelRef,
+              lastSeq: attachments.get(key) ?? null,
+            }),
+          ),
         );
       }
     }
@@ -134,12 +224,12 @@ export function useWorkbenchSocket({
       const parsed = workbenchServerFrameSchema.safeParse(parseFrame(raw));
       if (!parsed.success) return;
 
-      // Only `control` exists so far, and it is the one channel with no id.
-      const key = toWorkbenchChannelKey({
-        channel: parsed.data.channel,
-        channelId: null,
-      });
+      const key = toWorkbenchChannelKey(toServerFrameChannelRef(parsed.data));
       attachments.set(key, parsed.data.seq);
+
+      // Ahead of the dispatch on purpose: a terminal paints in the task the
+      // frame arrived in rather than waiting on a React commit.
+      frameListeners.get(key)?.(parsed.data);
 
       dispatch({ kind: WorkbenchDispatchKind.ServerFrame, frame: parsed.data });
     }
@@ -171,6 +261,7 @@ export function useWorkbenchSocket({
 
       const openedSocket = new WebSocket(toSocketUrl(daemonUrl, token));
       socket = openedSocket;
+      socketRef.current = openedSocket;
 
       openedSocket.onopen = () => {
         attempt = 0;
@@ -183,6 +274,7 @@ export function useWorkbenchSocket({
       };
 
       openedSocket.onclose = (event) => {
+        socketRef.current = null;
         if (isCancelled) return;
 
         dispatch({
@@ -203,7 +295,10 @@ export function useWorkbenchSocket({
     return () => {
       isCancelled = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
+      socketRef.current = null;
       socket?.close();
     };
   }, [assessmentId, daemonUrl, dispatch]);
+
+  return useMemo(() => ({ send, subscribeChannel }), [send, subscribeChannel]);
 }

@@ -28,6 +28,9 @@ export function reduceWorkbenchWorktrees(
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
+    case WorkbenchDispatchKind.TerminalOpenSent:
+    case WorkbenchDispatchKind.TerminalViewed:
+    case WorkbenchDispatchKind.TerminalRestartRequested:
       return view;
 
     case WorkbenchDispatchKind.ServerFrame:
@@ -56,6 +59,9 @@ export function reduceWorkbenchWorktrees(
             case ControlServerFrameKind.Error:
               return view;
           }
+
+        case WorkbenchChannel.Terminal:
+          return view;
       }
   }
 }

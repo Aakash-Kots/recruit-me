@@ -6,16 +6,19 @@ import {
   PauseCircle,
   Warning,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
 import { openAssessmentWorkbench } from "@/app/dashboard/actions";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
   WorkbenchBootstrapStage,
+  WorkbenchConnectionStatus,
   WorkbenchPane,
   WorkbenchSandboxStatus,
+  WorkbenchTerminalDrawerStatus,
 } from "@/lib/enums/workbench";
+import type { WorkbenchTerminalSession } from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import {
   ResizableHandle,
@@ -23,6 +26,7 @@ import {
   ResizablePanelGroup,
 } from "@/shadcn-components/resizable";
 import { useWorkbenchStore } from "@/stores/workbench-store";
+import { TerminalDrawer } from "./terminal-drawer";
 import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 
 // /////////////////////////////////////////////
@@ -121,16 +125,74 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
   const bootstrap = useWorkbenchStore((state) => state.bootstrap);
   const setSandbox = useWorkbenchStore((state) => state.setSandbox);
   const paneLayout = useWorkbenchStore((state) => state.paneLayout);
+  const worktrees = useWorkbenchStore((state) => state.worktrees);
+  const setPaneOpen = useWorkbenchStore((state) => state.setPaneOpen);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isOpening, setIsOpening] = useState(false);
   const [accessToken, setAccessToken] = useState<string | null>(null);
 
-  useWorkbenchSocket({
+  const socket = useWorkbenchSocket({
     assessmentId,
     daemonUrl: connection.daemonUrl,
     accessToken,
   });
+
+  // One live xterm per worktree, held here because this component is mounted for
+  // the whole session while the pane it renders into is not.
+  const terminalSessionsRef = useRef(
+    new Map<string, WorkbenchTerminalSession>(),
+  );
+
+  const activeWorktree = useMemo(
+    () =>
+      worktrees.worktrees.find(
+        (worktree) => worktree.id === worktrees.activeWorktreeId,
+      ),
+    [worktrees.activeWorktreeId, worktrees.worktrees],
+  );
+
+  // The external system is the set of live xterm instances, which deliberately
+  // outlive every pane they are mounted into.
+  useEffect(() => {
+    const sessions = terminalSessionsRef.current;
+
+    return () => {
+      for (const session of sessions.values()) {
+        session.unsubscribe?.();
+        session.terminal?.dispose();
+        session.hostElement.remove();
+      }
+      sessions.clear();
+    };
+  }, []);
+
+  // On `window` rather than in the drawer, because the drawer is unmounted in
+  // exactly the state the chord has to work from. `Ctrl` on every platform:
+  // macOS consumes `Cmd+\`` before the page ever sees it.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (
+        !event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.repeat ||
+        event.code !== "Backquote"
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      setPaneOpen({
+        pane: WorkbenchPane.Terminal,
+        isOpen: !useWorkbenchStore.getState().paneLayout.isTerminalOpen,
+      });
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [setPaneOpen]);
 
   // Each combination of open panes remembers its own drag positions, so
   // reopening the terminal restores the split it had last time.
@@ -310,10 +372,24 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
                 defaultSize="35"
                 minSize="15"
               >
-                <PlaceholderPane
-                  title="Terminal"
-                  note="The live terminal arrives in 03b."
-                />
+                {bootstrap.stage === WorkbenchBootstrapStage.Ready &&
+                activeWorktree !== undefined ? (
+                  <TerminalDrawer
+                    status={WorkbenchTerminalDrawerStatus.Ready}
+                    worktreeId={activeWorktree.id}
+                    worktreeName={activeWorktree.name}
+                    sessionsRef={terminalSessionsRef}
+                    socket={socket}
+                    isReconnecting={
+                      connection.socketStatus !==
+                      WorkbenchConnectionStatus.Connected
+                    }
+                  />
+                ) : (
+                  <TerminalDrawer
+                    status={WorkbenchTerminalDrawerStatus.Preparing}
+                  />
+                )}
               </ResizablePanel>
             </>
           ) : null}

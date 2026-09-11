@@ -5,6 +5,7 @@ import {
 } from "@/lib/constants/workbench";
 import type { Server } from "bun";
 import type { DaemonEnv } from "../daemon-env.ts";
+import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import { DAEMON_VERSION } from "../version.ts";
 import { authenticateUpgrade } from "./authenticate-upgrade.ts";
 import type { Broadcaster } from "./broadcast.ts";
@@ -18,6 +19,7 @@ import type { WorkbenchSocketData } from "./connection.ts";
 type StartWorkbenchServerInput = {
   env: DaemonEnv;
   broadcaster: Broadcaster;
+  terminals: TerminalChannel;
 };
 
 // /////////////////////////////////////////////
@@ -37,6 +39,7 @@ const HEALTH_PATH = "/health";
 export function startWorkbenchServer({
   env,
   broadcaster,
+  terminals,
 }: StartWorkbenchServerInput): Server<WorkbenchSocketData> {
   const server = Bun.serve<WorkbenchSocketData>({
     port: env.port,
@@ -80,6 +83,7 @@ export function startWorkbenchServer({
           socket,
           raw: typeof message === "string" ? message : message.toString(),
           broadcaster,
+          terminals,
         });
       },
 

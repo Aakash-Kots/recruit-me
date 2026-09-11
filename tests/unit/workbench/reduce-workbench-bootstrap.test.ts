@@ -3,6 +3,7 @@ import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
   ControlServerFrameKind,
   WorkbenchBootstrapStage,
+  TerminalServerFrameKind,
   WorkbenchChannel,
   WorkbenchDispatchKind,
 } from "@/lib/enums/workbench";
@@ -84,5 +85,23 @@ describe("reduceWorkbenchBootstrap", () => {
         reason: null,
       }),
     ).toEqual(CLONING);
+  });
+
+  // Reference identity, because this reducer's `ServerFrame` case is not last
+  // in its switch: a missing terminal arm would fall through and compile.
+  test("a terminal frame leaves the bootstrap untouched", () => {
+    expect(
+      reduceWorkbenchBootstrap(CLONING, {
+        kind: WorkbenchDispatchKind.ServerFrame,
+        frame: {
+          v: WORKBENCH_PROTOCOL_VERSION,
+          channel: WorkbenchChannel.Terminal,
+          channelId: "wt_main",
+          seq: 0,
+          kind: TerminalServerFrameKind.Output,
+          payload: { data: "hello" },
+        },
+      }),
+    ).toBe(CLONING);
   });
 });

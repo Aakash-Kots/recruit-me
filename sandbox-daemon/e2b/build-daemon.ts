@@ -26,6 +26,9 @@ const result = await Bun.build({
   outdir: join(DAEMON_ROOT, "dist"),
   naming: "daemon.js",
   target: "bun",
+  // The one thing that cannot be bundled: `bun-pty` is a `bun:ffi` library that
+  // finds its prebuilt `.so` by walking `import.meta.url`, which a bundle moves.
+  external: ["bun-pty"],
   // Inlined rather than read at runtime, so the sandbox needs no extra env and
   // a running daemon can always be traced back to the commit that built it.
   define: {

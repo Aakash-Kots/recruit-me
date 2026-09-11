@@ -110,3 +110,33 @@ export const WORKBENCH_GIT_HOOK_TEMPLATE_PATH =
 /** The sandbox statuses a daemon bearer token may authenticate against. */
 export const DAEMON_AUTHENTICATED_SANDBOX_STATUSES: readonly WorkbenchSandboxStatus[] =
   [WorkbenchSandboxStatus.Creating, WorkbenchSandboxStatus.Running];
+
+// One animation frame: shorter buys nothing the browser can paint, and a chatty
+// build yields ~60 frames a second instead of thousands.
+/** How long the daemon coalesces PTY output before publishing a frame. */
+export const WORKBENCH_TERMINAL_COALESCE_MS = 16;
+
+// The number that makes the existing 500-frame ring a byte bound: 500 × 8 KiB is
+// ~4 MB per terminal channel, and at one frame per tick a ~512 KB/s ceiling.
+/** The most characters one `output` frame carries. */
+export const WORKBENCH_TERMINAL_OUTPUT_FRAME_MAX_CHARS = 8_192;
+
+/** The most unsent PTY output the daemon holds before dropping the oldest. */
+export const WORKBENCH_TERMINAL_PENDING_MAX_CHARS = 262_144;
+
+// Roughly two seconds of buffered output: past it the browser is demonstrably
+// not keeping up, and sending more only grows a queue it cannot drain.
+/** How much unflushed socket data pauses a terminal channel's publishing. */
+export const WORKBENCH_TERMINAL_BACKPRESSURE_MAX_BYTES = 1_048_576;
+
+/** The most characters one `input` frame carries; the browser chunks below it. */
+export const WORKBENCH_TERMINAL_INPUT_MAX_CHARS = 65_536;
+
+/** How long a drag settles before the terminal refits and tells the daemon. */
+export const WORKBENCH_TERMINAL_RESIZE_DEBOUNCE_MS = 80;
+
+/** The largest terminal geometry accepted, so no hostile size reaches an ioctl. */
+export const WORKBENCH_TERMINAL_MAX_DIMENSION = 1_000;
+
+/** How many lines of scrollback each worktree's terminal keeps in the browser. */
+export const WORKBENCH_TERMINAL_SCROLLBACK = 5_000;
