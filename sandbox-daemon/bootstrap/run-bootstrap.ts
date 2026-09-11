@@ -23,6 +23,14 @@ type RunBootstrapInput = {
   broadcaster: Broadcaster;
 };
 
+// The stage is what the caller gates on: `worktrees` is populated before the
+// clone runs, so a failed bootstrap hands back paths that do not exist on disk.
+/** Where bootstrap ended and the worktrees it settled on. */
+export type BootstrapOutcome = {
+  stage: WorkbenchBootstrapStage;
+  worktrees: readonly WorkbenchWorktree[];
+};
+
 type PublishStageInput = {
   broadcaster: Broadcaster;
   stage: WorkbenchBootstrapStage;
@@ -81,7 +89,7 @@ function publishStatus({
 export async function runBootstrap({
   client,
   broadcaster,
-}: RunBootstrapInput): Promise<void> {
+}: RunBootstrapInput): Promise<BootstrapOutcome> {
   let worktrees: readonly WorkbenchWorktree[] = [];
 
   try {
@@ -126,6 +134,8 @@ export async function runBootstrap({
       stage: WorkbenchBootstrapStage.Ready,
       worktrees,
     });
+
+    return { stage: WorkbenchBootstrapStage.Ready, worktrees };
   } catch (error) {
     publishStage({
       broadcaster,
@@ -137,5 +147,7 @@ export async function runBootstrap({
       stage: WorkbenchBootstrapStage.Failed,
       worktrees,
     });
+
+    return { stage: WorkbenchBootstrapStage.Failed, worktrees };
   }
 }

@@ -5,6 +5,7 @@ import {
   WorkbenchChannel,
 } from "@/lib/enums/workbench";
 import { workbenchClientFrameSchema } from "@/lib/schemas";
+import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "./broadcast.ts";
 import type { WorkbenchSocket } from "./connection.ts";
 
@@ -16,6 +17,7 @@ type RouteClientFrameInput = {
   socket: WorkbenchSocket;
   raw: string;
   broadcaster: Broadcaster;
+  terminals: TerminalChannel;
 };
 
 // /////////////////////////////////////////////
@@ -47,6 +49,7 @@ export function routeClientFrame({
   socket,
   raw,
   broadcaster,
+  terminals,
 }: RouteClientFrameInput): void {
   const parsed = workbenchClientFrameSchema.safeParse(parseFrame(raw));
   if (!parsed.success) {
@@ -85,5 +88,11 @@ export function routeClientFrame({
           socket.data.lastPongAt = Date.now();
           return;
       }
+
+    // A missing arm here compiles and silently does nothing, since this returns
+    // `void` — the reason every channel is written out rather than defaulted.
+    case WorkbenchChannel.Terminal:
+      terminals.handleClientFrame({ socket, frame });
+      return;
   }
 }

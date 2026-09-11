@@ -38,12 +38,18 @@ export function reduceWorkbenchBootstrap(
             case ControlServerFrameKind.Error:
               return bootstrap;
           }
+
+        case WorkbenchChannel.Terminal:
+          return bootstrap;
       }
 
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
     case WorkbenchDispatchKind.WorktreeActivated:
+    case WorkbenchDispatchKind.TerminalOpenSent:
+    case WorkbenchDispatchKind.TerminalViewed:
+    case WorkbenchDispatchKind.TerminalRestartRequested:
       return bootstrap;
   }
 }

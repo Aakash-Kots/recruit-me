@@ -341,9 +341,9 @@ Emitted once per daemon process start, when bootstrap reaches `ready` or `failed
 
 ### `terminal_command_executed`
 
-`03`'s shell hook reports `{ ptyId, command, exitCode, startedAt, endedAt }` over its IPC after each interactive command returns to the prompt. The forwarder:
+`03`'s shell hook reports `{ kind: "terminal_command", ptyId, commandBase64, exitCode, startedAt, endedAt }` over its IPC after each interactive command returns to the prompt. Two corrections from `03b` as built: the command arrives **base64-encoded**, because JSON-escaping arbitrary shell text in bash cannot be done safely (any control character or invalid UTF-8 costs the whole line), so the forwarder decodes before step 2; and `ptyId` **is** the `worktreeId`, so step 1 is an identity and needs no lookup table. `startedAt`/`endedAt` are epoch-millisecond numbers, not ISO strings.
 
-1. maps `ptyId` → `worktreeId` (one PTY per worktree, `03`);
+1. decodes `commandBase64`, and reads `ptyId` as the `worktreeId` (one PTY per worktree, `03b` deviation 3);
 2. runs `redactSecrets(command)` — `src/lib/helpers/workbench/redact-secrets.ts` replaces every match of `WORKBENCH_SECRET_PATTERNS` (Anthropic `sk-ant-` keys and OAuth tokens, GitHub `ghp_`/`gho_`/`ghs_`/`ghu_`/`github_pat_` tokens, `AKIA` AWS key ids, `Authorization: Bearer …`) with `[redacted]`. A candidate typing `export ANTHROPIC_API_KEY=sk-ant-…` would otherwise hand their own secret to the company; `05` reuses the same helper for its PTY scrubbing;
 3. truncates to `WORKBENCH_TERMINAL_COMMAND_MAX_CHARS` with `commandTruncated`;
 4. `durationMs = endedAt − startedAt`, `exitCode` null when the shell could not report one (killed by pause, signal).

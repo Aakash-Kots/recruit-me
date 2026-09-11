@@ -102,6 +102,36 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+
+  /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
+     second palette; every one must stay opaque, since the JS that hands them to
+     xterm round-trips through a canvas that un-premultiplies alpha. */
+  --terminal-background: var(--card);
+  --terminal-foreground: var(--foreground);
+  --terminal-cursor: var(--primary);
+  --terminal-cursor-accent: var(--card);
+  --terminal-selection: var(--accent);
+  --terminal-selection-foreground: var(--accent-foreground);
+  --terminal-selection-inactive: var(--muted);
+
+  /* GitHub's published terminal palette: the one place the workbench adds
+     colour, because nothing in a green-and-neutral theme means "ANSI red". */
+  --terminal-ansi-black: oklch(0.279 0.013 253.036); /* #24292f */
+  --terminal-ansi-red: oklch(0.552 0.205 24.525); /* #cf222e */
+  --terminal-ansi-green: oklch(0.439 0.118 148.065); /* #116329 */
+  --terminal-ansi-yellow: oklch(0.33 0.072 68.311); /* #4d2d00 */
+  --terminal-ansi-blue: oklch(0.54 0.191 257.481); /* #0969da */
+  --terminal-ansi-magenta: oklch(0.563 0.207 294.969); /* #8250df */
+  --terminal-ansi-cyan: oklch(0.537 0.084 202.401); /* #1b7c83 */
+  --terminal-ansi-white: oklch(0.565 0.019 250.968); /* #6e7781 */
+  --terminal-ansi-bright-black: oklch(0.485 0.02 251.021); /* #57606a */
+  --terminal-ansi-bright-red: oklch(0.459 0.178 21.869); /* #a40e26 */
+  --terminal-ansi-bright-green: oklch(0.524 0.14 148.039); /* #1a7f37 */
+  --terminal-ansi-bright-yellow: oklch(0.394 0.085 68.932); /* #633c01 */
+  --terminal-ansi-bright-blue: oklch(0.642 0.195 254.976); /* #218bff */
+  --terminal-ansi-bright-magenta: oklch(0.669 0.19 297.44); /* #a475f9 */
+  --terminal-ansi-bright-cyan: oklch(0.614 0.094 217.765); /* #3192aa */
+  --terminal-ansi-bright-white: oklch(0.666 0.018 250.92); /* #8c959f */
 }
 
 .dark {
@@ -140,6 +170,34 @@
   --contrib-2: oklch(0.4678 0.1263 150.862); /* #006d32 */
   --contrib-3: oklch(0.637 0.178 146.245); /* #26a641 */
   --contrib-4: oklch(0.762 0.212 145.617); /* #39d353 */
+
+  /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
+     second palette; every one must stay opaque, since the JS that hands them to
+     xterm round-trips through a canvas that un-premultiplies alpha. */
+  --terminal-background: var(--card);
+  --terminal-foreground: var(--foreground);
+  --terminal-cursor: var(--primary);
+  --terminal-cursor-accent: var(--card);
+  --terminal-selection: var(--accent);
+  --terminal-selection-foreground: var(--accent-foreground);
+  --terminal-selection-inactive: var(--muted);
+
+  --terminal-ansi-black: oklch(0.425 0.017 254.723); /* #484f58 */
+  --terminal-ansi-red: oklch(0.734 0.163 25.784); /* #ff7b72 */
+  --terminal-ansi-green: oklch(0.695 0.181 145.621); /* #3fb950 */
+  --terminal-ansi-yellow: oklch(0.72 0.14 79.915); /* #d29922 */
+  --terminal-ansi-blue: oklch(0.715 0.152 253.306); /* #58a6ff */
+  --terminal-ansi-magenta: oklch(0.732 0.167 301.686); /* #bc8cff */
+  --terminal-ansi-cyan: oklch(0.755 0.116 202.145); /* #39c5cf */
+  --terminal-ansi-white: oklch(0.785 0.017 250.881); /* #b1bac4 */
+  --terminal-ansi-bright-black: oklch(0.563 0.02 256.331); /* #6e7681 */
+  --terminal-ansi-bright-red: oklch(0.801 0.113 25.812); /* #ffa198 */
+  --terminal-ansi-bright-green: oklch(0.772 0.188 145.48); /* #56d364 */
+  --terminal-ansi-bright-yellow: oklch(0.79 0.139 85.237); /* #e3b341 */
+  --terminal-ansi-bright-blue: oklch(0.786 0.115 246.66); /* #79c0ff */
+  --terminal-ansi-bright-magenta: oklch(0.801 0.127 305.856); /* #d2a8ff */
+  --terminal-ansi-bright-cyan: oklch(0.804 0.111 201.785); /* #56d4dd */
+  --terminal-ansi-bright-white: oklch(0.97 0.01 247.932); /* #f0f6fc */
 }
 
 @layer base {

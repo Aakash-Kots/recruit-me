@@ -12,5 +12,8 @@
   "devDependencies": {
     "@types/bun": "^1.2.23",
     "e2b": "^2.49.1"
+  },
+  "dependencies": {
+    "bun-pty": "0.4.10"
   }
 }

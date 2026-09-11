@@ -7,12 +7,14 @@ import {
 } from "@/lib/enums/workbench";
 import { reduceWorkbenchBootstrap } from "@/lib/helpers/workbench/reduce-workbench-bootstrap";
 import { reduceWorkbenchConnection } from "@/lib/helpers/workbench/reduce-workbench-connection";
+import { reduceWorkbenchTerminal } from "@/lib/helpers/workbench/reduce-workbench-terminal";
 import { reduceWorkbenchWorktrees } from "@/lib/helpers/workbench/reduce-workbench-worktrees";
 import type {
   WorkbenchBootstrapView,
   WorkbenchConnection,
   WorkbenchDispatch,
   WorkbenchPaneLayout,
+  WorkbenchTerminalView,
   WorkbenchWorktreesView,
 } from "@/lib/types/workbench";
 
@@ -34,6 +36,7 @@ type WorkbenchStore = {
   connection: WorkbenchConnection;
   bootstrap: WorkbenchBootstrapView;
   worktrees: WorkbenchWorktreesView;
+  terminal: WorkbenchTerminalView;
   paneLayout: WorkbenchPaneLayout;
   setSandbox: (input: SetSandboxInput) => void;
   dispatch: (action: WorkbenchDispatch) => void;
@@ -57,6 +60,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
   },
   bootstrap: { stage: WorkbenchBootstrapStage.Cloning, detail: null },
   worktrees: { worktrees: [], activeWorktreeId: null },
+  terminal: { ptys: {} },
   paneLayout: {
     isWorktreeRailOpen: true,
     isTerminalOpen: false,
@@ -68,13 +72,14 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
     set((state) => ({
       connection: { ...state.connection, sandboxStatus, daemonUrl },
     })),
-  // One action, three reducers: every slice sees every transition, so a frame
-  // that moves two of them cannot leave them disagreeing.
+  // One action, every reducer: each slice sees each transition, so a frame that
+  // moves two of them cannot leave them disagreeing.
   dispatch: (action) =>
     set((state) => ({
       connection: reduceWorkbenchConnection(state.connection, action),
       bootstrap: reduceWorkbenchBootstrap(state.bootstrap, action),
       worktrees: reduceWorkbenchWorktrees(state.worktrees, action),
+      terminal: reduceWorkbenchTerminal(state.terminal, action),
     })),
   setPaneOpen: ({ pane, isOpen }) =>
     set((state) => {

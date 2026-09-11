@@ -6,6 +6,7 @@ import {
 } from "@/lib/constants/workbench";
 import {
   ControlServerFrameKind,
+  TerminalServerFrameKind,
   WorkbenchChannel,
   WorkbenchConnectionStatus,
   WorkbenchDispatchKind,
@@ -104,5 +105,23 @@ describe("reduceWorkbenchConnection", () => {
         },
       }).lastErrorMessage,
     ).toBe("The frame could not be read");
+  });
+
+  // Reference identity, because this reducer's `ServerFrame` case is not last
+  // in its switch: a missing terminal arm would fall through and compile.
+  test("a terminal frame leaves the connection untouched", () => {
+    expect(
+      reduceWorkbenchConnection(IDLE_CONNECTION, {
+        kind: WorkbenchDispatchKind.ServerFrame,
+        frame: {
+          v: WORKBENCH_PROTOCOL_VERSION,
+          channel: WorkbenchChannel.Terminal,
+          channelId: "wt_main",
+          seq: 0,
+          kind: TerminalServerFrameKind.Output,
+          payload: { data: "hello" },
+        },
+      }),
+    ).toBe(IDLE_CONNECTION);
   });
 });

@@ -31,6 +31,10 @@ export type Broadcaster = {
   register: (socket: WorkbenchSocket) => void;
   unregister: (socket: WorkbenchSocket) => void;
   attachChannel: (input: AttachChannelInput) => void;
+  /** Stop sending this connection a channel it is no longer rendering. */
+  detachChannel: (socket: WorkbenchSocket, ref: WorkbenchChannelRef) => void;
+  /** The largest unflushed byte count across the sockets attached to one channel. */
+  readBufferedAmount: (ref: WorkbenchChannelRef) => number;
   /** Stamp a frame with the channel's next `seq`, buffer it, and send it. */
   publish: (
     ref: WorkbenchChannelRef,
@@ -61,10 +65,6 @@ export function createBroadcaster(): Broadcaster {
   const connections = new Set<WorkbenchSocket>();
   const buffers = new Map<string, WorkbenchRingBufferState>();
 
-  function send(socket: WorkbenchSocket, frame: WorkbenchServerFrame): void {
-    socket.send(JSON.stringify(frame));
-  }
-
   const broadcaster: Broadcaster = {
     register: (socket) => {
       connections.add(socket);
@@ -83,7 +83,7 @@ export function createBroadcaster(): Broadcaster {
 
       socket.data.attachments.set(key, lastSeq ?? -1);
       for (const frame of frames) {
-        send(socket, frame);
+        socket.send(JSON.stringify(frame));
         socket.data.attachments.set(key, frame.seq);
       }
 
@@ -98,15 +98,37 @@ export function createBroadcaster(): Broadcaster {
       }));
     },
 
+    detachChannel: (socket, ref) => {
+      socket.data.attachments.delete(toWorkbenchChannelKey(ref));
+    },
+
+    // A stalled socket blocks its own terminal's output indefinitely, and
+    // deliberately: `ws/server.ts`'s ping loop is what eventually closes it.
+    readBufferedAmount: (ref) => {
+      const key = toWorkbenchChannelKey(ref);
+      let largest = 0;
+
+      for (const socket of connections) {
+        if (!socket.data.attachments.has(key)) continue;
+        largest = Math.max(largest, socket.getBufferedAmount());
+      }
+
+      return largest;
+    },
+
+    // Serialised at most once, and never at all when nothing is attached — the
+    // common case while a `top` streams into the ring with the drawer closed.
     publish: (ref, toFrame) => {
       const key = toWorkbenchChannelKey(ref);
       const state = buffers.get(key) ?? EMPTY_RING_BUFFER;
       const frame = toFrame(state.nextSeq);
       buffers.set(key, appendWorkbenchFrame(state, frame));
+      let serialized: string | null = null;
 
       for (const socket of connections) {
         if (!socket.data.attachments.has(key)) continue;
-        send(socket, frame);
+        serialized ??= JSON.stringify(frame);
+        socket.send(serialized);
         socket.data.attachments.set(key, frame.seq);
       }
     },

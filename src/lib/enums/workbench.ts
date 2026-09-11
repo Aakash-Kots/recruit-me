@@ -107,4 +107,48 @@ export enum WorkbenchDispatchKind {
   SocketClosed = "socket_closed",
   ServerFrame = "server_frame",
   WorktreeActivated = "worktree_activated",
+  TerminalOpenSent = "terminal_open_sent",
+  TerminalViewed = "terminal_viewed",
+  TerminalRestartRequested = "terminal_restart_requested",
+}
+
+/** Daemon-to-browser frames on the `terminal` channel. */
+export enum TerminalServerFrameKind {
+  Output = "output",
+  Truncated = "truncated",
+  Exit = "exit",
+  Closed = "closed",
+}
+
+/** Browser-to-daemon frames on the `terminal` channel. */
+export enum TerminalClientFrameKind {
+  Open = "open",
+  Input = "input",
+  Resize = "resize",
+  Close = "close",
+}
+
+// `not_ready` is the one a client retries: bootstrap has not handed the daemon
+// the worktree paths yet, not that this worktree will never have a shell.
+/** Why a `terminal` channel has no live shell behind it. */
+export enum TerminalClosedReason {
+  NotReady = "not_ready",
+  WorktreeUnknown = "worktree_unknown",
+  SpawnFailed = "spawn_failed",
+}
+
+// `open` in flight and `open` established are one state on purpose: nothing
+// renders the difference, and a shell at a prompt never proves liveness anyway.
+/** What one worktree's PTY is doing, as the drawer renders it. */
+export enum WorkbenchPtyStatus {
+  Idle = "idle",
+  Open = "open",
+  Exited = "exited",
+  Closed = "closed",
+}
+
+/** Whether the terminal drawer can host a shell yet. */
+export enum WorkbenchTerminalDrawerStatus {
+  Preparing = "preparing",
+  Ready = "ready",
 }

@@ -53,7 +53,11 @@ import {
   ORGANIZATION_RESERVED_SLUGS,
 } from "@/lib/constants/organizations";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
-import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
+import {
+  WORKBENCH_PROTOCOL_VERSION,
+  WORKBENCH_TERMINAL_INPUT_MAX_CHARS,
+  WORKBENCH_TERMINAL_MAX_DIMENSION,
+} from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { CallKind, CallLinkKind } from "@/lib/enums/calls";
 import {
@@ -70,6 +74,9 @@ import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
   ControlClientFrameKind,
   ControlServerFrameKind,
+  TerminalClientFrameKind,
+  TerminalClosedReason,
+  TerminalServerFrameKind,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
 } from "@/lib/enums/workbench";
@@ -1530,6 +1537,48 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
       }),
     }),
   ]),
+  // Every terminal frame's `channelId` is the worktree the shell runs in, which
+  // is also the pty id: one shell per worktree makes the two the same string.
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(TerminalServerFrameKind.Output),
+      payload: z.object({ data: z.string() }),
+    }),
+    // Its own kind rather than a field on `output`, so the browser can write
+    // every `output` straight through without inspecting it first.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(TerminalServerFrameKind.Truncated),
+      payload: z.object({ droppedChars: z.number().int().positive() }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(TerminalServerFrameKind.Exit),
+      /** Exactly one of these is set: a signalled shell has no exit code. */
+      payload: z.object({
+        exitCode: z.number().int().nullable(),
+        signal: z.string().nullable(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(TerminalServerFrameKind.Closed),
+      payload: z.object({ reason: z.enum(TerminalClosedReason) }),
+    }),
+  ]),
 ]);
 export type WorkbenchServerFrame = z.infer<typeof workbenchServerFrameSchema>;
 
@@ -1554,6 +1603,48 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       channel: z.literal(WorkbenchChannel.Control),
       requestId: z.string().min(1),
       kind: z.literal(ControlClientFrameKind.Heartbeat),
+      payload: z.object({}),
+    }),
+  ]),
+  // No `requestId`: control is request/response, but a terminal is a stream, and
+  // nothing ever answers a keystroke. A failure arrives as `closed` instead.
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      kind: z.literal(TerminalClientFrameKind.Open),
+      payload: z.object({
+        cols: z.number().int().min(1).max(WORKBENCH_TERMINAL_MAX_DIMENSION),
+        rows: z.number().int().min(1).max(WORKBENCH_TERMINAL_MAX_DIMENSION),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      kind: z.literal(TerminalClientFrameKind.Input),
+      payload: z.object({
+        data: z.string().max(WORKBENCH_TERMINAL_INPUT_MAX_CHARS),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      kind: z.literal(TerminalClientFrameKind.Resize),
+      payload: z.object({
+        cols: z.number().int().min(1).max(WORKBENCH_TERMINAL_MAX_DIMENSION),
+        rows: z.number().int().min(1).max(WORKBENCH_TERMINAL_MAX_DIMENSION),
+      }),
+    }),
+    // Detaches this connection only: the shell is the candidate's session, so
+    // closing the drawer must never kill the process running in it.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Terminal),
+      channelId: z.string().min(1),
+      kind: z.literal(TerminalClientFrameKind.Close),
       payload: z.object({}),
     }),
   ]),

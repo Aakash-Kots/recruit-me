@@ -72,9 +72,15 @@ export function reduceWorkbenchConnection(
           return action.frame.kind === ControlServerFrameKind.Error
             ? { ...connection, lastErrorMessage: action.frame.payload.message }
             : connection;
+
+        case WorkbenchChannel.Terminal:
+          return connection;
       }
 
     case WorkbenchDispatchKind.WorktreeActivated:
+    case WorkbenchDispatchKind.TerminalOpenSent:
+    case WorkbenchDispatchKind.TerminalViewed:
+    case WorkbenchDispatchKind.TerminalRestartRequested:
       return connection;
   }
 }
