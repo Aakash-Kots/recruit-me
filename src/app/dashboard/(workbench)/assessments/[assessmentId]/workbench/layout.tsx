@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { WorkbenchHeader } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-header";
+import { WorkbenchTelemetry } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-telemetry";
 import {
   AssessmentEnvironment,
   AssessmentStatus,
@@ -59,6 +60,7 @@ export default async function WorkbenchLayout({
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
+      <WorkbenchTelemetry assessmentId={view.assessmentId} />
       <WorkbenchHeader view={view} />
       <div className="min-h-0 flex-1">{children}</div>
     </div>

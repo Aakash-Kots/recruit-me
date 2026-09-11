@@ -4,6 +4,9 @@ import type { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assess
 import type {
   AssessmentSessionEventKind,
   DaemonIpcEventKind,
+  IdleMachineInputKind,
+  IdleTransitionKind,
+  SessionEventSource,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
   TelemetrySendMode,
@@ -19,6 +22,7 @@ import type {
 import type {
   DaemonIpcEvent,
   SessionEventInput,
+  SessionEventPayload,
   WorkbenchClientFrame,
   WorkbenchServerFrame,
   WorkbenchWorktree,
@@ -425,8 +429,81 @@ export type TelemetryQueue = {
   track: (draft: SessionEventDraft, occurredAt?: Date) => void;
   /** Send everything queued, batch by batch, until the edge stops accepting. */
   drain: () => Promise<void>;
+  /** Send what is queued on a request that outlives the page, as it is hidden. */
+  flushKeepalive: () => void;
+  /** Hand everything queued to beacons, since the page will not see an answer. */
+  unload: () => void;
   /** Stop the timers; an answer already in flight is still folded. */
   dispose: () => void;
+};
+
+/** What the browser's idle machine remembers; times are epoch milliseconds. */
+export type IdleMachineState = {
+  lastInputAt: number;
+  /** When the current idle stretch began, or null while the candidate is active. */
+  idleSince: number | null;
+};
+
+/** One thing the idle machine is told, stamped with when it happened. */
+export type IdleMachineInput =
+  | { kind: IdleMachineInputKind.Input; at: number }
+  | { kind: IdleMachineInputKind.BecameVisible; at: number }
+  | { kind: IdleMachineInputKind.Tick; at: number };
+
+/** A crossing of the idle threshold, stamped with when it truly happened. */
+export type IdleTransition =
+  | { kind: IdleTransitionKind.Started; at: number; thresholdMs: number }
+  | { kind: IdleTransitionKind.Ended; at: number; idleMs: number };
+
+/** One idle machine step: the next state, and the crossing it made, if any. */
+export type IdleMachineStep = {
+  state: IdleMachineState;
+  transition: IdleTransition | null;
+};
+
+/** Which slice of an assessment's session events the business event log shows. */
+export type SessionEventLogFilter = {
+  source: SessionEventSource | null;
+  kind: AssessmentSessionEventKind | null;
+};
+
+/** How many of an assessment's session events one source and kind account for. */
+export type SessionEventKindCount = {
+  source: SessionEventSource;
+  kind: AssessmentSessionEventKind;
+  count: number;
+};
+
+/** One stored session event as the business event log renders it. */
+export type SessionEventView = {
+  id: string;
+  /** Its place among the events the filter matches, oldest first, so numbers survive paging. */
+  sequence: number;
+  kind: AssessmentSessionEventKind;
+  source: SessionEventSource;
+  occurredAt: Date;
+  receivedAt: Date;
+  /** Null for events outside any worktree, and for worktrees since deleted. */
+  worktreeName: string | null;
+  payload: SessionEventPayload;
+};
+
+/** One page of an assessment's session events, beside how every event splits. */
+export type BusinessSessionEventLog = {
+  events: SessionEventView[];
+  /** Over every event of the assessment, whatever the filter. */
+  counts: SessionEventKindCount[];
+  totalCount: number;
+  matchingCount: number;
+  /** Clamped into range, so it may differ from the page asked for. */
+  page: number;
+  pageCount: number;
+};
+
+/** One payload field as the business event log prints it. */
+export type SessionEventPayloadEntry = {
+  key: string;
+  value: string;
 };
 
 /** A terminal command as the shell hook reported it. */

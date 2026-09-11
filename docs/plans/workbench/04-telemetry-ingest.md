@@ -16,7 +16,7 @@ After this PR nothing *reads* the table except the verification queries. `09` ro
 
 ## Deviations from this doc, as built
 
-`04` ships as two PRs. **`04a`** is the table, both enums, all thirty payload schemas, the ingest service, both edges, the server's lifecycle events, and the daemon forwarder with its terminal, push and boot events. **`04b`** is the browser layer: the provider, `useTelemetry`, the idle machine, and the `data-telemetry-surface` roots. The dwell machine and `useDwellTelemetry` move to **`08`**, the only PR that mounts them. Everything else below is otherwise as written.
+`04` ships as two PRs. **`04a`** is the table, both enums, all thirty payload schemas, the ingest service, both edges, the server's lifecycle events, and the daemon forwarder with its terminal, push and boot events. **`04b`** is the browser layer: the emitter, the idle machine, and the `data-telemetry-surface` roots. The dwell machine and `useDwellTelemetry` move to **`08`**, the only PR that mounts them. The provider's context and `useTelemetry` move to **`06`**, whose `tab_switched` is the first event a pane has to report itself (see §9). Everything else below is otherwise as written.
 
 ### 1. One queue reducer, shared by the browser and the daemon
 
@@ -66,6 +66,16 @@ Postgres `jsonb` refuses U+0000 and unpaired surrogates, so one forged `path` or
 - The daemon edge has a 2 MiB `bodyLimit` and a per-sandbox in-memory rate limit, both file-local like `HEARTBEAT_BODY_LIMIT_BYTES`.
 - `sandbox_booted` is emitted after `runBootstrap` returns, with `bootMs` measured from process start. The daemon's first signal handling drains the forwarder on `SIGTERM` or `SIGINT`.
 - Nothing supervises the daemon, so a new `sandbox_booted` means a create or recreate, not an automatic restart.
+
+### 9. `04b`: an emitter, not a provider
+
+Every `04b` event comes from the DOM, a timer or the store, so nothing in a pane calls `track` yet, and a context with no consumers would be dead code. `workbench-telemetry.tsx` is therefore `WorkbenchTelemetry`, which renders `null` beside the header. `06` renames it `WorkbenchTelemetryProvider`, exposes `track` through context, and adds `src/hooks/use-telemetry.ts` as described below.
+
+- The queue gained `flushKeepalive` (`FlushRequested` with `Keepalive`) and `unload` (`PageUnloading`). The reducer already handled both. `unload` does not stop the queue, so a page restored from the back-forward cache keeps sending.
+- The transport is its own helper, `create-browser-telemetry-transport.ts`. It sends a `text/plain` body through `fetch` or `sendBeacon`, so neither needs a preflight. The body type is `BrowserTelemetryBatch`, inferred from the edge's schema.
+- `data-telemetry-surface` sits on the agent, terminal and diff `ResizablePanel`s, so it covers both the Preparing and Ready states of each drawer. There is no editor surface until `08` adds the pane.
+- The component unmounts with a keepalive flush, then disposes the queue. `dispose` is what stops the queue's tick interval, which would otherwise leak on a strict-mode double mount.
+- A temporary org page, `/org/[orgSlug]/assessments/[assessmentId]/events`, lists one workbench's raw rows, newest first, with split counts by source and kind that filter the table. `AssessmentBusinessDetail` gained `environment` so the detail page links to it only for workbench assessments. `09`'s rollups replace the page. Deleting it means removing `events/`, `list-business-session-events.ts`, `sessionEventLogSearchParamsSchema`, the `AssessmentView` param and the link.
 
 ---
 

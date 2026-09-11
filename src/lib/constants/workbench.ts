@@ -254,6 +254,32 @@ export const WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS = 5_000;
 /** The most unsent events the daemon holds before dropping the oldest. */
 export const WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS = 5_000;
 
+/** How many buffered browser events trigger a flush. */
+export const WORKBENCH_TELEMETRY_FLUSH_EVENT_COUNT = 25;
+
+/** How long after its oldest unsent event the browser flushes anyway. */
+export const WORKBENCH_TELEMETRY_FLUSH_INTERVAL_MS = 10_000;
+
+/** The most unsent events a browser tab holds before dropping the oldest. */
+export const WORKBENCH_TELEMETRY_QUEUE_MAX_EVENTS = 1_000;
+
+// Under the 64 KiB browsers allow in flight across every keepalive request and
+// beacon a page sends, with room for the envelope around the events.
+/** The largest body one unload beacon may carry. */
+export const WORKBENCH_TELEMETRY_BEACON_MAX_BYTES = 60_000;
+
+/** How often a visible workbench reports that the candidate is still there. */
+export const WORKBENCH_HEARTBEAT_INTERVAL_MS = 15_000;
+
+/** How long without input before the candidate counts as idle. */
+export const WORKBENCH_IDLE_THRESHOLD_MS = 60_000;
+
+/** How often the browser re-checks whether the idle threshold has passed. */
+export const WORKBENCH_IDLE_CHECK_INTERVAL_MS = 5_000;
+
+/** How many session events one page of the business event log shows. */
+export const WORKBENCH_SESSION_EVENT_PAGE_SIZE = 100;
+
 /** The longest base64 command the shell hook may hand the daemon. */
 export const WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS = 1_048_576;
 

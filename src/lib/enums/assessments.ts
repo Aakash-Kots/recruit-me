@@ -102,3 +102,8 @@ export enum AssessmentEnvironment {
   Local = "local",
   Workbench = "workbench",
 }
+
+/** Sub-pages nested under one business assessment, as the last path segment of each. */
+export enum AssessmentView {
+  Events = "events",
+}
