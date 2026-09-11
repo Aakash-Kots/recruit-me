@@ -176,6 +176,13 @@
       "when": 1789088265670,
       "tag": "0024_nosy_psynapse",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1789099744849,
+      "tag": "0025_narrow_mimic",
+      "breakpoints": true
     }
   ]
 }

@@ -21,7 +21,11 @@ import {
   GithubImportItemStatus,
 } from "@/lib/enums/imports";
 import { PlatformRole } from "@/lib/enums/platform";
-import type { ParsedResume, ResumeRevisionDraft } from "@/lib/schemas";
+import type {
+  ParsedResume,
+  ResumeRevisionDraft,
+  SessionEventPayload,
+} from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
@@ -247,6 +251,48 @@ export const sandboxTerminationReasonEnum = pgEnum(
 export const worktreeStatusEnum = pgEnum("worktree_status", [
   "active",
   "deleted",
+]);
+
+export const assessmentSessionEventKindEnum = pgEnum(
+  "assessment_session_event_kind",
+  [
+    "sandbox_created",
+    "sandbox_resumed",
+    "sandbox_paused",
+    "sandbox_terminated",
+    "sandbox_booted",
+    "terminal_command_executed",
+    "branch_pushed",
+    "agent_credential_connected",
+    "agent_session_started",
+    "agent_session_closed",
+    "prompt_submitted",
+    "agent_turn_completed",
+    "agent_turn_interrupted",
+    "agent_turn_failed",
+    "agent_tool_used",
+    "worktree_created",
+    "worktree_deleted",
+    "file_saved",
+    "workbench_opened",
+    "workbench_heartbeat",
+    "visibility_changed",
+    "idle_started",
+    "idle_ended",
+    "panel_toggled",
+    "terminal_toggled",
+    "tab_switched",
+    "worktree_switched",
+    "file_opened",
+    "diff_panel_dwell",
+    "diff_file_viewed",
+  ],
+);
+
+export const sessionEventSourceEnum = pgEnum("session_event_source", [
+  "browser",
+  "daemon",
+  "server",
 ]);
 
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
@@ -1175,6 +1221,52 @@ export const assessmentWorktree = pgTable(
     uniqueIndex("assessment_worktree_slug_idx").on(
       table.assessmentId,
       table.slug,
+    ),
+  ],
+);
+
+// Append-only: rows are never updated, so there is no updatedAt, and
+// receivedAt (server clock) is the creation time, as on webhook_delivery.
+export const assessmentSessionEvent = pgTable(
+  "assessment_session_event",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    sandboxId: text("sandbox_id").references(() => assessmentSandbox.id, {
+      onDelete: "set null",
+    }),
+    worktreeId: text("worktree_id").references(() => assessmentWorktree.id, {
+      onDelete: "set null",
+    }),
+    // A reference to assessment_agent_session arrives with that table; until
+    // then ingest refuses non-null values so the constraint lands on nulls.
+    agentSessionId: text("agent_session_id"),
+    kind: assessmentSessionEventKindEnum("kind").notNull(),
+    source: sessionEventSourceEnum("source").notNull(),
+    payload: jsonb("payload").$type<SessionEventPayload>().notNull(),
+    clientEventId: text("client_event_id").notNull(),
+    occurredAt: timestamp("occurred_at").notNull(),
+    receivedAt: timestamp("received_at").notNull().defaultNow(),
+  },
+  (table) => [
+    // What makes every retry safe: an emitter resends the same ids, and a
+    // replayed event matches this and is counted as a duplicate.
+    uniqueIndex("assessment_session_event_client_event_idx").on(
+      table.assessmentId,
+      table.clientEventId,
+    ),
+    index("assessment_session_event_occurred_idx").on(
+      table.assessmentId,
+      table.occurredAt,
+    ),
+    index("assessment_session_event_kind_occurred_idx").on(
+      table.assessmentId,
+      table.kind,
+      table.occurredAt,
     ),
   ],
 );
