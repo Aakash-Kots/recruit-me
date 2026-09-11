@@ -2,6 +2,7 @@
 /node_modules
 # The sandbox daemon is its own package and installs its own deps.
 /sandbox-daemon/node_modules
+/sandbox-daemon/dist
 .pnp
 .pnp.*
 

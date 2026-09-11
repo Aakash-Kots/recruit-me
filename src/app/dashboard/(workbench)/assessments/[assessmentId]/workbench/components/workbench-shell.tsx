@@ -9,8 +9,13 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
 import { openAssessmentWorkbench } from "@/app/dashboard/actions";
+import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
-import { WorkbenchPane, WorkbenchSandboxStatus } from "@/lib/enums/workbench";
+import {
+  WorkbenchBootstrapStage,
+  WorkbenchPane,
+  WorkbenchSandboxStatus,
+} from "@/lib/enums/workbench";
 import { Button } from "@/shadcn-components/button";
 import {
   ResizableHandle,
@@ -18,6 +23,7 @@ import {
   ResizablePanelGroup,
 } from "@/shadcn-components/resizable";
 import { useWorkbenchStore } from "@/stores/workbench-store";
+import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -112,11 +118,19 @@ function StatusScreen({
 /** The three panes, and the screens shown while the sandbox is not yet ready. */
 export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
   const connection = useWorkbenchStore((state) => state.connection);
-  const setConnection = useWorkbenchStore((state) => state.setConnection);
+  const bootstrap = useWorkbenchStore((state) => state.bootstrap);
+  const setSandbox = useWorkbenchStore((state) => state.setSandbox);
   const paneLayout = useWorkbenchStore((state) => state.paneLayout);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isOpening, setIsOpening] = useState(false);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+
+  useWorkbenchSocket({
+    assessmentId,
+    daemonUrl: connection.daemonUrl,
+    accessToken,
+  });
 
   // Each combination of open panes remembers its own drag positions, so
   // reopening the terminal restores the split it had last time.
@@ -156,18 +170,19 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
 
     if (!result.ok) {
       setErrorMessage(result.error.message);
-      setConnection({
+      setSandbox({
         sandboxStatus: WorkbenchSandboxStatus.Failed,
         daemonUrl: null,
       });
       return;
     }
 
-    setConnection({
+    setAccessToken(result.data.accessToken);
+    setSandbox({
       sandboxStatus: result.data.sandboxStatus,
       daemonUrl: result.data.daemonUrl,
     });
-  }, [assessmentId, setConnection]);
+  }, [assessmentId, setSandbox]);
 
   useEffect(() => {
     void openSandbox();
@@ -273,10 +288,18 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
           onLayoutChanged={centerLayout.onLayoutChanged}
         >
           <ResizablePanel id={AGENT_PANEL_ID} minSize="25">
-            <PlaceholderPane
-              title="Agent"
-              note="The agent conversation arrives in 07."
-            />
+            {bootstrap.stage === WorkbenchBootstrapStage.Ready ? (
+              <PlaceholderPane
+                title="Agent"
+                note="The agent conversation arrives in 07."
+              />
+            ) : (
+              <WorkbenchBootstrapProgress
+                bootstrap={bootstrap}
+                onRetry={() => void openSandbox()}
+                isRetrying={isOpening}
+              />
+            )}
           </ResizablePanel>
 
           {paneLayout.isTerminalOpen ? (
@@ -289,7 +312,7 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
               >
                 <PlaceholderPane
                   title="Terminal"
-                  note="The live terminal arrives in 03."
+                  note="The live terminal arrives in 03b."
                 />
               </ResizablePanel>
             </>

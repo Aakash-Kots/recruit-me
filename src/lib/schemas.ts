@@ -53,6 +53,7 @@ import {
   ORGANIZATION_RESERVED_SLUGS,
 } from "@/lib/constants/organizations";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
+import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { CallKind, CallLinkKind } from "@/lib/enums/calls";
 import {
@@ -66,6 +67,12 @@ import {
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
+import {
+  ControlClientFrameKind,
+  ControlServerFrameKind,
+  WorkbenchBootstrapStage,
+  WorkbenchChannel,
+} from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
@@ -1398,6 +1405,160 @@ export const openWorkbenchSchema = z.object({
   assessmentId: z.string().min(1),
 });
 export type OpenWorkbenchInput = z.infer<typeof openWorkbenchSchema>;
+
+/** A candidate asking for a fresh socket access token for a live sandbox. */
+export const refreshWorkbenchAccessSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type RefreshWorkbenchAccessInput = z.infer<
+  typeof refreshWorkbenchAccessSchema
+>;
+
+// Parsed rather than trusted even though we minted it: the signature proves the
+// bytes are ours, not that an older version of us wrote the fields we expect.
+/** What a workbench access token asserts about the connection it opens. */
+export const workbenchAccessTokenPayloadSchema = z.object({
+  assessmentId: z.string().min(1),
+  sandboxId: z.string().min(1),
+  userId: z.string().min(1),
+  /** Epoch milliseconds after which the daemon closes the upgrade with 4401. */
+  expiresAt: z.number().int().positive(),
+});
+export type WorkbenchAccessTokenPayload = z.infer<
+  typeof workbenchAccessTokenPayloadSchema
+>;
+
+/** One worktree of an assessment, as both the daemon and the browser see it. */
+export const workbenchWorktreeSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  branchName: z.string().min(1),
+  path: z.string().min(1),
+  isDefault: z.boolean(),
+  /** The commit the branch is cut from; null until the repo has a baseline. */
+  createdFromSha: z.string().nullable(),
+});
+export type WorkbenchWorktree = z.infer<typeof workbenchWorktreeSchema>;
+
+// Everything the daemon needs to turn an empty sandbox into a working clone, in
+// one round trip: a second call would be a second way for bootstrap to fail.
+/** What the daemon reads from the API before it clones anything. */
+export const daemonBootstrapSchema = z.object({
+  repository: z.object({
+    fullName: z.string().regex(GITHUB_REPOSITORY_FULL_NAME_PATTERN),
+    defaultBranch: z.string().min(1),
+    baselineSha: z.string().nullable(),
+  }),
+  // The candidate's own GitHub identity, so commits are attributed to them even
+  // though the installation token is what pushes them.
+  identity: z.object({
+    name: z.string().min(1),
+    email: z.email(),
+  }),
+  worktrees: z.array(workbenchWorktreeSchema),
+});
+export type DaemonBootstrap = z.infer<typeof daemonBootstrapSchema>;
+
+/** Credentials in git's credential-helper vocabulary, minted per invocation. */
+export const gitCredentialsResponseSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1),
+});
+export type GitCredentialsResponse = z.infer<typeof gitCredentialsResponseSchema>;
+
+// `connectedClients` is what the idle cron reads through `last_active_at`: a box
+// nobody is attached to is a box that may be paused however long it has run.
+/** What the daemon reports about itself on every heartbeat. */
+export const daemonHeartbeatSchema = z.object({
+  connectedClients: z.number().int().nonnegative(),
+  runningTurns: z.number().int().nonnegative(),
+  daemonVersion: z.string().min(1),
+});
+export type DaemonHeartbeat = z.infer<typeof daemonHeartbeatSchema>;
+
+// Two nested unions: the outer picks the channel, the inner the frame. A
+// discriminator has to be a literal, so a channel's parameterised half travels
+// beside it as `channelId` rather than inside a "terminal:<id>" string.
+/** Every frame the daemon sends the browser. */
+export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.BootstrapProgress),
+      payload: z.object({
+        stage: z.enum(WorkbenchBootstrapStage),
+        /** One line of context under the stage name, or the failure's message. */
+        detail: z.string().nullable(),
+      }),
+    }),
+    // Carries the stage as well as the worktrees so a client that reconnected
+    // past the progress frames it missed still knows where bootstrap got to.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.Status),
+      payload: z.object({
+        stage: z.enum(WorkbenchBootstrapStage),
+        worktrees: z.array(workbenchWorktreeSchema),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.ReplayGap),
+      /** The channel whose `attach` predates the ring buffer, not this one. */
+      payload: z.object({
+        channel: z.enum(WorkbenchChannel),
+        channelId: z.string().nullable(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.Error),
+      payload: z.object({
+        /** The client frame this answers, or null for an unprompted failure. */
+        requestId: z.string().nullable(),
+        code: z.string().min(1),
+        message: z.string().min(1),
+      }),
+    }),
+  ]),
+]);
+export type WorkbenchServerFrame = z.infer<typeof workbenchServerFrameSchema>;
+
+/** Every frame the browser sends the daemon. */
+export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.Attach),
+      // The sole reconnect primitive: every channel the client still cares
+      // about re-attaches with the last `seq` it actually rendered.
+      payload: z.object({
+        channel: z.enum(WorkbenchChannel),
+        channelId: z.string().nullable(),
+        lastSeq: z.number().int().nonnegative().nullable(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.Heartbeat),
+      payload: z.object({}),
+    }),
+  ]),
+]);
+export type WorkbenchClientFrame = z.infer<typeof workbenchClientFrameSchema>;
 
 // /////////////////////////////////////////////
 /* Evaluation harness */

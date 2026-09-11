@@ -1,9 +1,12 @@
 {
   "name": "recruit-me-sandbox-daemon",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "bun run index.ts",
+    "typecheck": "bunx tsc --noEmit",
+    "build": "bun run e2b/build-daemon.ts",
     "build:template": "bun --env-file=../.env run e2b/build-template.ts"
   },
   "devDependencies": {

@@ -29,9 +29,10 @@ import { env } from "@/env";
 // /////////////////////////////////////////////
 
 // Started by absolute path: the background command runs without a login shell,
-// so bun is not on PATH.
+// so bun is not on PATH. Output is redirected to a file because a background
+// command's stdout is discarded, and a daemon that dies silently is unreadable.
 const DAEMON_START_COMMAND =
-  "/home/user/.bun/bin/bun run /home/user/daemon/index.ts";
+  "/home/user/.bun/bin/bun run /home/user/daemon/daemon.js >> /home/user/.workbench/daemon.log 2>&1";
 
 // /////////////////////////////////////////////
 /* Helpers */

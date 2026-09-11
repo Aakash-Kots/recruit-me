@@ -27,6 +27,7 @@ import type { AssessmentSandbox } from "@/server/db/types";
 import { resolveSandboxProvider } from "@/server/sandbox/resolve-sandbox-provider";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
+import { ensureDefaultWorktree } from "@/server/services/workbench/ensure-default-worktree";
 import {
   buildSandboxEnvs,
   findLiveSandbox,
@@ -35,6 +36,7 @@ import {
   markSandboxFailed,
   markSandboxRunning,
   markSandboxTerminated,
+  mintSandboxAccessToken,
   touchSandboxActivity,
 } from "@/server/services/workbench/helpers";
 
@@ -54,8 +56,17 @@ type ClaimedSandbox = {
 };
 
 type StartSandboxInput = {
+  userId: string;
   assessmentId: string;
   sandbox: AssessmentSandbox;
+  database: DbOrTransaction;
+};
+
+type ToRunningResultInput = {
+  userId: string;
+  assessmentId: string;
+  sandboxId: string;
+  daemonUrl: string | null;
   database: DbOrTransaction;
 };
 
@@ -63,9 +74,34 @@ type StartSandboxInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
+// The one place a running workbench is described, so the worktree row and the
+// socket credential exist by the time the browser is told the box is up.
+async function toRunningResult({
+  userId,
+  assessmentId,
+  sandboxId,
+  daemonUrl,
+  database,
+}: ToRunningResultInput): Promise<OpenWorkbenchResult> {
+  await ensureDefaultWorktree({ assessmentId, database });
+  const minted = await mintSandboxAccessToken({
+    assessmentId,
+    sandboxId,
+    userId,
+  });
+
+  return {
+    sandboxStatus: WorkbenchSandboxStatus.Running,
+    daemonUrl,
+    accessToken: minted.token,
+    expiresAt: minted.expiresAt,
+  };
+}
+
 // Every provider call is outside the transaction: creating a box takes tens of
 // seconds and the assessment lock must not be held across it.
 async function startSandbox({
+  userId,
   assessmentId,
   sandbox,
   database,
@@ -93,10 +129,13 @@ async function startSandbox({
       database,
     });
 
-    return {
-      sandboxStatus: WorkbenchSandboxStatus.Running,
+    return toRunningResult({
+      userId,
+      assessmentId,
+      sandboxId: sandbox.id,
       daemonUrl: handle.daemonUrl,
-    };
+      database,
+    });
   } catch (error) {
     // The row is retired rather than left `creating`, so the partial unique
     // index does not block the candidate's next attempt.
@@ -110,6 +149,8 @@ async function startSandbox({
 }
 
 async function resumeSandbox({
+  userId,
+  assessmentId,
   sandbox,
   database,
 }: StartSandboxInput): Promise<OpenWorkbenchResult> {
@@ -131,15 +172,19 @@ async function resumeSandbox({
     database,
   });
 
-  return {
-    sandboxStatus: WorkbenchSandboxStatus.Running,
+  return toRunningResult({
+    userId,
+    assessmentId,
+    sandboxId: sandbox.id,
     daemonUrl: handle.daemonUrl,
-  };
+    database,
+  });
 }
 
 // A sandbox the provider has forgotten leaves a live row nothing can resume, so
 // it is retired here and the caller starts a fresh one.
 async function replaceGoneSandbox({
+  userId,
   assessmentId,
   sandbox,
   database,
@@ -156,7 +201,7 @@ async function replaceGoneSandbox({
     .returning();
   if (!created) throw new SandboxProvisionError();
 
-  return startSandbox({ assessmentId, sandbox: created, database });
+  return startSandbox({ userId, assessmentId, sandbox: created, database });
 }
 
 // /////////////////////////////////////////////
@@ -238,20 +283,22 @@ export async function openWorkbench({
   switch (plan) {
     case OpenWorkbenchPlan.Create:
     case OpenWorkbenchPlan.RecreateStale:
-      return startSandbox({ assessmentId, sandbox, database });
+      return startSandbox({ userId, assessmentId, sandbox, database });
 
     case OpenWorkbenchPlan.Report:
       return {
         sandboxStatus: WorkbenchSandboxStatus.Creating,
         daemonUrl: null,
+        accessToken: null,
+        expiresAt: null,
       };
 
     case OpenWorkbenchPlan.Resume:
       try {
-        return await resumeSandbox({ assessmentId, sandbox, database });
+        return await resumeSandbox({ userId, assessmentId, sandbox, database });
       } catch (error) {
         if (!(error instanceof SandboxGoneError)) throw error;
-        return replaceGoneSandbox({ assessmentId, sandbox, database });
+        return replaceGoneSandbox({ userId, assessmentId, sandbox, database });
       }
 
     case OpenWorkbenchPlan.Verify: {
@@ -260,7 +307,7 @@ export async function openWorkbench({
       );
       const providerSandboxId = sandbox.providerSandboxId;
       if (providerSandboxId === null) {
-        return replaceGoneSandbox({ assessmentId, sandbox, database });
+        return replaceGoneSandbox({ userId, assessmentId, sandbox, database });
       }
 
       const runtimeState = await provider.readRuntimeState(providerSandboxId);
@@ -273,14 +320,17 @@ export async function openWorkbench({
             timeoutMs: WORKBENCH_SANDBOX_TIMEOUT_MS,
           });
           await touchSandboxActivity({ sandboxId: sandbox.id, database });
-          return {
-            sandboxStatus: WorkbenchSandboxStatus.Running,
+          return toRunningResult({
+            userId,
+            assessmentId,
+            sandboxId: sandbox.id,
             daemonUrl: sandbox.daemonUrl,
-          };
+            database,
+          });
         case SandboxRuntimeState.Paused:
-          return resumeSandbox({ assessmentId, sandbox, database });
+          return resumeSandbox({ userId, assessmentId, sandbox, database });
         case SandboxRuntimeState.Gone:
-          return replaceGoneSandbox({ assessmentId, sandbox, database });
+          return replaceGoneSandbox({ userId, assessmentId, sandbox, database });
       }
     }
   }

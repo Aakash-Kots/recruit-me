@@ -50,3 +50,61 @@ export enum WorkbenchPane {
   Terminal = "terminal",
   DiffPanel = "diff_panel",
 }
+
+// Mirrors the `worktree_status` pgEnum in schema.ts.
+/** Whether a worktree row is still one the daemon should materialize. */
+export enum WorktreeStatus {
+  Active = "active",
+  Deleted = "deleted",
+}
+
+// A literal, never a prefixed string: zod rejects a non-literal discriminator,
+// so the parameterized part of a channel travels beside it as `channelId`.
+/** The multiplexed streams of the browser-to-daemon socket. */
+export enum WorkbenchChannel {
+  Control = "control",
+  Terminal = "terminal",
+  Agent = "agent",
+  Fs = "fs",
+}
+
+/** How far the daemon has got turning an empty sandbox into a working clone. */
+export enum WorkbenchBootstrapStage {
+  Cloning = "cloning",
+  ConfiguringGit = "configuring_git",
+  CreatingWorktrees = "creating_worktrees",
+  Ready = "ready",
+  Failed = "failed",
+}
+
+/** What the browser's socket is doing, as the shell renders it. */
+export enum WorkbenchConnectionStatus {
+  Idle = "idle",
+  Connecting = "connecting",
+  Connected = "connected",
+  Reconnecting = "reconnecting",
+  Failed = "failed",
+}
+
+/** Daemon-to-browser frames on the `control` channel. */
+export enum ControlServerFrameKind {
+  BootstrapProgress = "bootstrap_progress",
+  Status = "status",
+  ReplayGap = "replay_gap",
+  Error = "error",
+}
+
+/** Browser-to-daemon frames on the `control` channel. */
+export enum ControlClientFrameKind {
+  Attach = "attach",
+  Heartbeat = "heartbeat",
+}
+
+/** Every transition the workbench store folds through its reducers. */
+export enum WorkbenchDispatchKind {
+  SocketConnecting = "socket_connecting",
+  SocketOpened = "socket_opened",
+  SocketClosed = "socket_closed",
+  ServerFrame = "server_frame",
+  WorktreeActivated = "worktree_activated",
+}

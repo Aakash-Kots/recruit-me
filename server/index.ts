@@ -4,6 +4,7 @@ import { serve as serveInngest } from "inngest/hono";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
+import { workbenchDaemonRoutes } from "./routes/workbench-daemon";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -31,6 +32,7 @@ app.use(
 app.get("/health", (c) => c.json({ status: "ok" }));
 
 app.route("/api/webhooks/github", githubWebhookRoutes);
+app.route("/api/workbench/daemon", workbenchDaemonRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.
 app.on(
