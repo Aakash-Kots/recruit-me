@@ -183,6 +183,13 @@
       "when": 1789099744849,
       "tag": "0025_narrow_mimic",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1789157448667,
+      "tag": "0026_bizarre_lockjaw",
+      "breakpoints": true
     }
   ]
 }
