@@ -57,6 +57,8 @@ import {
   GIT_SHA_PATTERN,
   WORKBENCH_BRANCH_PUSH_MAX_SHAS,
   WORKBENCH_FILE_PATH_MAX_CHARS,
+  WORKBENCH_AGENT_TOKEN_MAX_CHARS,
+  WORKBENCH_AGENT_TOKEN_MIN_CHARS,
   WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS,
   WORKBENCH_PROMPT_TEXT_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
@@ -81,6 +83,7 @@ import {
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
+  AgentCredentialStatus,
   AgentProviderKind,
   AgentTurnErrorKind,
   AssessmentSessionEventKind,
@@ -1505,6 +1508,36 @@ export const daemonHeartbeatSchema = z.object({
 });
 export type DaemonHeartbeat = z.infer<typeof daemonHeartbeatSchema>;
 
+// The token is validated for shape and length only; whether it actually
+// authenticates is a runtime fact the setup-token exchange already proved.
+/** The body the daemon POSTs to escrow a captured agent token. */
+export const saveAgentCredentialBodySchema = z.object({
+  provider: z.enum(AgentProviderKind),
+  token: z
+    .string()
+    .min(WORKBENCH_AGENT_TOKEN_MIN_CHARS)
+    .max(WORKBENCH_AGENT_TOKEN_MAX_CHARS),
+});
+export type SaveAgentCredentialBody = z.infer<
+  typeof saveAgentCredentialBodySchema
+>;
+
+/** The body the daemon POSTs when a turn proved the token is bad. */
+export const markAgentCredentialInvalidBodySchema = z.object({
+  provider: z.enum(AgentProviderKind),
+});
+export type MarkAgentCredentialInvalidBody = z.infer<
+  typeof markAgentCredentialInvalidBodySchema
+>;
+
+/** The input the disconnect action takes to revoke a candidate's credential. */
+export const disconnectAgentCredentialSchema = z.object({
+  provider: z.enum(AgentProviderKind),
+});
+export type DisconnectAgentCredentialInput = z.infer<
+  typeof disconnectAgentCredentialSchema
+>;
+
 // Two nested unions: the outer picks the channel, the inner the frame. A
 // discriminator has to be a literal, so a channel's parameterised half travels
 // beside it as `channelId` rather than inside a "terminal:<id>" string.
@@ -1555,6 +1588,18 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
         requestId: z.string().nullable(),
         code: z.string().min(1),
         message: z.string().min(1),
+      }),
+    }),
+    // The token itself never travels here; only its status and the last-4 hint
+    // the panel renders. Sent when a connect finishes or a turn invalidates it.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.AgentCredentialChanged),
+      payload: z.object({
+        status: z.enum(AgentCredentialStatus),
+        tokenHint: z.string().nullable(),
       }),
     }),
   ]),
@@ -1624,6 +1669,24 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       channel: z.literal(WorkbenchChannel.Control),
       requestId: z.string().min(1),
       kind: z.literal(ControlClientFrameKind.Heartbeat),
+      payload: z.object({}),
+    }),
+    // Starts `claude setup-token` in a dedicated PTY the daemon streams on the
+    // reserved setup-token terminal channel; carries no data.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.ClaudeConnectStart),
+      payload: z.object({}),
+    }),
+    // Sent after the disconnect action has revoked at rest, so the live sandbox
+    // drops the in-memory token without waiting for the next open.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.ClaudeDisconnect),
       payload: z.object({}),
     }),
   ]),

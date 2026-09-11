@@ -12,14 +12,22 @@ import { openAssessmentWorkbench } from "@/app/dashboard/actions";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
+  AgentCredentialStatus,
+  AgentProviderKind,
+  ControlServerFrameKind,
   TelemetrySurface,
   WorkbenchBootstrapStage,
+  WorkbenchChannel,
   WorkbenchConnectionStatus,
   WorkbenchPane,
   WorkbenchSandboxStatus,
   WorkbenchTerminalDrawerStatus,
 } from "@/lib/enums/workbench";
-import type { WorkbenchTerminalSession } from "@/lib/types/workbench";
+import type {
+  AgentCredentialView,
+  WorkbenchChannelRef,
+  WorkbenchTerminalSession,
+} from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import {
   ResizableHandle,
@@ -27,6 +35,7 @@ import {
   ResizablePanelGroup,
 } from "@/shadcn-components/resizable";
 import { useWorkbenchStore } from "@/stores/workbench-store";
+import { ClaudeConnectPanel } from "./claude-connect-panel";
 import { TerminalDrawer } from "./terminal-drawer";
 import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 
@@ -36,6 +45,8 @@ import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 
 type WorkbenchShellProps = {
   assessmentId: string;
+  /** The candidate's Claude credential at page load; live changes arrive by frame. */
+  initialCredential: AgentCredentialView | null;
 };
 
 type PlaceholderPaneProps = {
@@ -58,6 +69,13 @@ type StatusScreenProps = {
 
 const CENTER_PANEL_ID = "workbench-center";
 const AGENT_PANEL_ID = "workbench-agent";
+
+// The credential status rides the control channel, which the socket hook already
+// attaches; subscribing here only registers a listener for its frames.
+const CONTROL_CHANNEL_REF: WorkbenchChannelRef = {
+  channel: WorkbenchChannel.Control,
+  channelId: null,
+};
 
 // `useDefaultLayout` reads `localStorage` eagerly, which does not exist while
 // the shell is server-rendered; this defers every access to the browser.
@@ -121,7 +139,10 @@ function StatusScreen({
 // Opening is idempotent, so a reload, a second tab, and a retry all land on the
 // same sandbox: the shell asks for one and reports whatever it gets back.
 /** The three panes, and the screens shown while the sandbox is not yet ready. */
-export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
+export function WorkbenchShell({
+  assessmentId,
+  initialCredential,
+}: WorkbenchShellProps) {
   const connection = useWorkbenchStore((state) => state.connection);
   const bootstrap = useWorkbenchStore((state) => state.bootstrap);
   const setSandbox = useWorkbenchStore((state) => state.setSandbox);
@@ -132,12 +153,42 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isOpening, setIsOpening] = useState(false);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [credential, setCredential] = useState<AgentCredentialView | null>(
+    initialCredential,
+  );
 
   const socket = useWorkbenchSocket({
     assessmentId,
     daemonUrl: connection.daemonUrl,
     accessToken,
   });
+
+  // The external system is the control channel: the daemon announces a completed
+  // connect (or an invalidated token) here, and the panel follows without a reload.
+  useEffect(() => {
+    return socket.subscribeChannel({
+      channelRef: CONTROL_CHANNEL_REF,
+      onFrame: (frame) => {
+        if (
+          frame.channel !== WorkbenchChannel.Control ||
+          frame.kind !== ControlServerFrameKind.AgentCredentialChanged
+        ) {
+          return;
+        }
+
+        const { status, tokenHint } = frame.payload;
+        const now = new Date();
+        const isActive = status === AgentCredentialStatus.Active;
+        setCredential((previous) => ({
+          provider: AgentProviderKind.ClaudeCode,
+          status,
+          tokenHint,
+          connectedAt: isActive ? now : (previous?.connectedAt ?? now),
+          lastVerifiedAt: isActive ? now : (previous?.lastVerifiedAt ?? null),
+        }));
+      },
+    });
+  }, [socket]);
 
   // One live xterm per worktree, held here because this component is mounted for
   // the whole session while the pane it renders into is not.
@@ -356,9 +407,10 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
             data-telemetry-surface={TelemetrySurface.Agent}
           >
             {bootstrap.stage === WorkbenchBootstrapStage.Ready ? (
-              <PlaceholderPane
-                title="Agent"
-                note="The agent conversation arrives in 07."
+              <ClaudeConnectPanel
+                credential={credential}
+                socket={socket}
+                onDisconnected={() => setCredential(null)}
               />
             ) : (
               <WorkbenchBootstrapProgress

@@ -11,12 +11,20 @@ import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-sessio
 import {
   daemonHeartbeatSchema,
   daemonTelemetryBatchSchema,
+  markAgentCredentialInvalidBodySchema,
+  saveAgentCredentialBodySchema,
 } from "@/lib/schemas";
 import type {
   DaemonBootstrap,
   GitCredentialsResponse,
 } from "@/lib/schemas";
-import type { SessionEventIngestResult } from "@/lib/types/workbench";
+import type {
+  AgentCredentialView,
+  SessionEventIngestResult,
+} from "@/lib/types/workbench";
+import { markAgentCredentialInvalid } from "@/server/services/workbench/mark-agent-credential-invalid";
+import { saveAgentCredential } from "@/server/services/workbench/save-agent-credential";
+import { resolveCandidateProfileForSandbox } from "@/server/services/workbench/helpers";
 import { loadDaemonBootstrap } from "@/server/services/workbench/load-daemon-bootstrap";
 import { mintGitCredentials } from "@/server/services/workbench/mint-git-credentials";
 import { recordDaemonHeartbeat } from "@/server/services/workbench/record-daemon-heartbeat";
@@ -37,6 +45,10 @@ const HEARTBEAT_BODY_LIMIT_BYTES = 1024;
 
 // Two hundred events of the largest payload the service stores, plus envelopes.
 const TELEMETRY_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
+
+// A provider name and a token capped at a few hundred chars; anything larger is
+// not a credential the setup-token flow produced.
+const AGENT_CREDENTIAL_BODY_LIMIT_BYTES = 4 * 1024;
 
 // In memory rather than Redis: one sandbox talks to one Hono process for the
 // life of a tunnel, and the limit exists to stop a runaway loop, not to meter.
@@ -130,6 +142,50 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
           preRejectedCount: rejectedCount,
         });
         return c.json<{ data: SessionEventIngestResult }>({ data: result }, 200);
+      } catch (error) {
+        return toDaemonErrorResponse(c, error);
+      }
+    },
+  )
+  // The daemon escrows the candidate's token here after setup-token exits clean;
+  // the candidate is resolved from the authenticated assessment, never the body.
+  .post(
+    "/agent-credentials",
+    bodyLimit({ maxSize: AGENT_CREDENTIAL_BODY_LIMIT_BYTES }),
+    zValidator("json", saveAgentCredentialBodySchema),
+    async (c) => {
+      try {
+        const { provider, token } = c.req.valid("json");
+        const candidateProfileId = await resolveCandidateProfileForSandbox({
+          assessmentId: c.get("sandbox").assessmentId,
+        });
+        const view = await saveAgentCredential({
+          candidateProfileId,
+          provider,
+          token,
+        });
+        return c.json<{ data: AgentCredentialView }>({ data: view });
+      } catch (error) {
+        return toDaemonErrorResponse(c, error);
+      }
+    },
+  )
+  // A turn that failed to authenticate flags the row so the panel shows Reconnect.
+  .post(
+    "/agent-credentials/invalid",
+    bodyLimit({ maxSize: AGENT_CREDENTIAL_BODY_LIMIT_BYTES }),
+    zValidator("json", markAgentCredentialInvalidBodySchema),
+    async (c) => {
+      try {
+        const { provider } = c.req.valid("json");
+        const candidateProfileId = await resolveCandidateProfileForSandbox({
+          assessmentId: c.get("sandbox").assessmentId,
+        });
+        const view = await markAgentCredentialInvalid({
+          candidateProfileId,
+          provider,
+        });
+        return c.json<{ data: AgentCredentialView }>({ data: view });
       } catch (error) {
         return toDaemonErrorResponse(c, error);
       }

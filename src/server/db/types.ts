@@ -13,6 +13,7 @@ import type {
   assessmentWorktree,
   call,
   callParticipant,
+  candidateAgentCredential,
   candidateProfile,
   claimEvidence,
   githubAccount,
@@ -60,6 +61,9 @@ export type OrganizationInvitation = InferSelectModel<typeof invitation>;
 export type OrganizationJoinLink = InferSelectModel<typeof organizationJoinLink>;
 
 export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
+export type CandidateAgentCredential = InferSelectModel<
+  typeof candidateAgentCredential
+>;
 
 export type GithubAccount = InferSelectModel<typeof githubAccount>;
 

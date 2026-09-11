@@ -2,6 +2,8 @@ import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 import type { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
 import type {
+  AgentCredentialStatus,
+  AgentProviderKind,
   AssessmentSessionEventKind,
   DaemonIpcEventKind,
   IdleMachineInputKind,
@@ -174,6 +176,17 @@ export type AuthenticatedSandbox = {
   assessmentId: string;
   providerSandboxId: string | null;
   status: WorkbenchSandboxStatus;
+};
+
+// The token is deliberately absent: only findActiveAgentCredentialToken ever
+// produces plaintext, and only into a sandbox env, never into a view.
+/** A candidate's agent credential as any UI or route may see it. */
+export type AgentCredentialView = {
+  provider: AgentProviderKind;
+  status: AgentCredentialStatus;
+  tokenHint: string | null;
+  connectedAt: Date;
+  lastVerifiedAt: Date | null;
 };
 
 /** The git identity commits made inside the sandbox are authored under. */
@@ -421,6 +434,18 @@ export type CreateTelemetryQueueInput = {
   transport: TelemetryTransport;
   /** Told whenever events are given up on, so the emitter can say so. */
   onDropped: (droppedCount: number) => void;
+};
+
+// The token is scrubbed from what the browser sees, but the reader holds the
+// raw value long enough to escrow it: the one place plaintext exists off-DB.
+/** A scanner over a PTY stream: redacts secrets for broadcast, captures the agent token. */
+export type RedactingPtyReader = {
+  /** Feed a chunk; returns the part safe to broadcast, secrets redacted and any straddling token held back. */
+  push: (chunk: string) => string;
+  /** Emit whatever was held back once the stream ends, redacted. */
+  flush: () => string;
+  /** The full OAuth token seen so far, or null if none has appeared. */
+  capturedToken: () => string | null;
 };
 
 /** A running telemetry queue: events go in, batches go out on their own. */

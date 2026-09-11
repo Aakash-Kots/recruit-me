@@ -4,6 +4,8 @@ import {
   WorkbenchBootstrapStage,
 } from "@/lib/enums/workbench";
 import type { WorkbenchWorktree } from "@/lib/schemas";
+import { createCredentialStore } from "./agent-credential/credential-store.ts";
+import { createSetupTokenFlow } from "./agent-credential/setup-token-flow.ts";
 import { runBootstrap } from "./bootstrap/run-bootstrap.ts";
 import { readDaemonEnv } from "./daemon-env.ts";
 import { createHonoClient } from "./hono-client/hono-client.ts";
@@ -24,6 +26,16 @@ const broadcaster = createBroadcaster();
 const client = createHonoClient(env);
 const forwarder = createTelemetryForwarder({ client });
 
+// Seeded from the injected token when a sealed row was found at open; the
+// setup-token flow overwrites it once the candidate connects a fresh one.
+const credentialStore = createCredentialStore(env.agentToken);
+const setupToken = createSetupTokenFlow({
+  broadcaster,
+  client,
+  forwarder,
+  credentialStore,
+});
+
 // A push needs a repository, so nothing reads this before bootstrap sets it.
 let readyWorktrees: readonly WorkbenchWorktree[] = [];
 
@@ -32,7 +44,7 @@ let readyWorktrees: readonly WorkbenchWorktree[] = [];
 // Constructed empty because the shells need worktree paths that only exist
 // once bootstrap has settled, and the listener deliberately starts before it.
 const terminals = createTerminalChannel({ broadcaster });
-startWorkbenchServer({ env, broadcaster, terminals });
+startWorkbenchServer({ env, broadcaster, terminals, setupToken });
 await startLocalSocketServer({
   client,
   onIpcEvent: createIpcEventHandler({

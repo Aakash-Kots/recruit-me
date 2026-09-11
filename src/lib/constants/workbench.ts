@@ -296,3 +296,17 @@ export const WORKBENCH_SECRET_PATTERNS: readonly RegExp[] = [
 
 /** What a scrubbed secret reads as. */
 export const WORKBENCH_REDACTED_SECRET = "[redacted]";
+
+// Not a worktree id: the setup-token PTY is one command, not a shell, so it
+// rides its own reserved terminal channel that the shell path never claims.
+/** The terminal channelId the `claude setup-token` PTY streams on. */
+export const WORKBENCH_SETUP_TOKEN_CHANNEL_ID = "claude-setup-token";
+
+// Captures the OAuth token `claude setup-token` prints so the reader can hold it
+// for escrow; redaction of the stream still runs through WORKBENCH_SECRET_PATTERNS.
+/** The shape of the Claude Code OAuth token in the setup-token output. */
+export const WORKBENCH_AGENT_OAUTH_TOKEN_PATTERN = /sk-ant-oat[\w-]+/;
+
+/** Bounds the escrowed agent token: long enough to hold one, short enough to reject junk. */
+export const WORKBENCH_AGENT_TOKEN_MIN_CHARS = 20;
+export const WORKBENCH_AGENT_TOKEN_MAX_CHARS = 500;

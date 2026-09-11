@@ -4,6 +4,7 @@ import {
   WORKBENCH_WS_PONG_TIMEOUT_MS,
 } from "@/lib/constants/workbench";
 import type { Server } from "bun";
+import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { DaemonEnv } from "../daemon-env.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import { DAEMON_VERSION } from "../version.ts";
@@ -20,6 +21,7 @@ type StartWorkbenchServerInput = {
   env: DaemonEnv;
   broadcaster: Broadcaster;
   terminals: TerminalChannel;
+  setupToken: SetupTokenFlow;
 };
 
 // /////////////////////////////////////////////
@@ -40,6 +42,7 @@ export function startWorkbenchServer({
   env,
   broadcaster,
   terminals,
+  setupToken,
 }: StartWorkbenchServerInput): Server<WorkbenchSocketData> {
   const server = Bun.serve<WorkbenchSocketData>({
     port: env.port,
@@ -84,6 +87,7 @@ export function startWorkbenchServer({
           raw: typeof message === "string" ? message : message.toString(),
           broadcaster,
           terminals,
+          setupToken,
         });
       },
 

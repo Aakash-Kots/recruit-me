@@ -5,6 +5,8 @@ import {
   type DaemonHeartbeat,
   type DaemonTelemetryBatch,
   type GitCredentialsResponse,
+  type MarkAgentCredentialInvalidBody,
+  type SaveAgentCredentialBody,
 } from "@/lib/schemas";
 import type { TelemetryResponse } from "@/lib/types/workbench";
 import type { DaemonEnv } from "../daemon-env.ts";
@@ -20,6 +22,12 @@ export type HonoClient = {
   sendHeartbeat: (heartbeat: DaemonHeartbeat) => Promise<void>;
   /** One attempt, answered with the status; throws only when nothing answered. */
   postTelemetry: (batch: DaemonTelemetryBatch) => Promise<TelemetryResponse>;
+  /** Escrow a captured token; the server seals it keyed to the candidate. */
+  saveAgentCredential: (body: SaveAgentCredentialBody) => Promise<void>;
+  /** Flag the credential invalid after a turn failed to authenticate. */
+  markAgentCredentialInvalid: (
+    body: MarkAgentCredentialInvalidBody,
+  ) => Promise<void>;
 };
 
 type RequestJsonInput = {
@@ -123,6 +131,22 @@ export function createHonoClient(env: DaemonEnv): HonoClient {
         path: "/api/workbench/daemon/heartbeat",
         method: "POST",
         body: heartbeat,
+      });
+    },
+
+    saveAgentCredential: async (body) => {
+      await requestJson({
+        path: "/api/workbench/daemon/agent-credentials",
+        method: "POST",
+        body,
+      });
+    },
+
+    markAgentCredentialInvalid: async (body) => {
+      await requestJson({
+        path: "/api/workbench/daemon/agent-credentials/invalid",
+        method: "POST",
+        body,
       });
     },
 

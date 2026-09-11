@@ -52,3 +52,17 @@ export class WorkbenchAccessDeniedError extends AppError {
     super("WORKBENCH_ACCESS_DENIED", message);
   }
 }
+
+/** No agent credential exists for the candidate and provider. */
+export class AgentCredentialNotFoundError extends AppError {
+  constructor(message = "No agent credential is connected") {
+    super("AGENT_CREDENTIAL_NOT_FOUND", message);
+  }
+}
+
+/** The agent credential could not be sealed or persisted. */
+export class AgentCredentialSaveError extends AppError {
+  constructor(message = "The agent credential could not be saved") {
+    super("AGENT_CREDENTIAL_SAVE_FAILED", message);
+  }
+}

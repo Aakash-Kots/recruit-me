@@ -7,6 +7,10 @@ vi.mock("@/env", () => ({
   },
 }));
 
+// `helpers.ts` imports the db client for a default parameter elsewhere in the
+// module; `buildSandboxEnvs` never touches it, so a bare stub keeps this a unit.
+vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
+
 const { buildSandboxEnvs } = await import("@/server/services/workbench/helpers");
 
 // /////////////////////////////////////////////
