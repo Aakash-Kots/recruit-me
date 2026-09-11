@@ -23,6 +23,7 @@ import {
 import { PlatformRole } from "@/lib/enums/platform";
 import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
+  AgentTranscriptEntry,
   ParsedResume,
   ResumeRevisionDraft,
   SessionEventPayload,
@@ -302,6 +303,21 @@ export const agentCredentialStatusEnum = pgEnum("agent_credential_status", [
   "active",
   "revoked",
   "invalid",
+]);
+
+export const agentSessionStatusEnum = pgEnum("agent_session_status", [
+  "idle",
+  "running",
+  "interrupted",
+  "errored",
+  "closed",
+]);
+
+export const agentMessageRoleEnum = pgEnum("agent_message_role", [
+  "user",
+  "assistant",
+  "tool",
+  "system",
 ]);
 
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
@@ -1288,9 +1304,10 @@ export const assessmentSessionEvent = pgTable(
     worktreeId: text("worktree_id").references(() => assessmentWorktree.id, {
       onDelete: "set null",
     }),
-    // A reference to assessment_agent_session arrives with that table; until
-    // then ingest refuses non-null values so the constraint lands on nulls.
-    agentSessionId: text("agent_session_id"),
+    agentSessionId: text("agent_session_id").references(
+      () => assessmentAgentSession.id,
+      { onDelete: "set null" },
+    ),
     kind: assessmentSessionEventKindEnum("kind").notNull(),
     source: sessionEventSourceEnum("source").notNull(),
     payload: jsonb("payload").$type<SessionEventPayload>().notNull(),
@@ -1313,6 +1330,78 @@ export const assessmentSessionEvent = pgTable(
       table.assessmentId,
       table.kind,
       table.occurredAt,
+    ),
+  ],
+);
+
+// One Claude Agent SDK conversation, bound to one worktree and shown as one tab.
+// assessmentId is denormalized so the loaders and 09's rollups never join through
+// the worktree.
+export const assessmentAgentSession = pgTable(
+  "assessment_agent_session",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    worktreeId: text("worktree_id")
+      .notNull()
+      .references(() => assessmentWorktree.id, { onDelete: "cascade" }),
+    provider: agentProviderEnum("provider").notNull(),
+    providerSessionId: text("provider_session_id"),
+    title: text("title").notNull(),
+    status: agentSessionStatusEnum("status").notNull().default("idle"),
+    turnCount: integer("turn_count").notNull().default(0),
+    inputTokens: bigint("input_tokens", { mode: "number" })
+      .notNull()
+      .default(0),
+    outputTokens: bigint("output_tokens", { mode: "number" })
+      .notNull()
+      .default(0),
+    // An SDK-side estimate in nano-dollars, reported even on a subscription; never billed.
+    reportedCostNanoUsd: bigint("reported_cost_nano_usd", { mode: "number" })
+      .notNull()
+      .default(0),
+    lastMessageAt: timestamp("last_message_at"),
+    closedAt: timestamp("closed_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("assessment_agent_session_assessment_status_idx").on(
+      table.assessmentId,
+      table.status,
+    ),
+    index("assessment_agent_session_worktree_idx").on(table.worktreeId),
+  ],
+);
+
+// Append-only transcript rows, keyed by a per-session ordinal the unique index
+// makes idempotent, so a replayed telemetry batch conflicts instead of doubling.
+export const assessmentAgentMessage = pgTable(
+  "assessment_agent_message",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    agentSessionId: text("agent_session_id")
+      .notNull()
+      .references(() => assessmentAgentSession.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull(),
+    role: agentMessageRoleEnum("role").notNull(),
+    payload: jsonb("payload").$type<AgentTranscriptEntry>().notNull(),
+    occurredAt: timestamp("occurred_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("assessment_agent_message_session_ordinal_idx").on(
+      table.agentSessionId,
+      table.ordinal,
     ),
   ],
 );
