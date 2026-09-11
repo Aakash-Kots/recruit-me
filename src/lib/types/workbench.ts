@@ -2,6 +2,12 @@ import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 import type { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
 import type {
+  AssessmentSessionEventKind,
+  DaemonIpcEventKind,
+  TelemetryQueueActionKind,
+  TelemetryQueueEffectKind,
+  TelemetrySendMode,
+  TelemetrySendOutcomeKind,
   TerminalClosedReason,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
@@ -11,6 +17,8 @@ import type {
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
 import type {
+  DaemonIpcEvent,
+  SessionEventInput,
   WorkbenchClientFrame,
   WorkbenchServerFrame,
   WorkbenchWorktree,
@@ -256,4 +264,202 @@ export type WorkbenchTerminalSession = {
   hostElement: HTMLDivElement;
   /** Drops this PTY's socket subscription; called only on disposal. */
   unsubscribe: (() => void) | null;
+};
+
+// Distributive, so each kind keeps its own payload: a plain Omit over the union
+// would collapse `payload` to the union of every kind's.
+type OmitSessionEventEnvelope<Event> = Event extends unknown
+  ? Omit<Event, "clientEventId" | "occurredAt">
+  : never;
+
+/** A session event before its emitter stamps the id and time; `kind` still fixes `payload`. */
+export type SessionEventDraft = OmitSessionEventEnvelope<SessionEventInput>;
+
+// Distributive for the same reason as the envelope omit above.
+type PickSessionEventFact<Event extends SessionEventInput> = Event extends unknown
+  ? Pick<Event, "kind" | "payload">
+  : never;
+
+/** A sandbox transition the server records about itself: a kind paired with its payload. */
+export type ServerSessionEventFact = PickSessionEventFact<
+  Extract<
+    SessionEventInput,
+    {
+      kind:
+        | AssessmentSessionEventKind.SandboxCreated
+        | AssessmentSessionEventKind.SandboxResumed
+        | AssessmentSessionEventKind.SandboxPaused
+        | AssessmentSessionEventKind.SandboxTerminated;
+    }
+  >
+>;
+
+/** A draft beside the moment it describes, for events that did not happen just now. */
+export type TimedSessionEventDraft = {
+  draft: SessionEventDraft;
+  occurredAt: Date;
+};
+
+/** What one telemetry batch did to the event table; counts only. */
+export type SessionEventIngestResult = {
+  acceptedCount: number;
+  duplicateCount: number;
+  rejectedCount: number;
+};
+
+/** The events of a batch that parsed, beside how many did not. */
+export type PartitionedSessionEvents = {
+  events: SessionEventInput[];
+  rejectedCount: number;
+};
+
+/** One event's emitter-clock time and the server-clock facts that correct it. */
+export type CorrectEventOccurredAtInput = {
+  occurredAt: Date;
+  sentAt: Date;
+  receivedAt: Date;
+  /** Nothing in a session legitimately happened before the candidate accepted. */
+  acceptedAt: Date;
+};
+
+/** What decides whether an assessment still takes telemetry. */
+export type IsTelemetryIngestOpenInput = {
+  status: AssessmentStatus;
+  submittedAt: Date | null;
+  closedAt: Date | null;
+  receivedAt: Date;
+};
+
+/** The HTTP answer a telemetry edge gave, as a transport reads it. */
+export type TelemetryResponse = {
+  status: number;
+  /** The raw `Retry-After` header, if the edge sent one. */
+  retryAfter: string | null;
+};
+
+/** What a queue does with a batch once its edge has answered. */
+export type TelemetrySendOutcome =
+  | { kind: TelemetrySendOutcomeKind.Accepted }
+  | { kind: TelemetrySendOutcomeKind.Retry; retryAfterMs: number | null }
+  | { kind: TelemetrySendOutcomeKind.Drop }
+  | { kind: TelemetrySendOutcomeKind.Stop };
+
+/** The bounds one telemetry queue batches and buffers under. */
+export type TelemetryQueueConfig = {
+  flushEventCount: number;
+  flushIntervalMs: number;
+  maxEvents: number;
+  maxBatchEvents: number;
+  /** The byte budget of keepalive and beacon sends; null where the edge has no such cap. */
+  beaconMaxBytes: number | null;
+};
+
+/** One request's worth of events, identified so a late answer can be matched to it. */
+export type TelemetryQueueBatch = {
+  batchId: string;
+  mode: TelemetrySendMode;
+  events: SessionEventInput[];
+};
+
+/** Everything a telemetry queue holds between sends. */
+export type TelemetryQueueState = {
+  pending: SessionEventInput[];
+  inFlight: TelemetryQueueBatch | null;
+  retryAttempt: number;
+  nextAttemptAt: number | null;
+  oldestPendingAt: number | null;
+  /** Feeds batch ids, so the reducer never reaches for randomness. */
+  nextBatchNumber: number;
+  /** Set by a 401: the edge will never take this emitter's events again. */
+  stopped: boolean;
+};
+
+/** Every transition a telemetry queue folds; times are epoch milliseconds. */
+export type TelemetryQueueAction =
+  | { kind: TelemetryQueueActionKind.Enqueued; event: SessionEventInput; at: number }
+  | { kind: TelemetryQueueActionKind.Ticked; at: number }
+  | {
+      kind: TelemetryQueueActionKind.SendSettled;
+      batchId: string;
+      outcome: TelemetrySendOutcome;
+      at: number;
+      /** A random number in [0, 1), drawn by the caller so the reducer stays pure. */
+      jitter: number;
+    }
+  | {
+      kind: TelemetryQueueActionKind.FlushRequested;
+      mode: TelemetrySendMode.Normal | TelemetrySendMode.Keepalive;
+    }
+  | { kind: TelemetryQueueActionKind.PageUnloading };
+
+/** A side effect the queue reducer asks its shell to perform. */
+export type TelemetryQueueEffect =
+  | { kind: TelemetryQueueEffectKind.Send; batch: TelemetryQueueBatch }
+  | { kind: TelemetryQueueEffectKind.SendChunks; batches: TelemetryQueueBatch[] };
+
+/** One reducer step: the next state, what to send, and how many events it gave up on. */
+export type TelemetryQueueStep = {
+  state: TelemetryQueueState;
+  effect: TelemetryQueueEffect | null;
+  droppedCount: number;
+};
+
+// A transport that throws is read as a network failure and retried, so neither
+// edge's transport has to catch its own fetch.
+/** Sends one batch to an edge and reports what the edge said. */
+export type TelemetryTransport = (
+  batch: TelemetryQueueBatch,
+) => Promise<TelemetrySendOutcome>;
+
+/** What building a telemetry queue needs. */
+export type CreateTelemetryQueueInput = {
+  config: TelemetryQueueConfig;
+  transport: TelemetryTransport;
+  /** Told whenever events are given up on, so the emitter can say so. */
+  onDropped: (droppedCount: number) => void;
+};
+
+/** A running telemetry queue: events go in, batches go out on their own. */
+export type TelemetryQueue = {
+  /** Stamp a draft's id and time and queue it; `occurredAt` defaults to now. */
+  track: (draft: SessionEventDraft, occurredAt?: Date) => void;
+  /** Send everything queued, batch by batch, until the edge stops accepting. */
+  drain: () => Promise<void>;
+  /** Stop the timers; an answer already in flight is still folded. */
+  dispose: () => void;
+};
+
+/** A terminal command as the shell hook reported it. */
+export type DaemonTerminalCommandIpcEvent = Extract<
+  DaemonIpcEvent,
+  { kind: DaemonIpcEventKind.TerminalCommand }
+>;
+
+/** A remote-tracking ref move as the git hook reported it. */
+export type DaemonBranchPushedIpcEvent = Extract<
+  DaemonIpcEvent,
+  { kind: DaemonIpcEventKind.BranchPushed }
+>;
+
+/** What the reflog says about the remote-tracking ref a push moved. */
+export type PushReflogEntry = {
+  /** Where the remote branch was before this push; null for a new branch. */
+  previousRemoteSha: string | null;
+};
+
+/** What reading a remote-tracking ref's reflog for one move needs. */
+export type ReadPushReflogEntryInput = {
+  /** `git reflog show --format=%H%x00%gs` output, newest first. */
+  reflog: string;
+  newSha: string;
+};
+
+/** Everything a confirmed push needs to become a `branch_pushed` draft. */
+export type ToBranchPushDraftInput = {
+  branch: string;
+  headSha: string;
+  previousRemoteSha: string | null;
+  /** `git rev-list` output, newest first, fetched one past the cap to detect truncation. */
+  pushedShas: string[];
+  worktrees: readonly WorkbenchWorktree[];
 };

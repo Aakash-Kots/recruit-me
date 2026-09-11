@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { DAEMON_AUTHENTICATED_SANDBOX_STATUSES } from "@/lib/constants/workbench";
 import { SandboxNotAuthenticatedError } from "@/lib/errors/workbench";
 import { toWorkbenchSandboxStatus } from "@/lib/helpers/workbench/to-workbench-sandbox-status";
@@ -28,25 +28,38 @@ export async function authenticateSandbox({
   daemonToken,
   database = db,
 }: AuthenticateSandboxInput): Promise<AuthenticatedSandbox> {
+  const tokenHash = hashDaemonToken(daemonToken);
+  const hashPrefix = tokenHash.slice(0, 12);
+
   const [row] = await database
     .select()
     .from(assessmentSandbox)
-    .where(
-      and(
-        eq(assessmentSandbox.daemonTokenHash, hashDaemonToken(daemonToken)),
-        inArray(assessmentSandbox.status, [
-          ...DAEMON_AUTHENTICATED_SANDBOX_STATUSES,
-        ]),
-      ),
-    )
+    .where(eq(assessmentSandbox.daemonTokenHash, tokenHash))
     .limit(1);
 
-  if (!row) throw new SandboxNotAuthenticatedError();
+  if (!row) {
+    console.error(
+      `[workbench] daemon auth REJECTED: no sandbox row has daemon_token_hash ${hashPrefix}… — the row's hash is still null (daemon called /bootstrap before markSandboxRunning wrote it) or the token is stale`,
+    );
+    throw new SandboxNotAuthenticatedError();
+  }
+
+  const status = toWorkbenchSandboxStatus(row.status);
+  if (!DAEMON_AUTHENTICATED_SANDBOX_STATUSES.includes(status)) {
+    console.error(
+      `[workbench] daemon auth REJECTED: sandbox ${row.id} matched token ${hashPrefix}… but status is "${status}" (needs creating|running) — the box outlived its row`,
+    );
+    throw new SandboxNotAuthenticatedError();
+  }
+
+  console.log(
+    `[workbench] daemon authenticated: sandbox ${row.id} (assessment ${row.assessmentId}) status "${status}"`,
+  );
 
   return {
     sandboxId: row.id,
     assessmentId: row.assessmentId,
     providerSandboxId: row.providerSandboxId,
-    status: toWorkbenchSandboxStatus(row.status),
+    status,
   };
 }

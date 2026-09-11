@@ -31,6 +31,9 @@ export async function sandboxAuthMiddleware(
     : null;
 
   if (daemonToken === null) {
+    console.error(
+      `[workbench] daemon auth REJECTED: no Bearer token on ${c.req.method} ${c.req.path}`,
+    );
     return c.json(
       { error: { code: "SANDBOX_NOT_AUTHENTICATED", message: "Missing token" } },
       401,

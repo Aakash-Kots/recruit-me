@@ -1,9 +1,11 @@
+import { eq } from "drizzle-orm";
 import { WORKBENCH_SANDBOX_TIMEOUT_MS } from "@/lib/constants/workbench";
 import {
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
+  AssessmentSessionEventKind,
   OpenWorkbenchPlan,
   SandboxProviderKind,
   SandboxRuntimeState,
@@ -62,6 +64,11 @@ type StartSandboxInput = {
   database: DbOrTransaction;
 };
 
+type LaunchSandboxInput = StartSandboxInput & {
+  /** The row this one replaces because the provider forgot it; null for a first create. */
+  replacedSandboxId: string | null;
+};
+
 type ToRunningResultInput = {
   userId: string;
   assessmentId: string;
@@ -104,12 +111,25 @@ async function startSandbox({
   userId,
   assessmentId,
   sandbox,
+  replacedSandboxId,
   database,
-}: StartSandboxInput): Promise<OpenWorkbenchResult> {
-  const provider = resolveSandboxProvider(toSandboxProviderKind(sandbox.provider));
+}: LaunchSandboxInput): Promise<OpenWorkbenchResult> {
+  const providerKind = toSandboxProviderKind(sandbox.provider);
+  const provider = resolveSandboxProvider(providerKind);
   const daemonToken = generateDaemonToken();
 
   try {
+    // The daemon calls /bootstrap the instant it boots, inside provider.create,
+    // so its token hash has to be on the row before the box exists rather than
+    // deferred to markSandboxRunning, which only runs once create returns.
+    await database
+      .update(assessmentSandbox)
+      .set({ daemonTokenHash: hashDaemonToken(daemonToken) })
+      .where(eq(assessmentSandbox.id, sandbox.id));
+
+    console.log(
+      `[workbench] startSandbox: stamped daemon_token_hash on row ${sandbox.id}, creating box for assessment ${assessmentId}`,
+    );
     const handle = await provider.create({
       assessmentId,
       sandboxId: sandbox.id,
@@ -121,11 +141,19 @@ async function startSandbox({
       timeoutMs: WORKBENCH_SANDBOX_TIMEOUT_MS,
     });
 
+    console.log(
+      `[workbench] startSandbox: box ${handle.providerSandboxId} healthy, daemon at ${handle.daemonUrl}; writing hash + marking running now`,
+    );
     await markSandboxRunning({
       sandboxId: sandbox.id,
       providerSandboxId: handle.providerSandboxId,
       daemonUrl: handle.daemonUrl,
       daemonTokenHash: hashDaemonToken(daemonToken),
+      expectedStatus: WorkbenchSandboxStatus.Creating,
+      event: {
+        kind: AssessmentSessionEventKind.SandboxCreated,
+        payload: { provider: providerKind, replacedSandboxId },
+      },
       database,
     });
 
@@ -137,6 +165,10 @@ async function startSandbox({
       database,
     });
   } catch (error) {
+    console.error(
+      `[workbench] startSandbox FAILED for sandbox ${sandbox.id}:`,
+      error instanceof Error ? error.message : error,
+    );
     // The row is retired rather than left `creating`, so the partial unique
     // index does not block the candidate's next attempt.
     await markSandboxFailed({
@@ -164,11 +196,22 @@ async function resumeSandbox({
   // was started with and the stored hash still matches.
   const handle = await provider.resume(providerSandboxId);
 
+  // Expected as claimed: `paused`, or `running` when the provider paused the
+  // box on its own and the row never learned, so there is no pause to measure.
   await markSandboxRunning({
     sandboxId: sandbox.id,
     providerSandboxId: handle.providerSandboxId,
     daemonUrl: handle.daemonUrl,
     daemonTokenHash: sandbox.daemonTokenHash ?? "",
+    expectedStatus: toWorkbenchSandboxStatus(sandbox.status),
+    event: {
+      kind: AssessmentSessionEventKind.SandboxResumed,
+      payload: {
+        pausedMs: sandbox.pausedAt
+          ? Math.max(0, Date.now() - sandbox.pausedAt.getTime())
+          : null,
+      },
+    },
     database,
   });
 
@@ -201,7 +244,13 @@ async function replaceGoneSandbox({
     .returning();
   if (!created) throw new SandboxProvisionError();
 
-  return startSandbox({ userId, assessmentId, sandbox: created, database });
+  return startSandbox({
+    userId,
+    assessmentId,
+    sandbox: created,
+    replacedSandboxId: sandbox.id,
+    database,
+  });
 }
 
 // /////////////////////////////////////////////
@@ -283,7 +332,13 @@ export async function openWorkbench({
   switch (plan) {
     case OpenWorkbenchPlan.Create:
     case OpenWorkbenchPlan.RecreateStale:
-      return startSandbox({ userId, assessmentId, sandbox, database });
+      return startSandbox({
+        userId,
+        assessmentId,
+        sandbox,
+        replacedSandboxId: null,
+        database,
+      });
 
     case OpenWorkbenchPlan.Report:
       return {
