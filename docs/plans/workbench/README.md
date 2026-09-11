@@ -125,6 +125,7 @@ New tables, by PR. Same conventions as every series: `text` ids with `$defaultFn
 | 07 | — | — |
 | 08 | — | — |
 | 09 | `assessment_workbench_metrics`, `assessment_prompt` | `prompt_score_status`; `llm_call_stage` gains `workbench_prompt_score` |
+| 10 | — | `assessment_session_event_kind` gains `preview_port_opened`, `preview_port_closed`, `preview_opened` |
 
 Cascades follow the house rule: everything under an assessment cascades from `assessment` (which cascades from `candidate_profile` — a candidate who deletes their account takes their sandbox records, transcripts, and events with them). `candidate_agent_credential` cascades from `candidate_profile` directly. Terminating a sandbox deletes nothing; rows are history.
 
@@ -144,8 +145,9 @@ Cascades follow the house rule: everything under an assessment cascades from `as
 | 07 | [`07-worktrees.md`](./07-worktrees.md) | Multiple worktrees: create/delete, the left rail, per-worktree sessions, rebuild on recreate | 06 |
 | 08 | [`08-editor-and-diff.md`](./08-editor-and-diff.md) | CodeMirror editor, file tabs and quick-open, the diff panel, review-dwell capture | 06 |
 | 09 | [`09-metrics-and-prompt-scoring.md`](./09-metrics-and-prompt-scoring.md) | Rollup metrics, prompt-quality scoring, the recruiter's workbench panel | 04, 06 |
+| 10 | [`10-app-preview.md`](./10-app-preview.md) | Run the app in the sandbox and open it: port detection, the Preview menu, Node in the template | 04, 06 |
 
-01 → 02 → 03a → 03b is the spine; nothing renders without it. 03 was split at the terminal: 03a is the daemon, the protocol and git, 03b is the PTY and xterm, whose native-module risk it isolates. 04 and 05 both hang off 03b (05 reuses its PTY machinery) and can land in either order. 06 needs both (transcripts flow through 04's ingest; the agent needs 05's token). 07 and 08 are independent of each other after 06. 09 closes the loop and is the only PR the business side sees.
+01 → 02 → 03a → 03b is the spine; nothing renders without it. 03 was split at the terminal: 03a is the daemon, the protocol and git, 03b is the PTY and xterm, whose native-module risk it isolates. 04 and 05 both hang off 03b (05 reuses its PTY machinery) and can land in either order. 06 needs both (transcripts flow through 04's ingest; the agent needs 05's token). 07 and 08 are independent of each other after 06. 09 closes the loop and is the only PR the business side sees. 10 was added after the series was written; it needs only 06's toast and `useTelemetry`, so it can land any time after 06, in any order relative to 07–09.
 
 A deployment that stops after 03b has a browser terminal on a real clone — already usable. One that stops after 06 has the full agent experience on a single branch. Worktrees, editor, and metrics are additive.
 
@@ -165,6 +167,7 @@ A deployment that stops after 03b has a browser terminal on a real clone — alr
 | **Disclosure V2** | The new acceptance text covering behavioral capture, including prompt visibility. |
 | **Daemon token** | The random per-sandbox secret (stored hashed) that authenticates the daemon to Hono. |
 | **Workbench access token** | The short-TTL HMAC token a server action mints for the browser's WebSocket upgrade. |
+| **Preview** | A server the candidate (or the agent) runs in the sandbox, opened in a new tab through E2B's per-port public host. |
 
 ---
 
