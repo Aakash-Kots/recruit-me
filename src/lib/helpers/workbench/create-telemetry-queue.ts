@@ -114,6 +114,17 @@ export function createTelemetryQueue({
       }
     },
 
+    flushKeepalive: () => {
+      dispatch({
+        kind: TelemetryQueueActionKind.FlushRequested,
+        mode: TelemetrySendMode.Keepalive,
+      });
+    },
+
+    unload: () => {
+      dispatch({ kind: TelemetryQueueActionKind.PageUnloading });
+    },
+
     dispose: () => clearInterval(tick),
   };
 }

@@ -90,6 +90,7 @@ import {
   DiffRefreshReason,
   SandboxProviderKind,
   SandboxTerminationReason,
+  SessionEventSource,
   TelemetrySurface,
   TerminalClientFrameKind,
   TerminalClosedReason,
@@ -1977,6 +1978,7 @@ export const browserTelemetryBatchSchema = z.object({
   sentAt: z.iso.datetime(),
   events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
 });
+export type BrowserTelemetryBatch = z.infer<typeof browserTelemetryBatchSchema>;
 
 /** A batch from the sandbox daemon, whose assessment the bearer token already names. */
 export const daemonTelemetryBatchSchema = z.object({
@@ -1984,6 +1986,15 @@ export const daemonTelemetryBatchSchema = z.object({
   events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
 });
 export type DaemonTelemetryBatch = z.infer<typeof daemonTelemetryBatchSchema>;
+
+// Every field falls back rather than failing, so a hand-edited URL shows the
+// unfiltered first page instead of an error.
+/** The business session event log's filter and page, read from its URL. */
+export const sessionEventLogSearchParamsSchema = z.object({
+  source: z.enum(SessionEventSource).nullable().catch(null),
+  kind: z.enum(AssessmentSessionEventKind).nullable().catch(null),
+  page: z.coerce.number().int().min(1).catch(1),
+});
 
 // The shell hook base64-encodes the command because bash cannot JSON-escape
 // arbitrary bytes, and its epoch-millisecond times are the shell's own clock.

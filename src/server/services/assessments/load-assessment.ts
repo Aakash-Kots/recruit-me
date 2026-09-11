@@ -110,6 +110,7 @@ export async function loadBusinessAssessment({
     briefVersion: row.briefVersion,
     candidateName: candidate?.name ?? "",
     disclosureVersion: row.disclosureVersion,
+    environment: toAssessmentEnvironment(row.environment),
     dueAt: row.dueAt,
     isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
     submissionPullRequestNumber: row.submissionPullRequestNumber,

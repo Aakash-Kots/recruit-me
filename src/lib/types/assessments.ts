@@ -121,6 +121,7 @@ export type AssessmentBusinessDetail = {
   briefVersion: number;
   candidateName: string;
   disclosureVersion: number | null;
+  environment: AssessmentEnvironment;
   dueAt: Date | null;
   isOverdue: boolean;
   submissionPullRequestNumber: number | null;

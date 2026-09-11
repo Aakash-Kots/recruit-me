@@ -10,7 +10,7 @@ This PR also introduces the repo's first Zustand stores. The logic lives in pure
 
 ## Depends on
 
-`04-telemetry-ingest.md` (the daemon's telemetry forwarder, `POST /telemetry`, `recordSessionEvents`, the event-kind enum and payload schemas, `useTelemetry()`). `05-claude-credential.md` (the daemon's in-memory credential, `POST /agent-credentials/invalid`, the reconnect flow). Through them, `03` (daemon, WebSocket envelope, `attach`/replay, `control` channel, `/bootstrap`) and `02` (the workbench shell, `openWorkbench`, pane layout).
+`04-telemetry-ingest.md` (the daemon's telemetry forwarder, `POST /telemetry`, `recordSessionEvents`, the event-kind enum and payload schemas, and the browser's `WorkbenchTelemetry` emitter, which `06` turns into a provider). `05-claude-credential.md` (the daemon's in-memory credential, `POST /agent-credentials/invalid`, the reconnect flow). Through them, `03` (daemon, WebSocket envelope, `attach`/replay, `control` channel, `/bootstrap`) and `02` (the workbench shell, `openWorkbench`, pane layout).
 
 ---
 
@@ -436,6 +436,8 @@ Syncing Claude Code's session JSONL to Supabase Storage, so that recreation coul
 | `agent_tool_used` | daemon | each `tool_result` | `toolName`, `toolKind`, `path` from `detail` where it has one, `durationMs`, `isError`. A tool cut off by an interrupt has no result and emits nothing. |
 | `tab_switched` | browser | the candidate activates a tab (click or keyboard) | from the tab strip's `onValueChange` handler via `useTelemetry()`. Not from an effect, and not for programmatic activation (a new session, a closed neighbor) |
 
+**`useTelemetry()` ships here.** `04b` shipped `WorkbenchTelemetry` as an emitter that renders `null`, because none of its events came from a pane. `tab_switched` is the first that does, so `06` renames it `WorkbenchTelemetryProvider`, wraps the shell in it, and exposes the queue's `track` through context. `src/hooks/use-telemetry.ts` reads that context and throws outside the provider, as `04` §"`useTelemetry` and `useDwellTelemetry`" describes.
+
 Compose metrics are counts and durations only. The composer never logs keystrokes. The prompt text is the one piece of content captured, and it is disclosed under V2.
 
 ---
@@ -735,6 +737,8 @@ The decision-log row's last sentence at line 114 changes from "No vendor SDK is 
 | `src/stores/workbench-store.ts` | tab slices (or the file, if `03` did not create it) |
 | `src/stores/agent-sessions-store.ts` | **new** |
 | `src/hooks/use-workbench-socket.ts` (`03`'s) | route `agent:*` frames to the store; attach and re-attach with `claimDriver`; replay-gap reload |
+| `src/hooks/use-telemetry.ts` | **new**: `track` from the provider's context |
+| `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-telemetry.tsx` (`04b`'s) | becomes `WorkbenchTelemetryProvider`, which provides `track` through context |
 | `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/*` | **new**: the six components above |
 | `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx` (`02`'s) | mount `<Toaster />` |
 | `src/shared-components/markdown-content.tsx` | comment only |

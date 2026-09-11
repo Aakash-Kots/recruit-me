@@ -282,3 +282,16 @@ export enum TelemetrySendMode {
   Keepalive = "keepalive",
   Beacon = "beacon",
 }
+
+/** What the browser's idle machine is told about the candidate's presence. */
+export enum IdleMachineInputKind {
+  Input = "input",
+  BecameVisible = "became_visible",
+  Tick = "tick",
+}
+
+/** Which way the candidate crossed the idle threshold. */
+export enum IdleTransitionKind {
+  Started = "started",
+  Ended = "ended",
+}

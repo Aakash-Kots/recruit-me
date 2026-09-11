@@ -12,6 +12,7 @@ import { openAssessmentWorkbench } from "@/app/dashboard/actions";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
+  TelemetrySurface,
   WorkbenchBootstrapStage,
   WorkbenchConnectionStatus,
   WorkbenchPane,
@@ -349,7 +350,11 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
           defaultLayout={centerLayout.defaultLayout}
           onLayoutChanged={centerLayout.onLayoutChanged}
         >
-          <ResizablePanel id={AGENT_PANEL_ID} minSize="25">
+          <ResizablePanel
+            id={AGENT_PANEL_ID}
+            minSize="25"
+            data-telemetry-surface={TelemetrySurface.Agent}
+          >
             {bootstrap.stage === WorkbenchBootstrapStage.Ready ? (
               <PlaceholderPane
                 title="Agent"
@@ -371,6 +376,7 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
                 id={WorkbenchPane.Terminal}
                 defaultSize="35"
                 minSize="15"
+                data-telemetry-surface={TelemetrySurface.Terminal}
               >
                 {bootstrap.stage === WorkbenchBootstrapStage.Ready &&
                 activeWorktree !== undefined ? (
@@ -403,6 +409,7 @@ export function WorkbenchShell({ assessmentId }: WorkbenchShellProps) {
             id={WorkbenchPane.DiffPanel}
             defaultSize="30"
             minSize="18"
+            data-telemetry-surface={TelemetrySurface.DiffPanel}
           >
             <PlaceholderPane title="Diff" note="The diff panel arrives in 08." />
           </ResizablePanel>

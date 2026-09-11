@@ -1,3 +1,4 @@
+import type { AssessmentView } from "@/lib/enums/assessments";
 import { OrgSection } from "@/lib/enums/organizations";
 import type { PipelineView } from "@/lib/enums/pipelines";
 import { AppRoute } from "@/lib/enums/routes";
@@ -32,6 +33,8 @@ type BuildOrgBriefRouteInput = {
 type BuildOrgAssessmentRouteInput = {
   slug: string;
   assessmentId: string;
+  /** Omitted for the detail page, which is the assessment's own page. */
+  view?: AssessmentView;
 };
 
 type BuildOrgJoinRouteInput = {
@@ -80,12 +83,14 @@ export function buildOrgBriefRoute({
   return `${buildOrgRoute({ slug, section: OrgSection.Briefs })}/${encodeURIComponent(briefId)}`;
 }
 
-/** The path of one assessment's business detail page. */
+/** The path of one assessment's business detail page, or one of its nested views. */
 export function buildOrgAssessmentRoute({
   slug,
   assessmentId,
+  view,
 }: BuildOrgAssessmentRouteInput): string {
-  return `${buildOrgRoute({ slug, section: OrgSection.Assessments })}/${encodeURIComponent(assessmentId)}`;
+  const detail = `${buildOrgRoute({ slug, section: OrgSection.Assessments })}/${encodeURIComponent(assessmentId)}`;
+  return view === undefined ? detail : `${detail}/${view}`;
 }
 
 /** The path an open join link points at. */

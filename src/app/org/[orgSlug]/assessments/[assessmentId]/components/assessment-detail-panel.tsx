@@ -1,4 +1,4 @@
-import { Warning } from "@phosphor-icons/react/ssr";
+import { Pulse, Warning } from "@phosphor-icons/react/ssr";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { AssessmentBriefPanel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-brief-panel";
@@ -9,10 +9,17 @@ import { HumanReviewSummary } from "@/app/org/[orgSlug]/assessments/[assessmentI
 import { PullRequestTable } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/pull-request-table";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentStatus,
+  AssessmentView,
+} from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
-import { buildOrgLeadRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgAssessmentRoute,
+  buildOrgLeadRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import type {
   AssessmentBusinessDetail,
   AssessmentDashboard,
@@ -219,6 +226,19 @@ export async function AssessmentDetailPanel({
         >
           View the lead
         </Link>
+        {detail.environment === AssessmentEnvironment.Workbench ? (
+          <Link
+            href={buildOrgAssessmentRoute({
+              slug: orgSlug,
+              assessmentId: detail.id,
+              view: AssessmentView.Events,
+            })}
+            className="text-primary flex w-fit cursor-pointer items-center gap-1.5 text-sm hover:underline"
+          >
+            <Pulse aria-hidden className="size-3.5" />
+            Workbench events
+          </Link>
+        ) : null}
       </div>
 
       {detail.provisioningError === null ? null : (
