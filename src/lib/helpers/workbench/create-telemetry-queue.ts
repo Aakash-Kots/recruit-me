@@ -1,12 +1,13 @@
 import { WORKBENCH_TELEMETRY_TICK_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
+  AgentTranscriptEntryKind,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
   TelemetrySendMode,
   TelemetrySendOutcomeKind,
 } from "@/lib/enums/workbench";
 import { reduceTelemetryQueue } from "@/lib/helpers/workbench/reduce-telemetry-queue";
-import type { SessionEventInput } from "@/lib/schemas";
+import type { AgentTranscriptEntryInput, SessionEventInput } from "@/lib/schemas";
 import type {
   CreateTelemetryQueueInput,
   SessionEventDraft,
@@ -31,6 +32,8 @@ export function createTelemetryQueue({
 }: CreateTelemetryQueueInput): TelemetryQueue {
   let state: TelemetryQueueState = {
     pending: [],
+    pendingTranscript: [],
+    pendingTranscriptFlush: false,
     inFlight: null,
     retryAttempt: 0,
     nextAttemptAt: null,
@@ -97,6 +100,17 @@ export function createTelemetryQueue({
         occurredAt: occurredAt.toISOString(),
       };
       dispatch({ kind: TelemetryQueueActionKind.Enqueued, event, at: Date.now() });
+    },
+
+    // A turn_result closes a turn, so it forces the batch out; every other row
+    // rides the next send the events trigger, one round trip for both.
+    trackTranscript: (entry: AgentTranscriptEntryInput) => {
+      dispatch({
+        kind: TelemetryQueueActionKind.TranscriptEnqueued,
+        entry,
+        flush: entry.entry.kind === AgentTranscriptEntryKind.TurnResult,
+        at: Date.now(),
+      });
     },
 
     drain: async () => {

@@ -4,6 +4,9 @@ import {
   WorkbenchBootstrapStage,
 } from "@/lib/enums/workbench";
 import type { WorkbenchWorktree } from "@/lib/schemas";
+import { createAgentChannel } from "./agent/agent-channel.ts";
+import { createAgentSessionSupervisor } from "./agent/agent-session-supervisor.ts";
+import { createClaudeCodeAgentProvider } from "./agent/claude-code-agent-provider.ts";
 import { createCredentialStore } from "./agent-credential/credential-store.ts";
 import { createSetupTokenFlow } from "./agent-credential/setup-token-flow.ts";
 import { runBootstrap } from "./bootstrap/run-bootstrap.ts";
@@ -44,7 +47,18 @@ let readyWorktrees: readonly WorkbenchWorktree[] = [];
 // Constructed empty because the shells need worktree paths that only exist
 // once bootstrap has settled, and the listener deliberately starts before it.
 const terminals = createTerminalChannel({ broadcaster });
-startWorkbenchServer({ env, broadcaster, terminals, setupToken });
+
+// The supervisor spawns a Claude process per session on the first prompt, so it
+// too can be constructed before bootstrap: no worktree paths are read until then.
+const supervisor = createAgentSessionSupervisor({
+  broadcaster,
+  client,
+  forwarder,
+  credentialStore,
+  provider: createClaudeCodeAgentProvider(),
+});
+const agents = createAgentChannel({ supervisor });
+startWorkbenchServer({ env, broadcaster, terminals, agents, setupToken });
 await startLocalSocketServer({
   client,
   onIpcEvent: createIpcEventHandler({
@@ -67,7 +81,7 @@ setInterval(() => {
   void client
     .sendHeartbeat({
       connectedClients: broadcaster.readConnectionCount(),
-      runningTurns: 0,
+      runningTurns: supervisor.readRunningTurns(),
       daemonVersion: DAEMON_VERSION,
     })
     .catch((error: unknown) => {
@@ -81,6 +95,7 @@ const { stage, worktrees } = await runBootstrap({ client, broadcaster });
 // created, and a shell spawned into one of them would fail at `chdir`.
 if (stage === WorkbenchBootstrapStage.Ready) {
   terminals.adoptWorktrees(worktrees);
+  supervisor.adoptWorktrees(worktrees);
   readyWorktrees = worktrees;
 }
 
