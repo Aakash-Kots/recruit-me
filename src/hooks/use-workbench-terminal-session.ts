@@ -171,6 +171,7 @@ export function useWorkbenchTerminalSession({
           channel: WorkbenchChannel.Terminal,
           channelId: worktreeId,
         },
+        claimDriver: false,
         onFrame: (frame: WorkbenchServerFrame) => {
           if (frame.channel !== WorkbenchChannel.Terminal) return;
 

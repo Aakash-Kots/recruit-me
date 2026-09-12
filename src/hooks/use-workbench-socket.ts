@@ -10,6 +10,7 @@ import {
   WORKBENCH_WS_RECONNECT_MAX_MS,
 } from "@/lib/constants/workbench";
 import {
+  AgentSessionDispatchKind,
   ControlClientFrameKind,
   WorkbenchChannel,
   WorkbenchDispatchKind,
@@ -18,10 +19,12 @@ import { toWorkbenchChannelKey } from "@/lib/helpers/workbench/to-workbench-chan
 import type { WorkbenchClientFrame, WorkbenchServerFrame } from "@/lib/schemas";
 import { workbenchServerFrameSchema } from "@/lib/schemas";
 import type {
+  WorkbenchChannelAttachment,
   WorkbenchChannelRef,
   WorkbenchChannelSubscription,
   WorkbenchSocketHandle,
 } from "@/lib/types/workbench";
+import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 
 // /////////////////////////////////////////////
@@ -38,6 +41,7 @@ type UseWorkbenchSocketInput = {
 
 type ToAttachFrameInput = {
   channelRef: WorkbenchChannelRef;
+  claimDriver: boolean;
   lastSeq: number | null;
 };
 
@@ -89,6 +93,7 @@ function toReconnectDelayMs(attempt: number): number {
 /** The `attach` one channel re-subscribes with; always sent on the control channel. */
 function toAttachFrame({
   channelRef,
+  claimDriver,
   lastSeq,
 }: ToAttachFrameInput): WorkbenchClientFrame {
   const key = toWorkbenchChannelKey(channelRef);
@@ -98,9 +103,7 @@ function toAttachFrame({
     channel: WorkbenchChannel.Control,
     requestId: `attach-${key}-${Date.now()}`,
     kind: ControlClientFrameKind.Attach,
-    // Control and terminal re-subscriptions never drive an agent turn; the agent
-    // channel is the only one that claims the driver seat, and it does so in 06c.
-    payload: { ...channelRef, lastSeq, claimDriver: false },
+    payload: { ...channelRef, lastSeq, claimDriver },
   };
 }
 
@@ -132,6 +135,7 @@ export function useWorkbenchSocket({
   accessToken,
 }: UseWorkbenchSocketInput): WorkbenchSocketHandle {
   const dispatch = useWorkbenchStore((state) => state.dispatch);
+  const agentDispatch = useAgentSessionsStore((state) => state.dispatch);
 
   // In a ref rather than a dependency: a refreshed token must not tear down the
   // socket it was minted to keep alive.
@@ -147,9 +151,13 @@ export function useWorkbenchSocket({
   const socketRef = useRef<WebSocket | null>(null);
 
   // Seeded with `control`, which the hook owns; every other channel registers itself.
-  const channelRefsRef = useRef(
-    new Map<string, WorkbenchChannelRef>([
-      [toWorkbenchChannelKey(CONTROL_CHANNEL_REF), CONTROL_CHANNEL_REF],
+  // Control and terminal attachments never claim the seat — only the agent channel does.
+  const attachmentsRef = useRef(
+    new Map<string, WorkbenchChannelAttachment>([
+      [
+        toWorkbenchChannelKey(CONTROL_CHANNEL_REF),
+        { channelRef: CONTROL_CHANNEL_REF, claimDriver: false },
+      ],
     ]),
   );
   const frameListenersRef = useRef(
@@ -166,14 +174,19 @@ export function useWorkbenchSocket({
   }, []);
 
   const subscribeChannel = useCallback(
-    ({ channelRef, onFrame }: WorkbenchChannelSubscription): (() => void) => {
+    ({
+      channelRef,
+      claimDriver,
+      onFrame,
+    }: WorkbenchChannelSubscription): (() => void) => {
       const key = toWorkbenchChannelKey(channelRef);
-      channelRefsRef.current.set(key, channelRef);
-      frameListenersRef.current.set(key, onFrame);
+      attachmentsRef.current.set(key, { channelRef, claimDriver });
+      if (onFrame !== undefined) frameListenersRef.current.set(key, onFrame);
 
       send(
         toAttachFrame({
           channelRef,
+          claimDriver,
           lastSeq: lastSeqRef.current.get(key) ?? null,
         }),
       );
@@ -181,9 +194,27 @@ export function useWorkbenchSocket({
       // `lastSeq` is deliberately kept: the same worktree's terminal resumes
       // where it left off rather than replaying what it already rendered.
       return () => {
-        channelRefsRef.current.delete(key);
+        attachmentsRef.current.delete(key);
         frameListenersRef.current.delete(key);
       };
+    },
+    [send],
+  );
+
+  // Remembered before it is sent, so the reconnect after a takeover re-attaches
+  // as the driver rather than quietly handing the seat back.
+  const attachChannel = useCallback(
+    ({ channelRef, claimDriver }: WorkbenchChannelAttachment): void => {
+      const key = toWorkbenchChannelKey(channelRef);
+      attachmentsRef.current.set(key, { channelRef, claimDriver });
+
+      send(
+        toAttachFrame({
+          channelRef,
+          claimDriver,
+          lastSeq: lastSeqRef.current.get(key) ?? null,
+        }),
+      );
     },
     [send],
   );
@@ -192,8 +223,8 @@ export function useWorkbenchSocket({
   useEffect(() => {
     if (daemonUrl === null) return;
 
-    const attachments = lastSeqRef.current;
-    const channelRefs = channelRefsRef.current;
+    const lastSeqs = lastSeqRef.current;
+    const attachments = attachmentsRef.current;
     const frameListeners = frameListenersRef.current;
     let isCancelled = false;
     let attempt = 0;
@@ -211,12 +242,13 @@ export function useWorkbenchSocket({
     // the daemon replays what was missed, or says it cannot. Written to the
     // socket directly because `onopen` runs before `socketRef` is observed.
     function sendAttachments(openSocket: WebSocket): void {
-      for (const [key, channelRef] of channelRefs) {
+      for (const [key, { channelRef, claimDriver }] of attachments) {
         openSocket.send(
           JSON.stringify(
             toAttachFrame({
               channelRef,
-              lastSeq: attachments.get(key) ?? null,
+              claimDriver,
+              lastSeq: lastSeqs.get(key) ?? null,
             }),
           ),
         );
@@ -228,13 +260,20 @@ export function useWorkbenchSocket({
       if (!parsed.success) return;
 
       const key = toWorkbenchChannelKey(toServerFrameChannelRef(parsed.data));
-      attachments.set(key, parsed.data.seq);
+      lastSeqs.set(key, parsed.data.seq);
 
       // Ahead of the dispatch on purpose: a terminal paints in the task the
       // frame arrived in rather than waiting on a React commit.
       frameListeners.get(key)?.(parsed.data);
 
       dispatch({ kind: WorkbenchDispatchKind.ServerFrame, frame: parsed.data });
+
+      // Every frame, not just the agent channel's: a refused prompt and a replay
+      // gap both arrive on `control`, which the shell's one listener already owns.
+      agentDispatch({
+        kind: AgentSessionDispatchKind.ServerFrame,
+        frame: parsed.data,
+      });
     }
 
     async function connect(): Promise<void> {
@@ -301,7 +340,10 @@ export function useWorkbenchSocket({
       socketRef.current = null;
       socket?.close();
     };
-  }, [assessmentId, daemonUrl, dispatch]);
+  }, [agentDispatch, assessmentId, daemonUrl, dispatch]);
 
-  return useMemo(() => ({ send, subscribeChannel }), [send, subscribeChannel]);
+  return useMemo(
+    () => ({ send, subscribeChannel, attachChannel }),
+    [send, subscribeChannel, attachChannel],
+  );
 }

@@ -7,6 +7,7 @@ import {
 } from "@/lib/enums/workbench";
 import { reduceWorkbenchBootstrap } from "@/lib/helpers/workbench/reduce-workbench-bootstrap";
 import { reduceWorkbenchConnection } from "@/lib/helpers/workbench/reduce-workbench-connection";
+import { reduceWorkbenchTabs } from "@/lib/helpers/workbench/reduce-workbench-tabs";
 import { reduceWorkbenchTerminal } from "@/lib/helpers/workbench/reduce-workbench-terminal";
 import { reduceWorkbenchWorktrees } from "@/lib/helpers/workbench/reduce-workbench-worktrees";
 import type {
@@ -14,6 +15,7 @@ import type {
   WorkbenchConnection,
   WorkbenchDispatch,
   WorkbenchPaneLayout,
+  WorkbenchTabsView,
   WorkbenchTerminalView,
   WorkbenchWorktreesView,
 } from "@/lib/types/workbench";
@@ -37,6 +39,7 @@ type WorkbenchStore = {
   bootstrap: WorkbenchBootstrapView;
   worktrees: WorkbenchWorktreesView;
   terminal: WorkbenchTerminalView;
+  tabs: WorkbenchTabsView;
   paneLayout: WorkbenchPaneLayout;
   setSandbox: (input: SetSandboxInput) => void;
   dispatch: (action: WorkbenchDispatch) => void;
@@ -61,6 +64,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
   bootstrap: { stage: WorkbenchBootstrapStage.Cloning, detail: null },
   worktrees: { worktrees: [], activeWorktreeId: null },
   terminal: { ptys: {} },
+  tabs: { tabsByWorktreeId: {}, activeTabIdByWorktreeId: {} },
   paneLayout: {
     isWorktreeRailOpen: true,
     isTerminalOpen: false,
@@ -80,6 +84,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
       bootstrap: reduceWorkbenchBootstrap(state.bootstrap, action),
       worktrees: reduceWorkbenchWorktrees(state.worktrees, action),
       terminal: reduceWorkbenchTerminal(state.terminal, action),
+      tabs: reduceWorkbenchTabs(state.tabs, action),
     })),
   setPaneOpen: ({ pane, isOpen }) =>
     set((state) => {

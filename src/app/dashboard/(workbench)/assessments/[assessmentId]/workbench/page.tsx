@@ -1,6 +1,10 @@
 import { WorkbenchShell } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-shell";
+import type { InitialAgentTranscript } from "@/lib/types/workbench";
+import { requireUser } from "@/server/auth";
 import { findAgentCredentialView } from "@/server/services/workbench/find-agent-credential";
 import { resolveCandidateProfileForSandbox } from "@/server/services/workbench/helpers";
+import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
+import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,12 +23,36 @@ type WorkbenchPageProps = {
 /** The panes themselves; the layout has already gated access and drawn the header. */
 export default async function WorkbenchPage({ params }: WorkbenchPageProps) {
   const { assessmentId } = await params;
+  const user = await requireUser();
   const candidateProfileId = await resolveCandidateProfileForSandbox({
     assessmentId,
   });
-  const credential = await findAgentCredentialView({ candidateProfileId });
+  const [credential, agentSessions] = await Promise.all([
+    findAgentCredentialView({ candidateProfileId }),
+    listAgentSessions({ assessmentId }),
+  ]);
+
+  // The newest session is the one hydration leaves active, so it is the one
+  // whose transcript is on screen before the socket has said anything.
+  const newestSession = agentSessions.at(-1);
+  const initialTranscript: InitialAgentTranscript | null =
+    newestSession === undefined
+      ? null
+      : {
+          agentSessionId: newestSession.id,
+          page: await loadAgentTranscript({
+            userId: user.id,
+            agentSessionId: newestSession.id,
+            beforeOrdinal: null,
+          }),
+        };
 
   return (
-    <WorkbenchShell assessmentId={assessmentId} initialCredential={credential} />
+    <WorkbenchShell
+      assessmentId={assessmentId}
+      initialCredential={credential}
+      initialAgentSessions={agentSessions}
+      initialTranscript={initialTranscript}
+    />
   );
 }

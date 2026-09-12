@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import {
   WORKBENCH_HEARTBEAT_INTERVAL_MS,
   WORKBENCH_IDLE_CHECK_INTERVAL_MS,
@@ -20,10 +20,13 @@ import { computeIdleTransitions } from "@/lib/helpers/workbench/compute-idle-tra
 import { createBrowserTelemetryTransport } from "@/lib/helpers/workbench/create-browser-telemetry-transport";
 import { createTelemetryQueue } from "@/lib/helpers/workbench/create-telemetry-queue";
 import { toTelemetrySurface } from "@/lib/helpers/workbench/to-telemetry-surface";
+import { WorkbenchTelemetryContext } from "@/hooks/use-telemetry";
 import type {
   IdleMachineInput,
   IdleMachineState,
+  TelemetryQueue,
   TelemetryQueueConfig,
+  TrackWorkbenchEvent,
 } from "@/lib/types/workbench";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 
@@ -31,8 +34,9 @@ import { useWorkbenchStore } from "@/stores/workbench-store";
 /* Types */
 // /////////////////////////////////////////////
 
-type WorkbenchTelemetryProps = {
+type WorkbenchTelemetryProviderProps = {
   assessmentId: string;
+  children: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -63,10 +67,21 @@ const TELEMETRY_SURFACE_ATTRIBUTE = "data-telemetry-surface";
 /* Component */
 // /////////////////////////////////////////////
 
-// Renders nothing: every event here is read off the DOM or the store, so no pane
-// has to know telemetry exists.
-/** Records the candidate's presence in the workbench: opens, heartbeats, idling and pane toggles. */
-export function WorkbenchTelemetry({ assessmentId }: WorkbenchTelemetryProps) {
+// Presence is read off the DOM and the store so no pane has to know telemetry
+// exists; `track` is published for the few events only a pane can recognise.
+/** Records the candidate's presence in the workbench and hands panes the queue's `track`. */
+export function WorkbenchTelemetryProvider({
+  assessmentId,
+  children,
+}: WorkbenchTelemetryProviderProps) {
+  // Behind a ref so `track` is one identity for the life of the provider: a new
+  // callback on every reconnect would re-run every effect that tracks an event.
+  const queueRef = useRef<TelemetryQueue | null>(null);
+
+  const track = useCallback<TrackWorkbenchEvent>((draft, occurredAt) => {
+    queueRef.current?.track(draft, occurredAt);
+  }, []);
+
   // The external systems are the queue's timers, the window's listeners and the
   // store subscription, all of which live exactly as long as this mount.
   useEffect(() => {
@@ -77,6 +92,8 @@ export function WorkbenchTelemetry({ assessmentId }: WorkbenchTelemetryProps) {
         console.warn(`[telemetry] dropped ${droppedCount} events`);
       },
     });
+
+    queueRef.current = queue;
 
     let idleState: IdleMachineState = {
       lastInputAt: Date.now(),
@@ -230,6 +247,7 @@ export function WorkbenchTelemetry({ assessmentId }: WorkbenchTelemetryProps) {
     // Leaving for the dashboard is a client navigation, not a page close, so the
     // backlog goes out on keepalive before the queue's timer is stopped.
     return () => {
+      queueRef.current = null;
       queue.flushKeepalive();
       for (const type of IDLE_INPUT_EVENT_TYPES) {
         window.removeEventListener(type, handleInput);
@@ -243,5 +261,9 @@ export function WorkbenchTelemetry({ assessmentId }: WorkbenchTelemetryProps) {
     };
   }, [assessmentId]);
 
-  return null;
+  return (
+    <WorkbenchTelemetryContext value={track}>
+      {children}
+    </WorkbenchTelemetryContext>
+  );
 }

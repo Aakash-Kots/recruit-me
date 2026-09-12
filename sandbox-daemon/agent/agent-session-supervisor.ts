@@ -20,6 +20,7 @@ import {
   AssessmentSessionEventKind,
   ControlServerFrameKind,
   WorkbenchChannel,
+  WorkbenchErrorCode,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import type {
@@ -142,15 +143,6 @@ type SupervisedSession = {
   turnCount: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const AGENT_SESSION_NOT_FOUND = "AGENT_SESSION_NOT_FOUND";
-const AGENT_SESSION_BUSY = "AGENT_SESSION_BUSY";
-const AGENT_CREDENTIAL_MISSING = "AGENT_CREDENTIAL_MISSING";
-const NOT_DRIVER = "NOT_DRIVER";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -883,7 +875,7 @@ export function createAgentSessionSupervisor({
     if (session.driverSocket === input.socket) return true;
     publishError(
       input.requestId,
-      NOT_DRIVER,
+      WorkbenchErrorCode.WorkbenchNotDriver,
       "Only the driving connection can control this session",
     );
     return false;
@@ -899,7 +891,7 @@ export function createAgentSessionSupervisor({
         if (session === null) {
           publishError(
             requestId,
-            AGENT_SESSION_NOT_FOUND,
+            WorkbenchErrorCode.AgentSessionNotFound,
             "No such agent session in this sandbox",
           );
           return;
@@ -924,7 +916,7 @@ export function createAgentSessionSupervisor({
       if (session === undefined) {
         publishError(
           requestId,
-          AGENT_SESSION_NOT_FOUND,
+          WorkbenchErrorCode.AgentSessionNotFound,
           "No such agent session in this sandbox",
         );
         return;
@@ -933,7 +925,7 @@ export function createAgentSessionSupervisor({
       if (session.activeTurn !== null) {
         publishError(
           requestId,
-          AGENT_SESSION_BUSY,
+          WorkbenchErrorCode.AgentSessionBusy,
           "A turn is already in flight for this session",
         );
         return;
@@ -941,7 +933,7 @@ export function createAgentSessionSupervisor({
       if (readActiveToken() === null) {
         publishError(
           requestId,
-          AGENT_CREDENTIAL_MISSING,
+          WorkbenchErrorCode.AgentCredentialMissing,
           "Connect a Claude credential before prompting",
         );
         return;
@@ -999,7 +991,7 @@ export function createAgentSessionSupervisor({
       if (session === undefined) {
         publishError(
           requestId,
-          AGENT_SESSION_NOT_FOUND,
+          WorkbenchErrorCode.AgentSessionNotFound,
           "No such agent session in this sandbox",
         );
         return;
@@ -1049,7 +1041,7 @@ export function createAgentSessionSupervisor({
       if (session === undefined) {
         publishError(
           requestId,
-          AGENT_SESSION_NOT_FOUND,
+          WorkbenchErrorCode.AgentSessionNotFound,
           "No such agent session in this sandbox",
         );
         return;
