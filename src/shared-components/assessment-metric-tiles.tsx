@@ -1,5 +1,5 @@
 import type { AssessmentMetrics } from "@/lib/types/assessments";
-import { Card, CardContent } from "@/shadcn-components/card";
+import { MetricTile } from "@/shared-components/metric-tile";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -7,12 +7,6 @@ import { Card, CardContent } from "@/shadcn-components/card";
 
 type AssessmentMetricTilesProps = {
   metrics: AssessmentMetrics;
-};
-
-type MetricTileProps = {
-  label: string;
-  value: string;
-  detail: string | null;
 };
 
 // /////////////////////////////////////////////
@@ -25,24 +19,6 @@ type MetricTileProps = {
 /** Format a nullable metric, showing a dash where there is no answer. */
 function toTileValue(value: number | null): string {
   return value === null ? "—" : String(value);
-}
-
-// /////////////////////////////////////////////
-/* Sub-components */
-// /////////////////////////////////////////////
-
-function MetricTile({ label, value, detail }: MetricTileProps) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">{label}</span>
-        <span className="font-mono text-2xl">{value}</span>
-        {detail === null ? null : (
-          <span className="text-muted-foreground text-xs">{detail}</span>
-        )}
-      </CardContent>
-    </Card>
-  );
 }
 
 // /////////////////////////////////////////////

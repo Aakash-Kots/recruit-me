@@ -1,0 +1,105 @@
+import { asc, eq } from "drizzle-orm";
+import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
+import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
+import type {
+  RecomputeWorkbenchMetricsResult,
+  StoredSessionEvent,
+} from "@/lib/types/workbench";
+import { db, type DbOrTransaction } from "@/server/db/client";
+import {
+  assessment,
+  assessmentAgentSession,
+  assessmentCommit,
+  assessmentRepository,
+  assessmentSessionEvent,
+  assessmentWorktree,
+} from "@/server/db/schema";
+import { upsertWorkbenchMetrics } from "@/server/services/workbench/upsert-workbench-metrics";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type RecomputeWorkbenchMetricsInput = {
+  assessmentId: string;
+  database?: DbOrTransaction;
+};
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+// A full recompute over every stored row, not an increment: the event table is
+// cheaply indexed by (assessmentId, occurredAt), and recomputing is the only way
+// a late or de-duplicated batch can never leave the row disagreeing with history.
+/** Rebuild one assessment's workbench rollup from its raw telemetry, or no-op if it is gone. */
+export async function recomputeWorkbenchMetrics({
+  assessmentId,
+  database = db,
+}: RecomputeWorkbenchMetricsInput): Promise<RecomputeWorkbenchMetricsResult | null> {
+  const [assessmentRow] = await database
+    .select({ id: assessment.id })
+    .from(assessment)
+    .where(eq(assessment.id, assessmentId))
+    .limit(1);
+
+  // The rollup trigger races the freeze cascade that deletes the assessment.
+  if (!assessmentRow) return null;
+
+  const [eventRows, agentSessionRows, worktreeRows, commitRows] =
+    await Promise.all([
+      database
+        .select({
+          kind: assessmentSessionEvent.kind,
+          worktreeId: assessmentSessionEvent.worktreeId,
+          agentSessionId: assessmentSessionEvent.agentSessionId,
+          payload: assessmentSessionEvent.payload,
+          occurredAt: assessmentSessionEvent.occurredAt,
+          receivedAt: assessmentSessionEvent.receivedAt,
+        })
+        .from(assessmentSessionEvent)
+        .where(eq(assessmentSessionEvent.assessmentId, assessmentId))
+        .orderBy(asc(assessmentSessionEvent.occurredAt)),
+      database
+        .select({ id: assessmentAgentSession.id })
+        .from(assessmentAgentSession)
+        .where(eq(assessmentAgentSession.assessmentId, assessmentId)),
+      // Deleted worktrees included: the count is how many the candidate ever
+      // opened, not how many survive.
+      database
+        .select({ id: assessmentWorktree.id })
+        .from(assessmentWorktree)
+        .where(eq(assessmentWorktree.assessmentId, assessmentId)),
+      database
+        .select({
+          sha: assessmentCommit.sha,
+          isCandidateAuthored: assessmentCommit.isCandidateAuthored,
+          isBaseline: assessmentCommit.isBaseline,
+          isMergeCommit: assessmentCommit.isMergeCommit,
+        })
+        .from(assessmentCommit)
+        .innerJoin(
+          assessmentRepository,
+          eq(assessmentRepository.id, assessmentCommit.assessmentRepositoryId),
+        )
+        .where(eq(assessmentRepository.assessmentId, assessmentId)),
+    ]);
+
+  // The one cast: the column types cannot narrow into the per-kind payload union,
+  // but ingest validated every row against that same union on the way in.
+  const events = eventRows as unknown as StoredSessionEvent[];
+
+  const metrics = computeWorkbenchMetrics({
+    events,
+    prompts: [],
+    countedCommitShas: commitRows
+      .filter(isCountedCandidateCommit)
+      .map((commit) => commit.sha),
+    sessionCount: agentSessionRows.length,
+    worktreeCount: worktreeRows.length,
+  });
+
+  await upsertWorkbenchMetrics({ assessmentId, metrics, database });
+
+  return { eventCount: events.length, metrics };
+}

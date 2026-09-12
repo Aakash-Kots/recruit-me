@@ -13,6 +13,7 @@ import type {
 } from "@/lib/enums/assessments";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { PipelineStageSummary } from "@/lib/types/pipelines";
+import type { WorkbenchDisclosure } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -339,13 +340,19 @@ export type AssessmentPullRequestSizeBand = {
   label: string;
 };
 
-/** The commit fields the metrics read, including the three exclusion flags. */
-export type AssessmentCommitMetric = {
-  additions: number;
-  deletions: number;
+// The exclusion flags one predicate reads, so the code-shape metrics and the
+// workbench coverage read can never disagree on what counts as candidate work.
+/** Whether a commit is the candidate's own work: authored by them, not template, not a merge. */
+export type CountedCommitFlags = {
   isCandidateAuthored: boolean;
   isBaseline: boolean;
   isMergeCommit: boolean;
+};
+
+/** The commit fields the metrics read, including the three exclusion flags. */
+export type AssessmentCommitMetric = CountedCommitFlags & {
+  additions: number;
+  deletions: number;
 };
 
 /** The pull request fields the metrics read. */
@@ -451,13 +458,14 @@ export type AssessmentDashboardV1 = {
   metrics: AssessmentMetrics;
 };
 
-// V2 adds workbench capture to what the candidate agreed to, none of which the
-// business-facing metrics read yet, so the shape is V1's.
+// V2 keeps every V1 field and adds the workbench mirror the candidate agreed to
+// capture; later workbench PRs append fields to the disclosure's Available branch.
 /** The dashboard an assessment accepted under disclosure V2 renders. */
 export type AssessmentDashboardV2 = {
   disclosureVersion: AssessmentDisclosureVersion.V2;
   hasActivity: boolean;
   metrics: AssessmentMetrics;
+  workbench: WorkbenchDisclosure;
 };
 
 /** What a dashboard loader returns, tagged by the disclosure it was built under. */

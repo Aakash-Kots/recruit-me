@@ -5,6 +5,7 @@ import {
   PullRequestSizeBucket,
   PullRequestState,
 } from "@/lib/enums/assessments";
+import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
 import type {
   AssessmentMetrics,
   AssessmentPullRequestMetric,
@@ -93,10 +94,7 @@ export function computeAssessmentMetrics({
   acceptedAt,
   submittedAt,
 }: ComputeAssessmentMetricsInput): AssessmentMetrics {
-  const countedCommits = commits.filter(
-    (commit) =>
-      commit.isCandidateAuthored && !commit.isBaseline && !commit.isMergeCommit,
-  );
+  const countedCommits = commits.filter(isCountedCandidateCommit);
   const countedPullRequests = pullRequests.filter(
     (pullRequest) => !pullRequest.isDraft,
   );

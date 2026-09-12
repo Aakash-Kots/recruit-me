@@ -3081,3 +3081,11 @@ export const assessmentFreezeEventSchema = z.object({
 export type AssessmentFreezeEvent = z.infer<
   typeof assessmentFreezeEventSchema
 >;
+
+/** Payload for recomputing one assessment's workbench metrics rollup. */
+export const workbenchMetricsRollupEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type WorkbenchMetricsRollupEvent = z.infer<
+  typeof workbenchMetricsRollupEventSchema
+>;

@@ -1,6 +1,10 @@
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
-import type { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
+import type {
+  AssessmentEnvironment,
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
 import type {
   AgentCredentialStatus,
   AgentHistoryStatus,
@@ -34,6 +38,7 @@ import type {
   WorkbenchBootstrapStage,
   WorkbenchChannel,
   WorkbenchConnectionStatus,
+  WorkbenchDisclosureKind,
   WorkbenchDispatchKind,
   WorkbenchPtyStatus,
   WorkbenchSandboxStatus,
@@ -1183,3 +1188,127 @@ export type ToBranchPushDraftInput = {
   pushedShas: string[];
   worktrees: readonly WorkbenchWorktree[];
 };
+
+// /////////////////////////////////////////////
+/* Metrics rollup types */
+// /////////////////////////////////////////////
+
+// A plain Omit over a discriminated union collapses per-kind payload narrowing,
+// so the transform is distributed across each member to preserve it.
+type WithStoredTiming<T> = T extends unknown
+  ? Omit<T, "occurredAt" | "clientEventId"> & {
+      occurredAt: Date;
+      receivedAt: Date;
+    }
+  : never;
+
+// The persisted form of one session event: the emitter envelope replaced by the
+// server-clock times, with per-kind payload narrowing intact for the rollup.
+/** One stored session event as the rollup reads it back, timed by the server clock. */
+export type StoredSessionEvent = WithStoredTiming<SessionEventInput>;
+
+// Only the score matters to the rollup; the prompt's text and identity do not.
+// Always empty in 09a — prompt scoring lands in 09b.
+/** One scored prompt as the rollup averages it. */
+export type ScoredPromptInput = {
+  qualityScore: number | null;
+};
+
+/** Everything the workbench rollup computes from, and nothing it does not. */
+export type ComputeWorkbenchMetricsInput = {
+  events: readonly StoredSessionEvent[];
+  prompts: readonly ScoredPromptInput[];
+  /** The candidate's counted commit SHAs, for the workbench-pushed share. */
+  countedCommitShas: readonly string[];
+  sessionCount: number;
+  /** Every worktree the assessment ever held, deleted ones included. */
+  worktreeCount: number;
+};
+
+/** What a recompute wrote and how many events it folded in, for the step's log. */
+export type RecomputeWorkbenchMetricsResult = {
+  eventCount: number;
+  metrics: WorkbenchMetrics;
+};
+
+// Counts are 0 when nothing matched; anything with a denominator, a median, or an
+// extremum is null, because "did none" and "we have no data" are different answers.
+/** The computed workbench rollup: the metrics row minus its id and bookkeeping. */
+export type WorkbenchMetrics = {
+  promptCount: number;
+  medianPromptGapMs: number | null;
+  medianPromptChars: number | null;
+  activeMs: number;
+  idleMs: number;
+  agentTurnCount: number;
+  interruptCount: number;
+  failedTurnCount: number;
+  toolUseCount: number;
+  manualSaveCount: number;
+  manualLinesChanged: number;
+  terminalCommandCount: number;
+  diffReviewMs: number;
+  diffReviewCount: number;
+  reviewAfterTurnRate: number | null;
+  worktreeCount: number;
+  sessionCount: number;
+  workbenchCommitShare: number | null;
+  /** Null until 09b scores prompts. */
+  promptQualityMean: number | null;
+  firstActivityAt: Date | null;
+  lastActivityAt: Date | null;
+  /** The largest receivedAt folded in, the watermark a later rollup compares against. */
+  computedThroughReceivedAt: Date | null;
+};
+
+/** The workbench metrics the panel renders, nulls preserved as dashes. */
+export type WorkbenchMetricsView = {
+  activeMs: number;
+  idleMs: number;
+  promptCount: number;
+  medianPromptGapMs: number | null;
+  medianPromptChars: number | null;
+  promptQualityMean: number | null;
+  agentTurnCount: number;
+  interruptCount: number;
+  failedTurnCount: number;
+  toolUseCount: number;
+  diffReviewMs: number;
+  diffReviewCount: number;
+  reviewAfterTurnRate: number | null;
+  manualSaveCount: number;
+  manualLinesChanged: number;
+  terminalCommandCount: number;
+  worktreeCount: number;
+  sessionCount: number;
+  firstActivityAt: Date | null;
+  lastActivityAt: Date | null;
+};
+
+/** What the coverage note reads: the workbench share of counted commits. */
+export type WorkbenchCoverageView = {
+  /** An unrounded fraction in [0, 1], or null when there are no counted commits yet. */
+  workbenchCommitShare: number | null;
+};
+
+/** What resolving a workbench disclosure reads: the stored rollup and who is asking. */
+export type ResolveWorkbenchDisclosureInput = {
+  audience: DashboardAudience;
+  status: AssessmentStatus;
+  /** The stored rollup, or null when none has been computed yet. */
+  metrics: WorkbenchMetrics | null;
+  /** True when a sandbox row exists, so activity precedes the first rollup. */
+  hasSandbox: boolean;
+};
+
+// A version-tagged union, not one optional-laden shape: a candidate mid-assessment
+// is PendingSubmission, not an Available with everything nulled.
+/** How a resolved dashboard's workbench mirror renders. */
+export type WorkbenchDisclosure =
+  | {
+      kind: WorkbenchDisclosureKind.Available;
+      metrics: WorkbenchMetricsView;
+      coverage: WorkbenchCoverageView;
+    }
+  | { kind: WorkbenchDisclosureKind.PendingSubmission }
+  | { kind: WorkbenchDisclosureKind.NoActivity };

@@ -456,3 +456,20 @@ export const WORKBENCH_DWELL_MIN_SEGMENT_MS = 1_000;
 
 /** How often the dwell machine re-checks an open segment so a long read still reports. */
 export const WORKBENCH_DWELL_TICK_INTERVAL_MS = 5_000;
+
+// Long enough that a working candidate's bursts collapse to one recompute, short
+// enough that a paused recruiter view is never more than a minute stale.
+/** How long the rollup waits for a candidate's telemetry to settle before recomputing. */
+export const WORKBENCH_METRICS_ROLLUP_DEBOUNCE = "60s";
+
+/** Retries for the metrics rollup function. */
+export const WORKBENCH_METRICS_ROLLUP_RETRIES = 3;
+
+// A heartbeat lands every WORKBENCH_HEARTBEAT_INTERVAL_MS; a gap past this many
+// milliseconds means the tab was hidden or gone, so the span in between is not
+// active time and is capped rather than summed.
+/** The largest gap between heartbeats still counted as continuous active time. */
+export const WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS = 30_000;
+
+/** The shortest post-turn diff dwell that counts as actually reviewing the change. */
+export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;

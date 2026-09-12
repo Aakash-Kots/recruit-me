@@ -12,6 +12,7 @@ import type {
   assessmentRepository,
   assessmentRubricCriterion,
   assessmentSandbox,
+  assessmentWorkbenchMetrics,
   assessmentWorktree,
   call,
   callParticipant,
@@ -96,6 +97,10 @@ export type AssessmentRepository = InferSelectModel<
 export type AssessmentSandbox = InferSelectModel<typeof assessmentSandbox>;
 
 export type AssessmentWorktree = InferSelectModel<typeof assessmentWorktree>;
+
+export type AssessmentWorkbenchMetrics = InferSelectModel<
+  typeof assessmentWorkbenchMetrics
+>;
 
 export type AssessmentAgentSession = InferSelectModel<
   typeof assessmentAgentSession

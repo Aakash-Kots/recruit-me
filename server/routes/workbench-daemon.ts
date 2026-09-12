@@ -31,6 +31,7 @@ import { loadDaemonBootstrap } from "@/server/services/workbench/load-daemon-boo
 import { mintGitCredentials } from "@/server/services/workbench/mint-git-credentials";
 import { recordDaemonHeartbeat } from "@/server/services/workbench/record-daemon-heartbeat";
 import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
+import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
 import { toDaemonErrorResponse } from "../lib/helpers/api/to-daemon-error-response";
 import {
   sandboxAuthMiddleware,
@@ -158,6 +159,11 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
           });
           return ingest;
         });
+        // After the write commits: a rollup that ran against the pre-commit state
+        // would recompute without the batch it was triggered by.
+        if (result.acceptedCount > 0) {
+          await sendWorkbenchMetricsRollup({ assessmentId, receivedAt });
+        }
         return c.json<{ data: SessionEventIngestResult }>({ data: result }, 200);
       } catch (error) {
         return toDaemonErrorResponse(c, error);

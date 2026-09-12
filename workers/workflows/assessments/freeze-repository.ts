@@ -1,8 +1,12 @@
 import { ASSESSMENT_FREEZE_RETRIES } from "@/lib/constants/assessments";
 import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
+import { WORKBENCH_TELEMETRY_LATE_GRACE_MS } from "@/lib/constants/workbench";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { SandboxTerminationReason } from "@/lib/enums/workbench";
 import { executeFreezeCollaboratorActivity } from "../../activities/assessments/freeze-collaborator";
+import { executeLoadAssessmentEnvironmentActivity } from "../../activities/assessments/load-assessment-environment";
 import { executeMarkRepositoryFrozenActivity } from "../../activities/assessments/mark-repository-frozen";
+import { executeRollupWorkbenchMetricsActivity } from "../../activities/workbench/rollup-workbench-metrics";
 import { executeTerminateSandboxActivity } from "../../activities/workbench/terminate-sandbox";
 import { inngest } from "../inngest-client";
 
@@ -41,5 +45,21 @@ export const freezeAssessmentRepositoryFunction = inngest.createFunction(
         reason: SandboxTerminationReason.AssessmentFrozen,
       }),
     );
+
+    const environment = await step.run("load-assessment-environment", () =>
+      executeLoadAssessmentEnvironmentActivity({ assessmentId }),
+    );
+
+    // A local assessment has no workbench telemetry, so it skips the wait and
+    // the rollup entirely; only a workbench freeze pays the late-telemetry grace.
+    if (environment === AssessmentEnvironment.Workbench) {
+      // The last beacon can land after freeze, so settle before the final
+      // recompute: this is the one rollup no later batch can correct.
+      await step.sleep("await-late-telemetry", WORKBENCH_TELEMETRY_LATE_GRACE_MS);
+
+      await step.run("final-metrics-rollup", () =>
+        executeRollupWorkbenchMetricsActivity({ assessmentId }),
+      );
+    }
   },
 );
