@@ -98,7 +98,9 @@ function toAttachFrame({
     channel: WorkbenchChannel.Control,
     requestId: `attach-${key}-${Date.now()}`,
     kind: ControlClientFrameKind.Attach,
-    payload: { ...channelRef, lastSeq },
+    // Control and terminal re-subscriptions never drive an agent turn; the agent
+    // channel is the only one that claims the driver seat, and it does so in 06c.
+    payload: { ...channelRef, lastSeq, claimDriver: false },
   };
 }
 
@@ -112,6 +114,7 @@ function toServerFrameChannelRef(
     case WorkbenchChannel.Control:
       return CONTROL_CHANNEL_REF;
     case WorkbenchChannel.Terminal:
+    case WorkbenchChannel.Agent:
       return { channel: frame.channel, channelId: frame.channelId };
   }
 }

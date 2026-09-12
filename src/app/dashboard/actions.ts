@@ -32,8 +32,11 @@ import {
   acceptAssessmentSchema,
   argumentlessActionSchema,
   candidateProfileDetailsSchema,
+  closeAgentSessionSchema,
+  createAgentSessionSchema,
   declineAssessmentSchema,
   disconnectAgentCredentialSchema,
+  loadAgentTranscriptPageSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
   resumeRevisionDraftSaveSchema,
@@ -57,6 +60,9 @@ import { acceptAssessment } from "@/server/services/assessments/accept-assessmen
 import { declineAssessment } from "@/server/services/assessments/decline-assessment";
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
+import { closeAgentSession } from "@/server/services/workbench/close-agent-session";
+import { createAgentSession } from "@/server/services/workbench/create-agent-session";
+import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
 import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
 import { revokeAgentCredential } from "@/server/services/workbench/revoke-agent-credential";
@@ -457,5 +463,36 @@ export const retryAssessmentProvisioningWork = createAuthenticatedAction({
     retryAssessmentProvisioning({
       userId: user.id,
       assessmentId: input.assessmentId,
+    }),
+});
+
+// Postgres owns the record: the row exists before the daemon hears of it, so the
+// candidate never picks a providerSessionId, cwd, or ordinal base — the box does.
+/** Start a new agent session on one of the assessment's worktrees. */
+export const createAssessmentAgentSession = createAuthenticatedAction({
+  schema: createAgentSessionSchema,
+  handler: ({ input, user }) =>
+    createAgentSession({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      worktreeId: input.worktreeId,
+    }),
+});
+
+/** Close an agent session; closed is terminal and the daemon disposes its runtime. */
+export const closeAssessmentAgentSession = createAuthenticatedAction({
+  schema: closeAgentSessionSchema,
+  handler: ({ input, user }) =>
+    closeAgentSession({ userId: user.id, agentSessionId: input.agentSessionId }),
+});
+
+/** Load one newest-first page of an agent session's persisted transcript. */
+export const loadAssessmentAgentTranscriptPage = createAuthenticatedAction({
+  schema: loadAgentTranscriptPageSchema,
+  handler: ({ input, user }) =>
+    loadAgentTranscript({
+      userId: user.id,
+      agentSessionId: input.agentSessionId,
+      beforeOrdinal: input.beforeOrdinal,
     }),
 });

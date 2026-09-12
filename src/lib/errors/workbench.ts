@@ -66,3 +66,40 @@ export class AgentCredentialSaveError extends AppError {
     super("AGENT_CREDENTIAL_SAVE_FAILED", message);
   }
 }
+
+/** No agent session matches the id, or it belongs to another candidate. */
+export class AgentSessionNotFoundError extends AppError {
+  constructor(message = "This agent session was not found") {
+    super("AGENT_SESSION_NOT_FOUND", message);
+  }
+}
+
+/** The agent session is closed and can no longer take turns. */
+export class AgentSessionClosedError extends AppError {
+  constructor(message = "This agent session is closed") {
+    super("AGENT_SESSION_CLOSED", message);
+  }
+}
+
+/** A prompt arrived while the session already had an open turn. */
+export class AgentSessionBusyError extends AppError {
+  constructor(message = "This agent session is already running a turn") {
+    super("AGENT_SESSION_BUSY", message);
+  }
+}
+
+// Distinct from AgentCredentialNotFoundError (save/find): this is the
+// session-time signal the composer keys off to show the reconnect flow.
+/** A turn was attempted with no active Claude credential. */
+export class AgentCredentialMissingError extends AppError {
+  constructor(message = "Connect a Claude credential to start a turn") {
+    super("AGENT_CREDENTIAL_MISSING", message);
+  }
+}
+
+/** A prompt/interrupt/close arrived from a socket that does not drive the session. */
+export class WorkbenchNotDriverError extends AppError {
+  constructor(message = "This tab is observing; take over to send") {
+    super("WORKBENCH_NOT_DRIVER", message);
+  }
+}

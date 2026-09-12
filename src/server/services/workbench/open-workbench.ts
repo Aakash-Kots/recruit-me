@@ -31,6 +31,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
 import { ensureDefaultWorktree } from "@/server/services/workbench/ensure-default-worktree";
 import { findActiveAgentCredentialToken } from "@/server/services/workbench/find-agent-credential";
+import { interruptOrphanedAgentSessions } from "@/server/services/workbench/interrupt-orphaned-agent-sessions";
 import {
   buildSandboxEnvs,
   findLiveSandbox,
@@ -250,6 +251,9 @@ async function replaceGoneSandbox({
     reason: SandboxTerminationReason.ProviderGone,
     database,
   });
+  // The replacement daemon will bootstrap the instant it boots, so any turn the
+  // gone sandbox left open is interrupted before the new one is started.
+  await interruptOrphanedAgentSessions({ assessmentId, database });
 
   const [created] = await database
     .insert(assessmentSandbox)
@@ -318,6 +322,12 @@ export async function openWorkbench({
         await markSandboxFailed({
           sandboxId: liveSandbox.id,
           failureReason: "The sandbox never finished being created",
+          database: transaction,
+        });
+        // The fresh sandbox's daemon calls /bootstrap the instant it boots, so
+        // the interrupt note must be counted here, before provider.create().
+        await interruptOrphanedAgentSessions({
+          assessmentId,
           database: transaction,
         });
       }

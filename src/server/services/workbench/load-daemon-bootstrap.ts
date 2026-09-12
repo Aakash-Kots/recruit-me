@@ -1,12 +1,14 @@
-import { and, eq } from "drizzle-orm";
-import { WorktreeStatus } from "@/lib/enums/workbench";
+import { and, eq, max, ne } from "drizzle-orm";
+import { AgentSessionStatus, WorktreeStatus } from "@/lib/enums/workbench";
 import { AssessmentGithubNotLinkedError } from "@/lib/errors/assessments";
 import { GithubAccountNotLinkedError } from "@/lib/errors/github";
 import { toGitCommitIdentity } from "@/lib/helpers/workbench/to-git-commit-identity";
-import type { DaemonBootstrap } from "@/lib/schemas";
+import type { AgentSessionBootstrap, DaemonBootstrap } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
+  assessmentAgentMessage,
+  assessmentAgentSession,
   assessmentRepository,
   assessmentWorktree,
   githubAccount,
@@ -79,5 +81,42 @@ export async function loadDaemonBootstrap({
       ),
     );
 
-  return { repository, identity: toGitCommitIdentity(account), worktrees };
+  // Non-closed sessions only: the daemon resumes what a candidate may still use,
+  // and each `nextOrdinal` already counts any interrupt note so the daemon never
+  // reuses an ordinal the browser has seen.
+  const agentSessionRows = await database
+    .select({
+      id: assessmentAgentSession.id,
+      worktreeId: assessmentAgentSession.worktreeId,
+      providerSessionId: assessmentAgentSession.providerSessionId,
+      maxOrdinal: max(assessmentAgentMessage.ordinal),
+    })
+    .from(assessmentAgentSession)
+    .leftJoin(
+      assessmentAgentMessage,
+      eq(assessmentAgentMessage.agentSessionId, assessmentAgentSession.id),
+    )
+    .where(
+      and(
+        eq(assessmentAgentSession.assessmentId, assessmentId),
+        ne(assessmentAgentSession.status, AgentSessionStatus.Closed),
+      ),
+    )
+    .groupBy(assessmentAgentSession.id);
+
+  const agentSessions: AgentSessionBootstrap[] = agentSessionRows.map(
+    (row) => ({
+      id: row.id,
+      worktreeId: row.worktreeId,
+      providerSessionId: row.providerSessionId,
+      nextOrdinal: (row.maxOrdinal ?? -1) + 1,
+    }),
+  );
+
+  return {
+    repository,
+    identity: toGitCommitIdentity(account),
+    worktrees,
+    agentSessions,
+  };
 }

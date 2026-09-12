@@ -1,6 +1,8 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
   assessment,
+  assessmentAgentMessage,
+  assessmentAgentSession,
   assessmentBrief,
   assessmentCheckRun,
   assessmentCommit,
@@ -94,6 +96,14 @@ export type AssessmentRepository = InferSelectModel<
 export type AssessmentSandbox = InferSelectModel<typeof assessmentSandbox>;
 
 export type AssessmentWorktree = InferSelectModel<typeof assessmentWorktree>;
+
+export type AssessmentAgentSession = InferSelectModel<
+  typeof assessmentAgentSession
+>;
+
+export type AssessmentAgentMessage = InferSelectModel<
+  typeof assessmentAgentMessage
+>;
 
 export type AssessmentCommit = InferSelectModel<typeof assessmentCommit>;
 

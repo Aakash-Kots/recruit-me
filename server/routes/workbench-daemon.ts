@@ -22,7 +22,9 @@ import type {
   AgentCredentialView,
   SessionEventIngestResult,
 } from "@/lib/types/workbench";
+import { db } from "@/server/db/client";
 import { markAgentCredentialInvalid } from "@/server/services/workbench/mark-agent-credential-invalid";
+import { recordAgentTranscript } from "@/server/services/workbench/record-agent-transcript";
 import { saveAgentCredential } from "@/server/services/workbench/save-agent-credential";
 import { resolveCandidateProfileForSandbox } from "@/server/services/workbench/helpers";
 import { loadDaemonBootstrap } from "@/server/services/workbench/load-daemon-bootstrap";
@@ -134,12 +136,27 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
       const { events, rejectedCount } = partitionSessionEvents(batch.events);
 
       try {
-        const result = await recordSessionEvents({
-          emitter: { source: SessionEventSource.Daemon, sandboxId, assessmentId },
-          events,
-          sentAt: new Date(batch.sentAt),
-          receivedAt,
-          preRejectedCount: rejectedCount,
+        // One transaction so a session's events and its transcript rows land
+        // together: the browser never sees a rollup a stored row can't explain.
+        const result = await db.transaction(async (tx) => {
+          const ingest = await recordSessionEvents({
+            emitter: {
+              source: SessionEventSource.Daemon,
+              sandboxId,
+              assessmentId,
+            },
+            events,
+            sentAt: new Date(batch.sentAt),
+            receivedAt,
+            preRejectedCount: rejectedCount,
+            database: tx,
+          });
+          await recordAgentTranscript({
+            sandboxAssessmentId: assessmentId,
+            entries: batch.transcript,
+            database: tx,
+          });
+          return ingest;
         });
         return c.json<{ data: SessionEventIngestResult }>({ data: result }, 200);
       } catch (error) {

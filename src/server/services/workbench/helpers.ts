@@ -13,18 +13,26 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { SandboxConfigurationError } from "@/lib/errors/workbench";
 import { toAgentCredentialStatus } from "@/lib/helpers/workbench/to-agent-credential-status";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
+import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
 import type {
   AgentCredentialView,
+  AgentSessionView,
   MintedWorkbenchAccessToken,
   ServerSessionEventFact,
 } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { assessment, assessmentSandbox } from "@/server/db/schema";
+import {
+  assessment,
+  assessmentAgentSession,
+  assessmentSandbox,
+} from "@/server/db/schema";
 import type {
+  AssessmentAgentSession,
   AssessmentSandbox,
   CandidateAgentCredential,
 } from "@/server/db/types";
+import { findAssessmentForCandidate } from "@/server/services/assessments/helpers";
 import { recordServerSessionEvent } from "@/server/services/workbench/record-server-session-event";
 import { env } from "@/env";
 
@@ -96,6 +104,12 @@ type MarkSandboxActivityInput = {
 type MarkSandboxFailedInput = {
   sandboxId: string;
   failureReason: string;
+  database: DbOrTransaction;
+};
+
+type FindAgentSessionForCandidateInput = {
+  userId: string;
+  agentSessionId: string;
   database: DbOrTransaction;
 };
 
@@ -205,6 +219,29 @@ export async function resolveCandidateProfileForSandbox({
   return row.candidateProfileId;
 }
 
+// The session names its assessment, and the candidate join on that assessment
+// is the authorization: a candidate reaches only their own sessions.
+/** One agent session a candidate owns, or null when it is not theirs. */
+export async function findAgentSessionForCandidate({
+  userId,
+  agentSessionId,
+  database,
+}: FindAgentSessionForCandidateInput): Promise<AssessmentAgentSession | null> {
+  const [row] = await database
+    .select()
+    .from(assessmentAgentSession)
+    .where(eq(assessmentAgentSession.id, agentSessionId))
+    .limit(1);
+  if (!row) return null;
+
+  const owned = await findAssessmentForCandidate({
+    userId,
+    assessmentId: row.assessmentId,
+    database,
+  });
+  return owned ? row : null;
+}
+
 /** Project a stored credential row to the token-free view UI and routes see. */
 export function toAgentCredentialView(
   row: CandidateAgentCredential,
@@ -215,6 +252,28 @@ export function toAgentCredentialView(
     tokenHint: row.tokenHint,
     connectedAt: row.connectedAt,
     lastVerifiedAt: row.lastVerifiedAt,
+  };
+}
+
+/** Project a stored agent session row to the view actions and loaders return. */
+export function toAgentSessionView(
+  row: AssessmentAgentSession,
+): AgentSessionView {
+  return {
+    id: row.id,
+    worktreeId: row.worktreeId,
+    provider: toAgentProviderKind(row.provider),
+    providerSessionId: row.providerSessionId,
+    title: row.title,
+    status: toAgentSessionStatus(row.status),
+    turnCount: row.turnCount,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    reportedCostNanoUsd: row.reportedCostNanoUsd,
+    lastMessageAt: row.lastMessageAt,
+    closedAt: row.closedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
