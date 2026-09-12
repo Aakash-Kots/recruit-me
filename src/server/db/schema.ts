@@ -5,6 +5,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   real,
@@ -1406,6 +1407,68 @@ export const assessmentAgentMessage = pgTable(
   ],
 );
 
+// One row per assessment, fully recomputed on every rollup rather than
+// incremented. Rates and means are nullable: an empty denominator is "no data",
+// not "did it badly" — the same rule compute-assessment-metrics follows.
+export const assessmentWorkbenchMetrics = pgTable(
+  "assessment_workbench_metrics",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .unique()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    promptCount: integer("prompt_count").notNull().default(0),
+    medianPromptGapMs: bigint("median_prompt_gap_ms", { mode: "number" }),
+    medianPromptChars: integer("median_prompt_chars"),
+    activeMs: bigint("active_ms", { mode: "number" }).notNull().default(0),
+    idleMs: bigint("idle_ms", { mode: "number" }).notNull().default(0),
+    agentTurnCount: integer("agent_turn_count").notNull().default(0),
+    interruptCount: integer("interrupt_count").notNull().default(0),
+    failedTurnCount: integer("failed_turn_count").notNull().default(0),
+    toolUseCount: integer("tool_use_count").notNull().default(0),
+    manualSaveCount: integer("manual_save_count").notNull().default(0),
+    manualLinesChanged: integer("manual_lines_changed").notNull().default(0),
+    terminalCommandCount: integer("terminal_command_count")
+      .notNull()
+      .default(0),
+    diffReviewMs: bigint("diff_review_ms", { mode: "number" })
+      .notNull()
+      .default(0),
+    diffReviewCount: integer("diff_review_count").notNull().default(0),
+    reviewAfterTurnRate: numeric("review_after_turn_rate", {
+      precision: 5,
+      scale: 4,
+      mode: "number",
+    }),
+    worktreeCount: integer("worktree_count").notNull().default(0),
+    sessionCount: integer("session_count").notNull().default(0),
+    workbenchCommitShare: numeric("workbench_commit_share", {
+      precision: 5,
+      scale: 4,
+      mode: "number",
+    }),
+    // Stays null until 09b scores prompts.
+    promptQualityMean: numeric("prompt_quality_mean", {
+      precision: 3,
+      scale: 2,
+      mode: "number",
+    }),
+    firstActivityAt: timestamp("first_activity_at"),
+    lastActivityAt: timestamp("last_activity_at"),
+    // The max receivedAt folded into this recompute: the watermark a later
+    // rollup can compare against to know it has seen at least this much.
+    computedThroughReceivedAt: timestamp("computed_through_received_at"),
+    computedAt: timestamp("computed_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+);
 
 // One row per commit reachable from a walked ref. Every commit is stored and
 // marked rather than filtered at ingest, so a disputed metric can be shown
