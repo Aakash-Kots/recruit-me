@@ -10,10 +10,12 @@ import { PullRequestTable } from "@/app/org/[orgSlug]/assessments/[assessmentId]
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
+  AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentStatus,
   AssessmentView,
 } from "@/lib/enums/assessments";
+import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import {
@@ -40,6 +42,8 @@ import { AssessmentMilestones } from "@/shared-components/assessment-milestones"
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
 import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
+import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -57,6 +61,10 @@ type SubmissionRowProps = {
 type ActivitySectionProps = {
   dashboard: AssessmentDashboard;
   pullRequests: AssessmentPullRequestView[];
+};
+
+type WorkbenchSectionProps = {
+  dashboard: AssessmentDashboard;
 };
 
 type ReviewSectionProps = {
@@ -110,6 +118,27 @@ function ActivitySection({ dashboard, pullRequests }: ActivitySectionProps) {
         </CardContent>
       </Card>
     </>
+  );
+}
+
+// Only V2 assessments carry the mirror, and only its Available branch has numbers
+// to show; every other disclosure renders nothing rather than an empty card.
+function WorkbenchSection({ dashboard }: WorkbenchSectionProps) {
+  if (
+    dashboard.disclosureVersion !== AssessmentDisclosureVersion.V2 ||
+    dashboard.workbench.kind !== WorkbenchDisclosureKind.Available
+  ) {
+    return null;
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <h2 className="text-sm font-medium">How they worked</h2>
+        <WorkbenchMetricsPanel metrics={dashboard.workbench.metrics} />
+        <WorkbenchCoverageNote coverage={dashboard.workbench.coverage} />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -280,6 +309,8 @@ export async function AssessmentDetailPanel({
       {detail.repository === null ? null : (
         <ActivitySection dashboard={dashboard} pullRequests={pullRequests} />
       )}
+
+      <WorkbenchSection dashboard={dashboard} />
 
       {detail.status === AssessmentStatus.Submitted ||
       detail.status === AssessmentStatus.Completed ? (

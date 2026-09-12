@@ -1,8 +1,13 @@
 import { eq } from "drizzle-orm";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import {
+  AssessmentDisclosureVersion,
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
 import { computeAssessmentMetrics } from "@/lib/helpers/assessments/compute-assessment-metrics";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
+import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import {
   resolveLatestCheckRuns,
   resolvePullRequestCiVerdict,
@@ -31,6 +36,7 @@ import {
   findAssessmentRepository,
 } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import { loadWorkbenchDisclosure } from "@/server/services/workbench/load-workbench-disclosure";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -51,6 +57,7 @@ type LoadCandidateAssessmentDashboardInput = {
 
 type BuildAssessmentDashboardInput = {
   row: Assessment;
+  audience: DashboardAudience;
   database: DbOrTransaction;
 };
 
@@ -58,28 +65,46 @@ type ToAssessmentDashboardInput = {
   disclosureVersion: number | null;
   hasActivity: boolean;
   metrics: AssessmentMetrics;
+  assessmentId: string;
+  audience: DashboardAudience;
+  status: AssessmentStatus;
+  database: DbOrTransaction;
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The switch is the enforcement: adding a V2 to the enum makes this stop
-// compiling until someone states what that version is allowed to carry.
+// The switch is the enforcement: adding a V3 to the enum makes this stop
+// compiling until someone states what that version is allowed to carry. The
+// workbench mirror is read only for V2, so a V1 dashboard costs no extra query.
 /** Shape the computed metrics into the dashboard the accepted disclosure permits. */
-function toAssessmentDashboard({
+async function toAssessmentDashboard({
   disclosureVersion,
   hasActivity,
   metrics,
-}: ToAssessmentDashboardInput): AssessmentDashboard {
+  assessmentId,
+  audience,
+  status,
+  database,
+}: ToAssessmentDashboardInput): Promise<AssessmentDashboard> {
   const version = resolveDisclosureVersion(disclosureVersion);
 
   switch (version) {
     case AssessmentDisclosureVersion.V1:
-    case AssessmentDisclosureVersion.V2:
-      // V2 widens what the candidate agreed the workbench may capture; none of
-      // it reaches these metrics yet, so the shape is unchanged.
       return { disclosureVersion: version, hasActivity, metrics };
+    case AssessmentDisclosureVersion.V2:
+      return {
+        disclosureVersion: version,
+        hasActivity,
+        metrics,
+        workbench: await loadWorkbenchDisclosure({
+          assessmentId,
+          audience,
+          status,
+          database,
+        }),
+      };
   }
 }
 
@@ -89,6 +114,7 @@ function toAssessmentDashboard({
 /** Read an assessment's stored activity and reduce it to the disclosed numbers. */
 async function buildAssessmentDashboard({
   row,
+  audience,
   database,
 }: BuildAssessmentDashboardInput): Promise<AssessmentDashboard> {
   const repository = await findAssessmentRepository({
@@ -109,6 +135,10 @@ async function buildAssessmentDashboard({
         acceptedAt: row.acceptedAt,
         submittedAt: row.submittedAt,
       }),
+      assessmentId: row.id,
+      audience,
+      status: toAssessmentStatus(row.status),
+      database,
     });
   }
 
@@ -213,6 +243,10 @@ async function buildAssessmentDashboard({
       acceptedAt: row.acceptedAt,
       submittedAt: row.submittedAt,
     }),
+    assessmentId: row.id,
+    audience,
+    status: toAssessmentStatus(row.status),
+    database,
   });
 }
 
@@ -240,7 +274,11 @@ export async function loadBusinessAssessmentDashboard({
   });
   if (!row) throw new AssessmentNotFoundError();
 
-  return buildAssessmentDashboard({ row, database });
+  return buildAssessmentDashboard({
+    row,
+    audience: DashboardAudience.Business,
+    database,
+  });
 }
 
 // The same builder and the same return type as the business loader: what the
@@ -258,5 +296,9 @@ export async function loadCandidateAssessmentDashboard({
   });
   if (!row) throw new AssessmentNotFoundError();
 
-  return buildAssessmentDashboard({ row, database });
+  return buildAssessmentDashboard({
+    row,
+    audience: DashboardAudience.Candidate,
+    database,
+  });
 }

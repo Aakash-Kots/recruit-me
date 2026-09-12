@@ -32,3 +32,6 @@ export const INNGEST_EVENT_ASSESSMENT_FREEZE = "assessment/repository.freeze";
 /** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";
+
+/** Fired after a telemetry batch commits, to recompute an assessment's workbench rollup. */
+export const INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP = "workbench/metrics.rollup";

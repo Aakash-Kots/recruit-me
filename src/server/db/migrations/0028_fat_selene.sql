@@ -1,0 +1,32 @@
+CREATE TABLE "assessment_workbench_metrics" (
+	"id" text PRIMARY KEY NOT NULL,
+	"assessment_id" text NOT NULL,
+	"prompt_count" integer DEFAULT 0 NOT NULL,
+	"median_prompt_gap_ms" bigint,
+	"median_prompt_chars" integer,
+	"active_ms" bigint DEFAULT 0 NOT NULL,
+	"idle_ms" bigint DEFAULT 0 NOT NULL,
+	"agent_turn_count" integer DEFAULT 0 NOT NULL,
+	"interrupt_count" integer DEFAULT 0 NOT NULL,
+	"failed_turn_count" integer DEFAULT 0 NOT NULL,
+	"tool_use_count" integer DEFAULT 0 NOT NULL,
+	"manual_save_count" integer DEFAULT 0 NOT NULL,
+	"manual_lines_changed" integer DEFAULT 0 NOT NULL,
+	"terminal_command_count" integer DEFAULT 0 NOT NULL,
+	"diff_review_ms" bigint DEFAULT 0 NOT NULL,
+	"diff_review_count" integer DEFAULT 0 NOT NULL,
+	"review_after_turn_rate" numeric(5, 4),
+	"worktree_count" integer DEFAULT 0 NOT NULL,
+	"session_count" integer DEFAULT 0 NOT NULL,
+	"workbench_commit_share" numeric(5, 4),
+	"prompt_quality_mean" numeric(3, 2),
+	"first_activity_at" timestamp,
+	"last_activity_at" timestamp,
+	"computed_through_received_at" timestamp,
+	"computed_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL,
+	CONSTRAINT "assessment_workbench_metrics_assessment_id_unique" UNIQUE("assessment_id")
+);
+--> statement-breakpoint
+ALTER TABLE "assessment_workbench_metrics" ADD CONSTRAINT "assessment_workbench_metrics_assessment_id_assessment_id_fk" FOREIGN KEY ("assessment_id") REFERENCES "public"."assessment"("id") ON DELETE cascade ON UPDATE no action;

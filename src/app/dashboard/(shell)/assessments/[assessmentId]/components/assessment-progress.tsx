@@ -3,10 +3,12 @@ import Link from "next/link";
 import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
 import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
 import {
+  AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentRepositoryStatus,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route";
 import type {
@@ -21,6 +23,8 @@ import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-til
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
 import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
+import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -32,6 +36,52 @@ type AssessmentProgressProps = {
   /** Null before any work could have been read from the repository. */
   dashboard: AssessmentDashboard | null;
 };
+
+type CandidateWorkbenchSectionProps = {
+  dashboard: AssessmentDashboard | null;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// The candidate sees the same panel as the workspace, but only once the work is
+// out of their hands: before submission the resolver returns PendingSubmission,
+// so live dwell timers can never be gamed against a target they can watch.
+function CandidateWorkbenchSection({ dashboard }: CandidateWorkbenchSectionProps) {
+  if (
+    dashboard === null ||
+    dashboard.disclosureVersion !== AssessmentDisclosureVersion.V2
+  ) {
+    return null;
+  }
+
+  switch (dashboard.workbench.kind) {
+    case WorkbenchDisclosureKind.NoActivity:
+      return null;
+    case WorkbenchDisclosureKind.PendingSubmission:
+      return (
+        <Card>
+          <CardContent className="flex flex-col gap-2">
+            <h2 className="text-sm font-medium">How you worked</h2>
+            <p className="text-muted-foreground text-sm text-pretty">
+              Your workbench activity will be shown here after you submit.
+            </p>
+          </CardContent>
+        </Card>
+      );
+    case WorkbenchDisclosureKind.Available:
+      return (
+        <Card>
+          <CardContent className="flex flex-col gap-4">
+            <h2 className="text-sm font-medium">How you worked</h2>
+            <WorkbenchMetricsPanel metrics={dashboard.workbench.metrics} />
+            <WorkbenchCoverageNote coverage={dashboard.workbench.coverage} />
+          </CardContent>
+        </Card>
+      );
+  }
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -124,6 +174,8 @@ export function AssessmentProgress({
           </CardContent>
         </Card>
       )}
+
+      <CandidateWorkbenchSection dashboard={dashboard} />
 
       {detail.status === AssessmentStatus.InProgress ? (
         <Card>

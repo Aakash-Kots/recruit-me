@@ -107,3 +107,11 @@ export enum AssessmentEnvironment {
 export enum AssessmentView {
   Events = "events",
 }
+
+// TS-only: the same dashboard builder serves both sides, but the workbench mirror
+// resolves differently — a candidate must not see live signals mid-assessment.
+/** Who a resolved assessment dashboard is being built for. */
+export enum DashboardAudience {
+  Business = "business",
+  Candidate = "candidate",
+}
