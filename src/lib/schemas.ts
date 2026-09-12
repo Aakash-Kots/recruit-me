@@ -83,9 +83,17 @@ import {
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
+  AgentClientFrameKind,
   AgentCredentialStatus,
+  AgentMessageRole,
   AgentProviderKind,
+  AgentServerFrameKind,
+  AgentSessionStatus,
+  AgentStreamEventKind,
+  AgentSystemNoteKind,
+  AgentTranscriptEntryKind,
   AgentTurnErrorKind,
+  AgentTurnOutcome,
   AssessmentSessionEventKind,
   ControlClientFrameKind,
   ControlServerFrameKind,
@@ -1445,6 +1453,30 @@ export type RefreshWorkbenchAccessInput = z.infer<
   typeof refreshWorkbenchAccessSchema
 >;
 
+/** A candidate opening a new agent session against one of an assessment's worktrees. */
+export const createAgentSessionSchema = z.object({
+  assessmentId: z.string().min(1),
+  worktreeId: z.string().min(1),
+});
+export type CreateAgentSessionInput = z.infer<typeof createAgentSessionSchema>;
+
+/** A candidate retiring an agent session; closed is terminal. */
+export const closeAgentSessionSchema = z.object({
+  agentSessionId: z.string().min(1),
+});
+export type CloseAgentSessionInput = z.infer<typeof closeAgentSessionSchema>;
+
+// `beforeOrdinal` null asks for the newest page; a value pages strictly older
+// rows, so the transcript loads backwards one page at a time.
+/** A candidate paging one agent session's transcript, newest first. */
+export const loadAgentTranscriptPageSchema = z.object({
+  agentSessionId: z.string().min(1),
+  beforeOrdinal: z.number().int().nonnegative().nullable(),
+});
+export type LoadAgentTranscriptPageInput = z.infer<
+  typeof loadAgentTranscriptPageSchema
+>;
+
 // Parsed rather than trusted even though we minted it: the signature proves the
 // bytes are ours, not that an older version of us wrote the fields we expect.
 /** What a workbench access token asserts about the connection it opens. */
@@ -1472,6 +1504,18 @@ export const workbenchWorktreeSchema = z.object({
 });
 export type WorkbenchWorktree = z.infer<typeof workbenchWorktreeSchema>;
 
+// The daemon materializes sessions from this, never from the browser, so it
+// never trusts a client-supplied providerSessionId or ordinal base.
+/** One agent session as the daemon reads it at boot to resume or register. */
+export const agentSessionBootstrapSchema = z.object({
+  id: z.string().min(1),
+  worktreeId: z.string().min(1),
+  providerSessionId: z.string().nullable(),
+  /** The ordinal the next transcript row takes, already counting any notes. */
+  nextOrdinal: z.number().int().nonnegative(),
+});
+export type AgentSessionBootstrap = z.infer<typeof agentSessionBootstrapSchema>;
+
 // Everything the daemon needs to turn an empty sandbox into a working clone, in
 // one round trip: a second call would be a second way for bootstrap to fail.
 /** What the daemon reads from the API before it clones anything. */
@@ -1488,6 +1532,7 @@ export const daemonBootstrapSchema = z.object({
     email: z.email(),
   }),
   worktrees: z.array(workbenchWorktreeSchema),
+  agentSessions: z.array(agentSessionBootstrapSchema),
 });
 export type DaemonBootstrap = z.infer<typeof daemonBootstrapSchema>;
 
@@ -1537,6 +1582,129 @@ export const disconnectAgentCredentialSchema = z.object({
 export type DisconnectAgentCredentialInput = z.infer<
   typeof disconnectAgentCredentialSchema
 >;
+
+// A tool's output is capped before it is ever sent or stored, so the live frame
+// and the durable row carry one shape: the kept text and how much was dropped.
+/** Tool output after head/tail truncation, with the omitted character count. */
+export const truncatedTextSchema = z.object({
+  text: z.string(),
+  omittedChars: z.number().int().nonnegative(),
+});
+export type TruncatedText = z.infer<typeof truncatedTextSchema>;
+
+// Normalized per tool kind so the browser renders a file edit as a diff and a
+// bash call as a command line, never reparsing a provider-shaped blob.
+/** The provider-neutral detail of one tool call, discriminated by tool kind. */
+export const toolUseDetailSchema = z.discriminatedUnion("toolKind", [
+  z.object({
+    toolKind: z.literal(WorkbenchToolKind.FileEdit),
+    path: z.string(),
+    oldText: z.string(),
+    newText: z.string(),
+  }),
+  z.object({
+    toolKind: z.literal(WorkbenchToolKind.FileWrite),
+    path: z.string(),
+    lineCount: z.number().int().nonnegative(),
+  }),
+  z.object({
+    toolKind: z.literal(WorkbenchToolKind.FileRead),
+    path: z.string(),
+  }),
+  z.object({
+    toolKind: z.literal(WorkbenchToolKind.Bash),
+    command: z.string(),
+    description: z.string().nullable(),
+  }),
+  z.object({
+    toolKind: z.literal(WorkbenchToolKind.Search),
+    pattern: z.string(),
+    path: z.string().nullable(),
+  }),
+  z.object({
+    toolKind: z.literal(WorkbenchToolKind.Other),
+    inputJson: z.string(),
+  }),
+]);
+export type ToolUseDetail = z.infer<typeof toolUseDetailSchema>;
+
+// The seven payloads below are shared by two shapes: the standalone stream event
+// (how 06b hands a turn's events to the socket) and the agent server frame arm
+// (how they travel the wire). Defining them once keeps the two from drifting.
+const agentSessionInitPayloadSchema = z.object({
+  providerSessionId: z.string().nullable(),
+});
+const agentAssistantDeltaPayloadSchema = z.object({
+  ordinal: z.number().int().nonnegative(),
+  text: z.string(),
+});
+const agentAssistantMessagePayloadSchema = z.object({
+  ordinal: z.number().int().nonnegative(),
+  text: z.string(),
+});
+const agentToolUsePayloadSchema = z.object({
+  ordinal: z.number().int().nonnegative(),
+  toolUseId: z.string().min(1),
+  toolName: z.string().min(1),
+  toolKind: z.enum(WorkbenchToolKind),
+  detail: toolUseDetailSchema,
+});
+const agentToolResultPayloadSchema = z.object({
+  ordinal: z.number().int().nonnegative(),
+  toolUseId: z.string().min(1),
+  isError: z.boolean(),
+  output: truncatedTextSchema,
+  durationMs: z.number().int().nonnegative(),
+});
+const agentTurnResultPayloadSchema = z.object({
+  ordinal: z.number().int().nonnegative(),
+  outcome: z.enum(AgentTurnOutcome),
+  errorKind: z.enum(AgentTurnErrorKind).nullable(),
+  durationMs: z.number().int().nonnegative(),
+  msToFirstToken: z.number().int().nonnegative().nullable(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  reportedCostNanoUsd: z.number().int().nonnegative().nullable(),
+  toolUseCount: z.number().int().nonnegative(),
+  providerSessionId: z.string().nullable(),
+});
+const agentErrorPayloadSchema = z.object({
+  errorKind: z.enum(AgentTurnErrorKind),
+  message: z.string(),
+});
+
+/** One provider-neutral event the daemon streams as a turn unfolds. */
+export const agentStreamEventSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(AgentStreamEventKind.SessionInit),
+    payload: agentSessionInitPayloadSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentStreamEventKind.AssistantDelta),
+    payload: agentAssistantDeltaPayloadSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentStreamEventKind.AssistantMessage),
+    payload: agentAssistantMessagePayloadSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentStreamEventKind.ToolUse),
+    payload: agentToolUsePayloadSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentStreamEventKind.ToolResult),
+    payload: agentToolResultPayloadSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentStreamEventKind.TurnResult),
+    payload: agentTurnResultPayloadSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentStreamEventKind.AgentError),
+    payload: agentErrorPayloadSchema,
+  }),
+]);
+export type AgentStreamEvent = z.infer<typeof agentStreamEventSchema>;
 
 // Two nested unions: the outer picks the channel, the inner the frame. A
 // discriminator has to be a literal, so a channel's parameterised half travels
@@ -1645,6 +1813,105 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
       payload: z.object({ reason: z.enum(TerminalClosedReason) }),
     }),
   ]),
+  // The one channel whose frames carry both a `seq` (transport replay) and, in
+  // the stream payloads, an `ordinal` (durable transcript position): the first
+  // orders the socket, the second keys the row the browser reconciles against.
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.SessionInit),
+      payload: agentSessionInitPayloadSchema,
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.AssistantDelta),
+      payload: agentAssistantDeltaPayloadSchema,
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.AssistantMessage),
+      payload: agentAssistantMessagePayloadSchema,
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.ToolUse),
+      payload: agentToolUsePayloadSchema,
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.ToolResult),
+      payload: agentToolResultPayloadSchema,
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.TurnResult),
+      payload: agentTurnResultPayloadSchema,
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentStreamEventKind.AgentError),
+      payload: agentErrorPayloadSchema,
+    }),
+    // Confirms the prompt was accepted and assigned an ordinal, so the driver
+    // can echo the user's own text into the transcript before any token lands.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentServerFrameKind.PromptAccepted),
+      payload: z.object({
+        ordinal: z.number().int().nonnegative(),
+        text: z.string(),
+        requestId: z.string().min(1),
+      }),
+    }),
+    // The whole session's status in one frame, so a late observer renders the
+    // running/queued indicator without replaying every stream event.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentServerFrameKind.TurnState),
+      payload: z.object({
+        status: z.enum(AgentSessionStatus),
+        queuePosition: z.number().int().nonnegative().nullable(),
+        turnStartedAt: z.iso.datetime().nullable(),
+      }),
+    }),
+    // Whether this socket drives the session; a non-driver observes and must
+    // take over before it may prompt, interrupt, or close.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(AgentServerFrameKind.DriverChanged),
+      payload: z.object({ isDriver: z.boolean() }),
+    }),
+  ]),
 ]);
 export type WorkbenchServerFrame = z.infer<typeof workbenchServerFrameSchema>;
 
@@ -1662,6 +1929,9 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
         channel: z.enum(WorkbenchChannel),
         channelId: z.string().nullable(),
         lastSeq: z.number().int().nonnegative().nullable(),
+        // Only meaningful when attaching an agent channel: whether this socket
+        // asks to drive the session or merely to observe it.
+        claimDriver: z.boolean(),
       }),
     }),
     z.object({
@@ -1732,6 +2002,39 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       payload: z.object({}),
     }),
   ]),
+  // The only client frames carrying both `channelId` (which session) and
+  // `requestId` (which command to answer): a prompt is a request that also
+  // streams back on the session's channel, so it needs both addresses at once.
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(AgentClientFrameKind.Prompt),
+      payload: z.object({
+        text: z.string().min(1).max(WORKBENCH_PROMPT_TEXT_MAX_CHARS),
+        composeMs: z.number().int().nonnegative(),
+        pastedCharCount: z.number().int().nonnegative(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(AgentClientFrameKind.Interrupt),
+      payload: z.object({}),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Agent),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(AgentClientFrameKind.Close),
+      payload: z.object({}),
+    }),
+  ]),
 ]);
 export type WorkbenchClientFrame = z.infer<typeof workbenchClientFrameSchema>;
 
@@ -1770,6 +2073,67 @@ const sessionEventEnvelopeSchema = z.object({
 const requiredEventReferenceSchema = z.string().min(1);
 
 const optionalEventReferenceSchema = z.string().min(1).nullable();
+
+// The durable form of one transcript row's payload: the same information a
+// stream frame carried, minus the `ordinal` that is now the row's own column.
+/** The normalized jsonb payload of one persisted transcript row. */
+export const agentTranscriptEntrySchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(AgentTranscriptEntryKind.UserPrompt),
+    text: sessionEventTextSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentTranscriptEntryKind.AssistantText),
+    text: sessionEventTextSchema,
+    // A message still streaming: the final row for the same ordinal clears it.
+    isPartial: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal(AgentTranscriptEntryKind.ToolUse),
+    toolUseId: z.string().min(1),
+    toolName: z.string().min(1),
+    toolKind: z.enum(WorkbenchToolKind),
+    detail: toolUseDetailSchema,
+  }),
+  z.object({
+    kind: z.literal(AgentTranscriptEntryKind.ToolResult),
+    toolUseId: z.string().min(1),
+    isError: z.boolean(),
+    output: truncatedTextSchema,
+    durationMs: z.number().int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal(AgentTranscriptEntryKind.TurnResult),
+    outcome: z.enum(AgentTurnOutcome),
+    errorKind: z.enum(AgentTurnErrorKind).nullable(),
+    durationMs: z.number().int().nonnegative(),
+    msToFirstToken: z.number().int().nonnegative().nullable(),
+    inputTokens: z.number().int().nonnegative(),
+    outputTokens: z.number().int().nonnegative(),
+    reportedCostNanoUsd: z.number().int().nonnegative().nullable(),
+    toolUseCount: z.number().int().nonnegative(),
+    providerSessionId: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentTranscriptEntryKind.SystemNote),
+    note: z.enum(AgentSystemNoteKind),
+  }),
+]);
+export type AgentTranscriptEntry = z.infer<typeof agentTranscriptEntrySchema>;
+
+// The daemon batches these on /telemetry; the row's ordinal makes the write
+// idempotent, so a replayed batch conflicts on (agentSessionId, ordinal).
+/** One transcript row as the daemon posts it for durable persistence. */
+export const agentTranscriptEntryInputSchema = z.object({
+  agentSessionId: requiredEventReferenceSchema,
+  ordinal: z.number().int().nonnegative(),
+  role: z.enum(AgentMessageRole),
+  occurredAt: z.iso.datetime(),
+  entry: agentTranscriptEntrySchema,
+});
+export type AgentTranscriptEntryInput = z.infer<
+  typeof agentTranscriptEntryInputSchema
+>;
 
 // One branch per kind, each declaring whether the event needs a worktree or an
 // agent session, so the envelope is checked by the same parse as the payload.
@@ -2047,6 +2411,13 @@ export type BrowserTelemetryBatch = z.infer<typeof browserTelemetryBatchSchema>;
 export const daemonTelemetryBatchSchema = z.object({
   sentAt: z.iso.datetime(),
   events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
+  // Durable transcript rows ride the same batch as the behavioral events, so
+  // one round trip both records what happened and persists what was said. A
+  // daemon that produces no transcript rows omits the field; the server reads [].
+  transcript: z
+    .array(agentTranscriptEntryInputSchema)
+    .max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS)
+    .default([]),
 });
 export type DaemonTelemetryBatch = z.infer<typeof daemonTelemetryBatchSchema>;
 

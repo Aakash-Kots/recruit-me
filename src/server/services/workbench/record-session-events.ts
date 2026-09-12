@@ -15,6 +15,7 @@ import type { SessionEventIngestResult } from "@/lib/types/workbench";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
+  assessmentAgentSession,
   assessmentSessionEvent,
   assessmentWorktree,
 } from "@/server/db/schema";
@@ -50,6 +51,12 @@ type FindEmitterAssessmentInput = {
 };
 
 type FindKnownWorktreeIdsInput = {
+  assessmentId: string;
+  events: SessionEventInput[];
+  database: DbOrTransaction;
+};
+
+type FindKnownAgentSessionIdsInput = {
   assessmentId: string;
   events: SessionEventInput[];
   database: DbOrTransaction;
@@ -109,6 +116,35 @@ async function findKnownWorktreeIds({
   return new Set(rows.map((row) => row.id));
 }
 
+// A foreign agent session id is dropped rather than trusted, so an event can
+// only reference a session that already belongs to this assessment.
+async function findKnownAgentSessionIds({
+  assessmentId,
+  events,
+  database,
+}: FindKnownAgentSessionIdsInput): Promise<Set<string>> {
+  const agentSessionIds = [
+    ...new Set(
+      events.flatMap((event) =>
+        event.agentSessionId ? [event.agentSessionId] : [],
+      ),
+    ),
+  ];
+  if (agentSessionIds.length === 0) return new Set();
+
+  const rows = await database
+    .select({ id: assessmentAgentSession.id })
+    .from(assessmentAgentSession)
+    .where(
+      and(
+        eq(assessmentAgentSession.assessmentId, assessmentId),
+        inArray(assessmentAgentSession.id, agentSessionIds),
+      ),
+    );
+
+  return new Set(rows.map((row) => row.id));
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -146,19 +182,19 @@ export async function recordSessionEvents({
     };
   }
 
-  const knownWorktreeIds = await findKnownWorktreeIds({
-    assessmentId: row.id,
-    events,
-    database,
-  });
-  // Agent session ids are refused until their table exists, so the reference
-  // that arrives with it lands on a column that is null in every row.
+  const [knownWorktreeIds, knownAgentSessionIds] = await Promise.all([
+    findKnownWorktreeIds({ assessmentId: row.id, events, database }),
+    findKnownAgentSessionIds({ assessmentId: row.id, events, database }),
+  ]);
+  // An event referencing an agent session survives only when that session is
+  // this assessment's; a foreign or unknown id is dropped, never inserted.
   const survivors = events.filter(
     (event) =>
       SESSION_EVENT_SOURCES_BY_KIND[event.kind] === emitter.source &&
       JSON.stringify(event.payload).length <=
         WORKBENCH_TELEMETRY_MAX_PAYLOAD_CHARS &&
-      event.agentSessionId === null &&
+      (event.agentSessionId === null ||
+        knownAgentSessionIds.has(event.agentSessionId)) &&
       (event.worktreeId === null || knownWorktreeIds.has(event.worktreeId)),
   );
   const rejectedCount = preRejectedCount + events.length - survivors.length;

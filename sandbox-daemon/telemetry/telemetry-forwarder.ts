@@ -58,6 +58,9 @@ export function createTelemetryForwarder({
         await client.postTelemetry({
           sentAt: new Date().toISOString(),
           events: batch.events,
+          // This queue carries only behavioral events; the agent runtime persists
+          // its transcript rows through its own path, so none ride this batch.
+          transcript: [],
         }),
       ),
     onDropped: (droppedCount) => {

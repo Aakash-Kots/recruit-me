@@ -310,3 +310,26 @@ export const WORKBENCH_AGENT_OAUTH_TOKEN_PATTERN = /sk-ant-oat[\w-]+/;
 /** Bounds the escrowed agent token: long enough to hold one, short enough to reject junk. */
 export const WORKBENCH_AGENT_TOKEN_MIN_CHARS = 20;
 export const WORKBENCH_AGENT_TOKEN_MAX_CHARS = 500;
+
+// Sandbox-wide, not per session: three concurrent Claude Code processes is what
+// 02's template sizes memory for; a fourth prompt queues rather than rejects.
+/** The most agent turns that may run at once across a sandbox. */
+export const WORKBENCH_MAX_RUNNING_TURNS = 3;
+
+/** The most tool-output characters a transcript row keeps; the daemon truncates to it. */
+export const WORKBENCH_TRANSCRIPT_MAX_TOOL_OUTPUT_CHARS = 16_000;
+
+/** How many transcript rows one page loads, newest first. */
+export const WORKBENCH_TRANSCRIPT_PAGE_SIZE = 100;
+
+/** How long a session sits without a turn before the daemon disposes its handle. */
+export const WORKBENCH_AGENT_IDLE_DISPOSE_MS = 5 * 60 * 1000;
+
+/** How long the daemon waits for an interrupt to land before synthesizing the result. */
+export const WORKBENCH_AGENT_INTERRUPT_TIMEOUT_MS = 15_000;
+
+/** The longest derived session title, cut on a word boundary. */
+export const WORKBENCH_SESSION_TITLE_MAX_CHARS = 40;
+
+/** The title a session carries until its first prompt names it. */
+export const WORKBENCH_DEFAULT_SESSION_TITLE = "New session";

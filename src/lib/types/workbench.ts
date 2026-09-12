@@ -3,7 +3,9 @@ import type { Terminal } from "@xterm/xterm";
 import type { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
 import type {
   AgentCredentialStatus,
+  AgentMessageRole,
   AgentProviderKind,
+  AgentSessionStatus,
   AssessmentSessionEventKind,
   DaemonIpcEventKind,
   IdleMachineInputKind,
@@ -22,6 +24,7 @@ import type {
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
 import type {
+  AgentTranscriptEntry,
   DaemonIpcEvent,
   SessionEventInput,
   SessionEventPayload,
@@ -187,6 +190,42 @@ export type AgentCredentialView = {
   tokenHint: string | null;
   connectedAt: Date;
   lastVerifiedAt: Date | null;
+};
+
+// The server-facing projection the actions and loaders return; 06c's chat-render
+// shapes are its own, so this one is named for the record it mirrors.
+/** One agent session as an action or loader hands it back. */
+export type AgentSessionView = {
+  id: string;
+  worktreeId: string;
+  provider: AgentProviderKind;
+  providerSessionId: string | null;
+  title: string;
+  status: AgentSessionStatus;
+  turnCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  reportedCostNanoUsd: number;
+  lastMessageAt: Date | null;
+  closedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+/** One transcript row as a transcript page hands it back, newest first. */
+export type AgentTranscriptRow = {
+  ordinal: number;
+  role: AgentMessageRole;
+  occurredAt: Date;
+  entry: AgentTranscriptEntry;
+};
+
+// `nextBeforeOrdinal` is the cursor the next older page passes back as
+// `beforeOrdinal`; null once the oldest row is in hand.
+/** One page of an agent session's transcript, newest first. */
+export type AgentTranscriptPage = {
+  entries: AgentTranscriptRow[];
+  nextBeforeOrdinal: number | null;
 };
 
 /** The git identity commits made inside the sandbox are authored under. */

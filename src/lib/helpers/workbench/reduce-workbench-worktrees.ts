@@ -61,6 +61,7 @@ export function reduceWorkbenchWorktrees(
           }
 
         case WorkbenchChannel.Terminal:
+        case WorkbenchChannel.Agent:
           return view;
       }
   }

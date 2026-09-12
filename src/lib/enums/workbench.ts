@@ -226,6 +226,72 @@ export enum AgentTurnErrorKind {
   Unknown = "unknown",
 }
 
+// Mirrors the `agent_session_status` pgEnum in schema.ts.
+/** The lifecycle of one agent conversation. */
+export enum AgentSessionStatus {
+  Idle = "idle",
+  Running = "running",
+  Interrupted = "interrupted",
+  Errored = "errored",
+  Closed = "closed",
+}
+
+// Mirrors the `agent_message_role` pgEnum in schema.ts.
+/** Who authored a persisted transcript row. */
+export enum AgentMessageRole {
+  User = "user",
+  Assistant = "assistant",
+  Tool = "tool",
+  System = "system",
+}
+
+/** One provider-neutral event the daemon streams over the agent channel. */
+export enum AgentStreamEventKind {
+  SessionInit = "session_init",
+  AssistantDelta = "assistant_delta",
+  AssistantMessage = "assistant_message",
+  ToolUse = "tool_use",
+  ToolResult = "tool_result",
+  TurnResult = "turn_result",
+  AgentError = "agent_error",
+}
+
+/** The normalized kind of one durable transcript row. */
+export enum AgentTranscriptEntryKind {
+  UserPrompt = "user_prompt",
+  AssistantText = "assistant_text",
+  ToolUse = "tool_use",
+  ToolResult = "tool_result",
+  TurnResult = "turn_result",
+  SystemNote = "system_note",
+}
+
+/** How an agent turn resolved. */
+export enum AgentTurnOutcome {
+  Completed = "completed",
+  Interrupted = "interrupted",
+  Failed = "failed",
+}
+
+/** A persisted system note kind (render-only notes live in 06c's AgentSystemNoteView). */
+export enum AgentSystemNoteKind {
+  SandboxRecreated = "sandbox_recreated",
+}
+
+/** The supervisor frames the daemon sends beside the seven stream kinds. */
+export enum AgentServerFrameKind {
+  PromptAccepted = "prompt_accepted",
+  TurnState = "turn_state",
+  DriverChanged = "driver_changed",
+}
+
+/** The commands a driving browser sends on the agent channel. */
+export enum AgentClientFrameKind {
+  Prompt = "prompt",
+  Interrupt = "interrupt",
+  Close = "close",
+}
+
 /** The workbench region that held focus when a heartbeat was taken. */
 export enum TelemetrySurface {
   Agent = "agent",
