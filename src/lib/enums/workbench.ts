@@ -341,6 +341,7 @@ export enum TelemetrySendOutcomeKind {
 /** Every transition the telemetry queue folds through its reducer. */
 export enum TelemetryQueueActionKind {
   Enqueued = "enqueued",
+  TranscriptEnqueued = "transcript_enqueued",
   Ticked = "ticked",
   SendSettled = "send_settled",
   FlushRequested = "flush_requested",

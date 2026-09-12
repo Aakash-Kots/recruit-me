@@ -8,6 +8,7 @@ import {
   WorkbenchChannel,
 } from "@/lib/enums/workbench";
 import { workbenchClientFrameSchema } from "@/lib/schemas";
+import type { AgentChannel } from "../agent/agent-channel.ts";
 import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "./broadcast.ts";
@@ -22,6 +23,7 @@ type RouteClientFrameInput = {
   raw: string;
   broadcaster: Broadcaster;
   terminals: TerminalChannel;
+  agents: AgentChannel;
   setupToken: SetupTokenFlow;
 };
 
@@ -55,6 +57,7 @@ export function routeClientFrame({
   raw,
   broadcaster,
   terminals,
+  agents,
   setupToken,
 }: RouteClientFrameInput): void {
   const parsed = workbenchClientFrameSchema.safeParse(parseFrame(raw));
@@ -77,7 +80,7 @@ export function routeClientFrame({
   switch (frame.channel) {
     case WorkbenchChannel.Control:
       switch (frame.kind) {
-        case ControlClientFrameKind.Attach:
+        case ControlClientFrameKind.Attach: {
           broadcaster.attachChannel({
             socket,
             ref: {
@@ -86,7 +89,21 @@ export function routeClientFrame({
             },
             lastSeq: frame.payload.lastSeq,
           });
+          // Replay makes the socket current; the driver claim rides the same
+          // attach so a reconnecting driver reasserts its role in one round-trip.
+          if (
+            frame.payload.channel === WorkbenchChannel.Agent &&
+            frame.payload.channelId !== null
+          ) {
+            agents.handleControlAttach({
+              socket,
+              agentSessionId: frame.payload.channelId,
+              requestId: frame.requestId,
+              claimDriver: frame.payload.claimDriver,
+            });
+          }
           return;
+        }
 
         // An application-level keepalive during a long idle, distinct from the
         // protocol ping: it is proof the tab is still there.
@@ -116,6 +133,10 @@ export function routeClientFrame({
       }
 
       terminals.handleClientFrame({ socket, frame });
+      return;
+
+    case WorkbenchChannel.Agent:
+      agents.handleClientFrame({ socket, frame });
       return;
   }
 }

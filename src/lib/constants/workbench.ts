@@ -328,6 +328,11 @@ export const WORKBENCH_AGENT_IDLE_DISPOSE_MS = 5 * 60 * 1000;
 /** How long the daemon waits for an interrupt to land before synthesizing the result. */
 export const WORKBENCH_AGENT_INTERRUPT_TIMEOUT_MS = 15_000;
 
+// A disposed handle closes its prompt stream so the process can flush its session
+// file for the next resume, then aborts; this bounds that graceful shutdown.
+/** How long the daemon lets a disposed agent process exit before it aborts it. */
+export const WORKBENCH_AGENT_DISPOSE_GRACE_MS = 2_000;
+
 /** The longest derived session title, cut on a word boundary. */
 export const WORKBENCH_SESSION_TITLE_MAX_CHARS = 40;
 

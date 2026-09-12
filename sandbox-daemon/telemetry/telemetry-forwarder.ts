@@ -23,6 +23,8 @@ type CreateTelemetryForwarderInput = {
 /** The daemon's outbound session events: queue them now, flush them on the way out. */
 export type TelemetryForwarder = {
   track: TelemetryQueue["track"];
+  /** Queue one durable transcript row to ride the next batch alongside the events. */
+  trackTranscript: TelemetryQueue["trackTranscript"];
   /** Send what is left, then stop the timers; resolves even if the API is down. */
   stop: () => Promise<void>;
 };
@@ -58,9 +60,9 @@ export function createTelemetryForwarder({
         await client.postTelemetry({
           sentAt: new Date().toISOString(),
           events: batch.events,
-          // This queue carries only behavioral events; the agent runtime persists
-          // its transcript rows through its own path, so none ride this batch.
-          transcript: [],
+          // The agent runtime queues its durable transcript rows on the same
+          // queue, so they ride this batch beside the behavioral events.
+          transcript: batch.transcript,
         }),
       ),
     onDropped: (droppedCount) => {
@@ -70,6 +72,7 @@ export function createTelemetryForwarder({
 
   return {
     track: queue.track,
+    trackTranscript: queue.trackTranscript,
     stop: async () => {
       await queue.drain();
       queue.dispose();

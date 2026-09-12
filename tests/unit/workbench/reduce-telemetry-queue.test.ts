@@ -12,6 +12,9 @@ import {
   WORKBENCH_TELEMETRY_RETRY_MAX_MS,
 } from "@/lib/constants/workbench";
 import {
+  AgentMessageRole,
+  AgentTranscriptEntryKind,
+  AgentTurnOutcome,
   AssessmentSessionEventKind,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
@@ -19,7 +22,7 @@ import {
   TelemetrySendOutcomeKind,
 } from "@/lib/enums/workbench";
 import { reduceTelemetryQueue } from "@/lib/helpers/workbench/reduce-telemetry-queue";
-import type { SessionEventInput } from "@/lib/schemas";
+import type { AgentTranscriptEntryInput, SessionEventInput } from "@/lib/schemas";
 import type {
   TelemetryQueueAction,
   TelemetryQueueConfig,
@@ -50,6 +53,8 @@ const DAEMON_CONFIG: TelemetryQueueConfig = {
 
 const EMPTY_STATE: TelemetryQueueState = {
   pending: [],
+  pendingTranscript: [],
+  pendingTranscriptFlush: false,
   inFlight: null,
   retryAttempt: 0,
   nextAttemptAt: null,
@@ -104,6 +109,40 @@ function toPromptEvent(index: number, text: string): SessionEventInput {
       wordCount: 1,
       composeMs: 0,
       pastedCharCount: 0,
+    },
+  };
+}
+
+function toUserPromptEntry(ordinal: number): AgentTranscriptEntryInput {
+  return {
+    agentSessionId: "session-1",
+    ordinal,
+    role: AgentMessageRole.User,
+    occurredAt: new Date(START_AT + ordinal).toISOString(),
+    entry: {
+      kind: AgentTranscriptEntryKind.UserPrompt,
+      text: `prompt ${ordinal}`,
+    },
+  };
+}
+
+function toTurnResultEntry(ordinal: number): AgentTranscriptEntryInput {
+  return {
+    agentSessionId: "session-1",
+    ordinal,
+    role: AgentMessageRole.Assistant,
+    occurredAt: new Date(START_AT + ordinal).toISOString(),
+    entry: {
+      kind: AgentTranscriptEntryKind.TurnResult,
+      outcome: AgentTurnOutcome.Completed,
+      errorKind: null,
+      durationMs: 1_000,
+      msToFirstToken: 100,
+      inputTokens: 10,
+      outputTokens: 20,
+      reportedCostNanoUsd: null,
+      toolUseCount: 0,
+      providerSessionId: "provider-1",
     },
   };
 }
@@ -174,7 +213,12 @@ describe("reduceTelemetryQueue", () => {
     expect(steps.slice(0, 24).every((step) => step.effect === null)).toBe(true);
     expect(lastStep(steps).effect).toEqual({
       kind: TelemetryQueueEffectKind.Send,
-      batch: { batchId: "batch-0", mode: TelemetrySendMode.Normal, events },
+      batch: {
+        batchId: "batch-0",
+        mode: TelemetrySendMode.Normal,
+        events,
+        transcript: [],
+      },
     });
   });
 
@@ -216,7 +260,12 @@ describe("reduceTelemetryQueue", () => {
     const { state } = lastStep(
       run(enqueueAll(events), BROWSER_CONFIG, {
         ...EMPTY_STATE,
-        inFlight: { batchId: "held", mode: TelemetrySendMode.Normal, events: [] },
+        inFlight: {
+          batchId: "held",
+          mode: TelemetrySendMode.Normal,
+          events: [],
+          transcript: [],
+        },
       }),
     );
     const step = reduceTelemetryQueue(
@@ -555,6 +604,169 @@ describe("reduceTelemetryQueue", () => {
 
     expect(lastStep(steps).effect).toMatchObject({
       kind: TelemetryQueueEffectKind.Send,
+    });
+  });
+
+  test("a non-turn_result transcript row waits with no events for the next send", () => {
+    const step = reduceTelemetryQueue(
+      EMPTY_STATE,
+      {
+        kind: TelemetryQueueActionKind.TranscriptEnqueued,
+        entry: toUserPromptEntry(0),
+        flush: false,
+        at: START_AT,
+      },
+      DAEMON_CONFIG,
+    );
+
+    expect(step.effect).toBeNull();
+    expect(step.state.pendingTranscript).toHaveLength(1);
+    expect(step.state.pendingTranscriptFlush).toBe(false);
+  });
+
+  test("a turn_result transcript row flushes at once even with no events", () => {
+    const step = reduceTelemetryQueue(
+      EMPTY_STATE,
+      {
+        kind: TelemetryQueueActionKind.TranscriptEnqueued,
+        entry: toTurnResultEntry(1),
+        flush: true,
+        at: START_AT,
+      },
+      DAEMON_CONFIG,
+    );
+
+    expect(step.effect).toMatchObject({
+      kind: TelemetryQueueEffectKind.Send,
+      batch: { events: [], transcript: [toTurnResultEntry(1)] },
+    });
+    expect(step.state.pendingTranscript).toEqual([]);
+    expect(step.state.pendingTranscriptFlush).toBe(false);
+  });
+
+  test("a turn_result flush carries the transcript rows queued before it", () => {
+    const steps = run(
+      [
+        {
+          kind: TelemetryQueueActionKind.TranscriptEnqueued,
+          entry: toUserPromptEntry(0),
+          flush: false,
+          at: START_AT,
+        },
+        {
+          kind: TelemetryQueueActionKind.TranscriptEnqueued,
+          entry: toTurnResultEntry(1),
+          flush: true,
+          at: START_AT,
+        },
+      ],
+      DAEMON_CONFIG,
+    );
+
+    expect(steps[0]?.effect).toBeNull();
+    expect(lastStep(steps).effect).toMatchObject({
+      kind: TelemetryQueueEffectKind.Send,
+      batch: { transcript: [toUserPromptEntry(0), toTurnResultEntry(1)] },
+    });
+  });
+
+  test("a behavioral event carries any pending transcript rows on the same batch", () => {
+    const events = Array.from({ length: WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT }, (_, index) =>
+      toVisibilityEvent(index),
+    );
+    const steps = run(
+      [
+        {
+          kind: TelemetryQueueActionKind.TranscriptEnqueued,
+          entry: toUserPromptEntry(0),
+          flush: false,
+          at: START_AT,
+        },
+        ...enqueueAll(events),
+      ],
+      DAEMON_CONFIG,
+    );
+
+    expect(lastStep(steps).effect).toMatchObject({
+      kind: TelemetryQueueEffectKind.Send,
+      batch: { events, transcript: [toUserPromptEntry(0)] },
+    });
+  });
+
+  test("a retry returns the transcript rows to the head and forces the resend", () => {
+    const flushed = reduceTelemetryQueue(
+      EMPTY_STATE,
+      {
+        kind: TelemetryQueueActionKind.TranscriptEnqueued,
+        entry: toTurnResultEntry(1),
+        flush: true,
+        at: START_AT,
+      },
+      DAEMON_CONFIG,
+    );
+    const laterQueued = reduceTelemetryQueue(
+      flushed.state,
+      {
+        kind: TelemetryQueueActionKind.TranscriptEnqueued,
+        entry: toUserPromptEntry(2),
+        flush: false,
+        at: START_AT,
+      },
+      DAEMON_CONFIG,
+    );
+    const step = reduceTelemetryQueue(
+      laterQueued.state,
+      {
+        kind: TelemetryQueueActionKind.SendSettled,
+        batchId: laterQueued.state.inFlight?.batchId ?? "",
+        outcome: { kind: TelemetrySendOutcomeKind.Retry, retryAfterMs: null },
+        at: START_AT + 500,
+        jitter: 0,
+      },
+      DAEMON_CONFIG,
+    );
+
+    expect(step.state.pendingTranscript).toEqual([
+      toTurnResultEntry(1),
+      toUserPromptEntry(2),
+    ]);
+    expect(step.state.pendingTranscriptFlush).toBe(true);
+  });
+
+  test("transcript rows over the batch cap ride the following send", () => {
+    const first = toUserPromptEntry(0);
+    const config = { ...DAEMON_CONFIG, maxBatchEvents: 1 };
+    const steps = run(
+      [
+        {
+          kind: TelemetryQueueActionKind.TranscriptEnqueued,
+          entry: first,
+          flush: false,
+          at: START_AT,
+        },
+        {
+          kind: TelemetryQueueActionKind.TranscriptEnqueued,
+          entry: toTurnResultEntry(1),
+          flush: true,
+          at: START_AT,
+        },
+      ],
+      config,
+    );
+    const sent = lastStep(steps);
+    const next = reduceTelemetryQueue(
+      {
+        ...sent.state,
+        inFlight: null,
+      },
+      { kind: TelemetryQueueActionKind.Ticked, at: START_AT + 1 },
+      config,
+    );
+
+    expect(sent.state.inFlight?.transcript).toEqual([first]);
+    expect(next.effect).toMatchObject({
+      kind: TelemetryQueueEffectKind.Send,
+      batch: { transcript: [toTurnResultEntry(1)] },
     });
   });
 });
