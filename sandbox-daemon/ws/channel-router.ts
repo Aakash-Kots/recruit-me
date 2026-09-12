@@ -11,6 +11,7 @@ import { workbenchClientFrameSchema } from "@/lib/schemas";
 import type { AgentChannel } from "../agent/agent-channel.ts";
 import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
+import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "./broadcast.ts";
 import type { WorkbenchSocket } from "./connection.ts";
 
@@ -24,6 +25,7 @@ type RouteClientFrameInput = {
   broadcaster: Broadcaster;
   terminals: TerminalChannel;
   agents: AgentChannel;
+  worktrees: WorktreeManager;
   setupToken: SetupTokenFlow;
 };
 
@@ -58,6 +60,7 @@ export function routeClientFrame({
   broadcaster,
   terminals,
   agents,
+  worktrees,
   setupToken,
 }: RouteClientFrameInput): void {
   const parsed = workbenchClientFrameSchema.safeParse(parseFrame(raw));
@@ -102,6 +105,14 @@ export function routeClientFrame({
               claimDriver: frame.payload.claimDriver,
             });
           }
+          // A page driver is claimed on the Control attach itself, so the one
+          // tab that may mutate worktrees is the same that drives the sessions.
+          if (frame.payload.channel === WorkbenchChannel.Control) {
+            worktrees.handleControlAttach({
+              socket,
+              claimDriver: frame.payload.claimDriver,
+            });
+          }
           return;
         }
 
@@ -119,6 +130,33 @@ export function routeClientFrame({
         // The at-rest revoke already ran; drop the live token without a reopen.
         case ControlClientFrameKind.ClaudeDisconnect:
           setupToken.disconnect();
+          return;
+
+        // Driver-gated: the manager itself rejects a non-driver socket, so the
+        // router hands the command over without re-checking the seat here.
+        case ControlClientFrameKind.WorktreeMaterialize:
+          worktrees.materialize({
+            socket,
+            requestId: frame.requestId,
+            worktreeId: frame.payload.worktreeId,
+            slug: frame.payload.slug,
+            branchName: frame.payload.branchName,
+            baseRef: frame.payload.baseRef,
+          });
+          return;
+
+        case ControlClientFrameKind.WorktreeRemove:
+          worktrees.remove({
+            socket,
+            requestId: frame.requestId,
+            worktreeId: frame.payload.worktreeId,
+            force: frame.payload.force,
+          });
+          return;
+
+        // Ungated: any tab may ask for the current git status of every worktree.
+        case ControlClientFrameKind.WorktreeStatusRequest:
+          worktrees.requestStatus();
           return;
       }
 

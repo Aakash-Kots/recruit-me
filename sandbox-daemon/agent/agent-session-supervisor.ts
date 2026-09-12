@@ -82,6 +82,8 @@ export type AgentCommandInput = {
 /** The supervisor the agent channel and router drive; it owns every live session. */
 export type AgentSessionSupervisor = {
   adoptWorktrees: (worktrees: readonly WorkbenchWorktree[]) => void;
+  /** Tear down every session of a removed worktree, killing any in-flight turn. */
+  disposeWorktree: (worktreeId: string) => void;
   handleAttach: (input: AgentAttachInput) => void;
   submitPrompt: (input: AgentPromptInput) => void;
   interruptTurn: (input: AgentCommandInput) => void;
@@ -884,6 +886,36 @@ export function createAgentSessionSupervisor({
   return {
     adoptWorktrees: (worktrees) => {
       for (const worktree of worktrees) worktreesById.set(worktree.id, worktree);
+    },
+
+    // The worktree's row and every session on it are already closed in Postgres;
+    // this ends the live processes the delete left running in the sandbox.
+    disposeWorktree: (worktreeId) => {
+      for (const session of sessions.values()) {
+        if (session.worktreeId !== worktreeId) continue;
+        if (session.activeTurn !== null) {
+          removeFromWaiting(session.id);
+          resolveTurn(session, {
+            outcome: AgentTurnOutcome.Interrupted,
+            errorKind: null,
+            durationMs: turnDurationMs(session),
+            msToFirstToken: null,
+            inputTokens: 0,
+            outputTokens: 0,
+            reportedCostNanoUsd: null,
+          });
+        }
+        disposeHandle(session);
+        track({
+          kind: AssessmentSessionEventKind.AgentSessionClosed,
+          worktreeId: session.worktreeId,
+          agentSessionId: session.id,
+          payload: { turnCount: session.turnCount },
+        });
+        publishTurnState(session, AgentSessionStatus.Closed, null, null);
+        sessions.delete(session.id);
+      }
+      worktreesById.delete(worktreeId);
     },
 
     handleAttach: ({ socket, agentSessionId, requestId, claimDriver }) => {

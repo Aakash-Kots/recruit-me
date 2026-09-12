@@ -54,6 +54,8 @@ export type PtyManager = {
   open: (input: PtySizeInput) => TerminalClosedReason | null;
   write: (worktreeId: string, data: string) => void;
   resize: (input: PtySizeInput) => void;
+  /** Kill this worktree's shell and forget it, for a worktree being removed. */
+  close: (worktreeId: string) => void;
 };
 
 type PtySlot = {
@@ -217,6 +219,18 @@ export function createPtyManager({
       if (slot === undefined || slot.isExited) return;
 
       slot.pty.resize(cols, rows);
+    },
+
+    // The worktree is being deleted, so the shell goes with it: a detach would
+    // leave the process alive with no path left on disk to run in.
+    close: (worktreeId) => {
+      const slot = slots.get(worktreeId);
+      if (slot !== undefined) {
+        if (slot.flushTimer !== null) clearTimeout(slot.flushTimer);
+        if (!slot.isExited) slot.pty.kill();
+        slots.delete(worktreeId);
+      }
+      worktreesById.delete(worktreeId);
     },
   };
 }

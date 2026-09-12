@@ -62,7 +62,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
     reconnectAttempt: 0,
   },
   bootstrap: { stage: WorkbenchBootstrapStage.Cloning, detail: null },
-  worktrees: { worktrees: [], activeWorktreeId: null },
+  worktrees: { worktrees: [], activeWorktreeId: null, nextPendingWorktreeIndex: 0 },
   terminal: { ptys: {} },
   tabs: { tabsByWorktreeId: {}, activeTabIdByWorktreeId: {} },
   paneLayout: {

@@ -33,12 +33,16 @@ import {
   argumentlessActionSchema,
   candidateProfileDetailsSchema,
   closeAgentSessionSchema,
+  confirmWorktreeMaterializedSchema,
   createAgentSessionSchema,
+  createWorktreeSchema,
   declineAssessmentSchema,
+  deleteWorktreeSchema,
   disconnectAgentCredentialSchema,
   loadAgentTranscriptPageSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
+  renameWorktreeSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
@@ -61,10 +65,14 @@ import { declineAssessment } from "@/server/services/assessments/decline-assessm
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { closeAgentSession } from "@/server/services/workbench/close-agent-session";
+import { confirmWorktreeMaterialized } from "@/server/services/workbench/confirm-worktree-materialized";
 import { createAgentSession } from "@/server/services/workbench/create-agent-session";
+import { createWorktree } from "@/server/services/workbench/create-worktree";
+import { deleteWorktree } from "@/server/services/workbench/delete-worktree";
 import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
 import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
+import { renameWorktree } from "@/server/services/workbench/rename-worktree";
 import { revokeAgentCredential } from "@/server/services/workbench/revoke-agent-credential";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
@@ -494,5 +502,54 @@ export const loadAssessmentAgentTranscriptPage = createAuthenticatedAction({
       userId: user.id,
       agentSessionId: input.agentSessionId,
       beforeOrdinal: input.beforeOrdinal,
+    }),
+});
+
+// Postgres owns the record before the daemon materializes it, so the candidate
+// never picks the slug, branch, or path; the returned baseRef tells the daemon
+// where to cut the new branch from.
+/** Create a new worktree on the assessment, from another worktree or the default branch. */
+export const createAssessmentWorktree = createAuthenticatedAction({
+  schema: createWorktreeSchema,
+  handler: ({ input, user }) =>
+    createWorktree({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      name: input.name,
+      base: input.base,
+    }),
+});
+
+/** Soft-delete a worktree; the daemon disposes its runtime and the remote branch survives. */
+export const deleteAssessmentWorktree = createAuthenticatedAction({
+  schema: deleteWorktreeSchema,
+  handler: ({ input, user }) =>
+    deleteWorktree({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      worktreeId: input.worktreeId,
+    }),
+});
+
+/** Rename a worktree's display name; its slug and branch stay immutable. */
+export const renameAssessmentWorktree = createAuthenticatedAction({
+  schema: renameWorktreeSchema,
+  handler: ({ input, user }) =>
+    renameWorktree({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      worktreeId: input.worktreeId,
+      name: input.name,
+    }),
+});
+
+/** Stamp a worktree's starting commit once the daemon reports it materialized. */
+export const confirmAssessmentWorktreeMaterialized = createAuthenticatedAction({
+  schema: confirmWorktreeMaterializedSchema,
+  handler: ({ input, user }) =>
+    confirmWorktreeMaterialized({
+      userId: user.id,
+      worktreeId: input.worktreeId,
+      headSha: input.headSha,
     }),
 });

@@ -8,6 +8,7 @@ import type { AgentChannel } from "../agent/agent-channel.ts";
 import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { DaemonEnv } from "../daemon-env.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
+import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { DAEMON_VERSION } from "../version.ts";
 import { authenticateUpgrade } from "./authenticate-upgrade.ts";
 import type { Broadcaster } from "./broadcast.ts";
@@ -23,6 +24,7 @@ type StartWorkbenchServerInput = {
   broadcaster: Broadcaster;
   terminals: TerminalChannel;
   agents: AgentChannel;
+  worktrees: WorktreeManager;
   setupToken: SetupTokenFlow;
 };
 
@@ -45,6 +47,7 @@ export function startWorkbenchServer({
   broadcaster,
   terminals,
   agents,
+  worktrees,
   setupToken,
 }: StartWorkbenchServerInput): Server<WorkbenchSocketData> {
   const server = Bun.serve<WorkbenchSocketData>({
@@ -91,6 +94,7 @@ export function startWorkbenchServer({
           broadcaster,
           terminals,
           agents,
+          worktrees,
           setupToken,
         });
       },
@@ -100,6 +104,7 @@ export function startWorkbenchServer({
       },
 
       close(socket) {
+        worktrees.handleSocketClose(socket);
         broadcaster.unregister(socket);
       },
     },

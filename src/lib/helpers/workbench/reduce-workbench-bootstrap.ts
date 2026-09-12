@@ -47,6 +47,11 @@ export function reduceWorkbenchBootstrap(
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
     case WorkbenchDispatchKind.WorktreeActivated:
+    case WorkbenchDispatchKind.WorktreeCreateRequested:
+    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
+    case WorkbenchDispatchKind.WorktreeCreateFailed:
+    case WorkbenchDispatchKind.WorktreeRenamed:
+    case WorkbenchDispatchKind.WorktreeRemoved:
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:

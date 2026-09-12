@@ -17,6 +17,7 @@ import { createTerminalChannel } from "./pty/terminal-channel.ts";
 import { createIpcEventHandler } from "./telemetry/ipc-event-handler.ts";
 import { createTelemetryForwarder } from "./telemetry/telemetry-forwarder.ts";
 import { DAEMON_VERSION } from "./version.ts";
+import { createWorktreeManager } from "./worktree/worktree-manager.ts";
 import { createBroadcaster } from "./ws/broadcast.ts";
 import { startWorkbenchServer } from "./ws/server.ts";
 
@@ -58,7 +59,16 @@ const supervisor = createAgentSessionSupervisor({
   provider: createClaudeCodeAgentProvider(),
 });
 const agents = createAgentChannel({ supervisor });
-startWorkbenchServer({ env, broadcaster, terminals, agents, setupToken });
+
+// Constructed before bootstrap like the terminals and supervisor: it reads no
+// worktree paths until a materialize or the git-status feed the adopt arms.
+const worktrees = createWorktreeManager({
+  broadcaster,
+  forwarder,
+  terminals,
+  supervisor,
+});
+startWorkbenchServer({ env, broadcaster, terminals, agents, worktrees, setupToken });
 await startLocalSocketServer({
   client,
   onIpcEvent: createIpcEventHandler({
@@ -89,14 +99,18 @@ setInterval(() => {
     });
 }, WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS);
 
-const { stage, worktrees } = await runBootstrap({ client, broadcaster });
+const { stage, worktrees: bootstrapWorktrees } = await runBootstrap({
+  client,
+  broadcaster,
+});
 
 // Only on `Ready`: a failed bootstrap leaves worktree paths that were never
 // created, and a shell spawned into one of them would fail at `chdir`.
 if (stage === WorkbenchBootstrapStage.Ready) {
-  terminals.adoptWorktrees(worktrees);
-  supervisor.adoptWorktrees(worktrees);
-  readyWorktrees = worktrees;
+  terminals.adoptWorktrees(bootstrapWorktrees);
+  supervisor.adoptWorktrees(bootstrapWorktrees);
+  worktrees.adoptWorktrees(bootstrapWorktrees);
+  readyWorktrees = bootstrapWorktrees;
 }
 
 // Measured from process start, so a slow clone shows up as a slow boot.

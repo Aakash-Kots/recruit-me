@@ -103,3 +103,31 @@ export class WorkbenchNotDriverError extends AppError {
     super("WORKBENCH_NOT_DRIVER", message);
   }
 }
+
+/** The assessment already holds the most worktrees it may. */
+export class WorktreeLimitError extends AppError {
+  constructor(message = "This assessment has reached its worktree limit") {
+    super("WORKTREE_LIMIT_REACHED", message);
+  }
+}
+
+/** The default worktree is the primary checkout and cannot be deleted. */
+export class WorktreeDefaultProtectedError extends AppError {
+  constructor(message = "The default worktree cannot be deleted") {
+    super("WORKTREE_DEFAULT_PROTECTED", message);
+  }
+}
+
+/** No worktree matches the id, or it belongs to another candidate. */
+export class WorktreeNotFoundError extends AppError {
+  constructor(message = "This worktree was not found") {
+    super("WORKTREE_NOT_FOUND", message);
+  }
+}
+
+/** A session or tab was attached to a worktree the daemon has not materialized. */
+export class WorktreeNotMaterializedError extends AppError {
+  constructor(message = "This worktree is not ready yet") {
+    super("WORKTREE_NOT_MATERIALIZED", message);
+  }
+}
