@@ -124,8 +124,11 @@ New tables, by PR. Same conventions as every series: `text` ids with `$defaultFn
 | 06 | `assessment_agent_session`, `assessment_agent_message` | `agent_session_status`, `agent_message_role` |
 | 07 | — | — |
 | 08 | — | — |
-| 09 | `assessment_workbench_metrics`, `assessment_prompt` | `prompt_score_status`; `llm_call_stage` gains `workbench_prompt_score` |
+| 09a | `assessment_workbench_metrics` | — (TS-only `WorkbenchDisclosureKind`, `DashboardAudience`) |
+| 09b | `assessment_prompt` | `prompt_score_status`; `llm_call_stage` gains `workbench_prompt_score` |
+| 09c | `assessment_reasoning_snapshot` | `reasoning_snapshot_trigger`, `reasoning_snapshot_status`; `llm_call_stage` gains `workbench_reasoning_graph` |
 | 10 | — | `assessment_session_event_kind` gains `preview_port_opened`, `preview_port_closed`, `preview_opened` |
+| 11 | `assessment_chat_thread`, `assessment_chat_message` | `assessment_chat_message_role`, `assessment_chat_message_status`; `llm_call_stage` gains `recruiter_assessment_chat` |
 
 Cascades follow the house rule: everything under an assessment cascades from `assessment` (which cascades from `candidate_profile` — a candidate who deletes their account takes their sandbox records, transcripts, and events with them). `candidate_agent_credential` cascades from `candidate_profile` directly. Terminating a sandbox deletes nothing; rows are history.
 
@@ -144,10 +147,11 @@ Cascades follow the house rule: everything under an assessment cascades from `as
 | 06 | [`06-agent-sessions.md`](./06-agent-sessions.md) | `AgentProvider` + Claude impl, chat sessions as tabs, durable transcripts, the stores | 04, 05 |
 | 07 | [`07-worktrees.md`](./07-worktrees.md) | Multiple worktrees: create/delete, the left rail, per-worktree sessions, rebuild on recreate | 06 |
 | 08 | [`08-editor-and-diff.md`](./08-editor-and-diff.md) | CodeMirror editor, file tabs and quick-open, the diff panel, review-dwell capture | 06 |
-| 09 | [`09-metrics-and-prompt-scoring.md`](./09-metrics-and-prompt-scoring.md) | Rollup metrics, prompt-quality scoring, the recruiter's workbench panel | 04, 06 |
+| 09 | [`09-metrics-and-insights.md`](./09-metrics-and-insights.md) | Rollup metrics, prompt-quality scoring, the reasoning reconstruction, the recruiter's workbench panel (split 09a/09b/09c) | 04, 06, 07 |
 | 10 | [`10-app-preview.md`](./10-app-preview.md) | Run the app in the sandbox and open it: port detection, the Preview menu, Node in the template | 04, 06 |
+| 11 | [`11-recruiter-assessment-chat.md`](./11-recruiter-assessment-chat.md) | Recruiter chat with read-only tools over one assessment's record | 09 |
 
-01 → 02 → 03a → 03b is the spine; nothing renders without it. 03 was split at the terminal: 03a is the daemon, the protocol and git, 03b is the PTY and xterm, whose native-module risk it isolates. 04 and 05 both hang off 03b (05 reuses its PTY machinery) and can land in either order. 06 needs both (transcripts flow through 04's ingest; the agent needs 05's token). 07 and 08 are independent of each other after 06. 09 closes the loop and is the only PR the business side sees. 10 was added after the series was written; it needs only 06's toast and `useTelemetry`, so it can land any time after 06, in any order relative to 07–09.
+01 → 02 → 03a → 03b is the spine; nothing renders without it. 03 was split at the terminal: 03a is the daemon, the protocol and git, 03b is the PTY and xterm, whose native-module risk it isolates. 04 and 05 both hang off 03b (05 reuses its PTY machinery) and can land in either order. 06 needs both (transcripts flow through 04's ingest; the agent needs 05's token). 07 and 08 are independent of each other after 06. 09 closes the loop; 09 and 11 are the PRs the business side sees. 09 was split vertically after 01–08 shipped: 09a is the rollup and the V2 disclosure branch, 09b is prompt scoring with the transcript viewer, 09c is the cron-gated reasoning graph — each ships its own recruiter UI, 09a first, then 09b and 09c in parallel. 11 is the follow-on that puts a tool-using assistant over everything 09 writes. 10 was added after the series was written; it needs only 06's toast and `useTelemetry`, so it can land any time after 06, in any order relative to 07–09.
 
 A deployment that stops after 03b has a browser terminal on a real clone — already usable. One that stops after 06 has the full agent experience on a single branch. Worktrees, editor, and metrics are additive.
 
@@ -175,8 +179,8 @@ A deployment that stops after 03b has a browser terminal on a real clone — alr
 
 - **E2B pause retention outlasts every deadline** (`02`): paused sandboxes are retained on the order of weeks, past any `deadlineDays` in use. If a pause expires, the recovery path is sandbox recreation from remote branches, losing only unpushed work — designed in `02`/`03`, but as the exception, not the norm.
 - **A Claude subscription is a hard requirement** (`02`, `05`): the acceptance screen says so, and a candidate without one cannot start a workbench assessment. The recorded future: the company provides an API key with limits, or a company subscription, as a new credential source in `05`'s table — additive, not a migration.
-- **The candidate keeps push access** (`02`, `09`): hybrid local work is tolerated; the dashboard reports workbench coverage rather than enforcing exclusivity. Reversal (downgrade to `pull` for workbench assessments) is a provisioning-time permission change, not a schema change.
-- **Prompts are company-visible under V2** (`02`, `09`): the single most privacy-sensitive call in the series, made deliberately. Reversal to metrics-only is a dashboard predicate and a disclosure edit, not a storage change — the events are stored either way.
+- **The candidate keeps push access** (`02`, `09a`): hybrid local work is tolerated; the dashboard reports workbench coverage rather than enforcing exclusivity. Reversal (downgrade to `pull` for workbench assessments) is a provisioning-time permission change, not a schema change.
+- **Prompts are company-visible under V2** (`02`, `09b`): the single most privacy-sensitive call in the series, made deliberately. Reversal to metrics-only is a dashboard predicate and a disclosure edit, not a storage change — the events are stored either way.
 - **One sandbox per assessment, one browser at a time** (`02`, `03a`): a second tab attaches to the same daemon; the design fences duplicate agent streams but does not support two active browsers editing at once.
 - **The webhook pipeline needs no changes** (`03a`): pushes from the sandbox are ordinary pushes. The one thing `03a` must verify in code before relying on it: ingestion keys on commit *author*, never on *pusher* (the pusher becomes the App bot).
 - **The daemon is reachable from the sandbox to Hono** (`03a`): in production the Hono origin is public; in development a tunnel URL via `WORKBENCH_API_PUBLIC_URL`, mirroring the existing webhook-proxy pattern.
@@ -188,9 +192,9 @@ A deployment that stops after 03b has a browser terminal on a real clone — alr
 
 Questions that reach across the series. Per-PR questions live in each doc.
 
-- **Does the candidate see their own behavioral metrics?** V1 established the mirror principle — the candidate sees what the company sees. Applied to V2 that means their own prompt-quality scores and review-time metrics, which may shape behavior mid-assessment (gaming the dwell timer, padding prompts). `09` proposes mirroring after submission rather than live, but the tension is real and the disclosure wording depends on the answer.
+- **Does the candidate see their own behavioral metrics?** V1 established the mirror principle — the candidate sees what the company sees. Applied to V2 that means their own prompt-quality scores and review-time metrics, which may shape behavior mid-assessment (gaming the dwell timer, padding prompts). `09a` resolves this toward mirroring after submission rather than live, but the tension is real and the disclosure wording depends on the answer.
 - **Time limits in the workbench.** `dueAt` exists; whether the header shows a countdown, and whether expiry hard-closes a live session, is product tone as much as design. Currently: display-only, matching `06`'s expiry posture.
 - **Spend controls.** E2B compute per assessment is bounded by pause-on-idle and terminate-on-freeze, but there is no per-organization budget or usage surface. Becomes urgent the moment assessments are paid.
 - **Caps.** Worktrees per assessment and concurrent agent turns per sandbox have soft caps in `03a`/`06`; whether they need to be product-visible limits is open.
-- **Accessibility of the recorded terminal.** Terminal commands are captured as events; whether the company sees the raw command stream or only counts is decided in `09` the same way prompts were — currently: visible under V2, same as prompts.
+- **Accessibility of the recorded terminal.** Terminal commands are captured as events; whether the company sees the raw command stream or only counts is decided in `09b` the same way prompts were — currently: visible under V2, same as prompts.
 - **A second agent provider.** The `AgentProvider` seam is designed for a Codex-style CLI; nothing in the series exercises it. The first real second provider will tell us whether the normalized event union was drawn correctly.
