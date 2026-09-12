@@ -132,6 +132,20 @@
   --terminal-ansi-bright-magenta: oklch(0.669 0.19 297.44); /* #a475f9 */
   --terminal-ansi-bright-cyan: oklch(0.614 0.094 217.765); /* #3192aa */
   --terminal-ansi-bright-white: oklch(0.666 0.018 250.92); /* #8c959f */
+
+  /* Syntax highlighting is the one place the green-mono chart/contrib ramp cannot
+     tell a keyword from a string, so code gets its own low-saturation palette,
+     tuned for legibility against --card and mirrored under .dark like every token. */
+  --cm-keyword: oklch(0.5 0.2 300);
+  --cm-string: oklch(0.5 0.13 150);
+  --cm-comment: var(--muted-foreground);
+  --cm-number: oklch(0.55 0.15 40);
+  --cm-function: oklch(0.52 0.18 265);
+  --cm-type: oklch(0.52 0.13 210);
+  --cm-property: oklch(0.5 0.1 250);
+  --cm-punctuation: var(--muted-foreground);
+  --cm-tag: oklch(0.5 0.18 145);
+  --cm-attribute: oklch(0.52 0.16 60);
 }
 
 .dark {
@@ -198,6 +212,18 @@
   --terminal-ansi-bright-magenta: oklch(0.801 0.127 305.856); /* #d2a8ff */
   --terminal-ansi-bright-cyan: oklch(0.804 0.111 201.785); /* #56d4dd */
   --terminal-ansi-bright-white: oklch(0.97 0.01 247.932); /* #f0f6fc */
+
+  /* The light group lifted for legibility against the dark --card. */
+  --cm-keyword: oklch(0.75 0.16 310);
+  --cm-string: oklch(0.78 0.12 150);
+  --cm-comment: var(--muted-foreground);
+  --cm-number: oklch(0.8 0.1 60);
+  --cm-function: oklch(0.75 0.14 265);
+  --cm-type: oklch(0.78 0.11 200);
+  --cm-property: oklch(0.8 0.08 250);
+  --cm-punctuation: var(--muted-foreground);
+  --cm-tag: oklch(0.78 0.14 145);
+  --cm-attribute: oklch(0.82 0.12 70);
 }
 
 @layer base {

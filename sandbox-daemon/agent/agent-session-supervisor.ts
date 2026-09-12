@@ -90,6 +90,8 @@ export type AgentSessionSupervisor = {
   closeSession: (input: AgentCommandInput) => void;
   /** How many sessions have a turn executing right now, for the heartbeat. */
   readRunningTurns: () => number;
+  /** Whether any session in one worktree has a turn running, for change attribution. */
+  hasRunningTurnInWorktree: (worktreeId: string) => boolean;
 };
 
 // The finalized shape of a turn's result, whatever produced it: a provider
@@ -516,6 +518,13 @@ export function createAgentSessionSupervisor({
       if (session.turnRunning) count += 1;
     }
     return count;
+  }
+
+  function hasRunningTurnInWorktree(worktreeId: string): boolean {
+    for (const session of sessions.values()) {
+      if (session.turnRunning && session.worktreeId === worktreeId) return true;
+    }
+    return false;
   }
 
   function removeFromWaiting(agentSessionId: string): void {
@@ -1105,5 +1114,6 @@ export function createAgentSessionSupervisor({
     },
 
     readRunningTurns,
+    hasRunningTurnInWorktree,
   };
 }

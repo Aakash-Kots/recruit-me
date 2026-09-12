@@ -5,14 +5,18 @@ import {
   WorkbenchPane,
   type WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
+import { reduceEditorBuffers } from "@/lib/helpers/workbench/reduce-editor-buffers";
 import { reduceWorkbenchBootstrap } from "@/lib/helpers/workbench/reduce-workbench-bootstrap";
 import { reduceWorkbenchConnection } from "@/lib/helpers/workbench/reduce-workbench-connection";
+import { reduceWorkbenchDiff } from "@/lib/helpers/workbench/reduce-workbench-diff";
 import { reduceWorkbenchTabs } from "@/lib/helpers/workbench/reduce-workbench-tabs";
 import { reduceWorkbenchTerminal } from "@/lib/helpers/workbench/reduce-workbench-terminal";
 import { reduceWorkbenchWorktrees } from "@/lib/helpers/workbench/reduce-workbench-worktrees";
 import type {
+  EditorBuffersView,
   WorkbenchBootstrapView,
   WorkbenchConnection,
+  WorkbenchDiffView,
   WorkbenchDispatch,
   WorkbenchPaneLayout,
   WorkbenchTabsView,
@@ -40,6 +44,8 @@ type WorkbenchStore = {
   worktrees: WorkbenchWorktreesView;
   terminal: WorkbenchTerminalView;
   tabs: WorkbenchTabsView;
+  editorBuffers: EditorBuffersView;
+  diff: WorkbenchDiffView;
   paneLayout: WorkbenchPaneLayout;
   setSandbox: (input: SetSandboxInput) => void;
   dispatch: (action: WorkbenchDispatch) => void;
@@ -62,12 +68,19 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
     reconnectAttempt: 0,
   },
   bootstrap: { stage: WorkbenchBootstrapStage.Cloning, detail: null },
-  worktrees: { worktrees: [], activeWorktreeId: null, nextPendingWorktreeIndex: 0 },
+  worktrees: {
+    worktrees: [],
+    activeWorktreeId: null,
+    nextPendingWorktreeIndex: 0,
+    safetyByWorktreeId: {},
+  },
   terminal: { ptys: {} },
   tabs: { tabsByWorktreeId: {}, activeTabIdByWorktreeId: {} },
+  editorBuffers: {},
+  diff: { byWorktreeId: {}, paths: {} },
   paneLayout: {
     isWorktreeRailOpen: true,
-    isTerminalOpen: false,
+    isTerminalOpen: true,
     isDiffPanelOpen: true,
   },
   // Merged rather than replaced: opening reports the sandbox, the socket
@@ -85,6 +98,8 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
       worktrees: reduceWorkbenchWorktrees(state.worktrees, action),
       terminal: reduceWorkbenchTerminal(state.terminal, action),
       tabs: reduceWorkbenchTabs(state.tabs, action),
+      editorBuffers: reduceEditorBuffers(state.editorBuffers, action),
+      diff: reduceWorkbenchDiff(state.diff, action),
     })),
   setPaneOpen: ({ pane, isOpen }) =>
     set((state) => {

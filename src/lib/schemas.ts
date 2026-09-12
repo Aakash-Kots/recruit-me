@@ -99,7 +99,11 @@ import {
   ControlClientFrameKind,
   ControlServerFrameKind,
   DaemonIpcEventKind,
+  DiffFileStatus,
   DiffRefreshReason,
+  FileChangeReason,
+  FsClientFrameKind,
+  FsServerFrameKind,
   SandboxProviderKind,
   SandboxTerminationReason,
   SessionEventSource,
@@ -1557,6 +1561,39 @@ export const worktreeGitStatusSchema = z.object({
 });
 export type WorktreeGitStatus = z.infer<typeof worktreeGitStatusSchema>;
 
+// Advisory only: the header warns and the rail badges off it, but nothing it
+// reports ever blocks an action. `oldestUncommittedAt` is epoch ms, or null when clean.
+/** One worktree's uncommitted/unpushed report, broadcast so a candidate never silently loses work. */
+export const worktreeSafetySchema = z.object({
+  worktreeId: z.string().min(1),
+  uncommittedChangeCount: z.number().int().nonnegative(),
+  unpushedCommitCount: z.number().int().nonnegative(),
+  /** The mtime of the oldest dirty tracked file, so the header can warn on stale work. */
+  oldestUncommittedAt: z.number().int().nonnegative().nullable(),
+});
+export type WorktreeSafety = z.infer<typeof worktreeSafetySchema>;
+
+// The quick-open index and the diff summary both read paths off the worktree; a
+// path is relative and never escapes it, which the daemon enforces before replying.
+/** One entry in the daemon's flat file index for quick-open. */
+export const fsFileEntrySchema = z.object({
+  path: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS),
+});
+export type FsFileEntry = z.infer<typeof fsFileEntrySchema>;
+
+// `oldPath` is set only for a rename, so the diff view can show where a file
+// came from; additions/deletions are line counts, null for a binary change.
+/** One changed file as the diff summary lists it, against the diff baseline. */
+export const diffFileSummarySchema = z.object({
+  path: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS),
+  status: z.enum(DiffFileStatus),
+  oldPath: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS).nullable(),
+  additions: z.number().int().nonnegative().nullable(),
+  deletions: z.number().int().nonnegative().nullable(),
+  isBinary: z.boolean(),
+});
+export type DiffFileSummary = z.infer<typeof diffFileSummarySchema>;
+
 // The daemon materializes sessions from this, never from the browser, so it
 // never trusts a client-supplied providerSessionId or ordinal base.
 /** One agent session as the daemon reads it at boot to resume or register. */
@@ -1872,6 +1909,15 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
       kind: z.literal(ControlServerFrameKind.WorktreeGitStatus),
       payload: z.object({ statuses: z.array(worktreeGitStatusSchema) }),
     }),
+    // Advisory work-safety, beside the git status rather than folded into it: one
+    // is ahead/behind for the rail, the other is the warn-on-stale signal for 08.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.WorktreeSafety),
+      payload: z.object({ safety: z.array(worktreeSafetySchema) }),
+    }),
   ]),
   // Every terminal frame's `channelId` is the worktree the shell runs in, which
   // is also the pty id: one shell per worktree makes the two the same string.
@@ -2012,6 +2058,91 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
       seq: z.number().int().nonnegative(),
       kind: z.literal(AgentServerFrameKind.DriverChanged),
       payload: z.object({ isDriver: z.boolean() }),
+    }),
+  ]),
+  // Every fs frame's `channelId` is the worktree it reads. The five responses
+  // echo the `requestId` a hook correlates on; `files_changed` is unprompted and
+  // carries only `seq`, like every other server-initiated frame.
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      requestId: z.string().min(1),
+      kind: z.literal(FsServerFrameKind.FilesListed),
+      payload: z.object({
+        files: z.array(fsFileEntrySchema),
+        /** True when the index hit its cap, so quick-open can say it is partial. */
+        truncated: z.boolean(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      requestId: z.string().min(1),
+      kind: z.literal(FsServerFrameKind.FileRead),
+      payload: z.object({
+        content: z.string(),
+        contentHash: z.string().min(1),
+        mtimeMs: z.number().int().nonnegative(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      requestId: z.string().min(1),
+      kind: z.literal(FsServerFrameKind.FileWritten),
+      payload: z.object({
+        contentHash: z.string().min(1),
+        mtimeMs: z.number().int().nonnegative(),
+        linesAdded: z.number().int().nonnegative(),
+        linesRemoved: z.number().int().nonnegative(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      requestId: z.string().min(1),
+      kind: z.literal(FsServerFrameKind.DiffSummarized),
+      payload: z.object({
+        /** The ref the diff is against; null when the repo has no baseline yet. */
+        baselineSha: z.string().nullable(),
+        files: z.array(diffFileSummarySchema),
+        truncated: z.boolean(),
+      }),
+    }),
+    // A missing path is not an error here: the baseline simply predates the file,
+    // so the left side of an added file's diff is an empty document.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      requestId: z.string().min(1),
+      kind: z.literal(FsServerFrameKind.FileAtRefRead),
+      payload: z.object({
+        exists: z.boolean(),
+        content: z.string(),
+        isBinary: z.boolean(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(FsServerFrameKind.FilesChanged),
+      payload: z.object({
+        paths: z.array(z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS)),
+        reason: z.enum(FileChangeReason),
+      }),
     }),
   ]),
 ]);
@@ -2168,6 +2299,61 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       requestId: z.string().min(1),
       kind: z.literal(AgentClientFrameKind.Close),
       payload: z.object({}),
+    }),
+  ]),
+  // Request/response like control, but streamed on a per-worktree channel like a
+  // terminal: `channelId` names the worktree, `requestId` the reply to correlate.
+  z.discriminatedUnion("kind", [
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(FsClientFrameKind.ListFiles),
+      payload: z.object({}),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(FsClientFrameKind.ReadFile),
+      payload: z.object({
+        path: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS),
+      }),
+    }),
+    // Optimistic-concurrency: `baseHash` is the hash the editor last read, and a
+    // newer hash on disk makes the daemon answer with a conflict, never a write.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(FsClientFrameKind.WriteFile),
+      payload: z.object({
+        path: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS),
+        content: z.string(),
+        baseHash: z.string().min(1),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(FsClientFrameKind.DiffSummary),
+      payload: z.object({}),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Fs),
+      channelId: z.string().min(1),
+      requestId: z.string().min(1),
+      kind: z.literal(FsClientFrameKind.ReadFileAtRef),
+      payload: z.object({
+        path: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS),
+        ref: z.string().min(1),
+      }),
     }),
   ]),
 ]);

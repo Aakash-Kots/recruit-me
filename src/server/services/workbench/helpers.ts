@@ -4,6 +4,9 @@ import {
   LIVE_SANDBOX_STATUSES,
   WORKBENCH_DAEMON_PORT,
   WORKBENCH_DEFAULT_WORKTREE_SLUG,
+  WORKBENCH_PREPARE_PAUSE_PATH,
+  WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS,
+  WORKBENCH_SYSTEM_ACTOR_ID,
 } from "@/lib/constants/workbench";
 import {
   AssessmentSessionEventKind,
@@ -66,6 +69,10 @@ type MintSandboxAccessTokenInput = {
   assessmentId: string;
   sandboxId: string;
   userId: string;
+};
+
+type RequestDaemonPreparePauseInput = {
+  sandbox: AssessmentSandbox;
 };
 
 type RunningSandboxEvent = Extract<
@@ -185,6 +192,31 @@ export async function mintSandboxAccessToken({
     userId,
     accessSecret: deriveSandboxAccessSecret(sandboxId),
   });
+}
+
+// Best-effort and short: the commits survive E2B's snapshot and push on resume,
+// so a slow or dead daemon must never hold up the pause it was asked to prepare.
+/** Ask a sandbox's daemon to push every branch before it is paused. */
+export async function requestDaemonPreparePause({
+  sandbox,
+}: RequestDaemonPreparePauseInput): Promise<void> {
+  if (sandbox.daemonUrl === null) return;
+
+  const minted = await mintSandboxAccessToken({
+    assessmentId: sandbox.assessmentId,
+    sandboxId: sandbox.id,
+    userId: WORKBENCH_SYSTEM_ACTOR_ID,
+  });
+
+  try {
+    await fetch(`${sandbox.daemonUrl}${WORKBENCH_PREPARE_PAUSE_PATH}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${minted.token}` },
+      signal: AbortSignal.timeout(WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("[workbench] prepare-pause failed", sandbox.id, error);
+  }
 }
 
 // Passed to the daemon's own process, never to the sandbox, so the terminal the

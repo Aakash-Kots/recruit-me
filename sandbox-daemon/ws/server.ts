@@ -1,4 +1,5 @@
 import {
+  WORKBENCH_PREPARE_PAUSE_PATH,
   WORKBENCH_WS_CLOSE_HEARTBEAT_TIMEOUT,
   WORKBENCH_WS_PING_INTERVAL_MS,
   WORKBENCH_WS_PONG_TIMEOUT_MS,
@@ -7,6 +8,8 @@ import type { Server } from "bun";
 import type { AgentChannel } from "../agent/agent-channel.ts";
 import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { DaemonEnv } from "../daemon-env.ts";
+import type { FsChannel } from "../fs/fs-channel.ts";
+import { handlePreparePause } from "../http/prepare-pause.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { DAEMON_VERSION } from "../version.ts";
@@ -26,6 +29,7 @@ type StartWorkbenchServerInput = {
   agents: AgentChannel;
   worktrees: WorktreeManager;
   setupToken: SetupTokenFlow;
+  fs: FsChannel;
 };
 
 // /////////////////////////////////////////////
@@ -49,6 +53,7 @@ export function startWorkbenchServer({
   agents,
   worktrees,
   setupToken,
+  fs,
 }: StartWorkbenchServerInput): Server<WorkbenchSocketData> {
   const server = Bun.serve<WorkbenchSocketData>({
     port: env.port,
@@ -58,6 +63,10 @@ export function startWorkbenchServer({
 
       if (request.method === "GET" && pathname === HEALTH_PATH) {
         return Response.json({ data: { daemonVersion: DAEMON_VERSION } });
+      }
+
+      if (request.method === "POST" && pathname === WORKBENCH_PREPARE_PAUSE_PATH) {
+        return handlePreparePause({ request, env, worktrees });
       }
 
       if (pathname !== SOCKET_PATH) {
@@ -96,6 +105,7 @@ export function startWorkbenchServer({
           agents,
           worktrees,
           setupToken,
+          fs,
         });
       },
 

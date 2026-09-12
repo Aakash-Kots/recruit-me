@@ -143,6 +143,19 @@ function reduceTabsAction(
       );
     }
 
+    // A file tab is keyed by its path within the worktree; opening one already
+    // open focuses it, the same way an agent session tab does.
+    case WorkbenchTabsDispatchKind.FileOpened:
+      return openTab({
+        view,
+        worktreeId: action.worktreeId,
+        tab: {
+          kind: WorkbenchTabKind.File,
+          id: `file:${action.path}`,
+          path: action.path,
+        },
+      });
+
     // Only ever additive: the loader's list is a snapshot from before the socket
     // opened, so a tab already on screen is the newer of the two.
     case WorkbenchTabsDispatchKind.Hydrated:
@@ -220,7 +233,11 @@ export function reduceWorkbenchTabs(
           };
         }
 
+        // Agent frames reshape sessions, fs frames reshape buffers and the diff;
+        // neither touches the tab strip, which only tracks a tab's existence.
         case WorkbenchChannel.Terminal:
+        case WorkbenchChannel.Agent:
+        case WorkbenchChannel.Fs:
           return view;
       }
 
@@ -235,6 +252,8 @@ export function reduceWorkbenchTabs(
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:
+    case WorkbenchDispatchKind.EditorBuffers:
+    case WorkbenchDispatchKind.Diff:
       return view;
   }
 }

@@ -30,7 +30,10 @@
     "eval:fixtures": "bun scripts/eval/export-adjudication-fixtures.ts"
   },
   "dependencies": {
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/merge": "^6.12.2",
     "@hono/zod-validator": "^0.7.6",
+    "@lezer/highlight": "^1.2.3",
     "@octokit/auth-app": "^8.3.1",
     "@octokit/graphql": "^9.0.5",
     "@octokit/rest": "^22.0.1",
@@ -43,6 +46,9 @@
     "better-auth": "~1.4.18",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "cn": "^0.3.0",
+    "codemirror": "^6.0.2",
     "drizzle-orm": "^0.45.1",
     "e2b": "^2.49.1",
     "hono": "^4.12.0",

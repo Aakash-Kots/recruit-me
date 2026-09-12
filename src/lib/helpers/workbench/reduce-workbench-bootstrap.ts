@@ -56,6 +56,8 @@ export function reduceWorkbenchBootstrap(
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:
     case WorkbenchDispatchKind.Tabs:
+    case WorkbenchDispatchKind.EditorBuffers:
+    case WorkbenchDispatchKind.Diff:
       return bootstrap;
   }
 }

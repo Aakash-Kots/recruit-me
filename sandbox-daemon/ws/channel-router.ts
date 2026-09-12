@@ -10,6 +10,7 @@ import {
 import { workbenchClientFrameSchema } from "@/lib/schemas";
 import type { AgentChannel } from "../agent/agent-channel.ts";
 import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
+import type { FsChannel } from "../fs/fs-channel.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "./broadcast.ts";
@@ -27,6 +28,7 @@ type RouteClientFrameInput = {
   agents: AgentChannel;
   worktrees: WorktreeManager;
   setupToken: SetupTokenFlow;
+  fs: FsChannel;
 };
 
 // /////////////////////////////////////////////
@@ -62,6 +64,7 @@ export function routeClientFrame({
   agents,
   worktrees,
   setupToken,
+  fs,
 }: RouteClientFrameInput): void {
   const parsed = workbenchClientFrameSchema.safeParse(parseFrame(raw));
   if (!parsed.success) {
@@ -175,6 +178,10 @@ export function routeClientFrame({
 
     case WorkbenchChannel.Agent:
       agents.handleClientFrame({ socket, frame });
+      return;
+
+    case WorkbenchChannel.Fs:
+      fs.handleClientFrame({ socket, frame });
       return;
   }
 }

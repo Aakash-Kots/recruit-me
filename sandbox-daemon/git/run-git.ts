@@ -39,6 +39,32 @@ export async function runGit({ args, cwd }: RunGitInput): Promise<string> {
   return stdout.trim();
 }
 
+// The trimming `runGit` corrupts anything whitespace is significant in: a `-z`
+// NUL stream loses its final separator, and `git show` loses trailing newlines.
+/** Run one git command, returning its stdout verbatim or throwing what it printed. */
+export async function runGitRaw({ args, cwd }: RunGitInput): Promise<string> {
+  const process = Bun.spawn(["git", ...args], {
+    ...(cwd === undefined ? {} : { cwd }),
+    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(process.stdout).text(),
+    new Response(process.stderr).text(),
+    process.exited,
+  ]);
+
+  if (exitCode !== 0) {
+    throw new WorkbenchBootstrapError(
+      `git ${args.join(" ")} failed: ${stderr.trim() || stdout.trim()}`,
+    );
+  }
+
+  return stdout;
+}
+
 /** Whether a git command succeeds, for the existence checks bootstrap branches on. */
 export async function succeedsGit({ args, cwd }: RunGitInput): Promise<boolean> {
   const process = Bun.spawn(["git", ...args], {
