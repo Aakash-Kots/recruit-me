@@ -3,9 +3,14 @@ import type { Terminal } from "@xterm/xterm";
 import type { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
 import type {
   AgentCredentialStatus,
+  AgentHistoryStatus,
+  AgentMessageKind,
   AgentMessageRole,
   AgentProviderKind,
+  AgentSessionDispatchKind,
   AgentSessionStatus,
+  AgentSystemNoteViewKind,
+  AgentTurnErrorKind,
   AssessmentSessionEventKind,
   DaemonIpcEventKind,
   IdleMachineInputKind,
@@ -16,12 +21,16 @@ import type {
   TelemetrySendMode,
   TelemetrySendOutcomeKind,
   TerminalClosedReason,
+  ToolUseStatus,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
   WorkbenchConnectionStatus,
   WorkbenchDispatchKind,
   WorkbenchPtyStatus,
   WorkbenchSandboxStatus,
+  WorkbenchTabKind,
+  WorkbenchTabsDispatchKind,
+  WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import type {
   AgentTranscriptEntry,
@@ -29,6 +38,8 @@ import type {
   DaemonIpcEvent,
   SessionEventInput,
   SessionEventPayload,
+  ToolUseDetail,
+  TruncatedText,
   WorkbenchClientFrame,
   WorkbenchServerFrame,
   WorkbenchWorktree,
@@ -138,7 +149,8 @@ export type WorkbenchDispatch =
   | {
       kind: WorkbenchDispatchKind.TerminalRestartRequested;
       worktreeId: string;
-    };
+    }
+  | { kind: WorkbenchDispatchKind.Tabs; action: WorkbenchTabsDispatch };
 
 /** Which panes are open, written by the panes and read by pane toggles. */
 export type WorkbenchPaneLayout = {
@@ -229,6 +241,195 @@ export type AgentTranscriptPage = {
   nextBeforeOrdinal: number | null;
 };
 
+/** A note the chat shows between messages rather than as something anyone said. */
+export type AgentSystemNoteView =
+  | { kind: AgentSystemNoteViewKind.TurnInterrupted }
+  | { kind: AgentSystemNoteViewKind.TurnFailed; errorKind: AgentTurnErrorKind }
+  | { kind: AgentSystemNoteViewKind.SandboxRecreated };
+
+// Every arm carries the ordinal it was reserved at, which is what makes a
+// replayed frame replace its message instead of appending a second one.
+/** One rendered chat message, keyed by a deterministic id. */
+export type AgentMessage =
+  | {
+      kind: AgentMessageKind.UserPrompt;
+      id: string;
+      ordinal: number;
+      text: string;
+      /** True between the `prompt` frame and the `prompt_accepted` that rekeys it. */
+      isPending: boolean;
+    }
+  | {
+      kind: AgentMessageKind.AgentText;
+      id: string;
+      ordinal: number;
+      markdown: string;
+      isStreaming: boolean;
+    }
+  | {
+      kind: AgentMessageKind.ToolUse;
+      id: string;
+      ordinal: number;
+      /** How a `tool_result` finds the card its output belongs to. */
+      toolUseId: string;
+      toolKind: WorkbenchToolKind;
+      detail: ToolUseDetail;
+      status: ToolUseStatus;
+      /** Truncated by the daemon before the wire; never re-truncated here. */
+      output: TruncatedText | null;
+      durationMs: number | null;
+    }
+  | {
+      kind: AgentMessageKind.SystemNote;
+      id: string;
+      ordinal: number;
+      note: AgentSystemNoteView;
+    };
+
+/** The `tool_use` arm of `AgentMessage`, which the tool card is the only reader of. */
+export type AgentToolUseMessage = Extract<
+  AgentMessage,
+  { kind: AgentMessageKind.ToolUse }
+>;
+
+// Held in the store rather than in the composer, so switching tabs and coming
+// back finds the half-written prompt and its metrics still there.
+/** One session's unsent prompt and the two metrics its send reports. */
+export type AgentComposerDraft = {
+  text: string;
+  /** Epoch ms of the first change to an empty draft; null while nothing is typed. */
+  composeStartedAt: number | null;
+  pastedCharCount: number;
+};
+
+/** The last refusal or failure a session saw, as the chat reports it. */
+export type AgentSessionError = {
+  /** A `WorkbenchErrorCode` for a refused command, or an `AgentTurnErrorKind` for a failed turn. */
+  code: string;
+  message: string;
+};
+
+// Distinct from `AgentSessionView`, which is what the server hands back: this is
+// what the chat renders, and it exists for pending sessions the server has never
+// heard of.
+/** One agent session as the chat renders it, including background ones. */
+export type AgentSessionChatView = {
+  /** A real session id, or `pending:<n>` until the create action answers. */
+  id: string;
+  worktreeId: string;
+  title: string;
+  status: AgentSessionStatus;
+  /** How many turns are ahead of this one, or null when it is not queued. */
+  queuePosition: number | null;
+  isDriver: boolean;
+  /** True between sending `interrupt` and the `turn_result` that answers it. */
+  isInterrupting: boolean;
+  /** Sorted by ordinal; a pending prompt sorts after every accepted one. */
+  messages: readonly AgentMessage[];
+  oldestLoadedOrdinal: number | null;
+  historyStatus: AgentHistoryStatus;
+  /** Bumped by a `replay_gap` naming this session; an effect reloads the transcript when it moves. */
+  replayGeneration: number;
+  turnStartedAt: string | null;
+  lastError: AgentSessionError | null;
+  /** Set when a turn ends on a tab that is not showing; drives the dot on the tab. */
+  hasUnseenActivity: boolean;
+  draft: AgentComposerDraft;
+};
+
+/** Every agent session on the page, keyed by id, including background ones. */
+export type AgentSessionsView = {
+  sessions: Readonly<Record<string, AgentSessionChatView>>;
+  /** Feeds pending session ids, so the reducer never reaches for randomness. */
+  nextPendingSessionIndex: number;
+};
+
+/** Every transition the agent sessions store folds through its pure reducer. */
+export type AgentSessionDispatch =
+  | { kind: AgentSessionDispatchKind.ServerFrame; frame: WorkbenchServerFrame }
+  | {
+      kind: AgentSessionDispatchKind.SessionsHydrated;
+      sessions: readonly AgentSessionView[];
+    }
+  | { kind: AgentSessionDispatchKind.SessionCreated; worktreeId: string }
+  | {
+      kind: AgentSessionDispatchKind.SessionRekeyed;
+      pendingSessionId: string;
+      session: AgentSessionView;
+    }
+  | { kind: AgentSessionDispatchKind.SessionDiscarded; agentSessionId: string }
+  | { kind: AgentSessionDispatchKind.SessionViewed; agentSessionId: string }
+  | {
+      kind: AgentSessionDispatchKind.PromptSent;
+      agentSessionId: string;
+      /** Minted by the socket hook; `prompt_accepted` carries it back. */
+      requestId: string;
+      text: string;
+    }
+  | { kind: AgentSessionDispatchKind.InterruptSent; agentSessionId: string }
+  | {
+      kind: AgentSessionDispatchKind.DraftChanged;
+      agentSessionId: string;
+      text: string;
+      /** Epoch ms, passed in so the reducer stays pure. */
+      at: number;
+    }
+  | {
+      kind: AgentSessionDispatchKind.DraftPasted;
+      agentSessionId: string;
+      charCount: number;
+    }
+  | { kind: AgentSessionDispatchKind.HistoryRequested; agentSessionId: string }
+  | {
+      kind: AgentSessionDispatchKind.HistoryLoaded;
+      agentSessionId: string;
+      page: AgentTranscriptPage;
+    }
+  | { kind: AgentSessionDispatchKind.HistoryFailed; agentSessionId: string };
+
+// Exactly one transcript rides the RSC payload: twenty of them would be
+// megabytes, and a background tab loads its own the first time it is shown.
+/** The one agent session whose newest page the page loader shipped. */
+export type InitialAgentTranscript = {
+  agentSessionId: string;
+  page: AgentTranscriptPage;
+};
+
+/** One tab in a worktree's tab strip. */
+export type WorkbenchTab =
+  | { kind: WorkbenchTabKind.AgentSession; id: string; agentSessionId: string }
+  | { kind: WorkbenchTabKind.File; id: string; path: string };
+
+/** The tab slice of the workbench store, keyed by worktree id. */
+export type WorkbenchTabsView = {
+  tabsByWorktreeId: Readonly<Record<string, readonly WorkbenchTab[]>>;
+  activeTabIdByWorktreeId: Readonly<Record<string, string | null>>;
+};
+
+/** Every transition the tab slice folds; wrapped in a `WorkbenchDispatch`. */
+export type WorkbenchTabsDispatch =
+  | {
+      kind: WorkbenchTabsDispatchKind.Opened;
+      worktreeId: string;
+      agentSessionId: string;
+    }
+  | {
+      kind: WorkbenchTabsDispatchKind.Activated;
+      worktreeId: string;
+      tabId: string;
+    }
+  | { kind: WorkbenchTabsDispatchKind.Closed; worktreeId: string; tabId: string }
+  | {
+      kind: WorkbenchTabsDispatchKind.Rekeyed;
+      worktreeId: string;
+      pendingSessionId: string;
+      agentSessionId: string;
+    }
+  | {
+      kind: WorkbenchTabsDispatchKind.Hydrated;
+      sessions: readonly AgentSessionView[];
+    };
+
 /** The git identity commits made inside the sandbox are authored under. */
 export type GitCommitIdentity = {
   name: string;
@@ -276,8 +477,18 @@ export type WorkbenchTerminalView = {
 /** One channel a page renders: re-attached on every connect, and where its frames land. */
 export type WorkbenchChannelSubscription = {
   channelRef: WorkbenchChannelRef;
-  /** Every frame on the channel, delivered ahead of the store dispatch. */
-  onFrame: (frame: WorkbenchServerFrame) => void;
+  /** Whether the first attach claims the driver seat; only the agent channel ever does. */
+  claimDriver: boolean;
+  /** Every frame on the channel, ahead of the store dispatch; omitted when the store is the only reader. */
+  onFrame?: (frame: WorkbenchServerFrame) => void;
+};
+
+// The claim is remembered rather than re-asserted by the caller, so a reconnect
+// re-attaches as the driver it already was instead of quietly demoting itself.
+/** One registered channel and whether its attaches claim the driver seat. */
+export type WorkbenchChannelAttachment = {
+  channelRef: WorkbenchChannelRef;
+  claimDriver: boolean;
 };
 
 // Both members outlive every reconnect, which is what lets a terminal hold one
@@ -288,6 +499,8 @@ export type WorkbenchSocketHandle = {
   send: (frame: WorkbenchClientFrame) => void;
   /** Register a channel and attach it now; the returned callback unregisters it. */
   subscribeChannel: (subscription: WorkbenchChannelSubscription) => () => void;
+  /** Re-attach a registered channel, changing whether it claims the driver seat. */
+  attachChannel: (attachment: WorkbenchChannelAttachment) => void;
 };
 
 /** One PTY's unsent output and how much of it was dropped to stay bounded. */
@@ -525,6 +738,11 @@ export type TelemetryQueue = {
   /** Stop the timers; an answer already in flight is still folded. */
   dispose: () => void;
 };
+
+// Named rather than inlined at the context: the provider, the hook and every
+// pane that tracks an event all have to agree on one signature.
+/** The telemetry queue's `track`, as the workbench provider hands it down. */
+export type TrackWorkbenchEvent = TelemetryQueue["track"];
 
 /** What the browser's idle machine remembers; times are epoch milliseconds. */
 export type IdleMachineState = {

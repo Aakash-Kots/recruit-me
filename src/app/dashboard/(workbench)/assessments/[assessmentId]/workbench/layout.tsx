@@ -2,13 +2,14 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { WorkbenchHeader } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-header";
-import { WorkbenchTelemetry } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-telemetry";
+import { WorkbenchTelemetryProvider } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/workbench-telemetry";
 import {
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { AppRoute } from "@/lib/enums/routes";
+import { Toaster } from "@/shadcn-components/sonner";
 import { requireUser } from "@/server/auth";
 import { loadWorkbench } from "@/server/services/workbench/load-workbench";
 
@@ -59,10 +60,12 @@ export default async function WorkbenchLayout({
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
-      <WorkbenchTelemetry assessmentId={view.assessmentId} />
-      <WorkbenchHeader view={view} />
-      <div className="min-h-0 flex-1">{children}</div>
-    </div>
+    <WorkbenchTelemetryProvider assessmentId={view.assessmentId}>
+      <div className="flex h-dvh flex-col overflow-hidden">
+        <WorkbenchHeader view={view} />
+        <div className="min-h-0 flex-1">{children}</div>
+        <Toaster />
+      </div>
+    </WorkbenchTelemetryProvider>
   );
 }

@@ -111,6 +111,7 @@ export function ClaudeSetupTerminal({ socket }: ClaudeSetupTerminalProps) {
 
       unsubscribe = socket.subscribeChannel({
         channelRef: SETUP_CHANNEL_REF,
+        claimDriver: false,
         onFrame: (frame: WorkbenchServerFrame) => {
           if (frame.channel !== WorkbenchChannel.Terminal) return;
 

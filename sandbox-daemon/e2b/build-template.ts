@@ -13,14 +13,31 @@ const DAEMON_BUNDLE_PATH = join(import.meta.dir, "../dist/daemon.js");
 // and bun honours it locally, so one file pins the dev shell and the image.
 const BUN_VERSION_PATH = join(import.meta.dir, "../../.bun-version");
 
-// `bun-pty` is the only runtime dependency the daemon has, because `node-pty`
-// cannot work under bun: `new net.Socket({ fd })` cannot read an existing fd,
-// which is exactly how it reads the pty master.
+// Where the bundle lands, and the `node_modules` root every artifact it cannot
+// inline resolves against.
+const DAEMON_INSTALL_DIR = "/home/user/daemon";
+
+// `bun-pty` cannot be bundled because `node-pty` cannot work under bun:
+// `new net.Socket({ fd })` cannot read an existing fd, which is exactly how it
+// reads the pty master.
 const BUN_PTY_VERSION = "0.4.10";
-const BUN_PTY_INSTALL_DIR = "/home/user/daemon";
-const BUN_PTY_LIB = `${BUN_PTY_INSTALL_DIR}/node_modules/bun-pty/rust-pty/target/release/librust_pty.so`;
+const BUN_PTY_LIB = `${DAEMON_INSTALL_DIR}/node_modules/bun-pty/rust-pty/target/release/librust_pty.so`;
+
+// The agent SDK's JavaScript is inlined, but the CLI it spawns ships as an
+// `os`/`cpu`-gated optional dependency that a macOS build machine cannot fetch.
+const CLAUDE_AGENT_SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
+const CLAUDE_AGENT_SDK_NATIVE_PACKAGE = `${CLAUDE_AGENT_SDK_PACKAGE}-linux-x64`;
+const DAEMON_MANIFEST_PATH = join(import.meta.dir, "../package.json");
 
 const BASH_PREEXEC_TAG = "0.7.0";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type DaemonManifest = {
+  dependencies: Record<string, string>;
+};
 
 // /////////////////////////////////////////////
 /* Script */
@@ -41,6 +58,16 @@ if (!(await Bun.file(DAEMON_BUNDLE_PATH).exists())) {
 const bunVersion = (await Bun.file(BUN_VERSION_PATH).text()).trim();
 if (bunVersion === "") {
   throw new Error("The repository root .bun-version must name a bun release.");
+}
+
+// Pinned off the daemon's own manifest so the CLI in the image can never drift
+// from the SDK build that speaks to it.
+const manifest = (await Bun.file(DAEMON_MANIFEST_PATH).json()) as DaemonManifest;
+const claudeAgentSdkVersion = manifest.dependencies[CLAUDE_AGENT_SDK_PACKAGE];
+if (claudeAgentSdkVersion === undefined) {
+  throw new Error(
+    `sandbox-daemon/package.json must depend on ${CLAUDE_AGENT_SDK_PACKAGE}.`,
+  );
 }
 
 // No start command: the web app starts the daemon with the per-sandbox secrets,
@@ -66,12 +93,12 @@ const template = Template({ fileContextPath: join(import.meta.dir, "..") })
   // Created before the copies so the daemon owns its own directories rather
   // than inheriting the root-owned ones an implicit COPY would leave behind.
   .runCmd("mkdir -p /home/user/daemon /home/user/.workbench")
-  // Installed in the image rather than bundled, so the arch-correct prebuilt is
+  // Installed in the image rather than bundled, so each arch-gated prebuilt is
   // fetched by construction instead of by whatever machine built the template.
   // The manifest is seeded first because the bundle is ESM and bun would read
   // a bare `.js` in a directory with no `type` as CommonJS.
   .runCmd(
-    `cd ${BUN_PTY_INSTALL_DIR} && printf '{"type":"module"}' > package.json && /home/user/.bun/bin/bun add --exact bun-pty@${BUN_PTY_VERSION}`,
+    `cd ${DAEMON_INSTALL_DIR} && printf '{"type":"module"}' > package.json && /home/user/.bun/bin/bun add --exact bun-pty@${BUN_PTY_VERSION} ${CLAUDE_AGENT_SDK_NATIVE_PACKAGE}@${claudeAgentSdkVersion}`,
   )
   // Short-circuits the library's `import.meta.url` walk for the `.so`, which is
   // exactly the resolution a bundled daemon breaks.

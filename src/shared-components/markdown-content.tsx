@@ -13,9 +13,9 @@ type MarkdownContentProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// A server component on purpose: react-markdown needs no client state, so the
-// parser never reaches the browser bundle. `rehype-raw` is deliberately absent,
-// which is what makes a body containing `<script>` render as visible text.
+// No "use client" of its own: it renders on the server for authored copy and in
+// the browser for agent text arriving by delta. `rehype-raw` is deliberately
+// absent, which is what makes a body containing `<script>` render as text.
 /** Renders authored Markdown with the app's own type scale. */
 export function MarkdownContent({ content }: MarkdownContentProps) {
   return (

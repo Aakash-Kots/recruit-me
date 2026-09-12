@@ -31,6 +31,7 @@ export function reduceWorkbenchWorktrees(
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:
+    case WorkbenchDispatchKind.Tabs:
       return view;
 
     case WorkbenchDispatchKind.ServerFrame:

@@ -9,22 +9,29 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
 import { openAssessmentWorkbench } from "@/app/dashboard/actions";
+import { useAgentSessions } from "@/hooks/use-agent-sessions";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
   AgentCredentialStatus,
   AgentProviderKind,
+  AgentSessionDispatchKind,
   ControlServerFrameKind,
   TelemetrySurface,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
   WorkbenchConnectionStatus,
+  WorkbenchDispatchKind,
   WorkbenchPane,
   WorkbenchSandboxStatus,
+  WorkbenchTabKind,
+  WorkbenchTabsDispatchKind,
   WorkbenchTerminalDrawerStatus,
 } from "@/lib/enums/workbench";
 import type {
   AgentCredentialView,
+  AgentSessionView,
+  InitialAgentTranscript,
   WorkbenchChannelRef,
   WorkbenchTerminalSession,
 } from "@/lib/types/workbench";
@@ -34,10 +41,12 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/shadcn-components/resizable";
+import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { ClaudeConnectPanel } from "./claude-connect-panel";
 import { TerminalDrawer } from "./terminal-drawer";
 import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
+import { WorkbenchTabStrip } from "./workbench-tab-strip";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -47,6 +56,10 @@ type WorkbenchShellProps = {
   assessmentId: string;
   /** The candidate's Claude credential at page load; live changes arrive by frame. */
   initialCredential: AgentCredentialView | null;
+  /** Every non-closed session at page load; later ones arrive as the candidate makes them. */
+  initialAgentSessions: readonly AgentSessionView[];
+  /** The newest page of the one session hydration leaves active. */
+  initialTranscript: InitialAgentTranscript | null;
 };
 
 type PlaceholderPaneProps = {
@@ -142,6 +155,8 @@ function StatusScreen({
 export function WorkbenchShell({
   assessmentId,
   initialCredential,
+  initialAgentSessions,
+  initialTranscript,
 }: WorkbenchShellProps) {
   const connection = useWorkbenchStore((state) => state.connection);
   const bootstrap = useWorkbenchStore((state) => state.bootstrap);
@@ -149,6 +164,24 @@ export function WorkbenchShell({
   const paneLayout = useWorkbenchStore((state) => state.paneLayout);
   const worktrees = useWorkbenchStore((state) => state.worktrees);
   const setPaneOpen = useWorkbenchStore((state) => state.setPaneOpen);
+  const dispatch = useWorkbenchStore((state) => state.dispatch);
+  const agentDispatch = useAgentSessionsStore((state) => state.dispatch);
+
+  // A primitive, not the session: the tab strip and this hook must not re-render
+  // the whole shell every time a token lands in the transcript.
+  const activeAgentSessionId = useWorkbenchStore((state) => {
+    const worktreeId = state.worktrees.activeWorktreeId;
+    if (worktreeId === null) return null;
+
+    const activeTabId = state.tabs.activeTabIdByWorktreeId[worktreeId] ?? null;
+    const activeTab = state.tabs.tabsByWorktreeId[worktreeId]?.find(
+      (tab) => tab.id === activeTabId,
+    );
+
+    return activeTab?.kind === WorkbenchTabKind.AgentSession
+      ? activeTab.agentSessionId
+      : null;
+  });
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isOpening, setIsOpening] = useState(false);
@@ -163,11 +196,41 @@ export function WorkbenchShell({
     accessToken,
   });
 
+  const loadEarlierMessages = useAgentSessions({
+    socket,
+    activeAgentSessionId,
+  });
+
+  // The external system is the server payload this page was rendered from: the
+  // stores are module singletons, so they learn about it exactly once.
+  useEffect(() => {
+    agentDispatch({
+      kind: AgentSessionDispatchKind.SessionsHydrated,
+      sessions: initialAgentSessions,
+    });
+    dispatch({
+      kind: WorkbenchDispatchKind.Tabs,
+      action: {
+        kind: WorkbenchTabsDispatchKind.Hydrated,
+        sessions: initialAgentSessions,
+      },
+    });
+
+    if (initialTranscript === null) return;
+
+    agentDispatch({
+      kind: AgentSessionDispatchKind.HistoryLoaded,
+      agentSessionId: initialTranscript.agentSessionId,
+      page: initialTranscript.page,
+    });
+  }, [agentDispatch, dispatch, initialAgentSessions, initialTranscript]);
+
   // The external system is the control channel: the daemon announces a completed
   // connect (or an invalidated token) here, and the panel follows without a reload.
   useEffect(() => {
     return socket.subscribeChannel({
       channelRef: CONTROL_CHANNEL_REF,
+      claimDriver: false,
       onFrame: (frame) => {
         if (
           frame.channel !== WorkbenchChannel.Control ||
@@ -406,17 +469,27 @@ export function WorkbenchShell({
             minSize="25"
             data-telemetry-surface={TelemetrySurface.Agent}
           >
-            {bootstrap.stage === WorkbenchBootstrapStage.Ready ? (
-              <ClaudeConnectPanel
-                credential={credential}
-                socket={socket}
-                onDisconnected={() => setCredential(null)}
-              />
-            ) : (
+            {bootstrap.stage !== WorkbenchBootstrapStage.Ready ? (
               <WorkbenchBootstrapProgress
                 bootstrap={bootstrap}
                 onRetry={() => void openSandbox()}
                 isRetrying={isOpening}
+              />
+            ) : credential?.status === AgentCredentialStatus.Active &&
+              activeWorktree !== undefined ? (
+              <WorkbenchTabStrip
+                assessmentId={assessmentId}
+                worktreeId={activeWorktree.id}
+                socket={socket}
+                onLoadEarlier={loadEarlierMessages}
+              />
+            ) : (
+              // Without a live credential there is nothing for a session to run
+              // on, so connecting one is the whole pane rather than a banner.
+              <ClaudeConnectPanel
+                credential={credential}
+                socket={socket}
+                onDisconnected={() => setCredential(null)}
               />
             )}
           </ResizablePanel>

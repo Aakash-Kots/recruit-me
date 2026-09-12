@@ -113,6 +113,8 @@ export enum WorkbenchDispatchKind {
   TerminalOpenSent = "terminal_open_sent",
   TerminalViewed = "terminal_viewed",
   TerminalRestartRequested = "terminal_restart_requested",
+  /** Wraps a `WorkbenchTabsDispatch`, which only the tab slice unwraps. */
+  Tabs = "tabs",
 }
 
 /** Daemon-to-browser frames on the `terminal` channel. */
@@ -290,6 +292,77 @@ export enum AgentClientFrameKind {
   Prompt = "prompt",
   Interrupt = "interrupt",
   Close = "close",
+}
+
+// Mirrors the codes of the matching AppError classes in `src/lib/errors/workbench.ts`;
+// the daemon and the browser both read this enum so neither carries its own literals.
+/** The codes a control `error` frame carries for an agent command that was refused. */
+export enum WorkbenchErrorCode {
+  AgentSessionNotFound = "AGENT_SESSION_NOT_FOUND",
+  AgentSessionBusy = "AGENT_SESSION_BUSY",
+  AgentCredentialMissing = "AGENT_CREDENTIAL_MISSING",
+  WorkbenchNotDriver = "WORKBENCH_NOT_DRIVER",
+}
+
+// A turn_result is not one of these: it resolves a turn rather than being said in
+// the transcript, so it lands as a status change plus, where it went wrong, a note.
+/** What one rendered chat message is. */
+export enum AgentMessageKind {
+  UserPrompt = "user_prompt",
+  AgentText = "agent_text",
+  ToolUse = "tool_use",
+  SystemNote = "system_note",
+}
+
+/** How one tool call ended, or that it has not. */
+export enum ToolUseStatus {
+  Running = "running",
+  Succeeded = "succeeded",
+  Failed = "failed",
+  Interrupted = "interrupted",
+}
+
+/** A note the chat shows between messages; the render-only half of AgentSystemNoteKind. */
+export enum AgentSystemNoteViewKind {
+  TurnInterrupted = "turn_interrupted",
+  TurnFailed = "turn_failed",
+  SandboxRecreated = "sandbox_recreated",
+}
+
+/** How far back one session's transcript has been paged. */
+export enum AgentHistoryStatus {
+  Idle = "idle",
+  Loading = "loading",
+  Complete = "complete",
+  Failed = "failed",
+}
+
+/** Every transition the agent sessions store folds. */
+export enum AgentSessionDispatchKind {
+  ServerFrame = "server_frame",
+  SessionsHydrated = "sessions_hydrated",
+  SessionCreated = "session_created",
+  SessionRekeyed = "session_rekeyed",
+  SessionDiscarded = "session_discarded",
+  SessionViewed = "session_viewed",
+  PromptSent = "prompt_sent",
+  InterruptSent = "interrupt_sent",
+  DraftChanged = "draft_changed",
+  DraftPasted = "draft_pasted",
+  HistoryRequested = "history_requested",
+  HistoryLoaded = "history_loaded",
+  HistoryFailed = "history_failed",
+}
+
+// Its own vocabulary rather than more `WorkbenchDispatchKind` members: no other
+// slice acts on a tab, so the four reducers beside it skip one case, not six.
+/** Every transition the tab slice of the workbench store folds. */
+export enum WorkbenchTabsDispatchKind {
+  Opened = "opened",
+  Activated = "activated",
+  Closed = "closed",
+  Rekeyed = "rekeyed",
+  Hydrated = "hydrated",
 }
 
 /** The workbench region that held focus when a heartbeat was taken. */

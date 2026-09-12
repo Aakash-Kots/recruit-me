@@ -179,6 +179,7 @@ export function reduceWorkbenchTerminal(
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.WorktreeActivated:
+    case WorkbenchDispatchKind.Tabs:
       return view;
   }
 }
