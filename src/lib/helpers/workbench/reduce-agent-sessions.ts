@@ -635,6 +635,11 @@ function reduceServerFrame(
         case ControlServerFrameKind.BootstrapProgress:
         case ControlServerFrameKind.Status:
         case ControlServerFrameKind.AgentCredentialChanged:
+        case ControlServerFrameKind.WorktreeMaterialized:
+        case ControlServerFrameKind.WorktreeMaterializeFailed:
+        case ControlServerFrameKind.WorktreeRemoved:
+        case ControlServerFrameKind.WorktreeRemoveBlocked:
+        case ControlServerFrameKind.WorktreeGitStatus:
           return view;
       }
   }

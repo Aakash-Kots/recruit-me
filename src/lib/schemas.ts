@@ -68,6 +68,7 @@ import {
   WORKBENCH_TERMINAL_COMMAND_MAX_CHARS,
   WORKBENCH_TERMINAL_INPUT_MAX_CHARS,
   WORKBENCH_TERMINAL_MAX_DIMENSION,
+  WORKBENCH_WORKTREE_NAME_MAX_CHARS,
 } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import { CallKind, CallLinkKind } from "@/lib/enums/calls";
@@ -1466,6 +1467,43 @@ export const closeAgentSessionSchema = z.object({
 });
 export type CloseAgentSessionInput = z.infer<typeof closeAgentSessionSchema>;
 
+// `base` is a worktree id to branch from that worktree's tip, or null for the
+// default (a freshly fetched origin/<defaultBranch>). The slug is derived
+// server-side from the name, never chosen by the browser.
+/** A candidate creating a new worktree from the rail. */
+export const createWorktreeSchema = z.object({
+  assessmentId: z.string().min(1),
+  name: z.string().min(1).max(WORKBENCH_WORKTREE_NAME_MAX_CHARS),
+  base: z.string().min(1).nullable(),
+});
+export type CreateWorktreeInput = z.infer<typeof createWorktreeSchema>;
+
+/** A candidate deleting a worktree; the row is soft-deleted, the branch kept. */
+export const deleteWorktreeSchema = z.object({
+  assessmentId: z.string().min(1),
+  worktreeId: z.string().min(1),
+});
+export type DeleteWorktreeInput = z.infer<typeof deleteWorktreeSchema>;
+
+/** A candidate renaming a worktree; display name only, slug/branch immutable. */
+export const renameWorktreeSchema = z.object({
+  assessmentId: z.string().min(1),
+  worktreeId: z.string().min(1),
+  name: z.string().min(1).max(WORKBENCH_WORKTREE_NAME_MAX_CHARS),
+});
+export type RenameWorktreeInput = z.infer<typeof renameWorktreeSchema>;
+
+// A guarded null -> value write: the starting commit only exists in the sandbox,
+// so the browser relays it once materialize resolves, and a replay is inert.
+/** The browser stamping a worktree's resolved starting commit after materialize. */
+export const confirmWorktreeMaterializedSchema = z.object({
+  worktreeId: z.string().min(1),
+  headSha: z.string().min(1),
+});
+export type ConfirmWorktreeMaterializedInput = z.infer<
+  typeof confirmWorktreeMaterializedSchema
+>;
+
 // `beforeOrdinal` null asks for the newest page; a value pages strictly older
 // rows, so the transcript loads backwards one page at a time.
 /** A candidate paging one agent session's transcript, newest first. */
@@ -1503,6 +1541,21 @@ export const workbenchWorktreeSchema = z.object({
   createdFromSha: z.string().nullable(),
 });
 export type WorkbenchWorktree = z.infer<typeof workbenchWorktreeSchema>;
+
+// Only the daemon can see the working tree, so it is the authority on these; the
+// rail renders them and 08's diff reuses the same frame rather than its own.
+/** One worktree's live git state, recomputed and broadcast by the daemon. */
+export const worktreeGitStatusSchema = z.object({
+  worktreeId: z.string().min(1),
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+  isDirty: z.boolean(),
+  dirtyFileCount: z.number().int().nonnegative(),
+  unpushedCommitCount: z.number().int().nonnegative(),
+  /** Null until the branch has been pushed and gained an upstream. */
+  upstreamBranch: z.string().nullable(),
+});
+export type WorktreeGitStatus = z.infer<typeof worktreeGitStatusSchema>;
 
 // The daemon materializes sessions from this, never from the browser, so it
 // never trusts a client-supplied providerSessionId or ordinal base.
@@ -1770,6 +1823,55 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
         tokenHint: z.string().nullable(),
       }),
     }),
+    // The concrete commit the branch stands on, which only the sandbox can
+    // resolve; the browser relays it back to stamp `createdFromSha`.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.WorktreeMaterialized),
+      payload: z.object({
+        worktreeId: z.string().min(1),
+        headSha: z.string().min(1),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.WorktreeMaterializeFailed),
+      payload: z.object({
+        worktreeId: z.string().min(1),
+        reason: z.string().min(1),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.WorktreeRemoved),
+      payload: z.object({ worktreeId: z.string().min(1) }),
+    }),
+    // The counts the delete dialog shows; the daemon is the only edge that can
+    // see uncommitted or unpushed work, so the guard's numbers come from here.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.WorktreeRemoveBlocked),
+      payload: z.object({
+        worktreeId: z.string().min(1),
+        dirtyFileCount: z.number().int().nonnegative(),
+        unpushedCommitCount: z.number().int().nonnegative(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.WorktreeGitStatus),
+      payload: z.object({ statuses: z.array(worktreeGitStatusSchema) }),
+    }),
   ]),
   // Every terminal frame's `channelId` is the worktree the shell runs in, which
   // is also the pty id: one shell per worktree makes the two the same string.
@@ -1957,6 +2059,39 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       channel: z.literal(WorkbenchChannel.Control),
       requestId: z.string().min(1),
       kind: z.literal(ControlClientFrameKind.ClaudeDisconnect),
+      payload: z.object({}),
+    }),
+    // Idempotent and driver-gated: `baseRef` is transient (origin/<default> or
+    // workbench/<otherSlug>) and never stored, since rebuild keys on the branch.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.WorktreeMaterialize),
+      payload: z.object({
+        worktreeId: z.string().min(1),
+        slug: z.string().min(1),
+        branchName: z.string().min(1),
+        baseRef: z.string().min(1),
+      }),
+    }),
+    // `force` false asks the daemon to guard dirty/unpushed work first; true is
+    // sent only after the candidate confirms the counts in the dialog.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.WorktreeRemove),
+      payload: z.object({
+        worktreeId: z.string().min(1),
+        force: z.boolean(),
+      }),
+    }),
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      requestId: z.string().min(1),
+      kind: z.literal(ControlClientFrameKind.WorktreeStatusRequest),
       payload: z.object({}),
     }),
   ]),

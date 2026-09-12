@@ -31,6 +31,8 @@ import type {
   WorkbenchTabKind,
   WorkbenchTabsDispatchKind,
   WorkbenchToolKind,
+  WorktreeLifecycle,
+  WorktreeStatus,
 } from "@/lib/enums/workbench";
 import type {
   AgentTranscriptEntry,
@@ -43,6 +45,7 @@ import type {
   WorkbenchClientFrame,
   WorkbenchServerFrame,
   WorkbenchWorktree,
+  WorktreeGitStatus,
 } from "@/lib/schemas";
 import type { AssessmentRepositoryView } from "@/lib/types/assessments";
 
@@ -122,11 +125,54 @@ export type WorkbenchBootstrapView = {
   detail: string | null;
 };
 
+// The DB shape plus the transient client state the rail renders: `lifecycle` is
+// per-sandbox materialization, `git` is the daemon's live status, neither a column.
+/** One worktree as the rail renders it. */
+export type WorktreeView = WorkbenchWorktree & {
+  status: WorktreeStatus;
+  lifecycle: WorktreeLifecycle;
+  git: WorktreeGitStatus | null;
+};
+
 /** The worktree slice of the workbench store. */
 export type WorkbenchWorktreesView = {
-  worktrees: readonly WorkbenchWorktree[];
+  worktrees: readonly WorktreeView[];
   /** The worktree every pane is scoped to; null until bootstrap reports one. */
   activeWorktreeId: string | null;
+  /** The counter behind each optimistic `pending:<n>` id; never a random value. */
+  nextPendingWorktreeIndex: number;
+};
+
+/** What `createWorktree` hands back: the row, and the transient base to materialize from. */
+export type WorktreeCreateResult = {
+  worktree: WorkbenchWorktree;
+  /** `origin/<defaultBranch>` or `workbench/<otherSlug>`; used once, never stored. */
+  baseRef: string;
+};
+
+// Only the daemon can see the working tree, so a blocked delete's counts come
+// from its `worktree_remove_blocked` frame, not from anything the browser knows.
+/** The uncommitted and unpushed work a delete would lose, as the guard dialog shows it. */
+export type WorktreeRemoveBlocked = {
+  worktreeId: string;
+  dirtyFileCount: number;
+  unpushedCommitCount: number;
+};
+
+// The rail issues these, but only the driver tab's shell owns the one control
+// listener that resolves them, so the frame handler lives beside the senders.
+/** The worktree mutations the rail issues and the frame handler that resolves them. */
+export type WorktreeCommands = {
+  /** Fed every control frame by the shell; drives confirm-materialized, delete, and the guard. */
+  handleControlFrame: (frame: WorkbenchServerFrame) => void;
+  /** Ask the daemon to remove a worktree, guarding dirty or unpushed work first. */
+  remove: (worktreeId: string) => void;
+  /** Re-send the remove for the blocked worktree with the guard overridden. */
+  confirmForcedRemove: () => void;
+  /** Close the guard dialog without deleting. */
+  dismissBlocked: () => void;
+  /** The blocked delete awaiting confirmation, or null when none is. */
+  blockedRemoval: WorktreeRemoveBlocked | null;
 };
 
 /** Every transition the workbench store folds through its pure reducers. */
@@ -144,6 +190,19 @@ export type WorkbenchDispatch =
     }
   | { kind: WorkbenchDispatchKind.ServerFrame; frame: WorkbenchServerFrame }
   | { kind: WorkbenchDispatchKind.WorktreeActivated; worktreeId: string }
+  | { kind: WorkbenchDispatchKind.WorktreeCreateRequested; name: string }
+  | {
+      kind: WorkbenchDispatchKind.WorktreeCreateSucceeded;
+      pendingId: string;
+      worktree: WorkbenchWorktree;
+    }
+  | { kind: WorkbenchDispatchKind.WorktreeCreateFailed; pendingId: string }
+  | {
+      kind: WorkbenchDispatchKind.WorktreeRenamed;
+      worktreeId: string;
+      name: string;
+    }
+  | { kind: WorkbenchDispatchKind.WorktreeRemoved; worktreeId: string }
   | { kind: WorkbenchDispatchKind.TerminalOpenSent; worktreeId: string }
   | { kind: WorkbenchDispatchKind.TerminalViewed; worktreeId: string }
   | {

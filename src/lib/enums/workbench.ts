@@ -58,6 +58,16 @@ export enum WorktreeStatus {
   Deleted = "deleted",
 }
 
+// TS-only client state: `active`/`deleted` is the durable truth, materialization
+// is per-sandbox and transient, so it is never a column.
+/** How far the daemon has got materializing a worktree, as the rail renders it. */
+export enum WorktreeLifecycle {
+  Pending = "pending",
+  Materializing = "materializing",
+  Ready = "ready",
+  Failed = "failed",
+}
+
 // A literal, never a prefixed string: zod rejects a non-literal discriminator,
 // so the parameterized part of a channel travels beside it as `channelId`.
 /** The multiplexed streams of the browser-to-daemon socket. */
@@ -86,6 +96,8 @@ export enum WorkbenchConnectionStatus {
   Failed = "failed",
 }
 
+// `worktree_git_status` is distinct from `status`: the latter carries the worktree
+// list (existence), the former the per-worktree git ahead/behind/dirty indicators.
 /** Daemon-to-browser frames on the `control` channel. */
 export enum ControlServerFrameKind {
   BootstrapProgress = "bootstrap_progress",
@@ -93,6 +105,11 @@ export enum ControlServerFrameKind {
   ReplayGap = "replay_gap",
   Error = "error",
   AgentCredentialChanged = "agent_credential_changed",
+  WorktreeMaterialized = "worktree_materialized",
+  WorktreeMaterializeFailed = "worktree_materialize_failed",
+  WorktreeRemoved = "worktree_removed",
+  WorktreeRemoveBlocked = "worktree_remove_blocked",
+  WorktreeGitStatus = "worktree_git_status",
 }
 
 /** Browser-to-daemon frames on the `control` channel. */
@@ -101,6 +118,9 @@ export enum ControlClientFrameKind {
   Heartbeat = "heartbeat",
   ClaudeConnectStart = "claude_connect_start",
   ClaudeDisconnect = "claude_disconnect",
+  WorktreeMaterialize = "worktree_materialize",
+  WorktreeRemove = "worktree_remove",
+  WorktreeStatusRequest = "worktree_status_request",
 }
 
 /** Every transition the workbench store folds through its reducers. */
@@ -110,6 +130,11 @@ export enum WorkbenchDispatchKind {
   SocketClosed = "socket_closed",
   ServerFrame = "server_frame",
   WorktreeActivated = "worktree_activated",
+  WorktreeCreateRequested = "worktree_create_requested",
+  WorktreeCreateSucceeded = "worktree_create_succeeded",
+  WorktreeCreateFailed = "worktree_create_failed",
+  WorktreeRenamed = "worktree_renamed",
+  WorktreeRemoved = "worktree_removed",
   TerminalOpenSent = "terminal_open_sent",
   TerminalViewed = "terminal_viewed",
   TerminalRestartRequested = "terminal_restart_requested",
@@ -302,6 +327,10 @@ export enum WorkbenchErrorCode {
   AgentSessionBusy = "AGENT_SESSION_BUSY",
   AgentCredentialMissing = "AGENT_CREDENTIAL_MISSING",
   WorkbenchNotDriver = "WORKBENCH_NOT_DRIVER",
+  WorktreeLimitReached = "WORKTREE_LIMIT_REACHED",
+  WorktreeDefaultProtected = "WORKTREE_DEFAULT_PROTECTED",
+  WorktreeNotFound = "WORKTREE_NOT_FOUND",
+  WorktreeNotMaterialized = "WORKTREE_NOT_MATERIALIZED",
 }
 
 // A turn_result is not one of these: it resolves a turn rather than being said in

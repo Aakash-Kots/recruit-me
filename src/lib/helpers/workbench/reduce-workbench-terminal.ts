@@ -179,6 +179,11 @@ export function reduceWorkbenchTerminal(
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.WorktreeActivated:
+    case WorkbenchDispatchKind.WorktreeCreateRequested:
+    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
+    case WorkbenchDispatchKind.WorktreeCreateFailed:
+    case WorkbenchDispatchKind.WorktreeRenamed:
+    case WorkbenchDispatchKind.WorktreeRemoved:
     case WorkbenchDispatchKind.Tabs:
       return view;
   }

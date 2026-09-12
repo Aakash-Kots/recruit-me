@@ -11,6 +11,7 @@ import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
 import { openAssessmentWorkbench } from "@/app/dashboard/actions";
 import { useAgentSessions } from "@/hooks/use-agent-sessions";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
+import { useWorktreeCommands } from "@/hooks/use-worktree-commands";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
   AgentCredentialStatus,
@@ -28,6 +29,7 @@ import {
   WorkbenchTabsDispatchKind,
   WorkbenchTerminalDrawerStatus,
 } from "@/lib/enums/workbench";
+import type { AssessmentRepositoryView } from "@/lib/types/assessments";
 import type {
   AgentCredentialView,
   AgentSessionView,
@@ -47,6 +49,7 @@ import { ClaudeConnectPanel } from "./claude-connect-panel";
 import { TerminalDrawer } from "./terminal-drawer";
 import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 import { WorkbenchTabStrip } from "./workbench-tab-strip";
+import { WorktreeRail } from "./worktree-rail";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -54,6 +57,8 @@ import { WorkbenchTabStrip } from "./workbench-tab-strip";
 
 type WorkbenchShellProps = {
   assessmentId: string;
+  /** Null before the repo is linked; the rail reads it for the compare-and-PR link. */
+  repository: AssessmentRepositoryView | null;
   /** The candidate's Claude credential at page load; live changes arrive by frame. */
   initialCredential: AgentCredentialView | null;
   /** Every non-closed session at page load; later ones arrive as the candidate makes them. */
@@ -154,6 +159,7 @@ function StatusScreen({
 /** The three panes, and the screens shown while the sandbox is not yet ready. */
 export function WorkbenchShell({
   assessmentId,
+  repository,
   initialCredential,
   initialAgentSessions,
   initialTranscript,
@@ -201,6 +207,10 @@ export function WorkbenchShell({
     activeAgentSessionId,
   });
 
+  // Worktree mutations resolve on the control channel, which the shell already
+  // owns the one listener for, so their frame handler lives here beside it.
+  const worktreeCommands = useWorktreeCommands({ assessmentId, socket });
+
   // The external system is the server payload this page was rendered from: the
   // stores are module singletons, so they learn about it exactly once.
   useEffect(() => {
@@ -227,11 +237,16 @@ export function WorkbenchShell({
 
   // The external system is the control channel: the daemon announces a completed
   // connect (or an invalidated token) here, and the panel follows without a reload.
+  // Claiming the driver seat on the control channel: this tab is the one allowed
+  // to mutate worktrees, and the daemon rejects a materialize or remove from any
+  // socket that has not claimed it.
   useEffect(() => {
     return socket.subscribeChannel({
       channelRef: CONTROL_CHANNEL_REF,
-      claimDriver: false,
+      claimDriver: true,
       onFrame: (frame) => {
+        worktreeCommands.handleControlFrame(frame);
+
         if (
           frame.channel !== WorkbenchChannel.Control ||
           frame.kind !== ControlServerFrameKind.AgentCredentialChanged
@@ -251,7 +266,7 @@ export function WorkbenchShell({
         }));
       },
     });
-  }, [socket]);
+  }, [socket, worktreeCommands.handleControlFrame]);
 
   // One live xterm per worktree, held here because this component is mounted for
   // the whole session while the pane it renders into is not.
@@ -449,9 +464,11 @@ export function WorkbenchShell({
             defaultSize="18"
             minSize="12"
           >
-            <PlaceholderPane
-              title="Worktrees"
-              note="The worktree rail arrives in 06."
+            <WorktreeRail
+              assessmentId={assessmentId}
+              socket={socket}
+              repository={repository}
+              commands={worktreeCommands}
             />
           </ResizablePanel>
           <ResizableHandle withHandle />

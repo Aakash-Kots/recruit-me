@@ -173,6 +173,24 @@ export function reduceWorkbenchTabs(
     case WorkbenchDispatchKind.Tabs:
       return reduceTabsAction(view, action.action);
 
+    // A deleted worktree takes its strip with it at once, rather than waiting for
+    // the daemon's next status frame to prune it as stale.
+    case WorkbenchDispatchKind.WorktreeRemoved: {
+      if (!(action.worktreeId in view.tabsByWorktreeId)) return view;
+      return {
+        tabsByWorktreeId: Object.fromEntries(
+          Object.entries(view.tabsByWorktreeId).filter(
+            ([worktreeId]) => worktreeId !== action.worktreeId,
+          ),
+        ),
+        activeTabIdByWorktreeId: Object.fromEntries(
+          Object.entries(view.activeTabIdByWorktreeId).filter(
+            ([worktreeId]) => worktreeId !== action.worktreeId,
+          ),
+        ),
+      };
+    }
+
     case WorkbenchDispatchKind.ServerFrame:
       switch (action.frame.channel) {
         // A worktree that is gone takes its strip with it; leaving the entries
@@ -210,6 +228,10 @@ export function reduceWorkbenchTabs(
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
     case WorkbenchDispatchKind.WorktreeActivated:
+    case WorkbenchDispatchKind.WorktreeCreateRequested:
+    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
+    case WorkbenchDispatchKind.WorktreeCreateFailed:
+    case WorkbenchDispatchKind.WorktreeRenamed:
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:

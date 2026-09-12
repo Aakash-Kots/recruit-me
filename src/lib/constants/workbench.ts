@@ -94,6 +94,21 @@ export const WORKBENCH_REPO_PATH = "/home/user/repo";
 export const WORKBENCH_DEFAULT_WORKTREE_NAME = "Main";
 export const WORKBENCH_DEFAULT_WORKTREE_SLUG = "main";
 
+/** Where the daemon materializes every non-default worktree, one directory per slug. */
+export const WORKBENCH_WORKTREES_DIR = "/home/user/worktrees";
+
+/** The most active worktrees one assessment may hold at once, the default included. */
+export const WORKBENCH_MAX_WORKTREES = 8;
+
+/** The longest a worktree's derived slug may be, before the uniqueness suffix. */
+export const WORKBENCH_WORKTREE_SLUG_MAX_CHARS = 40;
+
+/** The longest display name the create dialog accepts for a worktree. */
+export const WORKBENCH_WORKTREE_NAME_MAX_CHARS = 60;
+
+/** How often the daemon recomputes and broadcasts every worktree's git status. */
+export const WORKBENCH_WORKTREE_STATUS_INTERVAL_MS = 5_000;
+
 /** The branch prefix every workbench worktree's branch carries. */
 export const WORKBENCH_BRANCH_PREFIX = "workbench/";
 

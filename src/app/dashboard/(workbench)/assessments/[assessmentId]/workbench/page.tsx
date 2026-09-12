@@ -5,6 +5,7 @@ import { findAgentCredentialView } from "@/server/services/workbench/find-agent-
 import { resolveCandidateProfileForSandbox } from "@/server/services/workbench/helpers";
 import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
 import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
+import { loadWorkbench } from "@/server/services/workbench/load-workbench";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -27,9 +28,10 @@ export default async function WorkbenchPage({ params }: WorkbenchPageProps) {
   const candidateProfileId = await resolveCandidateProfileForSandbox({
     assessmentId,
   });
-  const [credential, agentSessions] = await Promise.all([
+  const [credential, agentSessions, workbench] = await Promise.all([
     findAgentCredentialView({ candidateProfileId }),
     listAgentSessions({ assessmentId }),
+    loadWorkbench({ userId: user.id, assessmentId }),
   ]);
 
   // The newest session is the one hydration leaves active, so it is the one
@@ -50,6 +52,7 @@ export default async function WorkbenchPage({ params }: WorkbenchPageProps) {
   return (
     <WorkbenchShell
       assessmentId={assessmentId}
+      repository={workbench.repository}
       initialCredential={credential}
       initialAgentSessions={agentSessions}
       initialTranscript={initialTranscript}

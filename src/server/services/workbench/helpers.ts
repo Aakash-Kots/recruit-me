@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   LIVE_SANDBOX_STATUSES,
   WORKBENCH_DAEMON_PORT,
+  WORKBENCH_DEFAULT_WORKTREE_SLUG,
 } from "@/lib/constants/workbench";
 import {
   AssessmentSessionEventKind,
@@ -15,6 +16,7 @@ import { toAgentCredentialStatus } from "@/lib/helpers/workbench/to-agent-creden
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
+import type { WorkbenchWorktree } from "@/lib/schemas";
 import type {
   AgentCredentialView,
   AgentSessionView,
@@ -26,10 +28,12 @@ import {
   assessment,
   assessmentAgentSession,
   assessmentSandbox,
+  assessmentWorktree,
 } from "@/server/db/schema";
 import type {
   AssessmentAgentSession,
   AssessmentSandbox,
+  AssessmentWorktree,
   CandidateAgentCredential,
 } from "@/server/db/types";
 import { findAssessmentForCandidate } from "@/server/services/assessments/helpers";
@@ -110,6 +114,18 @@ type MarkSandboxFailedInput = {
 type FindAgentSessionForCandidateInput = {
   userId: string;
   agentSessionId: string;
+  database: DbOrTransaction;
+};
+
+type FindWorktreeForCandidateInput = {
+  userId: string;
+  worktreeId: string;
+  database: DbOrTransaction;
+};
+
+type ResolveUniqueWorktreeSlugInput = {
+  assessmentId: string;
+  baseSlug: string;
   database: DbOrTransaction;
 };
 
@@ -240,6 +256,67 @@ export async function findAgentSessionForCandidate({
     database,
   });
   return owned ? row : null;
+}
+
+// The worktree names its assessment, and the candidate join on that assessment
+// is the authorization: a candidate reaches only their own worktrees.
+/** One worktree a candidate owns, or null when it is not theirs. */
+export async function findWorktreeForCandidate({
+  userId,
+  worktreeId,
+  database,
+}: FindWorktreeForCandidateInput): Promise<AssessmentWorktree | null> {
+  const [row] = await database
+    .select()
+    .from(assessmentWorktree)
+    .where(eq(assessmentWorktree.id, worktreeId))
+    .limit(1);
+  if (!row) return null;
+
+  const owned = await findAssessmentForCandidate({
+    userId,
+    assessmentId: row.assessmentId,
+    database,
+  });
+  return owned ? row : null;
+}
+
+// Deleted rows still count: their remote branch outlives the worktree, so
+// reusing the slug would collide with an existing branch on the next push.
+/** A base slug made unique across every row of the assessment, suffixing `-2`, `-3`, … */
+export async function resolveUniqueWorktreeSlug({
+  assessmentId,
+  baseSlug,
+  database,
+}: ResolveUniqueWorktreeSlugInput): Promise<string> {
+  const rows = await database
+    .select({ slug: assessmentWorktree.slug })
+    .from(assessmentWorktree)
+    .where(eq(assessmentWorktree.assessmentId, assessmentId));
+
+  const taken = new Set<string>([
+    WORKBENCH_DEFAULT_WORKTREE_SLUG,
+    ...rows.map((row) => row.slug),
+  ]);
+  if (!taken.has(baseSlug)) return baseSlug;
+
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${baseSlug}-${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/** Project a stored worktree row to the shape both the daemon and browser read. */
+export function toWorkbenchWorktree(row: AssessmentWorktree): WorkbenchWorktree {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    branchName: row.branchName,
+    path: row.path,
+    isDefault: row.isDefault,
+    createdFromSha: row.createdFromSha,
+  };
 }
 
 /** Project a stored credential row to the token-free view UI and routes see. */
