@@ -110,6 +110,44 @@ export enum ControlServerFrameKind {
   WorktreeRemoved = "worktree_removed",
   WorktreeRemoveBlocked = "worktree_remove_blocked",
   WorktreeGitStatus = "worktree_git_status",
+  WorktreeSafety = "worktree_safety",
+}
+
+/** Browser-to-daemon request frames on the `fs` channel; each expects one response. */
+export enum FsClientFrameKind {
+  ListFiles = "list_files",
+  ReadFile = "read_file",
+  WriteFile = "write_file",
+  DiffSummary = "diff_summary",
+  ReadFileAtRef = "read_file_at_ref",
+}
+
+// The five response kinds echo `requestId`; `files_changed` is server-initiated
+// and carries `seq` like every other unsolicited frame.
+/** Daemon-to-browser frames on the `fs` channel. */
+export enum FsServerFrameKind {
+  FilesListed = "files_listed",
+  FileRead = "file_read",
+  FileWritten = "file_written",
+  DiffSummarized = "diff_summarized",
+  FileAtRefRead = "file_at_ref_read",
+  FilesChanged = "files_changed",
+}
+
+// The daemon's best attribution, never proof: an agent edit is a change seen
+// while a turn runs in that worktree, everything else is terminal-or-other.
+/** Why the fs watcher thinks a set of paths changed under the worktree. */
+export enum FileChangeReason {
+  AgentEdit = "agent_edit",
+  TerminalOrOther = "terminal_or_other",
+}
+
+/** How one file changed against the diff baseline. */
+export enum DiffFileStatus {
+  Added = "added",
+  Modified = "modified",
+  Deleted = "deleted",
+  Renamed = "renamed",
 }
 
 /** Browser-to-daemon frames on the `control` channel. */
@@ -140,6 +178,10 @@ export enum WorkbenchDispatchKind {
   TerminalRestartRequested = "terminal_restart_requested",
   /** Wraps a `WorkbenchTabsDispatch`, which only the tab slice unwraps. */
   Tabs = "tabs",
+  /** Wraps an `EditorBuffersDispatch`, which only the editor slice unwraps. */
+  EditorBuffers = "editor_buffers",
+  /** Wraps a `WorkbenchDiffDispatch`, which only the diff slice unwraps. */
+  Diff = "diff",
 }
 
 /** Daemon-to-browser frames on the `terminal` channel. */
@@ -331,6 +373,11 @@ export enum WorkbenchErrorCode {
   WorktreeDefaultProtected = "WORKTREE_DEFAULT_PROTECTED",
   WorktreeNotFound = "WORKTREE_NOT_FOUND",
   WorktreeNotMaterialized = "WORKTREE_NOT_MATERIALIZED",
+  FsPathInvalid = "FS_PATH_INVALID",
+  FsFileTooLarge = "FS_FILE_TOO_LARGE",
+  FsFileBinary = "FS_FILE_BINARY",
+  FsFileNotFound = "FS_FILE_NOT_FOUND",
+  FsWriteConflict = "FS_WRITE_CONFLICT",
 }
 
 // A turn_result is not one of these: it resolves a turn rather than being said in
@@ -392,6 +439,57 @@ export enum WorkbenchTabsDispatchKind {
   Closed = "closed",
   Rekeyed = "rekeyed",
   Hydrated = "hydrated",
+  /** Opens or focuses a file tab, which carries a path rather than a session id. */
+  FileOpened = "file_opened",
+}
+
+/** How far one open file's editable buffer has got loading. */
+export enum EditorBufferLoadStatus {
+  Loading = "loading",
+  Loaded = "loaded",
+  Error = "error",
+}
+
+/** Every transition the editor-buffers slice folds; wrapped in a `WorkbenchDispatch`. */
+export enum EditorBuffersDispatchKind {
+  Opened = "opened",
+  Loaded = "loaded",
+  LoadFailed = "load_failed",
+  Edited = "edited",
+  SaveStarted = "save_started",
+  Saved = "saved",
+  SaveConflicted = "save_conflicted",
+  ExternalChanged = "external_changed",
+  ConflictResolved = "conflict_resolved",
+  Closed = "closed",
+}
+
+// One race, one resolution: a save-time FS_WRITE_CONFLICT and an on-disk change
+// to a dirty buffer both offer these two.
+/** Which side of a buffer conflict the candidate kept. */
+export enum EditorConflictResolution {
+  KeepMine = "keep_mine",
+  TakeTheirs = "take_theirs",
+}
+
+/** How far the diff panel has got loading one worktree's summary. */
+export enum DiffLoadStatus {
+  Idle = "idle",
+  Loading = "loading",
+  Loaded = "loaded",
+  Error = "error",
+}
+
+/** Every transition the diff slice folds; wrapped in a `WorkbenchDispatch`. */
+export enum WorkbenchDiffDispatchKind {
+  RefreshRequested = "refresh_requested",
+  SummaryLoaded = "summary_loaded",
+  SummaryFailed = "summary_failed",
+  FileSelected = "file_selected",
+  FilePairLoading = "file_pair_loading",
+  FilePairLoaded = "file_pair_loaded",
+  FilePairFailed = "file_pair_failed",
+  PathsListed = "paths_listed",
 }
 
 /** The workbench region that held focus when a heartbeat was taken. */
@@ -472,6 +570,22 @@ export enum IdleMachineInputKind {
 
 /** Which way the candidate crossed the idle threshold. */
 export enum IdleTransitionKind {
+  Started = "started",
+  Ended = "ended",
+}
+
+// Attention (the surface is on screen and the tab is focused) versus a hard stop
+// (the pane closed, or the file selection moved off): the machine folds both.
+/** What the diff-panel dwell machine is told about the candidate's attention. */
+export enum DwellMachineInputKind {
+  AttentionGained = "attention_gained",
+  AttentionLost = "attention_lost",
+  Stopped = "stopped",
+  Tick = "tick",
+}
+
+/** Which way a dwell segment closed on a workbench surface. */
+export enum DwellTransitionKind {
   Started = "started",
   Ended = "ended",
 }

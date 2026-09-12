@@ -87,6 +87,8 @@ export function reduceWorkbenchConnection(
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:
     case WorkbenchDispatchKind.Tabs:
+    case WorkbenchDispatchKind.EditorBuffers:
+    case WorkbenchDispatchKind.Diff:
       return connection;
   }
 }

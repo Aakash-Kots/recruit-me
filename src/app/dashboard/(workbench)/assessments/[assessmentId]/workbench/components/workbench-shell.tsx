@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
 import { openAssessmentWorkbench } from "@/app/dashboard/actions";
 import { useAgentSessions } from "@/hooks/use-agent-sessions";
+import { useWorkbenchFs } from "@/hooks/use-workbench-fs";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { useWorktreeCommands } from "@/hooks/use-worktree-commands";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
@@ -46,6 +47,8 @@ import {
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { ClaudeConnectPanel } from "./claude-connect-panel";
+import { DiffPanel } from "./diff-panel";
+import { QuickOpenDialog } from "./quick-open-dialog";
 import { TerminalDrawer } from "./terminal-drawer";
 import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 import { WorkbenchTabStrip } from "./workbench-tab-strip";
@@ -67,12 +70,6 @@ type WorkbenchShellProps = {
   initialTranscript: InitialAgentTranscript | null;
 };
 
-type PlaceholderPaneProps = {
-  title: string;
-  /** Which later PR fills the pane in, so an empty box is not mistaken for a bug. */
-  note: string;
-};
-
 type StatusScreenProps = {
   icon: React.ReactNode;
   title: string;
@@ -86,7 +83,7 @@ type StatusScreenProps = {
 // /////////////////////////////////////////////
 
 const CENTER_PANEL_ID = "workbench-center";
-const AGENT_PANEL_ID = "workbench-agent";
+const RIGHT_PANEL_ID = "workbench-right";
 
 // The credential status rides the control channel, which the socket hook already
 // attaches; subscribing here only registers a listener for its frames.
@@ -109,17 +106,6 @@ const WORKBENCH_LAYOUT_STORAGE: LayoutStorage = {
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-function PlaceholderPane({ title, note }: PlaceholderPaneProps) {
-  return (
-    <div className="flex h-full flex-col gap-1 p-4">
-      <span className="text-muted-foreground text-xs font-medium">{title}</span>
-      <span className="text-muted-foreground/70 text-xs text-pretty">
-        {note}
-      </span>
-    </div>
-  );
-}
 
 function StatusScreen({
   icon,
@@ -211,6 +197,14 @@ export function WorkbenchShell({
   // owns the one listener for, so their frame handler lives here beside it.
   const worktreeCommands = useWorktreeCommands({ assessmentId, socket });
 
+  // Owns the fs channel for the worktree on screen: file reads and writes, the
+  // diff summary, and the reloads a files_changed frame drives. Its error frames
+  // ride the control channel, so the shell forwards them beside worktreeCommands.
+  const fs = useWorkbenchFs({
+    socket,
+    activeWorktreeId: worktrees.activeWorktreeId,
+  });
+
   // The external system is the server payload this page was rendered from: the
   // stores are module singletons, so they learn about it exactly once.
   useEffect(() => {
@@ -240,12 +234,15 @@ export function WorkbenchShell({
   // Claiming the driver seat on the control channel: this tab is the one allowed
   // to mutate worktrees, and the daemon rejects a materialize or remove from any
   // socket that has not claimed it.
+  const handleWorktreeControlFrame = worktreeCommands.handleControlFrame;
+  const handleFsControlFrame = fs.handleControlFrame;
   useEffect(() => {
     return socket.subscribeChannel({
       channelRef: CONTROL_CHANNEL_REF,
       claimDriver: true,
       onFrame: (frame) => {
-        worktreeCommands.handleControlFrame(frame);
+        handleWorktreeControlFrame(frame);
+        handleFsControlFrame(frame);
 
         if (
           frame.channel !== WorkbenchChannel.Control ||
@@ -266,7 +263,7 @@ export function WorkbenchShell({
         }));
       },
     });
-  }, [socket, worktreeCommands.handleControlFrame]);
+  }, [socket, handleWorktreeControlFrame, handleFsControlFrame]);
 
   // One live xterm per worktree, held here because this component is mounted for
   // the whole session while the pane it renders into is not.
@@ -326,20 +323,22 @@ export function WorkbenchShell({
 
   // Each combination of open panes remembers its own drag positions, so
   // reopening the terminal restores the split it had last time.
+  const isRightColumnOpen =
+    paneLayout.isDiffPanelOpen || paneLayout.isTerminalOpen;
   const outerPanelIds = useMemo(
     () => [
       ...(paneLayout.isWorktreeRailOpen ? [WorkbenchPane.WorktreeRail] : []),
       CENTER_PANEL_ID,
-      ...(paneLayout.isDiffPanelOpen ? [WorkbenchPane.DiffPanel] : []),
+      ...(isRightColumnOpen ? [RIGHT_PANEL_ID] : []),
     ],
-    [paneLayout.isWorktreeRailOpen, paneLayout.isDiffPanelOpen],
+    [paneLayout.isWorktreeRailOpen, isRightColumnOpen],
   );
-  const centerPanelIds = useMemo(
+  const rightPanelIds = useMemo(
     () => [
-      AGENT_PANEL_ID,
+      ...(paneLayout.isDiffPanelOpen ? [WorkbenchPane.DiffPanel] : []),
       ...(paneLayout.isTerminalOpen ? [WorkbenchPane.Terminal] : []),
     ],
-    [paneLayout.isTerminalOpen],
+    [paneLayout.isDiffPanelOpen, paneLayout.isTerminalOpen],
   );
 
   const outerLayout = useDefaultLayout({
@@ -347,9 +346,9 @@ export function WorkbenchShell({
     panelIds: outerPanelIds,
     storage: WORKBENCH_LAYOUT_STORAGE,
   });
-  const centerLayout = useDefaultLayout({
-    id: "workbench-center-panes",
-    panelIds: centerPanelIds,
+  const rightLayout = useDefaultLayout({
+    id: "workbench-right-panes",
+    panelIds: rightPanelIds,
     storage: WORKBENCH_LAYOUT_STORAGE,
   });
 
@@ -452,11 +451,16 @@ export function WorkbenchShell({
   }
 
   return (
-    <ResizablePanelGroup
-      orientation="horizontal"
-      defaultLayout={outerLayout.defaultLayout}
-      onLayoutChanged={outerLayout.onLayoutChanged}
-    >
+    <>
+      {activeWorktree !== undefined ? (
+        <QuickOpenDialog worktreeId={activeWorktree.id} fs={fs} />
+      ) : null}
+
+      <ResizablePanelGroup
+        orientation="horizontal"
+        defaultLayout={outerLayout.defaultLayout}
+        onLayoutChanged={outerLayout.onLayoutChanged}
+      >
       {paneLayout.isWorktreeRailOpen ? (
         <>
           <ResizablePanel
@@ -475,88 +479,99 @@ export function WorkbenchShell({
         </>
       ) : null}
 
-      <ResizablePanel id={CENTER_PANEL_ID} minSize="30">
-        <ResizablePanelGroup
-          orientation="vertical"
-          defaultLayout={centerLayout.defaultLayout}
-          onLayoutChanged={centerLayout.onLayoutChanged}
-        >
-          <ResizablePanel
-            id={AGENT_PANEL_ID}
-            minSize="25"
-            data-telemetry-surface={TelemetrySurface.Agent}
-          >
-            {bootstrap.stage !== WorkbenchBootstrapStage.Ready ? (
-              <WorkbenchBootstrapProgress
-                bootstrap={bootstrap}
-                onRetry={() => void openSandbox()}
-                isRetrying={isOpening}
-              />
-            ) : credential?.status === AgentCredentialStatus.Active &&
-              activeWorktree !== undefined ? (
-              <WorkbenchTabStrip
-                assessmentId={assessmentId}
-                worktreeId={activeWorktree.id}
-                socket={socket}
-                onLoadEarlier={loadEarlierMessages}
-              />
-            ) : (
-              // Without a live credential there is nothing for a session to run
-              // on, so connecting one is the whole pane rather than a banner.
-              <ClaudeConnectPanel
-                credential={credential}
-                socket={socket}
-                onDisconnected={() => setCredential(null)}
-              />
-            )}
-          </ResizablePanel>
-
-          {paneLayout.isTerminalOpen ? (
-            <>
-              <ResizableHandle withHandle />
-              <ResizablePanel
-                id={WorkbenchPane.Terminal}
-                defaultSize="35"
-                minSize="15"
-                data-telemetry-surface={TelemetrySurface.Terminal}
-              >
-                {bootstrap.stage === WorkbenchBootstrapStage.Ready &&
-                activeWorktree !== undefined ? (
-                  <TerminalDrawer
-                    status={WorkbenchTerminalDrawerStatus.Ready}
-                    worktreeId={activeWorktree.id}
-                    worktreeName={activeWorktree.name}
-                    sessionsRef={terminalSessionsRef}
-                    socket={socket}
-                    isReconnecting={
-                      connection.socketStatus !==
-                      WorkbenchConnectionStatus.Connected
-                    }
-                  />
-                ) : (
-                  <TerminalDrawer
-                    status={WorkbenchTerminalDrawerStatus.Preparing}
-                  />
-                )}
-              </ResizablePanel>
-            </>
-          ) : null}
-        </ResizablePanelGroup>
+      <ResizablePanel
+        id={CENTER_PANEL_ID}
+        minSize="30"
+        data-telemetry-surface={TelemetrySurface.Agent}
+      >
+        {bootstrap.stage !== WorkbenchBootstrapStage.Ready ? (
+          <WorkbenchBootstrapProgress
+            bootstrap={bootstrap}
+            onRetry={() => void openSandbox()}
+            isRetrying={isOpening}
+          />
+        ) : credential?.status === AgentCredentialStatus.Active &&
+          activeWorktree !== undefined ? (
+          <WorkbenchTabStrip
+            assessmentId={assessmentId}
+            worktreeId={activeWorktree.id}
+            socket={socket}
+            fs={fs}
+            onLoadEarlier={loadEarlierMessages}
+          />
+        ) : (
+          // Without a live credential there is nothing for a session to run
+          // on, so connecting one is the whole pane rather than a banner.
+          <ClaudeConnectPanel
+            credential={credential}
+            socket={socket}
+            onDisconnected={() => setCredential(null)}
+          />
+        )}
       </ResizablePanel>
 
-      {paneLayout.isDiffPanelOpen ? (
+      {isRightColumnOpen ? (
         <>
           <ResizableHandle withHandle />
-          <ResizablePanel
-            id={WorkbenchPane.DiffPanel}
-            defaultSize="30"
-            minSize="18"
-            data-telemetry-surface={TelemetrySurface.DiffPanel}
-          >
-            <PlaceholderPane title="Diff" note="The diff panel arrives in 08." />
+          <ResizablePanel id={RIGHT_PANEL_ID} defaultSize="30" minSize="18">
+            <ResizablePanelGroup
+              orientation="vertical"
+              defaultLayout={rightLayout.defaultLayout}
+              onLayoutChanged={rightLayout.onLayoutChanged}
+            >
+              {paneLayout.isDiffPanelOpen ? (
+                <ResizablePanel
+                  id={WorkbenchPane.DiffPanel}
+                  minSize="18"
+                  data-telemetry-surface={TelemetrySurface.DiffPanel}
+                >
+                  {bootstrap.stage === WorkbenchBootstrapStage.Ready &&
+                  activeWorktree !== undefined ? (
+                    <DiffPanel
+                      worktreeId={activeWorktree.id}
+                      worktreeName={activeWorktree.name}
+                      fs={fs}
+                    />
+                  ) : null}
+                </ResizablePanel>
+              ) : null}
+
+              {paneLayout.isDiffPanelOpen && paneLayout.isTerminalOpen ? (
+                <ResizableHandle withHandle />
+              ) : null}
+
+              {paneLayout.isTerminalOpen ? (
+                <ResizablePanel
+                  id={WorkbenchPane.Terminal}
+                  defaultSize="35"
+                  minSize="15"
+                  data-telemetry-surface={TelemetrySurface.Terminal}
+                >
+                  {bootstrap.stage === WorkbenchBootstrapStage.Ready &&
+                  activeWorktree !== undefined ? (
+                    <TerminalDrawer
+                      status={WorkbenchTerminalDrawerStatus.Ready}
+                      worktreeId={activeWorktree.id}
+                      worktreeName={activeWorktree.name}
+                      sessionsRef={terminalSessionsRef}
+                      socket={socket}
+                      isReconnecting={
+                        connection.socketStatus !==
+                        WorkbenchConnectionStatus.Connected
+                      }
+                    />
+                  ) : (
+                    <TerminalDrawer
+                      status={WorkbenchTerminalDrawerStatus.Preparing}
+                    />
+                  )}
+                </ResizablePanel>
+              ) : null}
+            </ResizablePanelGroup>
           </ResizablePanel>
         </>
       ) : null}
-    </ResizablePanelGroup>
+      </ResizablePanelGroup>
+    </>
   );
 }

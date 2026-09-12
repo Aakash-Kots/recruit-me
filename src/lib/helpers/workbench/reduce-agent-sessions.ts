@@ -604,6 +604,7 @@ function reduceServerFrame(
       );
 
     case WorkbenchChannel.Terminal:
+    case WorkbenchChannel.Fs:
       return view;
 
     case WorkbenchChannel.Control:
@@ -640,6 +641,7 @@ function reduceServerFrame(
         case ControlServerFrameKind.WorktreeRemoved:
         case ControlServerFrameKind.WorktreeRemoveBlocked:
         case ControlServerFrameKind.WorktreeGitStatus:
+        case ControlServerFrameKind.WorktreeSafety:
           return view;
       }
   }

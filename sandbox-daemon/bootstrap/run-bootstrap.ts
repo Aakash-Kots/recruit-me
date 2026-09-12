@@ -29,6 +29,8 @@ type RunBootstrapInput = {
 export type BootstrapOutcome = {
   stage: WorkbenchBootstrapStage;
   worktrees: readonly WorkbenchWorktree[];
+  /** The repository's diff baseline, null until a first commit gives the fs one. */
+  baselineSha: string | null;
 };
 
 type PublishStageInput = {
@@ -91,6 +93,7 @@ export async function runBootstrap({
   broadcaster,
 }: RunBootstrapInput): Promise<BootstrapOutcome> {
   let worktrees: readonly WorkbenchWorktree[] = [];
+  let baselineSha: string | null = null;
 
   try {
     publishStage({
@@ -101,6 +104,7 @@ export async function runBootstrap({
 
     const bootstrap = await client.readBootstrap();
     worktrees = bootstrap.worktrees;
+    baselineSha = bootstrap.repository.baselineSha;
 
     await configureGlobalGit();
     publishStage({
@@ -135,7 +139,7 @@ export async function runBootstrap({
       worktrees,
     });
 
-    return { stage: WorkbenchBootstrapStage.Ready, worktrees };
+    return { stage: WorkbenchBootstrapStage.Ready, worktrees, baselineSha };
   } catch (error) {
     publishStage({
       broadcaster,
@@ -148,6 +152,6 @@ export async function runBootstrap({
       worktrees,
     });
 
-    return { stage: WorkbenchBootstrapStage.Failed, worktrees };
+    return { stage: WorkbenchBootstrapStage.Failed, worktrees, baselineSha };
   }
 }

@@ -353,3 +353,106 @@ export const WORKBENCH_SESSION_TITLE_MAX_CHARS = 40;
 
 /** The title a session carries until its first prompt names it. */
 export const WORKBENCH_DEFAULT_SESSION_TITLE = "New session";
+
+// Above this the editor refuses the file outright rather than shipping megabytes
+// over the socket; the agent and terminal still handle files the editor won't.
+/** The largest file the editor will read for editing. */
+export const WORKBENCH_READ_FILE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** How many head bytes the daemon sniffs for a NUL before calling a file binary. */
+export const WORKBENCH_BINARY_SNIFF_BYTES = 8_192;
+
+/** The most paths quick-open's flat index holds before it reports truncation. */
+export const WORKBENCH_LIST_FILES_MAX = 10_000;
+
+/** The most changed files one diff summary lists before it reports truncation. */
+export const WORKBENCH_DIFF_MAX_FILES = 500;
+
+// One decision about what is noise in a diff; the business review PR names
+// ASSESSMENT_REVIEW_IGNORED_PATHS for the same purpose and the two should converge.
+/** Path fragments and extensions the diff panel drops as generated or vendored. */
+export const WORKBENCH_DIFF_IGNORED_PATHS: readonly string[] = [
+  "node_modules/",
+  "dist/",
+  "build/",
+  ".next/",
+  "coverage/",
+  "vendor/",
+  ".git/",
+  "bun.lock",
+  "bun.lockb",
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "Cargo.lock",
+  "poetry.lock",
+  "composer.lock",
+  "Gemfile.lock",
+];
+
+/** File extensions the diff panel treats as binary and never renders inline. */
+export const WORKBENCH_DIFF_BINARY_EXTENSIONS: readonly string[] = [
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".bmp",
+  ".pdf",
+  ".zip",
+  ".gz",
+  ".tar",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".otf",
+  ".eot",
+  ".mp4",
+  ".mov",
+  ".mp3",
+  ".wav",
+  ".wasm",
+  ".class",
+  ".jar",
+  ".so",
+  ".dylib",
+  ".dll",
+  ".exe",
+];
+
+/** How long the diff refresh coalesces its many triggers before it recomputes. */
+export const WORKBENCH_DIFF_REFRESH_DEBOUNCE_MS = 400;
+
+/** How long the fs watcher coalesces a batch of changes before it notifies. */
+export const WORKBENCH_FS_WATCH_DEBOUNCE_MS = 300;
+
+/** Lines of unchanged context the diff view keeps around each change before collapsing. */
+export const WORKBENCH_DIFF_COLLAPSE_MARGIN = 3;
+
+/** How stale uncommitted work must be before the header quietly warns about it. */
+export const WORKBENCH_UNCOMMITTED_WARN_MS = 10 * 60 * 1000;
+
+// A backstop for E2B's own timeout pausing a sandbox without the cron: the daemon
+// pushes existing commits after this much quiet, idempotent with the cron's push.
+/** How long the daemon stays idle before it proactively pushes committed work. */
+export const WORKBENCH_DAEMON_IDLE_PUSH_MS = 3 * 60 * 1000;
+
+// The cron pauses anyway on timeout: the commits survive E2B's snapshot and push
+// on resume, so a slow daemon never blocks the pause it was asked to prepare for.
+/** How long the pause cron waits on the daemon's prepare-pause before pausing regardless. */
+export const WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS = 10_000;
+
+/** The daemon HTTP route the pause cron posts to before it pauses a sandbox. */
+export const WORKBENCH_PREPARE_PAUSE_PATH = "/prepare-pause";
+
+// The daemon ignores the token's user for prepare-pause; only the sandbox and
+// assessment are checked, so a server-initiated pause names itself the actor.
+/** The actor a server-minted, user-less workbench token is attributed to. */
+export const WORKBENCH_SYSTEM_ACTOR_ID = "system";
+
+/** The shortest dwell segment worth reporting; below it the candidate only glanced. */
+export const WORKBENCH_DWELL_MIN_SEGMENT_MS = 1_000;
+
+/** How often the dwell machine re-checks an open segment so a long read still reports. */
+export const WORKBENCH_DWELL_TICK_INTERVAL_MS = 5_000;

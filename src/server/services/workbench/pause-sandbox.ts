@@ -11,6 +11,7 @@ import {
   findLiveSandbox,
   markSandboxPaused,
   markSandboxTerminated,
+  requestDaemonPreparePause,
 } from "@/server/services/workbench/helpers";
 
 // /////////////////////////////////////////////
@@ -47,6 +48,10 @@ export async function pauseSandbox({
   const provider = resolveSandboxProvider(
     toSandboxProviderKind(sandbox.provider),
   );
+
+  // The last chance to get the candidate's commits off the box: pushed here they
+  // survive the snapshot, so a pause never silently strands committed work.
+  await requestDaemonPreparePause({ sandbox });
 
   try {
     await provider.pause(providerSandboxId);

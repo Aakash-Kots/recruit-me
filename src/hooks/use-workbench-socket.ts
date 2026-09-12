@@ -118,6 +118,7 @@ function toServerFrameChannelRef(
       return CONTROL_CHANNEL_REF;
     case WorkbenchChannel.Terminal:
     case WorkbenchChannel.Agent:
+    case WorkbenchChannel.Fs:
       return { channel: frame.channel, channelId: frame.channelId };
   }
 }

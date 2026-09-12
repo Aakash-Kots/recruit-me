@@ -10,11 +10,13 @@ import {
 import {
   AssessmentSessionEventKind,
   ControlServerFrameKind,
+  WorkbenchBootstrapStage,
   WorkbenchChannel,
   WorkbenchErrorCode,
 } from "@/lib/enums/workbench";
 import type { WorkbenchWorktree } from "@/lib/schemas";
 import type { AgentSessionSupervisor } from "../agent/agent-session-supervisor.ts";
+import type { FsChannel } from "../fs/fs-channel.ts";
 import { runGit, succeedsGit } from "../git/run-git.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import type { TelemetryForwarder } from "../telemetry/telemetry-forwarder.ts";
@@ -24,6 +26,7 @@ import {
   computeWorktreeGitStatus,
   readWorktreeGitStatuses,
 } from "../git/git-worktree-status.ts";
+import { readWorktreeSafeties } from "../git/git-worktree-safety.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -34,6 +37,7 @@ type CreateWorktreeManagerInput = {
   forwarder: TelemetryForwarder;
   terminals: TerminalChannel;
   supervisor: AgentSessionSupervisor;
+  fs: FsChannel;
 };
 
 /** A driver's request to build one worktree on disk, already parsed off the wire. */
@@ -63,6 +67,10 @@ export type WorktreeControlAttachInput = {
 /** The daemon's worktree lifecycle: materialize, remove, and the git-status feed. */
 export type WorktreeManager = {
   adoptWorktrees: (worktrees: readonly WorkbenchWorktree[]) => void;
+  /** The live set of worktrees, so a pause can push every branch it holds. */
+  readWorktrees: () => readonly WorkbenchWorktree[];
+  /** Whether this socket holds the page-driver seat, so the fs channel gates writes. */
+  isDriver: (socket: WorkbenchSocket) => boolean;
   handleControlAttach: (input: WorktreeControlAttachInput) => void;
   /** Release the page-driver seat if this socket held it, so the next attach reclaims. */
   handleSocketClose: (socket: WorkbenchSocket) => void;
@@ -91,6 +99,7 @@ export function createWorktreeManager({
   forwarder,
   terminals,
   supervisor,
+  fs,
 }: CreateWorktreeManagerInput): WorktreeManager {
   const worktreesById = new Map<string, WorkbenchWorktree>();
   let pageDriverSocket: WorkbenchSocket | null = null;
@@ -153,6 +162,21 @@ export function createWorktreeManager({
     }));
   }
 
+  // Replays the settled worktree set to a freshly attached client, since the one
+  // bootstrap Status frame is eventually evicted from the control ring buffer.
+  function publishReadyStatus(): void {
+    broadcaster.publish(CONTROL_CHANNEL_REF, (seq) => ({
+      v: WORKBENCH_PROTOCOL_VERSION,
+      channel: WorkbenchChannel.Control,
+      seq,
+      kind: ControlServerFrameKind.Status,
+      payload: {
+        stage: WorkbenchBootstrapStage.Ready,
+        worktrees: [...worktreesById.values()],
+      },
+    }));
+  }
+
   async function publishGitStatus(): Promise<void> {
     const statuses = await readWorktreeGitStatuses([...worktreesById.values()]);
     broadcaster.publish(CONTROL_CHANNEL_REF, (seq) => ({
@@ -161,6 +185,19 @@ export function createWorktreeManager({
       seq,
       kind: ControlServerFrameKind.WorktreeGitStatus,
       payload: { statuses },
+    }));
+  }
+
+  // Beside the git status, never folded into it: the rail reads ahead/behind, the
+  // header reads this warn-on-stale signal, and neither ever blocks an action.
+  async function publishSafety(): Promise<void> {
+    const safety = await readWorktreeSafeties([...worktreesById.values()]);
+    broadcaster.publish(CONTROL_CHANNEL_REF, (seq) => ({
+      v: WORKBENCH_PROTOCOL_VERSION,
+      channel: WorkbenchChannel.Control,
+      seq,
+      kind: ControlServerFrameKind.WorktreeSafety,
+      payload: { safety },
     }));
   }
 
@@ -228,6 +265,9 @@ export function createWorktreeManager({
     void publishGitStatus().catch((error: unknown) => {
       console.error("[worktree] status broadcast failed", error);
     });
+    void publishSafety().catch((error: unknown) => {
+      console.error("[worktree] safety broadcast failed", error);
+    });
   }, WORKBENCH_WORKTREE_STATUS_INTERVAL_MS);
 
   return {
@@ -237,8 +277,15 @@ export function createWorktreeManager({
       }
     },
 
+    readWorktrees: () => [...worktreesById.values()],
+
+    isDriver: (socket) => pageDriverSocket === socket,
+
     handleControlAttach: ({ socket, claimDriver }) => {
       if (claimDriver) pageDriverSocket = socket;
+      // The worktree map is populated only once bootstrap is Ready, so a
+      // non-empty map is exactly the settled state a re-attacher needs replayed.
+      if (worktreesById.size > 0) publishReadyStatus();
     },
 
     handleSocketClose: (socket) => {
@@ -307,6 +354,7 @@ export function createWorktreeManager({
           worktreesById.set(adopted.id, adopted);
           terminals.adoptWorktrees([adopted]);
           supervisor.adoptWorktrees([adopted]);
+          fs.adoptWorktrees([adopted]);
 
           publishMaterialized(worktree.id, headSha);
           // Only a real `worktree add` is a creation; an idempotent re-materialize
@@ -357,6 +405,7 @@ export function createWorktreeManager({
 
           supervisor.disposeWorktree(worktreeId);
           terminals.close(worktreeId);
+          fs.close(worktreeId);
           // The remote branch is deliberately left behind: it outlives the
           // worktree as the evidence a later PR reads.
           await runGit({

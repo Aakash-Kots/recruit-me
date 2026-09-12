@@ -63,7 +63,12 @@ function viewOf(
   activeWorktreeId: string | null,
   nextPendingWorktreeIndex = 0,
 ): WorkbenchWorktreesView {
-  return { worktrees, activeWorktreeId, nextPendingWorktreeIndex };
+  return {
+    worktrees,
+    activeWorktreeId,
+    nextPendingWorktreeIndex,
+    safetyByWorktreeId: {},
+  };
 }
 
 function toStatusAction(

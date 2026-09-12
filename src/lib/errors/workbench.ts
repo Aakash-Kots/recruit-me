@@ -131,3 +131,40 @@ export class WorktreeNotMaterializedError extends AppError {
     super("WORKTREE_NOT_MATERIALIZED", message);
   }
 }
+
+/** A file request named a path that escapes the worktree or is absolute. */
+export class FsPathInvalidError extends AppError {
+  constructor(message = "This file path is not allowed") {
+    super("FS_PATH_INVALID", message);
+  }
+}
+
+/** The file is larger than the editor will read over the socket. */
+export class FsFileTooLargeError extends AppError {
+  constructor(message = "This file is too large to open in the editor") {
+    super("FS_FILE_TOO_LARGE", message);
+  }
+}
+
+/** The file's head bytes hold a NUL, so it is not editable text. */
+export class FsFileBinaryError extends AppError {
+  constructor(message = "This file is binary and cannot be edited") {
+    super("FS_FILE_BINARY", message);
+  }
+}
+
+/** No file exists at the requested path in the worktree. */
+export class FsFileNotFoundError extends AppError {
+  constructor(message = "This file was not found") {
+    super("FS_FILE_NOT_FOUND", message);
+  }
+}
+
+// The write carries the hash the editor last read; a newer on-disk hash means
+// the terminal or agent wrote underneath it, so the save must not clobber.
+/** A write's base hash no longer matches the file on disk. */
+export class FsWriteConflictError extends AppError {
+  constructor(message = "This file changed on disk since you opened it") {
+    super("FS_WRITE_CONFLICT", message);
+  }
+}

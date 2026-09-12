@@ -1,4 +1,7 @@
-import { WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS } from "@/lib/constants/workbench";
+import {
+  WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS,
+  WORKBENCH_DAEMON_IDLE_PUSH_MS,
+} from "@/lib/constants/workbench";
 import {
   AssessmentSessionEventKind,
   WorkbenchBootstrapStage,
@@ -11,13 +14,18 @@ import { createCredentialStore } from "./agent-credential/credential-store.ts";
 import { createSetupTokenFlow } from "./agent-credential/setup-token-flow.ts";
 import { runBootstrap } from "./bootstrap/run-bootstrap.ts";
 import { readDaemonEnv } from "./daemon-env.ts";
+import { createFsChannel } from "./fs/fs-channel.ts";
+import { pushWorktreeBranches } from "./git/push-worktree-branches.ts";
 import { createHonoClient } from "./hono-client/hono-client.ts";
 import { startLocalSocketServer } from "./ipc/local-socket-server.ts";
 import { createTerminalChannel } from "./pty/terminal-channel.ts";
 import { createIpcEventHandler } from "./telemetry/ipc-event-handler.ts";
 import { createTelemetryForwarder } from "./telemetry/telemetry-forwarder.ts";
 import { DAEMON_VERSION } from "./version.ts";
-import { createWorktreeManager } from "./worktree/worktree-manager.ts";
+import {
+  createWorktreeManager,
+  type WorktreeManager,
+} from "./worktree/worktree-manager.ts";
 import { createBroadcaster } from "./ws/broadcast.ts";
 import { startWorkbenchServer } from "./ws/server.ts";
 
@@ -43,6 +51,13 @@ const setupToken = createSetupTokenFlow({
 // A push needs a repository, so nothing reads this before bootstrap sets it.
 let readyWorktrees: readonly WorkbenchWorktree[] = [];
 
+// The diff baseline every fs summary reads, learned only when bootstrap settles.
+let baselineSha: string | null = null;
+
+// When the box last had a connected tab or a running turn, so the idle-push
+// backstop knows the candidate has stepped away and their commits can be saved.
+let lastActiveAt = Date.now();
+
 // Listening before bootstrapping, so a browser that opened the workbench as the
 // sandbox came up watches the clone rather than waiting for it in the dark.
 // Constructed empty because the shells need worktree paths that only exist
@@ -60,15 +75,35 @@ const supervisor = createAgentSessionSupervisor({
 });
 const agents = createAgentChannel({ supervisor });
 
+// The fs channel and the worktree manager are mutually dependent: the channel
+// gates writes on the page-driver seat the manager owns, and the manager adopts
+// and closes the channel's worktrees. Both closures fire only after assignment.
+const fs = createFsChannel({
+  broadcaster,
+  forwarder,
+  supervisor,
+  readBaselineSha: () => baselineSha,
+  isDriver: (socket) => worktrees.isDriver(socket),
+});
+
 // Constructed before bootstrap like the terminals and supervisor: it reads no
 // worktree paths until a materialize or the git-status feed the adopt arms.
-const worktrees = createWorktreeManager({
+const worktrees: WorktreeManager = createWorktreeManager({
   broadcaster,
   forwarder,
   terminals,
   supervisor,
+  fs,
 });
-startWorkbenchServer({ env, broadcaster, terminals, agents, worktrees, setupToken });
+startWorkbenchServer({
+  env,
+  broadcaster,
+  terminals,
+  agents,
+  worktrees,
+  setupToken,
+  fs,
+});
 await startLocalSocketServer({
   client,
   onIpcEvent: createIpcEventHandler({
@@ -88,10 +123,16 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 // A failed heartbeat is not fatal: the box keeps working and the idle cron will
 // pause it on the stale `last_active_at` that the missed beat leaves behind.
 setInterval(() => {
+  const connectedClients = broadcaster.readConnectionCount();
+  const runningTurns = supervisor.readRunningTurns();
+  // A connected tab or a live turn is presence; its absence is what starts the
+  // idle clock the push backstop reads.
+  if (connectedClients > 0 || runningTurns > 0) lastActiveAt = Date.now();
+
   void client
     .sendHeartbeat({
-      connectedClients: broadcaster.readConnectionCount(),
-      runningTurns: supervisor.readRunningTurns(),
+      connectedClients,
+      runningTurns,
       daemonVersion: DAEMON_VERSION,
     })
     .catch((error: unknown) => {
@@ -99,7 +140,26 @@ setInterval(() => {
     });
 }, WORKBENCH_DAEMON_HEARTBEAT_INTERVAL_MS);
 
-const { stage, worktrees: bootstrapWorktrees } = await runBootstrap({
+// The backstop for a pause that never called `/prepare-pause` (an E2B timeout
+// with no cron): once the candidate has been gone a while and no turn is
+// running, push every branch so a snapshot cannot strand their commits.
+setInterval(() => {
+  if (supervisor.readRunningTurns() > 0) return;
+  if (Date.now() - lastActiveAt < WORKBENCH_DAEMON_IDLE_PUSH_MS) return;
+  // Reset first, so a slow push does not let the next tick fire a second one.
+  lastActiveAt = Date.now();
+  void pushWorktreeBranches(worktrees.readWorktrees()).catch(
+    (error: unknown) => {
+      console.error("[daemon] idle push failed", error);
+    },
+  );
+}, WORKBENCH_DAEMON_IDLE_PUSH_MS);
+
+const {
+  stage,
+  worktrees: bootstrapWorktrees,
+  baselineSha: bootstrapBaselineSha,
+} = await runBootstrap({
   client,
   broadcaster,
 });
@@ -110,6 +170,8 @@ if (stage === WorkbenchBootstrapStage.Ready) {
   terminals.adoptWorktrees(bootstrapWorktrees);
   supervisor.adoptWorktrees(bootstrapWorktrees);
   worktrees.adoptWorktrees(bootstrapWorktrees);
+  fs.adoptWorktrees(bootstrapWorktrees);
+  baselineSha = bootstrapBaselineSha;
   readyWorktrees = bootstrapWorktrees;
 }
 

@@ -27,7 +27,11 @@ import {
   isPendingAgentSessionId,
   toPendingAgentSessionId,
 } from "@/lib/helpers/workbench/to-agent-session-id";
-import type { WorkbenchSocketHandle, WorkbenchTab } from "@/lib/types/workbench";
+import type {
+  WorkbenchFsHandle,
+  WorkbenchSocketHandle,
+  WorkbenchTab,
+} from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import {
   Tabs,
@@ -38,6 +42,8 @@ import {
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { AgentChat } from "./agent-chat";
+import { CodeFileEditor } from "./code-file-editor";
+import { FileTabTrigger } from "./file-tab-trigger";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -47,11 +53,12 @@ type WorkbenchTabStripProps = {
   assessmentId: string;
   worktreeId: string;
   socket: WorkbenchSocketHandle;
+  /** Owns the fs channel; handed to each file tab's editor for its reads and writes. */
+  fs: WorkbenchFsHandle;
   /** Pages one screen further back for a session; owned by the shell's hook. */
   onLoadEarlier: (agentSessionId: string) => void;
 };
 
-// The only arm the strip builds today; `08`'s file tabs share the same strip.
 type AgentSessionTab = Extract<
   WorkbenchTab,
   { kind: WorkbenchTabKind.AgentSession }
@@ -146,6 +153,7 @@ export function WorkbenchTabStrip({
   assessmentId,
   worktreeId,
   socket,
+  fs,
   onLoadEarlier,
 }: WorkbenchTabStripProps) {
   const track = useTelemetry();
@@ -156,14 +164,7 @@ export function WorkbenchTabStrip({
     (state) => state.tabs.activeTabIdByWorktreeId[worktreeId] ?? null,
   );
 
-  const sessionTabs = useMemo(
-    () =>
-      (tabs ?? []).filter(
-        (tab): tab is AgentSessionTab =>
-          tab.kind === WorkbenchTabKind.AgentSession,
-      ),
-    [tabs],
-  );
+  const allTabs = useMemo(() => tabs ?? [], [tabs]);
 
   async function handleCreate(): Promise<void> {
     const pendingSessionId = toPendingAgentSessionId(
@@ -309,34 +310,41 @@ export function WorkbenchTabStrip({
       },
     });
 
-    const tab = sessionTabs.find((candidate) => candidate.id === tabId);
+    const tab = allTabs.find((candidate) => candidate.id === tabId);
     track({
       kind: AssessmentSessionEventKind.TabSwitched,
       worktreeId,
-      agentSessionId: tab?.agentSessionId ?? null,
-      payload: { tabKind: WorkbenchTabKind.AgentSession },
+      agentSessionId:
+        tab?.kind === WorkbenchTabKind.AgentSession ? tab.agentSessionId : null,
+      payload: {
+        tabKind: tab?.kind ?? WorkbenchTabKind.AgentSession,
+      },
     });
   }
 
-  if (sessionTabs.length === 0) {
+  if (allTabs.length === 0) {
     return <EmptyTabStrip onCreate={() => void handleCreate()} />;
   }
 
   return (
     <Tabs
-      value={activeTabId ?? sessionTabs[0]?.id}
+      value={activeTabId ?? allTabs[0]?.id}
       onValueChange={handleValueChange}
       className="flex h-full min-h-0 flex-col gap-0"
     >
       <div className="border-border flex shrink-0 items-center gap-1 border-b px-2 py-1">
         <TabsList variant="line" className="h-8 overflow-x-auto">
-          {sessionTabs.map((tab) => (
-            <AgentSessionTabTrigger
-              key={tab.id}
-              tab={tab}
-              onClose={(closing) => void handleClose(closing)}
-            />
-          ))}
+          {allTabs.map((tab) =>
+            tab.kind === WorkbenchTabKind.AgentSession ? (
+              <AgentSessionTabTrigger
+                key={tab.id}
+                tab={tab}
+                onClose={(closing) => void handleClose(closing)}
+              />
+            ) : (
+              <FileTabTrigger key={tab.id} tab={tab} worktreeId={worktreeId} />
+            ),
+          )}
         </TabsList>
 
         <Button
@@ -351,17 +359,21 @@ export function WorkbenchTabStrip({
         </Button>
       </div>
 
-      {sessionTabs.map((tab) => (
+      {allTabs.map((tab) => (
         <TabsContent
           key={tab.id}
           value={tab.id}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <AgentChat
-            agentSessionId={tab.agentSessionId}
-            socket={socket}
-            onLoadEarlier={onLoadEarlier}
-          />
+          {tab.kind === WorkbenchTabKind.AgentSession ? (
+            <AgentChat
+              agentSessionId={tab.agentSessionId}
+              socket={socket}
+              onLoadEarlier={onLoadEarlier}
+            />
+          ) : (
+            <CodeFileEditor worktreeId={worktreeId} path={tab.path} fs={fs} />
+          )}
         </TabsContent>
       ))}
     </Tabs>

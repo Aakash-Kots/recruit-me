@@ -13,9 +13,18 @@ import type {
   AgentTurnErrorKind,
   AssessmentSessionEventKind,
   DaemonIpcEventKind,
+  DiffLoadStatus,
+  DiffRefreshReason,
+  DwellMachineInputKind,
+  DwellTransitionKind,
+  EditorBufferLoadStatus,
+  EditorBuffersDispatchKind,
+  EditorConflictResolution,
   IdleMachineInputKind,
   IdleTransitionKind,
   SessionEventSource,
+  TelemetrySurface,
+  WorkbenchDiffDispatchKind,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
   TelemetrySendMode,
@@ -38,6 +47,7 @@ import type {
   AgentTranscriptEntry,
   AgentTranscriptEntryInput,
   DaemonIpcEvent,
+  DiffFileSummary,
   SessionEventInput,
   SessionEventPayload,
   ToolUseDetail,
@@ -46,6 +56,7 @@ import type {
   WorkbenchServerFrame,
   WorkbenchWorktree,
   WorktreeGitStatus,
+  WorktreeSafety,
 } from "@/lib/schemas";
 import type { AssessmentRepositoryView } from "@/lib/types/assessments";
 
@@ -141,6 +152,8 @@ export type WorkbenchWorktreesView = {
   activeWorktreeId: string | null;
   /** The counter behind each optimistic `pending:<n>` id; never a random value. */
   nextPendingWorktreeIndex: number;
+  /** The daemon's advisory uncommitted/unpushed report per worktree; advisory, never blocking. */
+  safetyByWorktreeId: Readonly<Record<string, WorktreeSafety>>;
 };
 
 /** What `createWorktree` hands back: the row, and the transient base to materialize from. */
@@ -209,7 +222,12 @@ export type WorkbenchDispatch =
       kind: WorkbenchDispatchKind.TerminalRestartRequested;
       worktreeId: string;
     }
-  | { kind: WorkbenchDispatchKind.Tabs; action: WorkbenchTabsDispatch };
+  | { kind: WorkbenchDispatchKind.Tabs; action: WorkbenchTabsDispatch }
+  | {
+      kind: WorkbenchDispatchKind.EditorBuffers;
+      action: EditorBuffersDispatch;
+    }
+  | { kind: WorkbenchDispatchKind.Diff; action: WorkbenchDiffDispatch };
 
 /** Which panes are open, written by the panes and read by pane toggles. */
 export type WorkbenchPaneLayout = {
@@ -487,7 +505,226 @@ export type WorkbenchTabsDispatch =
   | {
       kind: WorkbenchTabsDispatchKind.Hydrated;
       sessions: readonly AgentSessionView[];
+    }
+  | {
+      kind: WorkbenchTabsDispatchKind.FileOpened;
+      worktreeId: string;
+      path: string;
     };
+
+// Held when a save-time FS_WRITE_CONFLICT or an on-disk change to a dirty buffer
+// races the candidate; `theirs` is what the daemon read back off disk.
+/** The other side of a buffer conflict the candidate must resolve. */
+export type EditorBufferConflict = {
+  theirsContent: string;
+  theirsHash: string;
+  theirsMtimeMs: number;
+};
+
+/** One open file's editable state; content is the live view, savedContent the disk truth. */
+export type EditorBufferView = {
+  worktreeId: string;
+  path: string;
+  loadStatus: EditorBufferLoadStatus;
+  /** What the view shows; diverges from savedContent while dirty. */
+  content: string;
+  /** The last content confirmed on disk, which a save advances. */
+  savedContent: string;
+  /** The hash a write_file must still match, or the write is a conflict. */
+  baseHash: string;
+  mtimeMs: number;
+  /** content !== savedContent, kept by the reducer so the tab dot needs no recompute. */
+  isDirty: boolean;
+  isSaving: boolean;
+  /** Set by FS_WRITE_CONFLICT or an external change to a dirty buffer; null otherwise. */
+  conflict: EditorBufferConflict | null;
+  /** Null while the language is unknown or still loading. */
+  languageName: string | null;
+  /** The message a failed load surfaces; null unless loadStatus is error. */
+  errorMessage: string | null;
+};
+
+/** The editor-buffers slice of the workbench store, keyed by `${worktreeId}:${path}`. */
+export type EditorBuffersView = Readonly<Record<string, EditorBufferView>>;
+
+/** What identifies one open buffer: its worktree and its path within it. */
+export type EditorBufferKeyInput = {
+  worktreeId: string;
+  path: string;
+};
+
+/** Every transition the editor-buffers slice folds; wrapped in a `WorkbenchDispatch`. */
+export type EditorBuffersDispatch =
+  | { kind: EditorBuffersDispatchKind.Opened; worktreeId: string; path: string }
+  | {
+      kind: EditorBuffersDispatchKind.Loaded;
+      worktreeId: string;
+      path: string;
+      content: string;
+      contentHash: string;
+      mtimeMs: number;
+      languageName: string | null;
+    }
+  | {
+      kind: EditorBuffersDispatchKind.LoadFailed;
+      worktreeId: string;
+      path: string;
+      message: string;
+    }
+  | {
+      kind: EditorBuffersDispatchKind.Edited;
+      worktreeId: string;
+      path: string;
+      content: string;
+    }
+  | { kind: EditorBuffersDispatchKind.SaveStarted; worktreeId: string; path: string }
+  | {
+      kind: EditorBuffersDispatchKind.Saved;
+      worktreeId: string;
+      path: string;
+      contentHash: string;
+      mtimeMs: number;
+    }
+  | {
+      kind: EditorBuffersDispatchKind.SaveConflicted;
+      worktreeId: string;
+      path: string;
+      theirsContent: string;
+      theirsHash: string;
+      theirsMtimeMs: number;
+    }
+  | {
+      kind: EditorBuffersDispatchKind.ExternalChanged;
+      worktreeId: string;
+      path: string;
+      theirsContent: string;
+      theirsHash: string;
+      theirsMtimeMs: number;
+    }
+  | {
+      kind: EditorBuffersDispatchKind.ConflictResolved;
+      worktreeId: string;
+      path: string;
+      resolution: EditorConflictResolution;
+    }
+  | { kind: EditorBuffersDispatchKind.Closed; worktreeId: string; path: string };
+
+/** One diff file's baseline-vs-current pair, lazily filled on selection. */
+export type DiffFilePair = {
+  baselineContent: string;
+  currentContent: string;
+  isBinary: boolean;
+  loadStatus: DiffLoadStatus;
+};
+
+/** What made the diff panel recompute, stamped with when the refresh was asked for. */
+export type DiffRefreshMark = {
+  reason: DiffRefreshReason;
+  at: number;
+};
+
+/** One worktree's diff panel state. */
+export type WorktreeDiffState = {
+  status: DiffLoadStatus;
+  baselineSha: string | null;
+  files: readonly DiffFileSummary[];
+  /** Preserved across a refresh when the file survives, so a reorder never jumps the view. */
+  selectedPath: string | null;
+  lastRefresh: DiffRefreshMark | null;
+  isRefreshPending: boolean;
+  /** The lazy per-file pair cache, keyed by path. */
+  fileContentByPath: Readonly<Record<string, DiffFilePair>>;
+};
+
+/** The diff slice of the workbench store; 08 owns it. */
+export type WorkbenchDiffView = {
+  byWorktreeId: Readonly<Record<string, WorktreeDiffState>>;
+  /** The quick-open index per worktree, refreshed on files_changed. */
+  paths: Readonly<Record<string, readonly string[]>>;
+};
+
+/** Every transition the diff slice folds; wrapped in a `WorkbenchDispatch`. */
+export type WorkbenchDiffDispatch =
+  | {
+      kind: WorkbenchDiffDispatchKind.RefreshRequested;
+      worktreeId: string;
+      reason: DiffRefreshReason;
+      at: number;
+    }
+  | {
+      kind: WorkbenchDiffDispatchKind.SummaryLoaded;
+      worktreeId: string;
+      baselineSha: string | null;
+      files: readonly DiffFileSummary[];
+    }
+  | { kind: WorkbenchDiffDispatchKind.SummaryFailed; worktreeId: string }
+  | {
+      kind: WorkbenchDiffDispatchKind.FileSelected;
+      worktreeId: string;
+      path: string;
+    }
+  | {
+      kind: WorkbenchDiffDispatchKind.FilePairLoading;
+      worktreeId: string;
+      path: string;
+    }
+  | {
+      kind: WorkbenchDiffDispatchKind.FilePairLoaded;
+      worktreeId: string;
+      path: string;
+      baselineContent: string;
+      currentContent: string;
+      isBinary: boolean;
+    }
+  | {
+      kind: WorkbenchDiffDispatchKind.FilePairFailed;
+      worktreeId: string;
+      path: string;
+    }
+  | {
+      kind: WorkbenchDiffDispatchKind.PathsListed;
+      worktreeId: string;
+      paths: readonly string[];
+    };
+
+// A crossing the dwell hook feeds the telemetry emitter; `startedAfter` rides the
+// Ended crossing so a panel review can be attributed to the refresh it followed.
+/** What the dwell machine remembers about the current segment; times are epoch ms. */
+export type DwellMachineState = {
+  /** When the current attention segment began, or null while inattentive. */
+  attendingSince: number | null;
+};
+
+/** One thing the dwell machine is told, stamped with when it happened. */
+export type DwellMachineInput =
+  | { kind: DwellMachineInputKind.AttentionGained; at: number }
+  | { kind: DwellMachineInputKind.AttentionLost; at: number }
+  | { kind: DwellMachineInputKind.Stopped; at: number }
+  | { kind: DwellMachineInputKind.Tick; at: number };
+
+/** A dwell segment that opened or closed, stamped with when it truly happened. */
+export type DwellTransition =
+  | { kind: DwellTransitionKind.Started; at: number }
+  | { kind: DwellTransitionKind.Ended; at: number; dwellMs: number };
+
+/** One dwell machine step: the next state, and the crossing it made, if any. */
+export type DwellMachineStep = {
+  state: DwellMachineState;
+  transition: DwellTransition | null;
+};
+
+/** What the dwell hook needs to run one surface's segment machine. */
+export type UseDwellTelemetryInput = {
+  surface: TelemetrySurface;
+  /** The worktree the segment is attributed to; null pauses the machine. */
+  worktreeId: string | null;
+  /** A hard stop when the pane is closed or the file selection moves off. */
+  isOpen: boolean;
+  /** The refresh a panel segment followed, read onto the Ended event; null for per-file dwell. */
+  lastRefresh: DiffRefreshMark | null;
+  /** The path a per-file segment belongs to; null for the panel-level segment. */
+  path: string | null;
+};
 
 /** The git identity commits made inside the sandbox are authored under. */
 export type GitCommitIdentity = {
@@ -560,6 +797,46 @@ export type WorkbenchSocketHandle = {
   subscribeChannel: (subscription: WorkbenchChannelSubscription) => () => void;
   /** Re-attach a registered channel, changing whether it claims the driver seat. */
   attachChannel: (attachment: WorkbenchChannelAttachment) => void;
+};
+
+/** Open a file into a writable buffer, or focus it if already open. */
+export type WorkbenchFsOpenFileInput = {
+  worktreeId: string;
+  path: string;
+};
+
+/** Write the buffer's current content back to disk under optimistic concurrency. */
+export type WorkbenchFsSaveFileInput = {
+  worktreeId: string;
+  path: string;
+};
+
+/** Recompute the diff summary, attributing the segment that follows to a reason. */
+export type WorkbenchFsRefreshDiffInput = {
+  worktreeId: string;
+  reason: DiffRefreshReason;
+};
+
+/** Load one changed file's baseline and current sides for the merge view. */
+export type WorkbenchFsLoadFilePairInput = {
+  worktreeId: string;
+  path: string;
+  /** The ref the left side reads from; null falls back to the repo's first commit. */
+  baselineSha: string | null;
+};
+
+// The fs channel is request/response, so the hook that owns it correlates every
+// reply by `requestId` and turns it into a store dispatch the panes read.
+/** The fs half of the workbench: file I/O and diff, dispatched into the store. */
+export type WorkbenchFsHandle = {
+  /** Forwarded by the shell so fs error frames on `control` reject their request. */
+  handleControlFrame: (frame: WorkbenchServerFrame) => void;
+  openFile: (input: WorkbenchFsOpenFileInput) => void;
+  saveFile: (input: WorkbenchFsSaveFileInput) => void;
+  refreshDiff: (input: WorkbenchFsRefreshDiffInput) => void;
+  loadFilePair: (input: WorkbenchFsLoadFilePairInput) => void;
+  /** Refresh the quick-open index for the worktree. */
+  listFiles: (worktreeId: string) => void;
 };
 
 /** One PTY's unsent output and how much of it was dropped to stay bounded. */

@@ -185,6 +185,8 @@ export function reduceWorkbenchTerminal(
     case WorkbenchDispatchKind.WorktreeRenamed:
     case WorkbenchDispatchKind.WorktreeRemoved:
     case WorkbenchDispatchKind.Tabs:
+    case WorkbenchDispatchKind.EditorBuffers:
+    case WorkbenchDispatchKind.Diff:
       return view;
   }
 }

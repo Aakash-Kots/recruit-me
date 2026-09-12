@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowSquareOut,
   GitBranch,
-  Terminal,
   TreeStructure,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -28,8 +27,6 @@ type PaneToggleProps = {
   label: string;
   isOpen: boolean;
   icon: React.ReactNode;
-  /** Announces output the candidate has not looked at; only the terminal sets it. */
-  hasUnseenOutput: boolean;
 };
 
 type ConnectionPillProps = {
@@ -52,13 +49,7 @@ const SANDBOX_STATUS_LABELS: Record<WorkbenchSandboxStatus, string> = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function PaneToggle({
-  pane,
-  label,
-  isOpen,
-  icon,
-  hasUnseenOutput,
-}: PaneToggleProps) {
+function PaneToggle({ pane, label, isOpen, icon }: PaneToggleProps) {
   const setPaneOpen = useWorkbenchStore((state) => state.setPaneOpen);
 
   return (
@@ -72,9 +63,6 @@ function PaneToggle({
     >
       {icon}
       {label}
-      {hasUnseenOutput ? (
-        <span aria-hidden className="bg-primary size-1.5 rounded-full" />
-      ) : null}
     </Button>
   );
 }
@@ -109,14 +97,6 @@ function ConnectionPill({ sandboxStatus }: ConnectionPillProps) {
 export function WorkbenchHeader({ view }: WorkbenchHeaderProps) {
   const connection = useWorkbenchStore((state) => state.connection);
   const paneLayout = useWorkbenchStore((state) => state.paneLayout);
-  const activeWorktreeId = useWorkbenchStore(
-    (state) => state.worktrees.activeWorktreeId,
-  );
-  const hasUnseenTerminalOutput = useWorkbenchStore((state) =>
-    activeWorktreeId === null
-      ? false
-      : (state.terminal.ptys[activeWorktreeId]?.hasUnseenOutput ?? false),
-  );
   const repository = view.repository;
 
   return (
@@ -141,23 +121,12 @@ export function WorkbenchHeader({ view }: WorkbenchHeaderProps) {
           label="Worktrees"
           isOpen={paneLayout.isWorktreeRailOpen}
           icon={<TreeStructure aria-hidden className="size-3.5" />}
-          hasUnseenOutput={false}
-        />
-        <PaneToggle
-          pane={WorkbenchPane.Terminal}
-          label="Terminal"
-          isOpen={paneLayout.isTerminalOpen}
-          icon={<Terminal aria-hidden className="size-3.5" />}
-          hasUnseenOutput={
-            !paneLayout.isTerminalOpen && hasUnseenTerminalOutput
-          }
         />
         <PaneToggle
           pane={WorkbenchPane.DiffPanel}
           label="Diff"
           isOpen={paneLayout.isDiffPanelOpen}
           icon={<GitBranch aria-hidden className="size-3.5" />}
-          hasUnseenOutput={false}
         />
       </div>
 

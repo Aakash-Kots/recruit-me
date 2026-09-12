@@ -202,6 +202,8 @@ export function reduceWorkbenchWorktrees(
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:
     case WorkbenchDispatchKind.Tabs:
+    case WorkbenchDispatchKind.EditorBuffers:
+    case WorkbenchDispatchKind.Diff:
       return view;
 
     case WorkbenchDispatchKind.ServerFrame:
@@ -255,6 +257,19 @@ export function reduceWorkbenchWorktrees(
               };
             }
 
+            // The daemon's authoritative snapshot: keyed by worktree so the header
+            // and rail read one worktree's advisory report without a scan.
+            case ControlServerFrameKind.WorktreeSafety:
+              return {
+                ...view,
+                safetyByWorktreeId: Object.fromEntries(
+                  action.frame.payload.safety.map((safety) => [
+                    safety.worktreeId,
+                    safety,
+                  ]),
+                ),
+              };
+
             // The removed frame drives the rail's confirm flow, the blocked frame
             // its guard dialog; the merge below reconciles the list either way.
             case ControlServerFrameKind.WorktreeRemoved:
@@ -268,6 +283,7 @@ export function reduceWorkbenchWorktrees(
 
         case WorkbenchChannel.Terminal:
         case WorkbenchChannel.Agent:
+        case WorkbenchChannel.Fs:
           return view;
       }
   }
