@@ -26,6 +26,8 @@ import {
   issueAssessmentSchema,
   joinLinkIdSchema,
   leadNoteIdSchema,
+  listBusinessWorkbenchTerminalCommandsSchema,
+  loadBusinessAgentTranscriptPageSchema,
   moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
@@ -85,6 +87,8 @@ import { updateOrganization } from "@/server/services/organizations/update-organ
 import { createPipeline } from "@/server/services/pipelines/create-pipeline";
 import { updatePipeline } from "@/server/services/pipelines/update-pipeline";
 import { updatePipelineStages } from "@/server/services/pipelines/update-pipeline-stages";
+import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
+import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
 
 // /////////////////////////////////////////////
 /* Actions */
@@ -580,3 +584,30 @@ export const completeWorkspaceAssessment = createAuthenticatedAction({
       toStageId: input.toStageId,
     }),
 });
+
+/** Load one newest-first page of a candidate's agent session transcript for the workspace. */
+export const loadBusinessAgentTranscriptPage = createAuthenticatedAction({
+  schema: loadBusinessAgentTranscriptPageSchema,
+  handler: ({ input, user }) =>
+    loadBusinessAgentTranscript({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      assessmentId: input.assessmentId,
+      agentSessionId: input.agentSessionId,
+      beforeOrdinal: input.beforeOrdinal,
+    }),
+});
+
+/** Load one newest-first page of a candidate's terminal commands for the workspace. */
+export const listWorkspaceWorkbenchTerminalCommands = createAuthenticatedAction(
+  {
+    schema: listBusinessWorkbenchTerminalCommandsSchema,
+    handler: ({ input, user }) =>
+      listBusinessWorkbenchTerminalCommands({
+        organizationId: input.organizationId,
+        actorUserId: user.id,
+        assessmentId: input.assessmentId,
+        page: input.page,
+      }),
+  },
+);

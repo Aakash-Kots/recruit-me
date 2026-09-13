@@ -10,6 +10,7 @@ import {
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
   INNGEST_EVENT_RESUME_PARSE,
   INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP,
+  INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
 import type {
   AssessmentActivityReconcileEvent,
@@ -22,6 +23,7 @@ import type {
   GithubWebhookProcessEvent,
   ResumeParseEvent,
   WorkbenchMetricsRollupEvent,
+  WorkbenchPromptsScoreEvent,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -44,6 +46,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP]: {
     data: WorkbenchMetricsRollupEvent;
+  };
+  [INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE]: {
+    data: WorkbenchPromptsScoreEvent;
   };
 };
 

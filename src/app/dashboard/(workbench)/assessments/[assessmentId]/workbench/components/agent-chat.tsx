@@ -3,9 +3,9 @@
 import { UsersThree } from "@phosphor-icons/react";
 import { useCallback, useEffect } from "react";
 import { AgentComposer } from "./agent-composer";
-import { AgentMessageList } from "./agent-message-list";
 import { AgentStatusLine } from "./agent-status-line";
 import {
+  AgentMessageListMode,
   AgentSessionDispatchKind,
   AgentSessionStatus,
   WorkbenchChannel,
@@ -16,6 +16,7 @@ import type {
   WorkbenchSocketHandle,
 } from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
+import { AgentMessageList } from "@/shared-components/agent-message-list";
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 
 // /////////////////////////////////////////////
@@ -46,7 +47,10 @@ type SessionErrorLineProps = {
 function TakeoverBanner({ onTakeOver }: TakeoverBannerProps) {
   return (
     <div className="border-border m-4 flex items-center gap-3 rounded-md border p-3">
-      <UsersThree aria-hidden className="text-muted-foreground size-4 shrink-0" />
+      <UsersThree
+        aria-hidden
+        className="text-muted-foreground size-4 shrink-0"
+      />
       <p className="text-muted-foreground flex-1 text-sm text-pretty">
         This session is open in another tab, which is the one driving it.
       </p>
@@ -109,6 +113,7 @@ export function AgentChat({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <AgentMessageList
+        mode={AgentMessageListMode.Live}
         messages={session.messages}
         isRunning={session.status === AgentSessionStatus.Running}
         historyStatus={session.historyStatus}

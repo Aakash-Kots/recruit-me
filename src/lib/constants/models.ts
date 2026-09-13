@@ -24,3 +24,12 @@ export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
+
+// Deliberately the same model family on both routes, so flipping the route does
+// not silently recalibrate every stored score.
+/** Free-tier default for the advisory per-prompt judge; verify the slug against Google's model list. */
+export const MODEL_WORKBENCH_PROMPT_SCORE_GEMINI = "gemini-2.5-flash";
+
+/** Paid fallback for the prompt judge via OpenRouter, when Gemini is not the resolved route. */
+export const MODEL_WORKBENCH_PROMPT_SCORE_OPENROUTER =
+  "google/gemini-2.5-flash";

@@ -1,8 +1,5 @@
 import { and, count, desc, eq } from "drizzle-orm";
 import { WORKBENCH_SESSION_EVENT_PAGE_SIZE } from "@/lib/constants/workbench";
-import { AssessmentEnvironment } from "@/lib/enums/assessments";
-import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentSessionEventKind } from "@/lib/helpers/workbench/to-assessment-session-event-kind";
 import { toSessionEventSource } from "@/lib/helpers/workbench/to-session-event-source";
 import type {
@@ -13,8 +10,7 @@ import type {
 } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { assessmentSessionEvent, assessmentWorktree } from "@/server/db/schema";
-import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
-import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import { findWorkbenchAssessmentForOrganization } from "@/server/services/workbench/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -45,24 +41,12 @@ export async function listBusinessSessionEvents({
   page: requestedPage,
   database = dbRead,
 }: ListBusinessSessionEventsInput): Promise<BusinessSessionEventLog> {
-  await assertOrganizationMember({
+  await findWorkbenchAssessmentForOrganization({
     organizationId,
-    userId: actorUserId,
-    database,
-  });
-
-  // A local assessment has no session to show, so it reads as missing.
-  const row = await findAssessmentForOrganization({
-    organizationId,
+    actorUserId,
     assessmentId,
     database,
   });
-  if (
-    !row ||
-    toAssessmentEnvironment(row.environment) !== AssessmentEnvironment.Workbench
-  ) {
-    throw new AssessmentNotFoundError();
-  }
 
   const countRows = await database
     .select({

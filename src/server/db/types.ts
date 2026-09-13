@@ -12,6 +12,7 @@ import type {
   assessmentRepository,
   assessmentRubricCriterion,
   assessmentSandbox,
+  assessmentPrompt,
   assessmentWorkbenchMetrics,
   assessmentWorktree,
   call,
@@ -61,7 +62,9 @@ export type OrganizationMember = InferSelectModel<typeof member>;
 
 export type OrganizationInvitation = InferSelectModel<typeof invitation>;
 
-export type OrganizationJoinLink = InferSelectModel<typeof organizationJoinLink>;
+export type OrganizationJoinLink = InferSelectModel<
+  typeof organizationJoinLink
+>;
 
 export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
 export type CandidateAgentCredential = InferSelectModel<
@@ -109,6 +112,8 @@ export type AssessmentAgentSession = InferSelectModel<
 export type AssessmentAgentMessage = InferSelectModel<
   typeof assessmentAgentMessage
 >;
+
+export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
 
 export type AssessmentCommit = InferSelectModel<typeof assessmentCommit>;
 
@@ -160,7 +165,9 @@ export type LeadStageTransition = InferSelectModel<typeof leadStageTransition>;
 
 export type LeadNote = InferSelectModel<typeof leadNote>;
 
-export type OrganizationCallLink = InferSelectModel<typeof organizationCallLink>;
+export type OrganizationCallLink = InferSelectModel<
+  typeof organizationCallLink
+>;
 
 export type Call = InferSelectModel<typeof call>;
 

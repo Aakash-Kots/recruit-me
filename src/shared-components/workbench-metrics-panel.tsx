@@ -60,7 +60,7 @@ export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
         <MetricTile
           label="Prompt quality"
           value={toTileValue(metrics.promptQualityMean)}
-          detail="scored in a later pass"
+          detail="advisory · mean of scored prompts"
         />
         <MetricTile
           label="Agent turns"

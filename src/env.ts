@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod/v4";
+import { LlmProvider } from "@/lib/enums/ai";
 
 // /////////////////////////////////////////////
 /* Env */
@@ -32,6 +33,14 @@ export const env = createEnv({
     INNGEST_SIGNING_KEY: z.string().optional(),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
+    // Optional: the prompt judge falls back to OpenRouter without it, so a
+    // checkout with neither variable set still scores.
+    /** Google's key for the Gemini free-tier route the workbench prompt judge defaults to. */
+    GEMINI_API_KEY: z.string().min(1).optional(),
+    /** Which endpoint the workbench prompt judge uses; Gemini only when its key is present. */
+    WORKBENCH_PROMPT_SCORE_PROVIDER: z
+      .enum(LlmProvider)
+      .default(LlmProvider.Gemini),
     E2B_API_KEY: z.string().min(1),
     /** The E2B template alias `sandbox-daemon`'s build script publishes. */
     E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),

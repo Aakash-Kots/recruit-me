@@ -59,4 +59,12 @@ export enum LlmCallStage {
   ResumeAnalysis = "resume_analysis",
   /** Offline model comparison, kept apart so its spend is not read as production. */
   ModelBakeoff = "model_bakeoff",
+  WorkbenchPromptScore = "workbench_prompt_score",
+}
+
+// TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.
+/** Which OpenAI-compatible endpoint a structured completion is sent to. */
+export enum LlmProvider {
+  OpenRouter = "openrouter",
+  Gemini = "gemini",
 }

@@ -7,6 +7,7 @@ import {
   AssessmentEnvironment,
   AssessmentRepositoryStatus,
   AssessmentStatus,
+  DashboardAudience,
 } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
@@ -25,6 +26,9 @@ import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-
 import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
+import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
+import { WorkbenchTerminalCommandLog } from "@/shared-components/workbench-terminal-command-log";
+import { WorkbenchTranscriptViewer } from "@/shared-components/workbench-transcript-viewer";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -38,6 +42,7 @@ type AssessmentProgressProps = {
 };
 
 type CandidateWorkbenchSectionProps = {
+  assessmentId: string;
   dashboard: AssessmentDashboard | null;
 };
 
@@ -48,7 +53,10 @@ type CandidateWorkbenchSectionProps = {
 // The candidate sees the same panel as the workspace, but only once the work is
 // out of their hands: before submission the resolver returns PendingSubmission,
 // so live dwell timers can never be gamed against a target they can watch.
-function CandidateWorkbenchSection({ dashboard }: CandidateWorkbenchSectionProps) {
+function CandidateWorkbenchSection({
+  assessmentId,
+  dashboard,
+}: CandidateWorkbenchSectionProps) {
   if (
     dashboard === null ||
     dashboard.disclosureVersion !== AssessmentDisclosureVersion.V2
@@ -77,6 +85,18 @@ function CandidateWorkbenchSection({ dashboard }: CandidateWorkbenchSectionProps
             <h2 className="text-sm font-medium">How you worked</h2>
             <WorkbenchMetricsPanel metrics={dashboard.workbench.metrics} />
             <WorkbenchCoverageNote coverage={dashboard.workbench.coverage} />
+            <h3 className="text-sm font-medium">Your prompts</h3>
+            <WorkbenchPromptTimeline prompts={dashboard.workbench.prompts} />
+            <h3 className="text-sm font-medium">Agent transcripts</h3>
+            <WorkbenchTranscriptViewer
+              audience={DashboardAudience.Candidate}
+              sessions={dashboard.workbench.sessions}
+            />
+            <h3 className="text-sm font-medium">Terminal commands</h3>
+            <WorkbenchTerminalCommandLog
+              audience={DashboardAudience.Candidate}
+              assessmentId={assessmentId}
+            />
           </CardContent>
         </Card>
       );
@@ -175,7 +195,10 @@ export function AssessmentProgress({
         </Card>
       )}
 
-      <CandidateWorkbenchSection dashboard={dashboard} />
+      <CandidateWorkbenchSection
+        assessmentId={detail.id}
+        dashboard={dashboard}
+      />
 
       {detail.status === AssessmentStatus.InProgress ? (
         <Card>

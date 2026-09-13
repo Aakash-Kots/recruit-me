@@ -34,4 +34,8 @@ export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";
 
 /** Fired after a telemetry batch commits, to recompute an assessment's workbench rollup. */
-export const INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP = "workbench/metrics.rollup";
+export const INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP =
+  "workbench/metrics.rollup";
+
+/** Fired once at submission, to score every prompt of every agent session. */
+export const INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE = "workbench/prompts.score";

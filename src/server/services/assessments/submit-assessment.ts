@@ -1,8 +1,12 @@
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
+  INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import {
   AssessmentInvalidTransitionError,
   AssessmentNoPullRequestError,
@@ -129,7 +133,8 @@ export async function submitAssessment({
   });
 
   // Freeze and reconcile are independent: the repository stops accepting pushes
-  // while the reconcile reads back whatever the deliveries missed.
+  // while the reconcile reads back whatever the deliveries missed. A workbench
+  // submission also scores its prompts, now that the conversation is complete.
   await inngest.send([
     {
       id: `assessment-freeze-${assessmentId}`,
@@ -141,5 +146,15 @@ export async function submitAssessment({
       name: INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
       data: { assessmentId },
     },
+    ...(found.environment === AssessmentEnvironment.Workbench
+      ? [
+          {
+            id: `workbench-prompts-score-${assessmentId}`,
+            // Widened to string inside the spread without this; the event map is keyed by the literal.
+            name: INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE as typeof INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
+            data: { assessmentId },
+          },
+        ]
+      : []),
   ]);
 }

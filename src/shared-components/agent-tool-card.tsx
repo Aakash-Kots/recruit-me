@@ -163,7 +163,10 @@ export function AgentToolCard({ message }: AgentToolCardProps) {
             isExpanded && "rotate-90",
           )}
         />
-        <ToolIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+        <ToolIcon
+          aria-hidden
+          className="text-muted-foreground size-3.5 shrink-0"
+        />
         <span className="truncate font-mono text-xs">
           {toToolTitle(message.detail)}
         </span>

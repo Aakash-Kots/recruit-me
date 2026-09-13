@@ -60,6 +60,8 @@ import {
   WORKBENCH_AGENT_TOKEN_MAX_CHARS,
   WORKBENCH_AGENT_TOKEN_MIN_CHARS,
   WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS,
+  WORKBENCH_PROMPT_SCORE_MAX,
+  WORKBENCH_PROMPT_SCORE_MIN,
   WORKBENCH_PROMPT_TEXT_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
   WORKBENCH_REMOTE_BRANCH_REF_PREFIX,
@@ -77,7 +79,11 @@ import {
   AssessmentEnvironment,
 } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
-import { ClaimType, ClaimVerdict, ClaimVerifiability } from "@/lib/enums/claims";
+import {
+  ClaimType,
+  ClaimVerdict,
+  ClaimVerifiability,
+} from "@/lib/enums/claims";
 import {
   ResumeBlockKind,
   ResumeSuggestionSeverity,
@@ -806,7 +812,8 @@ export const createOrganizationSchema = z
     path: ["name"],
   })
   .refine(
-    ({ name }) => !ORGANIZATION_RESERVED_SLUGS.includes(toOrganizationSlug(name)),
+    ({ name }) =>
+      !ORGANIZATION_RESERVED_SLUGS.includes(toOrganizationSlug(name)),
     { message: "That name is reserved; choose another", path: ["name"] },
   );
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
@@ -1034,7 +1041,9 @@ export const upsertCallLinkSchema = z.object({
     .trim()
     .min(1, "Give the link a name")
     .max(CALL_LINK_LABEL_MAX_CHARACTERS),
-  url: z.url("That does not look like a meeting link").max(CALL_URL_MAX_CHARACTERS),
+  url: z
+    .url("That does not look like a meeting link")
+    .max(CALL_URL_MAX_CHARACTERS),
   kind: z.enum(CallLinkKind),
 });
 export type UpsertCallLinkInput = z.infer<typeof upsertCallLinkSchema>;
@@ -1057,7 +1066,10 @@ const callDetailsSchema = z.object({
   /** Null when the meeting URL was pasted in rather than picked. */
   callLinkId: z.string().min(1).nullable(),
   /** Null when a saved link was picked instead. */
-  meetingUrl: z.url("That does not look like a meeting link").max(CALL_URL_MAX_CHARACTERS).nullable(),
+  meetingUrl: z
+    .url("That does not look like a meeting link")
+    .max(CALL_URL_MAX_CHARACTERS)
+    .nullable(),
   participantUserIds: z.array(z.string().min(1)).max(CALL_MAX_PARTICIPANTS),
 });
 
@@ -1268,11 +1280,17 @@ export const updateBriefSchema = z.object({
   body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
   expectedHours: z
     .int()
-    .min(ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS, "Expected hours must be at least 1")
+    .min(
+      ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
+      "Expected hours must be at least 1",
+    )
     .max(ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS),
   deadlineDays: z
     .int()
-    .min(ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS, "Give the candidate at least a day")
+    .min(
+      ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS,
+      "Give the candidate at least a day",
+    )
     .max(ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS),
   stackTags: z
     .array(
@@ -1519,6 +1537,78 @@ export type LoadAgentTranscriptPageInput = z.infer<
   typeof loadAgentTranscriptPageSchema
 >;
 
+/** A business member paging one agent session's transcript, newest first. */
+export const loadBusinessAgentTranscriptPageSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  agentSessionId: z.string().min(1),
+  beforeOrdinal: z.number().int().nonnegative().nullable(),
+});
+export type LoadBusinessAgentTranscriptPageInput = z.infer<
+  typeof loadBusinessAgentTranscriptPageSchema
+>;
+
+/** A business member paging an assessment's terminal commands, newest first. */
+export const listBusinessWorkbenchTerminalCommandsSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  page: z.number().int().min(1),
+});
+export type ListBusinessWorkbenchTerminalCommandsInput = z.infer<
+  typeof listBusinessWorkbenchTerminalCommandsSchema
+>;
+
+/** A candidate paging their own assessment's terminal commands after submission. */
+export const listCandidateWorkbenchTerminalCommandsSchema = z.object({
+  assessmentId: z.string().min(1),
+  page: z.number().int().min(1),
+});
+export type ListCandidateWorkbenchTerminalCommandsInput = z.infer<
+  typeof listCandidateWorkbenchTerminalCommandsSchema
+>;
+
+// The 1..5 range is a refinement, not a JSON Schema keyword: providers ignore
+// min/max, so the completion helper feeds the refinement back as a correction turn.
+/** The judge's verdict on one prompt: which one, four dimensions, an overall, and why. */
+export const workbenchPromptScoreSchema = z
+  .object({
+    /** The 1-based number on the <prompt> block being scored. */
+    promptNumber: z.number().int(),
+    specificity: z.number().int(),
+    context: z.number().int(),
+    decomposition: z.number().int(),
+    verification: z.number().int(),
+    /** Holistic, not the mean of the four. */
+    overall: z.number().int(),
+    rationale: z.string(),
+  })
+  .refine(
+    (score) =>
+      [
+        score.specificity,
+        score.context,
+        score.decomposition,
+        score.verification,
+        score.overall,
+      ].every(
+        (value) =>
+          value >= WORKBENCH_PROMPT_SCORE_MIN &&
+          value <= WORKBENCH_PROMPT_SCORE_MAX,
+      ),
+    {
+      error: `every score must be between ${WORKBENCH_PROMPT_SCORE_MIN} and ${WORKBENCH_PROMPT_SCORE_MAX}`,
+    },
+  );
+export type WorkbenchPromptScore = z.infer<typeof workbenchPromptScoreSchema>;
+
+/** One judge call's verdicts for every prompt in one agent session. */
+export const workbenchPromptScoreBatchSchema = z.object({
+  scores: z.array(workbenchPromptScoreSchema),
+});
+export type WorkbenchPromptScoreBatch = z.infer<
+  typeof workbenchPromptScoreBatchSchema
+>;
+
 // Parsed rather than trusted even though we minted it: the signature proves the
 // bytes are ours, not that an older version of us wrote the fields we expect.
 /** What a workbench access token asserts about the connection it opens. */
@@ -1631,7 +1721,9 @@ export const gitCredentialsResponseSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),
 });
-export type GitCredentialsResponse = z.infer<typeof gitCredentialsResponseSchema>;
+export type GitCredentialsResponse = z.infer<
+  typeof gitCredentialsResponseSchema
+>;
 
 // `connectedClients` is what the idle cron reads through `last_active_at`: a box
 // nobody is attached to is a box that may be paused however long it has run.
@@ -2835,7 +2927,8 @@ export const goldenQuerySetSchema = z
   .array(goldenQuerySchema)
   .min(1)
   .refine(
-    (queries) => new Set(queries.map((query) => query.id)).size === queries.length,
+    (queries) =>
+      new Set(queries.map((query) => query.id)).size === queries.length,
     { message: "Golden query ids must be unique" },
   );
 export type GoldenQuerySet = z.infer<typeof goldenQuerySetSchema>;
@@ -3078,9 +3171,7 @@ export type AssessmentActivityReconcileEvent = z.infer<
 export const assessmentFreezeEventSchema = z.object({
   assessmentId: z.string(),
 });
-export type AssessmentFreezeEvent = z.infer<
-  typeof assessmentFreezeEventSchema
->;
+export type AssessmentFreezeEvent = z.infer<typeof assessmentFreezeEventSchema>;
 
 /** Payload for recomputing one assessment's workbench metrics rollup. */
 export const workbenchMetricsRollupEventSchema = z.object({
@@ -3088,4 +3179,12 @@ export const workbenchMetricsRollupEventSchema = z.object({
 });
 export type WorkbenchMetricsRollupEvent = z.infer<
   typeof workbenchMetricsRollupEventSchema
+>;
+
+/** Payload for scoring a submitted assessment's prompts, session by session. */
+export const workbenchPromptsScoreEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type WorkbenchPromptsScoreEvent = z.infer<
+  typeof workbenchPromptsScoreEventSchema
 >;

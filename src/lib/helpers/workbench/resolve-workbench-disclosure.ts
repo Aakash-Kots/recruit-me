@@ -1,10 +1,7 @@
-import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
-import {
-  AssessmentStatus,
-  DashboardAudience,
-} from "@/lib/enums/assessments";
+import { DashboardAudience } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
+import { isReleasedToCandidate } from "@/lib/helpers/workbench/is-released-to-candidate";
 import type {
   ResolveWorkbenchDisclosureInput,
   WorkbenchDisclosure,
@@ -30,18 +27,10 @@ const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Submitted is released even though it is not terminal: the candidate can no
-// longer touch the work, so the mirror can open without letting them game it.
-/** Whether the candidate may see their own workbench signals at this status. */
-function isReleasedToCandidate(status: AssessmentStatus): boolean {
-  return (
-    status === AssessmentStatus.Submitted ||
-    ASSESSMENT_TERMINAL_STATUSES.includes(status)
-  );
-}
-
 /** The metrics the panel renders, dropping the rollup's internal watermark. */
-function toWorkbenchMetricsView(metrics: WorkbenchMetrics): WorkbenchMetricsView {
+function toWorkbenchMetricsView(
+  metrics: WorkbenchMetrics,
+): WorkbenchMetricsView {
   return {
     activeMs: metrics.activeMs,
     idleMs: metrics.idleMs,
@@ -79,12 +68,17 @@ export function resolveWorkbenchDisclosure({
   status,
   metrics,
   hasSandbox,
+  prompts,
+  sessions,
 }: ResolveWorkbenchDisclosureInput): WorkbenchDisclosure {
   if (metrics === null && !hasSandbox) {
     return { kind: WorkbenchDisclosureKind.NoActivity };
   }
 
-  if (audience === DashboardAudience.Candidate && !isReleasedToCandidate(status)) {
+  if (
+    audience === DashboardAudience.Candidate &&
+    !isReleasedToCandidate(status)
+  ) {
     return { kind: WorkbenchDisclosureKind.PendingSubmission };
   }
 
@@ -93,5 +87,7 @@ export function resolveWorkbenchDisclosure({
     kind: WorkbenchDisclosureKind.Available,
     metrics: toWorkbenchMetricsView(resolved),
     coverage: { workbenchCommitShare: resolved.workbenchCommitShare },
+    prompts,
+    sessions,
   };
 }

@@ -172,9 +172,11 @@ export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   [AssessmentSessionEventKind.SandboxPaused]: SessionEventSource.Server,
   [AssessmentSessionEventKind.SandboxTerminated]: SessionEventSource.Server,
   [AssessmentSessionEventKind.SandboxBooted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.TerminalCommandExecuted]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.TerminalCommandExecuted]:
+    SessionEventSource.Daemon,
   [AssessmentSessionEventKind.BranchPushed]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentCredentialConnected]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.AgentCredentialConnected]:
+    SessionEventSource.Daemon,
   [AssessmentSessionEventKind.AgentSessionStarted]: SessionEventSource.Daemon,
   [AssessmentSessionEventKind.AgentSessionClosed]: SessionEventSource.Daemon,
   [AssessmentSessionEventKind.PromptSubmitted]: SessionEventSource.Daemon,
@@ -473,3 +475,33 @@ export const WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS = 30_000;
 
 /** The shortest post-turn diff dwell that counts as actually reviewing the change. */
 export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;
+
+// Two, globally: the default route is the Gemini free tier, whose per-minute
+// request ceiling is the real constraint, not our own throughput.
+/** How many assessments may be scoring prompts at once; sessions within one run in turn. */
+export const WORKBENCH_PROMPT_SCORE_CONCURRENCY = 2;
+
+/** Retries per session-scoring step; a 429 rides these with backoff. */
+export const WORKBENCH_PROMPT_SCORE_RETRIES = 2;
+
+/** The most characters of one session's rendered transcript the judge is sent. */
+export const WORKBENCH_PROMPT_SCORE_TRANSCRIPT_MAX_CHARS = 200_000;
+
+/** The most characters of one prompt shown to the judge; a pasted wall is cut head and tail. */
+export const WORKBENCH_PROMPT_SCORE_PROMPT_MAX_CHARS = 4_000;
+
+// Tried in order until the render fits the transcript budget; the last tier
+// drops everything but the prompts, which are what is being scored.
+/** Per-entry caps on assistant text, largest first; zero keeps prompts only. */
+export const WORKBENCH_PROMPT_SCORE_ASSISTANT_CHAR_TIERS = [
+  2_000, 400, 0,
+] as const;
+
+/** The most characters of a judge's rationale that are kept. */
+export const WORKBENCH_PROMPT_SCORE_RATIONALE_MAX_CHARS = 600;
+
+/** The lowest score on every prompt-quality dimension. */
+export const WORKBENCH_PROMPT_SCORE_MIN = 1;
+
+/** The highest score on every prompt-quality dimension. */
+export const WORKBENCH_PROMPT_SCORE_MAX = 5;
