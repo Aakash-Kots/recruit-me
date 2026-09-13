@@ -48,7 +48,7 @@ The plugin's own `rateLimit` (5 per 60 s per IP) is left at its default and not 
 
 1. `normalizedEmail = normalizeEmailAddress(email)`.
 2. Send the **sign-in link** email to `normalizedEmail` through `01`'s `sendEmail`, with template `{ kind: EmailTemplateKind.SignInLink, props: { signInUrl: url, expiresInMinutes: MAGIC_LINK_EXPIRES_IN_SECONDS / 60 } }` (`01`'s `sign-in-link-email.tsx`: "works once, expires in 15 minutes").
-3. A send failure is caught and logged (`[auth] Failed to send sign-in link`). It is not rethrown, so the caller's response doesn't depend on delivery.
+3. A send failure propagates; nothing is caught or logged here. Better Auth's endpoint wrapper swallows only `APIError` (`api/to-auth-endpoints.mjs`), so `01`'s typed email errors reject `auth.api.signInMagicLink` and the caller answers with a retryable error.
 
 `sendMagicLink` doesn't check whether the account exists. With `/sign-in/magic-link` closed by `disabledPaths`, only two things call `auth.api.signInMagicLink`: `requestSignInLink` (below), which checks for the account first, and `04`'s capture, which issues links for a user it already resolved. Better Auth also passes an endpoint `ctx` as a second argument (`index.mjs:73-77`); the service ignores it.
 
@@ -73,7 +73,7 @@ requestSignInLink({ email, callbackPath })
   1. normalizedEmail = normalizeEmailAddress(email)
      safeCallbackPath = resolveSafeCallbackPath(callbackPath)
   2. signInLinkRateLimiter.consume(normalizedEmail)     RateLimiterRes → throw SignInLinkRateLimitError
-  3. user where user.email = normalizedEmail (Drizzle)  none → return (nothing issued, nothing sent)
+  3. user where user.email = normalizedEmail (Drizzle)  none → throw SignInLinkAccountNotFoundError (nothing issued, nothing sent)
   4. auth.api.signInMagicLink({
        body: { email: normalizedEmail, callbackURL: safeCallbackPath,
                errorCallbackURL: buildAuthRouteHref({ route: AppRoute.Login, callbackPath: safeCallbackPath }) },
@@ -82,18 +82,20 @@ requestSignInLink({ email, callbackPath })
 
 - **Limiter.** A module-level `RateLimiterRedis` in the service file (`keyPrefix: "sign-in-link"`, `SIGN_IN_LINK_RATE_LIMIT` = 3 per `SIGN_IN_LINK_RATE_LIMIT_WINDOW_SECONDS` = 900) with a `RateLimiterMemory` insurance limiter, the same pattern as `src/app/dashboard/actions.ts`. `SignInLinkRateLimitError` lives in `src/lib/errors/auth.ts` (code `SIGN_IN_LINK_RATE_LIMITED`). All callers share one budget per email.
 - **`src/server/redis.ts` loses `import "server-only"`.** The file uses only `ioredis` and no Next API, so the CLAUDE.md rule doesn't call for the marker. With it, this service couldn't be imported outside Next. No existing service imports Redis today, so this is the first one that needs it.
-- **Order matters.** The limit is consumed before the lookup, so "rate limited" says nothing about whether the account exists. Skipping unknown emails *before* `signInMagicLink` means no orphan `verification` row is written for them.
+- **Order matters.** The limit is consumed before the lookup, so asking about unknown emails spends the same budget as asking for a link. Checking for the account *before* `signInMagicLink` means no orphan `verification` row is written for an unknown email. A failure inside `signInMagicLink` (the insert or the send) propagates unwrapped.
 - **`new Headers()`.** The endpoint requires headers (`requireHeaders: true`) but reads none for issuance. Passing an empty object keeps the service free of request context. Better Auth's `originCheckMiddleware` skips `auth.api` calls, so step 1 is what checks `callbackPath`; verify checks it again (`index.mjs:83-93`).
 
 ### The public action
 
-`requestLoginSignInLink` in the new `src/app/(auth)/actions.ts` is written inline, because `createAuthenticatedAction` requires a session. It only parses `signInLinkRequestSchema` (`email`, `callbackPath`), calls the service, and returns `ActionResult<null>`:
+`requestLoginSignInLink` in the new `src/app/(auth)/actions.ts` is written inline, because `createAuthenticatedAction` requires a session. It only parses `signInLinkRequestSchema` (`email`, `callbackPath`), calls the service, and returns `ActionResult<SignInLinkRequestOutcome>` (`src/lib/enums/auth.ts`: `Sent`, `AccountNotFound`):
 
 - A malformed email returns `VALIDATION_ERROR` (format only).
+- A sent link returns `{ ok: true, data: SignInLinkRequestOutcome.Sent }`, and the form shows the sent notice.
+- `SignInLinkAccountNotFoundError` returns `{ ok: true, data: SignInLinkRequestOutcome.AccountNotFound }`. It is not a failure to the reader: the form offers sign-up in place, carrying the typed email in page state, never in the URL.
 - `SignInLinkRateLimitError` returns `{ ok: false, error }`.
-- Everything else, account or not, returns `{ ok: true, data: null }`, and the form shows one notice.
+- Anything else is logged through `summarizeErrorForLog` (never the message, which can carry the email or the link) and returns `SignInLinkUnavailableError`'s code and retryable message.
 
-Timing is not equalised, because email/password sign-up already reveals whether an account exists (Key decisions). The limit runs in the service, not in the client SDK, because the Better Auth client would call the HTTP endpoint that `disabledPaths` closes.
+The page no longer hides whether an account exists, because email/password sign-up already reveals it (Key decisions). The limit runs in the service, not in the client SDK, because the Better Auth client would call the HTTP endpoint that `disabledPaths` closes.
 
 ---
 
@@ -150,9 +152,9 @@ This PR adds no domain tables and no transactions. Its writes are Better Auth's 
 
 | Write | Guard | Transaction | After | Idempotency / retry | Tests |
 |---|---|---|---|---|---|
-| Limiter consume (`sign-in-link:<normalised email>`, in `requestSignInLink`) | Caller's input (Zod in the `/login` action). Runs before the account lookup, for every caller. | Redis `RateLimiterRedis` atomic increment. On Redis failure, the per-instance `RateLimiterMemory` insurance limiter counts instead. | Over the limit → `SignInLinkRateLimitError`; nothing else runs. | Every attempt counts, including resubmits and `04`/`06` prompts; one budget per email. The window resets after 900 s. | `normalize-email-address` (key stability: case, whitespace) |
+| Limiter consume (`sign-in-link:<normalised email>`, in `requestSignInLink`) | Caller's input (Zod in the `/login` action). Runs before the account lookup, for every caller. | Redis `RateLimiterRedis` atomic increment. On Redis failure, the per-instance `RateLimiterMemory` insurance limiter counts instead. | Over the limit → `SignInLinkRateLimitError`; nothing else runs. | Every attempt counts, including resubmits and `04`/`06` prompts; one budget per email. The window resets after 900 s. | `normalize-email-address` (key stability: case, whitespace); `request-sign-in-link` (consumed before the lookup; a spent budget issues nothing) |
 | `verification` insert (Better Auth, inside `auth.api.signInMagicLink`) | Limiter passed. A `user` exists for the normalised email. `callbackPath` already safe. Endpoint body schema (`z.email()`). | Single insert by the adapter. `identifier = hashMagicLinkToken(token)`, `expiresAt = now + 900 s`. | `sendMagicLink` runs. | Each request makes an independent link; earlier ones stay valid until used or expired (`index.mjs:53-78`). The limiter caps live links at 3 per email per window. A retry after a failed send issues a fresh link. | `hash-magic-link-token` (known vector; equals SHA-256 base64url, no padding) |
-| Sign-in-link email | Reached only through `requestSignInLink`, so the account exists. | None. The send happens after Better Auth's insert has committed. | Failure is logged and swallowed; `requestSignInLink` still resolves. | At least once per request. Duplicate deliveries carry distinct links, each single-use. | — (service; no DB mocks) |
+| Sign-in-link email | Reached only through `requestSignInLink`, so the account exists. | None. The send happens after Better Auth's insert has committed. | Failure propagates: `signInMagicLink` rejects, `requestSignInLink` rethrows, and the `/login` action answers `SIGN_IN_LINK_UNAVAILABLE`. The unsent `verification` row expires unused. | At least once per request. Duplicate deliveries carry distinct links, each single-use. | `send-magic-link` (recipient, template, failure propagates) |
 | `verification` delete, `user.emailVerified` update, `session` insert (Better Auth verify GET) | Stored hash found; `expiresAt ≥ now`; user exists (`disableSignUp`); `callbackURL`/`errorCallbackURL` pass Better Auth's origin check. | Adapter calls in order: delete row (expired or not), update `emailVerified` if false, create session, set cookie (`index.mjs:118-145`). | Redirect to `callbackURL`, or to `errorCallbackURL?error=<code>`. | Single use: a second GET finds no row → `INVALID_TOKEN` → recovery. A mail scanner's GET consumes the token the same way (README, Mail scanners). | `resolve-auth-callback-error` (each code → message + resume mode; unknown → OAuth fallback) |
 | `x-request-pathname` request header | Protected prefix and cookie present. The value is always overwritten. | — | Read by `requireUser()`, then passed through `resolveSafeCallbackPath`. | Pure function of the request. | `middleware` (header set; callbackURL appended; `/dashboard` stays bare) |
 
@@ -175,7 +177,7 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 - **A third flow**: `AuthTerminalMode.SignInLink = "sign_in_link"` (TS-only). Step order `[Email]`, command `login --link`, choice label "Email me a sign-in link", submit "Email me a link", pending "Sending…", email autocomplete `email`. It gets its own entry in every `Record<AuthTerminalMode, …>` in `src/lib/constants/auth-terminal.ts`, and `AUTH_ROUTE_SELF_HREF[SignInLink] = AppRoute.Login`. `AuthModeChoice` already maps `Object.values(AuthTerminalMode)`, so `/login` shows three buttons. The row becomes `flex-wrap`, so the third button falls to its own line on narrow screens.
 - **From the password flow**: `AuthTerminalFlow` renders a dotted-underline text button, "email me a sign-in link instead", under the form in `SignIn` mode. It dispatches `ChooseMode(SignInLink)`.
 - **Security note per mode**: `AUTH_TERMINAL_SECURITY_NOTE` becomes a `Record<AuthTerminalMode, string>`. SignInLink reads "The link signs you in once and expires in 15 minutes."
-- **Submit**: `requestSession` gains a `SignInLink` branch that calls the `requestLoginSignInLink({ email, callbackPath })` action. `AuthFormState` becomes `{ errorMessage, noticeMessage }`. Success sets `noticeMessage` to `SIGN_IN_LINK_SENT_MESSAGE` ("If an account uses that email, a sign-in link is on its way.") in a `role="status"` row styled like the `error` row, labelled `sent`. It does not redirect.
+- **Submit**: `requestSession` gains a `SignInLink` branch that calls the `requestLoginSignInLink({ email, callbackPath })` action. `AuthFormState` becomes `{ errorMessage, noticeMessage }`. `Sent` sets `noticeMessage` to `SIGN_IN_LINK_SENT_MESSAGE` ("A sign-in link is on its way.") in a `role="status"` row styled like the `error` row, labelled `sent`. `AccountNotFound` shows `SIGN_IN_LINK_ACCOUNT_NOT_FOUND_MESSAGE` beside a **Create an account** offer that carries the email into sign-up. Neither redirects.
 - **Recovery**: arrival with a magic-link error opens the SignInLink flow already prompting, with the `error` row above it. A GitHub button is present, as in every flow.
 
 ---
@@ -185,12 +187,12 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 | Path | Change |
 |---|---|
 | `src/server/auth-config.ts` | `magicLink({ … })` plugin; `disabledPaths: [MAGIC_LINK_SIGN_IN_PATH]` |
-| `src/server/services/auth/send-magic-link.ts` | **new**: send via `01`, swallow send failure (`04` prepends capture) |
-| `src/server/services/auth/request-sign-in-link.ts` | **new**: normalise, per-email limiter, skip unknown email, `auth.api.signInMagicLink` |
+| `src/server/services/auth/send-magic-link.ts` | **new**: send via `01`, send failure propagates (`04` prepends capture) |
+| `src/server/services/auth/request-sign-in-link.ts` | **new**: normalise, per-email limiter, unknown email throws, `auth.api.signInMagicLink` |
 | `src/server/redis.ts` | Remove `import "server-only"` (no Next API; lets services import it) |
 | `src/server/auth.ts` | `requireUser()` redirects with `callbackURL` from the header; `redirectSignedInUser({ callbackURL })` (the signed-in destination resolver) |
 | `src/middleware.ts` | `callbackURL` on redirect; pathname request header; comment about the `(auth)` bounce moves to the pages |
-| `src/app/(auth)/actions.ts` | **new**: `requestLoginSignInLink` (Zod, service call, uniform `ActionResult`) |
+| `src/app/(auth)/actions.ts` | **new**: `requestLoginSignInLink` (Zod, service call, `ActionResult<SignInLinkRequestOutcome>`) |
 | `src/app/(auth)/layout.tsx` | Remove the signed-in bounce |
 | `src/app/(auth)/login/page.tsx`, `signup/page.tsx` | Read `callbackURL`; bounce; `resolveAuthCallbackError` |
 | `src/app/(auth)/components/auth-terminal.tsx` | `callbackError` (replaces `callbackErrorMessage`), `callbackPath`; initial mode from `resumeMode` |
@@ -198,22 +200,22 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 | `src/app/(auth)/components/auth-terminal-form.tsx` | SignInLink branch; notice row; redirect to `callbackPath`; per-mode note |
 | `src/app/(auth)/components/auth-mode-choice.tsx` | `flex-wrap`; variant for the third mode |
 | `src/shared-components/github-auth-button.tsx` | SignIn variant URL props `string` |
-| `src/lib/enums/auth.ts` | `AuthTerminalMode.SignInLink`, `MagicLinkCallbackError` |
+| `src/lib/enums/auth.ts` | `AuthTerminalMode.SignInLink`, `MagicLinkCallbackError`, `SignInLinkRequestOutcome` |
 | `src/lib/constants/auth.ts` | `MAGIC_LINK_EXPIRES_IN_SECONDS`, `SIGN_IN_LINK_RATE_LIMIT`, `SIGN_IN_LINK_RATE_LIMIT_WINDOW_SECONDS`, `CALLBACK_URL_SEARCH_PARAM`, `REQUEST_PATHNAME_HEADER`, `MAGIC_LINK_CALLBACK_ERROR_MESSAGES`, `SIGN_IN_LINK_SENT_MESSAGE`, `AUTH_ROUTE_SELF_HREF[SignInLink]` (stays import-free beyond the two import-free enum files, for the Edge middleware) |
 | `src/lib/constants/auth-terminal.ts` | SignInLink entries; `AUTH_TERMINAL_SECURITY_NOTE` per mode |
-| `src/lib/errors/auth.ts` | **new**: `SignInLinkRateLimitError` |
+| `src/lib/errors/auth.ts` | **new**: `SignInLinkRateLimitError`, `SignInLinkAccountNotFoundError`, `SignInLinkUnavailableError` |
 | `src/lib/schemas.ts` | `signInLinkRequestSchema` (`email`, `callbackPath`) + `SignInLinkRequestInput` |
 | `src/lib/types/auth.ts` | `AuthFormState.noticeMessage`, `AuthCallbackError`, `ResolveAuthCallbackErrorInput`, `BuildAuthRouteHrefInput` |
 | `src/lib/helpers/auth/hash-magic-link-token.ts`, `normalize-email-address.ts`, `resolve-safe-callback-path.ts`, `build-auth-route-href.ts`, `resolve-auth-callback-error.ts` | **new**: pure, tested |
-| `tests/unit/auth/` | **new**: the five helper tests; `middleware.test.ts` nested-route expectations gain `?callbackURL=…` and a header case; `resolve-auth-terminal-step.test.ts` SignInLink case |
+| `tests/unit/auth/` | **new**: the five helper tests; `request-sign-in-link`, `request-login-sign-in-link`, `send-magic-link` and `auth-config` (issuing route 404s, verify stays open, nested `errorCallbackURL` passes Better Auth's check); `middleware.test.ts` nested-route expectations gain `?callbackURL=…` and a header case; `resolve-auth-terminal-step.test.ts` SignInLink case |
 
 ---
 
 ## Key decisions
 
-**One framework-agnostic service owns sending a sign-in link.** `requestSignInLink` holds normalisation, the per-email limit, the unknown-email skip and the `auth.api` call. The `/login` action, `04`'s "verify your email" prompt and `06`'s "verify your account email" step therefore share one budget and one rule. `disabledPaths` closes the HTTP route so nothing gets around it; `04`'s capture is the only other caller of `auth.api.signInMagicLink`.
+**One framework-agnostic service owns sending a sign-in link.** `requestSignInLink` holds normalisation, the per-email limit, the unknown-email check and the `auth.api` call. The `/login` action, `04`'s "verify your email" prompt and `06`'s "verify your account email" step therefore share one budget and one rule. `disabledPaths` closes the HTTP route so nothing gets around it; `04`'s capture is the only other caller of `auth.api.signInMagicLink`.
 
-**Skip unknown emails before issuing; match bodies, not timing.** Better Auth calls the sender even with `disableSignUp`. Checking first avoids an orphan `verification` row. Password sign-up already answers "User already exists", so equalising the latency of this form alone would not close enumeration; matching the response body and notice is the proportionate bar.
+**An unknown email is offered sign-up, not hidden.** Password sign-up already answers "User already exists", so masking the answer on this form alone would not close enumeration. Telling the reader no account uses the email and offering sign-up in place is the better path for a real person who mistyped or never signed up, and it lets failures read as failures instead of masquerading as success. The account is still checked before issuing, because Better Auth calls the sender even with `disableSignUp` and an unknown email would otherwise leave an orphan `verification` row. The limit stays per email only.
 
 **A hasher we own.** `04` must compute the identifier of a link it just captured. Owning SHA-256/base64url in `src/lib/helpers/` keeps that identifier stable even if Better Auth changes its internal `"hashed"` scheme.
 
@@ -247,7 +249,7 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 4. Ask the user to start the stack with `RESEND_API_KEY` unset (console transport). Signed out, open `/dashboard/assessments`. Confirm the redirect to `/login?callbackURL=%2Fdashboard%2Fassessments`. Sign in with a password; confirm you land on `/dashboard/assessments`.
 5. Repeat with **Continue with GitHub** from that URL and confirm the same landing. Force a GitHub failure (cancel on GitHub) and confirm `/login?callbackURL=…&error=access_denied` shows the message.
 6. On `/login`, choose **Email me a sign-in link** with an existing account's email in mixed case with spaces. Confirm the notice, one console email to the lowercase address, and a `verification` row whose identifier is the SHA-256 base64url of the token. Open the link: you are signed in on the destination and the row is gone.
-7. Request a link for an email with no account. The notice and the action response are identical, no email is logged, and no `verification` row is written.
+7. Request a link for an email with no account. The form shows the sign-up offer with the email carried into it (not into the URL), no email is logged, and no `verification` row is written.
 8. Request a fourth link for one email within 15 minutes and confirm the rate-limit message. Stop Redis and confirm the insurance limiter still limits.
 9. Open the link from step 6 again. `/login?callbackURL=…&error=INVALID_TOKEN` opens the sign-in-link form with "That link has expired or was already used." Ask the user to set a fresh row's `expiresAt` into the past in the Supabase dashboard, then confirm `EXPIRED_TOKEN` shows the expired copy.
 10. While signed in, open a dead link. Confirm you are redirected to the `callbackURL` destination, not `/dashboard`.
@@ -262,5 +264,6 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 
 - **Query strings in `callbackURL`.** A deep link's query (`?tab=…`) is dropped on sign-in. Default: accept. Revisit only if a protected page depends on its query for identity rather than view state.
 - **Per-email lockout.** Anyone can exhaust a victim's 3 links per 15 minutes. Default: accept. The window is short, and GitHub, password and `04`'s per-assessment **Send a new link** use separate budgets.
-- **No per-IP limit on the action.** Spraying many addresses costs Resend quota only for addresses with accounts. Default: none, since the README decides per email only. Add a coarse per-IP `RateLimiterRedis` if Resend usage shows abuse.
+- **Account existence is revealed on `/login`.** An unknown email is told so and offered sign-up, the same fact password sign-up already gives away. Default: accept.
+- **No per-IP limit on the action.** Spraying many addresses costs Resend quota only for addresses with accounts, and each probe spends that address's own budget. Default: none, since the README decides per email only. Add a coarse per-IP `RateLimiterRedis` if Resend usage shows abuse.
 - **Middleware to `proxy.ts`.** Next 16 renames middleware to proxy. Default: keep `src/middleware.ts`; a rename is its own PR.
