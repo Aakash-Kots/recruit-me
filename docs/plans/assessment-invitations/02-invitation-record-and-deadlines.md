@@ -19,7 +19,7 @@ Nothing in this series (README PR index). It builds on existing code:
 - `isUniqueViolation` (`src/server/services/organizations/helpers.ts`), used as in `create-lead.ts`.
 - `formatDateTime` (`src/lib/helpers/common/format-date-time.ts`) and `useLocalTimeZone` (`src/hooks/use-local-time-zone.ts`).
 
-Packages `date-fns` and `@date-fns/tz` are approved for this PR (README, Packages and environment). The user runs `bun add date-fns @date-fns/tz`.
+Packages `date-fns` and `@date-fns/tz` are approved for this PR (README, Packages and environment). Install them with `bun add date-fns @date-fns/tz` when this PR is implemented.
 
 ---
 
