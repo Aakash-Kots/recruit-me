@@ -33,7 +33,7 @@ export function AuthModeChoice({
     <div
       role="group"
       aria-label="Choose how to continue"
-      className={`flex gap-3 transition-opacity ${isRevealed ? "opacity-100" : "opacity-0"}`}
+      className={`flex flex-wrap gap-3 transition-opacity ${isRevealed ? "opacity-100" : "opacity-0"}`}
     >
       {Object.values(AuthTerminalMode).map((mode) => (
         <Button

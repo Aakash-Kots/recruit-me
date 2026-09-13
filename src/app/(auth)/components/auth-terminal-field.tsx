@@ -25,6 +25,8 @@ type AuthTerminalFieldProps = {
   isActive: boolean;
   errorMessage: string | null;
   isDisabled: boolean;
+  /** Prefilled when a value was carried over from another flow. */
+  defaultValue: string | undefined;
   /** Returns false when the answer was rejected, so focus stays on this field. */
   onAdvance: (step: AuthTerminalStep, rawValue: string) => boolean;
 };
@@ -44,6 +46,7 @@ export function AuthTerminalField({
   isActive,
   errorMessage,
   isDisabled,
+  defaultValue,
   onAdvance,
 }: AuthTerminalFieldProps) {
   const inputId = `auth-terminal-${step}`;
@@ -94,6 +97,7 @@ export function AuthTerminalField({
           required
           disabled={isDisabled}
           autoFocus={isActive}
+          defaultValue={defaultValue}
           aria-invalid={errorMessage !== null}
           aria-describedby={errorMessage === null ? undefined : errorId}
           onKeyDown={handleFieldKeyDown}

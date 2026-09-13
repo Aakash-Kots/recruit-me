@@ -26,6 +26,8 @@ export type AuthTerminalState = {
   /** How many steps of AUTH_TERMINAL_STEP_ORDER[mode] are revealed. */
   revealedStepCount: number;
   fieldError: AuthTerminalFieldError | null;
+  /** True only on arrival with a callback error, until the reader moves to another flow. */
+  isCallbackErrorVisible: boolean;
 };
 
 /** What one answered field means for the flow, decided in one pure pass. */
@@ -45,6 +47,7 @@ export type ResolveAuthTerminalStepInput = {
 export type AuthTerminalDispatch =
   | { kind: AuthTerminalDispatchKind.FinishWelcome }
   | { kind: AuthTerminalDispatchKind.ChooseMode; mode: AuthTerminalMode }
+  | { kind: AuthTerminalDispatchKind.SwitchMode; mode: AuthTerminalMode }
   | {
       kind: AuthTerminalDispatchKind.Step;
       step: AuthTerminalStep;

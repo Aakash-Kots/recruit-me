@@ -1,13 +1,11 @@
 import { parseArgs } from "node:util";
 import { env } from "@/env";
+import { SIGN_IN_LINK_EXPIRES_IN_MINUTES } from "@/lib/constants/auth";
 import { EmailTemplateKind } from "@/lib/enums/email";
 import { sendEmail } from "@/server/services/email/send-email";
 
 // Checks the transport, sender domain and rendering before any product flow
 // depends on them. Usage: bun scripts/dev/send-test-email.ts --to=<address>
-
-// Copy only: the URL below is a dummy `/login` link, not a real sign-in token.
-const SIGN_IN_LINK_EXPIRES_IN_MINUTES = 15;
 
 const { values } = parseArgs({
   options: { to: { type: "string" } },
@@ -25,6 +23,7 @@ try {
     template: {
       kind: EmailTemplateKind.SignInLink,
       props: {
+        // Copy only: a dummy `/login` link, not a real sign-in token.
         signInUrl: `${env.BETTER_AUTH_URL}/login`,
         expiresInMinutes: SIGN_IN_LINK_EXPIRES_IN_MINUTES,
       },
@@ -32,6 +31,9 @@ try {
   });
   console.log(delivery);
 } catch (error) {
-  console.error(error instanceof Error ? error.constructor.name : "Unknown error", error);
+  console.error(
+    error instanceof Error ? error.constructor.name : "Unknown error",
+    error,
+  );
   process.exit(1);
 }

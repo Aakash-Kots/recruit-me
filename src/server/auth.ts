@@ -2,7 +2,11 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { REQUEST_PATHNAME_HEADER } from "@/lib/constants/auth";
 import { AppRoute } from "@/lib/enums/routes";
+import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
+import { resolveSafeCallbackPath } from "@/lib/helpers/auth/resolve-safe-callback-path";
+import type { RedirectSignedInUserInput } from "@/lib/types/auth";
 import { auth } from "@/server/auth-config";
 
 // /////////////////////////////////////////////
@@ -20,8 +24,26 @@ export const getUser = cache(async () => {
 /** The signed-in user, redirecting to login when the session does not resolve. */
 export async function requireUser() {
   const user = await getUser();
-  if (!user) redirect(AppRoute.Login);
+  if (!user) {
+    const requestHeaders = await headers();
+    redirect(
+      buildAuthRouteHref({
+        route: AppRoute.Login,
+        callbackPath: resolveSafeCallbackPath(
+          requestHeaders.get(REQUEST_PATHNAME_HEADER) ?? undefined,
+        ),
+      }),
+    );
+  }
   return user;
+}
+
+/** Send a signed-in visitor of an auth page to their destination instead of the form. */
+export async function redirectSignedInUser({
+  callbackURL,
+}: RedirectSignedInUserInput): Promise<void> {
+  const user = await getUser();
+  if (user) redirect(resolveSafeCallbackPath(callbackURL));
 }
 
 /** Resolve the full session (user + session row) for the current request. */

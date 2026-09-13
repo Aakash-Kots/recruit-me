@@ -223,7 +223,7 @@ The SDK also prints its own `[Resend API Error]` line (status, name, message, pa
 | `EmailSendTransientError` | `EMAIL_SEND_TRANSIENT` | Network failure (`statusCode: null`), `rate_limit_exceeded`, or `>= 500` | Passes through, so Inngest retries |
 | `EmailQuotaExceededError` | `EMAIL_QUOTA_EXCEEDED` | `daily_quota_exceeded` or `monthly_quota_exceeded` (D1) | `NonRetriableError`; a tagged `console.error` log alerts (D4) |
 
-This follows the `GithubTransientError` / `GithubRestError` split. The class is the retry signal, so no caller parses messages or status codes. No `to-inngest-error.ts` changes in this PR because no worker sends yet. `04` adds these classes to `workers/activities/assessments/to-inngest-error.ts` alongside its first send activity. `03`'s sign-in-link service, the one direct caller, catches all five and gives the same generic answer, since the login page must not reveal whether an account exists.
+This follows the `GithubTransientError` / `GithubRestError` split. The class is the retry signal, so no caller parses messages or status codes. No `to-inngest-error.ts` changes in this PR because no worker sends yet. `04` adds these classes to `workers/activities/assessments/to-inngest-error.ts` alongside its first send activity. `03`'s sign-in-link service, the one direct caller, lets them propagate, and the `/login` action maps them to one retryable message.
 
 ---
 

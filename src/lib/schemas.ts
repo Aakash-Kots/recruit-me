@@ -169,6 +169,15 @@ export const signUpSchema = z.object({
 });
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
+/** Email and post-sign-in destination for a sign-in link request. */
+export const signInLinkRequestSchema = z.object({
+  // Trimmed before the format check: the service normalises, but only a value
+  // that reaches it can be normalised.
+  email: z.string().trim().pipe(z.email("Enter a valid email address")),
+  callbackPath: z.string(),
+});
+export type SignInLinkRequestInput = z.infer<typeof signInLinkRequestSchema>;
+
 // /////////////////////////////////////////////
 /* Resume ingestion */
 // /////////////////////////////////////////////
