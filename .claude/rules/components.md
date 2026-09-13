@@ -20,6 +20,10 @@ paths:
 ## Tailwind
 
 - **Semantic tokens only** — `bg-primary`, `text-muted-foreground`, `border-input`, etc. Never raw palette classes (`bg-blue-500`, `text-gray-400`).
+- **Email templates are exempt** — `src/server/email/templates/**` renders for email clients, which
+  support neither CSS variables nor Tailwind classes. Build from `@react-email/components`
+  primitives with inline `style` objects and colours from `EMAIL_THEME`; no shadcn, Phosphor, or
+  `cursor-pointer`. Section order, sub-components, and typed props still apply.
 
 ## Component Rules
 

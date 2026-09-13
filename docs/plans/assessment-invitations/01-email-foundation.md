@@ -10,7 +10,7 @@ This PR sends no product email. It ships the shared layout and the generic sign-
 
 ## Depends on
 
-Nothing in this series. Existing code it builds on: the typed env in `src/env.ts` (optional provider keys such as `INNGEST_EVENT_KEY`), the provider seam in `src/server/sandbox/sandbox-provider.ts` + `resolve-sandbox-provider.ts`, `AppError` in `src/lib/errors/common.ts`, the transient/permanent error split in `src/lib/errors/github.ts` (`GithubTransientError` / `GithubRestError`), the React-rendering service `src/server/services/resume-revision/render-resume-pdf.tsx` and its unit test, and `parseArgs` scripts in `scripts/dev/`. Packages `resend` and `@react-email/components` are approved (README, Packages and environment); the user installs them when this PR is implemented.
+Nothing in this series. Existing code it builds on: the typed env in `src/env.ts` (optional provider keys such as `INNGEST_EVENT_KEY`), the provider seam in `src/server/sandbox/sandbox-provider.ts` + `resolve-sandbox-provider.ts`, `AppError` in `src/lib/errors/common.ts`, the transient/permanent error split in `src/lib/errors/github.ts` (`GithubTransientError` / `GithubRestError`), the React-rendering service `src/server/services/resume-revision/render-resume-pdf.tsx` and its unit test, and `parseArgs` scripts in `scripts/dev/`. Packages `resend` and `@react-email/components` are approved (README, Packages and environment); `bun add` installs them when this PR is implemented.
 
 ---
 
@@ -24,10 +24,9 @@ caller: Inngest activity for every product email (04, 07)
   ▼
 src/server/services/email/send-email.ts
   1. renderEmail(template)             ─► { subject, html, text }        (render-email.tsx)
-  2. resolveEmailTransport()           ─► memoized EmailTransport
-       resolveEmailTransportKind({ resendApiKey, appUrl })               (pure, src/lib)
+  2. resolveEmailTransport()           ─► memoized EmailTransport (one decision, in this file)
          key set                       ─► Resend
-         no key, localhost origin      ─► Console
+         no key, isLocalAppOrigin(url) ─► Console        (pure boolean helper, src/lib; never sees the key)
          no key, any other origin      ─► throw EmailNotConfiguredError
   3. transport.send({ from: env.EMAIL_FROM, to, subject, html, text })
   ▼
@@ -75,9 +74,9 @@ EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
 ```bash
 # --- Email (Resend) ---
 # API key from resend.com > API Keys (sending access only). Leave unset on a local
-# stack: emails print to the Hono / Next console instead. Required whenever
+# stack and emails print to the Hono / Next console instead. Required whenever
 # BETTER_AUTH_URL is not a localhost origin; sending fails loudly without it.
-# RESEND_API_KEY="re_<api-key>"
+RESEND_API_KEY="re_<api-key>"
 # A sender on a domain verified in Resend. The default delivers only to the
 # Resend account owner's own address.
 EMAIL_FROM="recruit-me <onboarding@resend.dev>"
@@ -136,11 +135,13 @@ export type OutboundEmail = RenderedEmail & {
   to: string;
 };
 
+// A Resend delivery always carries the id Resend assigned; a console delivery
+// never does. A flat `providerMessageId: string | null` would let a Resend
+// delivery report no id, which 08's webhook match can never happen to receive.
 /** The JSON-safe result of a send; never carries the body or a link. */
-export type EmailDelivery = {
-  transportKind: EmailTransportKind;
-  providerMessageId: string | null;
-};
+export type EmailDelivery =
+  | { transportKind: EmailTransportKind.Resend; providerMessageId: string }
+  | { transportKind: EmailTransportKind.Console; providerMessageId: null };
 ```
 
 `EmailTemplateInput` is a discriminated union with one member today. `04` adds `Invitation` and `InvitationResent`, `07` adds the reminder and closure kinds. Each new member makes `renderEmail`'s `switch` non-exhaustive until its case is written, so the compiler catches a template with no renderer. These types live in `src/lib/types/` because callers in `workers/` and `src/app/` build the input. They carry no infra.
@@ -189,18 +190,22 @@ The unit test below proves attribute escaping on the sign-in template; `04` adds
 `src/server/services/email/send-email.ts`: `sendEmail({ to, template }: SendEmailInput): Promise<EmailDelivery>`.
 
 - Renders, resolves the transport, calls `transport.send({ from: env.EMAIL_FROM, to, ...rendered })`, and returns its `EmailDelivery`.
-- `resolveEmailTransport()` is a non-exported helper in the same file. It memoizes one transport per process, like `resolveSandboxProvider`, so a cron run that sends many emails builds one Resend client.
+- `resolveEmailTransport()` is a non-exported helper in the same file and the only place the transport is chosen. It memoizes one transport per kind, like `resolveSandboxProvider`, so a cron run that sends many emails builds one Resend client. The API key goes from `env` straight to `createResendEmailTransport` inside `src/server/`; the `src/lib` helper `isLocalAppOrigin(appUrl)` answers only whether the origin is local.
 - **One provider call, no internal retry, no queue.** An email goes out when `sendEmail` is called, never later. Retry policy belongs to the caller: Inngest for every product email, the person clicking again for `03`'s login-page link.
 - **No `tags` parameter in this PR.** `08-assessment-progress.md` adds an optional `tags` field to `SendEmailInput`, passes it to `resend.emails.send`, and sets tags at the invitation-series call sites.
 
-`createResendEmailTransport(apiKey)` constructs the `Resend` client inside the factory and calls `resend.emails.send({ from, to, subject, html, text })`. The SDK returns `{ data, error }` instead of throwing:
+`createResendEmailTransport(apiKey)` constructs the `Resend` client inside the factory and calls `resend.emails.send({ from, to, subject, html, text })`. The SDK never throws for a send failure; it always returns `{ data, error }`:
 
 | Outcome | Result |
 |---|---|
 | `data.id` | `{ transportKind: Resend, providerMessageId: data.id }` |
-| `error` with status `429` or `≥ 500` | `EmailSendTransientError` |
-| `error` with any other status (invalid key, unverified sender, validation) | `EmailSendRejectedError` (message carries Resend's `name`) |
-| SDK throws (network, timeout) | `EmailSendTransientError` |
+| `error.statusCode === null` (a fetch rejection — DNS, reset, timeout — the SDK turns into `application_error`) | `EmailSendTransientError` |
+| `error.name === "rate_limit_exceeded"` (429, the per-second limit) | `EmailSendTransientError` |
+| `error.statusCode >= 500` | `EmailSendTransientError` |
+| `error.name` is `"daily_quota_exceeded"` or `"monthly_quota_exceeded"` (also 429) | `EmailQuotaExceededError`, non-retriable; first logs `console.error("[email] Resend quota exceeded", { name, message })` (D1, D4) |
+| anything else (invalid key — live Resend returns `401 validation_error` — unverified sender, validation) | `EmailSendRejectedError` |
+
+The SDK also prints its own `[Resend API Error]` line (status, name, message, path; no recipient or body) whenever `NODE_ENV !== "production"`, which includes the Hono image.
 
 `createConsoleEmailTransport()` prints one `console.info` block (`[email] to=… from=… subject=…`, then the plain-text body, which includes the link) and returns `{ transportKind: Console, providerMessageId: null }`. The HTML is not printed. The text part is what a developer needs: the link.
 
@@ -214,10 +219,11 @@ The unit test below proves attribute escaping on the sign-in template; `04` adds
 |---|---|---|---|
 | `EmailNotConfiguredError` | `EMAIL_NOT_CONFIGURED` | No key on a non-local origin | `NonRetriableError` |
 | `EmailRenderError` | `EMAIL_RENDER_FAILED` | A template threw during render | `NonRetriableError` |
-| `EmailSendRejectedError` | `EMAIL_SEND_REJECTED` | Resend refused the request (4xx other than 429) | `NonRetriableError` |
-| `EmailSendTransientError` | `EMAIL_SEND_TRANSIENT` | Network failure, 429, 5xx | Passes through, so Inngest retries |
+| `EmailSendRejectedError` | `EMAIL_SEND_REJECTED` | Resend refused the request (any error other than the rows below) | `NonRetriableError` |
+| `EmailSendTransientError` | `EMAIL_SEND_TRANSIENT` | Network failure (`statusCode: null`), `rate_limit_exceeded`, or `>= 500` | Passes through, so Inngest retries |
+| `EmailQuotaExceededError` | `EMAIL_QUOTA_EXCEEDED` | `daily_quota_exceeded` or `monthly_quota_exceeded` (D1) | `NonRetriableError`; a tagged `console.error` log alerts (D4) |
 
-This follows the `GithubTransientError` / `GithubRestError` split. The class is the retry signal, so no caller parses messages or status codes. No `to-inngest-error.ts` changes in this PR because no worker sends yet. `04` adds these classes to `workers/activities/assessments/to-inngest-error.ts` alongside its first send activity. `03`'s sign-in-link service, the one direct caller, catches all four and gives the same generic answer, since the login page must not reveal whether an account exists.
+This follows the `GithubTransientError` / `GithubRestError` split. The class is the retry signal, so no caller parses messages or status codes. No `to-inngest-error.ts` changes in this PR because no worker sends yet. `04` adds these classes to `workers/activities/assessments/to-inngest-error.ts` alongside its first send activity. `03`'s sign-in-link service, the one direct caller, catches all five and gives the same generic answer, since the login page must not reveal whether an account exists.
 
 ---
 
@@ -235,8 +241,11 @@ This PR writes no database rows. Its only side effect is an outbound email.
 
 **README invariants.** This PR establishes none of 1–12. It supplies the send primitive that invariant **7** ("an email is sent only if its eligibility holds when it is sent") depends on. Because `sendEmail` delivers on the call and never defers or retries internally, "when it is sent" means "when `sendEmail` is called", so `04` and `07` meet invariant 7 by running `resolveInvitationEmailEligibility` in the same step immediately before the call. `04` introduces the eligibility tests for emails 1–2; `07` extends them for 3–7. This PR's tests cover transport selection (the production guard) and rendering:
 
-- `tests/unit/email/resolve-email-transport-kind.test.ts`
-- `tests/unit/email/render-email.test.tsx`
+- `tests/unit/email/is-local-app-origin.test.ts`
+- `tests/unit/email/send-email.test.ts` (env and the Resend SDK mocked)
+- `tests/unit/email/resend-email-transport.test.ts` (every Resend error shape mocked)
+- `tests/unit/email/email-delivery.test.ts` (type-level, enforced by `tsc`)
+- `tests/unit/email/render-email.test.ts`
 
 ---
 
@@ -258,14 +267,14 @@ None. The templates are server-rendered email bodies, not app UI.
 
 | Path | Change |
 |---|---|
-| `package.json`, `bun.lock` | `resend`, `@react-email/components` (approved; installed by the user) |
+| `package.json`, `bun.lock` | `resend`, `@react-email/components` (approved; installed with `bun add`) |
 | `src/env.ts` | `RESEND_API_KEY` (optional), `EMAIL_FROM` (default) in `server` |
 | `.env.example` | `# --- Email (Resend) ---` section |
 | `src/lib/enums/email.ts` | **new**: `EmailTransportKind`, `EmailTemplateKind` |
 | `src/lib/types/email.ts` | **new**: `SignInLinkEmailProps`, `EmailTemplateInput`, `SendEmailInput`, `RenderedEmail`, `OutboundEmail`, `EmailDelivery` |
-| `src/lib/constants/email.ts` | **new**: `EMAIL_LOCAL_HOSTNAMES`, `EMAIL_THEME` |
-| `src/lib/errors/email.ts` | **new**: `EmailNotConfiguredError`, `EmailRenderError`, `EmailSendRejectedError`, `EmailSendTransientError` |
-| `src/lib/helpers/email/resolve-email-transport-kind.ts` | **new**: pure; `{ resendApiKey, appUrl }` → `EmailTransportKind` or throw |
+| `src/lib/constants/email.ts` | **new**: `EMAIL_LOCAL_HOSTNAMES`, `EMAIL_LOCAL_HOSTNAME_SUFFIX`, `EMAIL_THEME` |
+| `src/lib/errors/email.ts` | **new**: `EmailNotConfiguredError`, `EmailRenderError`, `EmailSendRejectedError`, `EmailSendTransientError`, `EmailQuotaExceededError` |
+| `src/lib/helpers/email/is-local-app-origin.ts` | **new**: pure; `appUrl` → `boolean` |
 | `src/server/email/email-transport.ts` | **new**: `EmailTransport` seam type |
 | `src/server/email/resend-email-transport.ts` | **new**: `createResendEmailTransport` |
 | `src/server/email/console-email-transport.ts` | **new**: `createConsoleEmailTransport` |
@@ -273,10 +282,10 @@ None. The templates are server-rendered email bodies, not app UI.
 | `src/server/email/templates/sign-in-link-email.tsx` | **new**: `SignInLinkEmail` |
 | `src/server/services/email/render-email.tsx` | **new**: `renderEmail` |
 | `src/server/services/email/send-email.ts` | **new**: `sendEmail`; memoized transport resolution |
-| `scripts/dev/send-test-email.ts` | **new**: `--to=<address>`; sends the sign-in-link template (URL `${BETTER_AUTH_URL}/login`) and prints the `EmailDelivery` |
+| `scripts/dev/send-test-email.ts` | **new**: `--to=<address>`; sends the sign-in-link template (URL `${BETTER_AUTH_URL}/login`, `expiresInMinutes` from a file-local, unexported `SIGN_IN_LINK_EXPIRES_IN_MINUTES = 15`) and prints the `EmailDelivery` |
 | `.claude/rules/components.md` | Email-template exemption line under `## Tailwind` |
-| `tests/unit/email/resolve-email-transport-kind.test.ts` | **new** |
-| `tests/unit/email/render-email.test.tsx` | **new** (`vitest.config.ts` already collects `*.test.tsx`) |
+| `tests/unit/email/is-local-app-origin.test.ts`, `send-email.test.ts`, `resend-email-transport.test.ts`, `email-delivery.test.ts` | **new** |
+| `tests/unit/email/render-email.test.ts` | **new**: calls `renderEmail` with data, no JSX |
 
 ---
 
@@ -288,7 +297,7 @@ None. The templates are server-rendered email bodies, not app UI.
 
 **One `sendEmail`, one template union.** A caller names a template kind and its props; the renderer picks the component and the subject. Adding an email is a compile-checked change in one place, and every email gets the layout, the text part and the error mapping for free.
 
-**Typed error classes carry the retry decision.** Four classes, split by whether a later attempt can succeed, so `to-inngest-error.ts` maps by `instanceof` exactly as it does for GitHub.
+**Typed error classes carry the retry decision.** Five classes, split by whether a later attempt can succeed, so `to-inngest-error.ts` maps by `instanceof` exactly as it does for GitHub.
 
 **No-dead-code, decided: the sign-in template ships with a script as its first caller.** The layout alone has no caller, and `03` and `04` are the first product callers. This PR ships the generic sign-in-link template, the one `03` needs and the least product-specific, plus `scripts/dev/send-test-email.ts`, the first caller. The script is a real operational caller: it is how a developer or a new environment checks the key, the sender domain and rendering before any product flow depends on them, in the manner of the existing `scripts/dev/debug-workbench-*.ts`. `03` then wires `sendMagicLink` to `sendEmail` with no change to this PR's code.
 
@@ -318,13 +327,12 @@ None. The templates are server-rendered email bodies, not app UI.
 ## Verification
 
 1. `bun run check` passes, including `daemon:check` (nothing added to `src/lib/` imports an SDK). `db:generate` emits nothing.
-2. `tests/unit/email/resolve-email-transport-kind.test.ts`:
-   - key set with a public origin → `Resend`;
-   - key set with `http://localhost:3000` → `Resend`;
-   - no key with `http://localhost:3000`, `http://127.0.0.1:3000`, `http://[::1]:3000` or `http://app.localhost:3000` → `Console`;
-   - no key with `https://recruit-me.example` → throws `EmailNotConfiguredError`;
-   - no key with `https://localhost.example.com` → throws (suffix match only on `.localhost`).
-3. `tests/unit/email/render-email.test.tsx`, rendering the `SignInLink` kind:
+2. Transport selection and error classification:
+   - `is-local-app-origin.test.ts`: `localhost`, `127.0.0.1`, `[::1]`, `app.localhost` are local; `recruit-me.example`, `localhost.example.com`, `mylocalhost` are not;
+   - `send-email.test.ts` (mocked `@/env` and `resend`): key + localhost → Resend delivery, nothing printed; no key + localhost → console delivery with the link printed, SDK untouched; no key + public origin → `EmailNotConfiguredError`, nothing sent or printed;
+   - `resend-email-transport.test.ts` (mocked `emails.send`): success → `{ Resend, providerMessageId }`; `statusCode: null`, `429 rate_limit_exceeded`, `500`, `502` → transient; `429 daily/monthly_quota_exceeded` → `EmailQuotaExceededError` and the only case that logs the alert tag; `401 validation_error`, `401 missing_api_key`, `403 invalid_api_key`, `403 invalid_from_address`, `422 validation_error` → rejected;
+   - `email-delivery.test.ts`: a Resend delivery without an id and a console delivery with one fail to compile; checking `transportKind` narrows `providerMessageId`.
+3. `tests/unit/email/render-email.test.ts`, rendering the `SignInLink` kind:
    - the subject is "Your recruit-me sign-in link";
    - the HTML contains the button `href` and the layout footer;
    - the text contains the URL and "expires in 15 minutes" and no `<` tags;

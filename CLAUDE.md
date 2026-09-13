@@ -52,7 +52,7 @@ so several worktrees can run stacks at once. Set `PORT` to pin the frontend port
 
 - **Never run db commands** — do not run `db:generate`, `db:migrate`, or `db:studio`. After schema changes, tell the user what to run.
 - **Never hand-write migrations** — edit only `src/server/db/schema.ts`; never edit `src/server/db/migrations/`.
-- **Never install or update packages without being asked**, and never `git add .`.
+- **Bun commands are allowed** — install packages (`bun add`, `bun install`), run scripts, tests and checks. The exceptions are the db commands above and the dev servers below. Never `git add .`.
 - **Never start dev servers** — do not run `bun run all`, `bun dev`, `bun run server`, or `bun run inngest:dev`, in the foreground or the background, on any port. The user runs the stack themselves. To verify a change, use `bun run check` and unit tests; when something genuinely needs a running server, say what you want to exercise and ask the user to start it.
 
 ### Environment Variables
