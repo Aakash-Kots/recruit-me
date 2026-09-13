@@ -101,4 +101,29 @@ describe("resolveAuthTerminalStep", () => {
       }),
     ).toEqual({ kind: AuthTerminalStepOutcomeKind.Ready });
   });
+
+  // The sign-in-link flow has only one step, so a valid email is ready to
+  // submit rather than advancing to a field that does not exist.
+  test("a valid email is ready to submit on the sign-in-link flow", () => {
+    const outcome = resolveAuthTerminalStep({
+      mode: AuthTerminalMode.SignInLink,
+      step: AuthTerminalStep.Email,
+      rawValue: "ada@lovelace.dev",
+    });
+
+    expect(outcome).toEqual({ kind: AuthTerminalStepOutcomeKind.Ready });
+  });
+
+  test("rejects a malformed email on the sign-in-link flow", () => {
+    const outcome = resolveAuthTerminalStep({
+      mode: AuthTerminalMode.SignInLink,
+      step: AuthTerminalStep.Email,
+      rawValue: "nope",
+    });
+
+    expect(outcome).toEqual({
+      kind: AuthTerminalStepOutcomeKind.Invalid,
+      message: "Enter a valid email address",
+    });
+  });
 });

@@ -1,11 +1,14 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
-import { bearer, organization } from "better-auth/plugins";
+import { bearer, magicLink, organization } from "better-auth/plugins";
 import { env } from "@/env";
+import { SIGN_IN_LINK_EXPIRES_IN_MINUTES } from "@/lib/constants/auth";
+import { hashMagicLinkToken } from "@/lib/helpers/auth/hash-magic-link-token";
 import { authDatabaseHooks } from "@/server/auth-hooks";
 import { db } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
+import { sendMagicLink } from "@/server/services/auth/send-magic-link";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -16,6 +19,9 @@ const trustedOrigins = [env.FRONTEND_URL];
 /** Returned to any caller of the plugin's update endpoint that carries a slug. */
 const ORGANIZATION_SLUG_IMMUTABLE_MESSAGE =
   "Workspace URLs cannot change once created";
+
+/** The magic-link plugin's issuing endpoint, relative to the auth base path. */
+const MAGIC_LINK_SIGN_IN_PATH = "/sign-in/magic-link";
 
 // /////////////////////////////////////////////
 /* Auth */
@@ -39,6 +45,9 @@ export const auth = betterAuth({
     },
   }),
   databaseHooks: authDatabaseHooks,
+  // Closes the public HTTP route so every sent link passes requestSignInLink's
+  // per-email limit; auth.api calls never go through disabledPaths.
+  disabledPaths: [MAGIC_LINK_SIGN_IN_PATH],
   // Most developers' GitHub primary email differs from the one they sign up
   // with, so without this an email/password user could never link GitHub. Safe:
   // the link branch derives userId and email from the session, not the request.
@@ -77,6 +86,15 @@ export const auth = betterAuth({
           }
         },
       },
+    }),
+    magicLink({
+      // Seconds, not minutes.
+      expiresIn: SIGN_IN_LINK_EXPIRES_IN_MINUTES * 60,
+      // Verify refuses to create a user, so links only ever reach existing accounts.
+      disableSignUp: true,
+      // A hasher we own, so our code can compute a link's stored identifier.
+      storeToken: { type: "custom-hasher", hash: hashMagicLinkToken },
+      sendMagicLink,
     }),
   ],
   trustedOrigins,

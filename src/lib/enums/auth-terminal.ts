@@ -33,6 +33,8 @@ export enum AuthTerminalStepOutcomeKind {
 export enum AuthTerminalDispatchKind {
   FinishWelcome = "finish_welcome",
   ChooseMode = "choose_mode",
+  /** Move from a running flow straight into another, without the choice screen. */
+  SwitchMode = "switch_mode",
   Step = "step",
   /** Abandon the flow and return to the choice, for a mis-clicked button. */
   Back = "back",

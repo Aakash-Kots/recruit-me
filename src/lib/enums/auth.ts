@@ -19,6 +19,7 @@ export enum GithubAuthMode {
 export enum AuthTerminalMode {
   SignIn = "sign_in",
   SignUp = "sign_up",
+  SignInLink = "sign_in_link",
 }
 
 // Only codes a real user can reach are listed. Better Auth emits others for
@@ -32,4 +33,27 @@ export enum OAuthCallbackError {
   UnableToLinkAccount = "unable_to_link_account",
   AccountAlreadyLinked = "account_already_linked_to_different_user",
   UnableToGetUserInfo = "unable_to_get_user_info",
+}
+
+/** `error` values the magic-link verify endpoint appends on its errorCallbackURL redirect. */
+export enum MagicLinkCallbackError {
+  ExpiredToken = "EXPIRED_TOKEN",
+  InvalidToken = "INVALID_TOKEN",
+  NewUserSignupDisabled = "new_user_signup_disabled",
+  FailedToCreateSession = "failed_to_create_session",
+}
+
+/** The states an auth form's status row can be in. */
+export enum AuthFormStatus {
+  Idle = "idle",
+  Error = "error",
+  Notice = "notice",
+  /** A sign-in link was asked for an email with no account; sign-up is offered. */
+  AccountNotFound = "account_not_found",
+}
+
+/** How a sign-in link request from the login page ended, short of a failure. */
+export enum SignInLinkRequestOutcome {
+  Sent = "sent",
+  AccountNotFound = "account_not_found",
 }

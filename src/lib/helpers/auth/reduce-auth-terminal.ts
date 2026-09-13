@@ -26,7 +26,11 @@ export function reduceAuthTerminal(
 
       return state.mode === null
         ? { ...state, phase: AuthTerminalPhase.Choosing }
-        : { ...state, phase: AuthTerminalPhase.Prompting, revealedStepCount: 1 };
+        : {
+            ...state,
+            phase: AuthTerminalPhase.Prompting,
+            revealedStepCount: 1,
+          };
     }
 
     // Accepted while the greeting is still typing, not only once it finishes:
@@ -40,6 +44,23 @@ export function reduceAuthTerminal(
         mode: dispatch.mode,
         revealedStepCount: 1,
         fieldError: null,
+        isCallbackErrorVisible: false,
+      };
+    }
+
+    // Unguarded by phase, unlike ChooseMode: this is a reader already inside a
+    // flow asking for a different one, not the double-click the choice buttons
+    // need protecting from.
+    case AuthTerminalDispatchKind.SwitchMode: {
+      if (state.phase !== AuthTerminalPhase.Prompting) return state;
+      if (state.mode === dispatch.mode) return state;
+
+      return {
+        phase: AuthTerminalPhase.Prompting,
+        mode: dispatch.mode,
+        revealedStepCount: 1,
+        fieldError: null,
+        isCallbackErrorVisible: false,
       };
     }
 
@@ -54,6 +75,7 @@ export function reduceAuthTerminal(
         mode: null,
         revealedStepCount: 0,
         fieldError: null,
+        isCallbackErrorVisible: false,
       };
     }
 
@@ -77,7 +99,8 @@ export function reduceAuthTerminal(
       }
 
       const order = AUTH_TERMINAL_STEP_ORDER[state.mode];
-      const nextRevealedStepCount = order.indexOf(dispatch.outcome.nextStep) + 1;
+      const nextRevealedStepCount =
+        order.indexOf(dispatch.outcome.nextStep) + 1;
 
       return {
         ...state,

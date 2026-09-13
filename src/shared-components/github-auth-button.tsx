@@ -19,9 +19,11 @@ type GithubAuthButtonProps =
       /** Opens a session: signs in an existing user, or creates one. */
       mode: GithubAuthMode.SignIn;
       label: string;
-      callbackUrl: AppRoute;
-      newUserCallbackUrl: AppRoute;
-      errorCallbackUrl: AppRoute;
+      // Already a safe relative path: the auth terminal resolves it with
+      // resolveSafeCallbackPath/buildAuthRouteHref before it reaches here.
+      callbackUrl: string;
+      newUserCallbackUrl: string;
+      errorCallbackUrl: string;
     }
   | {
       /** Attaches GitHub to the session that already exists. */
