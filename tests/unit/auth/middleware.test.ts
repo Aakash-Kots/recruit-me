@@ -1,15 +1,30 @@
 import { describe, expect, test } from "vitest";
 import { NextRequest } from "next/server";
+import { REQUEST_PATHNAME_HEADER } from "@/lib/constants/auth";
 import { AppRoute } from "@/lib/enums/routes";
 import { middleware } from "@/middleware";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const DEV_SESSION_COOKIE = "better-auth.session_token=abc.def";
+
+// Next carries headers overridden for the downstream request on the response,
+// each under this prefix.
+const OVERRIDDEN_PATHNAME_HEADER = `x-middleware-request-${REQUEST_PATHNAME_HEADER}`;
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-function buildRequest(pathname: string, cookie?: string): NextRequest {
+function buildRequest(
+  pathname: string,
+  cookie?: string,
+  extraHeaders: Record<string, string> = {},
+): NextRequest {
   return new NextRequest(`http://localhost:3000${pathname}`, {
-    headers: cookie ? { cookie } : {},
+    headers: cookie ? { cookie, ...extraHeaders } : extraHeaders,
   });
 }
 
@@ -35,7 +50,7 @@ describe("middleware", () => {
 
   test("a protected route passes through with a dev session cookie", () => {
     const response = middleware(
-      buildRequest(AppRoute.Dashboard, "better-auth.session_token=abc.def"),
+      buildRequest(AppRoute.Dashboard, DEV_SESSION_COOKIE),
     );
 
     expect(response.headers.get("location")).toBeNull();
@@ -62,12 +77,14 @@ describe("middleware", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
-  test("a workspace route without a session redirects to login", () => {
-    const response = middleware(buildRequest(`${AppRoute.OrgRoot}/acme/members`));
+  test("a workspace route without a session redirects to login with its path", () => {
+    const response = middleware(
+      buildRequest(`${AppRoute.OrgRoot}/acme/members`),
+    );
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      `http://localhost:3000${AppRoute.Login}`,
+      `http://localhost:3000${AppRoute.Login}?callbackURL=%2Forg%2Facme%2Fmembers`,
     );
   });
 
@@ -77,7 +94,38 @@ describe("middleware", () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      `http://localhost:3000${AppRoute.Login}`,
+      `http://localhost:3000${AppRoute.Login}?callbackURL=%2Fdashboard%2Fsettings`,
+    );
+  });
+
+  // A callback path never carries a query, so it survives nesting in errorCallbackURL.
+  test("a redirect carries only the pathname, not the query string", () => {
+    const response = middleware(buildRequest(`${AppRoute.Assessments}?tab=x`));
+
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000${AppRoute.Login}?callbackURL=%2Fdashboard%2Fassessments`,
+    );
+  });
+
+  test("a signed-in request forwards its pathname to the downstream request", () => {
+    const response = middleware(
+      buildRequest(`${AppRoute.Assessments}?tab=x`, DEV_SESSION_COOKIE),
+    );
+
+    expect(response.headers.get(OVERRIDDEN_PATHNAME_HEADER)).toBe(
+      AppRoute.Assessments,
+    );
+  });
+
+  test("a client-sent pathname header is overwritten", () => {
+    const response = middleware(
+      buildRequest(AppRoute.Assessments, DEV_SESSION_COOKIE, {
+        [REQUEST_PATHNAME_HEADER]: "/evil",
+      }),
+    );
+
+    expect(response.headers.get(OVERRIDDEN_PATHNAME_HEADER)).toBe(
+      AppRoute.Assessments,
     );
   });
 });

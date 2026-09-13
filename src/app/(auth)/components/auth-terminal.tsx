@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useReducer } from "react";
+import { useCallback, useState, useReducer } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AuthModeChoice } from "@/app/(auth)/components/auth-mode-choice";
 import { AuthTerminalFlow } from "@/app/(auth)/components/auth-terminal-flow";
@@ -11,7 +11,7 @@ import {
   AUTH_TERMINAL_TYPING_DELAY_MS,
   AUTH_TERMINAL_WELCOME_TEXT,
 } from "@/lib/constants/auth-terminal";
-import type { AuthTerminalMode } from "@/lib/enums/auth";
+import { AuthFormStatus, AuthTerminalMode } from "@/lib/enums/auth";
 import {
   AuthTerminalDispatchKind,
   AuthTerminalPhase,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/enums/auth-terminal";
 import { reduceAuthTerminal } from "@/lib/helpers/auth/reduce-auth-terminal";
 import { resolveAuthTerminalStep } from "@/lib/helpers/auth/resolve-auth-terminal-step";
+import type { AuthCallbackError, AuthFormState } from "@/lib/types/auth";
 import type { AuthTerminalState } from "@/lib/types/auth-terminal";
 
 // /////////////////////////////////////////////
@@ -31,8 +32,10 @@ type AuthTerminalProps = {
   routeMode: AuthTerminalMode;
   /** Non-null on /signup, so the deep link skips the mode buttons. */
   initialMode: AuthTerminalMode | null;
-  /** Copy carried back on an OAuth redirect, when the round trip failed. */
-  callbackErrorMessage: string | null;
+  /** Safe destination the terminal resumes to after a successful sign-in. */
+  callbackPath: string;
+  /** Copy and resume flow carried back on a failed OAuth or dead sign-in link. */
+  callbackError: AuthCallbackError | null;
 };
 
 // /////////////////////////////////////////////
@@ -41,22 +44,23 @@ type AuthTerminalProps = {
 
 /** Seed the reducer from the route and from how the reader arrived on it. */
 function toInitialState({
-  routeMode,
   initialMode,
-  callbackErrorMessage,
+  callbackError,
 }: AuthTerminalProps): AuthTerminalState {
-  // A failed GitHub round trip already cost this reader a redirect. Making them
-  // watch the greeting type out and pick a flow again before they can retry
-  // spends their patience in the one place we have none left to spend.
-  const hasReturnedFromFailedOAuth = callbackErrorMessage !== null;
+  // A failed OAuth round trip or a dead sign-in link already cost this reader a
+  // redirect. Making them watch the greeting type out and pick a flow again
+  // before they can retry spends their patience in the one place we have none
+  // left to spend.
+  const hasReturnedWithError = callbackError !== null;
 
   return {
-    phase: hasReturnedFromFailedOAuth
+    phase: hasReturnedWithError
       ? AuthTerminalPhase.Prompting
       : AuthTerminalPhase.Booting,
-    mode: hasReturnedFromFailedOAuth ? routeMode : initialMode,
-    revealedStepCount: hasReturnedFromFailedOAuth ? 1 : 0,
+    mode: hasReturnedWithError ? callbackError.resumeMode : initialMode,
+    revealedStepCount: hasReturnedWithError ? 1 : 0,
     fieldError: null,
+    isCallbackErrorVisible: hasReturnedWithError,
   };
 }
 
@@ -66,7 +70,7 @@ function toInitialState({
 
 /** The whole auth surface: a greeting, a choice of flow, and one credential form. */
 export function AuthTerminal(props: AuthTerminalProps) {
-  const { routeMode, callbackErrorMessage } = props;
+  const { routeMode, callbackPath, callbackError } = props;
 
   const prefersReducedMotion = useReducedMotion();
   const [state, dispatch] = useReducer(
@@ -74,6 +78,9 @@ export function AuthTerminal(props: AuthTerminalProps) {
     props,
     toInitialState,
   );
+  // An email, not a password, carried across a flow switch; kept out of the
+  // URL and out of the reducer.
+  const [carriedEmail, setCarriedEmail] = useState<string | null>(null);
 
   const handleFinishWelcome = useCallback(
     () => dispatch({ kind: AuthTerminalDispatchKind.FinishWelcome }),
@@ -83,12 +90,35 @@ export function AuthTerminal(props: AuthTerminalProps) {
   const { visibleText, isTyping, skip } = useTypewriter({
     text: AUTH_TERMINAL_WELCOME_TEXT,
     characterDelayMs: AUTH_TERMINAL_TYPING_DELAY_MS,
-    isEnabled: callbackErrorMessage === null,
+    isEnabled: callbackError === null,
     onFinished: handleFinishWelcome,
   });
 
+  const handleChooseMode = useCallback(
+    (mode: AuthTerminalMode) =>
+      dispatch({ kind: AuthTerminalDispatchKind.ChooseMode, mode }),
+    [],
+  );
+
+  const handleSwitchMode = useCallback(
+    (mode: AuthTerminalMode) =>
+      dispatch({ kind: AuthTerminalDispatchKind.SwitchMode, mode }),
+    [],
+  );
+
+  function handleOfferSignUp(email: string) {
+    setCarriedEmail(email);
+    dispatch({
+      kind: AuthTerminalDispatchKind.SwitchMode,
+      mode: AuthTerminalMode.SignUp,
+    });
+  }
+
   /** Validate one answered field, reporting whether the flow moved on. */
-  function handleAdvanceStep(step: AuthTerminalStep, rawValue: string): boolean {
+  function handleAdvanceStep(
+    step: AuthTerminalStep,
+    rawValue: string,
+  ): boolean {
     if (state.mode === null) return false;
 
     const outcome = resolveAuthTerminalStep({
@@ -107,6 +137,11 @@ export function AuthTerminal(props: AuthTerminalProps) {
     duration: prefersReducedMotion ? 0 : AUTH_TERMINAL_EXIT_SECONDS,
     ease: "easeOut",
   } as const;
+
+  const initialFormState: AuthFormState =
+    state.isCallbackErrorVisible && callbackError !== null
+      ? { status: AuthFormStatus.Error, message: callbackError.message }
+      : { status: AuthFormStatus.Idle };
 
   return (
     // text-base rather than the search terminal's text-sm: this is the first
@@ -136,9 +171,13 @@ export function AuthTerminal(props: AuthTerminalProps) {
               routeMode={routeMode}
               revealedStepCount={state.revealedStepCount}
               fieldError={state.fieldError}
-              callbackErrorMessage={callbackErrorMessage}
+              callbackPath={callbackPath}
+              initialFormState={initialFormState}
+              carriedEmail={carriedEmail}
               onAdvance={handleAdvanceStep}
               onGoBack={() => dispatch({ kind: AuthTerminalDispatchKind.Back })}
+              onSwitchMode={handleSwitchMode}
+              onOfferSignUp={handleOfferSignUp}
             />
           </motion.div>
         ) : null}
@@ -158,9 +197,7 @@ export function AuthTerminal(props: AuthTerminalProps) {
           >
             <AuthModeChoice
               isRevealed={state.phase === AuthTerminalPhase.Choosing}
-              onChooseMode={(mode) =>
-                dispatch({ kind: AuthTerminalDispatchKind.ChooseMode, mode })
-              }
+              onChooseMode={handleChooseMode}
               onSkipWelcome={skip}
             />
           </motion.div>

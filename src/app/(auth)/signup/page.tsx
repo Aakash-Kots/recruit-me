@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { AuthTerminal } from "@/app/(auth)/components/auth-terminal";
 import { AuthTerminalMode } from "@/lib/enums/auth";
-import { resolveOAuthErrorMessage } from "@/lib/helpers/auth/resolve-oauth-error-message";
+import { resolveAuthCallbackError } from "@/lib/helpers/auth/resolve-auth-callback-error";
+import { resolveSafeCallbackPath } from "@/lib/helpers/auth/resolve-safe-callback-path";
+import { redirectSignedInUser } from "@/server/auth";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type SignupPageProps = {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ callbackURL?: string; error?: string }>;
 };
 
 // /////////////////////////////////////////////
@@ -23,9 +25,10 @@ export const metadata: Metadata = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Sign-up route. Guest-only; the layout bounces signed-in users. */
+/** Sign-up route. Guest-only; bounces a signed-in reader to their destination. */
 export default async function SignupPage({ searchParams }: SignupPageProps) {
-  const { error } = await searchParams;
+  const { callbackURL, error } = await searchParams;
+  await redirectSignedInUser({ callbackURL });
 
   return (
     <AuthTerminal
@@ -33,7 +36,11 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
       // Every link that lands here already said "sign up", so asking again
       // would be asking a question the reader has answered.
       initialMode={AuthTerminalMode.SignUp}
-      callbackErrorMessage={resolveOAuthErrorMessage(error)}
+      callbackPath={resolveSafeCallbackPath(callbackURL)}
+      callbackError={resolveAuthCallbackError({
+        rawErrorCode: error,
+        routeMode: AuthTerminalMode.SignUp,
+      })}
     />
   );
 }

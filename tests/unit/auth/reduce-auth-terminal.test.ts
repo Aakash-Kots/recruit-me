@@ -19,6 +19,7 @@ function buildState(overrides: Partial<AuthTerminalState>): AuthTerminalState {
     mode: null,
     revealedStepCount: 0,
     fieldError: null,
+    isCallbackErrorVisible: false,
     ...overrides,
   };
 }
@@ -81,7 +82,43 @@ describe("reduceAuthTerminal", () => {
       mode: AuthTerminalMode.SignIn,
       revealedStepCount: 1,
       fieldError: null,
+      isCallbackErrorVisible: false,
     });
+  });
+
+  // ChooseMode makes no assumption about which flows exist, so a third mode
+  // added later needs no change here.
+  test("choosing the sign-in-link flow starts it at its one field", () => {
+    const state = reduceAuthTerminal(
+      buildState({ phase: AuthTerminalPhase.Choosing }),
+      {
+        kind: AuthTerminalDispatchKind.ChooseMode,
+        mode: AuthTerminalMode.SignInLink,
+      },
+    );
+
+    expect(state).toEqual({
+      phase: AuthTerminalPhase.Prompting,
+      mode: AuthTerminalMode.SignInLink,
+      revealedStepCount: 1,
+      fieldError: null,
+      isCallbackErrorVisible: false,
+    });
+  });
+
+  test("choosing a flow clears a visible callback error", () => {
+    const state = reduceAuthTerminal(
+      buildState({
+        phase: AuthTerminalPhase.Choosing,
+        isCallbackErrorVisible: true,
+      }),
+      {
+        kind: AuthTerminalDispatchKind.ChooseMode,
+        mode: AuthTerminalMode.SignIn,
+      },
+    );
+
+    expect(state.isCallbackErrorVisible).toBe(false);
   });
 
   // Safari does not focus a button on click, so a reader who clicks through the
@@ -202,6 +239,7 @@ describe("reduceAuthTerminal", () => {
       mode: null,
       revealedStepCount: 0,
       fieldError: null,
+      isCallbackErrorVisible: false,
     });
   });
 
@@ -211,6 +249,75 @@ describe("reduceAuthTerminal", () => {
     expect(
       reduceAuthTerminal(choosing, { kind: AuthTerminalDispatchKind.Back }),
     ).toBe(choosing);
+  });
+
+  test("going back clears a visible callback error", () => {
+    const state = reduceAuthTerminal(
+      buildState({
+        phase: AuthTerminalPhase.Prompting,
+        mode: AuthTerminalMode.SignIn,
+        revealedStepCount: 1,
+        isCallbackErrorVisible: true,
+      }),
+      { kind: AuthTerminalDispatchKind.Back },
+    );
+
+    expect(state.isCallbackErrorVisible).toBe(false);
+  });
+
+  // The password flow's "email me a sign-in link instead" shortcut relies on
+  // this to jump straight into another flow without visiting the choice screen.
+  test("switching mode mid-flow moves to the new flow's first field", () => {
+    const state = reduceAuthTerminal(
+      buildState({
+        phase: AuthTerminalPhase.Prompting,
+        mode: AuthTerminalMode.SignIn,
+        revealedStepCount: 2,
+        fieldError: {
+          step: AuthTerminalStep.Password,
+          message: "Enter your password",
+        },
+        isCallbackErrorVisible: true,
+      }),
+      {
+        kind: AuthTerminalDispatchKind.SwitchMode,
+        mode: AuthTerminalMode.SignInLink,
+      },
+    );
+
+    expect(state).toEqual({
+      phase: AuthTerminalPhase.Prompting,
+      mode: AuthTerminalMode.SignInLink,
+      revealedStepCount: 1,
+      fieldError: null,
+      isCallbackErrorVisible: false,
+    });
+  });
+
+  test("switching mode outside a running flow is ignored", () => {
+    const choosing = buildState({ phase: AuthTerminalPhase.Choosing });
+
+    expect(
+      reduceAuthTerminal(choosing, {
+        kind: AuthTerminalDispatchKind.SwitchMode,
+        mode: AuthTerminalMode.SignInLink,
+      }),
+    ).toBe(choosing);
+  });
+
+  test("switching to the flow already running changes nothing", () => {
+    const running = buildState({
+      phase: AuthTerminalPhase.Prompting,
+      mode: AuthTerminalMode.SignIn,
+      revealedStepCount: 2,
+    });
+
+    expect(
+      reduceAuthTerminal(running, {
+        kind: AuthTerminalDispatchKind.SwitchMode,
+        mode: AuthTerminalMode.SignIn,
+      }),
+    ).toBe(running);
   });
 
   test("the last field clears the error and reveals nothing further", () => {

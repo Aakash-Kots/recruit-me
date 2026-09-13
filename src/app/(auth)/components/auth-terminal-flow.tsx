@@ -9,7 +9,8 @@ import {
 import { AUTH_TERMINAL_MODE_COMMANDS } from "@/lib/constants/auth-terminal";
 import { AuthTerminalMode, GithubAuthMode } from "@/lib/enums/auth";
 import type { AuthTerminalStep } from "@/lib/enums/auth-terminal";
-import { AppRoute } from "@/lib/enums/routes";
+import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
+import type { AuthFormState } from "@/lib/types/auth";
 import type { AuthTerminalFieldError } from "@/lib/types/auth-terminal";
 import { GithubAuthButton } from "@/shared-components/github-auth-button";
 
@@ -23,14 +24,25 @@ type AuthTerminalFlowProps = {
   routeMode: AuthTerminalMode;
   revealedStepCount: number;
   fieldError: AuthTerminalFieldError | null;
-  callbackErrorMessage: string | null;
+  /** Safe destination the flow resumes to after a successful sign-in. */
+  callbackPath: string;
+  /** Seeds the form's status row: a callback error on arrival, otherwise idle. */
+  initialFormState: AuthFormState;
+  /** An email carried over from another flow, prefilled once revealed. */
+  carriedEmail: string | null;
   onAdvance: (step: AuthTerminalStep, rawValue: string) => boolean;
   onGoBack: () => void;
+  onSwitchMode: (mode: AuthTerminalMode) => void;
+  onOfferSignUp: (email: string) => void;
 };
 
 type AuthFlowHeaderProps = {
   mode: AuthTerminalMode;
   onGoBack: () => void;
+};
+
+type SignInLinkShortcutProps = {
+  onSwitchMode: (mode: AuthTerminalMode) => void;
 };
 
 // /////////////////////////////////////////////
@@ -62,6 +74,22 @@ function AuthFlowHeader({ mode, onGoBack }: AuthFlowHeaderProps) {
   );
 }
 
+// Offered from inside the password flow rather than only on the choice screen,
+// since a reader who has already started typing a password is the one most
+// likely to realise they don't remember it.
+/** A text-link shortcut out of the password flow, into the sign-in-link one. */
+function SignInLinkShortcut({ onSwitchMode }: SignInLinkShortcutProps) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSwitchMode(AuthTerminalMode.SignInLink)}
+      className="text-muted-foreground hover:text-foreground cursor-pointer self-start text-sm underline decoration-dotted underline-offset-4 transition-colors"
+    >
+      email me a sign-in link instead
+    </button>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -72,9 +100,13 @@ export function AuthTerminalFlow({
   routeMode,
   revealedStepCount,
   fieldError,
-  callbackErrorMessage,
+  callbackPath,
+  initialFormState,
+  carriedEmail,
   onAdvance,
   onGoBack,
+  onSwitchMode,
+  onOfferSignUp,
 }: AuthTerminalFlowProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -86,9 +118,12 @@ export function AuthTerminalFlow({
         <GithubAuthButton
           mode={GithubAuthMode.SignIn}
           label={AUTH_GITHUB_BUTTON_LABEL}
-          callbackUrl={AppRoute.Dashboard}
-          newUserCallbackUrl={AppRoute.Dashboard}
-          errorCallbackUrl={AUTH_ROUTE_SELF_HREF[routeMode]}
+          callbackUrl={callbackPath}
+          newUserCallbackUrl={callbackPath}
+          errorCallbackUrl={buildAuthRouteHref({
+            route: AUTH_ROUTE_SELF_HREF[routeMode],
+            callbackPath,
+          })}
         />
       </AuthTerminalReveal>
 
@@ -98,16 +133,6 @@ export function AuthTerminalFlow({
         </p>
       </AuthTerminalReveal>
 
-      {callbackErrorMessage === null ? null : (
-        <div
-          role="alert"
-          className="grid grid-cols-[minmax(0,8ch)_minmax(0,1fr)] gap-x-[1ch]"
-        >
-          <span className="text-destructive">error</span>
-          <span className="text-pretty">{callbackErrorMessage}</span>
-        </div>
-      )}
-
       <AuthTerminalReveal ordinal={3}>
         {/* Keyed by flow, so abandoning one discards its refusal along with its
             answers rather than carrying the message into the next. */}
@@ -116,9 +141,19 @@ export function AuthTerminalFlow({
           mode={mode}
           revealedStepCount={revealedStepCount}
           fieldError={fieldError}
+          callbackPath={callbackPath}
+          initialFormState={initialFormState}
+          carriedEmail={carriedEmail}
           onAdvance={onAdvance}
+          onOfferSignUp={onOfferSignUp}
         />
       </AuthTerminalReveal>
+
+      {mode === AuthTerminalMode.SignIn ? (
+        <AuthTerminalReveal ordinal={4}>
+          <SignInLinkShortcut onSwitchMode={onSwitchMode} />
+        </AuthTerminalReveal>
+      ) : null}
     </div>
   );
 }

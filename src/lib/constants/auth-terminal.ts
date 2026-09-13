@@ -1,7 +1,12 @@
 import type { ZodType } from "zod/v4";
+import { SIGN_IN_LINK_EXPIRES_IN_MINUTES } from "@/lib/constants/auth";
 import { AuthTerminalMode } from "@/lib/enums/auth";
 import { AuthTerminalStep } from "@/lib/enums/auth-terminal";
-import { signInSchema, signUpSchema } from "@/lib/schemas";
+import {
+  signInLinkRequestSchema,
+  signInSchema,
+  signUpSchema,
+} from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -36,6 +41,7 @@ export const AUTH_TERMINAL_STEP_ORDER: Record<
     AuthTerminalStep.Email,
     AuthTerminalStep.Password,
   ],
+  [AuthTerminalMode.SignInLink]: [AuthTerminalStep.Email],
 };
 
 // Read off the form schemas rather than restated, and keyed by mode because the
@@ -55,6 +61,13 @@ export const AUTH_TERMINAL_STEP_SCHEMAS: Record<
     [AuthTerminalStep.Name]: signUpSchema.shape.name,
     [AuthTerminalStep.Email]: signUpSchema.shape.email,
     [AuthTerminalStep.Password]: signUpSchema.shape.password,
+  },
+  [AuthTerminalMode.SignInLink]: {
+    // Sign-in-link only ever asks for the email; the other two entries exist
+    // so the lookup stays total.
+    [AuthTerminalStep.Name]: signUpSchema.shape.name,
+    [AuthTerminalStep.Email]: signInLinkRequestSchema.shape.email,
+    [AuthTerminalStep.Password]: signInSchema.shape.password,
   },
 };
 
@@ -109,6 +122,11 @@ export const AUTH_TERMINAL_STEP_AUTOCOMPLETE: Record<
     [AuthTerminalStep.Email]: "email",
     [AuthTerminalStep.Password]: "new-password",
   },
+  [AuthTerminalMode.SignInLink]: {
+    [AuthTerminalStep.Name]: "name",
+    [AuthTerminalStep.Email]: "email",
+    [AuthTerminalStep.Password]: "current-password",
+  },
 };
 
 // Echoed back as a command once a flow starts, so the surface says which of the
@@ -117,28 +135,39 @@ export const AUTH_TERMINAL_STEP_AUTOCOMPLETE: Record<
 export const AUTH_TERMINAL_MODE_COMMANDS: Record<AuthTerminalMode, string> = {
   [AuthTerminalMode.SignIn]: "login",
   [AuthTerminalMode.SignUp]: "signup",
+  [AuthTerminalMode.SignInLink]: "login --link",
 };
 
 /** The label on each flow's button on the welcome screen. */
 export const AUTH_TERMINAL_MODE_LABELS: Record<AuthTerminalMode, string> = {
   [AuthTerminalMode.SignIn]: "Log in",
   [AuthTerminalMode.SignUp]: "Sign up",
+  [AuthTerminalMode.SignInLink]: "Email me a sign-in link",
 };
 
 /** The label on the submit button, and what it reads while the call is in flight. */
 export const AUTH_TERMINAL_SUBMIT_LABELS: Record<AuthTerminalMode, string> = {
   [AuthTerminalMode.SignIn]: "Sign in",
   [AuthTerminalMode.SignUp]: "Create account",
+  [AuthTerminalMode.SignInLink]: "Email me a link",
 };
 
 /** What the submit button reads while Better Auth is answering. */
 export const AUTH_TERMINAL_PENDING_LABELS: Record<AuthTerminalMode, string> = {
   [AuthTerminalMode.SignIn]: "Signing in…",
   [AuthTerminalMode.SignUp]: "Creating account…",
+  [AuthTerminalMode.SignInLink]: "Sending…",
 };
 
-// Held back until the password field is on screen. Reassurance offered before
-// there is anything to be uneasy about is just noise above the first prompt.
-/** Printed at the password step, because the layout is unfamiliar and the stakes are not. */
-export const AUTH_TERMINAL_SECURITY_NOTE =
-  "An ordinary form, asked one question at a time. Same encrypted connection, same password manager.";
+// Held back until every field of the flow is on screen. Reassurance offered
+// before there is anything to be uneasy about is just noise above the first
+// prompt. Per-mode because the sign-in-link flow states its own expiry rather
+// than the generic reassurance the password flows show.
+/** Printed once a flow's fields are all on screen, since the layout is unfamiliar and the stakes are not. */
+export const AUTH_TERMINAL_SECURITY_NOTE: Record<AuthTerminalMode, string> = {
+  [AuthTerminalMode.SignIn]:
+    "An ordinary form, asked one question at a time. Same encrypted connection, same password manager.",
+  [AuthTerminalMode.SignUp]:
+    "An ordinary form, asked one question at a time. Same encrypted connection, same password manager.",
+  [AuthTerminalMode.SignInLink]: `The link signs you in once and expires in ${SIGN_IN_LINK_EXPIRES_IN_MINUTES} minutes.`,
+};
