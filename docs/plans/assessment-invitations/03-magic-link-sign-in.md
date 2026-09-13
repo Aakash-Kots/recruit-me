@@ -58,7 +58,9 @@ The README PR index places the link-capture context in `04`. Nothing in `03` iss
 
 ### Email normalisation
 
-`src/lib/helpers/auth/normalize-email-address.ts` exports `normalizeEmailAddress(raw)`, which is `raw.trim().toLowerCase()`. It is pure and tested. `03` uses it for the limiter key, the account lookup and the recipient. `04` uses it before guest lookup and creation.
+`src/lib/helpers/auth/normalize-email-address.ts` exports `normalizeEmailAddress(raw)`, which is `raw.trim().toLowerCase()`. It is pure and tested. `03` uses it for the limiter key, the account lookup and the recipient. `02` uses it for `assessment_invitation.recipientEmail`, and `04` uses it before guest lookup and creation.
+
+**Shared with `02`.** `03` shipped the helper and `tests/unit/auth/normalize-email-address.test.ts`; `02` reuses them rather than recreating either.
 
 ---
 

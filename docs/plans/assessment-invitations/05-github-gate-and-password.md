@@ -10,7 +10,7 @@ This PR adds no schema. Accept's server-side `github_account` check is unchanged
 
 ## Depends on
 
-`04-invite-by-email.md` (guests exist and land on `/dashboard/assessments/[id]` through the invitation link; `verify_email` in the resolver). Through it, `02-invitation-record-and-deadlines.md` (`resolveCandidateAssessmentView`, `CandidateAssessmentView`, the passed-time helper, `invitation_closed`) and `03-magic-link-sign-in.md` (`callbackURL` carried through the GitHub button callers). Existing: `acceptAssessment` (`src/server/services/assessments/accept-assessment.ts`), `requestGithubAccountIngestion` and the `account` hooks (`src/server/auth-hooks.ts`), `ingestGithubAccountFunction` (`workers/workflows/github/ingest-account.ts`), `GithubAuthButton` (`src/shared-components/github-auth-button.tsx`), `resolveOAuthErrorMessage`, `AssessmentAcceptance` and `CandidateAssessmentPanel` (`src/app/dashboard/(shell)/assessments/[assessmentId]/components/`), `createAuthenticatedAction`, and the `translateInvitationError` precedent for Better Auth `APIError`s (`src/server/services/organizations/helpers.ts`).
+`04-invite-by-email.md` (guests exist and land on `/dashboard/assessments/[id]` through the invitation link; `verify_email` in the resolver). Through it, `02-invitation-record-and-deadlines.md` (`resolveCandidateAssessmentView` and its input `CandidateAssessmentViewInput`, `CandidateAssessmentView` including `invitation_closed` and `submission_pending`, `resolveAssessmentClock`, `loadCandidateAssessment`'s `view` / `nextViewChangeAt` / `displayTimeZone`, and `RefreshAtInstant`) and `03-magic-link-sign-in.md` (`callbackURL` carried through the GitHub button callers). Existing: `acceptAssessment` (`src/server/services/assessments/accept-assessment.ts`), `requestGithubAccountIngestion` and the `account` hooks (`src/server/auth-hooks.ts`), `ingestGithubAccountFunction` (`workers/workflows/github/ingest-account.ts`), `GithubAuthButton` (`src/shared-components/github-auth-button.tsx`), `resolveOAuthErrorMessage`, `AssessmentAcceptance` and `CandidateAssessmentPanel` (`src/app/dashboard/(shell)/assessments/[assessmentId]/components/`), `createAuthenticatedAction`, and the `translateInvitationError` precedent for Better Auth `APIError`s (`src/server/services/organizations/helpers.ts`).
 
 ---
 
@@ -97,20 +97,34 @@ Permanent causes that neither fixes (a `github_user_database_id` already held by
 
 ## The candidate view
 
-`05` replaces `02`'s single invited-and-open value, `CandidateAssessmentView.AwaitingAcceptance`, with three, fed by `githubReadiness`. `AwaitingAcceptance` is deleted from the enum along with its test cases, so no dead member survives. The earlier rows keep their order from the README table:
+`05` replaces `02`'s single invited-and-open value, `CandidateAssessmentView.AwaitingAcceptance`, with three, fed by `githubReadiness`. `AwaitingAcceptance` is deleted from the enum along with its test cases, so no dead member survives. The three new members take its place in the enum, after `InvitationClosed`, so the enum reads in the README table's order. Rows are evaluated top to bottom. `invitation_closed` comes before `verify_email` because `verify_email` shows only while `invited` and the clock is `OnTime` (`02`, Candidate view); both come before every readiness row:
 
 ```text
 invited:
-  resolution email_user and !emailVerified          → verify_email          (04, unchanged)
   invitation && now ≥ invitation.expiresAt          → invitation_closed     (02, unchanged)
+  resolution email_user and !emailVerified          → verify_email          (04; only while the clock is OnTime)
   githubReadiness = not_connected                   → connect_github        new
   githubReadiness = importing                       → github_importing      new
   githubReadiness = ready                           → ready_to_accept       new
 ```
 
-A legacy assessment (no invitation row) has no expiry and falls straight to the readiness rows. Every other status resolves as in `02` and ignores readiness.
+A legacy assessment (no invitation row) has no expiry and falls straight to the readiness rows. Every other status resolves as in `02` and ignores readiness, including `submission_pending` (`in_progress` past `dueAt` with a live submit claim).
 
-The page (`CandidateAssessmentPanel`) computes `githubReadiness` from `loadCandidateAssessment`, which replaces `hasLinkedGithub: boolean` on `AssessmentCandidateDetail` with `githubReadiness: GithubReadiness` and `githubLinkRefreshedAt: Date | null`. The page resolves the view once and renders `AssessmentAcceptance` for the three pre-accept values.
+**Resolver input.** `02` defines the extension point `CandidateAssessmentViewInput = AssessmentClockInput & { … }` (`02`, Candidate view), and `04` adds `user { emailVerified }` and `resolution`. `05` adds two fields:
+
+```ts
+/** What the candidate view resolves from: 02's clock input plus 04's and 05's facts. */
+export type CandidateAssessmentViewInput = AssessmentClockInput & {
+  user: CandidateViewUser;                           // 04: { emailVerified }, named in 04
+  resolution: AssessmentInvitationResolution | null; // 04
+  githubReadiness: GithubReadiness;                  // 05
+  isStalled: boolean;                                // 05: sub-state of github_importing
+};
+```
+
+`AssessmentClockInput.assessment` is `02`'s `AssessmentLifecycleFacts`, which already carries `submitRequestedAt`; `05` adds nothing there. `isStalled` does not change the view value; it travels with it so the importing step renders from the same resolution.
+
+**Resolved in the loader.** `loadCandidateAssessment` (`02` adds `view` and `nextViewChangeAt` to `AssessmentCandidateDetail`) reads the readiness facts, derives `githubReadiness` and `isStalled` with the same `now` it passes to `resolveCandidateAssessmentView` and `resolveNextViewChangeAt`, and returns `githubReadiness`, `githubLinkRefreshedAt`, `githubLogin` and `isStalled` in place of `hasLinkedGithub: boolean`. `CandidateAssessmentPanel` resolves nothing: it keeps switching on `detail.view` (`02`, UI) and renders `AssessmentAcceptance` for the three pre-accept values.
 
 ---
 
@@ -128,7 +142,18 @@ The page (`CandidateAssessmentPanel`) computes `githubReadiness` from `loadCandi
 
 The brief, the AI note, the disclosure and the workbench alert render above the checklist in all three views, **as today**. The acknowledgement checkbox is live in all three. Accept is enabled only when `view === ready_to_accept && isAcknowledged && !isSubmitting`. `AssessmentAcceptance` stays mounted across `router.refresh()`, so a box ticked while importing is still ticked when the view turns ready. Decline is available in every pre-accept view.
 
-`AcceptanceChecklist` is the candidate's whole checklist (README "Progress view split"): **Connect GitHub → Accept → Submit, with the due time**. Importing shows as the in-progress state of the Connect step. The same component is mounted at the top of `AssessmentProgress` for `provisioning` and `in_progress`, with Connect and Accept done, Submit current, and `dueAt` shown. Its step states are a pure mapping from `CandidateAssessmentView`, so it adds no derivation of its own.
+`AcceptanceChecklist` is the candidate's whole checklist (README "Progress view split"): **Connect GitHub → Accept → Submit, with the due time**. Importing shows as the in-progress state of the Connect step. The same component is mounted at the top of `AssessmentProgress`, which renders `provisioning`, `in_progress`, `submission_pending`, `submitted` and `completed` (`02`, UI). Its step states are a pure, exhaustive mapping from `CandidateAssessmentView` (`resolveAcceptanceChecklistSteps`, `src/lib/helpers/assessments/resolve-acceptance-checklist-steps.ts`), so it adds no derivation of its own:
+
+| View | Connect | Accept | Submit | Due line |
+|---|---|---|---|---|
+| `connect_github` | current | upcoming | upcoming | "Due …" when pinned |
+| `github_importing` | current (importing) | upcoming | upcoming | "Due …" when pinned |
+| `ready_to_accept` | done | current | upcoming | "Due …" when pinned |
+| `provisioning`, `in_progress` | done | done | current | "Due {dueAt}" |
+| `submission_pending` | done | done | current | "Due {dueAt} (passed). We received your submission at {submitRequestedAt}; finish by {nextViewChangeAt}." |
+| `submitted`, `completed` | done | done | done | none |
+
+Every other view (`verify_email`, `invitation_closed`, `deadline_passed`, `declined`, `cancelled`) renders no checklist. Times use `formatDateTime(…, detail.displayTimeZone)`, as `02`'s lines do.
 
 **Connect.** `GithubAuthButton` in `GithubAuthMode.Link`, with `callbackUrl` and `errorCallbackUrl` both set to `buildCandidateAssessmentRoute({ assessmentId })`. Better Auth appends `?error=` itself (`callback.mjs:58-64`), and building the URL fresh means a retry after a failure never stacks two `error` params. The hook enqueues ingestion before the callback redirects, so the page usually loads straight into `github_importing`.
 
@@ -156,15 +181,19 @@ useEffect(() => {
 }, [router, hasStoppedRefreshing]);
 ```
 
-It stops in three ways. When the view changes, the step unmounts and the cleanup clears the timer. When the cap passes, the step shows **Check again**, which calls `router.refresh()` and restarts the loop. And when the tab leaves the page. `isStalled` arrives as a prop, computed on the server from `githubLinkRefreshedAt` so the clock is the database's and not the browser's. It picks between the spinner copy and the stall copy with its two actions. **Try again** follows the `RetryProvisioningButton` pattern, then shows "Retrying…" until the next refresh changes the view.
+It stops in three ways. When the view changes, the step unmounts and the cleanup clears the timer. When the cap passes, the step shows **Check again**, which calls `router.refresh()` and restarts the loop. And when the tab leaves the page. `isStalled` arrives as a prop, computed by the loader from `githubLinkRefreshedAt` with the same `now` as the view, so the clock is the server's and not the browser's.
+
+**Refreshing at the invitation expiry.** This timer is not the only refresher. `02`'s `<RefreshAtInstant instant={detail.nextViewChangeAt} />` stays mounted on `CandidateAssessmentPanel` for every view, and while `invited` with an open invitation `resolveNextViewChangeAt` returns `expiresAt` whatever the readiness. So `ready_to_accept`, `connect_github` and a stopped importing step all turn `invitation_closed` at `expiresAt` without a timer of their own. The two can both call `router.refresh()`; each refresh just re-runs the loader. It picks between the spinner copy and the stall copy with its two actions. **Try again** follows the `RetryProvisioningButton` pattern, then shows "Retrying…" until the next refresh changes the view.
 
 **Ready.** A check with `@login` from the `github_account` row (read with the facts), then the existing acknowledgement, Accept and Decline. On `AssessmentGithubNotLinkedError` (unreachable in practice, since the row is never deleted short of a profile cascade), Accept shows the message and refreshes.
+
+**Expiry lines and errors kept from `02`.** The rewrite keeps `02`'s lines (`02`, UI, `AwaitingAcceptance` row) in all three pre-accept views: "Invitation expires {expiresAt}" and, when pinned, "Due {dueAt}", both formatted in `detail.displayTimeZone`. Accept and Decline are judged at `requestedAt` (`02`, Candidate decisions are judged at receipt), so a click received at or after `expiresAt` (a tab whose refresh hasn't fired yet, or a slow network) returns `AssessmentInvitationExpiredError`. Both buttons show that message and call `router.refresh()`, which lands on `invitation_closed`.
 
 ---
 
 ## Optional password
 
-**Where.** On the candidate assessment page only, as a compact card **below** everything else. It shows for the views `connect_github`, `github_importing`, `ready_to_accept`, `provisioning` and `in_progress`: the stretch during which the candidate will come back. Below the page's actions it can never sit between the candidate and Accept, Submit or Open workbench. Not on the dashboard profile page: a guest's whole experience is the assessment page, and one place avoids a second prompt to dismiss. Not in the shell layout, which would repeat it on every tab.
+**Where.** On the candidate assessment page only, as a compact card **below** everything else. It shows for the views `connect_github`, `github_importing`, `ready_to_accept`, `provisioning` and `in_progress`: the stretch during which the candidate will come back. It does not show for `submission_pending`: that window lasts at most `ASSESSMENT_SUBMIT_CLAIM_TTL_MS` (15 minutes) past the deadline, and the page's only job then is finishing the submit. Below the page's actions it can never sit between the candidate and Accept, Submit or Open workbench. Not on the dashboard profile page: a guest's whole experience is the assessment page, and one place avoids a second prompt to dismiss. Not in the shell layout, which would repeat it on every tab.
 
 **Who.** `shouldShowPasswordPrompt({ view, hasCredentialAccount, dismissedForUserId, userId })` (pure) is true when the view is in `PASSWORD_PROMPT_VIEWS`, there is no credential account, and the dismissal cookie does not name this user. `hasCredentialAccount({ userId })` (`src/server/services/auth-accounts/`) is an `EXISTS` over `account` where `providerId = 'credential'`. That covers guests (no rows) and GitHub-only users alike.
 
@@ -201,25 +230,27 @@ Setting a password writes a `credential` account. `account.create.after` fires a
 |---|---|---|---|---|
 | Link GitHub (Better Auth callback) | Session; `account_already_linked_to_different_user` refuses a foreign GitHub account | Better Auth's | `account.create/update.after` enqueues ingest (day-keyed id) | Relink updates tokens only; same-day event deduped |
 | Retry import (`retryGithubImport`) | Signed in; readiness `importing` **and** stalled, re-derived on the server (the UI's button is not the guard); `not_connected` throws | None (one send, no DB write) | — | Windowed event id; `singleton: skip` on the function; `ready` / not stalled are no-ops |
-| Accept (existing, **unchanged**) | `02`/`04` guards plus `github_account` row for the locked assessment's profile, inside the `FOR UPDATE` transaction | Existing | Provision event (existing) | Existing |
+| Accept (`02`'s, **unchanged by `05`**) | `02`/`04` guards, judged at `requestedAt` (`requestedAt < expiresAt`), plus `github_account` row for the locked assessment's profile, inside the `FOR UPDATE` transaction | `02`'s: writes, then one in-transaction send, last before `COMMIT`, composing the deadline freeze and deadline expiry jobs and `07`'s deadline reminder job; a failed send rolls Accept back | `invitation.closed` (best effort); provision event (existing) | `02`'s |
 | Pre-accept views | Derived per request from facts read **outside** Accept's transaction | — | — | A stale `ready_to_accept` cannot regress (the row is never deleted short of a cascade). A stale `github_importing` fixes itself on the next refresh |
 | Importing refresh timer | Mounted only in `github_importing` | — | — | Read-only; bounded by interval and max duration |
 | Set password | Session (`sensitiveSessionMiddleware`); no existing credential account (Better Auth); Zod length | None: Better Auth does `findAccounts` then `linkAccount` | — | Second call → `PasswordAlreadySetError`, treated as success. Two truly concurrent calls can both insert (no unique `(userId, providerId)`); the Save button disables while pending (Open questions) |
 | Dismiss prompt | Signed in | — (cookie) | — | Overwrites the same cookie |
 
-**Invariants.** Invariant 5 and the Accept guard are **unchanged**. `05` edits neither `acceptAssessment` nor any time guard. The readiness views are reachable only after `02`'s open-invitation check, so a closed invitation never shows the checklist. Invariant 9 is untouched: `verify_email` still wins over every readiness view. `05` writes no assessment, invitation or link state, so invariants 1–4, 6–8 and 10–12 do not apply.
+**Invariants.** Invariant 5 and the Accept guard are **unchanged**. `05` edits neither `acceptAssessment` nor any time guard. `retryGithubImport`, `setAccountPassword` and `dismissPasswordPrompt` act on the account or profile, not on an assessment, so invariant 5's clock refusal does not apply to them; their buttons render only in views the clock still allows. The readiness views are reachable only after `02`'s open-invitation check, so a closed invitation never shows the checklist. Invariant 9 is untouched: `verify_email` still wins over every readiness view. `05` writes no assessment, invitation or link state, so invariants 1–4, 6–8 and 10–15 do not apply.
 
 **Unit tests** (`tests/unit/`):
 
 - `github/resolve-github-readiness.test.ts`: the three rows, plus `github_account` without an `account` → `ready`.
 - `github/is-github-import-stalled.test.ts`: null link → false; `now − t` one ms under the threshold → false; exactly equal → true (the `≥` rule).
 - `assessments/resolve-candidate-assessment-view.test.ts` (`02`'s, extended). Precedence matrix for `invited`:
-  - unverified `email_user` with each readiness → `verify_email`;
-  - expired invitation with each readiness → `invitation_closed`;
+  - unverified `email_user` with an open invitation and each readiness → `verify_email`;
+  - expired invitation with each readiness, verified or not → `invitation_closed`;
   - open invitation × three readiness values → the three views;
   - legacy (no invitation) × three readiness values;
-  - a non-`invited` status with each readiness → unchanged from `02`.
-- `auth/should-show-password-prompt.test.ts`: view in/out of the set; credential present; cookie for this user vs another user vs absent.
+  - a non-`invited` status with each readiness → unchanged from `02`;
+  - `in_progress` past an enforced `dueAt` with a live submit claim × each readiness → `submission_pending`.
+- `assessments/acceptance-checklist-steps.test.ts`: every `CandidateAssessmentView` value maps to the row in the checklist table, or to no checklist.
+- `auth/should-show-password-prompt.test.ts`: view in/out of the set (including `submission_pending` → out); credential present; cookie for this user vs another user vs absent.
 - `auth/set-password-schema.test.ts`: lengths 7, 8, 128, 129.
 
 ---
@@ -268,7 +299,7 @@ The "Link GitHub" `Link` to `/dashboard/github` is removed from the acceptance s
 | `src/lib/enums/github.ts` | `GithubReadiness` (TS-only) |
 | `src/lib/types/github.ts` | `GithubReadinessFacts`, `IsGithubImportStalledInput` |
 | `src/lib/types/auth.ts` | `ShouldShowPasswordPromptInput` |
-| `src/lib/types/assessments.ts` | `AssessmentCandidateDetail`: `hasLinkedGithub` → `githubReadiness`, `githubLinkRefreshedAt`, `githubLogin` |
+| `src/lib/types/assessments.ts` | `AssessmentCandidateDetail`: `hasLinkedGithub` → `githubReadiness`, `githubLinkRefreshedAt`, `githubLogin`, `isStalled`; `CandidateAssessmentViewInput` (`02`'s) gains `githubReadiness`, `isStalled`; `AcceptanceChecklistSteps` |
 | `src/lib/constants/github.ts` | `GITHUB_IMPORT_STALLED_AFTER_MS`, `GITHUB_IMPORT_RETRY_WINDOW_MS`, `GITHUB_IMPORT_REFRESH_INTERVAL_MS`, `GITHUB_IMPORT_REFRESH_MAX_DURATION_MS` |
 | `src/lib/constants/auth.ts` | `AUTH_PASSWORD_MIN_LENGTH`, `AUTH_PASSWORD_MAX_LENGTH`, `PASSWORD_PROMPT_DISMISSED_COOKIE`, `PASSWORD_PROMPT_DISMISSED_MAX_AGE_SECONDS`, `PASSWORD_PROMPT_VIEWS` |
 | `src/lib/errors/auth.ts` | changed (`03` creates it, for `SignInLinkRateLimitError`): adds `PasswordAlreadySetError`, `PasswordRejectedError` |
@@ -276,17 +307,18 @@ The "Link GitHub" `Link` to `/dashboard/github` is removed from the acceptance s
 | `src/lib/helpers/github/resolve-github-readiness.ts`, `is-github-import-stalled.ts` | **new**: pure, tested |
 | `src/lib/helpers/auth/should-show-password-prompt.ts` | **new**: pure, tested |
 | `src/lib/helpers/assessments/resolve-candidate-assessment-view.ts` (`02`'s) | three pre-accept values from `githubReadiness` |
+| `src/lib/helpers/assessments/resolve-acceptance-checklist-steps.ts` | **new**: pure, tested; view → checklist steps |
 | `src/lib/enums/assessments.ts` (`02`'s `CandidateAssessmentView`) | `ConnectGithub`, `GithubImporting`, `ReadyToAccept` replace `AwaitingAcceptance` |
 | `src/lib/helpers/routes/build-candidate-assessment-route.ts` | **new** (neither `03` nor `04` adds it) |
 | `src/shared-components/github-auth-button.tsx` | URL props accept a built path (Open questions) |
 | `src/server/services/github/find-github-readiness-facts.ts`, `retry-github-import.ts` | **new** |
 | `src/server/services/auth-accounts/has-credential-account.ts`, `helpers.ts` | **new**: `hasCredentialAccount`; `translateSetPasswordError` |
-| `src/server/services/assessments/load-assessment.ts` | `loadCandidateAssessment` reads facts and returns readiness in place of `hasLinkedGithub` |
+| `src/server/services/assessments/load-assessment.ts` | `loadCandidateAssessment` reads facts, derives readiness and `isStalled` with the view's `now`, passes them into `resolveCandidateAssessmentView`, and returns them in place of `hasLinkedGithub` |
 | `src/app/dashboard/actions.ts` | `retryGithubImport`, `setAccountPassword`, `dismissPasswordPrompt` |
 | `src/app/dashboard/(shell)/assessments/[assessmentId]/page.tsx` | pass `searchParams.error` |
-| `…/[assessmentId]/components/candidate-assessment-panel.tsx` | resolve the view; render the checklist views; load `hasCredentialAccount` and the cookie; mount `SetPasswordPrompt` |
-| `…/[assessmentId]/components/*` | **new** components listed under UI; `assessment-acceptance.tsx` rewritten |
-| `…/[assessmentId]/components/assessment-progress.tsx` | mount `AcceptanceChecklist` for `provisioning` / `in_progress` |
+| `…/[assessmentId]/components/candidate-assessment-panel.tsx` | render per `detail.view` (no resolving); the checklist views; keep `02`'s `RefreshAtInstant`; load `hasCredentialAccount` and the cookie; mount `SetPasswordPrompt` |
+| `…/[assessmentId]/components/*` | **new** components listed under UI; `assessment-acceptance.tsx` rewritten, keeping `02`'s expiry and due lines and handling `AssessmentInvitationExpiredError` |
+| `…/[assessmentId]/components/assessment-progress.tsx` | mount `AcceptanceChecklist` for `provisioning`, `in_progress`, `submission_pending`, `submitted` and `completed` |
 | `tests/unit/github/`, `tests/unit/auth/`, `tests/unit/assessments/` | tests listed under State handling |
 
 ---
@@ -338,6 +370,8 @@ The "Link GitHub" `Link` to `/dashboard/github` is removed from the acceptance s
 9. Call `setAccountPassword` again: the card treats `PASSWORD_ALREADY_SET` as done.
 10. As another guest, dismiss the card: it stays gone across reloads for that user, and reappears for a different user in the same browser.
 11. A GitHub-signed-up candidate with an existing `github_account` opens an invitation and sees `ready_to_accept` immediately, plus the password card (no credential).
+12. **Expiry while the checklist is open.** Following `02`'s Verification, Manual deadline tests, set a test invitation's `expires_at` to a whole-second instant a minute ahead and run `bun run ops:send-deadline-jobs --assessment=<id>` (hand edits orphan the pending job). With `ready_to_accept` open and the importing timer not running, the page turns `invitation_closed` within a second of `expires_at` without a reload. Repeat, but click Accept from a second tab that hasn't refreshed yet: the button shows the invitation-expired message and the page refreshes to `invitation_closed`.
+13. **Checklist after the deadline.** On an `in_progress` test assessment with a live submit claim past `due_at` (`02`'s scenario S2), the checklist shows Submit current with the received time and the finish-by time, and the password card is hidden.
 
 ---
 
@@ -353,5 +387,5 @@ The "Link GitHub" `Link` to `/dashboard/github` is removed from the acceptance s
   Throttled ingestion under load can exceed 3 min; the copy says "taking longer", so a false stall costs one harmless click.
 - **Permanent `start-sync` failures.** Examples: another profile already holds the `github_user_database_id` (possible after that user unlinked GitHub), or a token GitHub keeps rejecting. No retry fixes these, and nothing records them. Proposed: accept the stall copy's fallback advice in this series. A recorded failure is a separate change to the ingest workflow.
 - **Concurrent `setPassword`.** Better Auth's find-then-link is not atomic, and `account` has no unique `(userId, providerId)`, so two simultaneous saves can create two credential rows. Proposed: accept it, with the button disabled while pending. A unique index belongs to Better Auth's schema, not ours.
-- **Password prompt views.** Proposed: `connect_github`, `github_importing`, `ready_to_accept`, `provisioning`, `in_progress`. Excluded: `verify_email` (the inbox isn't proven yet) and closed or terminal views (nothing to come back for).
+- **Password prompt views.** Proposed: `connect_github`, `github_importing`, `ready_to_accept`, `provisioning`, `in_progress`. Excluded: `verify_email` (the inbox isn't proven yet), `submission_pending` (at most 15 minutes, spent finishing the submit; GitHub sign-in already works for a candidate who reached `in_progress`) and closed or terminal views (nothing to come back for).
 - **Dismissal lifetime.** Proposed: `PASSWORD_PROMPT_DISMISSED_MAX_AGE_SECONDS` = 30 days, after which the card returns once.
