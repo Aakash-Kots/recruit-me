@@ -19,7 +19,9 @@ This PR owns the Resend tags end to end:
 | Where | What `08` does |
 |---|---|
 | `01`'s `sendEmail` | Adds an optional `tags: readonly EmailTag[]` to `SendEmailInput` and `OutboundEmail`. The Resend transport passes it to `resend.emails.send`; the console transport prints it on its header line. |
-| `04`'s `send-invitation-email.ts` (with `07`'s kinds) | Every `sendEmail` call passes `assessment_invitation_id` = the invitation row id and `email_kind` = the `InvitationEmailKind` value, for all kinds. Only kinds 1–3 count as delivery (below). |
+| `04`'s `send-invitation-email.ts` (with `07`'s kinds) | Every `sendEmail` call in the invitation series passes `assessment_invitation_id` = the invitation row id and `email_kind` = the `InvitationEmailKind` value, for all kinds and all of `07`'s link-mode branches (`InvitationLink`, `SignInLink`, `None`). Only kinds 1–3 count as delivery (below). |
+
+**Merge order.** Whichever of `07` and `08` merges second adds the tags to the other's send paths. If `07` merges first, this PR tags its three branches in `sendInvitationEmail`; if `08` merges first, `07` passes the tags on its new branches.
 
 Other seams:
 
@@ -217,7 +219,8 @@ Resend echoes send-time tags back in `data.tags` on every webhook event, which i
 
 - `src/lib/types/email.ts` gains `EmailTag = { name: string; value: string }`. `SendEmailInput` and `OutboundEmail` gain an optional `tags: readonly EmailTag[]`.
 - `send-email.ts` forwards `tags` to `transport.send`. `resend-email-transport.ts` passes them as `resend.emails.send({ …, tags })`. `console-email-transport.ts` appends `tags=name:value,…` to its `[email]` header line.
-- `send-invitation-email.ts` builds both tags from `RESEND_TAG_ASSESSMENT_INVITATION_ID` and `RESEND_TAG_EMAIL_KIND` (`src/lib/constants/email.ts`) and passes them on every `sendEmail` call, whatever the kind or link mode. Invitation row ids are UUIDs and kind values are snake_case, both inside Resend's tag alphabet (ASCII letters, digits, `_`, `-`).
+- `send-invitation-email.ts` builds both tags from `RESEND_TAG_ASSESSMENT_INVITATION_ID` and `RESEND_TAG_EMAIL_KIND` (`src/lib/constants/email.ts`) and passes them on every `sendEmail` call, whatever the kind or link mode. That covers `04`'s invitation path and, from `07`, the `InvitationLink`, `SignInLink` and `None` branches; whichever of `07` and `08` merges second tags the other's paths. Invitation row ids are UUIDs and kind values are snake_case, both inside Resend's tag alphabet (ASCII letters, digits, `_`, `-`).
+- Tags are fixed per invitation and kind, so a retried send carries an identical payload. `07`'s Resend idempotency key on kinds 4 and 7 (`${kind}-${assessmentId}`) still matches across attempts.
 - `03`'s sign-in-link send passes no tags. A delivery event without our tags is marked `ignored`.
 
 ---
@@ -283,7 +286,7 @@ Steps:
 
 | Write | Guard | Idempotency | Retries / failure |
 |---|---|---|---|
-| Resend tags on outbound email | None; tags are inert metadata on a send that `04`/`07` already guard | A retried send carries the same tags; duplicate emails share an invitation id, and `deliveredAt` is still set once | Unchanged `sendEmail` error mapping; tags add no failure mode beyond Resend's own validation (`EmailSendRejectedError`) |
+| Resend tags on outbound email | None; tags are inert metadata on a send that `04`/`07` already guard (eligibility under lock, then stamp `firstSentAt` / `invitationReminderSentAt` / `deadlineReminderSentAt` / `closureEmailSentAt`) | A retried send carries the same tags, so `07`'s idempotency key still matches; duplicate emails share an invitation id, and `deliveredAt` is still set once | Unchanged `sendEmail` error mapping; tags add no failure mode beyond Resend's own validation (`EmailSendRejectedError`) |
 | `webhook_delivery` row (provider `resend`) | Svix signature valid and timestamp within 300 s, checked before any header or body is trusted | Unique `(provider, deliveryId)` on `svix-id`; a redelivery is `Duplicate` (200) or `DuplicatePending` (re-queued) | Svix retries any non-2xx with backoff; a DB error surfaces as 500 and is retried |
 | Inngest event | Only after the row exists | `id: resend-webhook-<svix-id>` dedupes re-sends | A failed `send` → 500 → Svix redelivers → `DuplicatePending` → send again |
 | `assessment_invitation.deliveredAt` | Tag kind ∈ invitation-link kinds; the row exists | `WHERE delivered_at IS NULL`: set once; replays, a second email's delivery, and resends are no-ops | Function retries; the update is safe to repeat; `onFailure` marks `failed` only from `pending` |
@@ -356,7 +359,7 @@ No shadcn installs. Semantic tokens only.
 | `src/server/services/email/send-email.ts` (`01`'s) | forward `tags` to the transport |
 | `src/server/email/resend-email-transport.ts` (`01`'s) | pass `tags` to `resend.emails.send` |
 | `src/server/email/console-email-transport.ts` (`01`'s) | print `tags` on the `[email]` header line |
-| `src/server/services/assessment-invitations/send-invitation-email.ts` (`04`'s, with `07`'s kinds) | pass `assessment_invitation_id` and `email_kind` tags on every `sendEmail` call |
+| `src/server/services/assessment-invitations/send-invitation-email.ts` (`04`'s, with `07`'s kinds) | pass `assessment_invitation_id` and `email_kind` tags on every `sendEmail` call (`07`'s three link-mode branches if `07` merged first) |
 | `src/lib/constants/inngest-events.ts` | `INNGEST_EVENT_RESEND_WEBHOOK_PROCESS` |
 | `src/lib/schemas.ts` | `resendWebhookEnvelopeSchema`, `resendEmailEventSchema`, `resendWebhookProcessEventSchema` + inferred types |
 | `src/lib/helpers/assessments/build-assessment-progress.ts` | **new**: pure builder |
@@ -388,7 +391,7 @@ No shadcn installs. Semantic tokens only.
 
 **One source of truth per audience.** The company timeline comes from `buildAssessmentProgress`; the candidate's checklist is their page view (`05`). Both read `02`'s time helpers, so they agree on every closure (README decision log, "Progress view split").
 
-**`08` owns the tags.** The PR that reads the tags also writes them. `sendEmail` gains the parameter here, and the invitation send service sets the tags on every kind, so the send path and the webhook matcher can't drift across three PRs.
+**`08` owns the tags.** The PR that reads the tags also writes them. `sendEmail` gains the parameter here, and the invitation send service sets the tags on every kind, so the send path and the webhook matcher can't drift across three PRs. Because `07` and `08` can merge in either order, whichever merges second adds the tags to the other's send paths.
 
 **Stages are derived, not stored.** Apart from `deliveredAt` (and `firstOpenedAt` from `04`), every stage reads an existing fact. No stage table, no event log, nothing to backfill.
 

@@ -30,7 +30,7 @@ One lifecycle, one column. Everything else is either a fact with a timestamp or 
 | State | Held in | Kind |
 |---|---|---|
 | Assessment lifecycle | `assessment.status` + milestone timestamps | **Source of truth.** The only lifecycle state in the series. |
-| Invitation | `assessment_invitation` (one row per assessment) | Facts only: recipient, expiry, time zone, send counters, link identifier, reminder claims. **No status column** — an invitation is open exactly when the assessment is `invited` and `now < expiresAt`. |
+| Invitation | `assessment_invitation` (one row per assessment) | Facts only: recipient, expiry, time zone, send counters, link identifier, reminder and closure send timestamps. **No status column** — an invitation is open exactly when the assessment is `invited` and `now < expiresAt`. |
 | Invitation link | `verification` row (Better Auth) + `assessment_invitation.currentLinkIdentifier` | Exists or not. Better Auth deletes it on use; we delete it on replace and on every exit from `invited`. |
 | Account kind | `account` rows | Derived: guest (no rows), password (`credential`), GitHub (`github`). |
 | GitHub readiness | `account` (github) + `github_account` | Derived `GithubReadiness`: `not_connected`, `importing`, `ready`. |
@@ -108,7 +108,7 @@ The session is a cookie that lasts 7 days and renews while used; clearing cookie
 ### Creating the guest
 
 1. Normalise the email: trim and lowercase. Better Auth lowercases on every lookup; a mixed-case insert would be invisible to magic-link verification and would create a second user.
-2. Find the user by email, then by verified alias (`06`). If neither exists, `internalAdapter.createUser({ email, name, emailVerified: false })`. On a unique-email conflict, re-read by email. Our `user.create.after` hook runs `ensureCandidateProfile`.
+2. Find the user by verified alias (`06`) first, then by email. If neither exists, `internalAdapter.createUser({ email, name, emailVerified: false })`. On a unique-email conflict, re-read by email. Our `user.create.after` hook runs `ensureCandidateProfile`.
 3. One transaction: `ensureCandidateProfile({ userId, database: tx })` (a no-op when the hook worked, a repair when it didn't), find or create the lead (`LeadSource.Invite`), insert the assessment and the invitation.
 4. After commit, send the invitation (prepare-and-send).
 
@@ -120,10 +120,10 @@ A guest (B) connecting a GitHub account already linked to another user (A) fails
 
 1. The error page offers **Sign in with GitHub to move this assessment**. A server action, still signed in as B, writes an `account_transfer` token (single use, ~15 minutes) into an httpOnly cookie, then starts GitHub sign-in with `callbackURL=/assessments/transfer`.
 2. GitHub sign-in replaces the session with A's.
-3. `/assessments/transfer` redeems the token in one transaction, guarded by: token pending (`usedAt IS NULL`, not expired); B is still a guest (no `account` rows); current user A ≠ B; **A's own email is verified** — otherwise A is asked to verify it with a sign-in link first, because alias links issued for A's primary email would later mark it verified without proof (invariant 9). It moves B's leads and assessments to A's profile — merging into A's existing lead when A is already in that pipeline, notes included — repoints the invitation, and, where A already has an open copy of the same brief from the same workspace, cancels B's copy instead of moving it (B's copy is always still `invited`, because Accept needs GitHub and GitHub is what conflicted) and redirects to A's copy. It then records the invited email as a verified `candidate_email_alias` of A, marks the token used, and deletes B last.
+3. `/assessments/transfer` redeems the token in one transaction, guarded by: token pending (`usedAt IS NULL`, not expired); B is still a guest (no `account` rows and no workspace `member` rows); current user A ≠ B; A has a linked GitHub account; **A's own email is verified** — otherwise A is asked to verify it with a sign-in link first, because alias links issued for A's primary email would later mark it verified without proof (invariant 9). It moves B's leads and assessments to A's profile — merging into A's existing lead when A is already in that pipeline, notes included — repoints the invitation, and, where A already has an open copy of the same brief from the same workspace, cancels B's copy and then repoints it to A's profile and target lead rather than leaving it behind (B's copy is always still `invited`, because Accept needs GitHub and GitHub is what conflicted), and redirects to A's copy. It then records the invited email as a verified `candidate_email_alias` of A, marks the token used, and deletes B last.
 4. Redirect to the assessment, signed in as A with GitHub ready.
 
-Later invitations to the alias resolve to A (`email_alias`). The magic link is issued for **A's primary email**, because verification looks users up by that email, and delivered to the **invitation's recipient**, because the sender takes the address from the invitation. The company's timeline shows "Linked to an existing recruit-me account".
+Later invitations to the alias resolve to A (`email_alias`) — checked before `user.email`, so an alias match wins even if some other account has that address as its own, unverified email; a later sign-up with an alias address never receives invitations sent to it. The magic link is issued for **A's primary email**, because verification looks users up by that email, and delivered to the **invitation's recipient**, because the sender takes the address from the invitation. The company's timeline shows "Linked to an existing recruit-me account".
 
 ### Visibility
 
@@ -165,7 +165,7 @@ The `email_user` rule stops anyone who once registered the candidate's address w
 | `submitted` | — | — | yes |
 | terminal | — | — | — |
 
-Buttons read the same resolver helpers the services use, so the UI can't offer an action the service will refuse.
+Buttons read the same resolver helpers the services use, so the UI can't offer an action the service will refuse. A legacy assessment (no invitation row) gets neither Resend invitation nor Resend access link.
 
 ### Emails
 
@@ -175,16 +175,16 @@ Every row is checked **again at send time** by `resolveInvitationEmailEligibilit
 |---|---|---|---|---|
 | 1 | Invitation | After the send commits; re-enqueued by the cron sweep if the first send never happened | `invited`, `now < expiresAt`, `firstSentAt IS NULL` | Invitation link |
 | 2 | Invitation resent | Company resend, or candidate "Send a new link" | `invited`, `now < expiresAt` | New invitation link, same expiry |
-| 3 | Invitation reminder | Cron at `expiresAt − 24h` | `invited`, `now < expiresAt`, `expiresAt − firstSentAt ≥ 48h`, not yet claimed | New invitation link |
-| 4 | Invitation expired | Cron claim after expiries | `expired`, `acceptedAt IS NULL`, invitation row exists, closed within the last 24h, closure email not yet claimed | none |
+| 3 | Invitation reminder | Cron at `expiresAt − 24h` | `invited`, `now < expiresAt`, `expiresAt − firstSentAt ≥ 48h`, not yet sent | New invitation link |
+| 4 | Invitation expired | Cron sweep after expiries | `expired`, `acceptedAt IS NULL`, invitation row exists, closed within the last 24h, closure email not yet sent | none |
 | 5 | Access link | Company resend, or candidate "Send a new link" | `accepted`/`in_progress` and `now < dueAt`, or `submitted` | Sign-in link (~15 min) to the assessment |
-| 6 | Deadline reminder | Cron at `dueAt − 24h` | `accepted`/`in_progress`, `now < dueAt`, `dueAt − acceptedAt ≥ 48h`, not yet claimed | Sign-in link to the assessment |
-| 7 | Deadline passed | Cron claim after expiries | `expired`, `acceptedAt` set, `dueAt ≥ ASSESSMENT_DEADLINE_ENFORCED_FROM`, invitation row exists, closed within the last 24h, closure email not yet claimed | none |
+| 6 | Deadline reminder | Cron at `dueAt − 24h` | `accepted`/`in_progress`, `now < dueAt`, `dueAt − acceptedAt ≥ 48h`, not yet sent | Sign-in link to the assessment |
+| 7 | Deadline passed | Cron sweep after expiries | `expired`, `acceptedAt` set, `dueAt ≥ ASSESSMENT_DEADLINE_ENFORCED_FROM`, invitation row exists, closed within the last 24h, closure email not yet sent | none |
 
 - **Before Accept only `expiresAt` matters**; after Accept only `dueAt`. Accept revokes the invitation link, so 1–4 can't fire afterwards.
-- **Expiry before reminders.** Each cron run writes expiries first, then claims reminders; an assessment that just expired fails the reminder check.
-- **Reminders and closure emails are at most once.** The cron claims them with a conditional update on `invitationReminderSentAt` / `deadlineReminderSentAt` / `closureEmailClaimedAt` before sending.
-- **Every email is recoverable from database state, not from "an event was queued".** All product emails go through Inngest (the login-page sign-in link is the one direct send: the person is waiting and can click again). Inngest retries steps, but it cannot make a database commit and an event enqueue atomic. So the cron re-derives what is owed: closure emails and reminders by claim columns, and an initial invitation whose first send never happened by a sweep (`invited`, open, `firstSentAt IS NULL`, created within `ASSESSMENT_INVITATION_SEND_SWEEP_WINDOW`). Nothing depends on "the transition committed in this run".
+- **Expiry before reminders.** Each cron run writes expiries first, then sends owed reminders; an assessment that just expired fails the reminder check.
+- **Reminders and closure emails are stamped only after sending.** The send function, in the same Inngest step as the Resend call, sets `invitationReminderSentAt` / `deadlineReminderSentAt` / `closureEmailSentAt` with a conditional update (`WHERE <col> IS NULL`) only after Resend accepts the send — never before. A crash between acceptance and the stamp can duplicate the email, the same at-least-once exposure as the invitation series.
+- **Every email is recoverable from database state, not from "an event was queued".** All product emails go through Inngest; the exceptions are sign-in links requested interactively — the login page, `04`'s verify-email prompt, and `06`'s transfer verify step, all sent directly through `03`'s `requestSignInLink` because the person is waiting and can click again. Inngest retries steps, but it cannot make a database commit and an event enqueue atomic. So the cron re-derives what is owed: closure emails and reminders by their sent column being null (each within its window), and an initial invitation whose first send never happened by a sweep (`invited`, open, `firstSentAt IS NULL`, created more than `ASSESSMENT_INVITATION_SEND_SWEEP_DELAY` ago and within `ASSESSMENT_INVITATION_SEND_SWEEP_WINDOW`). Owed sends are enqueued with time-bucketed event ids (5-minute buckets), so a failed send is re-enqueued on a later tick. Nothing depends on "the transition committed in this run".
 - **Rate limit.** Emails 2 and 5 share one per-assessment limit, whoever triggers them.
 - **Recipient** is always `assessment_invitation.recipientEmail`. **Times** are shown in the invitation's zone with UTC beside them.
 
@@ -199,8 +199,8 @@ Every row is checked **again at send time** by `resolveInvitationEmailEligibilit
 | Submit vs cron at the deadline | Submit re-checks `now < dueAt` inside its transition; the loser's `expectedFrom` fails |
 | Cancel or expire while provisioning runs | Exit from `accepted` sends `assessment-freeze-<id>` (a no-op if no repository yet). Provisioning's last step, finding the assessment no longer `accepted` or past `dueAt`, sends a freeze with a **distinct** id (`…-provisioning-<eventId>`), because Inngest drops a repeated id for 24 hours. The freeze function queues per assessment (`concurrency` limit 1) instead of `singleton: skip`, so the second freeze runs after the first rather than being dropped (`02`) |
 | Invite commits but the enqueue fails (process dies, Inngest unreachable) | The cron sweep finds `invited`, open, `firstSentAt IS NULL` and re-enqueues with a time-bucketed id; the `Invitation` kind is eligible only while `firstSentAt IS NULL`, so a sweep racing a slow first send cannot send twice |
-| Expiry commits but the closure email is never enqueued | The closure email is owed by state (`expired`, unclaimed), so the next cron run claims and sends it |
-| Reminder claimed, then Accept | The send-time eligibility check fails; the email is skipped |
+| Expiry commits but the closure email is never enqueued | The closure email is owed by state (`expired`, column still null), so the next cron run finds it owed and sends it |
+| Reminder enqueued, then Accept | The send-time re-check fails and it is skipped |
 | Two tabs redeem one transfer token | Conditional update on `usedAt IS NULL` |
 | Two sends of one brief to one candidate at once | Partial unique index on `(candidateProfileId, briefId)` for open statuses: the second insert fails and is translated to `AssessmentAlreadyOpenError` |
 
@@ -215,7 +215,7 @@ Each is a unit test on a pure helper or a service test once DB mocks exist.
 5. No action succeeds on an `invited` assessment with `now ≥ expiresAt`, or on an `accepted`/`in_progress` one with `now ≥ dueAt`.
 6. Only the expiry cron writes `expired`.
 7. An email is sent only if its eligibility holds when it is sent.
-8. A reminder column is set at most once.
+8. Each reminder or closure-email column is set at most once, and only after Resend accepted that email.
 9. A candidate sees an `email_user` assessment only when their email is verified.
 10. A guest user is deleted only after all its leads and assessments have moved, in the same transaction.
 11. An exit from `accepted` for any reason other than `in_progress` results in a freeze event.
@@ -225,12 +225,12 @@ Each is a unit test on a pure helper or a service test once DB mocks exist.
 
 ## Existing behaviour this series changes
 
-Found while reading the lifecycle code; each lands in `02` or `04`.
+Found while reading the lifecycle code; each lands in `02`, `03` or `04`.
 
 | Today | Change |
 |---|---|
 | `accepted` → `cancelled` sends no freeze; provisioning can finish afterwards and leave a writable repository (`cancel-assessment.ts` freezes only from `in_progress`) | Freeze on every exit from `accepted`; provisioning's last step freezes when the status moved on |
-| `dueAt` is display-only (`isAssessmentOverdue`); nothing writes `expired` | Expiry cron + time guards on accept, decline, submit, open workbench, mark in progress |
+| `dueAt` is display-only (`isAssessmentOverdue`); nothing writes `expired` | Expiry cron + time guards on accept, decline, submit, cancel, open workbench, mark in progress, retry provisioning |
 | `openWorkbench` checks status only | Also `now < dueAt` |
 | `createLead` requires `candidateProfile.isSearchable` | `LeadSource.Invite` skips it; the guest's profile stays unsearchable |
 | `issueAssessment` allows duplicate open assessments for one lead and brief | A second open assessment of the same brief for the same candidate profile is refused, whichever pipeline it comes from |
@@ -297,7 +297,7 @@ From the repo:
 | Duplicate account | Transfer on proof of both identities + email alias | Error and re-invite | Common case; keeps one account per person |
 | Password | Optional, `auth.api.setPassword` from a server action | Required | Never blocks the assessment |
 | Reminders | In scope | Later | Chosen |
-| Reminder timing | 24h before `expiresAt` (invited) and before `dueAt` (accepted/in progress); skipped when the window is under 48h; at most once each | Several reminders | One useful nudge; no reminder straight after accepting a short assessment |
+| Reminder timing | 24h before `expiresAt` (invited) and before `dueAt` (accepted/in progress); skipped when the window is under 48h; each column stamped once, only after Resend accepts the send | Several reminders | One useful nudge; no reminder straight after accepting a short assessment |
 | Email eligibility | Re-checked at send time against state and both deadlines | Checked when queued | A state change between queue and send must win |
 | Closure emails | "Invitation expired" and "Deadline passed" to the candidate | Silent | The candidate learns why access ended |
 | Company emails | None; the progress timeline shows everything | Notifications | Out of scope |
@@ -317,8 +317,8 @@ From the repo:
 | Plan location | Own series, `docs/plans/assessment-invitations/` | Inside `business-platform/` | Chosen |
 | Duplicate sends | At most one **open** (`invited`, `accepted`, `in_progress`, `submitted`) assessment per candidate profile per brief, enforced by a partial unique index; sending again after it closes is allowed | No rule; per lead per brief | Blocks accidental double sends across a workspace's pipelines while allowing retakes. Briefs are workspace-scoped, so companies never restrict each other |
 | Deadlines on live assessments | Enforce only when `dueAt ≥ ASSESSMENT_DEADLINE_ENFORCED_FROM` (the release date) | Enforce everything on release | Releasing must not expire and freeze assessments that were already overdue under display-only deadlines |
-| Email transport | Inngest for every product email; the login-page sign-in link is sent directly | Direct sends | Retries and ordering per assessment; the login link is interactive |
-| Recovering lost sends | Cron re-derives owed emails from database state: claim columns for reminders and closure emails, a sweep for never-sent invitations | Trusting that an enqueued event survives | A commit and an enqueue can't be atomic |
+| Email transport | Inngest for every product email; sign-in links requested interactively (login page, `04`'s verify-email prompt, `06`'s transfer verify step, all via `03`'s `requestSignInLink`) are sent directly | Direct sends | Retries and ordering per assessment; interactive sign-in links are for someone waiting on the page |
+| Recovering lost sends | Cron re-derives owed emails from database state: the sent column being null for reminders and closure emails, a sweep for never-sent invitations | Trusting that an enqueued event survives | A commit and an enqueue can't be atomic |
 | Freeze after a provisioning race | Distinct event id and a per-assessment queue on the freeze function | Same id; `singleton: skip` | Inngest drops repeated ids for 24h; skip drops the one freeze that finds the repository |
 | Duplicate-account transfer | Requires the existing account's email to be verified | No check | Alias links would otherwise verify an unproven address |
 | Progress view split | Company timeline in `08`; the candidate's checklist is their page view (`05`) | Two derivations | One source of truth per audience |
@@ -338,7 +338,7 @@ The user runs `bun run db:generate` after each PR that changes the schema (merge
 | 02 | Partial unique index `assessment_open_brief_candidate_idx` on `assessment (candidateProfileId, briefId)` where status is open (precedent: `assessment_sandbox_live_idx`); `assessment_invitation` (`assessmentId` unique, `organizationId`, `recipientEmail`, `resolution`, `timeZone`, `expiresAt`, timestamps) | `assessment_invitation_resolution` (`lead`) + TS mirror |
 | 04 | `assessment_invitation` gains `currentLinkIdentifier`, `sendCount`, `firstSentAt`, `lastSentAt`, `firstOpenedAt`; `verification` gains an index on `identifier` | `assessment_invitation_resolution` gains `email_user`, `email_guest`; `lead_source` gains `invite` |
 | 06 | `candidate_email_alias` (`email` unique, `userId`, `verifiedAt`, `sourceAssessmentId`), `account_transfer` (`tokenHash`, `fromUserId`, `expiresAt`, `usedAt`); `assessment_invitation` gains `accountTransferredAt` | `assessment_invitation_resolution` gains `email_alias` |
-| 07 | `assessment_invitation` gains `invitationReminderSentAt`, `deadlineReminderSentAt`, `closureEmailClaimedAt` | — |
+| 07 | `assessment_invitation` gains `invitationReminderSentAt`, `deadlineReminderSentAt`, `closureEmailSentAt` | — |
 | 08 | `assessment_invitation` gains `deliveredAt` | `webhook_provider` gains `resend` |
 
 Each column lands in the PR that first writes it, so no PR ships an unused column.
@@ -364,13 +364,15 @@ Each column lands in the PR that first writes it, so no PR ships an unused colum
 | # | Doc | Scope | Depends on |
 |---|---|---|---|
 | 01 | `01-email-foundation.md` | Resend client in `src/server/email/`, `EMAIL_FROM`, console transport when no key, base template, one send service. No product emails. | — |
-| 02 | `02-invitation-record-and-deadlines.md` | `assessment_invitation`; expiry and time-zone capture on the existing issue form; rounding helper; `invited/accepted → expired` edges; time guards on accept, decline, submit, open workbench, mark in progress; expiry cron (no emails); freeze on exit from `accepted` and the provisioning race fix; one open assessment per candidate per brief; `resolveCandidateAssessmentView` | — |
+| 02 | `02-invitation-record-and-deadlines.md` | `assessment_invitation`; expiry and time-zone capture on the existing issue form; rounding helper; `invited/accepted → expired` edges; time guards on accept, decline, submit, cancel, open workbench, mark in progress, retry provisioning; expiry cron (no emails); freeze on exit from `accepted` and the provisioning race fix; one open assessment per candidate per brief; `resolveCandidateAssessmentView` | — |
 | 03 | `03-magic-link-sign-in.md` | Plugin (`disableSignUp`, custom hasher, ~15 min, public `POST /sign-in/magic-link` closed via `disabledPaths`); `callbackURL` through middleware, `requireUser()`, forms and GitHub callers with a safe-path helper; "Email me a sign-in link" on login through a sign-in-link service with a per-email Redis limit; `/login?error` messages; email normalisation and token hash helpers | 01 |
 | 04 | `04-invite-by-email.md` | Guest creation; invite form on the brief (email, name, pipeline, expiry, due date); `LeadSource.Invite`; resolution + visibility (`verify_email`); link-capture context; prepare-and-send; link deletion in `transitionAssessment`; `resolveInvitationEmailEligibility` (emails 1–2); initial-send sweep step in the expiry cron; company "Resend invitation"; candidate "Send a new link" for invited; `firstOpenedAt` | 02, 03 |
 | 05 | `05-github-gate-and-password.md` | `GithubReadiness`; acceptance checklist (connect → importing → accept) with refresh; optional set-password prompt | 04 |
 | 06 | `06-duplicate-account-transfer.md` | Conflict page; cookie-bound transfer token; GitHub sign-in round trip; move leads and assessments (lead merge); alias table and alias lookup at invite; delete the guest | 04, 05 |
-| 07 | `07-reminders-and-closure-emails.md` | Emails 3–7; reminder and closure-email claims in the cron; "Resend access link" for company and candidate; extends `resolveInvitationEmailEligibility` | 04 |
+| 07 | `07-reminders-and-closure-emails.md` | Emails 3–7; reminder and closure-email sends in the cron sweep; "Resend access link" for company and candidate; extends `resolveInvitationEmailEligibility` | 04 |
 | 08 | `08-assessment-progress.md` | Company timeline from one stage builder; Resend tags on invitation-series sends; Resend delivery webhook (Hono) → `deliveredAt` | 04 |
+
+Resend tags: whichever of `07` and `08` merges second tags the other's send paths.
 
 `01` and `02` can run in parallel. After `04`, `05`, `07` and `08` can run in parallel; `06` follows `05`.
 
@@ -400,7 +402,7 @@ The candidate does not get a second derivation. Their page is `resolveCandidateA
 | Readiness | `GithubReadiness`: `not_connected`, `importing`, `ready` |
 | Link capture | Running `signInMagicLink` so `sendMagicLink` returns the link instead of sending it |
 | Prepare-and-send | Capture → adopt-or-discard under lock → send |
-| Expiry cron | The 5-minute Inngest function that writes `expired` and claims reminders |
+| Expiry cron | The 5-minute Inngest function that writes `expired`, re-enqueues invitations whose first send never happened (the send sweep), and enqueues owed reminder and closure-email sends |
 | Assessment progress | The company timeline and candidate checklist. Not the CRM "pipeline" and not the workbench "reasoning graph" |
 
 ---
@@ -411,6 +413,8 @@ The candidate does not get a second derivation. Their page is `resolveCandidateA
 
 - **Accepted for this series.** The password is kept on verification (Decision log); the attack needs the squatter to register the exact address before an invitation to it exists.
 - **Fix when prioritised:** send a verification email on password sign-up and require verification before password sign-in (Better Auth `emailVerification` with `sendVerificationEmail` over Resend from `01`), so new password accounts prove their inbox at creation. Existing unverified password accounts would verify on their next sign-in.
+
+Checking the alias first closes this path for invitations specifically — a later sign-up with an alias address never receives invitations sent to it — but sign-up itself is not blocked from using an alias address, which stays an open question (`06`).
 
 ---
 

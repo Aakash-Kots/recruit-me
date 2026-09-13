@@ -51,10 +51,10 @@ The prompt is its own client component rather than `GithubAuthButton`: the butto
 
 1. `createAccountTransfer({ userId: B })`:
    - `account` rows for B → any ⇒ `AccountTransferSourceNotGuestError`.
-   - `member` rows for B → any ⇒ same error (Open question 2).
+   - `member` rows for B → any ⇒ same error.
    - `generateOpaqueToken()` (32 random bytes, hex); insert `account_transfer { tokenHash: hashOpaqueToken(token), fromUserId: B, expiresAt: now + ACCOUNT_TRANSFER_TTL_SECONDS }`; return the plaintext token.
 2. `findAssessmentForCandidate({ userId: B, assessmentId })` → null ⇒ `AssessmentNotFoundError` (keeps a junk id out of the callback URL).
-3. `cookies().set(ACCOUNT_TRANSFER_COOKIE, token, { httpOnly: true, secure: production, sameSite: "lax", maxAge: ACCOUNT_TRANSFER_TTL_SECONDS, path: AppRoute.AssessmentTransfer })`.
+3. `cookies().set(ACCOUNT_TRANSFER_COOKIE, token, { httpOnly: true, secure: production, sameSite: "lax", maxAge: ACCOUNT_TRANSFER_TTL_SECONDS + ACCOUNT_TRANSFER_COOKIE_GRACE_SECONDS, path: AppRoute.AssessmentTransfer })`.
 4. Return `{ callbackUrl: "/assessments/transfer?assessment=<id>" }`.
 
 The client then calls `authClient.signIn.social({ provider: github, callbackURL, newUserCallbackURL: callbackURL, errorCallbackURL: "/dashboard/assessments/<id>?transfer=github_failed" })`.
@@ -62,6 +62,7 @@ The client then calls `authClient.signIn.social({ provider: github, callbackURL,
 - **SameSite=Lax**, not Strict: the request to `/assessments/transfer` ends a navigation that GitHub started; Lax cookies ride top-level GETs, Strict ones do not.
 - **Path-scoped** to `/assessments/transfer`, so the token is sent nowhere else.
 - **15 minutes** (`ACCOUNT_TRANSFER_TTL_SECONDS = 900`) covers Better Auth's 10-minute OAuth state (`oauth2/state.mjs:19`) plus the GitHub consent screen.
+- The cookie's own `maxAge` runs 5 minutes longer than the token (`ACCOUNT_TRANSFER_COOKIE_GRACE_SECONDS = 300`), so a return after the token has expired still finds the cookie and redemption reports `expired`, not `no_cookie`.
 - Starting twice writes two rows; the cookie holds the newer token and the older row expires unused.
 
 Signing in with GitHub does not touch B's session row. The callback creates A's session and overwrites the cookie (`callback.mjs` → `setSessionCookie`); B's session rows die with B.
@@ -97,7 +98,7 @@ tx:
  4  SELECT candidate_profile WHERE user_id IN (A, B) ORDER BY id FOR UPDATE
  5  guard B: no account rows, no member rows, emailVerified    ─► AccountTransferSourceNotGuestError
     guard A: user.emailVerified                                ─► AccountTransferTargetEmailUnverifiedError  (README)
-    guard A: has a github account                              ─► AccountTransferTargetNotReadyError  (Open question 1)
+    guard A: has a github account                              ─► AccountTransferTargetNotReadyError
  6  SELECT lead WHERE candidate_profile_id = B ORDER BY id FOR UPDATE
     SELECT assessment + assessment_invitation WHERE candidate_profile_id = B ORDER BY id FOR UPDATE OF assessment
     SELECT lead WHERE candidate_profile_id = A                         (stable: A's profile is locked)
@@ -143,7 +144,7 @@ The squatted address is now verified, and `email_user` invitations sent to it be
 - The banner offers **Verify your email**, which calls `requestAccountTransferVerificationLink` in `src/app/dashboard/actions.ts`. That action takes no input and calls `03`'s `requestSignInLink({ email: user.email, callbackPath: AppRoute.AssessmentTransfer })`, with `user` from the session. The address is never read from the page, so it can't be pointed at another inbox. `03`'s per-email rate limit applies.
 - Clicking the link verifies A, signs A in again, and lands on `/assessments/transfer`. The cookie is still there, so redemption runs again and passes the guard. The requested `assessment` param is not carried, so the redirect uses rule 3 below.
 - If the link is opened in another browser, that browser gets `no_cookie`, but A is now verified. The original tab's **Try again** link completes the transfer.
-- Both paths must finish within the token's 15 minutes; after that, redemption reads `expired`.
+- Both paths must finish within the token's 15 minutes; a return after that but within the cookie's 5-minute grace still redeems and reads `expired`; past the grace the cookie itself is gone and it reads `no_cookie`.
 
 ### Leads: move or merge
 
@@ -159,7 +160,7 @@ For each lead `L_B` of B, in pipeline `P`:
 - `L_A`'s stage is where the company actually put this person. B's lead was almost always created seconds before by the invite (`LeadSource.Invite`, first stage).
 - Moving B's transitions into `L_A` would corrupt `L_A`'s history. `buildLeadTimeline` reads every `fromStageId = null` row as "Created", so the lead would show two creations. `findLatestTransitionsByLeadId` takes `max(movedAt)`, so "days in stage" would restart from a move that never happened to `L_A`.
 - Notes and calls are people's words and meetings; they move. `call.leadId` cascades, so a call left on `L_B` would be deleted with it.
-- A rejected or withdrawn `L_A` is not reopened (Open question 3).
+- A rejected or withdrawn `L_A` is not reopened (Open question 1).
 
 ### Assessments: move or cancel
 
@@ -170,7 +171,7 @@ For each assessment of B:
 
 **B's conflicting copy is always `invited`.** A conflict needs B's copy to be open (`invited`, `accepted`, `in_progress`, `submitted`). Every state past `invited` requires Accept, Accept requires `GithubReadiness = ready`, and that requires a `github` account row on B. B has no account rows (checked in step 5 under B's user lock), and never had one it could have removed: Better Auth refuses to unlink a user's last account (`api/routes/account.mjs:210`, `allowUnlinkingAll` is off). `planAccountTransfer` still treats a non-`invited` open conflict as a thrown `AccountTransferSourceNotGuestError`, so a broken assumption fails loudly and moves nothing.
 
-**The invitation link of a moved `invited` copy is deleted.** It was issued for B's email, and B stops existing in this transaction. A fresh link comes from the next resend or "Send a new link". It is issued for A's primary email and delivered to the invitation's recipient (below). Deleting it here also stops a dead link from signing into any future user who registers B's address (Open question 4). The row is found by `verification.identifier = currentLinkIdentifier`, the `hashMagicLinkToken` digest `04` stored.
+**The invitation link of a moved `invited` copy is deleted.** It was issued for B's email, and B stops existing in this transaction. A fresh link comes from the next resend or "Send a new link". It is issued for A's primary email and delivered to the invitation's recipient (below). Deleting it here also stops a dead link from signing into any future user who registers B's address (Open question 2). The row is found by `verification.identifier = currentLinkIdentifier`, the `hashMagicLinkToken` digest `04` stored.
 
 **The invitation needs no repointing.** `assessment_invitation` keys on `assessmentId`, so repointing the assessment repoints it. `accountTransferredAt` is set on every invitation B had, cancelled copy included. `resolution` keeps its original value (`email_guest` or `lead`), because it records how the recipient became a user at send time, and both still grant visibility.
 
@@ -215,10 +216,12 @@ The param is untrusted, but it only chooses among rows this transfer just moved.
 `04`'s guest creation step 3 (`findOrCreateInviteeUser`, which now also returns the resolution) becomes, on `normalizeEmailAddress(typedEmail)`:
 
 ```text
-user WHERE email = e                       ─► resolution email_user   (04)
 candidate_email_alias WHERE email = e      ─► user = alias.userId, resolution email_alias
+user WHERE email = e                       ─► resolution email_user   (04)
 neither                                    ─► internalAdapter.createUser ─► email_guest   (04)
 ```
+
+The alias is checked first. An alias match resolves `email_alias` even when some other account also has `e` as its own `user.email` — for instance a later password or GitHub sign-up made after the alias existed. That later account never receives invitations sent to `e`; only the alias owner does.
 
 `recipientEmail` is always the normalised typed address. The `04` transaction is unchanged except for one retry rule. If its insert fails with a foreign-key violation on `candidate_profile` or `user`, a transfer deleted the resolved guest between resolution and insert. The service then re-runs resolution once, which now finds the alias. The error code is `23503`, the precedent is `src/server/services/verification/store-claim-verdicts.ts`, and the check is extracted beside `isUniqueViolation` as `isForeignKeyViolation`.
 
@@ -270,7 +273,8 @@ Whichever commits first, the other sees it. Reads after the locks run as new sta
 | Transfer vs expiry cron | Both lock B's assessment row. Cron first: B's copy is `expired`, closed, and moves. Transfer first: the cron re-reads a row now owned by A; if it is still `invited` and past expiry, it expires it and emails the invitation's recipient. A conflicting copy that is past expiry but not yet expired ⇒ `invitation_closing`; retry after the cron tick |
 | Transfer vs company cancel | Both lock the assessment row. Cancel first: the copy is `cancelled` and moves. Transfer first: cancel finds the row (same `organizationId`) owned by A and cancels it, or gets `AssessmentInvalidTransitionError` if the transfer already cancelled it as a conflict |
 | Transfer vs new invite to B's address, resolved to B before commit | The invite's lead/assessment insert waits on B's profile lock, then fails its FK once B is deleted ⇒ `04` re-resolves ⇒ `email_alias` to A. If the invite commits first, the transfer sees the new assessment and moves it |
-| Transfer vs new invite to the alias after commit | Resolution finds no user and then the alias; `04`'s insert for A waits on nothing (the transfer is done) |
+| Transfer vs new invite to the alias after commit | Resolution finds the alias directly; `04`'s insert for A waits on nothing (the transfer is done) |
+| Later sign-up (password or GitHub) claims an alias's address | The sign-up creates a new, unrelated user and never touches `candidate_email_alias`. `04`'s resolution still checks the alias before `user WHERE email = e`, so a subsequent invite to that address keeps resolving `email_alias` to A; the new account is never sent it |
 | Transfer vs invite of the same brief to A | Serialised on A's profile. Invite first ⇒ the transfer cancels B's copy. Transfer first ⇒ the invite hits the partial unique index ⇒ `AssessmentAlreadyOpenError` |
 | Transfer vs resend on a moved assessment | Adopt locks the assessment and compares link email with owner email ⇒ discard, `InvitationLinkOwnerChangedError`, retry for A |
 | Redeem vs A verifying their email in another tab | A redeem that read `emailVerified = false` rolls back with the cookie kept; the verify link's return to `/assessments/transfer`, or **Try again**, redeems again and reads `true`. Verification only ever moves false → true, so a stale read can only refuse, never admit |
@@ -403,7 +407,7 @@ src/app/dashboard/(shell)/assessments/
 | `src/lib/enums/assessments.ts` | `AssessmentInvitationResolution.EmailAlias`; `AccountTransferOutcome`; `AccountTransferTokenState` |
 | `src/lib/enums/routes.ts` | `AssessmentTransfer = "/assessments/transfer"` |
 | `src/lib/errors/assessments.ts` | `AccountTransferTokenInvalidError`, `…TokenExpiredError`, `…TokenUsedError`, `…SameUserError`, `…SourceNotGuestError`, `…TargetEmailUnverifiedError`, `…TargetNotReadyError`, `…InvitationClosingError`; `InvitationLinkOwnerChangedError` (retriable in `04`'s `to-inngest-error.ts`) |
-| `src/lib/constants/assessments.ts` | `ACCOUNT_TRANSFER_TTL_SECONDS`, `ACCOUNT_TRANSFER_COOKIE`, `ACCOUNT_TRANSFER_PARAM`, `ACCOUNT_TRANSFER_OUTCOME_MESSAGES`, `ACCOUNT_TRANSFER_COOKIE_KEPT_OUTCOMES` |
+| `src/lib/constants/assessments.ts` | `ACCOUNT_TRANSFER_TTL_SECONDS`, `ACCOUNT_TRANSFER_COOKIE_GRACE_SECONDS`, `ACCOUNT_TRANSFER_COOKIE`, `ACCOUNT_TRANSFER_PARAM`, `ACCOUNT_TRANSFER_OUTCOME_MESSAGES`, `ACCOUNT_TRANSFER_COOKIE_KEPT_OUTCOMES` |
 | `src/lib/types/assessments.ts` | `AccountTransferPlan`, `PlanAccountTransferInput`, `AccountTransferResult` |
 | `src/lib/schemas.ts` | `startAccountTransferSchema`, `accountTransferCallbackSchema` |
 | `src/lib/helpers/assessments/plan-account-transfer.ts` | **new**, pure |
@@ -436,11 +440,15 @@ src/app/dashboard/(shell)/assessments/
 
 **The cancelled copy is kept, owned by A.** The company sent it and should still see it. Leaving it on B would cascade it away.
 
-**Links issued for B are deleted.** B's email stops being a user in this commit, and a link for it is either dead or (without Open question 4) a link into whoever registers it next.
+**Links issued for B are deleted.** B's email stops being a user in this commit, and a link for it is either dead or (without Open question 2) a link into whoever registers it next.
 
 **A's own email must be verified before an alias attaches.** Alias links verify A's primary email as a side effect of Better Auth's magic-link verify. Requiring it to be proven first closes the path by which a squatted address could become verified and expose `email_user` invitations (invariant 9). The failure is retryable, with a one-click link from `03` that returns to redeem, so a legitimate but unverified A loses nothing.
 
 **Retryable `invitation_closing` instead of cancelling a past-expiry invitation.** It keeps invariants 5, 6 and 12 with no exception, at the cost of a rare "try again in a few minutes".
+
+**A must already have a GitHub account, and B must have no workspace memberships.** Both guards sit inside the transaction (and the second also at transfer start) at no extra cost. Requiring A's GitHub account confirms the identity that reported the conflict; refusing when B has a `member` row stops the transfer from silently cascading away an accepted organization invitation.
+
+**Cookie outlives the token by a grace period.** `ACCOUNT_TRANSFER_COOKIE_GRACE_SECONDS` (300) is added to the cookie's `maxAge` so a return after the token's 15 minutes but within the grace still finds the cookie and reads `expired` instead of `no_cookie`.
 
 **`account_transfer.fromUserId` without a foreign key.** A cascade would delete the token with B, and `usedAt` would never be observable.
 
@@ -480,17 +488,18 @@ src/app/dashboard/(shell)/assessments/
     - The redirect is to `?transfer=target_email_unverified`, the cookie is still present, nothing moved, and the token's `usedAt` is null.
     - Click **Verify your email** ⇒ an email arrives at A's own address (never at B's, or an address from the URL).
     - Click its link ⇒ `email_verified = true`, you land on `/assessments/transfer`, and the transfer completes with `?transfer=linked`.
-    - Repeat, but let 15 minutes pass before clicking ⇒ `expired`.
+    - Repeat, but let 15 minutes pass before clicking (still within the cookie's 5-minute grace) ⇒ `expired`.
+    - Repeat again, but wait past the grace (more than 20 minutes) before clicking ⇒ the cookie itself is gone ⇒ `no_cookie`.
+16. Target not ready: start the transfer, then before finishing GitHub OAuth swap the session to a signed-in user with no `github` account and open `/assessments/transfer` with the transfer cookie still set ⇒ `target_not_ready`, nothing moved.
+17. Guest with a membership: accept an organization invitation while signed in as guest B (so B gets a `member` row), then call `startAccountTransfer` ⇒ `not_guest`, no cookie is set.
+18. Alias checked first: after a transfer creates the alias for `x@example.com` pointing at A, sign up with a password using `x@example.com` (creating user C). Send a new invitation to `x@example.com` ⇒ resolution `email_alias`, the assessment lands on A, and C never receives it.
 
 ---
 
 ## Open questions
 
-1. **Must A have a GitHub account?** Normally yes: A is the GitHub account that conflicted. But if the candidate authorizes a different GitHub account on the round trip, Better Auth may sign in or create a different user (`newUserCallbackURL` points at the transfer too). **Proposed default:** require a `github` account on A (checked), accept any such A. Both identities are still proven.
-2. **Guests with workspace memberships.** A guest can accept an organization invitation while signed in through the link, and deleting B would cascade that `member` row. **Proposed default:** refuse (`not_guest`) at start and redeem when B has `member` rows.
-3. **Merging into a rejected or withdrawn `L_A`.** The moved assessment shows on a closed lead. **Proposed default:** leave `L_A`'s status alone; the company sees the assessment and can reopen the lead.
-4. **Password or GitHub sign-up with an alias email.** Actual behaviour: `user.email` is unique but knows nothing of aliases. Once B is deleted, `/sign-up/email` with `x@example.com` creates a new unverified user C, and GitHub sign-up whose primary email is `x@example.com` does the same. `04`'s order (user by email before alias) then resolves `x@example.com` to C as `email_user`, so A silently stops receiving those invitations. If C was registered by someone else, the real owner clicking the link verifies C and works inside a stranger's account. **Proposed default:** a Better Auth `user.create.before` hook in `src/server/auth-hooks.ts` throws `APIError("UNPROCESSABLE_ENTITY", "An account already uses this email. Sign in with GitHub or a sign-in link.")` when a `candidate_email_alias` row exists for the email. Throwing before the insert is safe: nothing is committed, unlike the after hooks the file warns about. This makes "an alias email is never a `user.email`" an invariant, so `04`'s lookup order can never pick a squatter.
-5. **"Email me a sign-in link" with an alias address.** Today `03`'s `requestSignInLink` finds no user for it and silently sends nothing. **Proposed default:** `03`'s `requestSignInLink` resolves the alias and runs the same capture → send path, issuing for A's primary email and delivering to the typed alias. Delivery to that address is safe because it is verified as A's.
-6. **B's non-assessment data.** A guest can upload a resume before connecting GitHub; the profile cascade deletes the rows and orphans the Storage object. **Proposed default:** the prompt says "anything else added to this guest account is removed", and the redeem service returns B's resume storage paths for the route to delete after commit (best effort).
-7. **Offer the transfer from `/dashboard/github` too.** A guest can hit the same conflict there. **Proposed default:** no; guests arrive through an assessment, and the prompt needs an assessment to land on.
-8. **The token expires during "Verify your email".** The ~15-minute token keeps running while A requests a sign-in link, opens the inbox and clicks (the link itself also lives 15 minutes). The cookie's `maxAge` equals the token TTL, so a late return finds no cookie and shows `no_cookie`, not the `expired` outcome Verification 15 expects; either way B still exists and nothing moved, but B's session was replaced by A's. **Proposed default:** keep the 15-minute token and do not extend it on `target_email_unverified`. Set the cookie's `maxAge` to `ACCOUNT_TRANSFER_TTL_SECONDS` plus a short grace (5 minutes) so a late return reads `expired`, whose copy already says how to restart (sign in as the invited address, start again). A is verified by then, so the second attempt passes the guard.
+1. **Merging into a rejected or withdrawn `L_A`.** The moved assessment shows on a closed lead. **Proposed default:** leave `L_A`'s status alone; the company sees the assessment and can reopen the lead.
+2. **Password or GitHub sign-up with an alias email.** Actual behaviour: `user.email` is unique but knows nothing of aliases. Once B is deleted, `/sign-up/email` with `x@example.com` creates a new unverified user C, and GitHub sign-up whose primary email is `x@example.com` does the same. Since `04`'s resolution checks the alias before `user WHERE email = e`, invitations to `x@example.com` still resolve `email_alias` and land on A; C is an inert, unverified duplicate that never receives them. **Proposed default:** don't block sign-up in v1. A Better Auth `user.create.before` hook in `src/server/auth-hooks.ts` rejecting emails that match a `candidate_email_alias` row remains optional cleanup, not a correctness requirement.
+3. **"Email me a sign-in link" with an alias address.** Today `03`'s `requestSignInLink` finds no user for it and silently sends nothing. **Proposed default:** `03`'s `requestSignInLink` resolves the alias and runs the same capture → send path, issuing for A's primary email and delivering to the typed alias. Delivery to that address is safe because it is verified as A's.
+4. **B's non-assessment data.** A guest can upload a resume before connecting GitHub; the profile cascade deletes the rows and orphans the Storage object. **Proposed default:** the prompt says "anything else added to this guest account is removed", and the redeem service returns B's resume storage paths for the route to delete after commit (best effort).
+5. **Offer the transfer from `/dashboard/github` too.** A guest can hit the same conflict there. **Proposed default:** no; guests arrive through an assessment, and the prompt needs an assessment to land on.

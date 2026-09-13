@@ -6,7 +6,7 @@ Give the server one way to send a transactional email: a typed React template, r
 
 This PR sends no product email. It ships the shared layout and the generic sign-in-link template that `03-magic-link-sign-in.md` wires into Better Auth's `sendMagicLink`. `04-invite-by-email.md` and `07-reminders-and-closure-emails.md` add their templates on top. After this PR, adding an email means adding one template and one union member.
 
-**Who calls `sendEmail`.** Later PRs send every product email (the README's emails 1–7) from Inngest activities, per the README decision log row "Email transport". Exactly one caller sends directly: `03`'s sign-in-link service behind "Email me a sign-in link" on `/login`, because a person is waiting and can click again. `sendEmail` itself doesn't care where it runs; this split belongs to the callers.
+**Who calls `sendEmail`.** Sign-in links requested interactively are sent directly — the login page (`03`), the verify-email prompt (`04`) and the transfer's verify step (`06`), all through `03`'s `requestSignInLink`; every other product email (the README's emails 1–7) goes through Inngest, per the README decision log row "Email transport". `sendEmail` itself doesn't care where it runs; this split belongs to the callers.
 
 ## Depends on
 
@@ -18,7 +18,7 @@ Nothing in this series. Existing code it builds on: the typed env in `src/env.ts
 
 ```text
 caller: Inngest activity for every product email (04, 07)
-        03's login-page sign-in-link service (the one direct send)
+        03's requestSignInLink (direct sends: login 03, verify-email prompt 04, transfer verify 06)
         scripts/dev/send-test-email.ts (this PR)
   │  sendEmail({ to, template: { kind, props } })
   ▼
@@ -233,7 +233,7 @@ This PR writes no database rows. Its only side effect is an outbound email.
 - **The console transport cannot run in production.** That is the resolver's third row; otherwise live links would land in logs.
 - **No Resend idempotency key.** `04` sends a different link on every attempt, and Resend rejects a reused key whose payload differs. See Rejected alternatives.
 
-**README invariants.** This PR establishes none of 1–12. It supplies the send primitive that invariant **7** ("an email is sent only if its eligibility holds when it is sent") depends on. Because `sendEmail` delivers on the call and never defers or retries internally, "when it is sent" means "when `sendEmail` is called", so `04` and `07` meet invariant 7 by running `resolveInvitationEmailEligibility` in the same step immediately before the call. The tests for invariant 7 live in `07`. This PR's tests cover transport selection (the production guard) and rendering:
+**README invariants.** This PR establishes none of 1–12. It supplies the send primitive that invariant **7** ("an email is sent only if its eligibility holds when it is sent") depends on. Because `sendEmail` delivers on the call and never defers or retries internally, "when it is sent" means "when `sendEmail` is called", so `04` and `07` meet invariant 7 by running `resolveInvitationEmailEligibility` in the same step immediately before the call. `04` introduces the eligibility tests for emails 1–2; `07` extends them for 3–7. This PR's tests cover transport selection (the production guard) and rendering:
 
 - `tests/unit/email/resolve-email-transport-kind.test.ts`
 - `tests/unit/email/render-email.test.tsx`
@@ -290,9 +290,11 @@ None. The templates are server-rendered email bodies, not app UI.
 
 **Typed error classes carry the retry decision.** Four classes, split by whether a later attempt can succeed, so `to-inngest-error.ts` maps by `instanceof` exactly as it does for GitHub.
 
-**No-dead-code: the sign-in template ships with a script as its first caller.** The layout alone has no caller, and `03` and `04` are the first product callers. This PR ships the generic sign-in-link template, the one `03` needs and the least product-specific, plus `scripts/dev/send-test-email.ts`. The script is a real operational caller: it is how a developer or a new environment checks the key, the sender domain and rendering before any product flow depends on them, in the manner of the existing `scripts/dev/debug-workbench-*.ts`. `03` then wires `sendMagicLink` to `sendEmail` with no change to this PR's code. Merging `01` into `03` is the fallback (Open questions).
+**No-dead-code, decided: the sign-in template ships with a script as its first caller.** The layout alone has no caller, and `03` and `04` are the first product callers. This PR ships the generic sign-in-link template, the one `03` needs and the least product-specific, plus `scripts/dev/send-test-email.ts`, the first caller. The script is a real operational caller: it is how a developer or a new environment checks the key, the sender domain and rendering before any product flow depends on them, in the manner of the existing `scripts/dev/debug-workbench-*.ts`. `03` then wires `sendMagicLink` to `sendEmail` with no change to this PR's code.
 
-**Inngest for product email, one direct send.** Every product email goes out from an Inngest activity in a later PR, so it gets retries and per-assessment ordering. The login-page sign-in link in `03` is the only direct `sendEmail` call (README decision log, "Email transport").
+**React Email inside Next's server bundle is verified in `03`.** `03`'s Verification step 2 renders the sign-in-link email through the Next server-action path in dev and confirms `bun run build` succeeds with no bundling errors; if it fails, that step applies the `serverExternalPackages` fallback below.
+
+**Inngest for product email, direct sends for interactive sign-in links.** Every product email goes out from an Inngest activity in a later PR, so it gets retries and per-assessment ordering. Sign-in links requested interactively are sent directly — the login page (`03`), the verify-email prompt (`04`) and the transfer's verify step (`06`), all through `03`'s `requestSignInLink` (README decision log, "Email transport").
 
 **Rendering lives in a service, templates in `src/server/email/`.** `render-resume-pdf.tsx` is the precedent for a React-rendering service with a unit test. Templates stay out of `src/server/services/` so the services folder holds operations, not markup.
 
@@ -337,8 +339,6 @@ None. The templates are server-rendered email bodies, not app UI.
 
 ## Open questions
 
-- **Dead code until `03`.** Proposed default: the `send-test-email.ts` script is the first caller, as above. Alternative: land `01` and `03` as one PR at merge time and drop the script. Pick before implementation, because the choice changes this PR's file list.
 - **Fail at boot instead of at first send?** A check in `scripts/dev/run-server.ts` (and Next's instrumentation) could refuse to start a non-local stack without `RESEND_API_KEY`. That is louder, but it couples boot to email and does not run under `SKIP_ENV_VALIDATION`. Proposed default: first-send throw only.
-- **Rendering inside Next's server bundle.** `@react-email/components`' `render` loads `react-dom/server`. `03`'s login-page link sends from Better Auth's Next route handler (`/api/auth/[...all]`), the first Next-side import. Proposed default: verify in `03`. If Turbopack rejects the import in the server layer, add `serverExternalPackages: ["@react-email/components", "@react-email/render"]` to `next.config.ts` in that PR.
 - **Resend SDK response shape.** This doc assumes `emails.send` returns `{ data, error }` with `error.statusCode` and `error.name`. Proposed default: confirm against the installed version when the user adds the package, and map by `name` if the version has no `statusCode`.
 - **`EMAIL_FROM` default versus required.** A default keeps `bun dev` booting; a missing value in production is caught by Resend's rejection, not by env validation. Proposed default: keep the default and require a verified domain per deployment in `.env.example` guidance.

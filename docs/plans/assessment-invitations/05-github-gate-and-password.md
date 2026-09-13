@@ -228,7 +228,7 @@ Setting a password writes a `credential` account. `account.create.after` fires a
 
 Per the README's "Progress view split", the **candidate's checklist is this PR's page view**: connect GitHub → accept → submit, with the due time. It is rendered from `resolveCandidateAssessmentView` and the readiness facts; there is no second stage derivation for the candidate. `08` builds the **company timeline only** and adds nothing to the candidate page.
 
-For `08`'s "GitHub connected" stage, no new column is needed. It reads the earliest GitHub `account.createdAt` for the candidate's user; `updatedAt` moves on every sign-in, so it can't serve. If that time is earlier than `invitedAt`, `08` renders the stage as "already connected". `github_account.createdAt` (which `upsertGithubAccount`'s conflict branch leaves alone) is available if `08` ever wants "import ready", but the README's stage list does not include it.
+For `08`'s "GitHub connected" stage, no new column is needed. It reads the earliest GitHub `account.createdAt` for the candidate's user; `updatedAt` moves on every sign-in, so it can't serve. If that time is earlier than the invitation was sent, `08` still shows the stage done, with that real `account.createdAt` timestamp and no special label. `github_account.createdAt` (which `upsertGithubAccount`'s conflict branch leaves alone) is available if `08` ever wants "import ready", but the README's stage list does not include it.
 
 After a `06` transfer both rows belong to the destination account, so the stage reads that account's history. That is correct: it is the account now holding the assessment.
 
@@ -271,7 +271,7 @@ The "Link GitHub" `Link` to `/dashboard/github` is removed from the acceptance s
 | `src/lib/types/assessments.ts` | `AssessmentCandidateDetail`: `hasLinkedGithub` → `githubReadiness`, `githubLinkRefreshedAt`, `githubLogin` |
 | `src/lib/constants/github.ts` | `GITHUB_IMPORT_STALLED_AFTER_MS`, `GITHUB_IMPORT_RETRY_WINDOW_MS`, `GITHUB_IMPORT_REFRESH_INTERVAL_MS`, `GITHUB_IMPORT_REFRESH_MAX_DURATION_MS` |
 | `src/lib/constants/auth.ts` | `AUTH_PASSWORD_MIN_LENGTH`, `AUTH_PASSWORD_MAX_LENGTH`, `PASSWORD_PROMPT_DISMISSED_COOKIE`, `PASSWORD_PROMPT_DISMISSED_MAX_AGE_SECONDS`, `PASSWORD_PROMPT_VIEWS` |
-| `src/lib/errors/auth.ts` | **new**: `PasswordAlreadySetError`, `PasswordRejectedError` |
+| `src/lib/errors/auth.ts` | changed (`03` creates it, for `SignInLinkRateLimitError`): adds `PasswordAlreadySetError`, `PasswordRejectedError` |
 | `src/lib/schemas.ts` | `setPasswordSchema`; `signUpSchema` uses the password constants |
 | `src/lib/helpers/github/resolve-github-readiness.ts`, `is-github-import-stalled.ts` | **new**: pure, tested |
 | `src/lib/helpers/auth/should-show-password-prompt.ts` | **new**: pure, tested |

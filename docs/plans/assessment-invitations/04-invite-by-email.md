@@ -93,7 +93,7 @@ assessments-expire-overdue (02), appended step
    - Drizzle select `user.id` where `email = recipientEmail`.
    - If none: `(await auth.$context).internalAdapter.createUser({ email, name: name ?? "", emailVerified: false })`. `user.name` is `NOT NULL`, so a guest invited without a name gets `""`. `createUser` runs `user.create.after`, which calls `ensureCandidateProfile` on `db` and swallows errors.
    - If `isUniqueViolation`: re-read by email and return `wasCreated: false`. If the re-read also misses, throw `InviteeUserProvisioningError`.
-   - `06` inserts the alias lookup between the select and the create.
+   - `06` inserts the alias lookup before the user select; an alias match resolves `email_alias` even if another account owns that address.
 4. **Resolution.** `wasCreated ? EmailGuest : EmailUser`. An existing guest who has never signed in resolves to `email_user` and is unverified, so its assessment stays hidden. A guest can only sign in through a link, and any link click sets `emailVerified`, so this is no stricter in practice.
 5. **One transaction** (`db.transaction`):
    - `ensureCandidateProfile({ userId, database: tx })`.
@@ -257,12 +257,12 @@ Visibility is enforced once, in the shared candidate helpers, so every candidate
 
 ## Company: Resend invitation
 
-`src/lib/helpers/assessments/can-resend-invitation.ts` is pure: `({ status, invitationExpiresAt, now }) → boolean`. It is true only for `invited` with an invitation whose expiry has not passed. The button and the service both read it: the button through `02`'s `resolveCompanyAssessmentActions`, which returns it as `CompanyAssessmentActions.canResendInvitation`.
+`src/lib/helpers/assessments/can-resend-invitation.ts` is pure: `({ status, invitation, clock }: { status: AssessmentStatus; invitation: { expiresAt: Date } | null; clock: AssessmentClockState }) → boolean`. It is true only when `invitation !== null`, `status === invited` and `clock === OnTime` — a legacy `invited` row with no invitation row must never resend, even though its clock, having no `expiresAt` to check, also reads `OnTime`. The button and the service both read it: the button through `02`'s `resolveCompanyAssessmentActions`, which resolves the clock once from `AssessmentClockInput` and returns `canResendInvitation` from that same clock and `input.invitation`; `resendAssessmentInvitation` and `requestAssessmentLinkRecovery` resolve the clock themselves with `02`'s `resolveAssessmentClock` before calling it.
 
 `resend-assessment-invitation.ts`: `resendAssessmentInvitation({ organizationId, actorUserId, assessmentId })`:
 
 1. `assertOrganizationRole` (manager).
-2. `findAssessmentForOrganization` plus its invitation. Missing → `AssessmentNotFoundError`. `!canResendInvitation` → `AssessmentInvitationNotResendableError`.
+2. `findAssessmentForOrganization` plus its invitation. Missing → `AssessmentNotFoundError`. Resolve `clock` with `resolveAssessmentClock`; `!canResendInvitation({ status, invitation, clock })` → `AssessmentInvitationNotResendableError`.
 3. `consumeAssessmentLinkResendBudget({ assessmentId })` (in `helpers.ts`). When the budget is spent it throws `AssessmentLinkResendRateLimitError`. A Redis outage falls back to the in-memory insurance limiter and is not a rate limit.
 4. `requestInvitationEmail({ trigger: Resend, assessmentId })`. Returns `void`.
 
@@ -273,8 +273,8 @@ The limiter is one `RateLimiterRedis` (`keyPrefix: "assessment-link-resend"`, `A
 `request-assessment-link-recovery.ts`: `requestAssessmentLinkRecovery({ assessmentId })`:
 
 1. `consumeAssessmentLinkResendBudget`. When the budget is spent, stop.
-2. Read the assessment and invitation by id, with no user scope.
-3. If `canResendInvitation` → `requestInvitationEmail({ trigger: Resend, assessmentId })`. Otherwise do nothing. `07` adds the access-link branch after Accept.
+2. Read the assessment and invitation by id, with no user scope. Resolve `clock` with `resolveAssessmentClock`.
+3. If `canResendInvitation({ status, invitation, clock })` → `requestInvitationEmail({ trigger: Resend, assessmentId })`. Otherwise do nothing. `07` adds the access-link branch after Accept.
 
 `requestNewAssessmentLink` in `src/app/(auth)/actions.ts` is a **public** inline action: `"use server"`, `requestNewAssessmentLinkSchema.safeParse`, call the service, catch and log every error. It always returns the same `ActionResult`: "If this assessment is still open, we've emailed a new link." Invalid input, an unknown id, a closed assessment, a spent budget and a failure are indistinguishable. The recipient is always `invitation.recipientEmail`, and the page accepts no address.
 
@@ -348,7 +348,7 @@ Postgres runs at `READ COMMITTED`, so each statement sees rows committed before 
 - The capture context has no pure logic and no unit test. Verification steps 6 and 16 cover it.
 - `tests/unit/assessments/is-assessment-visible-to-candidate.test.ts`: all four resolutions × verified/unverified, plus null resolution (invariant 9).
 - `tests/unit/assessments/resolve-candidate-assessment-view.test.ts` (`02`'s): `verify_email` beats `invitation_closed` and `awaiting_acceptance` (`05` swaps in its readiness views); verified `email_user` falls through; `email_guest` and `lead` never yield it.
-- `tests/unit/assessments/can-resend-invitation.test.ts`: invited and open → true; `now = expiresAt`, other statuses, no invitation → false.
+- `tests/unit/assessments/can-resend-invitation.test.ts`: `invited`, invitation present, clock `OnTime` → true; clock `InvitationExpired`, other statuses, or `invitation: null` with clock `OnTime` (a legacy `invited` row with no invitation) → false.
 - `tests/unit/assessments/build-invitation-link-routes.test.ts`: relative paths only; `errorCallbackHref` carries `callbackURL` equal to `callbackPath` and `assessment=<id>`; no `error` param.
 - `tests/unit/assessments/format-invitation-time.test.ts`: zone label and UTC; a DST boundary; a half-hour zone (`Asia/Kolkata`).
 - `tests/unit/assessments/invite-candidate-schemas.test.ts`: email trimmed; blank name → undefined; name length cap; `requestNewAssessmentLinkSchema` rejects a non-uuid.

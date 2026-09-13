@@ -292,12 +292,12 @@ trigger: { cron: ASSESSMENT_EXPIRY_CRON }
 
 | PR | Appended steps | Selects |
 |---|---|---|
-| `04` | An initial-send sweep | `invited`, open (`now < expiresAt`), `firstSentAt IS NULL`, created within `ASSESSMENT_INVITATION_SEND_SWEEP_WINDOW` |
-| `07` | Closure claims (emails 4 and 7), then reminder claims ("expiry before reminders"), then one enqueue of the claimed sends to `04`'s send function | `expired`, invitation row exists, `closureEmailClaimedAt IS NULL`. Email 4 when `acceptedAt IS NULL`. Email 7 when `acceptedAt` is set and `dueAt ≥ ASSESSMENT_DEADLINE_ENFORCED_FROM`. |
+| `04` | An initial-send sweep | `invited`, open (`now < expiresAt`), `firstSentAt IS NULL`, created more than `ASSESSMENT_INVITATION_SEND_SWEEP_DELAY` ago and within `ASSESSMENT_INVITATION_SEND_SWEEP_WINDOW` |
+| `07` | Reminder and closure sweeps ("expiry before reminders"), enqueuing owed sends with time-bucketed ids to `04`'s send function | `invitationReminderSentAt` / `deadlineReminderSentAt` / `closureEmailSentAt` IS NULL, each against its own window. Closure email 4 when `status = expired` and `acceptedAt IS NULL`. Closure email 7 when `status = expired`, `acceptedAt` is set and `dueAt ≥ ASSESSMENT_DEADLINE_ENFORCED_FROM`. |
 
-`07` claims by a conditional update on `closureEmailClaimedAt`.
+`07`'s send function stamps the relevant `*SentAt` column only after Resend accepts the send — the same send-then-stamp pattern `04` uses for `firstSentAt`. There is no claim step.
 
-Because `07`'s steps run after the expiry fan-out in the same run, a row expired by this tick is picked up in the same tick. A row whose claim step failed before committing is claimed on a later tick (`07` covers a claimed send that later fails).
+Because `07`'s steps run after the expiry fan-out in the same run, a row expired by this tick is picked up in the same tick. A row whose send fails before the stamp commits is still selected on a later tick, and the bucketed enqueue id only dedupes a replay within the same tick (`07` covers a send that is retried after failing).
 
 ---
 
@@ -334,7 +334,7 @@ export enum CandidateAssessmentView {
 
 ## Company actions
 
-`resolveCompanyAssessmentActions({ status, clock }) → CompanyAssessmentActions` (`src/lib/helpers/assessments/resolve-company-assessment-actions.ts`) returns `{ canCancel }`. `canCancel` is `resolveAssessmentTransition({ from: status, to: Cancelled }) !== null && clock === OnTime`. These are the same two checks `cancelAssessment` makes (clock guard, then the transition gate). It reproduces the README's Cancel column: yes for open `invited`, `accepted` / `in_progress` before `dueAt`, and `submitted`; no for expired-but-not-yet-swept and terminal rows. `04` adds `canResendInvitation` and `07` adds `canResendAccessLink` to the same type.
+`resolveCompanyAssessmentActions(input: AssessmentClockInput) → CompanyAssessmentActions` (`src/lib/helpers/assessments/resolve-company-assessment-actions.ts`) resolves `clock = resolveAssessmentClock(input)` and returns `{ canCancel }`. `canCancel` is `resolveAssessmentTransition({ from: input.assessment.status, to: Cancelled }) !== null && clock === OnTime`. These are the same two checks `cancelAssessment` makes (clock guard, then the transition gate). It reproduces the README's Cancel column: yes for open `invited`, `accepted` / `in_progress` before `dueAt`, and `submitted`; no for expired-but-not-yet-swept and terminal rows. Taking the full clock input, rather than a precomputed `clock`, lets `04`'s `canResendInvitation` and `07`'s `canResendAccessLink` tell an open invitation from a legacy row with none by reading `input.invitation` themselves; both are added to the same type, computed from this one resolved clock.
 
 `loadBusinessAssessment` adds `invitation: AssessmentInvitationView | null` (`{ expiresAt, timeZone }`), `displayTimeZone` and `actions`. `readAssessmentSummaries` makes one more query, invitations by `inArray(assessmentId, …)`, and adds `invitationExpiresAt` and `displayTimeZone` to `AssessmentSummary`.
 
@@ -525,7 +525,7 @@ Phosphor icons, semantic tokens and `cursor-pointer` throughout. No new shadcn i
 
 **A distinct freeze id for provisioning, and a queue rather than a skip.** A stable id bounds how often a freeze is enqueued, and per-assessment concurrency bounds how many run at once. The race needs a second freeze to run after the first, so neither the dedupe nor the singleton may swallow it.
 
-**The cron decides per row inside a memoized step and sends freezes as one batch step.** Outcomes survive replays, and a retry after commit re-reports `freezeRequired` instead of losing the freeze. Emails never read outcomes. `04` and `07` append sweep and claim steps that re-derive what is owed from database state.
+**The cron decides per row inside a memoized step and sends freezes as one batch step.** Outcomes survive replays, and a retry after commit re-reports `freezeRequired` instead of losing the freeze. Emails never read outcomes. `04` and `07` append sweep steps that re-derive what is owed from database state and send-then-stamp it.
 
 ---
 

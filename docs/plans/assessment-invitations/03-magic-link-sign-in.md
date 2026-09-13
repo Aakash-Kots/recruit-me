@@ -242,18 +242,19 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 ## Verification
 
 1. `bun run check` passes. `db:generate` emits nothing.
-2. Unit tests: `hash-magic-link-token`, `normalize-email-address`, `resolve-safe-callback-path` (every hostile case listed in State handling), `build-auth-route-href`, `resolve-auth-callback-error`, the updated `middleware` test, the SignInLink step case.
-3. Ask the user to start the stack with `RESEND_API_KEY` unset (console transport). Signed out, open `/dashboard/assessments`. Confirm the redirect to `/login?callbackURL=%2Fdashboard%2Fassessments`. Sign in with a password; confirm you land on `/dashboard/assessments`.
-4. Repeat with **Continue with GitHub** from that URL and confirm the same landing. Force a GitHub failure (cancel on GitHub) and confirm `/login?callbackURL=…&error=access_denied` shows the message.
-5. On `/login`, choose **Email me a sign-in link** with an existing account's email in mixed case with spaces. Confirm the notice, one console email to the lowercase address, and a `verification` row whose identifier is the SHA-256 base64url of the token. Open the link: you are signed in on the destination and the row is gone.
-6. Request a link for an email with no account. The notice and the action response are identical, no email is logged, and no `verification` row is written.
-7. Request a fourth link for one email within 15 minutes and confirm the rate-limit message. Stop Redis and confirm the insurance limiter still limits.
-8. Open the link from step 5 again. `/login?callbackURL=…&error=INVALID_TOKEN` opens the sign-in-link form with "That link has expired or was already used." Ask the user to set a fresh row's `expiresAt` into the past in the Supabase dashboard, then confirm `EXPIRED_TOKEN` shows the expired copy.
-9. While signed in, open a dead link. Confirm you are redirected to the `callbackURL` destination, not `/dashboard`.
-10. Visit `/login?callbackURL=//evil.com`, `…=https%3A%2F%2Fevil.com` and `…=%2F%5Cevil.com`, then sign in. Each lands on `/dashboard`.
-11. `curl -X POST <app>/api/auth/sign-in/magic-link` returns 404.
-12. Password sign-up, password sign-in and GitHub sign-in with no `callbackURL` still land on `/dashboard`. **Connect GitHub** on `/dashboard/github` still returns there.
-13. With a stale (present but invalid) session cookie, open `/org/<slug>/briefs`. `requireUser()` redirects to `/login?callbackURL=%2Forg%2F<slug>%2Fbriefs`.
+2. Render the sign-in-link email through the Next server-action path in dev: with `RESEND_API_KEY` unset, request a sign-in link from `/login` (step 5 below) and confirm the console transport prints it, proving `@react-email/components`' `render` (which loads `react-dom/server`) works from Better Auth's Next route handler (`/api/auth/[...all]`), the first Next-side import of it. Then confirm `bun run build` succeeds with no bundling errors. If Turbopack rejects the import in the server layer, add `serverExternalPackages: ["@react-email/components", "@react-email/render"]` to `next.config.ts` (`01`, Rejected alternatives) and rerun the build.
+3. Unit tests: `hash-magic-link-token`, `normalize-email-address`, `resolve-safe-callback-path` (every hostile case listed in State handling), `build-auth-route-href`, `resolve-auth-callback-error`, the updated `middleware` test, the SignInLink step case.
+4. Ask the user to start the stack with `RESEND_API_KEY` unset (console transport). Signed out, open `/dashboard/assessments`. Confirm the redirect to `/login?callbackURL=%2Fdashboard%2Fassessments`. Sign in with a password; confirm you land on `/dashboard/assessments`.
+5. Repeat with **Continue with GitHub** from that URL and confirm the same landing. Force a GitHub failure (cancel on GitHub) and confirm `/login?callbackURL=…&error=access_denied` shows the message.
+6. On `/login`, choose **Email me a sign-in link** with an existing account's email in mixed case with spaces. Confirm the notice, one console email to the lowercase address, and a `verification` row whose identifier is the SHA-256 base64url of the token. Open the link: you are signed in on the destination and the row is gone.
+7. Request a link for an email with no account. The notice and the action response are identical, no email is logged, and no `verification` row is written.
+8. Request a fourth link for one email within 15 minutes and confirm the rate-limit message. Stop Redis and confirm the insurance limiter still limits.
+9. Open the link from step 6 again. `/login?callbackURL=…&error=INVALID_TOKEN` opens the sign-in-link form with "That link has expired or was already used." Ask the user to set a fresh row's `expiresAt` into the past in the Supabase dashboard, then confirm `EXPIRED_TOKEN` shows the expired copy.
+10. While signed in, open a dead link. Confirm you are redirected to the `callbackURL` destination, not `/dashboard`.
+11. Visit `/login?callbackURL=//evil.com`, `…=https%3A%2F%2Fevil.com` and `…=%2F%5Cevil.com`, then sign in. Each lands on `/dashboard`.
+12. `curl -X POST <app>/api/auth/sign-in/magic-link` returns 404.
+13. Password sign-up, password sign-in and GitHub sign-in with no `callbackURL` still land on `/dashboard`. **Connect GitHub** on `/dashboard/github` still returns there.
+14. With a stale (present but invalid) session cookie, open `/org/<slug>/briefs`. `requireUser()` redirects to `/login?callbackURL=%2Forg%2F<slug>%2Fbriefs`.
 
 ---
 
