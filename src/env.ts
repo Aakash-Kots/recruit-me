@@ -30,6 +30,10 @@ export const env = createEnv({
     GITHUB_APP_WEBHOOK_PROXY_URL: z.string().url().optional(),
     INNGEST_EVENT_KEY: z.string().optional(),
     INNGEST_SIGNING_KEY: z.string().optional(),
+    /** Resend API key; unset on a local stack, where emails print to the console. */
+    RESEND_API_KEY: z.string().min(1).optional(),
+    /** Sender for every email, on a domain verified in Resend. */
+    EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
     E2B_API_KEY: z.string().min(1),
