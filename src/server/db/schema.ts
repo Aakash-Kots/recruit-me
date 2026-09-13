@@ -34,6 +34,7 @@ import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
 import type { WebhookDeliveryPayload } from "@/lib/types/webhooks";
+import type { PromptQualityDimensions } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -137,10 +138,7 @@ export const githubImportItemStatusEnum = pgEnum("github_import_item_status", [
   "failed",
 ]);
 
-export const pipelineStatusEnum = pgEnum("pipeline_status", [
-  "open",
-  "closed",
-]);
+export const pipelineStatusEnum = pgEnum("pipeline_status", ["open", "closed"]);
 
 export const pipelineStageKindEnum = pgEnum("pipeline_stage_kind", [
   "sourced",
@@ -197,6 +195,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "claim_rerank",
   "resume_analysis",
   "model_bakeoff",
+  "workbench_prompt_score",
 ]);
 
 export const githubAccountTypeEnum = pgEnum("github_account_type", [
@@ -319,6 +318,12 @@ export const agentMessageRoleEnum = pgEnum("agent_message_role", [
   "assistant",
   "tool",
   "system",
+]);
+
+export const promptScoreStatusEnum = pgEnum("prompt_score_status", [
+  "pending",
+  "scored",
+  "failed",
 ]);
 
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
@@ -595,9 +600,7 @@ export const organizationJoinLink = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [
-    index("organization_join_link_org_idx").on(table.organizationId),
-  ],
+  (table) => [index("organization_join_link_org_idx").on(table.organizationId)],
 );
 
 // /////////////////////////////////////////////
@@ -869,7 +872,9 @@ export const githubAccount = pgTable(
     githubUserNodeId: text("github_user_node_id").notNull(),
     githubUserDatabaseId: text("github_user_database_id").notNull(),
     login: text("login").notNull(),
-    syncStatus: githubSyncStatusEnum("sync_status").notNull().default("pending"),
+    syncStatus: githubSyncStatusEnum("sync_status")
+      .notNull()
+      .default("pending"),
     // Makes a run that died before its failure handler could reach it detectable;
     // without it a stuck "syncing" row is indistinguishable from a live one.
     syncStartedAt: timestamp("sync_started_at"),
@@ -921,7 +926,9 @@ export const githubRepository = pgTable(
     pushedAt: timestamp("pushed_at"),
     commitsSyncedThroughAt: timestamp("commits_synced_through_at"),
     totalCommitCount: integer("total_commit_count").notNull().default(0),
-    candidateCommitCount: integer("candidate_commit_count").notNull().default(0),
+    candidateCommitCount: integer("candidate_commit_count")
+      .notNull()
+      .default(0),
     // History was cut at the per-repository cap, so the stored commits are a
     // floor rather than the whole record. Inferring this from the count alone
     // cannot separate a capped repository from one with exactly that many.
@@ -1470,6 +1477,54 @@ export const assessmentWorkbenchMetrics = pgTable(
   },
 );
 
+// One row per prompt_submitted event; the prompt text stays in the event payload
+// (single source). Scored asynchronously and advisory — a failed score never
+// blocks the candidate.
+export const assessmentPrompt = pgTable(
+  "assessment_prompt",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    agentSessionId: text("agent_session_id")
+      .notNull()
+      .references(() => assessmentAgentSession.id, { onDelete: "cascade" }),
+    sessionEventId: text("session_event_id")
+      .notNull()
+      .references(() => assessmentSessionEvent.id, { onDelete: "cascade" }),
+    charCount: integer("char_count").notNull(),
+    wordCount: integer("word_count").notNull(),
+    msSincePreviousPrompt: bigint("ms_since_previous_prompt", {
+      mode: "number",
+    }),
+    msSincePreviousTurnEnd: bigint("ms_since_previous_turn_end", {
+      mode: "number",
+    }),
+    scoreStatus: promptScoreStatusEnum("score_status")
+      .notNull()
+      .default("pending"),
+    qualityScore: integer("quality_score"),
+    qualityDimensions:
+      jsonb("quality_dimensions").$type<PromptQualityDimensions>(),
+    qualityRationale: text("quality_rationale"),
+    // What served the call, never the requested constant.
+    scoringModelId: text("scoring_model_id"),
+    scoredAt: timestamp("scored_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_prompt_session_event_idx").on(table.sessionEventId),
+    index("assessment_prompt_assessment_idx").on(table.assessmentId),
+  ],
+);
+
 // One row per commit reachable from a walked ref. Every commit is stored and
 // marked rather than filtered at ingest, so a disputed metric can be shown
 // exactly which commits it counted and which three flags excluded the rest.
@@ -1671,8 +1726,9 @@ export const resume = pgTable(
     extractionMethod: resumeExtractionMethodEnum("extraction_method"),
     // The scores that chose the extraction path, so thresholds can be tuned
     // against real resumes instead of guessed at.
-    extractionDiagnostics:
-      jsonb("extraction_diagnostics").$type<ResumeTextDiagnostics>(),
+    extractionDiagnostics: jsonb(
+      "extraction_diagnostics",
+    ).$type<ResumeTextDiagnostics>(),
     // The validated model output, so a failed persist re-runs the transaction
     // rather than a paid completion.
     parsedPayload: jsonb("parsed_payload").$type<ParsedResume>(),
@@ -2212,6 +2268,9 @@ export const githubImportItem = pgTable(
       table.batchId,
       table.login,
     ),
-    index("github_import_item_batch_status_idx").on(table.batchId, table.status),
+    index("github_import_item_batch_status_idx").on(
+      table.batchId,
+      table.status,
+    ),
   ],
 );
