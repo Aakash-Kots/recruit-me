@@ -10,7 +10,7 @@ The feature is called **assessment progress**. It is not the CRM "pipeline" and 
 
 ## Depends on
 
-`04-invite-by-email.md`: `assessment_invitation.firstSentAt` and `firstOpenedAt`; `InvitationEmailKind`; the send service `src/server/services/assessment-invitations/send-invitation-email.ts`, which `07` extends to every kind; `formatInvitationTime`; and the `assessment-invitations` service folder. Through `04`: `02` (`assessment_invitation` with `timeZone` and `expiresAt`; `resolveAssessmentClock`, which holds the passed-time comparison and the `ASSESSMENT_DEADLINE_ENFORCED_FROM` rule that `resolveCandidateAssessmentView` uses) and `01` (`sendEmail`, `SendEmailInput`, the Resend and console transports).
+`04-invite-by-email.md`: `assessment_invitation.firstSentAt` and `firstOpenedAt`; `InvitationEmailKind`; the send service `src/server/services/assessment-invitations/send-invitation-email.ts`, which `07` extends to every kind; `formatInvitationTime`; and the `assessment-invitations` service folder. Through `04`: `02` (`assessment_invitation` with `timeZone` and `expiresAt`; `assessment.submitRequestedAt`; `resolveAssessmentClock` and `isDeadlinePassed`, which hold the passed-time comparison and the `ASSESSMENT_DEADLINE_ENFORCED_FROM` rule that `resolveCandidateAssessmentView` uses; `ASSESSMENT_SUBMIT_CLAIM_TTL_MS` and `ASSESSMENT_LEGACY_TIME_ZONE`; `loadBusinessAssessment`'s invitation, `displayTimeZone`, `actions.canCancel` and `nextViewChangeAt`; `RefreshAtInstant` on `assessment-detail-panel.tsx`) and `01` (`sendEmail`, `SendEmailInput`, the Resend and console transports).
 
 Reads, when present: `06-duplicate-account-transfer.md` (`assessment_invitation.accountTransferredAt`) and `07-reminders-and-closure-emails.md` (the reminder and closure kinds). Reminders are **not** stages.
 
@@ -27,7 +27,7 @@ Other seams:
 
 | From | Seam |
 |---|---|
-| `02` | `resolveAssessmentClock` (the `now ≥ t` rule and the deadline-enforcement date) is exported, so the builder imports it rather than re-implementing either. |
+| `02` | `resolveAssessmentClock` (the `now ≥ t` rule and the deadline-enforcement date) and `isDeadlinePassed` are exported, so the builder imports them rather than re-implementing either. `loadBusinessAssessment` already reads the invitation row, resolves `displayTimeZone`, `actions` and `nextViewChangeAt`, and the panel already mounts `RefreshAtInstant`; this PR builds on all four instead of adding its own. |
 | `06` | If `06` merges after `08`, it adds `accountTransferredAt` to `AssessmentProgressFacts`, the `AccountLinked` row to the builder, and its test case. If before, this PR does. |
 
 Existing code: `assessment-detail-panel.tsx`, `assessment-milestones.tsx`, `loadBusinessAssessment`, `isCountedCandidateCommit` (`commit-filters.ts`), `AuthProviderId.Github`, and the webhook ingress in `server/routes/github-webhooks.ts` + `server/lib/helpers/webhooks/log-delivery.ts`.
@@ -56,7 +56,6 @@ export type AssessmentProgressFacts = {
 
 /** The invitation columns progress reads. */
 export type AssessmentProgressInvitation = {
-  timeZone: string;
   expiresAt: Date;
   firstSentAt: Date | null;
   deliveredAt: Date | null;
@@ -69,7 +68,8 @@ export type BuildAssessmentProgressInput = AssessmentProgressFacts & {
   status: AssessmentStatus;
   milestones: AssessmentMilestones;
   dueAt: Date | null;
-  now: Date;
+  submitRequestedAt: Date | null;                    // 02's submit claim; a live one keeps the timeline open
+  now: Date;                                         // the same now loadBusinessAssessment uses for actions
 };
 
 /** One stage as the timeline renders it. */
@@ -87,8 +87,8 @@ export type AssessmentProgressView = {
   /** The last recorded time before the current stage: how long it has been waiting. */
   currentSince: Date | null;
   closedStageKey: AssessmentProgressStageKey | null;
-  /** The invitation's zone, or UTC for legacy assessments. */
-  timeZone: string;
+  /** submitRequestedAt while a live submit claim holds past dueAt; null otherwise. */
+  submissionReceivedAt: Date | null;
   /** invitation.expiresAt while invited; null otherwise. */
   acceptBy: Date | null;
   dueAt: Date | null;
@@ -149,6 +149,7 @@ export enum AssessmentProgressStageState {
 - **`RepositoryReady` is `startedAt`**, which provisioning's last step writes with `accepted → in_progress`. It means "repository created and candidate invited", not "candidate pushed".
 - **`FirstCommit` never carries a time.** Disclosure V1 tells the candidate the company will not see "when individual commits were made". The stage says *whether* counted work exists (`isCountedCandidateCommit`: candidate-authored, not baseline, not a merge), never *when*.
 - **`GithubConnected` keeps the real timestamp**, even when it predates the invitation (an existing account, or the account `06` transferred to). The timeline is ordered by stage, not by time, and "connected in 2024" is honest.
+- **`Submitted` shows the judged instant.** `submittedAt` is `submitRequestedAt`, the instant `02` judged the submit at (`02`, Submit: claim, verify, finalize), not the finalize commit. It can precede the commit by up to `ASSESSMENT_SUBMIT_CLAIM_TTL_MS`, and it can precede `PullRequestOpened`'s time: a claim at t1 with no pull request, a pull request opened at t2 before `dueAt`, and a retry after `dueAt` within the TTL submit at t1. The pull request itself still predates `dueAt`, because finalize refuses one opened after it. Stages keep their order; their times may not be monotonic.
 - **Facts are monotonic.** Each is written once by a transition or ingest and never cleared, so a present fact implies the status got there. The builder doesn't cross-check facts against status, except for closure.
 
 ### States
@@ -170,12 +171,17 @@ Closure is resolved first. The first matching row wins:
 |---|---|---|
 | `status = declined` | `Declined` | `closedAt` |
 | `status = cancelled` | `Cancelled` | `closedAt` |
-| `status = expired`, `acceptedAt IS NULL` | `InvitationExpired` | `closedAt` |
-| `status = expired`, `acceptedAt` set | `DeadlinePassed` | `closedAt` |
-| `status = invited`, invitation row, `now ≥ expiresAt` (cron not yet run) | `InvitationExpired` | `invitation.expiresAt` |
-| `status ∈ {accepted, in_progress}`, `dueAt` enforced, `now ≥ dueAt` | `DeadlinePassed` | `dueAt` |
+| `status = expired`, `acceptedAt IS NULL` | `InvitationExpired` | `invitation.expiresAt` |
+| `status = expired`, `acceptedAt` set | `DeadlinePassed` | `dueAt` |
+| `status = in_progress`, clock `DeadlinePassed`, live submit claim | **no closure** (below) | — |
+| `status = invited`, clock `InvitationExpired` (before the invitation expiry job writes `expired`) | `InvitationExpired` | `invitation.expiresAt` |
+| `status ∈ {accepted, in_progress}`, clock `DeadlinePassed` (before the deadline expiry job writes `expired`) | `DeadlinePassed` | `dueAt` |
 
-With a closure, linear stages after the last `Done` one are dropped because they can no longer happen. Earlier `Skipped` stages stay. The closure stage is appended with state `Closed`, and `currentStageKey` is null. The last two rows are `02`'s `resolveAssessmentClock` returning `InvitationExpired` / `DeadlinePassed`, so the company timeline, the candidate's page view (`resolveCandidateAssessmentView`), and the cron all agree on when a deadline has passed.
+With a closure, linear stages after the last `Done` one are dropped because they can no longer happen. Earlier `Skipped` stages stay. The closure stage is appended with state `Closed`, and `currentStageKey` is null.
+
+- **Clock rows.** "Clock" is `02`'s `resolveAssessmentClock` on `{ assessment: { status, dueAt, acceptedAt, submitRequestedAt }, invitation, now }`, so the timeline flips at the same instant as the candidate's page view (`resolveCandidateAssessmentView`) and the guards. The expiry jobs write `expired` later, after the grace period (and any claim hold), and nothing on the timeline changes when they do.
+- **Time-based closures show the deadline.** "Invitation expired" is dated `invitation.expiresAt` and "Deadline passed" `dueAt`, both before and after the job writes `expired`. `closedAt` for an expiry is the job's run time (deadline plus grace, plus a claim hold or delivery delay), which is not a fact the company can act on. An `expired` row always has what it needs: `expired` without `acceptedAt` comes only from the invitation expiry job, so the invitation row exists, and `expired` with `acceptedAt` comes only from the deadline expiry job, which is sent only for a non-null `dueAt`. `Declined` and `Cancelled` are actions, so they keep `closedAt`.
+- **A live submit claim keeps the timeline open.** A claim is live when `submitRequestedAt` is set and `isDeadlinePassed({ deadline: submitRequestedAt + ASSESSMENT_SUBMIT_CLAIM_TTL_MS, now })` is false. That is the same condition as the candidate's `submission_pending` view. The builder appends no closure. `Submitted` is `Current`, `submissionReceivedAt = submitRequestedAt`, and the row reads "Received at …". When the claim ends, `02`'s `resolveNextViewChangeAt` returns the claim end, the company page's `RefreshAtInstant` re-renders, and the timeline shows either `Submitted` done (finalize won) or "Deadline passed" at `dueAt`.
 
 ### Unit tests
 
@@ -190,11 +196,13 @@ With a closure, linear stages after the last `Done` one are dropped because they
 - counted commit → `FirstCommit` done with `at` null; PR opened → current `Submitted`
 - submitted with no PR row → `PullRequestOpened` skipped, current `Completed`
 - completed → all done, no current
-- legacy invited / legacy in progress → `Invited` first, no invitation stages, zone `UTC`
-- declined; cancelled from invited, accepted, in progress, submitted → unreached stages dropped, closure appended
-- expired with `acceptedAt` null → `InvitationExpired`; with `acceptedAt` → `DeadlinePassed`
-- invited past `expiresAt`, still `invited` → `InvitationExpired` at `expiresAt`
-- in progress past an enforced `dueAt` → `DeadlinePassed` at `dueAt`; past an unenforced (pre-release) `dueAt` → no closure
+- legacy invited / legacy in progress → `Invited` first, no invitation stages
+- declined; cancelled from invited, accepted, in progress, submitted → unreached stages dropped, closure appended at `closedAt`
+- expired with `acceptedAt` null → `InvitationExpired` at `expiresAt`, not `closedAt`; with `acceptedAt` → `DeadlinePassed` at `dueAt`, not `closedAt`
+- invited past `expiresAt`, still `invited` → `InvitationExpired` at `expiresAt`; the same assessment after `expired` is written → identical stages and `at`
+- accepted or in progress past an enforced `dueAt`, no claim → `DeadlinePassed` at `dueAt`; past an unenforced (pre-release) `dueAt` → no closure
+- in progress past `dueAt` with a live claim → no closure, `Submitted` current, `submissionReceivedAt = submitRequestedAt`; 1 ms before the claim end → still open; exactly at it → `DeadlinePassed` at `dueAt`
+- submitted with `submittedAt` earlier than `firstPullRequestOpenedAt` → both done, each with its own time, in stage order
 - boundary `now = expiresAt` → closed (`≥`)
 - `currentSince` falls back past `Skipped` stages and past `FirstCommit`'s null
 
@@ -202,14 +210,13 @@ With a closure, linear stages after the last `Done` one are dropped because they
 
 ## Loading the facts
 
-`readAssessmentProgressFacts({ assessment, database })` in `src/server/services/assessments/helpers.ts` makes four small reads for one assessment:
+`readAssessmentProgressFacts({ assessment, invitation, database })` in `src/server/services/assessments/helpers.ts` takes the invitation row `loadBusinessAssessment` already read with `02`'s `findAssessmentInvitation` (null → legacy), maps its `expiresAt`, `firstSentAt`, `deliveredAt`, `firstOpenedAt` and `accountTransferredAt` into `AssessmentProgressInvitation`, and makes three small reads for one assessment. The page reads the invitation row once, for `02`'s `invitation` view, `displayTimeZone` and progress alike.
 
-1. The `assessment_invitation` row by `assessmentId` (null → legacy).
-2. `min(account.createdAt)` where `account.userId` is the candidate profile's user and `providerId = AuthProviderId.Github`. It takes the earliest because Better Auth allows several rows per provider, and the stage is about the first connection.
-3. Whether a counted commit exists: `assessment_commit` joined to `assessment_repository` on `assessmentId`, filtered to `isCandidateAuthored AND NOT isBaseline AND NOT isMergeCommit`. This is the SQL form of `isCountedCandidateCommit`, and it selects `1 … LIMIT 1`, never a timestamp.
-4. `min(assessment_pull_request.openedAt)` for the repository, drafts included.
+1. `min(account.createdAt)` where `account.userId` is the candidate profile's user and `providerId = AuthProviderId.Github`. It takes the earliest because Better Auth allows several rows per provider, and the stage is about the first connection.
+2. Whether a counted commit exists: `assessment_commit` joined to `assessment_repository` on `assessmentId`, filtered to `isCandidateAuthored AND NOT isBaseline AND NOT isMergeCommit`. This is the SQL form of `isCountedCandidateCommit`, and it selects `1 … LIMIT 1`, never a timestamp.
+3. `min(assessment_pull_request.openedAt)` for the repository, drafts included.
 
-`loadBusinessAssessment` calls it, then `buildAssessmentProgress({ ...facts, status, milestones, dueAt, now: new Date() })`, and returns `progress: AssessmentProgressView` on `AssessmentBusinessDetail`. The page never calls the builder itself. The candidate loader is unchanged: the candidate's progress is `05`'s page view.
+`loadBusinessAssessment` takes one `now` and uses it for `02`'s `resolveCompanyAssessmentActions` and `resolveNextViewChangeAt` and for `buildAssessmentProgress({ ...facts, status, milestones, dueAt, submitRequestedAt, now })`, so within one render Cancel can't be offered beside a closed timeline, or hidden beside an open one. It returns `progress: AssessmentProgressView` on `AssessmentBusinessDetail`. The zone stays `02`'s `displayTimeZone` (the invitation's zone, or `ASSESSMENT_LEGACY_TIME_ZONE`); progress carries no zone of its own. The page never calls the builder itself. The candidate loader is unchanged: the candidate's progress is `05`'s page view.
 
 ---
 
@@ -294,7 +301,7 @@ Steps:
 
 `deliveredAt` never takes part in a transition, needs no assessment lock, and can't conflict with `transitionAssessment`: a delivery arriving after Accept or expiry still records a true fact. It is written regardless of status, and the builder decides what to show.
 
-**Reads.** The builder is pure and reads no clock; the loader passes `now`. Closure by time uses `02`'s `resolveAssessmentClock`, so the timeline flips to "Invitation expired" at the same instant the candidate's page view does, before the cron writes `expired`. No write reads the builder's output.
+**Reads.** The builder is pure and reads no clock; the loader passes the one `now` it also uses for `actions` and `nextViewChangeAt`. Closure by time uses `02`'s `resolveAssessmentClock`, so the timeline flips to "Invitation expired" at the same instant the candidate's page view does, before the expiry job writes `expired` (at `expiresAt` / `dueAt` plus `ASSESSMENT_DEADLINE_GRACE_MS`, later with a claim hold). The job's write changes neither the stages nor their times. An open company tab re-renders at each boundary through `02`'s `RefreshAtInstant`: `expiresAt`, `dueAt`, and a live claim's end. No write reads the builder's output.
 
 ---
 
@@ -333,10 +340,11 @@ Assessment progress
  Accept by Tue 15 Sep 2026, 5:00 PM PDT (00:00 UTC) · Times in America/Los_Angeles
 ```
 
-- One `<ol>` row per stage, following the milestones idiom. The label comes from `ASSESSMENT_PROGRESS_STAGE_LABELS`, and the time from `04`'s `formatInvitationTime({ instant, timeZone: progress.timeZone })` in `font-mono text-xs`, the same "zone with UTC beside" format the emails use.
-- State icons (Phosphor, `/ssr`): `Done` `CheckCircle` `text-primary`; `Current` `ArrowCircleRight` on a `bg-muted` row with `font-medium`, showing "Waiting since …" from `currentSince`; `Upcoming` `Circle` `text-muted-foreground`; `Skipped` `MinusCircle` `text-muted-foreground` with "Not recorded"; `Closed` `XCircle` `text-destructive`.
+- One `<ol>` row per stage, following the milestones idiom. The label comes from `ASSESSMENT_PROGRESS_STAGE_LABELS`, and the time from `04`'s `formatInvitationTime({ instant, timeZone: detail.displayTimeZone })` in `font-mono text-xs`, the same "zone with UTC beside" format the emails use.
+- State icons (Phosphor, `/ssr`): `Done` `CheckCircle` `text-primary`; `Current` `ArrowCircleRight` on a `bg-muted` row with `font-medium`, showing "Waiting since …" from `currentSince`, or "Received at …" from `submissionReceivedAt` when it is set; `Upcoming` `Circle` `text-muted-foreground`; `Skipped` `MinusCircle` `text-muted-foreground` with "Not recorded"; `Closed` `XCircle` `text-destructive`.
 - `FirstCommit` done shows no time, by design.
-- The footer shows `acceptBy` or `dueAt` in the same zone, plus the zone name. The existing "Due …" line under the card is folded into this footer.
+- The footer shows `acceptBy` or `dueAt` in `detail.displayTimeZone`, plus the zone name. It replaces both of `02`'s lines on the Timeline card, "Invitation expires …" and "Due …".
+- The panel keeps what `02` put on it: `<RefreshAtInstant instant={detail.nextViewChangeAt} />`, so the timeline closes (or leaves "Received at …") without a reload, and the Cancel button on `isManager && detail.actions.canCancel`.
 - Sub-components: `ProgressStageRow`, `ProgressFooter`. It is a server component with nothing clickable.
 
 **Candidate:** no UI in this PR. The candidate's checklist (connect GitHub → accept → submit, with the due time) is their page view from `resolveCandidateAssessmentView` (`05`). Delivery and link-opened facts are company-facing only.
@@ -352,8 +360,8 @@ No shadcn installs. Semantic tokens only.
 | `src/server/db/schema.ts` | `assessment_invitation.deliveredAt`; `webhook_provider` gains `resend` |
 | `src/lib/enums/webhooks.ts` | `WebhookProvider.Resend`; `ResendWebhookEvent` (`EmailDelivered`, `EmailBounced`, `EmailComplained`), TS-only |
 | `src/lib/enums/assessments.ts` | `AssessmentProgressStageKey`, `AssessmentProgressStageState` |
-| `src/lib/types/assessments.ts` | `AssessmentProgressFacts`, `AssessmentProgressInvitation`, `BuildAssessmentProgressInput`, `AssessmentProgressStage`, `AssessmentProgressView`; `progress` on `AssessmentBusinessDetail` |
-| `src/lib/constants/assessments.ts` | `ASSESSMENT_PROGRESS_STAGE_LABELS`, `ASSESSMENT_PROGRESS_FALLBACK_TIME_ZONE` (`"UTC"`) |
+| `src/lib/types/assessments.ts` | `AssessmentProgressFacts`, `AssessmentProgressInvitation`, `BuildAssessmentProgressInput` (with `submitRequestedAt`), `AssessmentProgressStage`, `AssessmentProgressView` (with `submissionReceivedAt`, no zone); `progress` on `AssessmentBusinessDetail` |
+| `src/lib/constants/assessments.ts` | `ASSESSMENT_PROGRESS_STAGE_LABELS` (the zone fallback is `02`'s `ASSESSMENT_LEGACY_TIME_ZONE`) |
 | `src/lib/types/email.ts` (`01`'s) | `EmailTag`; optional `tags` on `SendEmailInput` and `OutboundEmail` |
 | `src/lib/constants/email.ts` (`01`'s) | `RESEND_TAG_ASSESSMENT_INVITATION_ID`, `RESEND_TAG_EMAIL_KIND`, `RESEND_WEBHOOK_PROCESS_RETRIES`, `RESEND_WEBHOOK_PROCESS_CONCURRENCY_LIMIT` |
 | `src/server/services/email/send-email.ts` (`01`'s) | forward `tags` to the transport |
@@ -363,8 +371,8 @@ No shadcn installs. Semantic tokens only.
 | `src/lib/constants/inngest-events.ts` | `INNGEST_EVENT_RESEND_WEBHOOK_PROCESS` |
 | `src/lib/schemas.ts` | `resendWebhookEnvelopeSchema`, `resendEmailEventSchema`, `resendWebhookProcessEventSchema` + inferred types |
 | `src/lib/helpers/assessments/build-assessment-progress.ts` | **new**: pure builder |
-| `src/server/services/assessments/helpers.ts` | `readAssessmentProgressFacts` |
-| `src/server/services/assessments/load-assessment.ts` | `loadBusinessAssessment` builds and returns `progress` |
+| `src/server/services/assessments/helpers.ts` | `readAssessmentProgressFacts` (takes the already-read invitation row) |
+| `src/server/services/assessments/load-assessment.ts` | `loadBusinessAssessment` builds and returns `progress` from the invitation row and the `now` it already uses for `actions` and `nextViewChangeAt` |
 | `src/server/services/assessment-invitations/record-invitation-delivered.ts` | **new**: conditional `deliveredAt` write |
 | `src/env.ts`, `.env.example` | `RESEND_WEBHOOK_SECRET` (server, optional, `whsec_` prefix) |
 | `server/index.ts` | `app.route("/api/webhooks/resend", resendWebhookRoutes)` |
@@ -380,7 +388,7 @@ No shadcn installs. Semantic tokens only.
 | `workers/workflows/inngest-client.ts` | event record gains the Resend process event |
 | `workers/activities/email/apply-email-delivered-webhook.ts`, `to-inngest-error.ts` | **new** |
 | `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-progress-timeline.tsx` | **new** |
-| `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx` | render the timeline; drop the separate due line |
+| `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx` | render the timeline; fold `02`'s "Invitation expires …" and "Due …" lines into its footer; keep `RefreshAtInstant` and Cancel on `actions.canCancel` |
 | `src/shared-components/assessment-milestones.tsx` | **deleted** (only caller replaced) |
 | `tests/unit/assessments/build-assessment-progress.test.ts` | **new** |
 | `tests/unit/github-app/verify-svix-signature.test.ts` | **new**: valid, tampered body, wrong secret, multiple `v1` entries, stale and future timestamps, missing headers |
@@ -399,7 +407,11 @@ No shadcn installs. Semantic tokens only.
 
 **Closure drops what can no longer happen.** A declined invitation shows how far the candidate got and then "Declined", not a column of unreachable circles.
 
-**Time-based closure matches the candidate's page view.** The timeline shows "Invitation expired" before the cron writes `expired`, using the same helpers as `resolveCandidateAssessmentView`, so the company and candidate views never contradict each other.
+**Time-based closure matches the candidate's page view.** The timeline shows "Invitation expired" before the expiry job writes `expired`, using the same helpers as `resolveCandidateAssessmentView`, so the company and candidate views never contradict each other. A live submit claim keeps both open: the candidate sees `submission_pending`, the company sees `Submitted` current with "Received at …".
+
+**Time-based closures are dated at the deadline.** "Invitation expired" shows `expiresAt` and "Deadline passed" shows `dueAt`, before and after the job writes `expired`. `closedAt` for an expiry only records when the job ran, so using it would make the date jump by the grace period, a claim hold or an outage.
+
+**`Submitted` is the judged instant.** It is the time `02` judged the submit at, which can be earlier than the finalize and than the pull request's opening. The timeline is ordered by stage, not time.
 
 **`FirstCommit` is a fact without a time** (README, Progress stages). The disclosure the candidate accepted promises commit times stay private; the PR-opened date is disclosed and carries the time.
 
@@ -438,10 +450,11 @@ No shadcn installs. Semantic tokens only.
 7. POST with a tampered body, a wrong secret, and a 10-minute-old `svix-timestamp`; each gets 401 and no row.
 8. Deliver to a bouncing address; confirm the delivery is logged `ignored` and the timeline stays at `Email delivered`.
 9. As the candidate, open the link, connect GitHub, accept, open a PR and submit. After each step, confirm the company timeline advances, with `First commit` done and no time.
-10. Let an invitation pass `expiresAt` before the cron runs; confirm the timeline shows `Invitation expired` at `expiresAt`. After the cron, confirm the time becomes `closedAt`.
-11. With `RESEND_API_KEY` unset, send an invitation; confirm the console transport's header line prints `tags=assessment_invitation_id:<id>,email_kind:invitation`. With a key, confirm the tags appear on the email in the Resend dashboard.
-12. Decline one invitation and cancel an `in_progress` assessment; confirm the unreached stages are dropped and the closure is appended.
-13. Grep the diff: no "pipeline" or "reasoning graph" in progress code or copy.
+10. Following `02`'s Verification, Manual deadline tests, set a test invitation's `expires_at` to a whole-second instant a minute ahead, then run `bun run ops:send-deadline-jobs --assessment=<id>` (hand edits orphan the pending job, which would return `Stale`). With the company page open, confirm the timeline shows `Invitation expired` at `expiresAt` within a second of it, without a reload and before the invitation expiry job writes `expired` (at `expiresAt + 2 minutes`). After the job, reload and confirm the stages and the time are unchanged: still `expiresAt`, not `closedAt`. Repeat on an `in_progress` assessment with `due_at`: `Deadline passed` at `dueAt`, before and after the deadline expiry job.
+11. **Live submit claim.** On an `in_progress` assessment, set `due_at` a minute ahead as in step 10 and submit before it, with the GitHub pull-request read failing transiently (`02`'s scenario S2). Past `due_at`, confirm the timeline is not closed, `Submitted` is current with "Received at {submitRequestedAt}", and Cancel is hidden. Retry the submit within the TTL: `Submitted` is done at `submitRequestedAt`. On a second assessment with no retry, confirm the company page refreshes at the claim end and shows `Deadline passed` at `dueAt`.
+12. With `RESEND_API_KEY` unset, send an invitation; confirm the console transport's header line prints `tags=assessment_invitation_id:<id>,email_kind:invitation`. With a key, confirm the tags appear on the email in the Resend dashboard.
+13. Decline one invitation and cancel an `in_progress` assessment; confirm the unreached stages are dropped and the closure is appended at `closedAt`.
+14. Grep the diff: no "pipeline" or "reasoning graph" in progress code or copy.
 
 ---
 

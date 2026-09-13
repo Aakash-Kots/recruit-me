@@ -190,7 +190,7 @@ The unit test below proves attribute escaping on the sign-in template; `04` adds
 `src/server/services/email/send-email.ts`: `sendEmail({ to, template }: SendEmailInput): Promise<EmailDelivery>`.
 
 - Renders, resolves the transport, calls `transport.send({ from: env.EMAIL_FROM, to, ...rendered })`, and returns its `EmailDelivery`.
-- `resolveEmailTransport()` is a non-exported helper in the same file and the only place the transport is chosen. It memoizes one transport per kind, like `resolveSandboxProvider`, so a cron run that sends many emails builds one Resend client. The API key goes from `env` straight to `createResendEmailTransport` inside `src/server/`; the `src/lib` helper `isLocalAppOrigin(appUrl)` answers only whether the origin is local.
+- `resolveEmailTransport()` is a non-exported helper in the same file and the only place the transport is chosen. It memoizes one transport per kind, like `resolveSandboxProvider`, so a worker process that sends many emails builds one Resend client. The API key goes from `env` straight to `createResendEmailTransport` inside `src/server/`; the `src/lib` helper `isLocalAppOrigin(appUrl)` answers only whether the origin is local.
 - **One provider call, no internal retry, no queue.** An email goes out when `sendEmail` is called, never later. Retry policy belongs to the caller: Inngest for every product email, the person clicking again for `03`'s login-page link.
 - **No `tags` parameter in this PR.** `08-assessment-progress.md` adds an optional `tags` field to `SendEmailInput`, passes it to `resend.emails.send`, and sets tags at the invitation-series call sites.
 
@@ -239,7 +239,7 @@ This PR writes no database rows. Its only side effect is an outbound email.
 - **The console transport cannot run in production.** That is the resolver's third row; otherwise live links would land in logs.
 - **No Resend idempotency key.** `04` sends a different link on every attempt, and Resend rejects a reused key whose payload differs. See Rejected alternatives.
 
-**README invariants.** This PR establishes none of 1–12. It supplies the send primitive that invariant **7** ("an email is sent only if its eligibility holds when it is sent") depends on. Because `sendEmail` delivers on the call and never defers or retries internally, "when it is sent" means "when `sendEmail` is called", so `04` and `07` meet invariant 7 by running `resolveInvitationEmailEligibility` in the same step immediately before the call. `04` introduces the eligibility tests for emails 1–2; `07` extends them for 3–7. This PR's tests cover transport selection (the production guard) and rendering:
+**README invariants.** This PR establishes none of 1–15. It supplies the send primitive that invariant **7** ("an email is sent only if its eligibility holds when it is sent") depends on. Because `sendEmail` delivers on the call and never defers or retries internally, "when it is sent" means "when `sendEmail` is called", so `04` and `07` meet invariant 7 by running `resolveInvitationEmailEligibility` in the same step immediately before the call. `04` introduces the eligibility tests for emails 1–2; `07` extends them for 3–7. This PR's tests cover transport selection (the production guard) and rendering:
 
 - `tests/unit/email/is-local-app-origin.test.ts`
 - `tests/unit/email/send-email.test.ts` (env and the Resend SDK mocked)

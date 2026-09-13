@@ -58,7 +58,9 @@ The README PR index places the link-capture context in `04`. Nothing in `03` iss
 
 ### Email normalisation
 
-`src/lib/helpers/auth/normalize-email-address.ts` exports `normalizeEmailAddress(raw)`, which is `raw.trim().toLowerCase()`. It is pure and tested. `03` uses it for the limiter key, the account lookup and the recipient. `04` uses it before guest lookup and creation.
+`src/lib/helpers/auth/normalize-email-address.ts` exports `normalizeEmailAddress(raw)`, which is `raw.trim().toLowerCase()`. It is pure and tested. `03` uses it for the limiter key, the account lookup and the recipient. `02` uses it for `assessment_invitation.recipientEmail`, and `04` uses it before guest lookup and creation.
+
+**Shared with `02`.** `02` and `03` run in parallel and both need this helper (`02`, Open questions, "`normalizeEmailAddress` ownership"). Whichever merges first adds the file and `tests/unit/auth/normalize-email-address.test.ts` with this path, export and behaviour; the other rebases onto it and reuses them rather than recreating either.
 
 ---
 
@@ -204,7 +206,7 @@ All inside the existing auth terminal. Phosphor icons, semantic tokens and `curs
 | `src/lib/errors/auth.ts` | **new**: `SignInLinkRateLimitError` |
 | `src/lib/schemas.ts` | `signInLinkRequestSchema` (`email`, `callbackPath`) + `SignInLinkRequestInput` |
 | `src/lib/types/auth.ts` | `AuthFormState.noticeMessage`, `AuthCallbackError`, `ResolveAuthCallbackErrorInput`, `BuildAuthRouteHrefInput` |
-| `src/lib/helpers/auth/hash-magic-link-token.ts`, `normalize-email-address.ts`, `resolve-safe-callback-path.ts`, `build-auth-route-href.ts`, `resolve-auth-callback-error.ts` | **new**: pure, tested |
+| `src/lib/helpers/auth/hash-magic-link-token.ts`, `normalize-email-address.ts`, `resolve-safe-callback-path.ts`, `build-auth-route-href.ts`, `resolve-auth-callback-error.ts` | **new**: pure, tested (`normalize-email-address.ts` and its test already exist if `02` merged first; reuse them) |
 | `tests/unit/auth/` | **new**: the five helper tests; `middleware.test.ts` nested-route expectations gain `?callbackURL=…` and a header case; `resolve-auth-terminal-step.test.ts` SignInLink case |
 
 ---
