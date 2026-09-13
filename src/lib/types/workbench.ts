@@ -26,6 +26,7 @@ import type {
   EditorConflictResolution,
   IdleMachineInputKind,
   IdleTransitionKind,
+  PromptScoreStatus,
   SessionEventSource,
   TelemetrySurface,
   WorkbenchDiffDispatchKind,
@@ -368,6 +369,12 @@ export type AgentMessage =
       note: AgentSystemNoteView;
     };
 
+/** A session's transcript rows, in any order, to fold into rendered messages. */
+export type ToAgentMessagesFromTranscriptRowsInput = {
+  agentSessionId: string;
+  rows: readonly AgentTranscriptRow[];
+};
+
 /** The `tool_use` arm of `AgentMessage`, which the tool card is the only reader of. */
 export type AgentToolUseMessage = Extract<
   AgentMessage,
@@ -500,7 +507,11 @@ export type WorkbenchTabsDispatch =
       worktreeId: string;
       tabId: string;
     }
-  | { kind: WorkbenchTabsDispatchKind.Closed; worktreeId: string; tabId: string }
+  | {
+      kind: WorkbenchTabsDispatchKind.Closed;
+      worktreeId: string;
+      tabId: string;
+    }
   | {
       kind: WorkbenchTabsDispatchKind.Rekeyed;
       worktreeId: string;
@@ -582,7 +593,11 @@ export type EditorBuffersDispatch =
       path: string;
       content: string;
     }
-  | { kind: EditorBuffersDispatchKind.SaveStarted; worktreeId: string; path: string }
+  | {
+      kind: EditorBuffersDispatchKind.SaveStarted;
+      worktreeId: string;
+      path: string;
+    }
   | {
       kind: EditorBuffersDispatchKind.Saved;
       worktreeId: string;
@@ -612,7 +627,11 @@ export type EditorBuffersDispatch =
       path: string;
       resolution: EditorConflictResolution;
     }
-  | { kind: EditorBuffersDispatchKind.Closed; worktreeId: string; path: string };
+  | {
+      kind: EditorBuffersDispatchKind.Closed;
+      worktreeId: string;
+      path: string;
+    };
 
 /** One diff file's baseline-vs-current pair, lazily filled on selection. */
 export type DiffFilePair = {
@@ -894,9 +913,8 @@ type OmitSessionEventEnvelope<Event> = Event extends unknown
 export type SessionEventDraft = OmitSessionEventEnvelope<SessionEventInput>;
 
 // Distributive for the same reason as the envelope omit above.
-type PickSessionEventFact<Event extends SessionEventInput> = Event extends unknown
-  ? Pick<Event, "kind" | "payload">
-  : never;
+type PickSessionEventFact<Event extends SessionEventInput> =
+  Event extends unknown ? Pick<Event, "kind" | "payload"> : never;
 
 /** A sandbox transition the server records about itself: a kind paired with its payload. */
 export type ServerSessionEventFact = PickSessionEventFact<
@@ -1002,7 +1020,11 @@ export type TelemetryQueueState = {
 
 /** Every transition a telemetry queue folds; times are epoch milliseconds. */
 export type TelemetryQueueAction =
-  | { kind: TelemetryQueueActionKind.Enqueued; event: SessionEventInput; at: number }
+  | {
+      kind: TelemetryQueueActionKind.Enqueued;
+      event: SessionEventInput;
+      at: number;
+    }
   | {
       kind: TelemetryQueueActionKind.TranscriptEnqueued;
       entry: AgentTranscriptEntryInput;
@@ -1028,7 +1050,10 @@ export type TelemetryQueueAction =
 /** A side effect the queue reducer asks its shell to perform. */
 export type TelemetryQueueEffect =
   | { kind: TelemetryQueueEffectKind.Send; batch: TelemetryQueueBatch }
-  | { kind: TelemetryQueueEffectKind.SendChunks; batches: TelemetryQueueBatch[] };
+  | {
+      kind: TelemetryQueueEffectKind.SendChunks;
+      batches: TelemetryQueueBatch[];
+    };
 
 /** One reducer step: the next state, what to send, and how many events it gave up on. */
 export type TelemetryQueueStep = {
@@ -1208,10 +1233,200 @@ type WithStoredTiming<T> = T extends unknown
 export type StoredSessionEvent = WithStoredTiming<SessionEventInput>;
 
 // Only the score matters to the rollup; the prompt's text and identity do not.
-// Always empty in 09a — prompt scoring lands in 09b.
 /** One scored prompt as the rollup averages it. */
 export type ScoredPromptInput = {
   qualityScore: number | null;
+};
+
+// The stored payload column is the whole union; a query filtered by kind narrows
+// it once at the boundary with these instead of re-deriving the member per file.
+/** The payload of a prompt_submitted event. */
+export type PromptSubmittedPayload = Extract<
+  SessionEventInput,
+  { kind: AssessmentSessionEventKind.PromptSubmitted }
+>["payload"];
+
+/** The payload of a terminal_command_executed event. */
+export type TerminalCommandExecutedPayload = Extract<
+  SessionEventInput,
+  { kind: AssessmentSessionEventKind.TerminalCommandExecuted }
+>["payload"];
+
+/** The four advisory dimensions the prompt judge scores, 1..5 each. */
+export type PromptQualityDimensions = {
+  specificity: number;
+  context: number;
+  decomposition: number;
+  verification: number;
+};
+
+/** The events a prompt's timing gaps are measured against, all in one agent session. */
+export type ComputePromptGapsInput = {
+  promptOccurredAt: Date;
+  /** Every prompt_submitted in the session, any order. */
+  promptOccurredAts: readonly Date[];
+  /** Every agent_turn_completed in the session, any order. */
+  turnCompletedAts: readonly Date[];
+};
+
+/** How long the candidate waited before this prompt, or null with nothing to wait on. */
+export type PromptGaps = {
+  msSincePreviousPrompt: number | null;
+  msSincePreviousTurnEnd: number | null;
+};
+
+/** The ids of the prompt rows one telemetry batch materialized. */
+export type RecordWorkbenchPromptsResult = {
+  insertedPromptIds: string[];
+};
+
+/** A pending prompt row with the text and timing its event carried, before pairing. */
+export type PendingPromptCandidate = {
+  promptId: string;
+  text: string;
+  occurredAt: Date;
+  msSincePreviousPrompt: number | null;
+  msSincePreviousTurnEnd: number | null;
+};
+
+/** A user_prompt transcript row, the half of the pair that has an ordinal. */
+export type TranscriptUserPromptRow = {
+  ordinal: number;
+  text: string;
+  occurredAt: Date;
+};
+
+/** The two streams one session's prompts arrive on, each in its own order. */
+export type PairPromptsToTranscriptInput = {
+  prompts: readonly PendingPromptCandidate[];
+  userPromptRows: readonly TranscriptUserPromptRow[];
+};
+
+/** A pending prompt paired to its transcript row and numbered for the judge. */
+export type ScorableWorkbenchPrompt = {
+  promptId: string;
+  /** 1-based, in conversation order: the number the judge cites back. */
+  promptNumber: number;
+  ordinal: number;
+  text: string;
+  msSincePreviousPrompt: number | null;
+  msSincePreviousTurnEnd: number | null;
+};
+
+/** One text-bearing transcript row as the judge sees it. */
+export type PromptScoreTranscriptEntry = {
+  ordinal: number;
+  role: AgentMessageRole;
+  text: string;
+};
+
+/** Everything the judge needs to score one session's prompts in their conversation. */
+export type PromptScoreSessionContext = {
+  assessmentId: string;
+  agentSessionId: string;
+  sessionTitle: string;
+  /** The brief's body, so the judge knows what the candidate is building. */
+  briefBody: string | null;
+  prompts: ScorableWorkbenchPrompt[];
+  /** The whole session, oldest first. */
+  transcript: PromptScoreTranscriptEntry[];
+};
+
+/** One render of a session for the judge, at one cap on assistant text. */
+export type RenderSessionTranscriptInput = {
+  transcript: readonly PromptScoreTranscriptEntry[];
+  prompts: readonly ScorableWorkbenchPrompt[];
+  assistantMaxChars: number;
+};
+
+/** A judge verdict resolved to the prompt row it names. */
+export type ScoredWorkbenchPrompt = {
+  promptId: string;
+  qualityScore: number;
+  qualityDimensions: PromptQualityDimensions;
+  qualityRationale: string;
+};
+
+/** How one session's scoring pass ended: how many rows scored, how many swept to failed. */
+export type WorkbenchPromptScoreBatchResult = {
+  scoredCount: number;
+  failedCount: number;
+};
+
+// The row shape the timeline mapper reads, named here because src/lib cannot
+// import the database's inferred row types.
+/** The columns of one stored prompt row that the timeline view is built from. */
+export type StoredWorkbenchPrompt = {
+  id: string;
+  sessionEventId: string;
+  agentSessionId: string;
+  charCount: number;
+  wordCount: number;
+  msSincePreviousPrompt: number | null;
+  msSincePreviousTurnEnd: number | null;
+  scoreStatus: string;
+  qualityScore: number | null;
+  qualityDimensions: PromptQualityDimensions | null;
+  qualityRationale: string | null;
+};
+
+/** A prompt row beside the event it references. */
+export type ToWorkbenchPromptViewInput = {
+  prompt: StoredWorkbenchPrompt;
+  payload: PromptSubmittedPayload;
+  occurredAt: Date;
+};
+
+/** One prompt as the timeline renders it: the text from its event, timing, and the advisory score. */
+export type WorkbenchPromptView = {
+  id: string;
+  sessionEventId: string;
+  agentSessionId: string;
+  occurredAt: Date;
+  text: string;
+  textTruncated: boolean;
+  charCount: number;
+  wordCount: number;
+  msSincePreviousPrompt: number | null;
+  msSincePreviousTurnEnd: number | null;
+  scoreStatus: PromptScoreStatus;
+  qualityScore: number | null;
+  qualityDimensions: PromptQualityDimensions | null;
+  qualityRationale: string | null;
+};
+
+/** One agent session as the transcript viewer lists it; the transcript itself is paged separately. */
+export type WorkbenchSessionSummary = {
+  id: string;
+  worktreeId: string;
+  worktreeName: string | null;
+  title: string;
+  status: AgentSessionStatus;
+  turnCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  reportedCostNanoUsd: number;
+  createdAt: Date;
+  lastMessageAt: Date | null;
+};
+
+/** One terminal command as the command log renders it, secret-redacted at the daemon. */
+export type WorkbenchTerminalCommandView = {
+  id: string;
+  worktreeName: string | null;
+  command: string;
+  commandTruncated: boolean;
+  exitCode: number | null;
+  durationMs: number;
+  occurredAt: Date;
+};
+
+/** One page of an assessment's terminal commands, newest first. */
+export type WorkbenchTerminalCommandPage = {
+  commands: WorkbenchTerminalCommandView[];
+  page: number;
+  pageCount: number;
+  totalCount: number;
 };
 
 /** Everything the workbench rollup computes from, and nothing it does not. */
@@ -1299,6 +1514,8 @@ export type ResolveWorkbenchDisclosureInput = {
   metrics: WorkbenchMetrics | null;
   /** True when a sandbox row exists, so activity precedes the first rollup. */
   hasSandbox: boolean;
+  prompts: WorkbenchPromptView[];
+  sessions: WorkbenchSessionSummary[];
 };
 
 // A version-tagged union, not one optional-laden shape: a candidate mid-assessment
@@ -1309,6 +1526,8 @@ export type WorkbenchDisclosure =
       kind: WorkbenchDisclosureKind.Available;
       metrics: WorkbenchMetricsView;
       coverage: WorkbenchCoverageView;
+      prompts: WorkbenchPromptView[];
+      sessions: WorkbenchSessionSummary[];
     }
   | { kind: WorkbenchDisclosureKind.PendingSubmission }
   | { kind: WorkbenchDisclosureKind.NoActivity };

@@ -15,6 +15,7 @@ import {
   AssessmentStatus,
   AssessmentView,
 } from "@/lib/enums/assessments";
+import { DashboardAudience } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
@@ -44,6 +45,9 @@ import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-
 import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
+import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
+import { WorkbenchTerminalCommandLog } from "@/shared-components/workbench-terminal-command-log";
+import { WorkbenchTranscriptViewer } from "@/shared-components/workbench-transcript-viewer";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -64,6 +68,8 @@ type ActivitySectionProps = {
 };
 
 type WorkbenchSectionProps = {
+  organizationId: string;
+  assessmentId: string;
   dashboard: AssessmentDashboard;
 };
 
@@ -80,7 +86,10 @@ type ReviewSectionProps = {
 // Links straight into the submission rather than restating it: the metrics below
 // say what was built, and the diff itself is only readable on GitHub.
 function SubmissionRow({ detail }: SubmissionRowProps) {
-  if (detail.submissionPullRequestNumber === null || detail.repository === null) {
+  if (
+    detail.submissionPullRequestNumber === null ||
+    detail.repository === null
+  ) {
     return null;
   }
 
@@ -123,7 +132,11 @@ function ActivitySection({ dashboard, pullRequests }: ActivitySectionProps) {
 
 // Only V2 assessments carry the mirror, and only its Available branch has numbers
 // to show; every other disclosure renders nothing rather than an empty card.
-function WorkbenchSection({ dashboard }: WorkbenchSectionProps) {
+function WorkbenchSection({
+  organizationId,
+  assessmentId,
+  dashboard,
+}: WorkbenchSectionProps) {
   if (
     dashboard.disclosureVersion !== AssessmentDisclosureVersion.V2 ||
     dashboard.workbench.kind !== WorkbenchDisclosureKind.Available
@@ -131,12 +144,28 @@ function WorkbenchSection({ dashboard }: WorkbenchSectionProps) {
     return null;
   }
 
+  const { workbench } = dashboard;
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
         <h2 className="text-sm font-medium">How they worked</h2>
-        <WorkbenchMetricsPanel metrics={dashboard.workbench.metrics} />
-        <WorkbenchCoverageNote coverage={dashboard.workbench.coverage} />
+        <WorkbenchMetricsPanel metrics={workbench.metrics} />
+        <WorkbenchCoverageNote coverage={workbench.coverage} />
+        <h3 className="text-sm font-medium">Prompts</h3>
+        <WorkbenchPromptTimeline prompts={workbench.prompts} />
+        <h3 className="text-sm font-medium">Agent transcripts</h3>
+        <WorkbenchTranscriptViewer
+          audience={DashboardAudience.Business}
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          sessions={workbench.sessions}
+        />
+        <h3 className="text-sm font-medium">Terminal commands</h3>
+        <WorkbenchTerminalCommandLog
+          audience={DashboardAudience.Business}
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+        />
       </CardContent>
     </Card>
   );
@@ -144,11 +173,7 @@ function WorkbenchSection({ dashboard }: WorkbenchSectionProps) {
 
 // Scoring stops at completion, so the form is gone once the decision is made and
 // only the sheets that produced it remain.
-function ReviewSection({
-  organizationId,
-  detail,
-  board,
-}: ReviewSectionProps) {
+function ReviewSection({ organizationId, detail, board }: ReviewSectionProps) {
   return (
     <>
       {detail.status === AssessmentStatus.Submitted ? (
@@ -310,7 +335,11 @@ export async function AssessmentDetailPanel({
         <ActivitySection dashboard={dashboard} pullRequests={pullRequests} />
       )}
 
-      <WorkbenchSection dashboard={dashboard} />
+      <WorkbenchSection
+        organizationId={workspace.organizationId}
+        assessmentId={detail.id}
+        dashboard={dashboard}
+      />
 
       {detail.status === AssessmentStatus.Submitted ||
       detail.status === AssessmentStatus.Completed ? (

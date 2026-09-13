@@ -1,4 +1,5 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
+import { PromptScoreStatus } from "@/lib/enums/workbench";
 import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
 import type {
@@ -10,6 +11,7 @@ import {
   assessment,
   assessmentAgentSession,
   assessmentCommit,
+  assessmentPrompt,
   assessmentRepository,
   assessmentSessionEvent,
   assessmentWorktree,
@@ -46,7 +48,7 @@ export async function recomputeWorkbenchMetrics({
   // The rollup trigger races the freeze cascade that deletes the assessment.
   if (!assessmentRow) return null;
 
-  const [eventRows, agentSessionRows, worktreeRows, commitRows] =
+  const [eventRows, agentSessionRows, worktreeRows, commitRows, promptRows] =
     await Promise.all([
       database
         .select({
@@ -83,6 +85,16 @@ export async function recomputeWorkbenchMetrics({
           eq(assessmentRepository.id, assessmentCommit.assessmentRepositoryId),
         )
         .where(eq(assessmentRepository.assessmentId, assessmentId)),
+      // Scored rows only: a pending or failed prompt has no score to average.
+      database
+        .select({ qualityScore: assessmentPrompt.qualityScore })
+        .from(assessmentPrompt)
+        .where(
+          and(
+            eq(assessmentPrompt.assessmentId, assessmentId),
+            eq(assessmentPrompt.scoreStatus, PromptScoreStatus.Scored),
+          ),
+        ),
     ]);
 
   // The one cast: the column types cannot narrow into the per-kind payload union,
@@ -91,7 +103,7 @@ export async function recomputeWorkbenchMetrics({
 
   const metrics = computeWorkbenchMetrics({
     events,
-    prompts: [],
+    prompts: promptRows,
     countedCommitShas: commitRows
       .filter(isCountedCandidateCommit)
       .map((commit) => commit.sha),

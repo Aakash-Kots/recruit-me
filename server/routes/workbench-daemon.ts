@@ -14,10 +14,7 @@ import {
   markAgentCredentialInvalidBodySchema,
   saveAgentCredentialBodySchema,
 } from "@/lib/schemas";
-import type {
-  DaemonBootstrap,
-  GitCredentialsResponse,
-} from "@/lib/schemas";
+import type { DaemonBootstrap, GitCredentialsResponse } from "@/lib/schemas";
 import type {
   AgentCredentialView,
   SessionEventIngestResult,
@@ -31,6 +28,7 @@ import { loadDaemonBootstrap } from "@/server/services/workbench/load-daemon-boo
 import { mintGitCredentials } from "@/server/services/workbench/mint-git-credentials";
 import { recordDaemonHeartbeat } from "@/server/services/workbench/record-daemon-heartbeat";
 import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
+import { recordWorkbenchPrompts } from "@/server/services/workbench/record-workbench-prompts";
 import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
 import { toDaemonErrorResponse } from "../lib/helpers/api/to-daemon-error-response";
 import {
@@ -139,8 +137,8 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
       try {
         // One transaction so a session's events and its transcript rows land
         // together: the browser never sees a rollup a stored row can't explain.
-        const result = await db.transaction(async (tx) => {
-          const ingest = await recordSessionEvents({
+        const ingest = await db.transaction(async (tx) => {
+          const result = await recordSessionEvents({
             emitter: {
               source: SessionEventSource.Daemon,
               sandboxId,
@@ -157,14 +155,20 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
             entries: batch.transcript,
             database: tx,
           });
-          return ingest;
+          // Prompt rows are materialized here, not scored: the judge runs once
+          // per session after submission, when the whole conversation is in.
+          await recordWorkbenchPrompts({ assessmentId, database: tx });
+          return result;
         });
-        // After the write commits: a rollup that ran against the pre-commit state
-        // would recompute without the batch it was triggered by.
-        if (result.acceptedCount > 0) {
+        // After the write commits: a rollup that ran against the pre-commit
+        // state would work without the batch it was triggered by.
+        if (ingest.acceptedCount > 0) {
           await sendWorkbenchMetricsRollup({ assessmentId, receivedAt });
         }
-        return c.json<{ data: SessionEventIngestResult }>({ data: result }, 200);
+        return c.json<{ data: SessionEventIngestResult }>(
+          { data: ingest },
+          200,
+        );
       } catch (error) {
         return toDaemonErrorResponse(c, error);
       }

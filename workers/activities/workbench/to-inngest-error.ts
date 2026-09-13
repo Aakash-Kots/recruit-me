@@ -1,4 +1,9 @@
 import { NonRetriableError } from "inngest";
+import {
+  LlmProviderUnavailableError,
+  StructuredCompletionError,
+  StructuredCompletionTruncatedError,
+} from "@/lib/errors/ai";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { NotFoundError, ValidationError } from "@/lib/errors/common";
 import {
@@ -13,8 +18,10 @@ import {
 
 // A provisioning failure is transient — the provider is busy or slow — so it
 // falls through to a retry. A misconfigured key, a missing assessment, or a box
-// the provider has already forgotten is permanent and fails fast instead.
-/** Translate sandbox lifecycle errors into Inngest's retry policy. */
+// the provider has already forgotten is permanent and fails fast instead. So is
+// a judge response that failed its schema or hit the output ceiling: the same
+// input reproduces it, while a rate limit is left to Inngest's backoff.
+/** Translate workbench errors into Inngest's retry policy. */
 export function toInngestError(error: unknown): Error {
   if (
     error instanceof AssessmentNotFoundError ||
@@ -22,7 +29,10 @@ export function toInngestError(error: unknown): Error {
     error instanceof SandboxConfigurationError ||
     error instanceof SandboxGoneError ||
     error instanceof NotFoundError ||
-    error instanceof ValidationError
+    error instanceof ValidationError ||
+    error instanceof StructuredCompletionError ||
+    error instanceof StructuredCompletionTruncatedError ||
+    error instanceof LlmProviderUnavailableError
   ) {
     return new NonRetriableError(error.message, { cause: error });
   }

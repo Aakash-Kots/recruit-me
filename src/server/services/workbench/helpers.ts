@@ -1,13 +1,16 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt } from "drizzle-orm";
 import {
   LIVE_SANDBOX_STATUSES,
   WORKBENCH_DAEMON_PORT,
   WORKBENCH_DEFAULT_WORKTREE_SLUG,
   WORKBENCH_PREPARE_PAUSE_PATH,
   WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS,
+  WORKBENCH_SESSION_EVENT_PAGE_SIZE,
   WORKBENCH_SYSTEM_ACTOR_ID,
+  WORKBENCH_TRANSCRIPT_PAGE_SIZE,
 } from "@/lib/constants/workbench";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import {
   AssessmentSessionEventKind,
   SandboxTerminationReason,
@@ -15,7 +18,9 @@ import {
 } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { SandboxConfigurationError } from "@/lib/errors/workbench";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAgentCredentialStatus } from "@/lib/helpers/workbench/to-agent-credential-status";
+import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
@@ -23,23 +28,34 @@ import type { WorkbenchWorktree } from "@/lib/schemas";
 import type {
   AgentCredentialView,
   AgentSessionView,
+  AgentTranscriptPage,
+  AgentTranscriptRow,
   MintedWorkbenchAccessToken,
   ServerSessionEventFact,
+  TerminalCommandExecutedPayload,
+  WorkbenchTerminalCommandPage,
 } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
+  assessmentAgentMessage,
   assessmentAgentSession,
   assessmentSandbox,
+  assessmentSessionEvent,
   assessmentWorktree,
 } from "@/server/db/schema";
 import type {
+  Assessment,
   AssessmentAgentSession,
   AssessmentSandbox,
   AssessmentWorktree,
   CandidateAgentCredential,
 } from "@/server/db/types";
-import { findAssessmentForCandidate } from "@/server/services/assessments/helpers";
+import {
+  findAssessmentForCandidate,
+  findAssessmentForOrganization,
+} from "@/server/services/assessments/helpers";
+import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { recordServerSessionEvent } from "@/server/services/workbench/record-server-session-event";
 import { env } from "@/env";
 
@@ -127,6 +143,27 @@ type FindAgentSessionForCandidateInput = {
 type FindWorktreeForCandidateInput = {
   userId: string;
   worktreeId: string;
+  database: DbOrTransaction;
+};
+
+type FindWorkbenchAssessmentForOrganizationInput = {
+  organizationId: string;
+  actorUserId: string;
+  assessmentId: string;
+  database: DbOrTransaction;
+};
+
+type LoadAgentTranscriptPageInput = {
+  agentSessionId: string;
+  /** Null for the newest page; a value pages strictly older rows. */
+  beforeOrdinal: number | null;
+  database: DbOrTransaction;
+};
+
+type ListWorkbenchTerminalCommandPageInput = {
+  assessmentId: string;
+  /** One-based; clamped into range rather than rejected. */
+  page: number;
   database: DbOrTransaction;
 };
 
@@ -290,6 +327,148 @@ export async function findAgentSessionForCandidate({
   return owned ? row : null;
 }
 
+// Membership is asserted before the lookup, and a local assessment reads as
+// missing: it has no workbench session for a business to look at.
+/** One workbench assessment of a workspace the actor belongs to, or a typed miss. */
+export async function findWorkbenchAssessmentForOrganization({
+  organizationId,
+  actorUserId,
+  assessmentId,
+  database,
+}: FindWorkbenchAssessmentForOrganizationInput): Promise<Assessment> {
+  await assertOrganizationMember({
+    organizationId,
+    userId: actorUserId,
+    database,
+  });
+
+  const row = await findAssessmentForOrganization({
+    organizationId,
+    assessmentId,
+    database,
+  });
+  if (
+    !row ||
+    toAssessmentEnvironment(row.environment) !== AssessmentEnvironment.Workbench
+  ) {
+    throw new AssessmentNotFoundError();
+  }
+  return row;
+}
+
+// Paged newest-first on the unique (agentSessionId, ordinal) index, so the
+// transcript loads backwards a page at a time and the cursor is just an ordinal.
+// Authorization is the caller's: this reads whatever session it is handed.
+/** One page of an agent session's transcript, newest first. */
+export async function loadAgentTranscriptPage({
+  agentSessionId,
+  beforeOrdinal,
+  database,
+}: LoadAgentTranscriptPageInput): Promise<AgentTranscriptPage> {
+  const rows = await database
+    .select({
+      ordinal: assessmentAgentMessage.ordinal,
+      role: assessmentAgentMessage.role,
+      occurredAt: assessmentAgentMessage.occurredAt,
+      payload: assessmentAgentMessage.payload,
+    })
+    .from(assessmentAgentMessage)
+    .where(
+      and(
+        eq(assessmentAgentMessage.agentSessionId, agentSessionId),
+        beforeOrdinal === null
+          ? undefined
+          : lt(assessmentAgentMessage.ordinal, beforeOrdinal),
+      ),
+    )
+    .orderBy(desc(assessmentAgentMessage.ordinal))
+    .limit(WORKBENCH_TRANSCRIPT_PAGE_SIZE);
+
+  const entries: AgentTranscriptRow[] = rows.map((row) => ({
+    ordinal: row.ordinal,
+    role: toAgentMessageRole(row.role),
+    occurredAt: row.occurredAt,
+    entry: row.payload,
+  }));
+
+  // A full page may hide older rows, so the oldest ordinal in hand becomes the
+  // next cursor; a short page has reached the start and ends the paging.
+  const oldest = entries.at(-1);
+  const nextBeforeOrdinal =
+    entries.length === WORKBENCH_TRANSCRIPT_PAGE_SIZE && oldest
+      ? oldest.ordinal
+      : null;
+
+  return { entries, nextBeforeOrdinal };
+}
+
+// Offset-paged like the raw event log, with the id breaking ties between
+// commands stamped the same millisecond. Authorization is the caller's.
+/** One page of an assessment's terminal commands, newest first. */
+export async function listWorkbenchTerminalCommandPage({
+  assessmentId,
+  page: requestedPage,
+  database,
+}: ListWorkbenchTerminalCommandPageInput): Promise<WorkbenchTerminalCommandPage> {
+  const commandFilter = and(
+    eq(assessmentSessionEvent.assessmentId, assessmentId),
+    eq(
+      assessmentSessionEvent.kind,
+      AssessmentSessionEventKind.TerminalCommandExecuted,
+    ),
+  );
+
+  const [countRow] = await database
+    .select({ totalCount: count() })
+    .from(assessmentSessionEvent)
+    .where(commandFilter);
+  const totalCount = countRow?.totalCount ?? 0;
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil(totalCount / WORKBENCH_SESSION_EVENT_PAGE_SIZE),
+  );
+  const page = Math.min(Math.max(requestedPage, 1), pageCount);
+  const offset = (page - 1) * WORKBENCH_SESSION_EVENT_PAGE_SIZE;
+
+  const rows = await database
+    .select({
+      id: assessmentSessionEvent.id,
+      occurredAt: assessmentSessionEvent.occurredAt,
+      payload: assessmentSessionEvent.payload,
+      worktreeName: assessmentWorktree.name,
+    })
+    .from(assessmentSessionEvent)
+    .leftJoin(
+      assessmentWorktree,
+      eq(assessmentWorktree.id, assessmentSessionEvent.worktreeId),
+    )
+    .where(commandFilter)
+    .orderBy(
+      desc(assessmentSessionEvent.occurredAt),
+      desc(assessmentSessionEvent.receivedAt),
+      desc(assessmentSessionEvent.id),
+    )
+    .limit(WORKBENCH_SESSION_EVENT_PAGE_SIZE)
+    .offset(offset);
+
+  const commands = rows.map((row) => {
+    // The kind filter narrows the row; the column type cannot.
+    const payload = row.payload as TerminalCommandExecutedPayload;
+    return {
+      id: row.id,
+      worktreeName: row.worktreeName,
+      command: payload.command,
+      commandTruncated: payload.commandTruncated,
+      exitCode: payload.exitCode,
+      durationMs: payload.durationMs,
+      occurredAt: row.occurredAt,
+    };
+  });
+
+  return { commands, page, pageCount, totalCount };
+}
+
 // The worktree names its assessment, and the candidate join on that assessment
 // is the authorization: a candidate reaches only their own worktrees.
 /** One worktree a candidate owns, or null when it is not theirs. */
@@ -339,7 +518,9 @@ export async function resolveUniqueWorktreeSlug({
 }
 
 /** Project a stored worktree row to the shape both the daemon and browser read. */
-export function toWorkbenchWorktree(row: AssessmentWorktree): WorkbenchWorktree {
+export function toWorkbenchWorktree(
+  row: AssessmentWorktree,
+): WorkbenchWorktree {
   return {
     id: row.id,
     name: row.name,

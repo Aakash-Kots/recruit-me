@@ -1,36 +1,51 @@
 "use client";
 
 import { ArrowDown } from "@phosphor-icons/react";
-import { memo, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
-import { AgentToolCard } from "./agent-tool-card";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AgentHistoryStatus,
   AgentMessageKind,
+  AgentMessageListMode,
   AgentSystemNoteViewKind,
   AgentTurnErrorKind,
 } from "@/lib/enums/workbench";
 import { cn } from "@/lib/helpers/common/cn";
-import type {
-  AgentMessage,
-  AgentSystemNoteView,
-} from "@/lib/types/workbench";
+import type { AgentMessage, AgentSystemNoteView } from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import { ScrollArea } from "@/shadcn-components/scroll-area";
+import { AgentToolCard } from "@/shared-components/agent-tool-card";
 import { MarkdownContent } from "@/shared-components/markdown-content";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type AgentMessageListProps = {
+type AgentMessageListSharedProps = {
   messages: readonly AgentMessage[];
-  /** Drives `aria-busy` and gates the end-of-turn announcement. */
-  isRunning: boolean;
   historyStatus: AgentHistoryStatus;
   /** Null until a page has loaded, which is what says whether older rows exist. */
   oldestLoadedOrdinal: number | null;
   onLoadEarlier: () => void;
 };
+
+// Live is the candidate's own chat, where a turn can still be running; read-only
+// is a stored transcript, which has nothing to announce and is never busy.
+type AgentMessageListProps = AgentMessageListSharedProps &
+  (
+    | {
+        mode: AgentMessageListMode.Live;
+        /** Drives `aria-busy` and gates the end-of-turn announcement. */
+        isRunning: boolean;
+      }
+    | { mode: AgentMessageListMode.ReadOnly }
+  );
 
 type AgentMessageItemProps = {
   message: AgentMessage;
@@ -94,7 +109,9 @@ function toSystemNoteCopy(note: AgentSystemNoteView): string {
 function AgentTextBody({ markdown, isStreaming }: AgentTextBodyProps) {
   const deferredMarkdown = useDeferredValue(markdown);
 
-  return <MarkdownContent content={isStreaming ? deferredMarkdown : markdown} />;
+  return (
+    <MarkdownContent content={isStreaming ? deferredMarkdown : markdown} />
+  );
 }
 
 // Memoised on the message object, which the reducer keeps identity-stable for
@@ -150,7 +167,10 @@ function HistoryControl({
 
   // A session whose first page has not landed has nothing to page back from,
   // and offering to load earlier messages would be offering nothing.
-  if (oldestLoadedOrdinal === null && historyStatus !== AgentHistoryStatus.Failed) {
+  if (
+    oldestLoadedOrdinal === null &&
+    historyStatus !== AgentHistoryStatus.Failed
+  ) {
     return null;
   }
 
@@ -176,14 +196,11 @@ function HistoryControl({
 /* Component */
 // /////////////////////////////////////////////
 
-/** The scrolling transcript of one agent session. */
-export function AgentMessageList({
-  messages,
-  isRunning,
-  historyStatus,
-  oldestLoadedOrdinal,
-  onLoadEarlier,
-}: AgentMessageListProps) {
+/** The scrolling transcript of one agent session, live or read back from storage. */
+export function AgentMessageList(props: AgentMessageListProps) {
+  const { messages, historyStatus, oldestLoadedOrdinal, onLoadEarlier } = props;
+  const isRunning =
+    props.mode === AgentMessageListMode.Live ? props.isRunning : false;
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -250,8 +267,9 @@ export function AgentMessageList({
             aria-busy={isRunning}
             className="flex list-none flex-col gap-4"
           >
+            {/* The id carries the session and ordinal, so a link can land on one message. */}
             {messages.map((message) => (
-              <li key={message.id}>
+              <li key={message.id} id={`message-${message.id}`}>
                 <AgentMessageItem message={message} />
               </li>
             ))}

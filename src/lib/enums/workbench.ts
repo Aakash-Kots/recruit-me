@@ -323,6 +323,20 @@ export enum AgentMessageRole {
   System = "system",
 }
 
+// Mirrors the `prompt_score_status` pgEnum in schema.ts.
+/** Where a prompt's advisory quality score is in its lifecycle. */
+export enum PromptScoreStatus {
+  Pending = "pending",
+  Scored = "scored",
+  Failed = "failed",
+}
+
+/** Whether a transcript list is the candidate's live chat or a stored replay. */
+export enum AgentMessageListMode {
+  Live = "live",
+  ReadOnly = "readonly",
+}
+
 /** One provider-neutral event the daemon streams over the agent channel. */
 export enum AgentStreamEventKind {
   SessionInit = "session_init",
@@ -412,6 +426,14 @@ export enum AgentSystemNoteViewKind {
   TurnInterrupted = "turn_interrupted",
   TurnFailed = "turn_failed",
   SandboxRecreated = "sandbox_recreated",
+}
+
+/** Where a click-driven panel is between "never asked" and "showing a page". */
+export enum WorkbenchLazyPanelStatus {
+  Idle = "idle",
+  Loading = "loading",
+  Loaded = "loaded",
+  Failed = "failed",
 }
 
 /** How far back one session's transcript has been paged. */

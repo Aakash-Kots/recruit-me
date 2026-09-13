@@ -39,6 +39,7 @@ import {
   declineAssessmentSchema,
   deleteWorktreeSchema,
   disconnectAgentCredentialSchema,
+  listCandidateWorkbenchTerminalCommandsSchema,
   loadAgentTranscriptPageSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
@@ -69,6 +70,7 @@ import { confirmWorktreeMaterialized } from "@/server/services/workbench/confirm
 import { createAgentSession } from "@/server/services/workbench/create-agent-session";
 import { createWorktree } from "@/server/services/workbench/create-worktree";
 import { deleteWorktree } from "@/server/services/workbench/delete-worktree";
+import { listCandidateWorkbenchTerminalCommands } from "@/server/services/workbench/list-candidate-workbench-terminal-commands";
 import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
 import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
@@ -153,7 +155,8 @@ export const requestResumeUpload = createAuthenticatedAction({
       await uploadRateLimiter.consume(user.id);
     } catch (error) {
       // Only a spent budget is a rate limit; a Redis outage must not read as one.
-      if (error instanceof RateLimiterRes) throw new ResumeUploadRateLimitError();
+      if (error instanceof RateLimiterRes)
+        throw new ResumeUploadRateLimitError();
       throw error;
     }
 
@@ -173,7 +176,8 @@ export const analyseResumeRevision = createAuthenticatedAction({
     try {
       await analysisRateLimiter.consume(user.id);
     } catch (error) {
-      if (error instanceof RateLimiterRes) throw new ResumeAnalysisRateLimitError();
+      if (error instanceof RateLimiterRes)
+        throw new ResumeAnalysisRateLimitError();
       throw error;
     }
 
@@ -451,7 +455,10 @@ export const openAssessmentWorkbench = createAuthenticatedAction({
 export const refreshAssessmentWorkbenchAccess = createAuthenticatedAction({
   schema: refreshWorkbenchAccessSchema,
   handler: ({ input, user }) =>
-    refreshWorkbenchAccess({ userId: user.id, assessmentId: input.assessmentId }),
+    refreshWorkbenchAccess({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+    }),
 });
 
 // No connect action: a token is only ever captured by the daemon and escrowed
@@ -491,7 +498,10 @@ export const createAssessmentAgentSession = createAuthenticatedAction({
 export const closeAssessmentAgentSession = createAuthenticatedAction({
   schema: closeAgentSessionSchema,
   handler: ({ input, user }) =>
-    closeAgentSession({ userId: user.id, agentSessionId: input.agentSessionId }),
+    closeAgentSession({
+      userId: user.id,
+      agentSessionId: input.agentSessionId,
+    }),
 });
 
 /** Load one newest-first page of an agent session's persisted transcript. */
@@ -504,6 +514,18 @@ export const loadAssessmentAgentTranscriptPage = createAuthenticatedAction({
       beforeOrdinal: input.beforeOrdinal,
     }),
 });
+
+/** Load one newest-first page of the candidate's own terminal commands, once released. */
+export const listAssessmentWorkbenchTerminalCommands =
+  createAuthenticatedAction({
+    schema: listCandidateWorkbenchTerminalCommandsSchema,
+    handler: ({ input, user }) =>
+      listCandidateWorkbenchTerminalCommands({
+        userId: user.id,
+        assessmentId: input.assessmentId,
+        page: input.page,
+      }),
+  });
 
 // Postgres owns the record before the daemon materializes it, so the candidate
 // never picks the slug, branch, or path; the returned baseRef tells the daemon

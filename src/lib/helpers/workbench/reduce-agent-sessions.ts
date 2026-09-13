@@ -8,13 +8,13 @@ import {
   AgentStreamEventKind,
   AgentSystemNoteViewKind,
   AgentTranscriptEntryKind,
-  AgentTurnErrorKind,
   AgentTurnOutcome,
   ControlServerFrameKind,
   ToolUseStatus,
   WorkbenchChannel,
 } from "@/lib/enums/workbench";
 import { deriveSessionTitle } from "@/lib/helpers/workbench/derive-session-title";
+import { toOutcomeNote } from "@/lib/helpers/workbench/to-outcome-note";
 import {
   toAgentMessageId,
   toPendingAgentMessageId,
@@ -284,23 +284,6 @@ function toOutcomeStatus(outcome: AgentTurnOutcome): AgentSessionStatus {
       return AgentSessionStatus.Interrupted;
     case AgentTurnOutcome.Failed:
       return AgentSessionStatus.Errored;
-  }
-}
-
-function toOutcomeNote(
-  outcome: AgentTurnOutcome,
-  errorKind: AgentTurnErrorKind | null,
-): AgentSystemNoteView | null {
-  switch (outcome) {
-    case AgentTurnOutcome.Completed:
-      return null;
-    case AgentTurnOutcome.Interrupted:
-      return { kind: AgentSystemNoteViewKind.TurnInterrupted };
-    case AgentTurnOutcome.Failed:
-      return {
-        kind: AgentSystemNoteViewKind.TurnFailed,
-        errorKind: errorKind ?? AgentTurnErrorKind.Unknown,
-      };
   }
 }
 
@@ -586,9 +569,7 @@ function rejectPendingPrompt(
         ? AgentSessionStatus.Idle
         : session.status,
     draft:
-      session.draft.text === ""
-        ? { ...session.draft, text }
-        : session.draft,
+      session.draft.text === "" ? { ...session.draft, text } : session.draft,
     lastError: { code, message },
   }));
 }
