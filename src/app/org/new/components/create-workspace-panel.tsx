@@ -1,6 +1,7 @@
-import { OrgEntryFrame } from "@/app/org/components/org-entry-frame";
+import { OrgEntryHeading } from "@/app/org/components/org-entry-heading";
 import { CreateWorkspaceForm } from "@/app/org/new/components/create-workspace-form";
 import { requireUser } from "@/server/auth";
+import { EntryFrame } from "@/shared-components/entry-frame";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -11,11 +12,14 @@ export async function CreateWorkspacePanel() {
   await requireUser();
 
   return (
-    <OrgEntryFrame
-      title="Create a workspace"
-      description="A workspace is where your team searches, shortlists, and evaluates candidates together."
-    >
-      <CreateWorkspaceForm />
-    </OrgEntryFrame>
+    <EntryFrame>
+      <OrgEntryHeading
+        title="Create a workspace"
+        description="A workspace is where your team searches, shortlists, and evaluates candidates together."
+      />
+      <div className="border-border bg-muted/50 dark:bg-card w-full rounded-md border p-4.5">
+        <CreateWorkspaceForm />
+      </div>
+    </EntryFrame>
   );
 }

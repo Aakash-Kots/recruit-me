@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Warning } from "@phosphor-icons/react";
+import { XCircle } from "@phosphor-icons/react";
 import { createWorkspace } from "@/app/org/actions";
 import { ORGANIZATION_NAME_MAX_CHARACTERS } from "@/lib/constants/organizations";
 import { AppRoute } from "@/lib/enums/routes";
+import { StatusTone } from "@/lib/enums/status";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { AlertBanner } from "@/shared-components/alert-banner";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -60,15 +61,14 @@ export function CreateWorkspaceForm() {
       </div>
 
       {errorMessage ? (
-        <Alert variant="destructive">
-          <Warning />
-          <AlertDescription>{errorMessage}</AlertDescription>
-        </Alert>
+        <AlertBanner tone={StatusTone.Red} icon={XCircle}>
+          {errorMessage}
+        </AlertBanner>
       ) : null}
 
       <Button
         type="submit"
-        className="cursor-pointer"
+        className="h-9.5 w-full"
         disabled={isSubmitting || previewSlug === ""}
       >
         {isSubmitting ? "Creating…" : "Create workspace"}
