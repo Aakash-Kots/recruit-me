@@ -399,10 +399,10 @@ export function PipelineLeads({
       );
     }
 
-    // Scrolls sideways rather than wrapping: a process read out of order is
-    // not a process.
+    // Scrolls sideways rather than wrapping. Containment and `relative` keep the
+    // columns and their sr-only text from widening the page past the scroller.
     return (
-      <div className="flex gap-3 overflow-x-auto p-3">
+      <div className="relative flex gap-3 overflow-x-auto p-3 [contain:inline-size]">
         {visibleStages.map((stage, index) => (
           <StageColumn
             key={stage.id}
