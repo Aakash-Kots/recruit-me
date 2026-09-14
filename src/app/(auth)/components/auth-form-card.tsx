@@ -218,6 +218,9 @@ export function AuthFormCard({
 }: AuthFormCardProps) {
   const router = useRouter();
   const emailInputRef = useRef<HTMLInputElement>(null);
+  // Set while a press on the submit button is under way: validating the field
+  // it blurred would push the button out from under the pointer mid-click.
+  const isSubmitPressedRef = useRef(false);
 
   const [formState, submitCredentials, isSubmitting] = useActionState(
     async (
@@ -254,7 +257,7 @@ export function AuthFormCard({
 
   function handleFieldBlur(field: AuthFormFieldName, value: string) {
     // An empty field left behind is not yet a mistake; submitting catches it.
-    if (value === "") return;
+    if (value === "" || isSubmitPressedRef.current) return;
     validateField(field, value);
   }
 
@@ -264,6 +267,7 @@ export function AuthFormCard({
   }
 
   function handleSubmitCredentials(event: FormEvent<HTMLFormElement>) {
+    isSubmitPressedRef.current = false;
     const form = event.currentTarget;
     const invalidField = AUTH_FORM_FIELD_ORDER[mode].find((field) => {
       const input = form.elements.namedItem(field);
@@ -298,6 +302,10 @@ export function AuthFormCard({
   const isAccountNotFoundCurrent =
     formState.status === AuthFormStatus.AccountNotFound &&
     emailDraft.trim() === formState.email;
+  // A dead sign-in link resumes in link mode; only an OAuth failure resumes
+  // elsewhere, and only that one is GitHub's to retry.
+  const isGithubRetry =
+    isCallbackErrorVisible && mode !== AuthFlowMode.SignInLink;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -310,7 +318,7 @@ export function AuthFormCard({
       <GithubAuthButton
         mode={GithubAuthMode.SignIn}
         label={
-          isCallbackErrorVisible
+          isGithubRetry
             ? AUTH_GITHUB_RETRY_LABEL
             : mode === AuthFlowMode.SignUp
               ? AUTH_GITHUB_SIGN_UP_LABEL
@@ -358,7 +366,17 @@ export function AuthFormCard({
             onTryDifferentEmail={handleTryDifferentEmail}
           />
         ) : (
-          <Button type="submit" className="h-9.5 w-full" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            className="h-9.5 w-full"
+            disabled={isSubmitting}
+            onPointerDown={() => {
+              isSubmitPressedRef.current = true;
+            }}
+            onPointerLeave={() => {
+              isSubmitPressedRef.current = false;
+            }}
+          >
             {isSubmitting
               ? AUTH_FORM_PENDING_LABELS[mode]
               : AUTH_FORM_SUBMIT_LABELS[mode]}
