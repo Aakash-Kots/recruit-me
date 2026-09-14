@@ -1,16 +1,26 @@
-import { ArrowLeft, Gear } from "@phosphor-icons/react/ssr";
+import { Gear, MagnifyingGlass } from "@phosphor-icons/react/ssr";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { PipelineBoard } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/components/pipeline-board";
+import { PipelineLeads } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/components/pipeline-leads";
+import {
+  PIPELINE_STATUS_LABELS,
+  PIPELINE_STATUS_TONES,
+} from "@/lib/constants/pipelines";
 import { OrgSection } from "@/lib/enums/organizations";
-import { PipelineView } from "@/lib/enums/pipelines";
+import { PipelineStatus, PipelineView } from "@/lib/enums/pipelines";
 import { PipelineNotFoundError } from "@/lib/errors/pipelines";
+import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { pluralize } from "@/lib/helpers/common/pluralize";
+import { readPipelineLeadsUrlState } from "@/lib/helpers/pipelines/read-pipeline-leads-url-state";
 import {
   buildOrgPipelineRoute,
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
+import type { PipelineLeadsRawSearchParams } from "@/lib/types/pipelines";
 import { Button } from "@/shadcn-components/button";
+import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { PageHeader } from "@/shared-components/page-header";
+import { StatePill } from "@/shared-components/state-pill";
 import { requireWorkspace } from "@/server/organizations";
 import { loadPipelineBoard } from "@/server/services/pipelines/load-pipeline-board";
 
@@ -21,16 +31,18 @@ import { loadPipelineBoard } from "@/server/services/pipelines/load-pipeline-boa
 type PipelineBoardPanelProps = {
   orgSlug: string;
   pipelineId: string;
+  rawSearchParams: PipelineLeadsRawSearchParams;
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** Gates access, reads the board, and frames it with its own navigation. */
+/** Gates access, reads the board, and frames its List and Board views with the pipeline header. */
 export async function PipelineBoardPanel({
   orgSlug,
   pipelineId,
+  rawSearchParams,
 }: PipelineBoardPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
@@ -46,61 +58,74 @@ export async function PipelineBoardPanel({
     throw error;
   });
 
+  const { pipeline } = board;
+  const pipelinesHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines });
+  const searchHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
+  const isOpen = pipeline.status === PipelineStatus.Open;
+  const meta = [
+    pipeline.description,
+    `created ${formatCalendarDate(pipeline.createdAt)}`,
+    pluralize(pipeline.activeLeadCount, "active lead"),
+    pluralize(pipeline.stageCount, "stage"),
+  ].filter((part): part is string => part !== null && part.length > 0);
+
   return (
     <div className="flex w-full flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <Link
-          href={buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines })}
-          className="text-muted-foreground hover:text-foreground flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
-        >
-          <ArrowLeft aria-hidden className="size-3.5" />
-          All pipelines
-        </Link>
+      <BreadcrumbTrailSetter
+        items={[
+          { label: "Pipelines", href: pipelinesHref },
+          { label: pipeline.name, href: null },
+        ]}
+      />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {board.pipeline.name}
-            </h1>
-            <span className="text-muted-foreground font-mono text-xs">
-              {pluralize(board.pipeline.activeLeadCount, "active lead")}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link
-                href={buildOrgPipelineRoute({
-                  slug: orgSlug,
-                  pipelineId,
-                  view: PipelineView.Closed,
-                })}
-                className="cursor-pointer"
-              >
-                Closed
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
+      <PageHeader
+        title={pipeline.name}
+        state={
+          <StatePill
+            tone={PIPELINE_STATUS_TONES[pipeline.status]}
+            label={PIPELINE_STATUS_LABELS[pipeline.status]}
+          />
+        }
+        meta={meta.join(" · ")}
+        actions={
+          <>
+            <Button asChild variant="outline" size="sm" className="cursor-pointer">
               <Link
                 href={buildOrgPipelineRoute({
                   slug: orgSlug,
                   pipelineId,
                   view: PipelineView.Settings,
                 })}
-                className="cursor-pointer"
               >
                 <Gear aria-hidden />
-                Settings
+                Pipeline settings
               </Link>
             </Button>
-          </div>
-        </div>
-      </div>
+            {/* A closed pipeline takes no new leads, so there is nobody to go and find. */}
+            {isOpen ? (
+              <Button asChild size="sm" className="cursor-pointer">
+                <Link href={searchHref}>
+                  <MagnifyingGlass aria-hidden />
+                  Find candidates
+                </Link>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
-      <PipelineBoard
+      <PipelineLeads
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
+        pipelineStatus={pipeline.status}
         stages={board.stages}
+        initialUrlState={readPipelineLeadsUrlState(rawSearchParams)}
+        searchHref={searchHref}
+        closedHref={buildOrgPipelineRoute({
+          slug: orgSlug,
+          pipelineId,
+          view: PipelineView.Closed,
+        })}
       />
     </div>
   );
