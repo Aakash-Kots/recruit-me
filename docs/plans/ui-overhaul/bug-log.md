@@ -139,9 +139,9 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/search`
 
-- **UI-018** · `bug` · `major` · open (unverified: found by reading code, not reproduced)
-  After a search fails, pressing enter to re-run the same query likely does nothing. The URL doesn't change, so the stream never restarts.
-  Repro: run a search, make it fail (e.g. drop the network), press enter on the same query.
+- **UI-018** · `bug` · `major` · open (confirmed in `ui-org-search` QA; left out of that slice by the doc)
+  After a search fails, submitting the same query again does nothing: no new stream request, and the query stays in the input. The URL doesn't change, so the stream never restarts. Reloading the page does re-run it.
+  Repro: run a search that ends in a `failed` frame (e.g. the local QA env's dummy provider keys give "Search failed. Try again."), then submit the same query.
 
 ### `/org/[orgSlug]/pipelines`
 
