@@ -1,6 +1,7 @@
 import {
   AssessmentBriefStatus,
   AssessmentDisclosureVersion,
+  AssessmentEnvironment,
   AssessmentStatus,
   CheckRunConclusion,
   DashboardAudience,
@@ -408,3 +409,15 @@ export const PULL_REQUEST_STATE_TONES: Record<PullRequestState, StatusTone> = {
   [PullRequestState.Closed]: StatusTone.Red,
   [PullRequestState.Merged]: StatusTone.Purple,
 };
+
+/** Display copy for where a brief's candidates do the work. */
+export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string> = {
+  [AssessmentEnvironment.Local]: "Their own machine",
+  [AssessmentEnvironment.Workbench]: "Browser workbench",
+};
+
+// A dropped connection rejects the action call rather than returning a failed
+// result, so the brief pages need their own copy for it.
+/** Error shown when a brief action never reached the server. */
+export const ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE =
+  "Couldn't reach the server. Check your connection and try again.";
