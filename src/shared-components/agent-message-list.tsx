@@ -127,7 +127,7 @@ const AgentMessageItem = memo(function AgentMessageItem({
         <div className="flex justify-end">
           <p
             className={cn(
-              "bg-muted max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap",
+              "bg-muted max-w-[85%] rounded-md px-3 py-2 text-sm whitespace-pre-wrap",
               message.isPending && "text-muted-foreground",
             )}
           >
@@ -180,7 +180,10 @@ function HistoryControl({
         type="button"
         variant="ghost"
         size="sm"
-        className="cursor-pointer"
+        className={cn(
+          "cursor-pointer",
+          historyStatus === AgentHistoryStatus.Failed && "text-status-red",
+        )}
         disabled={historyStatus === AgentHistoryStatus.Loading}
         onClick={onLoadEarlier}
       >
@@ -282,9 +285,9 @@ export function AgentMessageList(props: AgentMessageListProps) {
       {isAtBottom ? null : (
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           size="sm"
-          className="absolute inset-x-0 bottom-3 mx-auto w-fit cursor-pointer shadow-sm"
+          className="bg-background absolute inset-x-0 bottom-3 mx-auto w-fit cursor-pointer shadow-sm"
           onClick={scrollToLatest}
         >
           <ArrowDown aria-hidden className="size-3.5" />

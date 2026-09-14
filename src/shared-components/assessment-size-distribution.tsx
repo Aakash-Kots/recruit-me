@@ -26,26 +26,28 @@ export function AssessmentSizeDistribution({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <dl className="flex flex-col gap-2.5">
       {ASSESSMENT_PULL_REQUEST_SIZE_BUCKETS.map((band) => {
         const count = metrics.pullRequestSizeBuckets[band.bucket];
         return (
           <div key={band.bucket} className="flex items-center gap-3">
-            <span className="text-muted-foreground w-20 text-xs">
+            <dt className="text-muted-foreground w-24 shrink-0 font-mono text-xs">
               {band.label}
-            </span>
-            <div className="bg-muted h-2 flex-1 rounded-full">
+            </dt>
+            <div aria-hidden className="bg-muted h-2 flex-1 overflow-hidden rounded-sm">
               <div
-                className="bg-primary h-2 rounded-full"
+                className="bg-primary h-full rounded-sm"
                 style={{
                   width: `${(count / metrics.pullRequestCount) * 100}%`,
                 }}
               />
             </div>
-            <span className="w-6 text-right font-mono text-xs">{count}</span>
+            <dd className="w-8 text-right font-mono text-xs tabular-nums">
+              {count}
+            </dd>
           </div>
         );
       })}
-    </div>
+    </dl>
   );
 }
