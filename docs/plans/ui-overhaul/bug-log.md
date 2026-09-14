@@ -49,7 +49,7 @@ IDs increase globally and are never reused.
   The theme is pinned to light (`defaultTheme="light"`, `enableSystem={false}`), so dark-mode users get light until they toggle. The auth pages have no toggle (the landing nav does).
   Repro: `src/shared-components/theme-provider.tsx` usage in `src/app/layout.tsx`.
 
-- **UI-004** · `visual` · `polish` · open
+- **UI-004** · `visual` · `polish` · fixed ([#64](https://github.com/Aakash-Kots/recruit-me/pull/64))
   The workbench has its own `WorkbenchHeader`, unrelated to the app shell's header styling.
   Repro: `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx`.
 
