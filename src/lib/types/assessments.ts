@@ -504,3 +504,70 @@ export type AssessmentHumanReviewBoard = {
   /** Whether some single reviewer covered every criterion, which gates completion. */
   hasCompleteScoreSet: boolean;
 };
+
+// /////////////////////////////////////////////
+/* Clock and invitation types */
+// /////////////////////////////////////////////
+
+/** The lifecycle facts a clock reads off an assessment row. */
+export type AssessmentLifecycleFacts = {
+  status: AssessmentStatus;
+  dueAt: Date | null;
+};
+
+/** The invitation facts a clock reads, when an invitation exists. */
+export type AssessmentInvitationFacts = {
+  expiresAt: Date;
+};
+
+/** What `resolveAssessmentClock` reads: lifecycle, invitation, and the instant to judge against. */
+export type AssessmentClockInput = {
+  assessment: AssessmentLifecycleFacts;
+  invitation: AssessmentInvitationFacts | null;
+  now: Date;
+};
+
+/** An instant to round up to the next whole hour, in a given zone. */
+export type RoundUpToZonedHourInput = {
+  instant: Date;
+  timeZone: string;
+};
+
+/** A deadline and the instant to judge it against. */
+export type IsDeadlinePassedInput = {
+  deadline: Date;
+  now: Date;
+};
+
+/** A `dueAt` to check against the enforcement cutoff. */
+export type IsDeadlineEnforcedInput = {
+  dueAt: Date;
+};
+
+/** What a sender requests when setting an invitation's expiry and optional due date. */
+export type ResolveInvitationDeadlinesInput = {
+  requestedExpiresAt: Date;
+  requestedDueAt: Date | null;
+  timeZone: string;
+  now: Date;
+};
+
+/** The two deadlines resolved for a new invitation, both rounded to the hour. */
+export type InvitationDeadlines = {
+  expiresAt: Date;
+  dueAt: Date | null;
+};
+
+/** What accepting an assessment needs to resolve its due date. */
+export type ResolveAcceptedDueAtInput = {
+  pinnedDueAt: Date | null;
+  acceptedAt: Date;
+  deadlineDays: number;
+  timeZone: string;
+};
+
+/** An invitation's expiry and the zone it was set in, as a view reads it. */
+export type AssessmentInvitationView = {
+  expiresAt: Date;
+  timeZone: string;
+};

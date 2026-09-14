@@ -1,3 +1,7 @@
+import {
+  ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
+  ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
+} from "@/lib/constants/assessments";
 import { AppError } from "@/lib/errors/common";
 
 // /////////////////////////////////////////////
@@ -98,5 +102,51 @@ export class AssessmentReviewIncompleteError extends AppError {
 export class AssessmentActivityIngestionError extends AppError {
   constructor(message = "Could not read assessment activity from GitHub") {
     super("ASSESSMENT_ACTIVITY_INGESTION_FAILED", message);
+  }
+}
+
+/** The partial unique index refused a second open assessment for this pair. */
+export class AssessmentAlreadyOpenError extends AppError {
+  constructor(
+    message = "This candidate already has an open assessment for this brief",
+  ) {
+    super("ASSESSMENT_ALREADY_OPEN", message);
+  }
+}
+
+/** The invitation's `expiresAt` has passed. */
+export class AssessmentInvitationExpiredError extends AppError {
+  constructor(message = "This invitation has expired") {
+    super("ASSESSMENT_INVITATION_EXPIRED", message);
+  }
+}
+
+/** The assessment's `dueAt` has passed and is enforced. */
+export class AssessmentDeadlinePassedError extends AppError {
+  constructor(message = "The deadline for this assessment has passed") {
+    super("ASSESSMENT_DEADLINE_PASSED", message);
+  }
+}
+
+/** The lead profile has no linked user to send the invitation to. */
+export class AssessmentRecipientNotFoundError extends AppError {
+  constructor(message = "This candidate has no account to send the assessment to") {
+    super("ASSESSMENT_RECIPIENT_NOT_FOUND", message);
+  }
+}
+
+/** The requested invitation expiry falls outside the allowed range. */
+export class AssessmentInvitationExpiryInvalidError extends AppError {
+  constructor(
+    message = `The invitation must expire between ${ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS} and ${ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS} days from now`,
+  ) {
+    super("ASSESSMENT_INVITATION_EXPIRY_INVALID", message);
+  }
+}
+
+/** The requested `dueAt` rounds to a moment before the invitation expires. */
+export class AssessmentDueBeforeInvitationExpiryError extends AppError {
+  constructor(message = "The due date can't be before the invitation expires") {
+    super("ASSESSMENT_DUE_BEFORE_INVITATION_EXPIRY", message);
   }
 }

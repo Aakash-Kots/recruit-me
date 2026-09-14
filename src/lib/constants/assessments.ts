@@ -91,6 +91,26 @@ export const ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS = 30;
 /** Days to the deadline a new brief starts with. */
 export const ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS = 7;
 
+// Deadlines before this instant stay display-only, so assessments issued before
+// invitations existed never expire. Must not be earlier than the deploy or the
+// latest legacy due date.
+/** The earliest `dueAt` a deadline is actually enforced against. */
+export const ASSESSMENT_DEADLINE_ENFORCED_FROM = new Date(
+  "2026-09-19T00:00:00.000Z",
+);
+
+/** The time zone assumed for assessments with no invitation row. */
+export const ASSESSMENT_LEGACY_TIME_ZONE = "UTC";
+
+/** Days an invitation is open for when the sender does not change it. */
+export const ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS = 7;
+
+/** Fewest days an invitation may be set to expire in. */
+export const ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS = 1;
+
+/** Most days an invitation may be set to expire in. */
+export const ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS = 30;
+
 /** Most stack tags one brief may carry. */
 export const ASSESSMENT_BRIEF_MAX_STACK_TAGS = 12;
 

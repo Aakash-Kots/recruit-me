@@ -115,3 +115,17 @@ export enum DashboardAudience {
   Business = "business",
   Candidate = "candidate",
 }
+
+// Mirrors the `assessment_invitation_resolution` pgEnum in schema.ts.
+/** How an invitation's recipient became this candidate's user. */
+export enum AssessmentInvitationResolution {
+  Lead = "lead",
+}
+
+// TS-only: derived from an assessment's status and its two deadlines, never stored.
+/** Which deadline, if any, now blocks an assessment's next move. */
+export enum AssessmentClockState {
+  OnTime = "on_time",
+  InvitationExpired = "invitation_expired",
+  DeadlinePassed = "deadline_passed",
+}
