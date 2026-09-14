@@ -161,11 +161,11 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/pipelines/[pipelineId]/closed`
 
-- **UI-016** · `bug` · `major` · open
+- **UI-016** · `bug` · `major` · fixed ([#70](https://github.com/Aakash-Kots/recruit-me/pull/70))
   If reopening a closed lead fails, no error is shown.
   Repro: closed leads page → Reopen → make the action fail.
 
-- **UI-017** · `copy` · `polish` · open
+- **UI-017** · `copy` · `polish` · fixed ([#70](https://github.com/Aakash-Kots/recruit-me/pull/70))
   With a filter active and no matching leads, the empty message reads as if the pipeline has no closed leads at all.
   Repro: closed leads page with closed leads → apply a filter that matches none.
 
