@@ -35,6 +35,24 @@ describe("splitCandidateCalls", () => {
     expect(groups.past).toEqual([]);
   });
 
+  test("keeps a call that has started but not ended in the upcoming group", () => {
+    const groups = splitCandidateCalls({
+      calls: [buildCall("under-way", "2026-09-04T09:45:00Z")],
+      now: NOW,
+    });
+    expect(groups.upcoming.map((call) => call.callId)).toEqual(["under-way"]);
+    expect(groups.past).toEqual([]);
+  });
+
+  test("moves a call to the past group once its duration has elapsed", () => {
+    const groups = splitCandidateCalls({
+      calls: [buildCall("just-ended", "2026-09-04T09:30:00Z")],
+      now: NOW,
+    });
+    expect(groups.upcoming).toEqual([]);
+    expect(groups.past.map((call) => call.callId)).toEqual(["just-ended"]);
+  });
+
   test("separates either side of now", () => {
     const groups = splitCandidateCalls({
       calls: [

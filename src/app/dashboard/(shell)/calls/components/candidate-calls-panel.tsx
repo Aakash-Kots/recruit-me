@@ -1,7 +1,9 @@
+import { CalendarBlank, ClockCounterClockwise } from "@phosphor-icons/react/ssr";
 import { CandidateCallList } from "@/app/dashboard/(shell)/calls/components/candidate-call-list";
 import { splitCandidateCalls } from "@/lib/helpers/calls/split-candidate-calls";
 import { requireUser } from "@/server/auth";
 import { listCandidateCalls } from "@/server/services/calls/list-candidate-calls";
+import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -18,23 +20,24 @@ export async function CandidateCallsPanel() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Calls</h1>
-        <p className="text-muted-foreground text-sm">
-          When a business books a call with you, it shows up here with the link
-          you need to join it.
-        </p>
-      </div>
+      <PageHeader
+        title="Calls"
+        meta="When a business books a call with you, it shows up here with the link you need to join it."
+      />
 
       <CandidateCallList
         title="Coming up"
-        emptyMessage="Nothing booked. Businesses that want to talk will schedule here."
+        emptyIcon={CalendarBlank}
+        emptyTitle="Nothing booked"
+        emptyDescription="Businesses that want to talk will schedule here."
         calls={upcoming}
         isJoinable
       />
       <CandidateCallList
         title="Already happened"
-        emptyMessage="No calls yet."
+        emptyIcon={ClockCounterClockwise}
+        emptyTitle="No calls yet"
+        emptyDescription="Calls you have had with businesses will be listed here."
         calls={past}
         isJoinable={false}
       />
