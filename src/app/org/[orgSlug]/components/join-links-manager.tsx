@@ -7,31 +7,19 @@ import {
   createWorkspaceJoinLink,
   revokeWorkspaceJoinLink,
 } from "@/app/org/[orgSlug]/actions";
+import { ConfirmActionDialog } from "@/app/org/[orgSlug]/components/confirm-action-dialog";
 import {
   ORGANIZATION_JOIN_LINK_ROLES,
   ORGANIZATION_ROLE_LABELS,
+  WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE,
 } from "@/lib/constants/organizations";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import { StatusTone } from "@/lib/enums/status";
+import { describeJoinLinkUsage } from "@/lib/helpers/organizations/describe-join-link-usage";
 import { buildOrgJoinRoute } from "@/lib/helpers/routes/build-org-route";
 import type { JoinLinkSummary } from "@/lib/types/organizations";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shadcn-components/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/shadcn-components/dialog";
 import { Label } from "@/shadcn-components/label";
 import {
   Select,
@@ -40,7 +28,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shadcn-components/select";
+import { AlertBanner } from "@/shared-components/alert-banner";
 import { CopyLinkButton } from "@/shared-components/copy-link-button";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+} from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -56,15 +51,18 @@ type ExpiryOption = {
   seconds: number;
 };
 
+type CreateJoinLinkFormProps = {
+  role: OrganizationRole;
+  expirySeconds: number;
+  isCreating: boolean;
+  onRoleChange: (role: OrganizationRole) => void;
+  onExpiryChange: (seconds: number) => void;
+  onCreate: () => void;
+};
+
 type JoinLinkRowProps = {
   joinLink: JoinLinkSummary;
   onRevoke: () => void;
-};
-
-type RevokeJoinLinkDialogProps = {
-  joinLink: JoinLinkSummary | null;
-  onCancel: () => void;
-  onConfirm: () => void;
 };
 
 // /////////////////////////////////////////////
@@ -84,75 +82,99 @@ const DEFAULT_EXPIRY_SECONDS = 604_800;
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function JoinLinkRow({ joinLink, onRevoke }: JoinLinkRowProps) {
+function CreateJoinLinkForm({
+  role,
+  expirySeconds,
+  isCreating,
+  onRoleChange,
+  onExpiryChange,
+  onCreate,
+}: CreateJoinLinkFormProps) {
   return (
-    <li className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col">
-        <span className="text-sm font-medium">
-          Joins as {ORGANIZATION_ROLE_LABELS[joinLink.role].toLowerCase()}
-        </span>
-        <span className="text-muted-foreground text-xs">
-          Used {joinLink.useCount} time{joinLink.useCount === 1 ? "" : "s"}
-          {joinLink.expiresAt
-            ? ` · expires ${formatCalendarDate(joinLink.expiresAt)}`
-            : ""}
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <CopyLinkButton
-          path={buildOrgJoinRoute({ token: joinLink.token })}
-          label="Copy link"
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="cursor-pointer"
-          onClick={onRevoke}
+    <div className="border-border flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-1.5 sm:w-36">
+        <Label htmlFor="join-link-role">Joins as</Label>
+        <Select
+          value={role}
+          onValueChange={(value) => onRoleChange(value as OrganizationRole)}
         >
-          <Prohibit />
-          Revoke
-        </Button>
+          <SelectTrigger id="join-link-role" className="w-full cursor-pointer">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ORGANIZATION_JOIN_LINK_ROLES.map((entry) => (
+              <SelectItem key={entry} value={entry} className="cursor-pointer">
+                {ORGANIZATION_ROLE_LABELS[entry]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
-    </li>
+      <div className="flex flex-col gap-1.5 sm:w-36">
+        <Label htmlFor="join-link-expiry">Expires in</Label>
+        <Select
+          value={String(expirySeconds)}
+          onValueChange={(value) => onExpiryChange(Number(value))}
+        >
+          <SelectTrigger id="join-link-expiry" className="w-full cursor-pointer">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EXPIRY_OPTIONS.map((option) => (
+              <SelectItem
+                key={option.seconds}
+                value={String(option.seconds)}
+                className="cursor-pointer"
+              >
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Button
+        type="button"
+        className="cursor-pointer"
+        disabled={isCreating}
+        onClick={onCreate}
+      >
+        <LinkSimple />
+        {isCreating ? "Creating…" : "Create link"}
+      </Button>
+    </div>
   );
 }
 
-function RevokeJoinLinkDialog({
-  joinLink,
-  onCancel,
-  onConfirm,
-}: RevokeJoinLinkDialogProps) {
+function JoinLinkRow({ joinLink, onRevoke }: JoinLinkRowProps) {
   return (
-    <Dialog open={joinLink !== null} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Revoke this link?</DialogTitle>
-          <DialogDescription>
-            Anyone who has not used it yet will be turned away. People who
-            already joined keep their access.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
+    <ListBoxRow>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col">
+          <span className="text-sm font-medium">
+            Joins as {ORGANIZATION_ROLE_LABELS[joinLink.role].toLowerCase()}
+          </span>
+          <span className="text-muted-foreground text-xs">
+            {describeJoinLinkUsage(joinLink)}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <CopyLinkButton
+            path={buildOrgJoinRoute({ token: joinLink.token })}
+            label="Copy link"
+          />
           <Button
             type="button"
-            variant="ghost"
+            variant="danger"
+            size="sm"
             className="cursor-pointer"
-            onClick={onCancel}
+            onClick={onRevoke}
           >
-            Keep it
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            className="cursor-pointer"
-            onClick={onConfirm}
-          >
+            <Prohibit />
             Revoke
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </div>
+    </ListBoxRow>
   );
 }
 
@@ -170,136 +192,119 @@ export function JoinLinksManager({
   const [role, setRole] = useState<OrganizationRole>(OrganizationRole.Member);
   const [expirySeconds, setExpirySeconds] = useState(DEFAULT_EXPIRY_SECONDS);
   const [linkToRevoke, setLinkToRevoke] = useState<JoinLinkSummary | null>(null);
+  const [isRevoking, setIsRevoking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
-  async function handleCreate() {
+  async function handleCreateJoinLink() {
     setIsCreating(true);
     setErrorMessage(null);
 
-    const result = await createWorkspaceJoinLink({
-      organizationId,
-      role,
-      expiresInSeconds: expirySeconds,
-    });
-    setIsCreating(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
+    try {
+      const result = await createWorkspaceJoinLink({
+        organizationId,
+        role,
+        expiresInSeconds: expirySeconds,
+      });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      setJoinLinks([result.data, ...joinLinks]);
+      router.refresh();
+    } catch {
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsCreating(false);
     }
-
-    setJoinLinks([result.data, ...joinLinks]);
-    router.refresh();
   }
 
-  async function handleConfirmRevoke() {
-    if (!linkToRevoke) return;
-    const target = linkToRevoke;
-    setLinkToRevoke(null);
-    setErrorMessage(null);
-
+  async function handleConfirmRevoke(target: JoinLinkSummary) {
     const previousJoinLinks = joinLinks;
     setJoinLinks(joinLinks.filter((entry) => entry.id !== target.id));
+    setIsRevoking(true);
+    setErrorMessage(null);
 
-    const result = await revokeWorkspaceJoinLink({
-      organizationId,
-      joinLinkId: target.id,
-    });
-    if (!result.ok) {
+    // A dropped connection rejects instead of returning a failed result, so
+    // both paths roll back.
+    try {
+      const result = await revokeWorkspaceJoinLink({
+        organizationId,
+        joinLinkId: target.id,
+      });
+      if (result.ok) {
+        router.refresh();
+      } else {
+        setJoinLinks(previousJoinLinks);
+        setErrorMessage(result.error.message);
+      }
+    } catch {
       setJoinLinks(previousJoinLinks);
-      setErrorMessage(result.error.message);
-      return;
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsRevoking(false);
+      setLinkToRevoke(null);
     }
-    router.refresh();
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Join links</CardTitle>
-        <CardDescription>
-          Anyone signed in with the link can join, so share it only where the
-          whole audience belongs here.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex flex-col gap-1.5 sm:w-40">
-            <Label htmlFor="join-link-role">Joins as</Label>
-            <Select
-              value={role}
-              onValueChange={(value) => setRole(value as OrganizationRole)}
-            >
-              <SelectTrigger id="join-link-role" className="cursor-pointer">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ORGANIZATION_JOIN_LINK_ROLES.map((entry) => (
-                  <SelectItem key={entry} value={entry} className="cursor-pointer">
-                    {ORGANIZATION_ROLE_LABELS[entry]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5 sm:w-40">
-            <Label htmlFor="join-link-expiry">Expires in</Label>
-            <Select
-              value={String(expirySeconds)}
-              onValueChange={(value) => setExpirySeconds(Number(value))}
-            >
-              <SelectTrigger id="join-link-expiry" className="cursor-pointer">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXPIRY_OPTIONS.map((option) => (
-                  <SelectItem
-                    key={option.seconds}
-                    value={String(option.seconds)}
-                    className="cursor-pointer"
-                  >
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button
-            type="button"
-            className="cursor-pointer"
-            disabled={isCreating}
-            onClick={handleCreate}
-          >
-            <LinkSimple />
-            {isCreating ? "Creating…" : "Create link"}
-          </Button>
+    <ListBox>
+      <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+        <div className="flex min-w-0 flex-col py-1">
+          <h2 className="text-sm font-semibold">Join links</h2>
+          <p className="text-muted-foreground text-xs">
+            Anyone signed in with the link can join, so share it only where the
+            whole audience belongs here.
+          </p>
         </div>
+      </ListBoxHeader>
 
-        {errorMessage ? (
-          <Alert variant="destructive">
-            <Warning />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {joinLinks.length > 0 ? (
-          <ul className="divide-border divide-y border-t">
-            {joinLinks.map((joinLink) => (
-              <JoinLinkRow
-                key={joinLink.id}
-                joinLink={joinLink}
-                onRevoke={() => setLinkToRevoke(joinLink)}
-              />
-            ))}
-          </ul>
-        ) : null}
-      </CardContent>
-
-      <RevokeJoinLinkDialog
-        joinLink={linkToRevoke}
-        onCancel={() => setLinkToRevoke(null)}
-        onConfirm={handleConfirmRevoke}
+      <CreateJoinLinkForm
+        role={role}
+        expirySeconds={expirySeconds}
+        isCreating={isCreating}
+        onRoleChange={setRole}
+        onExpiryChange={setExpirySeconds}
+        onCreate={handleCreateJoinLink}
       />
-    </Card>
+
+      {errorMessage ? (
+        <div className="border-border border-b px-4 py-3">
+          <AlertBanner tone={StatusTone.Red} icon={Warning}>
+            {errorMessage}
+          </AlertBanner>
+        </div>
+      ) : null}
+
+      <ListBoxRows>
+        {joinLinks.length === 0 ? (
+          <ListBoxRow>
+            <p className="text-muted-foreground text-sm">No join links</p>
+          </ListBoxRow>
+        ) : (
+          joinLinks.map((joinLink) => (
+            <JoinLinkRow
+              key={joinLink.id}
+              joinLink={joinLink}
+              onRevoke={() => setLinkToRevoke(joinLink)}
+            />
+          ))
+        )}
+      </ListBoxRows>
+
+      <ConfirmActionDialog
+        isOpen={linkToRevoke !== null}
+        title="Revoke this link?"
+        description="Anyone who has not used it yet will be turned away. People who already joined keep their access."
+        cancelLabel="Keep it"
+        confirmLabel="Revoke"
+        busyConfirmLabel="Revoking…"
+        isBusy={isRevoking}
+        onCancel={() => setLinkToRevoke(null)}
+        onConfirm={() => {
+          if (linkToRevoke !== null) handleConfirmRevoke(linkToRevoke);
+        }}
+      />
+    </ListBox>
   );
 }
