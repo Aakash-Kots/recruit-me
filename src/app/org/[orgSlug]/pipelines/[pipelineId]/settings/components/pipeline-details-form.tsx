@@ -5,18 +5,28 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { updateWorkspacePipeline } from "@/app/org/[orgSlug]/actions";
 import {
+  PIPELINE_ACTION_UNREACHABLE_MESSAGE,
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
   PIPELINE_NAME_MAX_CHARACTERS,
+  PIPELINE_STATUS_LABELS,
+  PIPELINE_STATUS_TONES,
 } from "@/lib/constants/pipelines";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { PipelineStatus } from "@/lib/enums/pipelines";
+import { StatusTone } from "@/lib/enums/status";
 import type { PipelineSummary } from "@/lib/types/pipelines";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import { Card, CardContent } from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Switch } from "@/shadcn-components/switch";
 import { Textarea } from "@/shadcn-components/textarea";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import {
+  ListBox,
+  ListBoxFooter,
+  ListBoxHeader,
+} from "@/shared-components/list-box";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -26,6 +36,43 @@ type PipelineDetailsFormProps = {
   organizationId: string;
   pipeline: PipelineSummary;
 };
+
+type StatusFieldProps = {
+  savedStatus: PipelineStatus;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// The label shows the saved status, so it only changes once a save lands.
+function StatusField({ savedStatus, isOpen, onOpenChange }: StatusFieldProps) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-0.5">
+        <div className="flex items-center gap-2">
+          <Label htmlFor="pipeline-open">Open</Label>
+          <StatusLabel
+            tone={PIPELINE_STATUS_TONES[savedStatus]}
+            label={PIPELINE_STATUS_LABELS[savedStatus]}
+          />
+        </div>
+        <span className="text-muted-foreground text-sm">
+          Closing it stops new people being shortlisted; everyone already in it
+          stays.
+        </span>
+      </div>
+      <Switch
+        id="pipeline-open"
+        checked={isOpen}
+        className="cursor-pointer"
+        onCheckedChange={onOpenChange}
+      />
+    </div>
+  );
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -50,25 +97,32 @@ export function PipelineDetailsForm({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const result = await updateWorkspacePipeline({
-      organizationId,
-      pipelineId: pipeline.id,
-      name,
-      description: description.trim() === "" ? null : description,
-      status: isOpen ? PipelineStatus.Open : PipelineStatus.Closed,
-    });
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
+    try {
+      const result = await updateWorkspacePipeline({
+        organizationId,
+        pipelineId: pipeline.id,
+        name,
+        description: description.trim() === "" ? null : description,
+        status: isOpen ? PipelineStatus.Open : PipelineStatus.Closed,
+      });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setErrorMessage(PIPELINE_ACTION_UNREACHABLE_MESSAGE);
+    } finally {
+      setIsSubmitting(false);
     }
-    router.refresh();
   }
 
   return (
-    <Card>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit}>
+      <ListBox>
+        <ListBoxHeader variant={ListBoxHeaderVariant.Title} title="Details" />
+
+        <div className="flex flex-col gap-4 p-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pipeline-name">Name</Label>
             <Input
@@ -89,38 +143,29 @@ export function PipelineDetailsForm({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-col">
-              <Label htmlFor="pipeline-open">Open</Label>
-              <span className="text-muted-foreground text-sm">
-                Closing it stops new people being shortlisted; everyone already
-                in it stays.
-              </span>
-            </div>
-            <Switch
-              id="pipeline-open"
-              checked={isOpen}
-              className="cursor-pointer"
-              onCheckedChange={setIsOpen}
-            />
-          </div>
+          <StatusField
+            savedStatus={pipeline.status}
+            isOpen={isOpen}
+            onOpenChange={setIsOpen}
+          />
 
           {errorMessage === null ? null : (
-            <Alert variant="destructive">
-              <Warning />
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
+            <AlertBanner tone={StatusTone.Red} icon={Warning}>
+              {errorMessage}
+            </AlertBanner>
           )}
+        </div>
 
+        <ListBoxFooter>
           <Button
             type="submit"
-            className="w-fit cursor-pointer"
+            className="cursor-pointer"
             disabled={isSubmitting || name.trim() === ""}
           >
             {isSubmitting ? "Saving…" : "Save details"}
           </Button>
-        </form>
-      </CardContent>
-    </Card>
+        </ListBoxFooter>
+      </ListBox>
+    </form>
   );
 }

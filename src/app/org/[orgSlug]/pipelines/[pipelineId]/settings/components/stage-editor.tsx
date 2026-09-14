@@ -1,20 +1,22 @@
 "use client";
 
+import type { Icon } from "@phosphor-icons/react";
 import { ArrowDown, ArrowUp, Plus, Trash, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveWorkspacePipelineStages } from "@/app/org/[orgSlug]/actions";
 import {
+  PIPELINE_ACTION_UNREACHABLE_MESSAGE,
   PIPELINE_STAGE_KIND_LABELS,
   PIPELINE_STAGE_MAX_COUNT,
   PIPELINE_STAGE_NAME_MAX_CHARACTERS,
 } from "@/lib/constants/pipelines";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { PipelineStageKind } from "@/lib/enums/pipelines";
+import { StatusTone } from "@/lib/enums/status";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { PipelineSettingsStage } from "@/lib/types/pipelines";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import { Card, CardContent } from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import {
   Select,
@@ -23,6 +25,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shadcn-components/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/shadcn-components/tooltip";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import {
+  ListBox,
+  ListBoxFooter,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+} from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -54,6 +69,7 @@ type StrandedStage = {
 
 type StageRowFieldsProps = {
   row: StageRow;
+  position: number;
   isFirst: boolean;
   isLast: boolean;
   isBusy: boolean;
@@ -61,6 +77,13 @@ type StageRowFieldsProps = {
   onChangeKind: (kind: PipelineStageKind) => void;
   onMove: (offset: number) => void;
   onRemove: () => void;
+};
+
+type StageIconButtonProps = {
+  label: string;
+  icon: Icon;
+  isDisabled: boolean;
+  onClick: () => void;
 };
 
 type ReassignmentRowProps = {
@@ -73,8 +96,37 @@ type ReassignmentRowProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
+// The label doubles as the tooltip, so sighted and screen-reader users are told
+// the same thing about a button that has no visible text.
+function StageIconButton({
+  label,
+  icon: IconComponent,
+  isDisabled,
+  onClick,
+}: StageIconButtonProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          disabled={isDisabled}
+          className="cursor-pointer"
+          onClick={onClick}
+        >
+          <IconComponent aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function StageRowFields({
   row,
+  position,
   isFirst,
   isLast,
   isBusy,
@@ -84,67 +136,65 @@ function StageRowFields({
   onRemove,
 }: StageRowFieldsProps) {
   return (
-    <li className="flex items-center gap-2">
-      <Input
-        value={row.name}
-        maxLength={PIPELINE_STAGE_NAME_MAX_CHARACTERS}
-        placeholder="Stage name"
-        aria-label="Stage name"
-        disabled={isBusy}
-        onChange={(event) => onRename(event.target.value)}
-      />
+    <ListBoxRow>
+      <div className="flex w-full flex-wrap items-center gap-2 sm:flex-nowrap">
+        <span className="text-muted-foreground w-5 shrink-0 text-right font-mono text-xs">
+          {position}
+        </span>
 
-      <Select
-        value={row.kind}
-        disabled={isBusy}
-        onValueChange={(value) => onChangeKind(value as PipelineStageKind)}
-      >
-        <SelectTrigger className="w-36 cursor-pointer" size="sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.values(PipelineStageKind).map((kind) => (
-            <SelectItem key={kind} value={kind} className="cursor-pointer">
-              {PIPELINE_STAGE_KIND_LABELS[kind]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        <Input
+          value={row.name}
+          maxLength={PIPELINE_STAGE_NAME_MAX_CHARACTERS}
+          placeholder="Stage name"
+          aria-label="Stage name"
+          disabled={isBusy}
+          className="min-w-40 flex-1"
+          onChange={(event) => onRename(event.target.value)}
+        />
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Move stage earlier"
-        disabled={isBusy || isFirst}
-        className="cursor-pointer"
-        onClick={() => onMove(-1)}
-      >
-        <ArrowUp aria-hidden />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Move stage later"
-        disabled={isBusy || isLast}
-        className="cursor-pointer"
-        onClick={() => onMove(1)}
-      >
-        <ArrowDown aria-hidden />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Delete stage"
-        disabled={isBusy}
-        className="cursor-pointer"
-        onClick={onRemove}
-      >
-        <Trash aria-hidden />
-      </Button>
-    </li>
+        <Select
+          value={row.kind}
+          disabled={isBusy}
+          onValueChange={(value) => onChangeKind(value as PipelineStageKind)}
+        >
+          <SelectTrigger className="w-36 cursor-pointer" size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.values(PipelineStageKind).map((kind) => (
+              <SelectItem key={kind} value={kind} className="cursor-pointer">
+                {PIPELINE_STAGE_KIND_LABELS[kind]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <span className="text-muted-foreground w-16 shrink-0 text-xs">
+          {row.leadCount === 0 ? null : pluralize(row.leadCount, "lead")}
+        </span>
+
+        <div className="ml-auto flex shrink-0 items-center">
+          <StageIconButton
+            label="Move stage earlier"
+            icon={ArrowUp}
+            isDisabled={isBusy || isFirst}
+            onClick={() => onMove(-1)}
+          />
+          <StageIconButton
+            label="Move stage later"
+            icon={ArrowDown}
+            isDisabled={isBusy || isLast}
+            onClick={() => onMove(1)}
+          />
+          <StageIconButton
+            label="Delete stage"
+            icon={Trash}
+            isDisabled={isBusy}
+            onClick={onRemove}
+          />
+        </div>
+      </div>
+    </ListBoxRow>
   );
 }
 
@@ -165,7 +215,7 @@ function ReassignmentRow({
         value={stranded.toStageId ?? undefined}
         onValueChange={onChoose}
       >
-        <SelectTrigger className="w-44 cursor-pointer" size="sm">
+        <SelectTrigger className="bg-background w-44 cursor-pointer" size="sm">
           <SelectValue placeholder="Choose a stage" />
         </SelectTrigger>
         <SelectContent>
@@ -249,120 +299,137 @@ export function StageEditor({
     setIsBusy(true);
     setErrorMessage(null);
 
-    const result = await saveWorkspacePipelineStages({
-      organizationId,
-      pipelineId,
-      stages: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        kind: row.kind,
-      })),
-      reassignments: stranded.flatMap((entry) =>
-        entry.toStageId === null
-          ? []
-          : [{ fromStageId: entry.id, toStageId: entry.toStageId }],
-      ),
-    });
-    setIsBusy(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
+    try {
+      const result = await saveWorkspacePipelineStages({
+        organizationId,
+        pipelineId,
+        stages: rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          kind: row.kind,
+        })),
+        reassignments: stranded.flatMap((entry) =>
+          entry.toStageId === null
+            ? []
+            : [{ fromStageId: entry.id, toStageId: entry.toStageId }],
+        ),
+      });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
 
-    setStranded([]);
-    router.refresh();
+      setStranded([]);
+      router.refresh();
+    } catch {
+      setErrorMessage(PIPELINE_ACTION_UNREACHABLE_MESSAGE);
+    } finally {
+      setIsBusy(false);
+    }
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <h2 className="text-sm font-medium">Stages</h2>
+    <ListBox>
+      <ListBoxHeader
+        variant={ListBoxHeaderVariant.Title}
+        title="Stages"
+        count={rows.length}
+      />
 
-        <ul className="flex flex-col gap-2">
-          {rows.map((row, index) => (
-            <StageRowFields
-              key={row.key}
-              row={row}
-              isFirst={index === 0}
-              isLast={index === rows.length - 1}
-              isBusy={isBusy}
-              onRename={(name) =>
-                setRows(
-                  rows.map((entry) =>
-                    entry.key === row.key ? { ...entry, name } : entry,
-                  ),
-                )
-              }
-              onChangeKind={(kind) =>
-                setRows(
-                  rows.map((entry) =>
-                    entry.key === row.key ? { ...entry, kind } : entry,
-                  ),
-                )
-              }
-              onMove={(offset) => handleMove(row, offset)}
-              onRemove={() => handleRemove(row)}
-            />
-          ))}
-        </ul>
+      {stranded.length === 0 ? null : (
+        <div className="border-border border-b p-4">
+          <AlertBanner tone={StatusTone.Amber} icon={Warning}>
+            <div className="flex flex-col gap-2">
+              {stranded.map((entry) => (
+                <ReassignmentRow
+                  key={entry.id}
+                  stranded={entry}
+                  targets={targets}
+                  onChoose={(toStageId) =>
+                    setStranded(
+                      stranded.map((candidate) =>
+                        candidate.id === entry.id
+                          ? { ...candidate, toStageId }
+                          : candidate,
+                      ),
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </AlertBanner>
+        </div>
+      )}
 
-        {stranded.map((entry) => (
-          <ReassignmentRow
-            key={entry.id}
-            stranded={entry}
-            targets={targets}
-            onChoose={(toStageId) =>
-              setStranded(
-                stranded.map((candidate) =>
-                  candidate.id === entry.id
-                    ? { ...candidate, toStageId }
-                    : candidate,
+      <ListBoxRows>
+        {rows.map((row, index) => (
+          <StageRowFields
+            key={row.key}
+            row={row}
+            position={index + 1}
+            isFirst={index === 0}
+            isLast={index === rows.length - 1}
+            isBusy={isBusy}
+            onRename={(name) =>
+              setRows(
+                rows.map((entry) =>
+                  entry.key === row.key ? { ...entry, name } : entry,
                 ),
               )
             }
+            onChangeKind={(kind) =>
+              setRows(
+                rows.map((entry) =>
+                  entry.key === row.key ? { ...entry, kind } : entry,
+                ),
+              )
+            }
+            onMove={(offset) => handleMove(row, offset)}
+            onRemove={() => handleRemove(row)}
           />
         ))}
+      </ListBoxRows>
 
-        {errorMessage === null ? null : (
-          <Alert variant="destructive">
-            <Warning />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isBusy || rows.length >= PIPELINE_STAGE_MAX_COUNT}
-            className="cursor-pointer"
-            onClick={() =>
-              setRows([
-                ...rows,
-                {
-                  key: crypto.randomUUID(),
-                  id: null,
-                  name: "",
-                  kind: PipelineStageKind.Custom,
-                  leadCount: 0,
-                },
-              ])
-            }
-          >
-            <Plus aria-hidden />
-            Add stage
-          </Button>
-
-          <Button
-            type="button"
-            disabled={isBusy || !isSaveable}
-            className="cursor-pointer"
-            onClick={handleSave}
-          >
-            {isBusy ? "Saving…" : "Save stages"}
-          </Button>
+      {errorMessage === null ? null : (
+        <div className="border-border border-t p-4">
+          <AlertBanner tone={StatusTone.Red} icon={Warning}>
+            {errorMessage}
+          </AlertBanner>
         </div>
-      </CardContent>
-    </Card>
+      )}
+
+      <ListBoxFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isBusy || rows.length >= PIPELINE_STAGE_MAX_COUNT}
+          className="cursor-pointer"
+          onClick={() =>
+            setRows([
+              ...rows,
+              {
+                key: crypto.randomUUID(),
+                id: null,
+                name: "",
+                kind: PipelineStageKind.Custom,
+                leadCount: 0,
+              },
+            ])
+          }
+        >
+          <Plus aria-hidden />
+          Add stage
+        </Button>
+
+        <Button
+          type="button"
+          disabled={isBusy || !isSaveable}
+          className="cursor-pointer"
+          onClick={handleSave}
+        >
+          {isBusy ? "Saving…" : "Save stages"}
+        </Button>
+      </ListBoxFooter>
+    </ListBox>
   );
 }
