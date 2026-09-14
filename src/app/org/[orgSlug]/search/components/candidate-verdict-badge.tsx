@@ -1,7 +1,7 @@
 import { CLAIM_VERDICT_LABELS } from "@/lib/constants/claims";
 import { ClaimVerdict } from "@/lib/enums/claims";
-import { cn } from "@/lib/helpers/common/cn";
-import { Badge } from "@/shadcn-components/badge";
+import { StatusTone } from "@/lib/enums/status";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,10 +22,10 @@ type CandidateVerdictBadgeProps = {
 // look, could not look, or found a conflict — three different facts that only
 // the word may distinguish. No icon ever renders beside a verdict.
 //
-// Contradicted is never red: red beside a stranger's name on a recruiter's
-// screen, where the only available action is rejection, is exactly the cost a
-// false verdict imposes. Corroborated is never green, so fill never doubles
-// as a judgement of how good the candidate is.
+// Every verdict is gray. Contradicted is never red: red beside a stranger's name
+// on a recruiter's screen, where the only available action is rejection, is
+// exactly the cost a false verdict imposes. Corroborated is never green, so fill
+// never doubles as a judgement of how good the candidate is.
 const VERDICT_BADGE_IS_FILLED: Record<ClaimVerdict, boolean> = {
   [ClaimVerdict.Corroborated]: true,
   [ClaimVerdict.PartiallyCorroborated]: true,
@@ -41,16 +41,10 @@ const VERDICT_BADGE_IS_FILLED: Record<ClaimVerdict, boolean> = {
 /** One verdict, said in words with fill standing only for whether we could check. */
 export function CandidateVerdictBadge({ verdict }: CandidateVerdictBadgeProps) {
   return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "h-5.5 rounded-full px-2 text-xs font-normal",
-        VERDICT_BADGE_IS_FILLED[verdict]
-          ? "border-border bg-muted text-foreground"
-          : "border-border text-muted-foreground",
-      )}
-    >
-      {CLAIM_VERDICT_LABELS[verdict]}
-    </Badge>
+    <StatusLabel
+      tone={StatusTone.Gray}
+      label={CLAIM_VERDICT_LABELS[verdict]}
+      isFilled={VERDICT_BADGE_IS_FILLED[verdict]}
+    />
   );
 }

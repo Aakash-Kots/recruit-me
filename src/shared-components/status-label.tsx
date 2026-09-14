@@ -11,6 +11,8 @@ type StatusLabelProps = {
   tone: StatusTone;
   label: string;
   icon?: Icon;
+  /** Gray only: a muted fill for neutral values that still say something, like a checkable verdict. */
+  isFilled?: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -31,13 +33,19 @@ const STATUS_LABEL_TONE_CLASSES: Record<StatusTone, string> = {
 // /////////////////////////////////////////////
 
 /** An outlined, tinted pill for a status shown in a list, metadata row, or timeline. */
-export function StatusLabel({ tone, label, icon: IconComponent }: StatusLabelProps) {
+export function StatusLabel({
+  tone,
+  label,
+  icon: IconComponent,
+  isFilled = false,
+}: StatusLabelProps) {
   return (
     <Badge
       variant="outline"
       className={cn(
         "h-5.5 rounded-full px-2 text-xs font-medium",
         STATUS_LABEL_TONE_CLASSES[tone],
+        isFilled && tone === StatusTone.Gray && "bg-muted text-foreground",
       )}
     >
       {IconComponent === undefined ? null : (
