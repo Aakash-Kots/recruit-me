@@ -110,12 +110,16 @@ function SearchVisibilityItem({ isSearchable }: SearchVisibilityItemProps) {
     // trip reads as broken, and the only cost of being wrong is one flick back.
     setIsVisible(nextIsVisible);
 
-    const result = await updateSearchVisibility({ isSearchable: nextIsVisible });
-    if (!result.ok) {
+    // A dropped connection rejects instead of returning a failed result, so
+    // both paths roll back.
+    try {
+      const result = await updateSearchVisibility({
+        isSearchable: nextIsVisible,
+      });
+      setIsVisible(result.ok ? result.data : !nextIsVisible);
+    } catch {
       setIsVisible(!nextIsVisible);
-      return;
     }
-    setIsVisible(result.data);
   }
 
   return (
@@ -175,7 +179,6 @@ export function AccountMenu(props: AccountMenuProps) {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              aria-label="Account menu"
               className="data-[state=open]:bg-sidebar-accent cursor-pointer"
             >
               <UserAvatar

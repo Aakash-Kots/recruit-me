@@ -115,7 +115,6 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              aria-label="Switch workspace"
               className="border-sidebar-border bg-background data-[state=open]:bg-sidebar-accent cursor-pointer border group-data-[collapsible=icon]:border-transparent"
             >
               {isCandidate ? (
