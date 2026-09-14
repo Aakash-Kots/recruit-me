@@ -26,6 +26,7 @@ import { PlatformRole } from "@/lib/enums/platform";
 import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
   AgentTranscriptEntry,
+  AssessmentChatMessagePayload,
   ParsedResume,
   ReasoningGraph,
   ReasoningOpenThread,
@@ -204,7 +205,18 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "model_bakeoff",
   "workbench_prompt_score",
   "workbench_reasoning_graph",
+  "recruiter_assessment_chat",
 ]);
+
+export const assessmentChatMessageRoleEnum = pgEnum(
+  "assessment_chat_message_role",
+  ["user", "assistant", "tool"],
+);
+
+export const assessmentChatMessageStatusEnum = pgEnum(
+  "assessment_chat_message_status",
+  ["streaming", "completed", "failed"],
+);
 
 export const githubAccountTypeEnum = pgEnum("github_account_type", [
   "user",
@@ -1656,6 +1668,67 @@ export const assessmentReasoningSnapshot = pgTable(
     index("assessment_reasoning_snapshot_assessment_status_idx").on(
       table.assessmentId,
       table.status,
+    ),
+  ],
+);
+
+// One thread per recruiter conversation about one assessment. Threads belong to
+// the organization and are visible to every member; the creator is attribution.
+export const assessmentChatThread = pgTable(
+  "assessment_chat_thread",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    lastMessageAt: timestamp("last_message_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("assessment_chat_thread_assessment_idx").on(table.assessmentId),
+  ],
+);
+
+// Append-only; `ordinal` is the thread's clock, made idempotent by the unique
+// index. Tool rows keep the call and its (truncated) result, so a thread replays
+// from the database without ever re-running a tool.
+export const assessmentChatMessage = pgTable(
+  "assessment_chat_message",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => assessmentChatThread.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull(),
+    role: assessmentChatMessageRoleEnum("role").notNull(),
+    status: assessmentChatMessageStatusEnum("status")
+      .notNull()
+      .default("completed"),
+    payload: jsonb("payload").$type<AssessmentChatMessagePayload>().notNull(),
+    modelId: text("model_id"),
+    promptTokens: integer("prompt_tokens"),
+    completionTokens: integer("completion_tokens"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("assessment_chat_message_thread_ordinal_idx").on(
+      table.threadId,
+      table.ordinal,
     ),
   ],
 );
