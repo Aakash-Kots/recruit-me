@@ -21,13 +21,13 @@ const THEME_STORAGE_KEY = "recruit-me-theme";
 /* Component */
 // /////////////////////////////////////////////
 
-/** Provides class-based light/dark theming with light as the explicit default. */
+/** Provides class-based light/dark theming that follows the OS until the user picks one. */
 export function ThemeProvider({ children }: ThemeProviderProps) {
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme={Theme.Light}
-      enableSystem={false}
+      defaultTheme={Theme.System}
+      enableSystem
       disableTransitionOnChange
       storageKey={THEME_STORAGE_KEY}
     >
