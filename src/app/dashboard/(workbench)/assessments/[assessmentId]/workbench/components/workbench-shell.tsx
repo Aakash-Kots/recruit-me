@@ -364,6 +364,7 @@ export function WorkbenchShell({
       setSandbox({
         sandboxStatus: WorkbenchSandboxStatus.Failed,
         daemonUrl: null,
+        previewOriginTemplate: null,
       });
       return;
     }
@@ -372,6 +373,7 @@ export function WorkbenchShell({
     setSandbox({
       sandboxStatus: result.data.sandboxStatus,
       daemonUrl: result.data.daemonUrl,
+      previewOriginTemplate: result.data.previewOriginTemplate,
     });
   }, [assessmentId, setSandbox]);
 

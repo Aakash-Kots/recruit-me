@@ -26,6 +26,7 @@ import type { OpenWorkbenchResult } from "@/lib/types/workbench";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentSandbox } from "@/server/db/schema";
 import type { AssessmentSandbox } from "@/server/db/types";
+import type { SandboxProvider } from "@/server/sandbox/sandbox-provider";
 import { resolveSandboxProvider } from "@/server/sandbox/resolve-sandbox-provider";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
@@ -76,6 +77,8 @@ type ToRunningResultInput = {
   userId: string;
   assessmentId: string;
   sandboxId: string;
+  provider: SandboxProvider;
+  providerSandboxId: string | null;
   daemonUrl: string | null;
   database: DbOrTransaction;
 };
@@ -90,6 +93,8 @@ async function toRunningResult({
   userId,
   assessmentId,
   sandboxId,
+  provider,
+  providerSandboxId,
   daemonUrl,
   database,
 }: ToRunningResultInput): Promise<OpenWorkbenchResult> {
@@ -100,9 +105,17 @@ async function toRunningResult({
     userId,
   });
 
+  // Minted from the id and daemon URL, never a live handle: reading a host must
+  // not resume a paused box. Null when either is missing or the host drifts.
+  const previewOriginTemplate =
+    providerSandboxId !== null && daemonUrl !== null
+      ? provider.buildPortOriginTemplate({ providerSandboxId, daemonUrl })
+      : null;
+
   return {
     sandboxStatus: WorkbenchSandboxStatus.Running,
     daemonUrl,
+    previewOriginTemplate,
     accessToken: minted.token,
     expiresAt: minted.expiresAt,
   };
@@ -175,6 +188,8 @@ async function startSandbox({
       userId,
       assessmentId,
       sandboxId: sandbox.id,
+      provider,
+      providerSandboxId: handle.providerSandboxId,
       daemonUrl: handle.daemonUrl,
       database,
     });
@@ -233,6 +248,8 @@ async function resumeSandbox({
     userId,
     assessmentId,
     sandboxId: sandbox.id,
+    provider,
+    providerSandboxId: handle.providerSandboxId,
     daemonUrl: handle.daemonUrl,
     database,
   });
@@ -367,6 +384,7 @@ export async function openWorkbench({
       return {
         sandboxStatus: WorkbenchSandboxStatus.Creating,
         daemonUrl: null,
+        previewOriginTemplate: null,
         accessToken: null,
         expiresAt: null,
       };
@@ -402,6 +420,8 @@ export async function openWorkbench({
             userId,
             assessmentId,
             sandboxId: sandbox.id,
+            provider,
+            providerSandboxId,
             daemonUrl: sandbox.daemonUrl,
             database,
           });

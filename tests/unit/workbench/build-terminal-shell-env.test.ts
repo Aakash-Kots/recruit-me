@@ -49,13 +49,33 @@ describe("buildTerminalShellEnv", () => {
       "COLORTERM",
       "GIT_TERMINAL_PROMPT",
       "HOME",
+      "HOST",
       "LANG",
       "PATH",
       "SHELL",
       "TERM",
       "USER",
       "WORKBENCH_PTY_ID",
+      "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS",
     ]);
+  });
+
+  // A dev server bound to loopback is not forwarded, so a candidate's app must
+  // bind every interface for its preview to be reachable.
+  test("the shell asks servers to bind every interface", () => {
+    expect(
+      buildTerminalShellEnv({ worktreeId: "wt_main", processEnv: DAEMON_ENV })
+        .HOST,
+    ).toBe("0.0.0.0");
+  });
+
+  // Vite rejects a Host it does not recognise, and the preview arrives on a
+  // forwarded subdomain, so the whole domain has to be trusted.
+  test("Vite is told to trust the forwarded preview domain", () => {
+    expect(
+      buildTerminalShellEnv({ worktreeId: "wt_main", processEnv: DAEMON_ENV })
+        .__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS,
+    ).toBe(".e2b.app");
   });
 
   test("the shell learns which worktree it belongs to", () => {

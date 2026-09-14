@@ -11,6 +11,7 @@ import { workbenchClientFrameSchema } from "@/lib/schemas";
 import type { AgentChannel } from "../agent/agent-channel.ts";
 import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { FsChannel } from "../fs/fs-channel.ts";
+import type { PortWatcher } from "../preview/port-watcher.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "./broadcast.ts";
@@ -27,6 +28,7 @@ type RouteClientFrameInput = {
   terminals: TerminalChannel;
   agents: AgentChannel;
   worktrees: WorktreeManager;
+  portWatcher: PortWatcher;
   setupToken: SetupTokenFlow;
   fs: FsChannel;
 };
@@ -63,6 +65,7 @@ export function routeClientFrame({
   terminals,
   agents,
   worktrees,
+  portWatcher,
   setupToken,
   fs,
 }: RouteClientFrameInput): void {
@@ -115,6 +118,9 @@ export function routeClientFrame({
               socket,
               claimDriver: frame.payload.claimDriver,
             });
+            // The listening set rides the same control channel, so a reconnecting
+            // tab is handed the current ports beside the replayed worktree status.
+            portWatcher.handleControlAttach({ socket });
           }
           return;
         }

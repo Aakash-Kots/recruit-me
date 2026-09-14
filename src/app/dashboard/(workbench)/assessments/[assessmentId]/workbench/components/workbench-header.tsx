@@ -13,6 +13,7 @@ import { WorkbenchPane, WorkbenchSandboxStatus } from "@/lib/enums/workbench";
 import type { WorkbenchView } from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import { useWorkbenchStore } from "@/stores/workbench-store";
+import { WorkbenchPreviewMenu } from "./workbench-preview-menu";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -128,6 +129,7 @@ export function WorkbenchHeader({ view }: WorkbenchHeaderProps) {
           isOpen={paneLayout.isDiffPanelOpen}
           icon={<GitBranch aria-hidden className="size-3.5" />}
         />
+        <WorkbenchPreviewMenu />
       </div>
 
       {repository !== null &&

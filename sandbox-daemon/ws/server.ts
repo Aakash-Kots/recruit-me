@@ -10,6 +10,7 @@ import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { DaemonEnv } from "../daemon-env.ts";
 import type { FsChannel } from "../fs/fs-channel.ts";
 import { handlePreparePause } from "../http/prepare-pause.ts";
+import type { PortWatcher } from "../preview/port-watcher.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { DAEMON_VERSION } from "../version.ts";
@@ -28,6 +29,7 @@ type StartWorkbenchServerInput = {
   terminals: TerminalChannel;
   agents: AgentChannel;
   worktrees: WorktreeManager;
+  portWatcher: PortWatcher;
   setupToken: SetupTokenFlow;
   fs: FsChannel;
 };
@@ -52,6 +54,7 @@ export function startWorkbenchServer({
   terminals,
   agents,
   worktrees,
+  portWatcher,
   setupToken,
   fs,
 }: StartWorkbenchServerInput): Server<WorkbenchSocketData> {
@@ -104,6 +107,7 @@ export function startWorkbenchServer({
           terminals,
           agents,
           worktrees,
+          portWatcher,
           setupToken,
           fs,
         });
