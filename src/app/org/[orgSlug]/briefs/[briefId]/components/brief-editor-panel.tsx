@@ -1,18 +1,15 @@
-import { ArrowLeft } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BriefEditor } from "@/app/org/[orgSlug]/briefs/[briefId]/components/brief-editor";
+import { BriefEditorHeader } from "@/app/org/[orgSlug]/briefs/[briefId]/components/brief-editor-header";
 import { BriefPreview } from "@/app/org/[orgSlug]/briefs/[briefId]/components/brief-preview";
-import { BriefStatusControl } from "@/app/org/[orgSlug]/briefs/[briefId]/components/brief-status-control";
 import { RubricEditor } from "@/app/org/[orgSlug]/briefs/[briefId]/components/rubric-editor";
-import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgSection } from "@/lib/enums/organizations";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Badge } from "@/shadcn-components/badge";
 import { requireWorkspaceRole } from "@/server/organizations";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
+import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -47,36 +44,23 @@ export async function BriefEditorPanel({
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <Link
-          href={buildOrgRoute({ slug: orgSlug, section: OrgSection.Briefs })}
-          className="text-muted-foreground hover:text-foreground flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
-        >
-          <ArrowLeft aria-hidden className="size-3.5" />
-          Back to briefs
-        </Link>
+      <BreadcrumbTrailSetter
+        items={[
+          {
+            label: "Briefs",
+            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Briefs }),
+          },
+          { label: detail.brief.title, href: null },
+        ]}
+      />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {detail.brief.title}
-          </h1>
-          <Badge variant="secondary">
-            {ASSESSMENT_BRIEF_STATUS_LABELS[detail.brief.status]}
-          </Badge>
-          <span className="text-muted-foreground font-mono text-xs">
-            v{detail.brief.version}
-          </span>
-        </div>
+      <BriefEditorHeader
+        organizationId={workspace.organizationId}
+        brief={detail.brief}
+      />
 
-        <BriefStatusControl
-          organizationId={workspace.organizationId}
-          briefId={briefId}
-          status={detail.brief.status}
-        />
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-6">
           <BriefEditor
             organizationId={workspace.organizationId}
             detail={detail}
@@ -92,7 +76,7 @@ export async function BriefEditorPanel({
           />
         </div>
 
-        <div className="lg:sticky lg:top-20 lg:self-start">
+        <div className="min-w-0 lg:sticky lg:top-20">
           <BriefPreview
             workspaceName={workspace.organizationName}
             detail={detail}

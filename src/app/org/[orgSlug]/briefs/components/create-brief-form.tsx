@@ -4,9 +4,12 @@ import { Plus, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createWorkspaceBrief } from "@/app/org/[orgSlug]/actions";
-import { ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS } from "@/lib/constants/assessments";
+import {
+  ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE,
+  ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
+} from "@/lib/constants/assessments";
+import { StatusTone } from "@/lib/enums/status";
 import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -19,6 +22,7 @@ import {
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { AlertBanner } from "@/shared-components/alert-banner";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -51,16 +55,23 @@ export function CreateBriefForm({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const result = await createWorkspaceBrief({ organizationId, title });
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
+    try {
+      const result = await createWorkspaceBrief({ organizationId, title });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
 
-    setIsOpen(false);
-    router.push(buildOrgBriefRoute({ slug: orgSlug, briefId: result.data.id }));
-    router.refresh();
+      setIsOpen(false);
+      router.push(
+        buildOrgBriefRoute({ slug: orgSlug, briefId: result.data.id }),
+      );
+      router.refresh();
+    } catch {
+      setErrorMessage(ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -95,10 +106,9 @@ export function CreateBriefForm({
           </div>
 
           {errorMessage === null ? null : (
-            <Alert variant="destructive">
-              <Warning />
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
+            <AlertBanner tone={StatusTone.Red} icon={Warning}>
+              {errorMessage}
+            </AlertBanner>
           )}
 
           <DialogFooter>
