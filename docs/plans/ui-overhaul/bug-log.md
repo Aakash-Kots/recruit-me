@@ -1,0 +1,196 @@
+# UI Bug Log
+
+Every UI bug or gap found during the audit. One entry per finding, filed under the page where it shows up. Issues that span pages go under **Global**.
+
+## How to log
+
+```markdown
+- **UI-000** · `type` · `severity` · open
+  What is wrong, in one or two sentences.
+  Repro: steps, or the state needed to see it (theme, empty data, role).
+  Screenshot: path or link, optional.
+```
+
+**Type**
+
+| Type | Meaning |
+|---|---|
+| `bug` | Broken behavior: errors, dead links, wrong data, crashes. |
+| `ux` | Works, but confusing, slow, or awkward to use. |
+| `visual` | Styling: spacing, alignment, contrast, dark mode, off-token colors. |
+| `copy` | Wrong, unclear, or inconsistent text. |
+| `missing` | An expected state or element is absent (empty state, loading, feedback). |
+
+**Severity**
+
+| Severity | Meaning |
+|---|---|
+| `blocker` | The flow cannot continue, or the page is broken. |
+| `major` | Clearly wrong, and noticeable to any user. |
+| `polish` | Minor; fix when touching the page. |
+
+**Status**: `open` → `fixed` (add the PR link) or `wontfix` (add a reason).
+
+IDs increase globally and are never reused.
+
+---
+
+## Global
+
+- **UI-001** · `visual` · `major` · open
+  The candidate and company shells duplicate the same sidebar scaffolding and sticky header JSX instead of sharing one component. The header holds only a sidebar trigger (no breadcrumb). Theme and sign-out live only in the sidebar footer and disappear when it collapses, and the org switcher is a plain `Select`.
+  Repro: `src/app/dashboard/(shell)/layout.tsx`, `src/app/org/[orgSlug]/layout.tsx`.
+
+- **UI-002** · `visual` · `polish` · open
+  `--radius` is `0.625rem` (10px), rounder than the GitHub look (~6px).
+  Repro: `src/app/globals.css`.
+
+- **UI-003** · `ux` · `polish` · open
+  The theme is pinned to light (`defaultTheme="light"`, `enableSystem={false}`), so dark-mode users get light until they toggle. The auth pages have no toggle (the landing nav does).
+  Repro: `src/shared-components/theme-provider.tsx` usage in `src/app/layout.tsx`.
+
+- **UI-004** · `visual` · `polish` · open
+  The workbench has its own `WorkbenchHeader`, unrelated to the app shell's header styling.
+  Repro: `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx`.
+
+---
+
+## Public and auth
+
+### `/` — landing
+
+- **UI-006** · `visual` · `major` · open
+  The nav uses GitHub's logo (`GithubLogo` from Phosphor) as the recruit-me brand mark. It reads as GitHub's product and is a trademark risk. Replace it with our own mark.
+  Repro: `src/app/(landing)/components/landing-nav.tsx`.
+
+- **UI-007** · `missing` · `major` · open
+  The page leads with a feature that isn't built: the hero eyebrow says "Phase 2 · agentic demo capture", and a full forced-dark section is "Coming next". Shipped features are absent: assessments in real repos and the workbench, claim verification, search with score breakdown, and pipelines, leads and calls.
+  Repro: `hero-section.tsx`, `demo-capture-section.tsx`, `bento-section.tsx`.
+
+- **UI-008** · `bug` · `major` · open
+  "Create a workspace" links a signed-out visitor straight to `/org/new` instead of to sign-up with the company option preselected.
+  Repro: `src/app/(landing)/components/audience-split-section.tsx` (`AppRoute.OrgNew`).
+
+- **UI-009** · `ux` · `major` · open
+  There's no real call to action for companies. Every primary button (nav, hero, closing section) says "Build my profile", and "Browse candidates" only scrolls to `#audiences`.
+  Repro: `landing-nav.tsx`, `hero-section.tsx`, `final-cta-section.tsx`.
+
+- **UI-010** · `copy` · `polish` · open
+  The "Role-aware" card promises "branching on your role", but accounts have no role. All six feature cards' "Learn more" links go to the same anchor.
+  Repro: `src/app/(landing)/components/bento-section.tsx`.
+
+- **UI-011** · `copy` · `polish` · open
+  The hero figures ("34 repositories · 6 languages · 4 live demos · 8 months of signal") are meant as an example profile, but read as company traction metrics.
+  Repro: `LANDING_HERO_STATS` in `src/lib/constants/landing.ts`.
+
+- **UI-012** · `visual` · `major` · open
+  Magic UI effects are used throughout (AnimatedGridPattern, AnimatedShinyText, BorderBeam, NumberTicker, BlurFade on every section, Ripple, Safari mockup, a forced-dark section). This conflicts with the "Magic UI as accent" direction and reads as a generic template. Keep the typewriter as the one signature motion.
+  Repro: all of `src/app/(landing)/components/`.
+
+### `/login`
+
+- **UI-005** · `ux` · `major` · open
+  Sign-in and sign-up are a full-page terminal. Fields appear one at a time, which can stop password managers filling both at once, and the page needs a note explaining it's "an ordinary form". A recruiter landing here for the first time meets a developer-tool metaphor. Redesign as a GitHub-style sign-in form with all fields visible (see storyboard). Keep the typewriter, cycling through hiring lines, and keep the flow logic: error resume, carried email, sign-in link, unknown-email offer.
+  Repro: `/login` or `/signup`. `src/app/(auth)/components/auth-terminal.tsx`.
+
+### `/signup`
+
+See UI-005, which covers both routes.
+
+### 404
+
+---
+
+## Candidate
+
+### `/dashboard`
+
+### `/dashboard/github`
+
+### `/dashboard/resume`
+
+### `/dashboard/resume/revise`
+
+### `/dashboard/assessments`
+
+### `/dashboard/assessments/[assessmentId]`
+
+### `/dashboard/assessments/[assessmentId]/workbench`
+
+### `/dashboard/calls`
+
+---
+
+## Company onboarding
+
+### `/org`
+
+### `/org/new`
+
+### `/org/join/[token]`
+
+### `/org/invitations/[invitationId]`
+
+---
+
+## Company workspace
+
+### `/org/[orgSlug]`
+
+### `/org/[orgSlug]/search`
+
+- **UI-018** · `bug` · `major` · open (unverified: found by reading code, not reproduced)
+  After a search fails, pressing enter to re-run the same query likely does nothing. The URL doesn't change, so the stream never restarts.
+  Repro: run a search, make it fail (e.g. drop the network), press enter on the same query.
+
+### `/org/[orgSlug]/pipelines`
+
+### `/org/[orgSlug]/pipelines/[pipelineId]`
+
+### `/org/[orgSlug]/pipelines/[pipelineId]/closed`
+
+- **UI-016** · `bug` · `major` · open
+  If reopening a closed lead fails, no error is shown.
+  Repro: closed leads page → Reopen → make the action fail.
+
+- **UI-017** · `copy` · `polish` · open
+  With a filter active and no matching leads, the empty message reads as if the pipeline has no closed leads at all.
+  Repro: closed leads page with closed leads → apply a filter that matches none.
+
+### `/org/[orgSlug]/pipelines/[pipelineId]/settings`
+
+### `/org/[orgSlug]/leads/[leadId]`
+
+- **UI-013** · `bug` · `polish` · open
+  The lead's source (search or manual) is loaded by `loadLeadDetail` but never rendered.
+  Repro: any lead page. `lead-header.tsx` receives `source` and doesn't display it.
+
+### `/org/[orgSlug]/briefs`
+
+### `/org/[orgSlug]/briefs/[briefId]`
+
+### `/org/[orgSlug]/assessments`
+
+### `/org/[orgSlug]/assessments/[assessmentId]`
+
+### `/org/[orgSlug]/assessments/[assessmentId]/events`
+
+### `/org/[orgSlug]/calls`
+
+### `/org/[orgSlug]/members`
+
+### `/org/[orgSlug]/settings`
+
+- **UI-014** · `bug` · `major` · open
+  Editing a call (meeting) link closes the edit form before the save returns. If the save fails, the typed changes are lost.
+  Repro: Settings → call links → edit a link → make the save fail (e.g. invalid URL rejected server-side).
+
+- **UI-015** · `bug` · `polish` · open
+  After installing the GitHub App, the "approval pending" outcome is shown as an error, though it isn't one.
+  Repro: Settings → connect GitHub in an org where installs need owner approval → return to settings.
+
+---
+
+## Handoff: candidate ↔ company
+
+Findings that only appear when crossing sides: invitation, acceptance, submission, review, and call booking.
