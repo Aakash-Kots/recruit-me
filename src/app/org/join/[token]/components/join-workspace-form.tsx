@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Warning } from "@phosphor-icons/react";
+import { XCircle } from "@phosphor-icons/react";
 import { joinWorkspace } from "@/app/org/actions";
+import { StatusTone } from "@/lib/enums/status";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
+import { AlertBanner } from "@/shared-components/alert-banner";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -44,14 +45,13 @@ export function JoinWorkspaceForm({ token }: JoinWorkspaceFormProps) {
   return (
     <div className="flex flex-col gap-4">
       {errorMessage ? (
-        <Alert variant="destructive">
-          <Warning />
-          <AlertDescription>{errorMessage}</AlertDescription>
-        </Alert>
+        <AlertBanner tone={StatusTone.Red} icon={XCircle}>
+          {errorMessage}
+        </AlertBanner>
       ) : null}
       <Button
         type="button"
-        className="cursor-pointer"
+        className="h-9.5 w-full"
         disabled={isJoining}
         onClick={handleJoin}
       >
