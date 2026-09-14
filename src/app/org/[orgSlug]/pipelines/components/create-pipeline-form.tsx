@@ -2,14 +2,15 @@
 
 import { Plus, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { createWorkspacePipeline } from "@/app/org/[orgSlug]/actions";
 import {
+  PIPELINE_ACTION_UNREACHABLE_MESSAGE,
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
   PIPELINE_NAME_MAX_CHARACTERS,
 } from "@/lib/constants/pipelines";
+import { StatusTone } from "@/lib/enums/status";
 import { buildOrgPipelineRoute } from "@/lib/helpers/routes/build-org-route";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -23,6 +24,7 @@ import {
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Textarea } from "@/shadcn-components/textarea";
+import { AlertBanner } from "@/shared-components/alert-banner";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -37,39 +39,50 @@ type CreatePipelineFormProps = {
 /* Component */
 // /////////////////////////////////////////////
 
+// Field ids come from useId so a page can render this more than once, as the
+// pipelines list does in its header and its empty state.
 /** Names a pipeline and opens its board once the stages exist. */
 export function CreatePipelineForm({
   organizationId,
   orgSlug,
 }: CreatePipelineFormProps) {
   const router = useRouter();
+  const fieldId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const nameId = `${fieldId}-name`;
+  const descriptionId = `${fieldId}-description`;
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const result = await createWorkspacePipeline({
-      organizationId,
-      name,
-      description: description.trim() === "" ? null : description,
-    });
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
+    try {
+      const result = await createWorkspacePipeline({
+        organizationId,
+        name,
+        description: description.trim() === "" ? null : description,
+      });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
 
-    setIsOpen(false);
-    router.push(
-      buildOrgPipelineRoute({ slug: orgSlug, pipelineId: result.data.id }),
-    );
-    router.refresh();
+      setIsOpen(false);
+      router.push(
+        buildOrgPipelineRoute({ slug: orgSlug, pipelineId: result.data.id }),
+      );
+      router.refresh();
+    } catch {
+      setErrorMessage(PIPELINE_ACTION_UNREACHABLE_MESSAGE);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -92,9 +105,9 @@ export function CreatePipelineForm({
           </DialogHeader>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pipeline-name">Name</Label>
+            <Label htmlFor={nameId}>Name</Label>
             <Input
-              id="pipeline-name"
+              id={nameId}
               value={name}
               maxLength={PIPELINE_NAME_MAX_CHARACTERS}
               placeholder="Senior backend engineer"
@@ -104,9 +117,14 @@ export function CreatePipelineForm({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pipeline-description">Description</Label>
+            <Label htmlFor={descriptionId}>
+              Description
+              <span className="text-muted-foreground font-normal">
+                (optional)
+              </span>
+            </Label>
             <Textarea
-              id="pipeline-description"
+              id={descriptionId}
               value={description}
               maxLength={PIPELINE_DESCRIPTION_MAX_CHARACTERS}
               placeholder="What this role is, so the team shortlists for the same thing."
@@ -115,10 +133,9 @@ export function CreatePipelineForm({
           </div>
 
           {errorMessage === null ? null : (
-            <Alert variant="destructive">
-              <Warning />
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
+            <AlertBanner tone={StatusTone.Red} icon={Warning}>
+              {errorMessage}
+            </AlertBanner>
           )}
 
           <DialogFooter>
