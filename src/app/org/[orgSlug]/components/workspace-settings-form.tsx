@@ -2,21 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Warning } from "@phosphor-icons/react";
+import { Warning } from "@phosphor-icons/react";
 import { updateWorkspace } from "@/app/org/[orgSlug]/actions";
+import { SettingsBoxHeader } from "@/app/org/[orgSlug]/components/settings-box-header";
+import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
 import { ORGANIZATION_NAME_MAX_CHARACTERS } from "@/lib/constants/organizations";
+import { StatusTone } from "@/lib/enums/status";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import { ListBox, ListBoxFooter } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -44,34 +41,37 @@ export function WorkspaceSettingsForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  async function handleSubmit(event: React.FormEvent) {
+  async function handleSubmitWorkspaceName(event: React.FormEvent) {
     event.preventDefault();
     setIsSaving(true);
     setErrorMessage(null);
 
-    const result = await updateWorkspace({ organizationId, name: draftName });
-    setIsSaving(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
+    // A dropped connection rejects instead of returning a failed result.
+    try {
+      const result = await updateWorkspace({ organizationId, name: draftName });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      setSavedName(result.data.name);
+      setDraftName(result.data.name);
+      router.refresh();
+    } catch {
+      setErrorMessage(ACTION_FALLBACK_ERROR_MESSAGE);
+    } finally {
+      setIsSaving(false);
     }
-
-    setSavedName(result.data.name);
-    setDraftName(result.data.name);
-    router.refresh();
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>General</CardTitle>
-        <CardDescription>
-          The name is shown to members and in search. The URL is fixed for the
-          life of the workspace.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <ListBox>
+      <SettingsBoxHeader
+        title="General"
+        description="The name is shown to members and in search. The URL is fixed for the life of the workspace."
+      />
+
+      <form onSubmit={handleSubmitWorkspaceName}>
+        <div className="flex flex-col gap-4 px-4 py-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="workspace-settings-name">Name</Label>
             <Input
@@ -88,30 +88,32 @@ export function WorkspaceSettingsForm({
               id="workspace-settings-slug"
               value={buildOrgRoute({ slug })}
               readOnly
-              className="font-mono"
+              className="text-muted-foreground font-mono"
             />
           </div>
+        </div>
 
-          {errorMessage ? (
-            <Alert variant="destructive">
-              <Warning />
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div>
-            <Button
-              type="submit"
-              size="sm"
-              className="cursor-pointer"
-              disabled={isSaving || draftName.trim() === savedName}
-            >
-              <Check />
-              {isSaving ? "Saving…" : "Save"}
-            </Button>
+        <ListBoxFooter>
+          <div className="flex w-full flex-col gap-3">
+            {errorMessage === null ? null : (
+              <AlertBanner tone={StatusTone.Red} icon={Warning}>
+                {errorMessage}
+              </AlertBanner>
+            )}
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="cursor-pointer"
+                disabled={isSaving || draftName.trim() === savedName}
+              >
+                {isSaving ? "Saving…" : "Save"}
+              </Button>
+            </div>
           </div>
-        </form>
-      </CardContent>
-    </Card>
+        </ListBoxFooter>
+      </form>
+    </ListBox>
   );
 }

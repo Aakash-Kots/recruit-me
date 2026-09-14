@@ -30,11 +30,13 @@ const ALERT_BANNER_TONE_CLASSES: Record<AlertBannerTone, string> = {
   [StatusTone.Gray]: "border-border bg-muted/50",
 };
 
+// Set on the Alert's `[&>svg]` variant rather than on the icon: the primitive's
+// own `[&>svg]:text-current` outranks a plain class on the icon itself.
 const ALERT_BANNER_TONE_ICON_CLASSES: Record<AlertBannerTone, string> = {
-  [StatusTone.Amber]: "text-status-amber",
-  [StatusTone.Red]: "text-status-red",
-  [StatusTone.Green]: "text-status-green",
-  [StatusTone.Gray]: "text-muted-foreground",
+  [StatusTone.Amber]: "[&>svg]:text-status-amber",
+  [StatusTone.Red]: "[&>svg]:text-status-red",
+  [StatusTone.Green]: "[&>svg]:text-status-green",
+  [StatusTone.Gray]: "[&>svg]:text-muted-foreground",
 };
 
 // /////////////////////////////////////////////
@@ -51,12 +53,10 @@ export function AlertBanner({ tone, icon: IconComponent, children, action, onDis
       className={cn(
         "flex items-start gap-3 rounded-md px-3.5 py-2.5 text-sm",
         ALERT_BANNER_TONE_CLASSES[tone],
+        ALERT_BANNER_TONE_ICON_CLASSES[tone],
       )}
     >
-      <IconComponent
-        aria-hidden
-        className={cn("mt-0.5 size-4", ALERT_BANNER_TONE_ICON_CLASSES[tone])}
-      />
+      <IconComponent aria-hidden className="mt-0.5 size-4" />
       <AlertDescription className="flex-1 text-foreground">{children}</AlertDescription>
       {action === undefined ? null : <div className="shrink-0">{action}</div>}
       {onDismiss === undefined ? null : (

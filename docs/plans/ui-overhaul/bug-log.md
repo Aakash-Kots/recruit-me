@@ -53,6 +53,14 @@ IDs increase globally and are never reused.
   The workbench has its own `WorkbenchHeader`, unrelated to the app shell's header styling.
   Repro: `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx`.
 
+- **UI-020** · `bug` · `major` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
+  A server action that fails input validation returns the raw Zod issue list as its error message, so the form alert shows JSON.
+  Repro: Settings → meeting links → Edit → set the link to `not a url` → Save.
+
+- **UI-021** · `visual` · `polish` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
+  `AlertBanner`'s icon renders in the text colour instead of its tone. In `alert.tsx`, `[&>svg]:text-current` overrides the banner's `text-status-*` icon class.
+  Repro: any amber, red or green `AlertBanner`, e.g. Settings with `?github=request_pending`; inspect the icon's computed colour.
+
 ---
 
 ## Public and auth
@@ -197,11 +205,11 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/settings`
 
-- **UI-014** · `bug` · `major` · open
+- **UI-014** · `bug` · `major` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   Editing a call (meeting) link closes the edit form before the save returns. If the save fails, the typed changes are lost.
   Repro: Settings → call links → edit a link → make the save fail (e.g. invalid URL rejected server-side).
 
-- **UI-015** · `bug` · `polish` · open
+- **UI-015** · `bug` · `polish` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   After installing the GitHub App, the "approval pending" outcome is shown as an error, though it isn't one.
   Repro: Settings → connect GitHub in an org where installs need owner approval → return to settings.
 
