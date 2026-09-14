@@ -7,6 +7,7 @@ import type {
   assessmentCheckRun,
   assessmentCommit,
   assessmentHumanReview,
+  assessmentInvitation,
   assessmentPullRequest,
   assessmentPullRequestReview,
   assessmentReasoningSnapshot,
@@ -93,6 +94,10 @@ export type AssessmentRubricCriterion = InferSelectModel<
 >;
 
 export type Assessment = InferSelectModel<typeof assessment>;
+
+export type AssessmentInvitation = InferSelectModel<
+  typeof assessmentInvitation
+>;
 
 export type AssessmentRepository = InferSelectModel<
   typeof assessmentRepository
