@@ -11,6 +11,7 @@ import type {
   WorkbenchDisclosure,
   WorkbenchSessionSummary,
 } from "@/lib/types/workbench";
+import { loadLatestReasoningSnapshot } from "@/server/services/workbench/load-latest-reasoning-snapshot";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentAgentSession,
@@ -46,47 +47,49 @@ export async function loadWorkbenchDisclosure({
   status,
   database = dbRead,
 }: LoadWorkbenchDisclosureInput): Promise<WorkbenchDisclosure> {
-  const [metricsRow, sandboxRow, promptRows, sessionRows] = await Promise.all([
-    database
-      .select()
-      .from(assessmentWorkbenchMetrics)
-      .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
-      .limit(1),
-    database
-      .select({ id: assessmentSandbox.id })
-      .from(assessmentSandbox)
-      .where(eq(assessmentSandbox.assessmentId, assessmentId))
-      .limit(1),
-    database
-      .select({
-        prompt: assessmentPrompt,
-        payload: assessmentSessionEvent.payload,
-        occurredAt: assessmentSessionEvent.occurredAt,
-      })
-      .from(assessmentPrompt)
-      .innerJoin(
-        assessmentSessionEvent,
-        eq(assessmentSessionEvent.id, assessmentPrompt.sessionEventId),
-      )
-      .where(eq(assessmentPrompt.assessmentId, assessmentId))
-      .orderBy(
-        asc(assessmentSessionEvent.occurredAt),
-        asc(assessmentPrompt.id),
-      ),
-    // Closed sessions included: the viewer reads history, not live state.
-    database
-      .select({
-        session: assessmentAgentSession,
-        worktreeName: assessmentWorktree.name,
-      })
-      .from(assessmentAgentSession)
-      .leftJoin(
-        assessmentWorktree,
-        eq(assessmentWorktree.id, assessmentAgentSession.worktreeId),
-      )
-      .where(eq(assessmentAgentSession.assessmentId, assessmentId))
-      .orderBy(asc(assessmentAgentSession.createdAt)),
-  ]);
+  const [metricsRow, sandboxRow, promptRows, sessionRows, reasoning] =
+    await Promise.all([
+      database
+        .select()
+        .from(assessmentWorkbenchMetrics)
+        .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
+        .limit(1),
+      database
+        .select({ id: assessmentSandbox.id })
+        .from(assessmentSandbox)
+        .where(eq(assessmentSandbox.assessmentId, assessmentId))
+        .limit(1),
+      database
+        .select({
+          prompt: assessmentPrompt,
+          payload: assessmentSessionEvent.payload,
+          occurredAt: assessmentSessionEvent.occurredAt,
+        })
+        .from(assessmentPrompt)
+        .innerJoin(
+          assessmentSessionEvent,
+          eq(assessmentSessionEvent.id, assessmentPrompt.sessionEventId),
+        )
+        .where(eq(assessmentPrompt.assessmentId, assessmentId))
+        .orderBy(
+          asc(assessmentSessionEvent.occurredAt),
+          asc(assessmentPrompt.id),
+        ),
+      // Closed sessions included: the viewer reads history, not live state.
+      database
+        .select({
+          session: assessmentAgentSession,
+          worktreeName: assessmentWorktree.name,
+        })
+        .from(assessmentAgentSession)
+        .leftJoin(
+          assessmentWorktree,
+          eq(assessmentWorktree.id, assessmentAgentSession.worktreeId),
+        )
+        .where(eq(assessmentAgentSession.assessmentId, assessmentId))
+        .orderBy(asc(assessmentAgentSession.createdAt)),
+      loadLatestReasoningSnapshot({ assessmentId, database }),
+    ]);
 
   const sessions: WorkbenchSessionSummary[] = sessionRows.map(
     ({ session, worktreeName }) => ({
@@ -118,5 +121,6 @@ export async function loadWorkbenchDisclosure({
       }),
     ),
     sessions,
+    reasoning,
   });
 }

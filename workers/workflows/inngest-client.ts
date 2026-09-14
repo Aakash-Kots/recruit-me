@@ -11,6 +11,7 @@ import {
   INNGEST_EVENT_RESUME_PARSE,
   INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
+  INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT,
 } from "@/lib/constants/inngest-events";
 import type {
   AssessmentActivityReconcileEvent,
@@ -24,6 +25,7 @@ import type {
   ResumeParseEvent,
   WorkbenchMetricsRollupEvent,
   WorkbenchPromptsScoreEvent,
+  WorkbenchReasoningSnapshotEvent,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -49,6 +51,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE]: {
     data: WorkbenchPromptsScoreEvent;
+  };
+  [INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT]: {
+    data: WorkbenchReasoningSnapshotEvent;
   };
 };
 

@@ -60,6 +60,7 @@ export enum LlmCallStage {
   /** Offline model comparison, kept apart so its spend is not read as production. */
   ModelBakeoff = "model_bakeoff",
   WorkbenchPromptScore = "workbench_prompt_score",
+  WorkbenchReasoningGraph = "workbench_reasoning_graph",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.
