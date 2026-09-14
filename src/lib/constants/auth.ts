@@ -1,4 +1,5 @@
 import {
+  AuthAudience,
   AuthFlowMode,
   MagicLinkCallbackError,
   OAuthCallbackError,
@@ -111,3 +112,20 @@ export const SIGN_IN_LINK_ACCOUNT_NOT_FOUND_MESSAGE =
 /** The button that carries an unknown email from the sign-in-link flow into sign-up. */
 export const SIGN_IN_LINK_SIGN_UP_OFFER_LABEL =
   "Create an account with this email";
+
+/** Query param the sign-up page reads its preselected audience from. */
+export const AUTH_AUDIENCE_SEARCH_PARAM = "as";
+
+/** Where a brand-new account lands, per audience, when no callback was given. */
+export const AUTH_AUDIENCE_NEW_USER_ROUTES: Record<AuthAudience, AppRoute> = {
+  [AuthAudience.Candidate]: AppRoute.Dashboard,
+  [AuthAudience.Company]: AppRoute.OrgNew,
+};
+
+// The org root rather than /org/new: it forwards a user who already has a
+// workspace into it, so a returning GitHub user never makes a duplicate.
+/** Where an existing account lands, per audience, when no callback was given. */
+export const AUTH_AUDIENCE_RETURNING_ROUTES: Record<AuthAudience, AppRoute> = {
+  [AuthAudience.Candidate]: AppRoute.Dashboard,
+  [AuthAudience.Company]: AppRoute.OrgRoot,
+};
