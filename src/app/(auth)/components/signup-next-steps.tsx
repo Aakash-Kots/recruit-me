@@ -31,7 +31,9 @@ export function SignupNextSteps({ audience }: SignupNextStepsProps) {
           className="flex items-center gap-1.5"
         >
           {index === 0 ? null : (
-            <span aria-hidden className="bg-border h-px w-3" />
+            // Dropped on a phone, where the strip can wrap and a rule would
+            // start the second line pointing at nothing.
+            <span aria-hidden className="bg-border hidden h-px w-3 sm:block" />
           )}
           <span
             aria-hidden
