@@ -101,7 +101,7 @@ export function SearchResultRow({
 
   return (
     <CandidateCardReveal ordinal={ordinal}>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-3.5 md:grid-cols-[1.5rem_auto_minmax(0,1fr)_8rem_auto]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-3.5 md:grid-cols-[1.5rem_auto_minmax(10rem,1fr)_7rem_minmax(0,13rem)]">
         <span className="text-muted-foreground hidden pt-1.5 text-right font-mono text-sm md:block">
           {ordinal}
         </span>
