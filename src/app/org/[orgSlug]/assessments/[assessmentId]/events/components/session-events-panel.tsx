@@ -50,6 +50,8 @@ type FilterLinkProps = {
   isActive: boolean;
   label: string;
   count: number;
+  /** The segment or chip shape, layered over the shared link look. */
+  shapeClassName: string;
 };
 
 type PageStepLinkProps = {
@@ -84,37 +86,29 @@ const FILTER_LINK_IDLE_CLASSES =
 
 const FILTER_LINK_PRESSED_CLASSES = "bg-foreground text-background";
 
+const SOURCE_SEGMENT_CLASSES = "border-border border-l first:border-l-0";
+
+const KIND_CHIP_CLASSES =
+  "border-border h-6 rounded-full border px-2.5 font-mono text-xs";
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function SourceSegmentLink({ href, isActive, label, count }: FilterLinkProps) {
+function FilterLink({
+  href,
+  isActive,
+  label,
+  count,
+  shapeClassName,
+}: FilterLinkProps) {
   return (
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
         FILTER_LINK_BASE_CLASSES,
-        "border-border border-l first:border-l-0",
-        isActive ? FILTER_LINK_PRESSED_CLASSES : FILTER_LINK_IDLE_CLASSES,
-      )}
-    >
-      {label}
-      <span className={isActive ? "opacity-70" : "text-muted-foreground"}>
-        {EVENT_COUNT_FORMAT.format(count)}
-      </span>
-    </Link>
-  );
-}
-
-function KindChipLink({ href, isActive, label, count }: FilterLinkProps) {
-  return (
-    <Link
-      href={href}
-      aria-current={isActive ? "page" : undefined}
-      className={cn(
-        FILTER_LINK_BASE_CLASSES,
-        "border-border h-6 rounded-full border px-2.5 font-mono text-xs",
+        shapeClassName,
         isActive ? FILTER_LINK_PRESSED_CLASSES : FILTER_LINK_IDLE_CLASSES,
       )}
     >
@@ -138,7 +132,8 @@ function EventFilterBar({ orgSlug, assessmentId, log, filter }: EventLogViewProp
         aria-label="Filter by source"
         className="border-border flex w-fit max-w-full overflow-x-auto rounded-md border"
       >
-        <SourceSegmentLink
+        <FilterLink
+          shapeClassName={SOURCE_SEGMENT_CLASSES}
           href={buildSessionEventLogHref({
             orgSlug,
             assessmentId,
@@ -150,7 +145,8 @@ function EventFilterBar({ orgSlug, assessmentId, log, filter }: EventLogViewProp
           count={log.totalCount}
         />
         {SOURCE_FILTER_ORDER.map((source) => (
-          <SourceSegmentLink
+          <FilterLink
+            shapeClassName={SOURCE_SEGMENT_CLASSES}
             key={source}
             href={buildSessionEventLogHref({
               orgSlug,
@@ -174,7 +170,8 @@ function EventFilterBar({ orgSlug, assessmentId, log, filter }: EventLogViewProp
           className="flex flex-wrap gap-2"
         >
           {log.counts.map(({ kind, count }) => (
-            <KindChipLink
+            <FilterLink
+              shapeClassName={KIND_CHIP_CLASSES}
               key={kind}
               href={buildSessionEventLogHref({
                 orgSlug,
