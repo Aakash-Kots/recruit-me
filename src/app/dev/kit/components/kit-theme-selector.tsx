@@ -10,8 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
 // /////////////////////////////////////////////
 
 // The stored theme lives in localStorage and is unknowable during SSR, so the
-// group renders unselected and disabled until the client has mounted,
-// mirroring theme-toggle.tsx's guard.
+// group renders unselected and disabled until the client has mounted.
 /** Switches the kit preview between System, Light and Dark. */
 export function KitThemeSelector() {
   const { theme, setTheme } = useTheme();
