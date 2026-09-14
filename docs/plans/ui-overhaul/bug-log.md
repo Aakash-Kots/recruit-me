@@ -119,6 +119,10 @@ See UI-005, which covers both routes.
 
 ### `/dashboard/calls`
 
+- **UI-024** · `bug` · `major` · fixed ([#62](https://github.com/Aakash-Kots/recruit-me/pull/62))
+  A call moved to "Already happened" the moment it started, so a candidate running late lost the Join link for a call still under way. `splitCandidateCalls` split on `scheduledAt`; it now splits on `scheduledAt + durationMinutes`.
+  Repro: a scheduled call that started a few minutes ago and has not ended → it shows under Already happened with no Join button.
+
 ---
 
 ## Company onboarding
