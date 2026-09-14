@@ -1,9 +1,19 @@
 "use client";
 
 import { PaperPlaneTilt, Warning } from "@phosphor-icons/react";
+import { addDays } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { issueLeadAssessment } from "@/app/org/[orgSlug]/actions";
+import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
+import {
+  ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
+  ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
+  ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
+} from "@/lib/constants/assessments";
+import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
+import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
@@ -37,6 +47,32 @@ type IssueAssessmentFormProps = {
   briefs: AssessmentBriefSummary[];
 };
 
+type DeadlinePreviewProps = {
+  label: string;
+  valueLocal: string;
+  timeZone: string | null;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// Rounds the same way the server does, so what a sender previews before
+// sending matches what the invitation actually stores.
+function DeadlinePreview({ label, valueLocal, timeZone }: DeadlinePreviewProps) {
+  if (valueLocal === "" || timeZone === null) return null;
+
+  return (
+    <span className="text-muted-foreground text-xs">
+      {label}{" "}
+      {formatDateTime({
+        value: roundUpToZonedHour({ instant: new Date(valueLocal), timeZone }),
+        timeZone,
+      })}
+    </span>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -50,14 +86,42 @@ export function IssueAssessmentForm({
   briefs,
 }: IssueAssessmentFormProps) {
   const router = useRouter();
+  const timeZone = useLocalTimeZone();
   const [isOpen, setIsOpen] = useState(false);
   const [briefId, setBriefId] = useState("");
   const [dueAtLocal, setDueAtLocal] = useState("");
+  const [invitationExpiresAtLocal, setInvitationExpiresAtLocal] = useState("");
+  const [invitationMinLocal, setInvitationMinLocal] = useState("");
+  const [invitationMaxLocal, setInvitationMaxLocal] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Bounds and the default are captured once, at the instant the dialog opens,
+  // so every re-render stays pure rather than racing a ticking clock.
+  function handleOpenChange(open: boolean) {
+    setIsOpen(open);
+    if (!open) return;
+
+    const now = new Date();
+    setInvitationExpiresAtLocal(
+      toDateTimeLocalValue(
+        addDays(now, ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS),
+      ),
+    );
+    setInvitationMinLocal(
+      toDateTimeLocalValue(addDays(now, ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)),
+    );
+    setInvitationMaxLocal(
+      toDateTimeLocalValue(addDays(now, ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS)),
+    );
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (briefId === "" || invitationExpiresAtLocal === "" || timeZone === null) {
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -66,6 +130,8 @@ export function IssueAssessmentForm({
       leadId,
       briefId,
       dueAt: dueAtLocal === "" ? null : new Date(dueAtLocal).toISOString(),
+      invitationExpiresAt: new Date(invitationExpiresAtLocal).toISOString(),
+      timeZone,
     });
     setIsSubmitting(false);
     if (!result.ok) {
@@ -76,6 +142,9 @@ export function IssueAssessmentForm({
     setIsOpen(false);
     setBriefId("");
     setDueAtLocal("");
+    setInvitationExpiresAtLocal("");
+    setInvitationMinLocal("");
+    setInvitationMaxLocal("");
     router.refresh();
   }
 
@@ -88,7 +157,7 @@ export function IssueAssessmentForm({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button type="button" className="w-fit cursor-pointer">
           <PaperPlaneTilt aria-hidden />
@@ -127,15 +196,48 @@ export function IssueAssessmentForm({
           </div>
 
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="assessment-invitation-expires">
+              Invitation expires by
+            </Label>
+            <Input
+              id="assessment-invitation-expires"
+              type="datetime-local"
+              required
+              value={invitationExpiresAtLocal}
+              min={invitationMinLocal}
+              max={invitationMaxLocal}
+              className="cursor-pointer"
+              onChange={(event) =>
+                setInvitationExpiresAtLocal(event.target.value)
+              }
+            />
+            <DeadlinePreview
+              label="Expires"
+              valueLocal={invitationExpiresAtLocal}
+              timeZone={timeZone}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="assessment-due">Due date (optional)</Label>
             <Input
               id="assessment-due"
               type="datetime-local"
               value={dueAtLocal}
+              min={invitationExpiresAtLocal}
               className="cursor-pointer"
               onChange={(event) => setDueAtLocal(event.target.value)}
             />
+            <DeadlinePreview
+              label="Due"
+              valueLocal={dueAtLocal}
+              timeZone={timeZone}
+            />
           </div>
+
+          <span className="text-muted-foreground text-xs">
+            {timeZone === null ? null : `Times are in ${timeZone}`}
+          </span>
 
           {errorMessage === null ? null : (
             <Alert variant="destructive">
@@ -148,7 +250,12 @@ export function IssueAssessmentForm({
             <Button
               type="submit"
               className="cursor-pointer"
-              disabled={isSubmitting || briefId === ""}
+              disabled={
+                isSubmitting ||
+                briefId === "" ||
+                invitationExpiresAtLocal === "" ||
+                timeZone === null
+              }
             >
               {isSubmitting ? "Issuing…" : "Issue assessment"}
             </Button>
