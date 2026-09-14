@@ -1,24 +1,48 @@
-import { ArrowLeft } from "@phosphor-icons/react/ssr";
+import type { Icon } from "@phosphor-icons/react";
+import {
+  ArrowUUpLeft,
+  CheckCircle,
+  Tray,
+  XCircle,
+} from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReopenLeadButton } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/closed/components/reopen-lead-button";
 import {
   LEAD_STATUS_LABELS,
+  LEAD_STATUS_TONES,
   LEAD_TERMINAL_STATUSES,
 } from "@/lib/constants/leads";
+import { AvatarSize } from "@/lib/enums/avatar";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { LeadStatus } from "@/lib/enums/leads";
+import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
+import { OrgSection } from "@/lib/enums/organizations";
 import { PipelineView } from "@/lib/enums/pipelines";
 import { PipelineNotFoundError } from "@/lib/errors/pipelines";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import {
   buildOrgLeadRoute,
   buildOrgPipelineRoute,
+  buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
+import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
 import type { ClosedLead } from "@/lib/types/leads";
-import { Badge } from "@/shadcn-components/badge";
-import { Card, CardContent } from "@/shadcn-components/card";
+import { Button } from "@/shadcn-components/button";
 import { requireWorkspace } from "@/server/organizations";
 import { loadClosedLeads } from "@/server/services/leads/load-closed-leads";
+import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { EmptyState } from "@/shared-components/empty-state";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+  ListBoxTabs,
+} from "@/shared-components/list-box";
+import { PageHeader } from "@/shared-components/page-header";
+import { StatusLabel } from "@/shared-components/status-label";
+import { UserAvatar } from "@/shared-components/user-avatar";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -31,9 +55,23 @@ type ClosedLeadsPanelProps = {
   rawStatus: string | undefined;
 };
 
-type StatusFilterLinksProps = {
+type ClosedLeadFilter = {
+  /** Null is the unfiltered "All" view. */
+  status: LeadStatus | null;
+  icon: Icon;
+};
+
+type BuildFilterHrefInput = {
   orgSlug: string;
   pipelineId: string;
+  status: LeadStatus | null;
+};
+
+type ClosedLeadListBoxProps = {
+  organizationId: string;
+  orgSlug: string;
+  pipelineId: string;
+  leads: ClosedLead[];
   selected: LeadStatus | null;
 };
 
@@ -44,15 +82,26 @@ type ClosedLeadRowProps = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const CLOSED_LEAD_FILTERS: readonly ClosedLeadFilter[] = [
+  { status: null, icon: Tray },
+  { status: LeadStatus.Hired, icon: CheckCircle },
+  { status: LeadStatus.Rejected, icon: XCircle },
+  { status: LeadStatus.Withdrawn, icon: ArrowUUpLeft },
+];
+
+// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 /** The path of this list filtered to one outcome, or to all of them. */
-function buildFilterHref(
-  orgSlug: string,
-  pipelineId: string,
-  status: LeadStatus | null,
-): string {
+function buildFilterHref({
+  orgSlug,
+  pipelineId,
+  status,
+}: BuildFilterHrefInput): string {
   const base = buildOrgPipelineRoute({
     slug: orgSlug,
     pipelineId,
@@ -65,58 +114,93 @@ function buildFilterHref(
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function StatusFilterLinks({
-  orgSlug,
-  pipelineId,
-  selected,
-}: StatusFilterLinksProps) {
-  const options: (LeadStatus | null)[] = [null, ...LEAD_TERMINAL_STATUSES];
-
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((option) => (
-        <Link
-          key={option ?? "all"}
-          href={buildFilterHref(orgSlug, pipelineId, option)}
-          className="cursor-pointer"
-        >
-          <Badge variant={option === selected ? "default" : "outline"}>
-            {option === null ? "All" : LEAD_STATUS_LABELS[option]}
-          </Badge>
-        </Link>
-      ))}
-    </div>
-  );
-}
-
 function ClosedLeadRow({
   organizationId,
   orgSlug,
   lead,
 }: ClosedLeadRowProps) {
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col">
-        <Link
-          href={buildOrgLeadRoute({ slug: orgSlug, leadId: lead.leadId })}
-          className="hover:text-primary cursor-pointer truncate text-sm font-medium transition-colors"
-        >
-          {lead.candidate.name}
-        </Link>
-        <span className="text-muted-foreground truncate font-mono text-xs">
-          was in {lead.stageName ?? "a removed stage"} ·{" "}
+    <ListBoxRow isInteractive>
+      <UserAvatar
+        name={lead.candidate.name}
+        image={lead.candidate.image}
+        size={AvatarSize.Md}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={buildOrgLeadRoute({ slug: orgSlug, leadId: lead.leadId })}
+            className="hover:text-primary focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-sm font-semibold outline-none focus-visible:ring-[3px]"
+          >
+            {lead.candidate.name}
+          </Link>
+          <StatusLabel
+            tone={LEAD_STATUS_TONES[lead.status]}
+            label={LEAD_STATUS_LABELS[lead.status]}
+          />
+        </div>
+        <span className="text-muted-foreground truncate text-xs">
+          was in {lead.stageName ?? "a removed stage"} · Closed{" "}
           {formatCalendarDate(lead.closedAt)}
         </span>
       </div>
+      <ReopenLeadButton organizationId={organizationId} leadId={lead.leadId} />
+    </ListBoxRow>
+  );
+}
 
-      <div className="flex items-center gap-2">
-        <Badge variant="secondary">{LEAD_STATUS_LABELS[lead.status]}</Badge>
-        <ReopenLeadButton
-          organizationId={organizationId}
-          leadId={lead.leadId}
+// The counts come from the loaded list, so every tab agrees with the rows.
+function ClosedLeadListBox({
+  organizationId,
+  orgSlug,
+  pipelineId,
+  leads,
+  selected,
+}: ClosedLeadListBoxProps) {
+  const visible =
+    selected === null
+      ? leads
+      : leads.filter((lead) => lead.status === selected);
+
+  return (
+    <ListBox>
+      <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+        <ListBoxTabs
+          items={CLOSED_LEAD_FILTERS.map((filter) => ({
+            kind: ListBoxTabKind.Link,
+            label:
+              filter.status === null ? "All" : LEAD_STATUS_LABELS[filter.status],
+            count:
+              filter.status === null
+                ? leads.length
+                : leads.filter((lead) => lead.status === filter.status).length,
+            href: buildFilterHref({ orgSlug, pipelineId, status: filter.status }),
+            isActive: filter.status === selected,
+            icon: filter.icon,
+          }))}
         />
-      </div>
-    </li>
+      </ListBoxHeader>
+
+      {selected !== null && visible.length === 0 ? (
+        <EmptyState
+          icon={Tray}
+          title={`No ${LEAD_STATUS_LABELS[selected].toLowerCase()} leads in this pipeline.`}
+          description="Choose All to see everyone this pipeline has closed."
+          placement={EmptyStatePlacement.InBox}
+        />
+      ) : (
+        <ListBoxRows>
+          {visible.map((lead) => (
+            <ClosedLeadRow
+              key={lead.leadId}
+              organizationId={organizationId}
+              orgSlug={orgSlug}
+              lead={lead}
+            />
+          ))}
+        </ListBoxRows>
+      )}
+    </ListBox>
   );
 }
 
@@ -124,6 +208,8 @@ function ClosedLeadRow({
 /* Component */
 // /////////////////////////////////////////////
 
+// The pipeline crumb reads "Pipeline" rather than the name: loadClosedLeads
+// returns only the leads, and this page makes no second read to fetch it.
 /** Everyone this pipeline has finished with, filterable by outcome. */
 export async function ClosedLeadsPanel({
   orgSlug,
@@ -145,49 +231,42 @@ export async function ClosedLeadsPanel({
   // show the whole list, not an error page.
   const selected =
     LEAD_TERMINAL_STATUSES.find((status) => status === rawStatus) ?? null;
-  const visible =
-    selected === null
-      ? leads
-      : leads.filter((lead) => lead.status === selected);
+  const boardRoute = buildOrgPipelineRoute({ slug: orgSlug, pipelineId });
+  const breadcrumbs: BreadcrumbItem[] = [
+    {
+      label: "Pipelines",
+      href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines }),
+    },
+    { label: "Pipeline", href: boardRoute },
+    { label: "Closed", href: null },
+  ];
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <Link
-          href={buildOrgPipelineRoute({ slug: orgSlug, pipelineId })}
-          className="text-muted-foreground hover:text-foreground flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
-        >
-          <ArrowLeft aria-hidden className="size-3.5" />
-          Back to board
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Closed leads</h1>
-        <StatusFilterLinks
+      <BreadcrumbTrailSetter items={breadcrumbs} />
+      <PageHeader title="Closed leads" />
+
+      {leads.length === 0 ? (
+        <EmptyState
+          icon={Tray}
+          title="No closed leads yet"
+          description="Leads land here once they're hired, rejected, or withdraw."
+          action={
+            <Button asChild variant="outline" className="cursor-pointer">
+              <Link href={boardRoute}>View active leads</Link>
+            </Button>
+          }
+          placement={EmptyStatePlacement.Standalone}
+        />
+      ) : (
+        <ClosedLeadListBox
+          organizationId={workspace.organizationId}
           orgSlug={orgSlug}
           pipelineId={pipelineId}
+          leads={leads}
           selected={selected}
         />
-      </div>
-
-      <Card>
-        <CardContent>
-          {visible.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">
-              Nobody has been closed out of this pipeline yet.
-            </p>
-          ) : (
-            <ul className="divide-y">
-              {visible.map((lead) => (
-                <ClosedLeadRow
-                  key={lead.leadId}
-                  organizationId={workspace.organizationId}
-                  orgSlug={orgSlug}
-                  lead={lead}
-                />
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { setWorkspaceLeadStatus } from "@/app/org/[orgSlug]/actions";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { LeadStatus } from "@/lib/enums/leads";
 import { Button } from "@/shadcn-components/button";
 
@@ -20,47 +21,62 @@ type ReopenLeadButtonProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Hidden on success rather than redrawn: the row belongs to the board again,
-// and the refresh below is what takes it off this list for good.
+// Hidden on click rather than redrawn: the row belongs to the board again, and
+// the refresh below is what takes it off this list for good. A failure brings
+// the button back with the reason beside it.
 /** Puts a closed lead back onto the board, where it stands now. */
 export function ReopenLeadButton({
   organizationId,
   leadId,
 }: ReopenLeadButtonProps) {
   const router = useRouter();
-  const [isBusy, setIsBusy] = useState(false);
-  const [isReopened, setIsReopened] = useState(false);
+  const [isPending, setIsPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   async function handleReopen() {
-    setIsBusy(true);
-    setIsReopened(true);
+    setIsPending(true);
+    setErrorMessage(null);
 
-    const result = await setWorkspaceLeadStatus({
-      organizationId,
-      leadId,
-      status: LeadStatus.Active,
-    });
-    setIsBusy(false);
-    if (!result.ok) {
-      setIsReopened(false);
-      return;
+    try {
+      const result = await setWorkspaceLeadStatus({
+        organizationId,
+        leadId,
+        status: LeadStatus.Active,
+      });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        setIsPending(false);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+      setIsPending(false);
     }
-    router.refresh();
   }
 
-  if (isReopened) return null;
+  if (isPending) return null;
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      disabled={isBusy}
-      className="cursor-pointer"
-      onClick={handleReopen}
-    >
-      <ArrowCounterClockwise aria-hidden />
-      Reopen
-    </Button>
+    <div className="flex shrink-0 items-center gap-2">
+      {errorMessage === null ? null : (
+        <span
+          role="alert"
+          className="text-status-red max-w-56 text-right text-xs"
+        >
+          Could not reopen: {errorMessage}
+        </span>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="cursor-pointer"
+        onClick={handleReopen}
+      >
+        <ArrowCounterClockwise aria-hidden />
+        Reopen
+      </Button>
+    </div>
   );
 }

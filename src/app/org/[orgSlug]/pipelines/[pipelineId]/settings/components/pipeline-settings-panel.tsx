@@ -1,12 +1,17 @@
-import { ArrowLeft } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PipelineDetailsForm } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/settings/components/pipeline-details-form";
 import { StageEditor } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/settings/components/stage-editor";
+import { OrgSection } from "@/lib/enums/organizations";
 import { PipelineNotFoundError } from "@/lib/errors/pipelines";
-import { buildOrgPipelineRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgPipelineRoute,
+  buildOrgRoute,
+} from "@/lib/helpers/routes/build-org-route";
+import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
 import { requireWorkspace } from "@/server/organizations";
 import { loadPipelineSettings } from "@/server/services/pipelines/load-pipeline-settings";
+import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -37,20 +42,22 @@ export async function PipelineSettingsPanel({
     throw error;
   });
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    {
+      label: "Pipelines",
+      href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines }),
+    },
+    {
+      label: settings.pipeline.name,
+      href: buildOrgPipelineRoute({ slug: orgSlug, pipelineId }),
+    },
+    { label: "Settings", href: null },
+  ];
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <Link
-          href={buildOrgPipelineRoute({ slug: orgSlug, pipelineId })}
-          className="text-muted-foreground hover:text-foreground flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
-        >
-          <ArrowLeft aria-hidden className="size-3.5" />
-          Back to board
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {settings.pipeline.name}
-        </h1>
-      </div>
+      <BreadcrumbTrailSetter items={breadcrumbs} />
+      <PageHeader title={settings.pipeline.name} meta="Pipeline settings" />
 
       <PipelineDetailsForm
         organizationId={workspace.organizationId}
