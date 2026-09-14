@@ -26,7 +26,7 @@ const SEARCH_STAGE_ORDER = Object.values(SearchStage);
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Positions only, no counts or timings: those need stream changes (see Later).
+// Positions only: the stream carries stage boundaries, not counts or timings.
 function SearchStageSteps({ activeStage }: SearchStageStepsProps) {
   const activeIndex =
     activeStage === null ? -1 : SEARCH_STAGE_ORDER.indexOf(activeStage);
