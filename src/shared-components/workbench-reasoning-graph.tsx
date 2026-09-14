@@ -15,32 +15,43 @@ import {
   Pause,
   RocketLaunch,
 } from "@phosphor-icons/react";
-import { type VariantProps } from "class-variance-authority";
 import { useState } from "react";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+import { StatusTone } from "@/lib/enums/status";
 import {
-  ReasoningConfidence,
   ReasoningEdgeKind,
   ReasoningEvidenceKind,
   ReasoningStepKind,
 } from "@/lib/enums/workbench";
+import { cn } from "@/lib/helpers/common/cn";
 import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
 import type { ReasoningEvidenceRef, ReasoningNode } from "@/lib/schemas";
 import type { ReasoningGraphView } from "@/lib/types/workbench";
-import { Badge, badgeVariants } from "@/shadcn-components/badge";
 import { Button } from "@/shadcn-components/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/shadcn-components/collapsible";
+import {
+  ListBox,
+  ListBoxFooter,
+  ListBoxHeader,
+} from "@/shared-components/list-box";
 import { LocalDateTime } from "@/shared-components/local-date-time";
 import { MarkdownContent } from "@/shared-components/markdown-content";
+import { StatusLabel } from "@/shared-components/status-label";
+import { Timeline, TimelineItem } from "@/shared-components/timeline";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type WorkbenchReasoningGraphProps = {
+  reasoning: ReasoningGraphView;
+};
+
+type ReasoningHeaderProps = {
   reasoning: ReasoningGraphView;
 };
 
@@ -65,7 +76,9 @@ type EvidenceListProps = {
   refs: ReasoningEvidenceRef[];
 };
 
-type BadgeVariant = VariantProps<typeof badgeVariants>["variant"];
+type OpenThreadsProps = {
+  threads: ReasoningGraphView["openThreads"];
+};
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -101,11 +114,8 @@ const EDGE_LABELS: Record<ReasoningEdgeKind, string> = {
   [ReasoningEdgeKind.Revises]: "revised",
 };
 
-const CONFIDENCE_VARIANT: Record<ReasoningConfidence, BadgeVariant> = {
-  [ReasoningConfidence.Low]: "outline",
-  [ReasoningConfidence.Medium]: "secondary",
-  [ReasoningConfidence.High]: "default",
-};
+const EVIDENCE_CHIP_CLASSES =
+  "border-border bg-muted/50 inline-flex h-5 items-center rounded-sm border px-1.5 font-mono text-xs";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -131,6 +141,24 @@ function evidenceLabel(ref: ReasoningEvidenceRef): string {
 /* Sub-components */
 // /////////////////////////////////////////////
 
+function ReasoningHeader({ reasoning }: ReasoningHeaderProps) {
+  return (
+    <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+      <h3 className="text-sm font-semibold">Reasoning</h3>
+      <div className="text-muted-foreground flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right text-xs">
+        <span>
+          As of <LocalDateTime value={new Date(reasoning.asOf)} /> ·{" "}
+          {reasoning.snapshotCount} snapshot
+          {reasoning.snapshotCount === 1 ? "" : "s"}
+        </span>
+        {reasoning.isFinal ? null : (
+          <StatusLabel tone={StatusTone.Green} label="In progress" />
+        )}
+      </div>
+    </ListBoxHeader>
+  );
+}
+
 // A session event links to its prompt anchor when one exists on the surface; a
 // commit or message ref has no anchor here, so it renders as a plain label.
 function EvidenceChip({ evidenceRef }: EvidenceChipProps) {
@@ -141,7 +169,10 @@ function EvidenceChip({ evidenceRef }: EvidenceChipProps) {
     return (
       <a
         href={`#prompt-${evidenceRef.eventId}`}
-        className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-xs underline underline-offset-2"
+        className={cn(
+          EVIDENCE_CHIP_CLASSES,
+          "text-foreground hover:bg-muted focus-visible:ring-ring/50 cursor-pointer underline-offset-2 outline-none hover:underline focus-visible:ring-[3px]",
+        )}
         title={key}
       >
         {label}
@@ -150,7 +181,7 @@ function EvidenceChip({ evidenceRef }: EvidenceChipProps) {
   }
 
   return (
-    <span className="text-muted-foreground font-mono text-xs" title={key}>
+    <span className={cn(EVIDENCE_CHIP_CLASSES, "text-muted-foreground")} title={key}>
       {label}
     </span>
   );
@@ -159,11 +190,11 @@ function EvidenceChip({ evidenceRef }: EvidenceChipProps) {
 function EvidenceList({ heading, refs }: EvidenceListProps) {
   if (refs.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <span className="text-muted-foreground text-xs font-medium">
         {heading}
       </span>
-      <ul className="flex flex-wrap gap-x-3 gap-y-1">
+      <ul className="flex flex-wrap gap-1.5">
         {refs.map((evidenceRef) => (
           <li key={toReasoningEvidenceKey(evidenceRef)}>
             <EvidenceChip evidenceRef={evidenceRef} />
@@ -184,57 +215,76 @@ function ReasoningNodeItem({ node, relations }: ReasoningNodeItemProps) {
   const agentRefs = node.evidence.filter(isAgentEvidence);
 
   return (
-    <li
-      className={`flex flex-col gap-2 border-l-2 pl-3 ${
-        isStall ? "text-muted-foreground" : ""
-      }`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <TimelineItem
+      marker={
+        <span className="bg-muted text-muted-foreground ring-background flex size-8 items-center justify-center rounded-full ring-3">
           <StepIcon aria-hidden className="size-4" />
+        </span>
+      }
+    >
+      <div className={cn("flex flex-col gap-1", isStall && "text-muted-foreground")}>
+        <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium">{node.title}</span>
-          <span className="text-muted-foreground text-xs uppercase">
+          <span className="text-muted-foreground text-xs tracking-wide uppercase">
             {node.kind}
           </span>
+          <span className="text-muted-foreground font-mono text-xs">
+            <LocalDateTime value={new Date(node.startedAt)} />
+          </span>
+          <StatusLabel
+            tone={StatusTone.Gray}
+            label={`${node.confidence} confidence`}
+          />
         </div>
-        <div className="text-muted-foreground flex items-center gap-2 font-mono text-xs">
-          <LocalDateTime value={new Date(node.startedAt)} />
-          <Badge variant={CONFIDENCE_VARIANT[node.confidence]}>
-            {node.confidence}
-          </Badge>
-        </div>
-      </div>
 
-      {relations.map((relation, index) => (
-        <p
-          key={`${relation.kind}-${index}`}
-          className="text-muted-foreground text-xs"
-        >
-          <span className="font-medium">{EDGE_LABELS[relation.kind]}</span>{" "}
-          {relation.targetTitle}
-          {relation.note === null ? null : ` — ${relation.note}`}
-        </p>
-      ))}
-
-      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 cursor-pointer px-2 text-xs"
+        {relations.map((relation, index) => (
+          <p
+            key={`${relation.kind}-${index}`}
+            className="text-muted-foreground text-xs"
           >
-            <CaretIcon aria-hidden className="size-3.5" />
-            {isOpen ? "Hide detail" : "Show detail"}
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="flex flex-col gap-3 pt-2">
-          <p className="text-sm text-pretty">{node.summary}</p>
-          <EvidenceList heading="From what they did" refs={candidateRefs} />
-          <EvidenceList heading="From the agent" refs={agentRefs} />
-        </CollapsibleContent>
-      </Collapsible>
-    </li>
+            <span className="font-medium">{EDGE_LABELS[relation.kind]}</span>{" "}
+            {relation.targetTitle}
+            {relation.note === null ? null : ` — ${relation.note}`}
+          </p>
+        ))}
+
+        <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-muted-foreground -ml-2 cursor-pointer"
+            >
+              <CaretIcon aria-hidden />
+              {isOpen ? "Hide detail" : "Show detail"}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-col gap-3 pt-1 pb-2">
+            <p className="text-foreground text-sm text-pretty">{node.summary}</p>
+            <EvidenceList heading="From what they did" refs={candidateRefs} />
+            <EvidenceList heading="From the agent" refs={agentRefs} />
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+    </TimelineItem>
+  );
+}
+
+function OpenThreads({ threads }: OpenThreadsProps) {
+  if (threads.length === 0) return null;
+  return (
+    <div className="border-border flex flex-col gap-2 border-t px-4 py-3">
+      <h4 className="text-sm font-semibold">Open threads</h4>
+      <ul className="flex flex-col gap-1.5">
+        {threads.map((thread) => (
+          <li key={thread.title} className="text-sm">
+            <span className="font-medium">{thread.title}</span>
+            <span className="text-muted-foreground"> — {thread.summary}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -242,15 +292,19 @@ function ReasoningNodeItem({ node, relations }: ReasoningNodeItemProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The cumulative, evidence-cited reasoning graph as a vertical timeline. */
+/** The cumulative, evidence-cited reasoning graph as a timeline in a box. */
 export function WorkbenchReasoningGraph({
   reasoning,
 }: WorkbenchReasoningGraphProps) {
   if (reasoning.nodes.length === 0) {
     return (
-      <p className="text-muted-foreground text-sm">
-        No reasoning has been reconstructed yet.
-      </p>
+      <ListBox>
+        <ReasoningHeader reasoning={reasoning} />
+        <p className="text-muted-foreground px-4 py-6 text-center text-sm">
+          No reasoning has been reconstructed yet.
+        </p>
+        <ListBoxFooter>{ADVISORY}</ListBoxFooter>
+      </ListBox>
     );
   }
 
@@ -273,54 +327,32 @@ export function WorkbenchReasoningGraph({
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span>
-          As of <LocalDateTime value={new Date(reasoning.asOf)} />
-        </span>
-        <span>
-          {reasoning.snapshotCount} snapshot
-          {reasoning.snapshotCount === 1 ? "" : "s"}
-        </span>
-        {reasoning.isFinal ? null : (
-          <span className="font-medium">in progress — more to come</span>
+    <ListBox>
+      <ReasoningHeader reasoning={reasoning} />
+
+      <div className="flex flex-col gap-3 px-4 py-3">
+        {reasoning.narrative.trim().length === 0 ? null : (
+          <div className="text-sm">
+            <MarkdownContent content={reasoning.narrative} />
+          </div>
         )}
+
+        <Timeline>
+          {orderedNodes.map((node) => (
+            <ReasoningNodeItem
+              key={node.id}
+              node={node}
+              relations={relationsByNode.get(node.id) ?? []}
+            />
+          ))}
+        </Timeline>
       </div>
 
-      {reasoning.narrative.trim().length === 0 ? null : (
-        <div className="text-sm">
-          <MarkdownContent content={reasoning.narrative} />
-        </div>
-      )}
+      <OpenThreads threads={reasoning.openThreads} />
 
-      <ol className="flex flex-col gap-3">
-        {orderedNodes.map((node) => (
-          <ReasoningNodeItem
-            key={node.id}
-            node={node}
-            relations={relationsByNode.get(node.id) ?? []}
-          />
-        ))}
-      </ol>
-
-      {reasoning.openThreads.length === 0 ? null : (
-        <div className="flex flex-col gap-2">
-          <h4 className="text-sm font-medium">Open threads</h4>
-          <ul className="flex flex-col gap-2">
-            {reasoning.openThreads.map((thread) => (
-              <li key={thread.title} className="text-sm">
-                <span className="font-medium">{thread.title}</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  — {thread.summary}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <p className="text-muted-foreground text-xs text-pretty">{ADVISORY}</p>
-    </div>
+      <ListBoxFooter>
+        <span className="text-pretty">{ADVISORY}</span>
+      </ListBoxFooter>
+    </ListBox>
   );
 }

@@ -153,21 +153,15 @@ function WorkbenchSection({
         <WorkbenchMetricsPanel metrics={workbench.metrics} />
         <WorkbenchCoverageNote coverage={workbench.coverage} />
         {workbench.reasoning === null ? null : (
-          <>
-            <h3 className="text-sm font-medium">Reasoning</h3>
-            <WorkbenchReasoningGraph reasoning={workbench.reasoning} />
-          </>
+          <WorkbenchReasoningGraph reasoning={workbench.reasoning} />
         )}
-        <h3 className="text-sm font-medium">Prompts</h3>
         <WorkbenchPromptTimeline prompts={workbench.prompts} />
-        <h3 className="text-sm font-medium">Agent transcripts</h3>
         <WorkbenchTranscriptViewer
           audience={DashboardAudience.Business}
           organizationId={organizationId}
           assessmentId={assessmentId}
           sessions={workbench.sessions}
         />
-        <h3 className="text-sm font-medium">Terminal commands</h3>
         <WorkbenchTerminalCommandLog
           audience={DashboardAudience.Business}
           organizationId={organizationId}

@@ -19,7 +19,7 @@ type WorkbenchCoverageNoteProps = {
 export function WorkbenchCoverageNote({ coverage }: WorkbenchCoverageNoteProps) {
   if (coverage.workbenchCommitShare === null) {
     return (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-muted-foreground text-xs text-pretty">
         No commits yet — the signals above cover workbench activity as it lands.
       </p>
     );
@@ -27,8 +27,8 @@ export function WorkbenchCoverageNote({ coverage }: WorkbenchCoverageNoteProps) 
 
   const percent = Math.round(coverage.workbenchCommitShare * 100);
   return (
-    <p className="text-muted-foreground text-sm">
-      {percent}% of counted commits were pushed from the workbench. Work done in
+    <p className="text-muted-foreground text-xs text-pretty">
+      <span className="text-foreground font-mono tabular-nums">{percent}%</span> of counted commits were pushed from the workbench. Work done in
       a local clone counts the same; these signals describe the workbench share.
     </p>
   );
