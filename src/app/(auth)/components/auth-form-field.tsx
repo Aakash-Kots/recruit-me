@@ -4,7 +4,6 @@ import type { Ref } from "react";
 import {
   AUTH_FORM_FIELD_AUTOCOMPLETE,
   AUTH_FORM_FIELD_INPUT_TYPES,
-  AUTH_FORM_FIELD_LABELS,
   AUTH_FORM_FIELD_PLACEHOLDERS,
 } from "@/lib/constants/auth-form";
 import type { AuthFlowMode } from "@/lib/enums/auth";
@@ -25,6 +24,9 @@ type AuthFormFieldValueProps =
 type AuthFormFieldProps = AuthFormFieldValueProps & {
   mode: AuthFlowMode;
   field: AuthFormFieldName;
+  label: string;
+  /** Muted guidance beside the label, read out with the input. */
+  hint: string | null;
   errorMessage: string | null;
   isDisabled: boolean;
   isAutoFocused: boolean;
@@ -42,6 +44,8 @@ export function AuthFormField(props: AuthFormFieldProps) {
   const {
     mode,
     field,
+    label,
+    hint,
     errorMessage,
     isDisabled,
     isAutoFocused,
@@ -50,11 +54,23 @@ export function AuthFormField(props: AuthFormFieldProps) {
     onValueBlur,
   } = props;
   const inputId = `auth-form-${field}`;
+  const hintId = `auth-form-${field}-hint`;
   const errorId = `auth-form-${field}-error`;
+  const describedByIds = [
+    hint === null ? null : hintId,
+    errorMessage === null ? null : errorId,
+  ].filter((id) => id !== null);
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={inputId}>{AUTH_FORM_FIELD_LABELS[field]}</Label>
+      <div className="flex items-baseline gap-2">
+        <Label htmlFor={inputId}>{label}</Label>
+        {hint === null ? null : (
+          <span id={hintId} className="text-muted-foreground text-xs">
+            {hint}
+          </span>
+        )}
+      </div>
       <Input
         ref={inputRef}
         id={inputId}
@@ -69,7 +85,9 @@ export function AuthFormField(props: AuthFormFieldProps) {
         autoFocus={isAutoFocused}
         {...(props.isControlled ? { value: props.value } : {})}
         aria-invalid={errorMessage !== null}
-        aria-describedby={errorMessage === null ? undefined : errorId}
+        aria-describedby={
+          describedByIds.length === 0 ? undefined : describedByIds.join(" ")
+        }
         onChange={(event) => onValueChange(field, event.currentTarget.value)}
         onBlur={(event) => onValueBlur(field, event.currentTarget.value)}
         className="bg-background h-9 text-base md:text-sm"

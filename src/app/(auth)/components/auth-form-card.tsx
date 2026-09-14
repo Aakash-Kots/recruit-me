@@ -24,14 +24,19 @@ import {
 } from "@/lib/constants/auth";
 import {
   AUTH_FORM_DIVIDER_LABELS,
+  AUTH_FORM_FIELD_LABELS,
   AUTH_FORM_FIELD_ORDER,
+  AUTH_FORM_PASSWORD_HINT,
   AUTH_FORM_PASSWORD_SWITCH_LABEL,
   AUTH_FORM_PENDING_LABELS,
   AUTH_FORM_SIGN_IN_LINK_SWITCH_LABEL,
   AUTH_FORM_SUBMIT_LABELS,
+  AUTH_FORM_TRAILING_DIVIDER_LABEL,
   AUTH_FORM_TRY_DIFFERENT_EMAIL_LABEL,
+  AUTH_FORM_WORK_EMAIL_LABEL,
 } from "@/lib/constants/auth-form";
 import {
+  AuthAudience,
   AuthFlowMode,
   AuthFormStatus,
   GithubAuthMode,
@@ -43,13 +48,15 @@ import {
 } from "@/lib/enums/auth-form";
 import { StatusTone } from "@/lib/enums/status";
 import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
+import { buildSignupHref } from "@/lib/helpers/auth/build-signup-href";
+import { resolveAuthDestinations } from "@/lib/helpers/auth/resolve-auth-destinations";
 import { resolveAuthFormField } from "@/lib/helpers/auth/resolve-auth-form-field";
 import {
   signInLinkRequestSchema,
   signInSchema,
   signUpSchema,
 } from "@/lib/schemas";
-import type { AuthFormState } from "@/lib/types/auth";
+import type { AuthDestinations, AuthFormState } from "@/lib/types/auth";
 import type {
   AuthFormFieldError,
   AuthFormFieldOutcome,
@@ -70,6 +77,8 @@ type AuthFormCardProps = {
   fieldError: AuthFormFieldError | null;
   /** Safe destination the flow resumes to after a successful sign-in. */
   callbackPath: string;
+  /** The side chosen for sign-up; decides where a new account lands and the option order. */
+  audience: AuthAudience;
   /** Seeds the status: a callback error on arrival, otherwise idle. */
   initialFormState: AuthFormState;
   isCallbackErrorVisible: boolean;
@@ -82,6 +91,16 @@ type AuthFormCardProps = {
     outcome: AuthFormFieldOutcome,
   ) => void;
   onSwitchMode: (mode: AuthFlowMode, email: string) => void;
+};
+
+type AuthFormGithubButtonProps = {
+  mode: AuthFlowMode;
+  routeMode: AuthFlowMode;
+  callbackPath: string;
+  audience: AuthAudience;
+  destinations: AuthDestinations;
+  /** True when a failed GitHub round trip returned the reader here. */
+  isRetry: boolean;
 };
 
 type AuthFormDividerProps = {
@@ -162,6 +181,41 @@ async function requestSession(
 /* Sub-components */
 // /////////////////////////////////////////////
 
+/** The GitHub button for one flow: its label, where each kind of account lands, and where a failure returns. */
+function AuthFormGithubButton({
+  mode,
+  routeMode,
+  callbackPath,
+  audience,
+  destinations,
+  isRetry,
+}: AuthFormGithubButtonProps) {
+  return (
+    <GithubAuthButton
+      mode={GithubAuthMode.SignIn}
+      label={
+        isRetry
+          ? AUTH_GITHUB_RETRY_LABEL
+          : mode === AuthFlowMode.SignUp
+            ? AUTH_GITHUB_SIGN_UP_LABEL
+            : AUTH_GITHUB_CONTINUE_LABEL
+      }
+      callbackUrl={destinations.returningPath}
+      newUserCallbackUrl={destinations.newUserPath}
+      // A failure returns to the page it started on; sign-up also keeps the
+      // chosen side, so the reader comes back to the same form.
+      errorCallbackUrl={
+        routeMode === AuthFlowMode.SignUp
+          ? buildSignupHref({ callbackPath, audience })
+          : buildAuthRouteHref({
+              route: AUTH_ROUTE_SELF_HREF[routeMode],
+              callbackPath,
+            })
+      }
+    />
+  );
+}
+
 /** A hairline rule either side of a short label. */
 function AuthFormDivider({ label }: AuthFormDividerProps) {
   return (
@@ -215,6 +269,7 @@ export function AuthFormCard({
   routeMode,
   fieldError,
   callbackPath,
+  audience,
   initialFormState,
   isCallbackErrorVisible,
   carriedEmail,
@@ -223,6 +278,12 @@ export function AuthFormCard({
   onSwitchMode,
 }: AuthFormCardProps) {
   const router = useRouter();
+  const isSignUp = mode === AuthFlowMode.SignUp;
+  // Sign-up lands by audience unless a callback was asked for; signing in
+  // always resumes the callback.
+  const destinations: AuthDestinations = isSignUp
+    ? resolveAuthDestinations({ callbackPath, audience })
+    : { newUserPath: callbackPath, returningPath: callbackPath };
   const emailInputRef = useRef<HTMLInputElement>(null);
   // Set while a press on the submit button is under way: validating the field
   // it blurred would push the button out from under the pointer mid-click.
@@ -244,7 +305,7 @@ export function AuthFormCard({
 
       // Sign-up auto-signs in, so either way the cookie is already set; the
       // router still holds the signed-out RSC tree and has to refetch.
-      router.replace(callbackPath);
+      router.replace(destinations.newUserPath);
       router.refresh();
       return IDLE_FORM_STATE;
     },
@@ -318,6 +379,19 @@ export function AuthFormCard({
   // elsewhere, and only that one is GitHub's to retry.
   const isGithubRetry =
     isCallbackErrorVisible && mode !== AuthFlowMode.SignInLink;
+  // A company signs up with a work email first, so GitHub follows the form.
+  const isGithubAfterForm = isSignUp && audience === AuthAudience.Company;
+
+  const githubButton = (
+    <AuthFormGithubButton
+      mode={mode}
+      routeMode={routeMode}
+      callbackPath={callbackPath}
+      audience={audience}
+      destinations={destinations}
+      isRetry={isGithubRetry}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -327,24 +401,12 @@ export function AuthFormCard({
         </AlertBanner>
       ) : null}
 
-      <GithubAuthButton
-        mode={GithubAuthMode.SignIn}
-        label={
-          isGithubRetry
-            ? AUTH_GITHUB_RETRY_LABEL
-            : mode === AuthFlowMode.SignUp
-              ? AUTH_GITHUB_SIGN_UP_LABEL
-              : AUTH_GITHUB_CONTINUE_LABEL
-        }
-        callbackUrl={callbackPath}
-        newUserCallbackUrl={callbackPath}
-        errorCallbackUrl={buildAuthRouteHref({
-          route: AUTH_ROUTE_SELF_HREF[routeMode],
-          callbackPath,
-        })}
-      />
-
-      <AuthFormDivider label={AUTH_FORM_DIVIDER_LABELS[mode]} />
+      {/* The form keeps one slot whichever side GitHub sits on, so switching
+          audience moves the button without remounting typed-in fields. */}
+      {isGithubAfterForm ? null : githubButton}
+      {isGithubAfterForm ? null : (
+        <AuthFormDivider label={AUTH_FORM_DIVIDER_LABELS[mode]} />
+      )}
 
       <form
         onSubmit={handleSubmitCredentials}
@@ -356,6 +418,16 @@ export function AuthFormCard({
             key={field}
             mode={mode}
             field={field}
+            label={
+              isGithubAfterForm && field === AuthFormFieldName.Email
+                ? AUTH_FORM_WORK_EMAIL_LABEL
+                : AUTH_FORM_FIELD_LABELS[field]
+            }
+            hint={
+              isSignUp && field === AuthFormFieldName.Password
+                ? AUTH_FORM_PASSWORD_HINT
+                : null
+            }
             {...(field === AuthFormFieldName.Email
               ? { isControlled: true, value: emailDraft }
               : { isControlled: false })}
@@ -395,7 +467,12 @@ export function AuthFormCard({
         )}
       </form>
 
-      {mode === AuthFlowMode.SignUp ? null : (
+      {isGithubAfterForm ? (
+        <AuthFormDivider label={AUTH_FORM_TRAILING_DIVIDER_LABEL} />
+      ) : null}
+      {isGithubAfterForm ? githubButton : null}
+
+      {isSignUp ? null : (
         <Button
           type="button"
           variant="link"

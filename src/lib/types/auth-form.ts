@@ -37,6 +37,14 @@ export type ResolveAuthFormFieldInput = {
   rawValue: string;
 };
 
+/** The copy around one audience's example card in sign-up's preview pane. */
+export type SignupPreviewCopy = {
+  eyebrow: string;
+  heading: string;
+  body: string;
+  footnote: string;
+};
+
 /** Everything that can change the auth form's flow state. */
 export type AuthFlowDispatch =
   | { kind: AuthFormDispatchKind.SwitchMode; mode: AuthFlowMode }
