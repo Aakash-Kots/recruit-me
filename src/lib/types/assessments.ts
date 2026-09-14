@@ -504,3 +504,9 @@ export type AssessmentHumanReviewBoard = {
   /** Whether some single reviewer covered every criterion, which gates completion. */
   hasCompleteScoreSet: boolean;
 };
+
+/** The candidate's assessments, split by whether their lifecycle is over. */
+export type CandidateAssessmentGroups = {
+  open: AssessmentCandidateSummary[];
+  closed: AssessmentCandidateSummary[];
+};
