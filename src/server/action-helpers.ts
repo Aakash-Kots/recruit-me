@@ -34,9 +34,14 @@ export function createAuthenticatedAction<TInput, TOutput>(
 
     const parsed = config.schema.safeParse(rawInput);
     if (!parsed.success) {
+      // A ZodError's own message is the issue list as JSON; each issue's message
+      // is the sentence its schema wrote for a person to read.
       return {
         ok: false,
-        error: { code: "VALIDATION_ERROR", message: parsed.error.message },
+        error: {
+          code: "VALIDATION_ERROR",
+          message: parsed.error.issues.map((issue) => issue.message).join(". "),
+        },
       };
     }
 
