@@ -150,6 +150,7 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
         "your manual edits: which files you saved by hand and how many lines changed",
         "the terminal commands you ran (the command line, never its output), with secrets removed",
         "which worktrees and branches you created and pushed",
+        "when you ran a local server in the workbench and opened its preview (the port and program name, never its pages or traffic)",
         "how long you spent in the workbench, when you were idle or in another tab, and which panels you had open",
       ],
       notSeen: [

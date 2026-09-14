@@ -284,6 +284,8 @@ export const assessmentSessionEventKindEnum = pgEnum(
     "worktree_created",
     "worktree_deleted",
     "file_saved",
+    "preview_port_opened",
+    "preview_port_closed",
     "workbench_opened",
     "workbench_heartbeat",
     "visibility_changed",
@@ -296,6 +298,7 @@ export const assessmentSessionEventKindEnum = pgEnum(
     "file_opened",
     "diff_panel_dwell",
     "diff_file_viewed",
+    "preview_opened",
   ],
 );
 

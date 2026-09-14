@@ -110,6 +110,7 @@ import {
   FileChangeReason,
   FsClientFrameKind,
   FsServerFrameKind,
+  PreviewBindScope,
   ReasoningConfidence,
   ReasoningEdgeKind,
   ReasoningEvidenceKind,
@@ -1992,6 +1993,21 @@ export const agentStreamEventSchema = z.discriminatedUnion("kind", [
 ]);
 export type AgentStreamEvent = z.infer<typeof agentStreamEventSchema>;
 
+/** A TCP port number a dev server may listen on. */
+const previewPortSchema = z.number().int().min(1).max(65_535);
+
+// `processName` is /proc/<pid>/comm, a trusted 15-char kernel string, so it needs
+// no jsonb guard here; the stored `preview_port_opened` payload guards its own.
+/** One listening dev-server port the daemon reports to the browser. */
+export const listeningPortSchema = z.object({
+  port: previewPortSchema,
+  bindScope: z.enum(PreviewBindScope),
+  processName: z.string().nullable(),
+  worktreeId: z.string().min(1).nullable(),
+  openedAt: z.number().int().nonnegative(),
+});
+export type ListeningPort = z.infer<typeof listeningPortSchema>;
+
 // Two nested unions: the outer picks the channel, the inner the frame. A
 // discriminator has to be a literal, so a channel's parameterised half travels
 // beside it as `channelId` rather than inside a "terminal:<id>" string.
@@ -2113,6 +2129,15 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
       seq: z.number().int().nonnegative(),
       kind: z.literal(ControlServerFrameKind.WorktreeSafety),
       payload: z.object({ safety: z.array(worktreeSafetySchema) }),
+    }),
+    // Latest-value: each frame carries the full listening set, never a delta, and
+    // is republished on control attach so a reconnecting tab needs no replay.
+    z.object({
+      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
+      channel: z.literal(WorkbenchChannel.Control),
+      seq: z.number().int().nonnegative(),
+      kind: z.literal(ControlServerFrameKind.Ports),
+      payload: z.object({ ports: z.array(listeningPortSchema) }),
     }),
   ]),
   // Every terminal frame's `channelId` is the worktree the shell runs in, which
@@ -2909,6 +2934,33 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
       path: worktreeRelativePathSchema,
       ms: telemetryDurationMsSchema,
     }),
+  }),
+  // A server outside every worktree has no worktree to name, so `worktreeId` is
+  // optional on all three; `processName` is guarded like every stored string.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.PreviewPortOpened),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      port: previewPortSchema,
+      bindScope: z.enum(PreviewBindScope),
+      processName: sessionEventTextSchema.nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.PreviewPortClosed),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({
+      port: previewPortSchema,
+      openMs: telemetryDurationMsSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.PreviewOpened),
+    worktreeId: optionalEventReferenceSchema,
+    agentSessionId: z.null(),
+    payload: z.object({ port: previewPortSchema }),
   }),
 ]);
 export type SessionEventInput = z.infer<typeof sessionEventInputSchema>;

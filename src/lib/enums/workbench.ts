@@ -120,6 +120,21 @@ export enum ControlServerFrameKind {
   WorktreeRemoveBlocked = "worktree_remove_blocked",
   WorktreeGitStatus = "worktree_git_status",
   WorktreeSafety = "worktree_safety",
+  Ports = "ports",
+}
+
+// TS-only: validated inside a jsonb session-event payload and a control frame,
+// never stored as its own column, so it needs no pgEnum.
+/** Which interfaces a listening dev server bound, as the port watcher reads them. */
+export enum PreviewBindScope {
+  Loopback = "loopback",
+  AllInterfaces = "all_interfaces",
+}
+
+/** What the port reducer reports happened to a port across a scan. */
+export enum PreviewPortTransitionKind {
+  Opened = "opened",
+  Closed = "closed",
 }
 
 /** Browser-to-daemon request frames on the `fs` channel; each expects one response. */
@@ -257,6 +272,8 @@ export enum AssessmentSessionEventKind {
   WorktreeCreated = "worktree_created",
   WorktreeDeleted = "worktree_deleted",
   FileSaved = "file_saved",
+  PreviewPortOpened = "preview_port_opened",
+  PreviewPortClosed = "preview_port_closed",
   // browser
   WorkbenchOpened = "workbench_opened",
   WorkbenchHeartbeat = "workbench_heartbeat",
@@ -270,6 +287,7 @@ export enum AssessmentSessionEventKind {
   FileOpened = "file_opened",
   DiffPanelDwell = "diff_panel_dwell",
   DiffFileViewed = "diff_file_viewed",
+  PreviewOpened = "preview_opened",
 }
 
 // Mirrors the `session_event_source` pgEnum in schema.ts.

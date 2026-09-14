@@ -26,6 +26,8 @@ import type {
   EditorConflictResolution,
   IdleMachineInputKind,
   IdleTransitionKind,
+  PreviewBindScope,
+  PreviewPortTransitionKind,
   PromptScoreStatus,
   ReasoningSnapshotTrigger,
   SessionEventSource,
@@ -55,6 +57,7 @@ import type {
   AgentTranscriptEntryInput,
   DaemonIpcEvent,
   DiffFileSummary,
+  ListeningPort,
   ReasoningEdge,
   ReasoningGraph,
   ReasoningGraphDelta,
@@ -106,6 +109,8 @@ export type OpenWorkbenchResult = {
   accessToken: string | null;
   /** Epoch milliseconds, so the value survives the server-action boundary. */
   expiresAt: number | null;
+  /** The `{port}` template the browser substitutes to reach a forwarded port; null when unknown. */
+  previewOriginTemplate: string | null;
 };
 
 /** A freshly minted socket credential for a sandbox that is already running. */
@@ -113,6 +118,15 @@ export type WorkbenchAccess = {
   accessToken: string;
   daemonUrl: string;
   expiresAt: number;
+  /** The `{port}` template the browser substitutes to reach a forwarded port; null when unknown. */
+  previewOriginTemplate: string | null;
+};
+
+/** What the provider needs to build the browser's preview origin template. */
+export type BuildPortOriginTemplateInput = {
+  providerSandboxId: string;
+  /** The daemon's forwarded origin, so the template can be drift-checked against it. */
+  daemonUrl: string;
 };
 
 /** The subset of a live sandbox row the open-plan chooser reads. */
@@ -246,6 +260,75 @@ export type WorkbenchPaneLayout = {
   isWorktreeRailOpen: boolean;
   isTerminalOpen: boolean;
   isDiffPanelOpen: boolean;
+};
+
+/** The preview slice of the workbench store: which servers are up and how to reach them. */
+export type WorkbenchPreviewView = {
+  /** The daemon's latest full listening set; replaced wholesale on each `ports` frame. */
+  ports: readonly ListeningPort[];
+  /** The `{port}` origin template from the access mint; null hides the Preview menu. */
+  originTemplate: string | null;
+};
+
+/** One LISTEN row parsed from `/proc/net/tcp` or `/proc/net/tcp6`. */
+export type ProcListeningSocket = {
+  port: number;
+  /** The decoded local bind address, e.g. `0.0.0.0`, `127.0.0.1`, or `::`. */
+  address: string;
+  /** The socket inode, matched to a pid's `socket:[<inode>]` fd for attribution. */
+  inode: string;
+};
+
+/** One port a single scan saw listening, after its address was scoped. */
+export type ScannedListeningPort = {
+  port: number;
+  bindScope: PreviewBindScope;
+};
+
+/** What the port reducer remembers about one still-open port between scans. */
+export type TrackedListeningPort = {
+  bindScope: PreviewBindScope;
+  openedAt: number;
+  /** Consecutive scans the port has been absent; a close is only reported past the threshold. */
+  missedScans: number;
+};
+
+/** The port reducer's carried state: every port currently considered up. */
+export type ListeningPortsState = {
+  tracked: Readonly<Record<number, TrackedListeningPort>>;
+};
+
+/** One change the port reducer reports for a scan; attribution rides only `opened`. */
+export type ListeningPortTransition =
+  | {
+      kind: PreviewPortTransitionKind.Opened;
+      port: number;
+      bindScope: PreviewBindScope;
+      openedAt: number;
+    }
+  | {
+      kind: PreviewPortTransitionKind.Closed;
+      port: number;
+      openMs: number;
+    };
+
+/** Input to the pure port reducer; `now` is the daemon clock the scan was taken on. */
+export type ReduceListeningPortsInput = {
+  state: ListeningPortsState;
+  scan: readonly ScannedListeningPort[];
+  now: number;
+};
+
+/** What the pure port reducer returns: the next state and the transitions this scan caused. */
+export type ReduceListeningPortsResult = {
+  state: ListeningPortsState;
+  transitions: readonly ListeningPortTransition[];
+};
+
+/** Input to the preview-origin builder. */
+export type ToPreviewOriginInput = {
+  template: string;
+  port: number;
 };
 
 /** Input to the workbench route helper. */

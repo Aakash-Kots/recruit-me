@@ -623,6 +623,7 @@ function reduceServerFrame(
         case ControlServerFrameKind.WorktreeRemoveBlocked:
         case ControlServerFrameKind.WorktreeGitStatus:
         case ControlServerFrameKind.WorktreeSafety:
+        case ControlServerFrameKind.Ports:
           return view;
       }
   }
