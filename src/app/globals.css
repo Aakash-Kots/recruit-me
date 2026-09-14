@@ -115,14 +115,14 @@
   --contrib-2: oklch(0.727 0.178 148.543); /* #40c463 */
   --contrib-3: oklch(0.627 0.157 148.345); /* #30a14e */
   --contrib-4: oklch(0.478 0.112 150.024); /* #216e39 */
-  /* The sidebar inherits the app's tokens so it tracks the green theme and dark
-     mode without a second palette to keep in sync. */
-  --sidebar: var(--card);
+  /* The sidebar aliases the app's tokens so it tracks both themes without a
+     second palette; only its surface is its own, a subtle gray under the page. */
+  --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: var(--card-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
@@ -221,6 +221,8 @@
   --contrib-2: oklch(0.4678 0.1263 150.862); /* #006d32 */
   --contrib-3: oklch(0.637 0.178 146.245); /* #26a641 */
   --contrib-4: oklch(0.762 0.212 145.617); /* #39d353 */
+
+  --sidebar: var(--card);
 
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to

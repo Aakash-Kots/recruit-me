@@ -1,0 +1,82 @@
+import type { ReactNode } from "react";
+import { CANDIDATE_NAV_GROUPS } from "@/lib/constants/app-shell";
+import { AppShellContext } from "@/lib/enums/app-shell";
+import { buildWorkspaceNavGroups } from "@/lib/helpers/app-shell/build-workspace-nav-groups";
+import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
+import type { AppShellAccount } from "@/lib/types/app-shell";
+import type {
+  PendingInvitationSummary,
+  WorkspaceContext,
+  WorkspaceSummary,
+} from "@/lib/types/organizations";
+import { SidebarInset, SidebarProvider } from "@/shadcn-components/sidebar";
+import { AppShellHeader } from "@/shared-components/app-shell-header";
+import { AppSidebar } from "@/shared-components/app-sidebar";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type AppShellProps =
+  | {
+      context: AppShellContext.Candidate;
+      account: AppShellAccount;
+      workspaces: readonly WorkspaceSummary[];
+      pendingInvitations: readonly PendingInvitationSummary[];
+      isSearchable: boolean;
+      defaultOpen: boolean;
+      children: ReactNode;
+    }
+  | {
+      context: AppShellContext.Workspace;
+      account: AppShellAccount;
+      workspaces: readonly WorkspaceSummary[];
+      activeWorkspace: WorkspaceContext;
+      defaultOpen: boolean;
+      children: ReactNode;
+    };
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** The sidebar frame shared by the candidate dashboard and every workspace page. */
+export function AppShell(props: AppShellProps) {
+  const isCandidate = props.context === AppShellContext.Candidate;
+  const navGroups = isCandidate
+    ? CANDIDATE_NAV_GROUPS
+    : buildWorkspaceNavGroups(props.activeWorkspace);
+  const root = isCandidate
+    ? null
+    : {
+        label: props.activeWorkspace.organizationSlug,
+        href: buildOrgRoute({ slug: props.activeWorkspace.organizationSlug }),
+      };
+
+  return (
+    <SidebarProvider defaultOpen={props.defaultOpen}>
+      {props.context === AppShellContext.Candidate ? (
+        <AppSidebar
+          context={AppShellContext.Candidate}
+          account={props.account}
+          navGroups={navGroups}
+          workspaces={props.workspaces}
+          pendingInvitations={props.pendingInvitations}
+          isSearchable={props.isSearchable}
+        />
+      ) : (
+        <AppSidebar
+          context={AppShellContext.Workspace}
+          account={props.account}
+          navGroups={navGroups}
+          workspaces={props.workspaces}
+          activeWorkspace={props.activeWorkspace}
+        />
+      )}
+      <SidebarInset>
+        <AppShellHeader navGroups={navGroups} root={root} />
+        <div className="flex-1 px-6 py-6">{props.children}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}

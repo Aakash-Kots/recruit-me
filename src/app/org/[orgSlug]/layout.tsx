@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
-import { OrgSidebar } from "@/app/org/[orgSlug]/components/org-sidebar";
+import { cookies } from "next/headers";
+import { SIDEBAR_STATE_COOKIE } from "@/lib/constants/app-shell";
+import { AppShellContext } from "@/lib/enums/app-shell";
+import { requireUser } from "@/server/auth";
 import { requireWorkspace } from "@/server/organizations";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/shadcn-components/sidebar";
+import { AppShell } from "@/shared-components/app-shell";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -25,17 +24,22 @@ type OrgLayoutProps = {
 export default async function OrgLayout({ children, params }: OrgLayoutProps) {
   const { orgSlug } = await params;
   const workspace = await requireWorkspace(orgSlug);
-  const workspaces = await listUserOrganizations({ userId: workspace.userId });
+  // requireWorkspace already resolved the session, so this memoized read is free.
+  const [user, workspaces, cookieStore] = await Promise.all([
+    requireUser(),
+    listUserOrganizations({ userId: workspace.userId }),
+    cookies(),
+  ]);
 
   return (
-    <SidebarProvider>
-      <OrgSidebar workspace={workspace} workspaces={workspaces} />
-      <SidebarInset>
-        <header className="border-border/60 bg-background/70 sticky top-0 z-10 flex h-14 items-center gap-2 border-b px-4 backdrop-blur-md">
-          <SidebarTrigger className="cursor-pointer" />
-        </header>
-        <div className="flex-1 px-6 py-10">{children}</div>
-      </SidebarInset>
-    </SidebarProvider>
+    <AppShell
+      context={AppShellContext.Workspace}
+      account={{ name: user.name, email: user.email, image: user.image ?? null }}
+      workspaces={workspaces}
+      activeWorkspace={workspace}
+      defaultOpen={cookieStore.get(SIDEBAR_STATE_COOKIE)?.value !== "false"}
+    >
+      {children}
+    </AppShell>
   );
 }
