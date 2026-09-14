@@ -168,3 +168,12 @@ export class FsWriteConflictError extends AppError {
     super("FS_WRITE_CONFLICT", message);
   }
 }
+
+// Two scheduler runs raced to claim the same next sequence for one assessment;
+// the unique index rejected the loser, which must not retry into the same clash.
+/** A reasoning snapshot row for this assessment and sequence already exists. */
+export class ReasoningSnapshotSequenceConflictError extends AppError {
+  constructor(message = "This reasoning snapshot sequence was already claimed") {
+    super("REASONING_SNAPSHOT_SEQUENCE_CONFLICT", message);
+  }
+}

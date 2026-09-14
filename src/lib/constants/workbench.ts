@@ -505,3 +505,70 @@ export const WORKBENCH_PROMPT_SCORE_MIN = 1;
 
 /** The highest score on every prompt-quality dimension. */
 export const WORKBENCH_PROMPT_SCORE_MAX = 5;
+
+// /////////////////////////////////////////////
+/* Reasoning graph */
+// /////////////////////////////////////////////
+
+/** The scheduler cron: an integer gate this cheap can run every hour. */
+export const WORKBENCH_REASONING_SCHEDULE_CRON = "0 * * * *";
+
+/** New counted commits since the last snapshot before an assessment is enqueued. */
+export const WORKBENCH_REASONING_MIN_NEW_COMMITS = 3;
+
+/** How many assessments may snapshot reasoning at once. */
+export const WORKBENCH_REASONING_CONCURRENCY = 2;
+
+/** Retries per snapshot run. */
+export const WORKBENCH_REASONING_RETRIES = 2;
+
+/** Retries for the scheduler pass; the next hourly run is its real retry. */
+export const WORKBENCH_REASONING_SCHEDULE_RETRIES = 1;
+
+/** A `pending` row older than this is orphaned, and blocks nothing younger. */
+export const WORKBENCH_REASONING_PENDING_STALE_MS = 60 * 60 * 1000;
+
+/** An idle gap at or above this is kept as one line; shorter idles vanish. */
+export const WORKBENCH_REASONING_GAP_MIN_MS = 10 * 60 * 1000;
+
+/** The most characters one chunk of compacted activity may reach before it splits. */
+export const WORKBENCH_REASONING_CHUNK_MAX_CHARS = 48_000;
+
+/** The most characters of the prior node index sent to the judge. */
+export const WORKBENCH_REASONING_PRIOR_INDEX_MAX_CHARS = 12_000;
+
+/** The most characters of the rewritten narrative that are stored. */
+export const WORKBENCH_REASONING_NARRATIVE_MAX_CHARS = 6_000;
+
+/** The most characters of the run's brief prose sent to the judge. */
+export const WORKBENCH_REASONING_BRIEF_MAX_CHARS = 8_000;
+
+/** The most characters of one prompt echoed into the slice. */
+export const WORKBENCH_REASONING_PROMPT_MAX_CHARS = 2_000;
+
+/** The most characters of one assistant message echoed into the slice. */
+export const WORKBENCH_REASONING_ASSISTANT_MAX_CHARS = 600;
+
+/** The most nodes one cumulative graph may hold before new ones are refused. */
+export const WORKBENCH_REASONING_MAX_NODES = 150;
+
+/** The most new nodes one chunk's judge pass may add. */
+export const WORKBENCH_REASONING_MAX_NEW_NODES_PER_CHUNK = 12;
+
+/** The most chunks one run processes; the rest carry over to the next run. */
+export const WORKBENCH_REASONING_MAX_CHUNKS_PER_RUN = 6;
+
+/** The most open threads one graph carries forward. */
+export const WORKBENCH_REASONING_MAX_OPEN_THREADS = 8;
+
+/** Judge attempts per chunk when too many citations fail verification. */
+export const WORKBENCH_REASONING_VERIFY_ATTEMPTS = 2;
+
+/** The dropped-node ratio above which a chunk's judge pass is retried once. */
+export const WORKBENCH_REASONING_MAX_DROPPED_NODE_RATIO = 0.5;
+
+/** Bumped when the system rubric changes, so caching and mixing stay legible. */
+export const WORKBENCH_REASONING_PROMPT_VERSION = 1;
+
+/** The per-call timeout for the reasoning judge. */
+export const WORKBENCH_REASONING_TIMEOUT_MS = 120_000;

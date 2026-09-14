@@ -33,3 +33,8 @@ export const MODEL_WORKBENCH_PROMPT_SCORE_GEMINI = "gemini-2.5-flash";
 /** Paid fallback for the prompt judge via OpenRouter, when Gemini is not the resolved route. */
 export const MODEL_WORKBENCH_PROMPT_SCORE_OPENROUTER =
   "google/gemini-2.5-flash";
+
+// Reading a transcript for intent is the same reasoning-heavy work as adjudicating
+// a claim, so it rides the same tier; OpenRouter only, on the ZDR body.
+/** The reasoning-graph judge; verify the slug against OpenRouter's catalogue. */
+export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";

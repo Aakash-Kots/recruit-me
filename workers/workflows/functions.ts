@@ -10,7 +10,9 @@ import { parseResumeDocumentFunction } from "./resume/parse-document";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 import { pauseIdleSandboxesFunction } from "./workbench/pause-idle-sandboxes";
 import { rollupWorkbenchMetricsFunction } from "./workbench/rollup-metrics";
+import { scheduleReasoningSnapshotsFunction } from "./workbench/schedule-reasoning-snapshots";
 import { scoreWorkbenchPromptsFunction } from "./workbench/score-prompts";
+import { snapshotReasoningFunction } from "./workbench/snapshot-reasoning";
 
 // /////////////////////////////////////////////
 /* Registry */
@@ -30,7 +32,9 @@ export const functions: InngestFunction.Any[] = [
   verifyProfileClaimsFunction,
   pauseIdleSandboxesFunction,
   rollupWorkbenchMetricsFunction,
+  scheduleReasoningSnapshotsFunction,
   scoreWorkbenchPromptsFunction,
+  snapshotReasoningFunction,
 ];
 
 export { inngest } from "./inngest-client";

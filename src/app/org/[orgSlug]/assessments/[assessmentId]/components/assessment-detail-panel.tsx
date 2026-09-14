@@ -46,6 +46,7 @@ import { AssessmentStatusBadge } from "@/shared-components/assessment-status-bad
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
+import { WorkbenchReasoningGraph } from "@/shared-components/workbench-reasoning-graph";
 import { WorkbenchTerminalCommandLog } from "@/shared-components/workbench-terminal-command-log";
 import { WorkbenchTranscriptViewer } from "@/shared-components/workbench-transcript-viewer";
 
@@ -151,6 +152,12 @@ function WorkbenchSection({
         <h2 className="text-sm font-medium">How they worked</h2>
         <WorkbenchMetricsPanel metrics={workbench.metrics} />
         <WorkbenchCoverageNote coverage={workbench.coverage} />
+        {workbench.reasoning === null ? null : (
+          <>
+            <h3 className="text-sm font-medium">Reasoning</h3>
+            <WorkbenchReasoningGraph reasoning={workbench.reasoning} />
+          </>
+        )}
         <h3 className="text-sm font-medium">Prompts</h3>
         <WorkbenchPromptTimeline prompts={workbench.prompts} />
         <h3 className="text-sm font-medium">Agent transcripts</h3>
