@@ -93,3 +93,6 @@ export const CALL_MAX_DURATION_MINUTES = 480;
 // meeting invite of its own rather than a lead record.
 /** Most workspace people who can be put on one call. */
 export const CALL_MAX_PARTICIPANTS = 20;
+
+/** Label for a scheduled call whose end time has passed without a recorded outcome, always amber. */
+export const CALL_AWAITING_OUTCOME_LABEL = "No outcome";
