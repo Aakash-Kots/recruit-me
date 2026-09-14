@@ -108,3 +108,8 @@ export const GITHUB_INGEST_THROTTLE_LIMIT = 30;
 // attempt, and a primary-limit reset can be an hour out.
 /** Attempts an ingestion run makes before it fails. */
 export const GITHUB_INGEST_RETRIES = 5;
+
+/** Ingestion statuses where work is running right now, shown with a live dot. */
+export const GITHUB_SYNC_LIVE_STATUSES: readonly GithubSyncStatus[] = [
+  GithubSyncStatus.Syncing,
+];

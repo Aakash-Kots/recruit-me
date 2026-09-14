@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Warning } from "@phosphor-icons/react";
+import { FileText, Info, Warning } from "@phosphor-icons/react";
 import {
   confirmResumeUpload,
   requestResumeUpload,
@@ -11,19 +12,24 @@ import {
   RESUME_ACCEPTED_EXTENSIONS,
   RESUME_MAX_BYTES,
   RESUME_MAX_MEGABYTES,
+  RESUME_PARSE_LIVE_STATUSES,
   RESUME_PARSE_STATUS_LABELS,
+  RESUME_PARSE_STATUS_TONES,
 } from "@/lib/constants/resume";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { ResumeParseStatus } from "@/lib/enums/resume";
+import { StatusTone } from "@/lib/enums/status";
+import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { ResumeSummary } from "@/lib/types/resume";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shadcn-components/card";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import { EmptyState } from "@/shared-components/empty-state";
+import { ListBox, ListBoxHeader, ListBoxRows } from "@/shared-components/list-box";
+import { ListBoxDetailRow } from "@/shared-components/list-box-detail-row";
+import { LiveDot } from "@/shared-components/live-dot";
+import { LocalDateTime } from "@/shared-components/local-date-time";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -33,48 +39,93 @@ type ResumeCardProps = {
   resume: ResumeSummary | null;
 };
 
+type ResumeHeaderProps = {
+  resume: ResumeSummary;
+  uploadButton: ReactNode;
+};
+
+type ResumeBannersProps = {
+  resume: ResumeSummary | null;
+  isUploading: boolean;
+  errorMessage: string | null;
+};
+
 type ResumeDetailsProps = {
   resume: ResumeSummary;
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const UPLOAD_INTERRUPTED_MESSAGE = "The upload did not finish. Try again.";
+
+// /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
+function ResumeHeader({ resume, uploadButton }: ResumeHeaderProps) {
+  return (
+    <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        {RESUME_PARSE_LIVE_STATUSES.includes(resume.parseStatus) ? <LiveDot /> : null}
+        <h2 className="max-w-full truncate font-mono text-sm font-semibold">
+          {resume.originalFilename}
+        </h2>
+        <StatusLabel
+          tone={RESUME_PARSE_STATUS_TONES[resume.parseStatus]}
+          label={RESUME_PARSE_STATUS_LABELS[resume.parseStatus]}
+        />
+      </div>
+      <div className="shrink-0">{uploadButton}</div>
+    </ListBoxHeader>
+  );
+}
+
+function ResumeBanners({ resume, isUploading, errorMessage }: ResumeBannersProps) {
+  // parseError is deliberately not rendered: it carries model and extraction
+  // failure text that means nothing to a candidate.
+  const isParseFailed = resume?.parseStatus === ResumeParseStatus.Failed;
+  const isPreviousResumeLive = resume !== null && !resume.isActive && !isUploading;
+
+  if (!isParseFailed && !isPreviousResumeLive && errorMessage === null) return null;
+
+  return (
+    <div className="border-border flex flex-col gap-2 border-b p-4">
+      {isParseFailed ? (
+        <AlertBanner tone={StatusTone.Red} icon={Warning}>
+          We could not read that document. Try uploading a text-based PDF.
+        </AlertBanner>
+      ) : null}
+      {isPreviousResumeLive ? (
+        <AlertBanner tone={StatusTone.Gray} icon={Info}>
+          Your previous resume stays live on your profile until this one
+          finishes parsing.
+        </AlertBanner>
+      ) : null}
+      {errorMessage === null ? null : (
+        <AlertBanner tone={StatusTone.Red} icon={Warning}>
+          {errorMessage}
+        </AlertBanner>
+      )}
+    </div>
+  );
+}
+
 function ResumeDetails({ resume }: ResumeDetailsProps) {
   return (
-    <dl className="flex flex-col gap-2 text-sm">
-      <div className="flex items-center justify-between gap-4">
-        <dt className="text-muted-foreground">File</dt>
-        <dd className="truncate font-mono">{resume.originalFilename}</dd>
-      </div>
-
-      <div className="flex items-center justify-between gap-4">
-        <dt className="text-muted-foreground">Status</dt>
-        <dd>{RESUME_PARSE_STATUS_LABELS[resume.parseStatus]}</dd>
-      </div>
-
+    <ListBoxRows>
       {resume.parseStatus === ResumeParseStatus.Parsed ? (
-        <div className="flex items-center justify-between gap-4">
-          <dt className="text-muted-foreground">Parsed</dt>
-          <dd>
-            {resume.experienceCount} roles · {resume.skillCount} skills ·{" "}
-            {resume.educationCount} education
-          </dd>
-        </div>
+        <ListBoxDetailRow label="Parsed">
+          {pluralize(resume.experienceCount, "role")} ·{" "}
+          {pluralize(resume.skillCount, "skill")} · {resume.educationCount}{" "}
+          education
+        </ListBoxDetailRow>
       ) : null}
-
-      <div className="flex items-center justify-between gap-4">
-        <dt className="text-muted-foreground">Uploaded</dt>
-        <dd>
-          {/* An ISO slice, not a locale format: the server's timezone is not the
-              reader's, and the mismatch would hydrate inconsistently. */}
-          <time dateTime={resume.createdAt.toISOString()}>
-            {resume.createdAt.toISOString().slice(0, 10)}
-          </time>
-        </dd>
-      </div>
-    </dl>
+      <ListBoxDetailRow label="Uploaded">
+        <LocalDateTime value={resume.createdAt} />
+      </ListBoxDetailRow>
+    </ListBoxRows>
   );
 }
 
@@ -127,7 +178,7 @@ export function ResumeCard({ resume }: ResumeCardProps) {
         headers: { "content-type": file.type },
       });
       if (!uploaded.ok) {
-        setErrorMessage("The upload did not finish. Try again.");
+        setErrorMessage(UPLOAD_INTERRUPTED_MESSAGE);
         return;
       }
 
@@ -140,72 +191,66 @@ export function ResumeCard({ resume }: ResumeCardProps) {
       }
 
       router.refresh();
+    } catch {
+      // A dropped connection or blocked storage host rejects rather than
+      // returning a failed response, so it would otherwise fail silently.
+      setErrorMessage(UPLOAD_INTERRUPTED_MESSAGE);
     } finally {
       setIsUploading(false);
     }
   }
 
+  const uploadButton = (
+    <Button
+      type="button"
+      size={resume ? "sm" : "default"}
+      variant={resume ? "outline" : "default"}
+      className="cursor-pointer"
+      disabled={isUploading}
+      onClick={() => fileInputRef.current?.click()}
+    >
+      <FileText weight="fill" />
+      {isUploading
+        ? "Uploading…"
+        : resume
+          ? "Replace resume"
+          : "Upload resume"}
+    </Button>
+  );
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Resume</CardTitle>
-        <CardDescription>
-          {resume
-            ? "Your experience, skills, and education, read from this document."
-            : "Upload a resume to turn your experience into a searchable profile."}
-        </CardDescription>
-      </CardHeader>
+    <ListBox>
+      {resume ? (
+        <ResumeHeader resume={resume} uploadButton={uploadButton} />
+      ) : (
+        <ListBoxHeader variant={ListBoxHeaderVariant.Title} title="Resume" />
+      )}
 
-      <CardContent className="flex flex-col gap-4">
-        {resume ? <ResumeDetails resume={resume} /> : null}
+      <ResumeBanners
+        resume={resume}
+        isUploading={isUploading}
+        errorMessage={errorMessage}
+      />
 
-        {/* parseError is deliberately not rendered: it carries model and
-            extraction failure text that means nothing to a candidate. */}
-        {resume?.parseStatus === ResumeParseStatus.Failed ? (
-          <Alert variant="destructive">
-            <Warning weight="fill" />
-            <AlertDescription>
-              We could not read that document. Try uploading a text-based PDF.
-            </AlertDescription>
-          </Alert>
-        ) : null}
-
-        {resume && !resume.isActive && !isUploading ? (
-          <p className="text-muted-foreground text-sm">
-            Your previous resume stays live on your profile until this one
-            finishes parsing.
-          </p>
-        ) : null}
-
-        {errorMessage ? (
-          <Alert variant="destructive">
-            <Warning weight="fill" />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={RESUME_ACCEPTED_EXTENSIONS.join(",")}
-          className="hidden"
-          onChange={handleResumeFileSelected}
+      {resume ? (
+        <ResumeDetails resume={resume} />
+      ) : (
+        <EmptyState
+          placement={EmptyStatePlacement.InBox}
+          icon={FileText}
+          title="Upload your resume"
+          description="Turn your experience, skills, and education into a searchable profile."
+          action={uploadButton}
         />
-        <Button
-          type="button"
-          variant={resume ? "outline" : "default"}
-          className="w-fit cursor-pointer"
-          disabled={isUploading}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <FileText weight="fill" />
-          {isUploading
-            ? "Uploading…"
-            : resume
-              ? "Replace resume"
-              : "Upload resume"}
-        </Button>
-      </CardContent>
-    </Card>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={RESUME_ACCEPTED_EXTENSIONS.join(",")}
+        className="hidden"
+        onChange={handleResumeFileSelected}
+      />
+    </ListBox>
   );
 }

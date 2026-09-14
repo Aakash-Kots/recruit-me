@@ -98,6 +98,12 @@ export const RESUME_PARSE_STATUS_TONES: Record<ResumeParseStatus, StatusTone> = 
   [ResumeParseStatus.Failed]: StatusTone.Red,
 };
 
+/** Parse statuses where work is running right now, shown with a live dot. */
+export const RESUME_PARSE_LIVE_STATUSES: readonly ResumeParseStatus[] = [
+  ResumeParseStatus.Extracting,
+  ResumeParseStatus.Parsing,
+];
+
 /**
  * Maps spellings onto one canonical skill name. Verification joins resume
  * skills against GitHub language names, which use GitHub's own spellings, so
