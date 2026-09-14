@@ -2,8 +2,10 @@
 
 import { useCallback, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { TerminalBuffer } from "@/app/org/[orgSlug]/search/components/terminal-buffer";
-import { TerminalPrompt } from "@/app/org/[orgSlug]/search/components/terminal-prompt";
+import { SearchCommandLog } from "@/app/org/[orgSlug]/search/components/search-command-log";
+import { SearchCommandsBox } from "@/app/org/[orgSlug]/search/components/search-commands-box";
+import { SearchQueryBar } from "@/app/org/[orgSlug]/search/components/search-query-bar";
+import { SearchResultsView } from "@/app/org/[orgSlug]/search/components/search-results-view";
 import { useEventStream } from "@/hooks/use-event-stream";
 import {
   SearchTerminalCommand,
@@ -12,6 +14,7 @@ import {
   TerminalInputKind,
 } from "@/lib/enums/search-terminal";
 import { buildSearchUrl } from "@/lib/helpers/search/build-search-url";
+import { groupSearchTerminalLines } from "@/lib/helpers/search/group-search-terminal-lines";
 import { parseSearchTerminalCommand } from "@/lib/helpers/search/parse-search-terminal-command";
 import { reduceSearchTerminal } from "@/lib/helpers/search/reduce-search-terminal";
 import {
@@ -76,7 +79,7 @@ function toInitialState({
 /* Component */
 // /////////////////////////////////////////////
 
-/** The whole search surface: one scroll buffer and one prompt. */
+/** The whole search surface: the query bar, the runs as boxes, and the commands aside. */
 export function SearchTerminal(props: SearchTerminalProps) {
   const { pendingQuery, streamUrl, drops, searchRoute, viewerUserId, shortlist } =
     props;
@@ -154,7 +157,7 @@ export function SearchTerminal(props: SearchTerminalProps) {
     dispatch({ kind: TerminalDispatchKind.Command, action: input.action });
   }
 
-  function handleToggleDetails(lineId: string) {
+  function handleToggleEvidence(lineId: string) {
     dispatch({ kind: TerminalDispatchKind.ToggleEvidence, lineId });
   }
 
@@ -162,39 +165,46 @@ export function SearchTerminal(props: SearchTerminalProps) {
     dispatch({ kind: TerminalDispatchKind.ShortlistLead, lineId, lead });
   }
 
-  function handleFocusPrompt() {
+  function handleUseExample(example: string) {
+    dispatch({ kind: TerminalDispatchKind.Draft, draft: example });
     promptRef.current?.focus();
   }
 
-  return (
-    <div className="flex min-h-[70vh] flex-col gap-4 font-mono text-sm">
-      <TerminalBuffer
-        lines={state.lines}
-        openLineIds={state.openLineIds}
-        status={state.status}
-        activeStage={state.activeStage}
-        runIndex={state.runIndex}
-        drops={drops}
-        searchRoute={searchRoute}
-        viewerUserId={viewerUserId}
-        shortlist={shortlist}
-        onToggleDetails={handleToggleDetails}
-        onShortlist={handleShortlist}
-        onUseExample={(example) =>
-          dispatch({ kind: TerminalDispatchKind.Draft, draft: example })
-        }
-        onFocusPrompt={handleFocusPrompt}
-      />
+  const { runs, commandLog } = groupSearchTerminalLines(state.lines);
 
-      <TerminalPrompt
-        ref={promptRef}
-        draft={state.draft}
-        status={state.status}
-        onDraftChange={(draft) =>
-          dispatch({ kind: TerminalDispatchKind.Draft, draft })
-        }
-        onSubmit={handleSubmitInput}
-      />
+  return (
+    <div className="mx-auto grid w-full max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <SearchQueryBar
+          ref={promptRef}
+          draft={state.draft}
+          status={state.status}
+          onDraftChange={(draft) =>
+            dispatch({ kind: TerminalDispatchKind.Draft, draft })
+          }
+          onSubmit={handleSubmitInput}
+        />
+
+        <SearchCommandLog lines={commandLog} />
+
+        <SearchResultsView
+          runs={runs}
+          status={state.status}
+          activeStage={state.activeStage}
+          drops={drops}
+          searchRoute={searchRoute}
+          openLineIds={state.openLineIds}
+          viewerUserId={viewerUserId}
+          shortlist={shortlist}
+          onToggleEvidence={handleToggleEvidence}
+          onShortlist={handleShortlist}
+          onUseExample={handleUseExample}
+        />
+      </div>
+
+      <aside>
+        <SearchCommandsBox />
+      </aside>
     </div>
   );
 }
