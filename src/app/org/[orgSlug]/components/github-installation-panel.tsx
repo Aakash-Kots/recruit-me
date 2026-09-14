@@ -7,30 +7,29 @@ import {
   Warning,
 } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   beginGithubInstallation,
   disconnectGithub,
 } from "@/app/org/[orgSlug]/actions";
+import { SettingsBoxHeader } from "@/app/org/[orgSlug]/components/settings-box-header";
+import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
 import {
+  GITHUB_ACCOUNT_TYPE_LABELS,
   GITHUB_CONNECT_OUTCOME_MESSAGES,
+  GITHUB_CONNECT_OUTCOME_TONES,
+  GITHUB_CONNECT_PARAM,
   GITHUB_INSTALLATION_STATUS_LABELS,
+  GITHUB_INSTALLATION_STATUS_TONES,
 } from "@/lib/constants/github-app";
 import {
   GithubConnectOutcome,
   GithubInstallationStatus,
 } from "@/lib/enums/github-app";
+import { StatusTone } from "@/lib/enums/status";
+import { removeSearchParam } from "@/lib/helpers/common/remove-search-param";
 import type { GithubInstallationSummary } from "@/lib/types/github-app";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
-import { Badge } from "@/shadcn-components/badge";
 import { Button } from "@/shadcn-components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shadcn-components/card";
 import {
   Dialog,
   DialogContent,
@@ -39,6 +38,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shadcn-components/dialog";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import { ListBox, ListBoxFooter } from "@/shared-components/list-box";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -57,6 +59,7 @@ type InstallationFactsProps = {
 
 type DisconnectDialogProps = {
   isOpen: boolean;
+  isDisconnecting: boolean;
   accountLogin: string;
   onCancel: () => void;
   onConfirm: () => void;
@@ -70,28 +73,30 @@ function InstallationFacts({ installation }: InstallationFactsProps) {
   const permissions = Object.entries(installation.grantedPermissions);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{installation.accountLogin}</span>
-        <Badge
-          variant={
-            installation.status === GithubInstallationStatus.Active
-              ? "secondary"
-              : "destructive"
-          }
-        >
-          {GITHUB_INSTALLATION_STATUS_LABELS[installation.status]}
-        </Badge>
-        <span className="text-muted-foreground text-xs">
-          {installation.accountType} · installation {installation.installationId}
+        <GithubLogo aria-hidden className="size-4" />
+        <span className="text-sm font-semibold">
+          {installation.accountLogin}
         </span>
+        <StatusLabel
+          tone={GITHUB_INSTALLATION_STATUS_TONES[installation.status]}
+          label={GITHUB_INSTALLATION_STATUS_LABELS[installation.status]}
+        />
       </div>
+      <p className="text-muted-foreground font-mono text-xs">
+        {GITHUB_ACCOUNT_TYPE_LABELS[installation.accountType]} · installation{" "}
+        {installation.installationId}
+      </p>
 
       {permissions.length === 0 ? null : (
-        <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+        <ul
+          aria-label="Granted permissions"
+          className="flex flex-wrap gap-1.5 font-mono"
+        >
           {permissions.map(([name, level]) => (
             <li key={name}>
-              {name}: {level}
+              <StatusLabel tone={StatusTone.Gray} label={`${name}: ${level}`} />
             </li>
           ))}
         </ul>
@@ -102,12 +107,16 @@ function InstallationFacts({ installation }: InstallationFactsProps) {
 
 function DisconnectDialog({
   isOpen,
+  isDisconnecting,
   accountLogin,
   onCancel,
   onConfirm,
 }: DisconnectDialogProps) {
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onCancel()}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => !open && !isDisconnecting && onCancel()}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Disconnect GitHub?</DialogTitle>
@@ -120,6 +129,7 @@ function DisconnectDialog({
           <Button
             type="button"
             variant="ghost"
+            disabled={isDisconnecting}
             className="cursor-pointer"
             onClick={onCancel}
           >
@@ -128,10 +138,11 @@ function DisconnectDialog({
           <Button
             type="button"
             variant="destructive"
+            disabled={isDisconnecting}
             className="cursor-pointer"
             onClick={onConfirm}
           >
-            Disconnect
+            {isDisconnecting ? "Disconnecting…" : "Disconnect"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -152,69 +163,89 @@ export function GithubInstallationPanel({
   connectOutcome,
 }: GithubInstallationPanelProps) {
   const router = useRouter();
-  const [isBusy, setIsBusy] = useState(false);
+  // Held in state rather than read from the prop: clearing `?github=` below
+  // re-renders the page with no outcome, and the banner has to outlive that.
+  const [bannerOutcome, setBannerOutcome] = useState(connectOutcome);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [isConfirmingDisconnect, setIsConfirmingDisconnect] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleConnect() {
-    setIsBusy(true);
+  // Syncs the browser's history entry: once the outcome is on screen, a reload
+  // or a shared URL should not announce it again.
+  useEffect(() => {
+    const { pathname, search } = window.location;
+    if (!new URLSearchParams(search).has(GITHUB_CONNECT_PARAM)) return;
+    router.replace(
+      removeSearchParam({ pathname, search, key: GITHUB_CONNECT_PARAM }),
+      { scroll: false },
+    );
+  }, [router]);
+
+  // Both actions catch as well as check `ok`: a dropped connection rejects
+  // instead of returning a failed result.
+  async function handleConnectGithub() {
+    setIsConnecting(true);
     setErrorMessage(null);
 
-    const result = await beginGithubInstallation({ organizationId });
-    if (!result.ok) {
-      setIsBusy(false);
-      setErrorMessage(result.error.message);
-      return;
+    try {
+      const result = await beginGithubInstallation({ organizationId });
+      if (!result.ok) {
+        setIsConnecting(false);
+        setErrorMessage(result.error.message);
+        return;
+      }
+      window.location.assign(result.data.installUrl);
+    } catch {
+      setIsConnecting(false);
+      setErrorMessage(ACTION_FALLBACK_ERROR_MESSAGE);
     }
-    window.location.assign(result.data.installUrl);
   }
 
-  async function handleDisconnect() {
-    setIsConfirmingDisconnect(false);
-    setIsBusy(true);
+  async function handleConfirmDisconnectGithub() {
+    setIsDisconnecting(true);
     setErrorMessage(null);
 
-    const result = await disconnectGithub({ organizationId });
-    setIsBusy(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
+    try {
+      const result = await disconnectGithub({ organizationId });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setErrorMessage(ACTION_FALLBACK_ERROR_MESSAGE);
+    } finally {
+      setIsDisconnecting(false);
+      setIsConfirmingDisconnect(false);
     }
-    router.refresh();
   }
 
   const isConnected =
     installation !== null &&
     installation.status === GithubInstallationStatus.Active;
+  const isBusy = isConnecting || isDisconnecting;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>GitHub</CardTitle>
-        <CardDescription>
-          Install the app on the GitHub account that will own assessment
-          repositories. It is what lets this workspace create those repositories
-          and follow the work in them.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {connectOutcome === null ? null : (
-          <Alert
-            variant={
-              connectOutcome === GithubConnectOutcome.Connected
-                ? "default"
-                : "destructive"
+    <ListBox>
+      <SettingsBoxHeader
+        title="GitHub"
+        description="Install the app on the GitHub account that will own assessment repositories. It is what lets this workspace create those repositories and follow the work in them."
+      />
+
+      <div className="flex flex-col gap-4 px-4 py-4">
+        {bannerOutcome === null ? null : (
+          <AlertBanner
+            tone={GITHUB_CONNECT_OUTCOME_TONES[bannerOutcome]}
+            icon={
+              bannerOutcome === GithubConnectOutcome.Connected
+                ? CheckCircle
+                : Warning
             }
+            onDismiss={() => setBannerOutcome(null)}
           >
-            {connectOutcome === GithubConnectOutcome.Connected ? (
-              <CheckCircle />
-            ) : (
-              <Warning />
-            )}
-            <AlertDescription>
-              {GITHUB_CONNECT_OUTCOME_MESSAGES[connectOutcome]}
-            </AlertDescription>
-          </Alert>
+            {GITHUB_CONNECT_OUTCOME_MESSAGES[bannerOutcome]}
+          </AlertBanner>
         )}
 
         {installation === null ? (
@@ -222,46 +253,51 @@ export function GithubInstallationPanel({
         ) : (
           <InstallationFacts installation={installation} />
         )}
+      </div>
 
-        {errorMessage === null ? null : (
-          <Alert variant="destructive">
-            <Warning />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            disabled={isBusy}
-            className="w-fit cursor-pointer"
-            onClick={handleConnect}
-          >
-            <GithubLogo />
-            {isConnected ? "Reconfigure on GitHub" : "Connect GitHub"}
-            <ArrowSquareOut />
-          </Button>
-
-          {installation === null ? null : (
+      <ListBoxFooter>
+        <div className="flex w-full flex-col gap-3">
+          {errorMessage === null ? null : (
+            <AlertBanner tone={StatusTone.Red} icon={Warning}>
+              {errorMessage}
+            </AlertBanner>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant="ghost"
+              size="sm"
               disabled={isBusy}
               className="cursor-pointer"
-              onClick={() => setIsConfirmingDisconnect(true)}
+              onClick={handleConnectGithub}
             >
-              Disconnect
+              <GithubLogo />
+              {isConnected ? "Reconfigure on GitHub" : "Connect GitHub"}
+              <ArrowSquareOut />
             </Button>
-          )}
+
+            {installation === null ? null : (
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                disabled={isBusy}
+                className="cursor-pointer"
+                onClick={() => setIsConfirmingDisconnect(true)}
+              >
+                Disconnect
+              </Button>
+            )}
+          </div>
         </div>
-      </CardContent>
+      </ListBoxFooter>
 
       <DisconnectDialog
         isOpen={isConfirmingDisconnect}
+        isDisconnecting={isDisconnecting}
         accountLogin={installation?.accountLogin ?? "GitHub"}
         onCancel={() => setIsConfirmingDisconnect(false)}
-        onConfirm={handleDisconnect}
+        onConfirm={handleConfirmDisconnectGithub}
       />
-    </Card>
+    </ListBox>
   );
 }
