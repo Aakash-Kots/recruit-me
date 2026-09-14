@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { AuthTerminal } from "@/app/(auth)/components/auth-terminal";
-import { AuthTerminalMode } from "@/lib/enums/auth";
+import { AuthForm } from "@/app/(auth)/components/auth-form";
+import { AuthFlowMode } from "@/lib/enums/auth";
 import { resolveAuthCallbackError } from "@/lib/helpers/auth/resolve-auth-callback-error";
 import { resolveSafeCallbackPath } from "@/lib/helpers/auth/resolve-safe-callback-path";
 import { redirectSignedInUser } from "@/server/auth";
+import { EntryFrame } from "@/shared-components/entry-frame";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -31,16 +32,15 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   await redirectSignedInUser({ callbackURL });
 
   return (
-    <AuthTerminal
-      routeMode={AuthTerminalMode.SignUp}
-      // Every link that lands here already said "sign up", so asking again
-      // would be asking a question the reader has answered.
-      initialMode={AuthTerminalMode.SignUp}
-      callbackPath={resolveSafeCallbackPath(callbackURL)}
-      callbackError={resolveAuthCallbackError({
-        rawErrorCode: error,
-        routeMode: AuthTerminalMode.SignUp,
-      })}
-    />
+    <EntryFrame>
+      <AuthForm
+        routeMode={AuthFlowMode.SignUp}
+        callbackPath={resolveSafeCallbackPath(callbackURL)}
+        callbackError={resolveAuthCallbackError({
+          rawErrorCode: error,
+          routeMode: AuthFlowMode.SignUp,
+        })}
+      />
+    </EntryFrame>
   );
 }

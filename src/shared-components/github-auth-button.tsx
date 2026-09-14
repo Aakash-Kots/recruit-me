@@ -19,7 +19,7 @@ type GithubAuthButtonProps =
       /** Opens a session: signs in an existing user, or creates one. */
       mode: GithubAuthMode.SignIn;
       label: string;
-      // Already a safe relative path: the auth terminal resolves it with
+      // Already a safe relative path: the auth form resolves it with
       // resolveSafeCallbackPath/buildAuthRouteHref before it reaches here.
       callbackUrl: string;
       newUserCallbackUrl: string;
@@ -67,10 +67,11 @@ export function GithubAuthButton(props: GithubAuthButtonProps) {
 
   return (
     <div className="flex flex-col gap-2">
+      {/* Inverted on purpose, like GitHub's own sign-in button: it is the
+          first option on the page, so it outranks the email form below it. */}
       <Button
         type="button"
-        variant="outline"
-        className="w-full cursor-pointer"
+        className="bg-foreground text-background hover:bg-foreground/85 h-9.5 w-full cursor-pointer"
         disabled={isRedirecting}
         onClick={handleStartGithubAuth}
       >

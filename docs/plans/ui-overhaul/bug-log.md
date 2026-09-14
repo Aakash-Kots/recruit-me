@@ -45,7 +45,7 @@ IDs increase globally and are never reused.
   `--radius` is `0.625rem` (10px), rounder than the GitHub look (~6px).
   Repro: `src/app/globals.css`.
 
-- **UI-003** · `ux` · `polish` · open
+- **UI-003** · `ux` · `polish` · fixed ([#58](https://github.com/Aakash-Kots/recruit-me/pull/58) system default; [#61](https://github.com/Aakash-Kots/recruit-me/pull/61) auth-page toggle)
   The theme is pinned to light (`defaultTheme="light"`, `enableSystem={false}`), so dark-mode users get light until they toggle. The auth pages have no toggle (the landing nav does).
   Repro: `src/shared-components/theme-provider.tsx` usage in `src/app/layout.tsx`.
 
@@ -89,7 +89,7 @@ IDs increase globally and are never reused.
 
 ### `/login`
 
-- **UI-005** · `ux` · `major` · open
+- **UI-005** · `ux` · `major` · fixed ([#61](https://github.com/Aakash-Kots/recruit-me/pull/61))
   Sign-in and sign-up are a full-page terminal. Fields appear one at a time, which can stop password managers filling both at once, and the page needs a note explaining it's "an ordinary form". A recruiter landing here for the first time meets a developer-tool metaphor. Redesign as a GitHub-style sign-in form with all fields visible (see storyboard). Keep the typewriter, cycling through hiring lines, and keep the flow logic: error resume, carried email, sign-in link, unknown-email offer.
   Repro: `/login` or `/signup`. `src/app/(auth)/components/auth-terminal.tsx`.
 
