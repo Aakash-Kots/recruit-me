@@ -1,5 +1,5 @@
 import { MAGIC_LINK_CALLBACK_ERROR_MESSAGES } from "@/lib/constants/auth";
-import { AuthTerminalMode, MagicLinkCallbackError } from "@/lib/enums/auth";
+import { AuthFlowMode, MagicLinkCallbackError } from "@/lib/enums/auth";
 import { resolveOAuthErrorMessage } from "@/lib/helpers/auth/resolve-oauth-error-message";
 import type {
   AuthCallbackError,
@@ -22,7 +22,7 @@ export function resolveAuthCallbackError({
   if (magicLinkCode !== undefined) {
     return {
       message: MAGIC_LINK_CALLBACK_ERROR_MESSAGES[magicLinkCode],
-      resumeMode: AuthTerminalMode.SignInLink,
+      resumeMode: AuthFlowMode.SignInLink,
     };
   }
 

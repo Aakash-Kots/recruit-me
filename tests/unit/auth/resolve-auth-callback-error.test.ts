@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { MAGIC_LINK_CALLBACK_ERROR_MESSAGES } from "@/lib/constants/auth";
-import { AuthTerminalMode, MagicLinkCallbackError } from "@/lib/enums/auth";
+import { AuthFlowMode, MagicLinkCallbackError } from "@/lib/enums/auth";
 import { resolveAuthCallbackError } from "@/lib/helpers/auth/resolve-auth-callback-error";
 import { resolveOAuthErrorMessage } from "@/lib/helpers/auth/resolve-oauth-error-message";
 
@@ -15,11 +15,11 @@ describe("resolveAuthCallbackError", () => {
       expect(
         resolveAuthCallbackError({
           rawErrorCode: code,
-          routeMode: AuthTerminalMode.SignUp,
+          routeMode: AuthFlowMode.SignUp,
         }),
       ).toEqual({
         message: MAGIC_LINK_CALLBACK_ERROR_MESSAGES[code],
-        resumeMode: AuthTerminalMode.SignInLink,
+        resumeMode: AuthFlowMode.SignInLink,
       });
     },
   );
@@ -28,11 +28,11 @@ describe("resolveAuthCallbackError", () => {
     expect(
       resolveAuthCallbackError({
         rawErrorCode: "access_denied",
-        routeMode: AuthTerminalMode.SignIn,
+        routeMode: AuthFlowMode.SignIn,
       }),
     ).toEqual({
       message: resolveOAuthErrorMessage("access_denied"),
-      resumeMode: AuthTerminalMode.SignIn,
+      resumeMode: AuthFlowMode.SignIn,
     });
   });
 
@@ -40,11 +40,11 @@ describe("resolveAuthCallbackError", () => {
     expect(
       resolveAuthCallbackError({
         rawErrorCode: "something_unexpected",
-        routeMode: AuthTerminalMode.SignUp,
+        routeMode: AuthFlowMode.SignUp,
       }),
     ).toEqual({
       message: resolveOAuthErrorMessage("something_unexpected"),
-      resumeMode: AuthTerminalMode.SignUp,
+      resumeMode: AuthFlowMode.SignUp,
     });
   });
 
@@ -52,7 +52,7 @@ describe("resolveAuthCallbackError", () => {
     expect(
       resolveAuthCallbackError({
         rawErrorCode: undefined,
-        routeMode: AuthTerminalMode.SignIn,
+        routeMode: AuthFlowMode.SignIn,
       }),
     ).toBeNull();
   });

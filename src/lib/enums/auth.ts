@@ -15,8 +15,8 @@ export enum GithubAuthMode {
   Link = "link",
 }
 
-/** Which credential flow a route and the auth terminal are running. */
-export enum AuthTerminalMode {
+/** Which credential flow a route and the auth form are running. */
+export enum AuthFlowMode {
   SignIn = "sign_in",
   SignUp = "sign_up",
   SignInLink = "sign_in_link",

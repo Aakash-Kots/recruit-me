@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { AuthTerminal } from "@/app/(auth)/components/auth-terminal";
-import { AuthTerminalMode } from "@/lib/enums/auth";
+import { AuthForm } from "@/app/(auth)/components/auth-form";
+import { AuthFlowMode } from "@/lib/enums/auth";
 import { resolveAuthCallbackError } from "@/lib/helpers/auth/resolve-auth-callback-error";
 import { resolveSafeCallbackPath } from "@/lib/helpers/auth/resolve-safe-callback-path";
 import { redirectSignedInUser } from "@/server/auth";
+import { EntryFrame } from "@/shared-components/entry-frame";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -31,16 +32,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   await redirectSignedInUser({ callbackURL });
 
   return (
-    <AuthTerminal
-      routeMode={AuthTerminalMode.SignIn}
-      // The entry point for both flows, so it opens on the choice rather than
-      // presuming which one brought the reader here.
-      initialMode={null}
-      callbackPath={resolveSafeCallbackPath(callbackURL)}
-      callbackError={resolveAuthCallbackError({
-        rawErrorCode: error,
-        routeMode: AuthTerminalMode.SignIn,
-      })}
-    />
+    <EntryFrame>
+      <AuthForm
+        routeMode={AuthFlowMode.SignIn}
+        callbackPath={resolveSafeCallbackPath(callbackURL)}
+        callbackError={resolveAuthCallbackError({
+          rawErrorCode: error,
+          routeMode: AuthFlowMode.SignIn,
+        })}
+      />
+    </EntryFrame>
   );
 }

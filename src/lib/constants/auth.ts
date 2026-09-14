@@ -1,5 +1,5 @@
 import {
-  AuthTerminalMode,
+  AuthFlowMode,
   MagicLinkCallbackError,
   OAuthCallbackError,
 } from "@/lib/enums/auth";
@@ -16,14 +16,20 @@ export const AUTH_FALLBACK_ERROR_MESSAGE =
 // Keyed on the route rather than on the flow the reader picked, so a failed
 // round trip returns them to the page they were standing on.
 /** Where an OAuth failure returns, so the message renders where it started. */
-export const AUTH_ROUTE_SELF_HREF: Record<AuthTerminalMode, AppRoute> = {
-  [AuthTerminalMode.SignIn]: AppRoute.Login,
-  [AuthTerminalMode.SignUp]: AppRoute.Signup,
-  [AuthTerminalMode.SignInLink]: AppRoute.Login,
+export const AUTH_ROUTE_SELF_HREF: Record<AuthFlowMode, AppRoute> = {
+  [AuthFlowMode.SignIn]: AppRoute.Login,
+  [AuthFlowMode.SignUp]: AppRoute.Signup,
+  [AuthFlowMode.SignInLink]: AppRoute.Login,
 };
 
-/** The GitHub button's label, which does not differ between the two flows. */
-export const AUTH_GITHUB_BUTTON_LABEL = "Continue with GitHub";
+/** The GitHub button's label on the sign-in flows. */
+export const AUTH_GITHUB_CONTINUE_LABEL = "Continue with GitHub";
+
+/** The GitHub button's label on the sign-up flow. */
+export const AUTH_GITHUB_SIGN_UP_LABEL = "Sign up with GitHub";
+
+/** The GitHub button's label after a failed round trip returned the reader here. */
+export const AUTH_GITHUB_RETRY_LABEL = "Try GitHub again";
 
 /** Display copy for each OAuth callback error code. */
 export const OAUTH_CALLBACK_ERROR_MESSAGES: Record<OAuthCallbackError, string> =
@@ -44,7 +50,7 @@ export const OAUTH_CALLBACK_ERROR_MESSAGES: Record<OAuthCallbackError, string> =
       "GitHub did not return your profile. Please try again.",
   };
 
-/** Minutes a sign-in link stays valid; shared by the plugin, the email template, and the security note. */
+/** Minutes a sign-in link stays valid; shared by the plugin, the email template, and the sent state. */
 export const SIGN_IN_LINK_EXPIRES_IN_MINUTES = 15;
 
 /** Sign-in links one email address may request per rate-limit window. */
@@ -74,12 +80,34 @@ export const MAGIC_LINK_CALLBACK_ERROR_MESSAGES: Record<
     "We couldn't sign you in with that link. Enter your email and we'll send a new one.",
 };
 
-/** Shown once a sign-in link has been emailed. */
-export const SIGN_IN_LINK_SENT_MESSAGE = `A sign-in link is on its way. It works once and expires in ${SIGN_IN_LINK_EXPIRES_IN_MINUTES} minutes.`;
+// One send per rate-limit slot, so the button can never lead a reader into
+// SignInLinkRateLimitError within a single window.
+/** Seconds the sent state waits before offering to resend a sign-in link. */
+export const SIGN_IN_LINK_RESEND_COOLDOWN_SECONDS =
+  SIGN_IN_LINK_RATE_LIMIT_WINDOW_SECONDS / SIGN_IN_LINK_RATE_LIMIT;
+
+/** The heading of the state shown once a sign-in link has been emailed. */
+export const SIGN_IN_LINK_SENT_TITLE = "Check your email";
+
+/** The words before the address in the sent state's message. */
+export const SIGN_IN_LINK_SENT_LEAD = "A sign-in link is on its way to";
+
+/** The sentence after the address in the sent state's message. */
+export const SIGN_IN_LINK_SENT_EXPIRY = `It works once and expires in ${SIGN_IN_LINK_EXPIRES_IN_MINUTES} minutes.`;
+
+/** The resend button's label once the cooldown has run out. */
+export const SIGN_IN_LINK_RESEND_LABEL = "Resend link";
+
+/** The resend button's label while the cooldown runs, before the m:ss remaining. */
+export const SIGN_IN_LINK_RESEND_WAIT_LABEL = "Resend in";
+
+/** What the resend button reads while the request is in flight. */
+export const SIGN_IN_LINK_RESEND_PENDING_LABEL = "Sending…";
 
 /** Shown when a sign-in link is asked for an email with no account, beside the sign-up offer. */
 export const SIGN_IN_LINK_ACCOUNT_NOT_FOUND_MESSAGE =
   "No account uses that email yet.";
 
 /** The button that carries an unknown email from the sign-in-link flow into sign-up. */
-export const SIGN_IN_LINK_SIGN_UP_OFFER_LABEL = "Create an account";
+export const SIGN_IN_LINK_SIGN_UP_OFFER_LABEL =
+  "Create an account with this email";
