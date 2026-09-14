@@ -37,7 +37,7 @@ IDs increase globally and are never reused.
 
 ## Global
 
-- **UI-001** · `visual` · `major` · open
+- **UI-001** · `visual` · `major` · fixed ([#60](https://github.com/Aakash-Kots/recruit-me/pull/60))
   The candidate and company shells duplicate the same sidebar scaffolding and sticky header JSX instead of sharing one component. The header holds only a sidebar trigger (no breadcrumb). Theme and sign-out live only in the sidebar footer and disappear when it collapses, and the org switcher is a plain `Select`.
   Repro: `src/app/dashboard/(shell)/layout.tsx`, `src/app/org/[orgSlug]/layout.tsx`.
 
