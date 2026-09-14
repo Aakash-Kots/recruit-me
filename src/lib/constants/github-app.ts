@@ -2,6 +2,7 @@ import {
   GithubConnectOutcome,
   GithubInstallationStatus,
 } from "@/lib/enums/github-app";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -34,6 +35,16 @@ export const GITHUB_INSTALLATION_STATUS_LABELS: Record<
   [GithubInstallationStatus.Active]: "Connected",
   [GithubInstallationStatus.Suspended]: "Suspended on GitHub",
   [GithubInstallationStatus.Removed]: "Uninstalled on GitHub",
+};
+
+/** Colour of each installation status; a suspension waits on the workspace to act. */
+export const GITHUB_INSTALLATION_STATUS_TONES: Record<
+  GithubInstallationStatus,
+  StatusTone
+> = {
+  [GithubInstallationStatus.Active]: StatusTone.Green,
+  [GithubInstallationStatus.Suspended]: StatusTone.Amber,
+  [GithubInstallationStatus.Removed]: StatusTone.Red,
 };
 
 // The failure copy is deliberately generic: the route logs the typed error, and

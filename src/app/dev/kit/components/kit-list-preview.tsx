@@ -1,0 +1,210 @@
+"use client";
+
+import { useState } from "react";
+import { CheckCircle, Circle, UsersThree } from "@phosphor-icons/react";
+import { AvatarSize } from "@/lib/enums/avatar";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
+import { StatusTone } from "@/lib/enums/status";
+import { Button } from "@/shadcn-components/button";
+import { EmptyState } from "@/shared-components/empty-state";
+import {
+  ListBox,
+  ListBoxFooter,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+  ListBoxTabs,
+} from "@/shared-components/list-box";
+import { MetricTile } from "@/shared-components/metric-tile";
+import { MetricTileGrid } from "@/shared-components/metric-tile-grid";
+import { SkeletonRows } from "@/shared-components/skeleton-rows";
+import { StatusLabel } from "@/shared-components/status-label";
+import { UserAvatar } from "@/shared-components/user-avatar";
+
+// /////////////////////////////////////////////
+/* Enums */
+// /////////////////////////////////////////////
+
+/** Which client-side tab the button-tabs ListBox example is showing. */
+enum KitLeadsTabView {
+  Active = "active",
+  Closed = "closed",
+}
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type KitLeadRowFixture = {
+  name: string;
+  role: string;
+  meta: string;
+  tone: StatusTone;
+  label: string;
+};
+
+type KitLeadListRowsProps = {
+  rows: readonly KitLeadRowFixture[];
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const KIT_LEAD_ROWS: readonly KitLeadRowFixture[] = [
+  { name: "Ada Lovelace", role: "Senior Backend", meta: "Applied 3 days ago", tone: StatusTone.Green, label: "Active" },
+  { name: "Alan Turing", role: "ML Engineer", meta: "Declined offer", tone: StatusTone.Red, label: "Rejected" },
+  { name: "Katherine Johnson", role: "Platform Engineer", meta: "Withdrew application", tone: StatusTone.Gray, label: "Withdrawn" },
+  { name: "Margaret Hamilton", role: "Staff Engineer", meta: "Extended an offer", tone: StatusTone.Purple, label: "Hired" },
+  { name: "Radia Perlman", role: "Frontend Engineer", meta: "New lead", tone: StatusTone.Green, label: "Active" },
+];
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function KitLeadListRows({ rows }: KitLeadListRowsProps) {
+  return (
+    <ListBoxRows>
+      {rows.map((row) => (
+        <ListBoxRow key={row.name} isInteractive>
+          <UserAvatar name={row.name} image={null} size={AvatarSize.Md} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{row.name}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {row.role} · {row.meta}
+            </p>
+          </div>
+          <StatusLabel tone={row.tone} label={row.label} />
+        </ListBoxRow>
+      ))}
+    </ListBoxRows>
+  );
+}
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** ListBox with a title header, link tabs, and client-state button tabs. */
+export function KitListBoxSection() {
+  const [tabView, setTabView] = useState<KitLeadsTabView>(KitLeadsTabView.Active);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <ListBox>
+        <ListBoxHeader
+          variant={ListBoxHeaderVariant.Title}
+          title="Leads"
+          count={14}
+          actions={
+            <Button variant="outline" size="sm">
+              New lead
+            </Button>
+          }
+        />
+        <KitLeadListRows rows={KIT_LEAD_ROWS} />
+        <ListBoxFooter>Showing 5 of 14</ListBoxFooter>
+      </ListBox>
+
+      <ListBox>
+        <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+          <ListBoxTabs
+            items={[
+              { kind: ListBoxTabKind.Link, label: "Open", count: 9, href: "?state=open", isActive: true, icon: Circle },
+              { kind: ListBoxTabKind.Link, label: "Closed", count: 5, href: "?state=closed", isActive: false, icon: CheckCircle },
+            ]}
+          />
+        </ListBoxHeader>
+        <KitLeadListRows rows={KIT_LEAD_ROWS.slice(0, 2)} />
+      </ListBox>
+
+      <ListBox>
+        <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+          <ListBoxTabs
+            items={[
+              {
+                kind: ListBoxTabKind.Button,
+                label: "Active",
+                count: 3,
+                onSelect: () => setTabView(KitLeadsTabView.Active),
+                isActive: tabView === KitLeadsTabView.Active,
+                icon: Circle,
+              },
+              {
+                kind: ListBoxTabKind.Button,
+                label: "Closed",
+                count: 2,
+                onSelect: () => setTabView(KitLeadsTabView.Closed),
+                isActive: tabView === KitLeadsTabView.Closed,
+                icon: CheckCircle,
+              },
+            ]}
+          />
+        </ListBoxHeader>
+        <KitLeadListRows rows={tabView === KitLeadsTabView.Active ? KIT_LEAD_ROWS.slice(0, 3) : KIT_LEAD_ROWS.slice(3)} />
+      </ListBox>
+    </div>
+  );
+}
+
+/** EmptyState sitting inside a ListBox, and standing alone with its own border. */
+export function KitEmptyStateSection() {
+  return (
+    <div className="flex flex-col gap-4">
+      <ListBox>
+        <EmptyState
+          icon={UsersThree}
+          title="No leads yet"
+          description="Shortlist a candidate from search to start a pipeline."
+          action={<Button size="sm">Search candidates</Button>}
+          placement={EmptyStatePlacement.InBox}
+        />
+      </ListBox>
+      <EmptyState
+        icon={UsersThree}
+        title="No leads yet"
+        description="Shortlist a candidate from search to start a pipeline."
+        action={<Button size="sm">Search candidates</Button>}
+        placement={EmptyStatePlacement.Standalone}
+      />
+    </div>
+  );
+}
+
+/** SkeletonRows with and without an avatar. */
+export function KitSkeletonRowsSection() {
+  return (
+    <div className="flex flex-col gap-4">
+      <SkeletonRows rowCount={3} hasAvatar hasTrailingLabel hasHeader />
+      <SkeletonRows rowCount={3} hasAvatar={false} hasTrailingLabel={false} hasHeader={false} />
+    </div>
+  );
+}
+
+/** MetricTileGrid inside a ListBox at 3 columns, with a null metric, and again at 4 columns. */
+export function KitMetricTileGridSection() {
+  return (
+    <div className="flex flex-col gap-4">
+      <ListBox>
+        <MetricTileGrid columns={3}>
+          <MetricTile label="Pull requests" value="6" detail="4 merged" />
+          <MetricTile label="Commits" value="42" detail={null} />
+          <MetricTile label="Lines changed" value="1,204" detail="+842 −362" />
+          <MetricTile label="CI runs" value="12" detail="11 passing" />
+          <MetricTile label="Review comments" value="—" detail={null} />
+          <MetricTile label="Time in workbench" value="3h 12m" detail={null} />
+        </MetricTileGrid>
+      </ListBox>
+      <ListBox>
+        <MetricTileGrid columns={4}>
+          <MetricTile label="Pull requests" value="6" detail={null} />
+          <MetricTile label="Commits" value="42" detail={null} />
+          <MetricTile label="CI runs" value="12" detail={null} />
+          <MetricTile label="Score" value="—" detail={null} />
+        </MetricTileGrid>
+      </ListBox>
+    </div>
+  );
+}

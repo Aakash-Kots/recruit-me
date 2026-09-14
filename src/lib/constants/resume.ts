@@ -1,4 +1,5 @@
 import { ResumeFileFormat, ResumeParseStatus } from "@/lib/enums/resume";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -86,6 +87,15 @@ export const RESUME_PARSE_STATUS_LABELS: Record<ResumeParseStatus, string> = {
   [ResumeParseStatus.Parsing]: "Parsing",
   [ResumeParseStatus.Parsed]: "Ready",
   [ResumeParseStatus.Failed]: "Parse failed",
+};
+
+/** Colour of each parse status; a parsed resume is a healthy steady state, so green. */
+export const RESUME_PARSE_STATUS_TONES: Record<ResumeParseStatus, StatusTone> = {
+  [ResumeParseStatus.Pending]: StatusTone.Gray,
+  [ResumeParseStatus.Extracting]: StatusTone.Green,
+  [ResumeParseStatus.Parsing]: StatusTone.Green,
+  [ResumeParseStatus.Parsed]: StatusTone.Green,
+  [ResumeParseStatus.Failed]: StatusTone.Red,
 };
 
 /**

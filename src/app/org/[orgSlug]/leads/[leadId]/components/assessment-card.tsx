@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { DashboardAudience } from "@/lib/enums/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { Card, CardContent } from "@/shadcn-components/card";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -29,9 +30,10 @@ export function AssessmentCard({ orgSlug, assessment }: AssessmentCardProps) {
         <CardContent className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
             <span className="text-sm font-medium">{assessment.briefTitle}</span>
-            <AssessmentStatusBadge
+            <AssessmentStatusLabel
               status={assessment.status}
               isOverdue={assessment.isOverdue}
+              audience={DashboardAudience.Business}
             />
           </div>
           {assessment.dueAt === null ? null : (

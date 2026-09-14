@@ -42,7 +42,7 @@ import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-til
 import { AssessmentMilestones } from "@/shared-components/assessment-milestones";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
@@ -273,9 +273,10 @@ export async function AssessmentDetailPanel({
           <h1 className="text-2xl font-semibold tracking-tight">
             {detail.candidateName}
           </h1>
-          <AssessmentStatusBadge
+          <AssessmentStatusLabel
             status={detail.status}
             isOverdue={detail.isOverdue}
+            audience={DashboardAudience.Business}
           />
         </div>
         <span className="text-muted-foreground text-sm">

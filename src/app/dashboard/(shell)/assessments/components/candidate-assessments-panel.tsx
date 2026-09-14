@@ -1,13 +1,14 @@
 import { PaperPlaneTilt } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
+import { DashboardAudience } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type { AssessmentCandidateSummary } from "@/lib/types/assessments";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { requireUser } from "@/server/auth";
 import { listCandidateAssessments } from "@/server/services/assessments/list-candidate-assessments";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -36,9 +37,10 @@ function AssessmentRow({ assessment }: AssessmentRowProps) {
         <CardContent className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
             <span className="font-medium">{assessment.briefTitle}</span>
-            <AssessmentStatusBadge
+            <AssessmentStatusLabel
               status={assessment.status}
               isOverdue={assessment.isOverdue}
+              audience={DashboardAudience.Candidate}
             />
           </div>
           <span className="text-muted-foreground text-sm">

@@ -23,7 +23,7 @@ import { Card, CardContent } from "@/shadcn-components/card";
 import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
@@ -143,9 +143,10 @@ export function AssessmentProgress({
           <h1 className="text-2xl font-semibold tracking-tight">
             {detail.briefTitle}
           </h1>
-          <AssessmentStatusBadge
+          <AssessmentStatusLabel
             status={detail.status}
             isOverdue={detail.isOverdue}
+            audience={DashboardAudience.Candidate}
           />
         </div>
         {detail.dueAt === null ? null : (

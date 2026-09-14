@@ -1,4 +1,5 @@
 import { CallKind, CallLinkKind, CallStatus } from "@/lib/enums/calls";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -19,6 +20,16 @@ export const CALL_STATUS_LABELS: Record<CallStatus, string> = {
   [CallStatus.Completed]: "Completed",
   [CallStatus.Cancelled]: "Cancelled",
   [CallStatus.NoShow]: "No-show",
+};
+
+// A scheduled call whose end time has passed reads as an amber "No outcome";
+// that is derived from its time where it is shown, not stored as a status.
+/** Colour of where a call stands. */
+export const CALL_STATUS_TONES: Record<CallStatus, StatusTone> = {
+  [CallStatus.Scheduled]: StatusTone.Green,
+  [CallStatus.Completed]: StatusTone.Purple,
+  [CallStatus.Cancelled]: StatusTone.Gray,
+  [CallStatus.NoShow]: StatusTone.Red,
 };
 
 /** Display copy for which service a saved link points at. */

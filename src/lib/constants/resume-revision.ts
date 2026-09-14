@@ -3,6 +3,7 @@ import {
   ResumeRevisionSection,
   ResumeSuggestionSeverity,
 } from "@/lib/enums/resume-revision";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -74,6 +75,16 @@ export const RESUME_SUGGESTION_SEVERITY_LABELS: Record<
   [ResumeSuggestionSeverity.High]: "High impact",
   [ResumeSuggestionSeverity.Medium]: "Worth fixing",
   [ResumeSuggestionSeverity.Low]: "Polish",
+};
+
+/** Colour of each suggestion severity; only high-impact ones ask for attention. */
+export const RESUME_SUGGESTION_SEVERITY_TONES: Record<
+  ResumeSuggestionSeverity,
+  StatusTone
+> = {
+  [ResumeSuggestionSeverity.High]: StatusTone.Amber,
+  [ResumeSuggestionSeverity.Medium]: StatusTone.Gray,
+  [ResumeSuggestionSeverity.Low]: StatusTone.Gray,
 };
 
 /** Which section heading each block sits under, for grouping suggestion cards. */
