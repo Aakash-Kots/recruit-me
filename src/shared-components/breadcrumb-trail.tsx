@@ -17,7 +17,7 @@ import {
 // /////////////////////////////////////////////
 
 type BreadcrumbTrailProps = {
-  items: BreadcrumbItem[];
+  items: readonly BreadcrumbItem[];
 };
 
 type BreadcrumbCrumbProps = {
