@@ -1,6 +1,7 @@
 import {
   AssessmentBriefStatus,
   AssessmentDisclosureVersion,
+  AssessmentEnvironment,
   AssessmentStatus,
   CheckRunConclusion,
   DashboardAudience,
@@ -407,4 +408,10 @@ export const PULL_REQUEST_STATE_TONES: Record<PullRequestState, StatusTone> = {
   [PullRequestState.Open]: StatusTone.Green,
   [PullRequestState.Closed]: StatusTone.Red,
   [PullRequestState.Merged]: StatusTone.Purple,
+};
+
+/** Display copy for where a brief's candidates do the work. */
+export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string> = {
+  [AssessmentEnvironment.Local]: "Their own machine",
+  [AssessmentEnvironment.Workbench]: "Browser workbench",
 };

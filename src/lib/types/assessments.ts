@@ -510,3 +510,16 @@ export type CandidateAssessmentGroups = {
   open: AssessmentCandidateSummary[];
   closed: AssessmentCandidateSummary[];
 };
+
+// Numbers stay as typed strings, the way the inputs hold them, so a cleared
+// field reads as a change rather than as zero.
+/** The brief editor's unsaved field values. */
+export type BriefEditorDraft = {
+  title: string;
+  body: string;
+  expectedHours: string;
+  deadlineDays: string;
+  environment: AssessmentEnvironment;
+  stackTags: readonly string[];
+  templateRepositoryFullName: string;
+};
