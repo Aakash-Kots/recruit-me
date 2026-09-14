@@ -1,8 +1,14 @@
 import { ASSESSMENT_FREEZE_RETRIES } from "@/lib/constants/assessments";
-import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
+import {
+  INNGEST_EVENT_ASSESSMENT_FREEZE,
+  INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT,
+} from "@/lib/constants/inngest-events";
 import { WORKBENCH_TELEMETRY_LATE_GRACE_MS } from "@/lib/constants/workbench";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
-import { SandboxTerminationReason } from "@/lib/enums/workbench";
+import {
+  ReasoningSnapshotTrigger,
+  SandboxTerminationReason,
+} from "@/lib/enums/workbench";
 import { executeFreezeCollaboratorActivity } from "../../activities/assessments/freeze-collaborator";
 import { executeLoadAssessmentEnvironmentActivity } from "../../activities/assessments/load-assessment-environment";
 import { executeMarkRepositoryFrozenActivity } from "../../activities/assessments/mark-repository-frozen";
@@ -55,11 +61,26 @@ export const freezeAssessmentRepositoryFunction = inngest.createFunction(
     if (environment === AssessmentEnvironment.Workbench) {
       // The last beacon can land after freeze, so settle before the final
       // recompute: this is the one rollup no later batch can correct.
-      await step.sleep("await-late-telemetry", WORKBENCH_TELEMETRY_LATE_GRACE_MS);
+      await step.sleep(
+        "await-late-telemetry",
+        WORKBENCH_TELEMETRY_LATE_GRACE_MS,
+      );
 
       await step.run("final-metrics-rollup", () =>
         executeRollupWorkbenchMetricsActivity({ assessmentId }),
       );
+
+      // A send, not an inline call: the final reasoning graph can take minutes of
+      // model time, and freeze must not wait on it. The hourly scheduler backstops
+      // this if it never lands.
+      await step.sendEvent("final-reasoning-snapshot", {
+        id: `workbench-reasoning-${assessmentId}-final`,
+        name: INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT,
+        data: {
+          assessmentId,
+          trigger: ReasoningSnapshotTrigger.Final,
+        },
+      });
     }
   },
 );

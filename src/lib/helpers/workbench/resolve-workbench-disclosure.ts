@@ -70,6 +70,7 @@ export function resolveWorkbenchDisclosure({
   hasSandbox,
   prompts,
   sessions,
+  reasoning,
 }: ResolveWorkbenchDisclosureInput): WorkbenchDisclosure {
   if (metrics === null && !hasSandbox) {
     return { kind: WorkbenchDisclosureKind.NoActivity };
@@ -89,5 +90,6 @@ export function resolveWorkbenchDisclosure({
     coverage: { workbenchCommitShare: resolved.workbenchCommitShare },
     prompts,
     sessions,
+    reasoning,
   };
 }

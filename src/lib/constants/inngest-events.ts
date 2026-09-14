@@ -39,3 +39,7 @@ export const INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP =
 
 /** Fired once at submission, to score every prompt of every agent session. */
 export const INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE = "workbench/prompts.score";
+
+/** Fired to build one cumulative reasoning-graph snapshot for an assessment. */
+export const INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT =
+  "workbench/reasoning.snapshot";

@@ -620,3 +620,61 @@ export enum DwellTransitionKind {
   Started = "started",
   Ended = "ended",
 }
+
+// Mirrors the `reasoning_snapshot_trigger` pgEnum in schema.ts.
+/** What caused a reasoning snapshot run: the hourly commit gate, or the freeze. */
+export enum ReasoningSnapshotTrigger {
+  Scheduled = "scheduled",
+  Final = "final",
+}
+
+// Mirrors the `reasoning_snapshot_status` pgEnum in schema.ts.
+/** Where one reasoning snapshot row is in its lifecycle. */
+export enum ReasoningSnapshotStatus {
+  Pending = "pending",
+  Completed = "completed",
+  Failed = "failed",
+}
+
+// TS-only: these live inside the snapshot's jsonb graph, never a column.
+/** The intent of one contiguous span of activity in a reasoning graph. */
+export enum ReasoningStepKind {
+  Explore = "explore",
+  Plan = "plan",
+  Decide = "decide",
+  Implement = "implement",
+  Verify = "verify",
+  Debug = "debug",
+  Pivot = "pivot",
+  Refactor = "refactor",
+  Ship = "ship",
+  Stall = "stall",
+}
+
+// TS-only: lives inside the snapshot's jsonb graph.
+/** How one reasoning node relates to another. */
+export enum ReasoningEdgeKind {
+  Next = "next",
+  Branch = "branch",
+  Pivot = "pivot",
+  ReturnsTo = "returns_to",
+  Verifies = "verifies",
+  Fixes = "fixes",
+  Revises = "revises",
+}
+
+// TS-only: lives inside a node's evidence refs.
+/** Which recorded source a reasoning node cites. */
+export enum ReasoningEvidenceKind {
+  SessionEvent = "session_event",
+  AgentMessage = "agent_message",
+  Commit = "commit",
+}
+
+// TS-only: lives inside a node.
+/** How sure the judge is that a reasoning node reflects the recorded activity. */
+export enum ReasoningConfidence {
+  Low = "low",
+  Medium = "medium",
+  High = "high",
+}

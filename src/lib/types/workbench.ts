@@ -27,6 +27,7 @@ import type {
   IdleMachineInputKind,
   IdleTransitionKind,
   PromptScoreStatus,
+  ReasoningSnapshotTrigger,
   SessionEventSource,
   TelemetrySurface,
   WorkbenchDiffDispatchKind,
@@ -54,6 +55,11 @@ import type {
   AgentTranscriptEntryInput,
   DaemonIpcEvent,
   DiffFileSummary,
+  ReasoningEdge,
+  ReasoningGraph,
+  ReasoningGraphDelta,
+  ReasoningNode,
+  ReasoningOpenThread,
   SessionEventInput,
   SessionEventPayload,
   ToolUseDetail,
@@ -1516,6 +1522,8 @@ export type ResolveWorkbenchDisclosureInput = {
   hasSandbox: boolean;
   prompts: WorkbenchPromptView[];
   sessions: WorkbenchSessionSummary[];
+  /** The latest completed reasoning snapshot, or null when none has completed. */
+  reasoning: ReasoningGraphView | null;
 };
 
 // A version-tagged union, not one optional-laden shape: a candidate mid-assessment
@@ -1528,6 +1536,159 @@ export type WorkbenchDisclosure =
       coverage: WorkbenchCoverageView;
       prompts: WorkbenchPromptView[];
       sessions: WorkbenchSessionSummary[];
+      reasoning: ReasoningGraphView | null;
     }
   | { kind: WorkbenchDisclosureKind.PendingSubmission }
   | { kind: WorkbenchDisclosureKind.NoActivity };
+
+// /////////////////////////////////////////////
+/* Reasoning graph */
+// /////////////////////////////////////////////
+// The graph value types (ReasoningNode, ReasoningEdge, ReasoningEvidenceRef,
+// ReasoningOpenThread, ReasoningGraph) are jsonb payloads, canonical in schemas.ts.
+
+/** Which agent-session ordinal each session is covered through; absent means 0. */
+export type ReasoningSessionWatermarks = Record<string, number>;
+
+/** The latest completed snapshot as the timeline UI reads it. */
+export type ReasoningGraphView = {
+  nodes: ReasoningNode[];
+  edges: ReasoningEdge[];
+  narrative: string;
+  openThreads: ReasoningOpenThread[];
+  asOf: string;
+  isFinal: boolean;
+  carriedOverRemainder: boolean;
+  snapshotCount: number;
+};
+
+/** One chunk of compacted activity, keyed by its first line's evidence key. */
+export type ReasoningSliceChunk = {
+  /** The evidence key of the chunk's first line, its stable id across retries. */
+  key: string;
+  text: string;
+  /** Every evidence key the chunk's text cites, for the verifier to check against. */
+  refKeys: Set<string>;
+  /** The subset of `refKeys` that are prompts, which count as strong evidence alone. */
+  promptKeys: Set<string>;
+};
+
+/** The compacted, chunked activity between two watermarks. */
+export type ReasoningSlice = {
+  chunks: ReasoningSliceChunk[];
+  /** Every evidence key across all chunks, and each key's derived ISO timestamp. */
+  refIndex: Map<string, string>;
+};
+
+/** One stored session event as the slice builder reads it, carrying its row id. */
+export type ReasoningSliceEvent = StoredSessionEvent & { id: string };
+
+/** One agent transcript row as the slice builder reads it, cited by session and ordinal. */
+export type ReasoningSliceMessage = {
+  agentSessionId: string;
+  ordinal: number;
+  occurredAt: Date;
+  entry: AgentTranscriptEntry;
+};
+
+/** One counted commit as the slice builder reads it, cited by its sha. */
+export type ReasoningSliceCommit = {
+  sha: string;
+  message: string;
+  committedAt: Date;
+};
+
+/** The recorded activity one snapshot run compacts into chunks. */
+export type BuildReasoningSliceInput = {
+  events: ReasoningSliceEvent[];
+  messages: ReasoningSliceMessage[];
+  commits: ReasoningSliceCommit[];
+  /** The prior graph's latest node end, so earlier items are tagged `(late)`; null on the first run. */
+  priorLastNodeEndedAt: string | null;
+};
+
+/** What building the judge's two-turn conversation reads for one chunk. */
+export type BuildReasoningMessagesInput = {
+  briefBody: string | null;
+  /** The prior graph's nodes, rendered as a compact index — full summaries are not sent. */
+  priorNodes: ReasoningNode[];
+  priorNarrative: string;
+  openThreads: ReasoningOpenThread[];
+  /** How many nodes the graph can still take, so the judge stays within budget. */
+  nodesRemaining: number;
+  chunkText: string;
+  /** On a retry, the keys the last attempt cited but was not shown; null on the first attempt. */
+  failureSummary: string | null;
+};
+
+/** What verifying one chunk's delta reads: the delta and the keys the chunk showed. */
+export type VerifyReasoningEvidenceInput = {
+  delta: ReasoningGraphDelta;
+  /** Every evidence key the chunk actually showed the model. */
+  refKeys: Set<string>;
+  /** The subset of shown keys that are prompts, which count as strong evidence. */
+  promptKeys: Set<string>;
+};
+
+/** One assessment the scheduler decided to enqueue, with its dedup key and trigger. */
+export type ReasoningSnapshotCandidate = {
+  assessmentId: string;
+  trigger: ReasoningSnapshotTrigger;
+  /** `String(countedCommitCount)` for a scheduled run, `"final"` for a freeze run. */
+  dedupKey: string;
+};
+
+/** What the scheduler's one-pass scan returns for the cron to fan out. */
+export type ListReasoningSnapshotCandidatesResult = {
+  candidates: ReasoningSnapshotCandidate[];
+  orphanedCount: number;
+};
+
+/** The event a reasoning snapshot run is triggered with. */
+export type ClaimReasoningSnapshotInput = {
+  assessmentId: string;
+  trigger: ReasoningSnapshotTrigger;
+};
+
+/** What claiming a run returns: the row to fill and how to process it. */
+export type ClaimReasoningSnapshotResult = {
+  snapshotId: string;
+  sequence: number;
+  chunkKeys: string[];
+  isEmptySlice: boolean;
+};
+
+/** What one chunk's judge pass reports back to the worker. */
+export type JudgeReasoningChunkResult = {
+  addedNodeCount: number;
+  droppedNodeCount: number;
+  droppedRefCount: number;
+};
+
+/** The surviving delta after unshown citations are dropped, with the drop counts. */
+export type VerifiedReasoningDelta = {
+  delta: ReasoningGraphDelta;
+  droppedNodeCount: number;
+  droppedRefCount: number;
+};
+
+/** What merging one verified delta into the running graph reads. */
+export type MergeReasoningGraphDeltaInput = {
+  graph: ReasoningGraph;
+  delta: ReasoningGraphDelta;
+  /** The claiming row's sequence, minted into each new node's id. */
+  sequence: number;
+  /** Each evidence key's derived ISO time, for a node's `startedAt`/`endedAt` span. */
+  evidenceTimes: Map<string, string>;
+};
+
+/** The extended graph plus the narrative and threads carried on the delta. */
+export type MergeReasoningGraphDeltaResult = {
+  graph: ReasoningGraph;
+  narrative: string;
+  openThreads: ReasoningOpenThread[];
+  /** New nodes that survived the node budget. */
+  addedNodeCount: number;
+  /** New nodes the budget refused, lowest-confidence first. */
+  droppedNodeCount: number;
+};

@@ -9,6 +9,7 @@ import type {
   assessmentHumanReview,
   assessmentPullRequest,
   assessmentPullRequestReview,
+  assessmentReasoningSnapshot,
   assessmentRepository,
   assessmentRubricCriterion,
   assessmentSandbox,
@@ -116,6 +117,10 @@ export type AssessmentAgentMessage = InferSelectModel<
 export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
 
 export type AssessmentCommit = InferSelectModel<typeof assessmentCommit>;
+
+export type AssessmentReasoningSnapshot = InferSelectModel<
+  typeof assessmentReasoningSnapshot
+>;
 
 export type AssessmentPullRequest = InferSelectModel<
   typeof assessmentPullRequest
