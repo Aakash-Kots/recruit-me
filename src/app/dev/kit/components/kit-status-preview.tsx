@@ -257,7 +257,7 @@ export function KitStageIndicatorSection() {
   return (
     <div className="flex flex-col gap-2">
       <StageIndicator stageName="Sourced" stageIndex={1} stageCount={4} />
-      <StageIndicator stageName="Assessment" stageIndex={3} stageCount={4} />
+      <StageIndicator stageName="Final call" stageIndex={3} stageCount={4} />
       <StageIndicator stageName="Offer" stageIndex={4} stageCount={4} />
       <StageIndicator stageName="Take-home debrief" stageIndex={2} stageCount={5} />
     </div>
