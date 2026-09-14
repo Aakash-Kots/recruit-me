@@ -11,6 +11,7 @@ import {
   SearchTerminalStatus,
   TerminalDispatchKind,
   TerminalLineKind,
+  TerminalLineScope,
 } from "@/lib/enums/search-terminal";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { SearchIntent, SearchStreamMessage } from "@/lib/schemas";
@@ -109,6 +110,7 @@ function closeRun(state: SearchTerminalState): SearchTerminalState {
     // pluralize cannot produce "people", and extending it for one caller would
     // put an irregular-noun table in a two-line helper.
     text: `Found ${results.length} ${results.length === 1 ? "person" : "people"}.`,
+    scope: TerminalLineScope.Run,
   };
 
   // One footnote per run, not one per card: "Couldn't check" is the common
@@ -132,6 +134,7 @@ function closeRun(state: SearchTerminalState): SearchTerminalState {
               id: `${state.runIndex}:unsupported-note`,
               kind: TerminalLineKind.Note,
               text: '"Couldn\'t check" means we found nothing either way — most professional work lives in private repositories. It is not counted against anyone.',
+              scope: TerminalLineScope.Run,
             } satisfies SearchTerminalLine,
           ]
         : []),
@@ -220,6 +223,7 @@ function reduceStreamMessage(
           kind: TerminalLineKind.Error,
           text: message.message,
           stage: message.stage,
+          scope: TerminalLineScope.Run,
         },
       ]);
   }
@@ -264,6 +268,7 @@ function reduceCommand(
           id: toLineId(state, "help"),
           kind: TerminalLineKind.Note,
           text: SEARCH_TERMINAL_COMMAND_HELP.join("\n"),
+          scope: TerminalLineScope.Command,
         },
       ]);
 
@@ -285,6 +290,7 @@ function reduceCommand(
             kind: TerminalLineKind.Error,
             text: `there is no result ${action.ordinal} to open.`,
             stage: null,
+            scope: TerminalLineScope.Command,
           },
         ]);
       }
@@ -387,6 +393,7 @@ export function reduceSearchTerminal(
             kind: TerminalLineKind.Error,
             text: `${event.message} Press enter to re-run.`,
             stage: null,
+            scope: TerminalLineScope.Run,
           },
         ],
       );
