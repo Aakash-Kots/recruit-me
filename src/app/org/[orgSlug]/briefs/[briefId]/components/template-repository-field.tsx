@@ -3,7 +3,7 @@
 import { CheckCircle, Warning } from "@phosphor-icons/react";
 import { useState } from "react";
 import { checkBriefTemplateRepository } from "@/app/org/[orgSlug]/actions";
-import { ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE } from "@/lib/constants/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import type { TemplateRepositoryCheck } from "@/lib/types/assessments";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
@@ -69,7 +69,7 @@ export function TemplateRepositoryField({
       onChange(result.data.fullName);
     } catch {
       setCheck(null);
-      setErrorMessage(ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsChecking(false);
     }

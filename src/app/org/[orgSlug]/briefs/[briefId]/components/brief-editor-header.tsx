@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { setWorkspaceBriefStatus } from "@/app/org/[orgSlug]/actions";
 import {
-  ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE,
   ASSESSMENT_BRIEF_STATUS_LABELS,
   ASSESSMENT_BRIEF_STATUS_TONES,
 } from "@/lib/constants/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
@@ -111,7 +111,7 @@ export function BriefEditorHeader({
 
       router.refresh();
     } catch {
-      setErrorMessage(ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsBusy(false);
     }

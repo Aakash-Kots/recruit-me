@@ -8,7 +8,6 @@ import { StackTagField } from "@/app/org/[orgSlug]/briefs/[briefId]/components/s
 import { TemplateRepositoryField } from "@/app/org/[orgSlug]/briefs/[briefId]/components/template-repository-field";
 import {
   ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS,
-  ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE,
   ASSESSMENT_BRIEF_EDITOR_NOTES,
   ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS,
   ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS,
@@ -17,6 +16,7 @@ import {
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
   ASSESSMENT_ENVIRONMENT_LABELS,
 } from "@/lib/constants/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
@@ -225,7 +225,7 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
 
       router.refresh();
     } catch {
-      setErrorMessage(ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsBusy(false);
     }

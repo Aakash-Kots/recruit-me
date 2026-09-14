@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveWorkspaceBriefRubric } from "@/app/org/[orgSlug]/actions";
 import {
-  ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE,
   ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_MAX_CRITERIA,
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
   DEFAULT_RUBRIC_CRITERION_WEIGHT,
 } from "@/lib/constants/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { normalizeRubricWeights } from "@/lib/helpers/assessments/normalize-rubric-weights";
@@ -263,7 +263,7 @@ export function RubricEditor({
       );
       router.refresh();
     } catch {
-      setErrorMessage(ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsBusy(false);
     }

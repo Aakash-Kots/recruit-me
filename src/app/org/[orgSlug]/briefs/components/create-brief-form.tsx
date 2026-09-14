@@ -4,10 +4,8 @@ import { Plus, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createWorkspaceBrief } from "@/app/org/[orgSlug]/actions";
-import {
-  ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE,
-  ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
-} from "@/lib/constants/assessments";
+import { ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS } from "@/lib/constants/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { StatusTone } from "@/lib/enums/status";
 import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
 import { Button } from "@/shadcn-components/button";
@@ -68,7 +66,7 @@ export function CreateBriefForm({
       );
       router.refresh();
     } catch {
-      setErrorMessage(ASSESSMENT_BRIEF_CONNECTION_ERROR_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsSubmitting(false);
     }
