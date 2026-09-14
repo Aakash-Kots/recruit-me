@@ -1,11 +1,11 @@
 "use client";
 
-import { DotsThree } from "@phosphor-icons/react";
+import { CaretDown, DotsThree } from "@phosphor-icons/react";
 import {
   LEAD_STATUS_LABELS,
   LEAD_TERMINAL_STATUSES,
 } from "@/lib/constants/leads";
-import { LeadStatus } from "@/lib/enums/leads";
+import { LeadStatus, MoveLeadMenuTriggerKind } from "@/lib/enums/leads";
 import type { PipelineStageSummary } from "@/lib/types/pipelines";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -23,7 +23,12 @@ import {
 /* Types */
 // /////////////////////////////////////////////
 
+type MoveLeadMenuTrigger =
+  | { kind: MoveLeadMenuTriggerKind.Icon }
+  | { kind: MoveLeadMenuTriggerKind.Labelled; label: string };
+
 type MoveLeadMenuProps = {
+  trigger: MoveLeadMenuTrigger;
   currentStageId: string;
   stages: PipelineStageSummary[];
   status: LeadStatus;
@@ -40,6 +45,7 @@ type MoveLeadMenuProps = {
 // steady hand is a board half the team cannot use.
 /** Moves a lead between stages and records the outcome that ends its run. */
 export function MoveLeadMenu({
+  trigger,
   currentStageId,
   stages,
   status,
@@ -50,16 +56,29 @@ export function MoveLeadMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          disabled={isBusy}
-          aria-label="Move or close this lead"
-          className="size-7 cursor-pointer"
-        >
-          <DotsThree aria-hidden weight="bold" />
-        </Button>
+        {trigger.kind === MoveLeadMenuTriggerKind.Icon ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            disabled={isBusy}
+            aria-label="Move or close this lead"
+            className="size-7 cursor-pointer"
+          >
+            <DotsThree aria-hidden weight="bold" />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            className="cursor-pointer"
+          >
+            {trigger.label}
+            <CaretDown aria-hidden />
+          </Button>
+        )}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end">
