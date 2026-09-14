@@ -124,6 +124,10 @@ function FilterLink({
 // than narrowing it.
 function EventFilterBar({ orgSlug, assessmentId, log, filter }: EventLogViewProps) {
   const sourceCounts = countSessionEventsBySource(log.counts);
+  // The read orders by count alone, so ties would swap places between requests.
+  const kindCounts = log.counts.toSorted(
+    (left, right) => right.count - left.count || left.kind.localeCompare(right.kind),
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -169,7 +173,7 @@ function EventFilterBar({ orgSlug, assessmentId, log, filter }: EventLogViewProp
           aria-label="Filter by kind"
           className="flex flex-wrap gap-2"
         >
-          {log.counts.map(({ kind, count }) => (
+          {kindCounts.map(({ kind, count }) => (
             <FilterLink
               shapeClassName={KIND_CHIP_CLASSES}
               key={kind}
