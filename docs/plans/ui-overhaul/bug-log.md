@@ -53,11 +53,11 @@ IDs increase globally and are never reused.
   The workbench has its own `WorkbenchHeader`, unrelated to the app shell's header styling.
   Repro: `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx`.
 
-- **UI-019** · `bug` · `major` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
+- **UI-020** · `bug` · `major` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   A server action that fails input validation returns the raw Zod issue list as its error message, so the form alert shows JSON.
   Repro: Settings → meeting links → Edit → set the link to `not a url` → Save.
 
-- **UI-020** · `visual` · `polish` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
+- **UI-021** · `visual` · `polish` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   `AlertBanner`'s icon renders in the text colour instead of its tone. In `alert.tsx`, `[&>svg]:text-current` overrides the banner's `text-status-*` icon class.
   Repro: any amber, red or green `AlertBanner`, e.g. Settings with `?github=request_pending`; inspect the icon's computed colour.
 
