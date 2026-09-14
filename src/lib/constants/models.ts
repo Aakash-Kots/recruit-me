@@ -38,3 +38,16 @@ export const MODEL_WORKBENCH_PROMPT_SCORE_OPENROUTER =
 // a claim, so it rides the same tier; OpenRouter only, on the ZDR body.
 /** The reasoning-graph judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";
+
+// Google's OpenAI-compatible endpoint is the reliable primary for this interactive
+// feature; verify the slug against Google's model list — a wrong one 404s and the
+// turn silently fails (a live streamed tool call is the only real check).
+/** Primary (Google/Gemini) tool-calling model for the recruiter assessment chat. */
+export const MODEL_RECRUITER_ASSESSMENT_CHAT = "gemini-3.8-flash";
+
+// NVIDIA build (integrate.api.nvidia.com) is the fallback, tried only when the
+// primary fails; NVIDIA-format slug, not OpenRouter's. It must stream `tool_calls`
+// within the request timeout — many NVIDIA models 410/404 or hang on tool use, so
+// verify a candidate with a live streamed tool call before changing this.
+/** Fallback (NVIDIA build) tool-calling model for the recruiter assessment chat. */
+export const MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACK = "openai/gpt-oss-20b";

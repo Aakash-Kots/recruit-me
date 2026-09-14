@@ -26,8 +26,11 @@ import {
   issueAssessmentSchema,
   joinLinkIdSchema,
   leadNoteIdSchema,
+  listAssessmentChatThreadsSchema,
   listBusinessWorkbenchTerminalCommandsSchema,
+  loadAssessmentChatThreadSchema,
   loadBusinessAgentTranscriptPageSchema,
+  mintAssessmentChatAccessSchema,
   moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
@@ -85,6 +88,9 @@ import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createPipeline } from "@/server/services/pipelines/create-pipeline";
+import { listAssessmentChatThreads } from "@/server/services/recruiter-chat/list-assessment-chat-threads";
+import { loadAssessmentChatThread } from "@/server/services/recruiter-chat/load-assessment-chat-thread";
+import { mintAssessmentChatAccess } from "@/server/services/recruiter-chat/mint-assessment-chat-access";
 import { updatePipeline } from "@/server/services/pipelines/update-pipeline";
 import { updatePipelineStages } from "@/server/services/pipelines/update-pipeline-stages";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
@@ -611,3 +617,40 @@ export const listWorkspaceWorkbenchTerminalCommands = createAuthenticatedAction(
       }),
   },
 );
+
+// `threadId` null opens a fresh thread; the client then opens the socket to the
+// returned `wsUrl` with the minted token, re-minting on every reconnect.
+/** Authorize a member and mint a socket token for one assessment chat thread. */
+export const mintAssessmentChatAccessAction = createAuthenticatedAction({
+  schema: mintAssessmentChatAccessSchema,
+  handler: ({ input, user }) =>
+    mintAssessmentChatAccess({
+      userId: user.id,
+      organizationId: input.organizationId,
+      assessmentId: input.assessmentId,
+      threadId: input.threadId,
+    }),
+});
+
+/** List an assessment's chat threads for the switcher, newest activity first. */
+export const listAssessmentChatThreadsAction = createAuthenticatedAction({
+  schema: listAssessmentChatThreadsSchema,
+  handler: ({ input, user }) =>
+    listAssessmentChatThreads({
+      userId: user.id,
+      organizationId: input.organizationId,
+      assessmentId: input.assessmentId,
+    }),
+});
+
+/** Load one chat thread's full message history for the overlay to render. */
+export const loadAssessmentChatThreadAction = createAuthenticatedAction({
+  schema: loadAssessmentChatThreadSchema,
+  handler: ({ input, user }) =>
+    loadAssessmentChatThread({
+      userId: user.id,
+      organizationId: input.organizationId,
+      assessmentId: input.assessmentId,
+      threadId: input.threadId,
+    }),
+});

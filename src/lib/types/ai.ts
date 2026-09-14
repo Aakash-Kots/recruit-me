@@ -1,3 +1,4 @@
+import type OpenAI from "openai";
 import type { z } from "zod/v4";
 import type {
   ContentPartType,
@@ -6,7 +7,9 @@ import type {
   MessageRole,
   OpenRouterPdfEngine,
   ReasoningEffort,
+  ToolCompletionEventKind,
 } from "@/lib/enums/ai";
+import type { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -108,3 +111,80 @@ export type WorkbenchScoreRouting = {
   provider: LlmProvider;
   model: string;
 };
+
+// The array holds heterogeneous tools, so the stored shape is erased; `defineTool`
+// ties each tool's schema to its execute at the definition site. Arguments are
+// validated against `inputSchema` by the loop before `execute` is called.
+/** A read-only tool the chat model may call over one assessment's record. */
+export type ToolDefinition = {
+  name: RecruiterChatToolName;
+  description: string;
+  inputSchema: z.ZodType;
+  /** Runs over arguments the loop has already validated, returning serialisable data. */
+  execute: (input: unknown) => Promise<unknown>;
+};
+
+/** The typed definition-site shape `defineTool` erases into a `ToolDefinition`. */
+export type DefineToolInput<TInput> = {
+  name: RecruiterChatToolName;
+  description: string;
+  inputSchema: z.ZodType<TInput>;
+  execute: (input: TInput) => Promise<unknown>;
+};
+
+/** Messages exchanged with the tool loop, in the OpenAI wire shape (tool turns included). */
+export type ToolCompletionMessage =
+  OpenAI.Chat.Completions.ChatCompletionMessageParam;
+
+/** Everything one streaming tool-using turn needs. */
+export type ToolCompletionInput = {
+  model: string;
+  messages: ToolCompletionMessage[];
+  tools: ToolDefinition[];
+  stage: LlmCallStage;
+  /** Hard ceiling on model requests in one turn, so a tool loop cannot run forever. */
+  maxToolTurns: number;
+  /** Serialised tool results longer than this are truncated with a note. */
+  toolResultMaxChars: number;
+  /** Wall time a single model request may take before it is abandoned. */
+  timeoutMs: number;
+  /** Aborts the loop and the in-flight request when the caller cancels or leaves. */
+  signal: AbortSignal;
+};
+
+/** One OpenAI tool call reassembled from its streamed, indexed fragments. */
+export type AccumulatedToolCall = {
+  id: string;
+  name: string;
+  arguments: string;
+};
+
+/** A single streamed fragment of a tool call, as OpenAI emits them per chunk. */
+export type ToolCallDeltaFragment =
+  OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta.ToolCall;
+
+// Discriminated on `ToolCompletionEventKind`; the socket handler maps each to a
+// wire frame. `Delta` is answer text only — a thinking model's reasoning is dropped.
+/** One event the streaming tool loop yields. */
+export type ToolCompletionEvent =
+  | { kind: ToolCompletionEventKind.Delta; text: string }
+  | {
+      kind: ToolCompletionEventKind.ToolCall;
+      callId: string;
+      name: RecruiterChatToolName;
+      args: unknown;
+    }
+  | {
+      kind: ToolCompletionEventKind.ToolResult;
+      callId: string;
+      name: RecruiterChatToolName;
+      /** The serialised result, already truncated to the caller's cap. */
+      result: string;
+      truncated: boolean;
+    }
+  | {
+      kind: ToolCompletionEventKind.Done;
+      usage: OpenRouterUsage;
+      servingModel: string;
+    }
+  | { kind: ToolCompletionEventKind.Failed; message: string };

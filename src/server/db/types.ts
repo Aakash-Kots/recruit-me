@@ -4,6 +4,8 @@ import type {
   assessmentAgentMessage,
   assessmentAgentSession,
   assessmentBrief,
+  assessmentChatMessage,
+  assessmentChatThread,
   assessmentCheckRun,
   assessmentCommit,
   assessmentHumanReview,
@@ -112,6 +114,14 @@ export type AssessmentAgentSession = InferSelectModel<
 
 export type AssessmentAgentMessage = InferSelectModel<
   typeof assessmentAgentMessage
+>;
+
+export type AssessmentChatThread = InferSelectModel<
+  typeof assessmentChatThread
+>;
+
+export type AssessmentChatMessage = InferSelectModel<
+  typeof assessmentChatMessage
 >;
 
 export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
