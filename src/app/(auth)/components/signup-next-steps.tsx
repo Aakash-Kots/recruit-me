@@ -22,16 +22,16 @@ export function SignupNextSteps({ audience }: SignupNextStepsProps) {
   return (
     <ol
       aria-label={SIGNUP_NEXT_STEPS_LABEL}
-      className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-[12.5px]"
+      className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 text-xs"
     >
       {SIGNUP_NEXT_STEPS[audience].map((step, index) => (
         <li
           key={step}
           aria-current={index === 0 ? "step" : undefined}
-          className="flex items-center gap-2"
+          className="flex items-center gap-1.5"
         >
           {index === 0 ? null : (
-            <span aria-hidden className="bg-border h-px w-5" />
+            <span aria-hidden className="bg-border h-px w-3" />
           )}
           <span
             aria-hidden
