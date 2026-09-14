@@ -109,6 +109,10 @@ See UI-005, which covers both routes.
 
 ### `/dashboard/resume`
 
+- **UI-019** · `bug` · `major` · fixed ([#69](https://github.com/Aakash-Kots/recruit-me/pull/69))
+  If an upload's server action or the storage PUT rejects (dropped connection, blocked storage host), no error is shown; the button just re-enables. Only a failed response was handled, not a rejected request.
+  Repro: `/dashboard/resume` → block the storage host in DevTools → upload a valid PDF.
+
 ### `/dashboard/resume/revise`
 
 ### `/dashboard/assessments`
