@@ -1,4 +1,6 @@
 import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import { StatusTone } from "@/lib/enums/status";
+import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -10,6 +12,14 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   [LeadStatus.Hired]: "Hired",
   [LeadStatus.Rejected]: "Rejected",
   [LeadStatus.Withdrawn]: "Withdrawn",
+};
+
+/** Colour of each lead status; pill-safe, since the lead page heads with it. */
+export const LEAD_STATUS_TONES: Record<LeadStatus, StatePillTone> = {
+  [LeadStatus.Active]: StatusTone.Green,
+  [LeadStatus.Hired]: StatusTone.Purple,
+  [LeadStatus.Rejected]: StatusTone.Red,
+  [LeadStatus.Withdrawn]: StatusTone.Gray,
 };
 
 /** Display copy for how a lead entered the pipeline. */

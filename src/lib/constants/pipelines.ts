@@ -1,5 +1,7 @@
 import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
+import { StatusTone } from "@/lib/enums/status";
 import type { DefaultPipelineStage } from "@/lib/types/pipelines";
+import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -49,4 +51,10 @@ export const PIPELINE_STAGE_KIND_LABELS: Record<PipelineStageKind, string> = {
 export const PIPELINE_STATUS_LABELS: Record<PipelineStatus, string> = {
   [PipelineStatus.Open]: "Open",
   [PipelineStatus.Closed]: "Closed",
+};
+
+/** Colour of each pipeline status; pill-safe, since the pipeline page heads with it. */
+export const PIPELINE_STATUS_TONES: Record<PipelineStatus, StatePillTone> = {
+  [PipelineStatus.Open]: StatusTone.Green,
+  [PipelineStatus.Closed]: StatusTone.Purple,
 };

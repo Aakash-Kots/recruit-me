@@ -1,4 +1,5 @@
 import { GithubSyncStatus } from "@/lib/enums/github";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -19,6 +20,16 @@ export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
   [GithubSyncStatus.Syncing]: "Syncing now",
   [GithubSyncStatus.Synced]: "Up to date",
   [GithubSyncStatus.Failed]: "Last sync failed",
+};
+
+// A synced account is a healthy steady state, not a finished record, so it is
+// green rather than purple.
+/** Colour of each ingestion status. */
+export const GITHUB_SYNC_STATUS_TONES: Record<GithubSyncStatus, StatusTone> = {
+  [GithubSyncStatus.Pending]: StatusTone.Gray,
+  [GithubSyncStatus.Syncing]: StatusTone.Green,
+  [GithubSyncStatus.Synced]: StatusTone.Green,
+  [GithubSyncStatus.Failed]: StatusTone.Red,
 };
 
 /** Repositories highlighted on a candidate's own profile, most active first. */
