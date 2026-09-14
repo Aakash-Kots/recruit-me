@@ -1,4 +1,10 @@
-import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
+import {
+  PipelineLeadFilterKey,
+  PipelineLeadSort,
+  PipelineLeadsView,
+  PipelineStageKind,
+  PipelineStatus,
+} from "@/lib/enums/pipelines";
 import { StatusTone } from "@/lib/enums/status";
 import type { DefaultPipelineStage } from "@/lib/types/pipelines";
 import type { StatePillTone } from "@/lib/types/status";
@@ -58,3 +64,19 @@ export const PIPELINE_STATUS_TONES: Record<PipelineStatus, StatePillTone> = {
   [PipelineStatus.Open]: StatusTone.Green,
   [PipelineStatus.Closed]: StatusTone.Purple,
 };
+
+/** Display copy for each way the List view can order leads. */
+export const PIPELINE_LEAD_SORT_LABELS: Record<PipelineLeadSort, string> = {
+  [PipelineLeadSort.DaysInStage]: "Days in stage",
+  [PipelineLeadSort.Name]: "Name A–Z",
+  [PipelineLeadSort.StageOrder]: "Stage order",
+};
+
+/** Display copy for each pipeline leads view. */
+export const PIPELINE_LEADS_VIEW_LABELS: Record<PipelineLeadsView, string> = {
+  [PipelineLeadsView.List]: "List",
+  [PipelineLeadsView.Board]: "Board",
+};
+
+/** Qualifier keys the pipeline filter box parses, in the order they are written back out. */
+export const PIPELINE_LEAD_FILTER_KEYS: readonly PipelineLeadFilterKey[] = Object.values(PipelineLeadFilterKey);

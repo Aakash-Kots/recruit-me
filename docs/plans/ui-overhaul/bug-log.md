@@ -147,6 +147,10 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/pipelines/[pipelineId]`
 
+- **UI-019** · `visual` · `major` · open
+  Horizontally scrolling content widens the whole page inside the shell. There are two causes. First, `SidebarInset` is a `flex-1` item with no `min-w-0`. Second, the kit `StageIndicator`'s `sr-only` span is absolutely positioned, so it escapes any scroll container that isn't itself positioned. The pipeline Board works around both on its scroller (`relative` + `contain: inline-size`), but the root causes in the shell and kit remain.
+  Repro: before the workaround, `/pipelines/[pipelineId]?view=board` at 1024px width → the page gains a horizontal scrollbar.
+
 ### `/org/[orgSlug]/pipelines/[pipelineId]/closed`
 
 - **UI-016** · `bug` · `major` · open
