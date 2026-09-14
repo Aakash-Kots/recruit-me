@@ -77,6 +77,14 @@ export enum TerminalDispatchKind {
   ShortlistLead = "shortlist_lead",
 }
 
+// A command's error and a dropped connection are both stage-less error lines,
+// and `help` output is a note like the run summary; only this tells them apart.
+/** Whether a note or error belongs to a search run or answers a typed command. */
+export enum TerminalLineScope {
+  Run = "run",
+  Command = "command",
+}
+
 /** Lifecycle of the terminal itself. */
 export enum SearchTerminalStatus {
   Idle = "idle",

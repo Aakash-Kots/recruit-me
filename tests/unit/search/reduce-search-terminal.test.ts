@@ -10,6 +10,7 @@ import {
   SearchTerminalStatus,
   TerminalDispatchKind,
   TerminalLineKind,
+  TerminalLineScope,
 } from "@/lib/enums/search-terminal";
 import { reduceSearchTerminal } from "@/lib/helpers/search/reduce-search-terminal";
 import type { SearchStreamMessage, SearchTerminalResult } from "@/lib/schemas";
@@ -233,6 +234,37 @@ describe("reduceSearchTerminal", () => {
     expect(next.lines[0]).toMatchObject({
       kind: TerminalLineKind.Error,
       text: "there is no result 9 to open.",
+      scope: TerminalLineScope.Command,
+    });
+  });
+
+  test("help prints the command list as command output", () => {
+    const next = reduceSearchTerminal(buildState(), {
+      kind: TerminalDispatchKind.Command,
+      action: { command: SearchTerminalCommand.Help },
+    });
+
+    expect(next.lines[0]).toMatchObject({
+      kind: TerminalLineKind.Note,
+      scope: TerminalLineScope.Command,
+    });
+  });
+
+  test("a failed frame is an error of the run, at the stage it stopped", () => {
+    const next = reduceSearchTerminal(
+      buildState(),
+      toStreamDispatch({
+        event: SearchStreamEvent.Failed,
+        stage: SearchStage.Recall,
+        message: "Search failed. Try again.",
+      }),
+    );
+
+    expect(next.status).toBe(SearchTerminalStatus.Failed);
+    expect(next.lines[0]).toMatchObject({
+      kind: TerminalLineKind.Error,
+      stage: SearchStage.Recall,
+      scope: TerminalLineScope.Run,
     });
   });
 
@@ -289,6 +321,7 @@ describe("reduceSearchTerminal", () => {
     expect(ended.lines[0]).toMatchObject({
       kind: TerminalLineKind.Note,
       text: "Found 2 people.",
+      scope: TerminalLineScope.Run,
     });
     expect(ended.lines[1]).toMatchObject({ kind: TerminalLineKind.Result });
   });
@@ -336,6 +369,7 @@ describe("reduceSearchTerminal", () => {
     expect(next.lines[0]).toMatchObject({
       kind: TerminalLineKind.Error,
       text: "The connection was lost. Press enter to re-run.",
+      scope: TerminalLineScope.Run,
     });
   });
 

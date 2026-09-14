@@ -3,7 +3,10 @@ import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { OrgSection } from "@/lib/enums/organizations";
 import { PipelineStatus } from "@/lib/enums/pipelines";
 import { AppRoute } from "@/lib/enums/routes";
-import { TerminalLineKind } from "@/lib/enums/search-terminal";
+import {
+  TerminalLineKind,
+  TerminalLineScope,
+} from "@/lib/enums/search-terminal";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { buildSearchUrl } from "@/lib/helpers/search/build-search-url";
 import { parseSearchIntentDrops } from "@/lib/helpers/search/parse-search-intent-drops";
@@ -90,6 +93,7 @@ export async function SearchTerminalShell({
             kind: TerminalLineKind.Error,
             text: `query is ${rawQuery?.length ?? 0} characters; the limit is ${SEARCH_QUERY_MAX_CHARACTERS}. trim it and press enter.`,
             stage: null,
+            scope: TerminalLineScope.Command,
           },
         ]
       : [];
