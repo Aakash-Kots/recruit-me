@@ -1,4 +1,5 @@
 import {
+  PipelineLeadFilterKey,
   PipelineLeadSort,
   PipelineLeadsView,
   PipelineStageKind,
@@ -76,3 +77,6 @@ export const PIPELINE_LEADS_VIEW_LABELS: Record<PipelineLeadsView, string> = {
   [PipelineLeadsView.List]: "List",
   [PipelineLeadsView.Board]: "Board",
 };
+
+/** Qualifier keys the pipeline filter box parses, in the order they are written back out. */
+export const PIPELINE_LEAD_FILTER_KEYS: readonly PipelineLeadFilterKey[] = Object.values(PipelineLeadFilterKey);

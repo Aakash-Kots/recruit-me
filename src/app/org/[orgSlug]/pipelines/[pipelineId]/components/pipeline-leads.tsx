@@ -19,7 +19,10 @@ import {
 import { PipelineFilterBar } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/components/pipeline-filter-bar";
 import { PipelineLeadList } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/components/pipeline-lead-list";
 import { StageColumn } from "@/app/org/[orgSlug]/pipelines/[pipelineId]/components/stage-column";
-import { PIPELINE_LEAD_SORT_LABELS } from "@/lib/constants/pipelines";
+import {
+  PIPELINE_LEAD_FILTER_KEYS,
+  PIPELINE_LEAD_SORT_LABELS,
+} from "@/lib/constants/pipelines";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import type { LeadStatus } from "@/lib/enums/leads";
 import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
@@ -106,8 +109,6 @@ type CommitLeadChangeInput = {
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-const PIPELINE_LEAD_FILTER_KEYS = Object.values(PipelineLeadFilterKey);
 
 const LEAD_CHANGE_UNREACHABLE_MESSAGE =
   "The change did not reach the server. Check your connection and try again.";

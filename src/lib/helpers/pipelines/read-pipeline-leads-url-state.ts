@@ -1,3 +1,4 @@
+import { PIPELINE_LEAD_FILTER_KEYS } from "@/lib/constants/pipelines";
 import {
   PipelineLeadFilterKey,
   PipelineLeadSort,
@@ -9,12 +10,6 @@ import type {
   PipelineLeadsRawSearchParams,
   PipelineLeadsUrlState,
 } from "@/lib/types/pipelines";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const PIPELINE_LEAD_FILTER_KEYS = Object.values(PipelineLeadFilterKey);
 
 // /////////////////////////////////////////////
 /* Helper */

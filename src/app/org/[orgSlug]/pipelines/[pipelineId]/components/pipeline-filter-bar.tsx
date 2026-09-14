@@ -1,8 +1,11 @@
 "use client";
 
 import { Kanban, ListBullets } from "@phosphor-icons/react";
-import { PIPELINE_LEADS_VIEW_LABELS } from "@/lib/constants/pipelines";
-import { PipelineLeadFilterKey, PipelineLeadsView } from "@/lib/enums/pipelines";
+import {
+  PIPELINE_LEAD_FILTER_KEYS,
+  PIPELINE_LEADS_VIEW_LABELS,
+} from "@/lib/constants/pipelines";
+import { PipelineLeadsView } from "@/lib/enums/pipelines";
 import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
 import { FilterBar } from "@/shared-components/filter-bar";
 
@@ -16,12 +19,6 @@ type PipelineFilterBarProps = {
   view: PipelineLeadsView;
   onViewChange: (view: PipelineLeadsView) => void;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const PIPELINE_LEAD_FILTER_KEYS = Object.values(PipelineLeadFilterKey);
 
 // /////////////////////////////////////////////
 /* Component */

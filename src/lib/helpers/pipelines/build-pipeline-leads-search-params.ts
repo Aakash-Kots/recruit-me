@@ -1,3 +1,4 @@
+import { PIPELINE_LEAD_FILTER_KEYS } from "@/lib/constants/pipelines";
 import {
   PipelineLeadFilterKey,
   PipelineLeadSort,
@@ -6,12 +7,6 @@ import {
 } from "@/lib/enums/pipelines";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 import type { PipelineLeadsUrlState } from "@/lib/types/pipelines";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const PIPELINE_LEAD_FILTER_KEYS = Object.values(PipelineLeadFilterKey);
 
 // /////////////////////////////////////////////
 /* Helper */
