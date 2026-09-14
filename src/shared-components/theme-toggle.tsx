@@ -18,7 +18,7 @@ export function ThemeToggle() {
   // The theme lives in localStorage, so it is unknowable during SSR.
   useEffect(() => setIsMounted(true), []);
 
-  const isDark = resolvedTheme === Theme.Dark;
+  const isDark = isMounted && resolvedTheme === Theme.Dark;
 
   return (
     <Button
@@ -27,7 +27,7 @@ export function ThemeToggle() {
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       onClick={() => setTheme(isDark ? Theme.Light : Theme.Dark)}
     >
-      {isMounted && isDark ? (
+      {isDark ? (
         <Moon weight="fill" className="size-4" />
       ) : (
         <Sun weight="fill" className="size-4" />
