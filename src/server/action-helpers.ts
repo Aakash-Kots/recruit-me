@@ -10,9 +10,16 @@ import type { ActionResult } from "@/lib/types/api";
 
 type AuthedUser = NonNullable<Awaited<ReturnType<typeof getUser>>>;
 
+type AuthenticatedActionHandlerArgs<TInput> = {
+  input: TInput;
+  user: AuthedUser;
+  /** The instant the server received the request, before auth and parsing. */
+  receivedAt: Date;
+};
+
 type AuthenticatedActionConfig<TInput, TOutput> = {
   schema: ZodType<TInput>;
-  handler: (args: { input: TInput; user: AuthedUser }) => Promise<TOutput>;
+  handler: (args: AuthenticatedActionHandlerArgs<TInput>) => Promise<TOutput>;
 };
 
 // /////////////////////////////////////////////
@@ -27,6 +34,9 @@ export function createAuthenticatedAction<TInput, TOutput>(
   config: AuthenticatedActionConfig<TInput, TOutput>,
 ) {
   return async (rawInput: unknown): Promise<ActionResult<TOutput>> => {
+    // Captured first: time-bound decisions are judged at receipt, so auth and
+    // parsing latency can never push a request past a deadline it beat.
+    const receivedAt = new Date();
     const user = await getUser();
     if (!user) {
       return { ok: false, error: { code: "UNAUTHORIZED", message: "Not signed in" } };
@@ -41,7 +51,7 @@ export function createAuthenticatedAction<TInput, TOutput>(
     }
 
     try {
-      const data = await config.handler({ input: parsed.data, user });
+      const data = await config.handler({ input: parsed.data, user, receivedAt });
       return { ok: true, data };
     } catch (error) {
       if (error instanceof AppError) {
