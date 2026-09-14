@@ -13,3 +13,17 @@ export type ParseFilterQueryInput<TKey extends string> = {
   query: string;
   qualifierKeys: readonly TKey[];
 };
+
+/** Input to write a parsed filter query back out as filter box text, qualifiers in key order. */
+export type FormatFilterQueryInput<TKey extends string> = {
+  parsed: ParsedFilterQuery<TKey>;
+  qualifierKeys: readonly TKey[];
+};
+
+/** Input to add or remove one qualifier value in a filter box query. */
+export type ToggleFilterQueryValueInput<TKey extends string> = {
+  query: string;
+  qualifierKeys: readonly TKey[];
+  key: TKey;
+  value: string;
+};

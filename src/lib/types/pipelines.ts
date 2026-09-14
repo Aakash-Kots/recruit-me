@@ -1,4 +1,11 @@
-import type { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
+import type {
+  PipelineLeadFilterKey,
+  PipelineLeadSort,
+  PipelineLeadsView,
+  PipelineStageKind,
+  PipelineStatus,
+} from "@/lib/enums/pipelines";
+import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import type { BoardLead } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
@@ -68,4 +75,41 @@ export type ShortlistContext = {
   organizationId: string;
   orgSlug: string;
   pipelines: ShortlistPipelineOption[];
+};
+
+/** One row of a pipeline's List view: a lead with where its stage sits in the pipeline. */
+export type PipelineLeadRow = {
+  lead: BoardLead;
+  stage: PipelineStageSummary;
+  /** 1-based ordinal in the pipeline's stage order, not the gapped DB position. */
+  stageIndex: number;
+  stageCount: number;
+};
+
+/** The view, filter box query and sort a pipeline page holds in its URL. */
+export type PipelineLeadsUrlState = {
+  view: PipelineLeadsView;
+  query: string;
+  sort: PipelineLeadSort;
+};
+
+/** Raw search param values for a pipeline page, before defaults are applied. */
+export type PipelineLeadsRawSearchParams = {
+  view: string | undefined;
+  stage: string | undefined;
+  lang: string | undefined;
+  query: string | undefined;
+  sort: string | undefined;
+};
+
+/** Input to narrow a board's leads to those a parsed filter query matches. */
+export type FilterBoardStagesInput = {
+  stages: BoardStage[];
+  filter: ParsedFilterQuery<PipelineLeadFilterKey>;
+};
+
+/** Input to flatten a board into sorted List view rows. */
+export type ListPipelineLeadRowsInput = {
+  stages: BoardStage[];
+  sort: PipelineLeadSort;
 };
