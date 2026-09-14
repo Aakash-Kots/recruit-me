@@ -1,5 +1,3 @@
-import { Card, CardContent } from "@/shadcn-components/card";
-
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
@@ -19,14 +17,12 @@ type MetricTileProps = {
 /** One labelled headline number with an optional line of context beneath it. */
 export function MetricTile({ label, value, detail }: MetricTileProps) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">{label}</span>
-        <span className="font-mono text-2xl">{value}</span>
-        {detail === null ? null : (
-          <span className="text-muted-foreground text-xs">{detail}</span>
-        )}
-      </CardContent>
-    </Card>
+    <div className="border-border flex flex-col gap-1 border-r border-b px-3.5 py-3">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <span className="text-xl font-semibold tabular-nums">{value}</span>
+      {detail === null ? null : (
+        <span className="text-muted-foreground text-xs">{detail}</span>
+      )}
+    </div>
   );
 }
