@@ -71,7 +71,7 @@ Cross-doc dependencies:
 - `ui-candidate-github-resume` (03) depends on `ui-auth-form` (02), which owns `github-auth-button.tsx`.
 - `ui-candidate-assessment` (03) depends on `ui-assessment-evidence` (05), which owns the assessment components both sides share.
 - `ui-workbench-chrome` (03) depends on `ui-workbench-header` (01).
-- `ui-org-search` (04) is **blocked** on the search layout decision below.
+- Search layout is decided: results as boxes (04).
 
 ---
 
@@ -79,8 +79,8 @@ Cross-doc dependencies:
 
 Each doc proposes an answer; the slice follows the proposal unless it is changed before the slice starts.
 
-**Blocking**
-- **Search layout** (04): results as GitHub-style boxes with the prompt and commands kept (proposed), or the current terminal restyled.
+**Decided**
+- **Search layout** (04): results as GitHub-style boxes, with the prompt and commands kept.
 
 **Foundation** (01)
 - Light-theme amber and label fills use GitHub's values (`#9a6700` and fills) rather than the existing terminal yellow, which reads brown.
@@ -108,6 +108,39 @@ Each doc proposes an answer; the slice follows the proposal unless it is changed
 - Brief rows are plain (not links) for members who can't edit.
 - Assessment review is one page with jump links in the sidebar, not tabs.
 - The events page drops the "temporary view" line.
+
+---
+
+## Implementation workflow
+
+Each slice is built in its own Claude Code session and git worktree, one slice per session.
+
+1. **Read.** `README.md`, `01-foundation.md` (the kit API every page uses), the slice's own doc section, the storyboard frame it cites, `bug-log.md`, the repo `CLAUDE.md` and the matching `.claude/rules/` files.
+2. **Plan.** Enter plan mode and scope the build: files to add, change and delete, components used, helpers with tests, QA checklist to be run. Stop for approval.
+3. **Build** on approval, on branch `ui-<name>` off the latest `origin/ui-overhaul`.
+4. **Gate.** `bun run check` passes; the convention reviewer has no open findings; the scope guard below is empty.
+5. **PR** into `ui-overhaul` with the page's QA checklist in the body, unticked. QA and merge happen by hand on the PR.
+
+Scope guard (must print nothing):
+
+```bash
+git diff --name-only origin/ui-overhaul...HEAD -- src/server server workers src/app/api
+```
+
+### Waves
+
+A wave starts once every slice it depends on has merged into `ui-overhaul`.
+
+| Wave | Slices |
+|---|---|
+| 1 | `ui-tokens` |
+| 2 | `ui-kit` |
+| 3 | `ui-shell`, `ui-auth-form` |
+| 4a | `ui-org-pipelines`, `ui-pipeline-views`, `ui-org-search`, `ui-assessment-evidence`, `ui-briefs`, `ui-assessment-events`, `ui-calls-list` |
+| 4b | `ui-members`, `ui-settings`, `ui-candidate-lists`, `ui-candidate-github-resume`, `ui-signup-audience`, `ui-org-entry`, `ui-workbench-header` |
+| 5 | `ui-lead-page`, `ui-org-overview`, `ui-assessment-review`, `ui-candidate-profile`, `ui-candidate-resume-revise`, `ui-candidate-assessment`, `ui-landing`, `ui-workbench-chrome` |
+
+Parallel slices stay out of each other's way: shared files have one owner slice (named in the docs), constants files are append-only, a slice rebases onto `ui-overhaul` right before merge, and a slice edits only its own lines in `bug-log.md`.
 
 ---
 

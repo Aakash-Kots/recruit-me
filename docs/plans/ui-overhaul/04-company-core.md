@@ -12,11 +12,11 @@ Every slice here assumes the kit (`ui-kit`) and the shared sidebar shell (`ui-sh
 | 2 | `ui-pipeline-views` | `/pipelines/[pipelineId]`: shared client lead state, a new List view, the existing board restyled as the Board view, browser-side filters and sort, `?view=` param. | `ui-kit`, `ui-shell` |
 | 3 | `ui-lead-page` | `/leads/[leadId]`: issue layout, merged timeline, metadata sidebar, header actions. Closes UI-013. | `ui-kit`, `ui-shell`, `ui-pipeline-views` (both slices give `move-lead-menu.tsx` a `trigger` prop) |
 | 4 | `ui-org-overview` | `/org/[orgSlug]` stops redirecting and becomes the overview page; adds the "Overview" nav item to `build-workspace-nav-groups.ts`. | `ui-kit`, `ui-shell`, `ui-org-pipelines` (reuses the restyled `CreatePipelineForm`) |
-| 5 | `ui-org-search` | `/search` results as boxes (proposal), or the restyled terminal. **Blocked** on the search decision below. | `ui-kit`, `ui-shell` |
+| 5 | `ui-org-search` | `/search` results as boxes, keeping the prompt, commands and URL-driven runs. | `ui-kit`, `ui-shell` |
 
 ## Decisions needed
 
-- **Search layout.** Should results become the storyboard's boxes, or stay a restyled terminal? **Proposed: boxes** (the storyboard version), keeping the prompt, every command and the URL-driven runs. The alternative is described in the search section. Slice 5 does not start until this is decided.
+- **Search layout — decided: boxes** (the storyboard version), keeping the prompt, every command and the URL-driven runs. The restyled-terminal alternative in the search section is not built.
 - **Default pipeline view.** **Proposed: List.** The choice lives in the URL as `?view=list|board`. No param means List, and so does an unknown value.
 
 The stage indicator is settled: pips by position, not by stage kind (see the Pipeline section). The closed-page breadcrumb is settled: it reads "Pipeline", with no `listPipelines` call (see that section's Later list). The search score stays two decimals on the face and four in the breakdown (see the Search section).
