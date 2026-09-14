@@ -173,6 +173,10 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/assessments/[assessmentId]`
 
+- **UI-019** · `bug` · `major` · open
+  The terminal command log and agent transcript viewer hang on their loading state when a page request fails at the network level, so "Try again" never appears. Both assessment pages are affected (the components are shared).
+  Repro: submitted workbench assessment → go offline in devtools → "Show commands" or pick a transcript session. The awaited server action rejects instead of returning `!ok`.
+
 ### `/org/[orgSlug]/assessments/[assessmentId]/events`
 
 ### `/org/[orgSlug]/calls`
