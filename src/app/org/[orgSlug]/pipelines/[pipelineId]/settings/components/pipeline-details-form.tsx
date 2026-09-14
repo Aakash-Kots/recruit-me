@@ -4,8 +4,8 @@ import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { updateWorkspacePipeline } from "@/app/org/[orgSlug]/actions";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
-  PIPELINE_ACTION_UNREACHABLE_MESSAGE,
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
   PIPELINE_NAME_MAX_CHARACTERS,
   PIPELINE_STATUS_LABELS,
@@ -111,7 +111,7 @@ export function PipelineDetailsForm({
       }
       router.refresh();
     } catch {
-      setErrorMessage(PIPELINE_ACTION_UNREACHABLE_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsSubmitting(false);
     }

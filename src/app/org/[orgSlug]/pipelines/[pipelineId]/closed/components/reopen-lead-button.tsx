@@ -4,7 +4,7 @@ import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { setWorkspaceLeadStatus } from "@/app/org/[orgSlug]/actions";
-import { PIPELINE_ACTION_UNREACHABLE_MESSAGE } from "@/lib/constants/pipelines";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { LeadStatus } from "@/lib/enums/leads";
 import { Button } from "@/shadcn-components/button";
 
@@ -50,7 +50,7 @@ export function ReopenLeadButton({
       }
       router.refresh();
     } catch {
-      setErrorMessage(PIPELINE_ACTION_UNREACHABLE_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
       setIsPending(false);
     }
   }

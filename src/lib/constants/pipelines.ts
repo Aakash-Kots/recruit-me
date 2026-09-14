@@ -80,9 +80,3 @@ export const PIPELINE_LEADS_VIEW_LABELS: Record<PipelineLeadsView, string> = {
 
 /** Qualifier keys the pipeline filter box parses, in the order they are written back out. */
 export const PIPELINE_LEAD_FILTER_KEYS: readonly PipelineLeadFilterKey[] = Object.values(PipelineLeadFilterKey);
-
-// A dropped connection rejects the action instead of returning a failed
-// result, so there is no server message to show.
-/** Shown when a pipeline page's server action could not be reached at all. */
-export const PIPELINE_ACTION_UNREACHABLE_MESSAGE =
-  "Could not reach the server. Check your connection and try again.";

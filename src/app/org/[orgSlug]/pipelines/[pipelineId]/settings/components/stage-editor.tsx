@@ -5,8 +5,8 @@ import { ArrowDown, ArrowUp, Plus, Trash, Warning } from "@phosphor-icons/react"
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveWorkspacePipelineStages } from "@/app/org/[orgSlug]/actions";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
-  PIPELINE_ACTION_UNREACHABLE_MESSAGE,
   PIPELINE_STAGE_KIND_LABELS,
   PIPELINE_STAGE_MAX_COUNT,
   PIPELINE_STAGE_NAME_MAX_CHARACTERS,
@@ -322,7 +322,7 @@ export function StageEditor({
       setStranded([]);
       router.refresh();
     } catch {
-      setErrorMessage(PIPELINE_ACTION_UNREACHABLE_MESSAGE);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {
       setIsBusy(false);
     }
