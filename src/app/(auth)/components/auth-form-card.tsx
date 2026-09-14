@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import {
+  startTransition,
+  useActionState,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import { Warning, XCircle } from "@phosphor-icons/react";
 import { requestLoginSignInLink } from "@/app/(auth)/actions";
@@ -266,7 +272,10 @@ export function AuthFormCard({
     if (fieldError?.field === field) validateField(field, value);
   }
 
+  // Dispatched by hand rather than through the form's action prop: React resets
+  // a form after its action settles, which would empty a refused password.
   function handleSubmitCredentials(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     isSubmitPressedRef.current = false;
     const form = event.currentTarget;
     const invalidField = AUTH_FORM_FIELD_ORDER[mode].find((field) => {
@@ -274,10 +283,13 @@ export function AuthFormCard({
       const rawValue = input instanceof HTMLInputElement ? input.value : "";
       return validateField(field, rawValue).kind === AuthFormFieldOutcomeKind.Invalid;
     });
-    if (invalidField === undefined) return;
 
-    // Cancelling the submit event is what stops React running the form action.
-    event.preventDefault();
+    if (invalidField === undefined) {
+      const formData = new FormData(form);
+      startTransition(() => submitCredentials(formData));
+      return;
+    }
+
     const input = form.elements.namedItem(invalidField);
     if (input instanceof HTMLInputElement) input.focus();
   }
@@ -335,7 +347,6 @@ export function AuthFormCard({
       <AuthFormDivider label={AUTH_FORM_DIVIDER_LABELS[mode]} />
 
       <form
-        action={submitCredentials}
         onSubmit={handleSubmitCredentials}
         noValidate
         className="flex flex-col gap-3.5"

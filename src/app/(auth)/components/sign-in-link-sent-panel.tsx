@@ -83,7 +83,7 @@ export function SignInLinkSentPanel({
         <h2 className="text-base font-semibold">{SIGN_IN_LINK_SENT_TITLE}</h2>
         <p className="text-muted-foreground text-sm text-pretty">
           {SIGN_IN_LINK_SENT_LEAD}{" "}
-          <strong className="text-foreground font-semibold break-all">
+          <strong className="text-foreground font-semibold break-words">
             {email}
           </strong>
           . {SIGN_IN_LINK_SENT_EXPIRY}
