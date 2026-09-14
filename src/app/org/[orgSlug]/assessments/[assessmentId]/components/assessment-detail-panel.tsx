@@ -18,7 +18,7 @@ import {
 import { DashboardAudience } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import {
   buildOrgAssessmentRoute,
   buildOrgLeadRoute,
@@ -314,9 +314,23 @@ export async function AssessmentDetailPanel({
         <CardContent className="flex flex-col gap-4">
           <h2 className="text-sm font-medium">Timeline</h2>
           <AssessmentMilestones milestones={detail.milestones} />
+          {detail.status === AssessmentStatus.Invited &&
+          detail.invitation !== null ? (
+            <span className="text-muted-foreground font-mono text-xs">
+              Invitation expires{" "}
+              {formatDateTime({
+                value: detail.invitation.expiresAt,
+                timeZone: detail.invitation.timeZone,
+              })}
+            </span>
+          ) : null}
           {detail.dueAt === null ? null : (
             <span className="text-muted-foreground font-mono text-xs">
-              Due {formatCalendarDate(detail.dueAt)}
+              Due{" "}
+              {formatDateTime({
+                value: detail.dueAt,
+                timeZone: detail.displayTimeZone,
+              })}
             </span>
           )}
         </CardContent>

@@ -9,6 +9,7 @@ import {
   declineAssessmentInvitation,
 } from "@/app/dashboard/actions";
 import { AppRoute } from "@/lib/enums/routes";
+import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -24,6 +25,12 @@ type AssessmentAcceptanceProps = {
   briefTitle: string;
   expectedHours: number;
   deadlineDays: number;
+  /** Null for a legacy assessment issued before invitations had an expiry. */
+  invitationExpiresAt: Date | null;
+  /** A pinned due date, set by the sender rather than derived at acceptance. */
+  dueAt: Date | null;
+  /** The zone the sender set deadlines in, so every render shows the same wall clock. */
+  displayTimeZone: string;
   /** Whether the candidate has a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
   /** Whether the work happens in the browser workbench rather than locally. */
@@ -47,6 +54,9 @@ export function AssessmentAcceptance({
   briefTitle,
   expectedHours,
   deadlineDays,
+  invitationExpiresAt,
+  dueAt,
+  displayTimeZone,
   hasLinkedGithub,
   isWorkbench,
   briefBody,
@@ -92,6 +102,20 @@ export function AssessmentAcceptance({
         <span className="text-muted-foreground font-mono text-xs">
           ~{expectedHours} hours of work · {deadlineDays} days to submit
         </span>
+        {invitationExpiresAt === null ? null : (
+          <span className="text-muted-foreground font-mono text-xs">
+            Invitation expires{" "}
+            {formatDateTime({
+              value: invitationExpiresAt,
+              timeZone: displayTimeZone,
+            })}
+          </span>
+        )}
+        {dueAt === null ? null : (
+          <span className="text-muted-foreground font-mono text-xs">
+            Due {formatDateTime({ value: dueAt, timeZone: displayTimeZone })}
+          </span>
+        )}
       </div>
 
       {briefBody === null ? null : (

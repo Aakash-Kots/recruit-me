@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
-import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
+import { AssessmentClockState } from "@/lib/enums/assessments";
+import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { AssessmentCandidateSummary } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
@@ -60,7 +61,13 @@ export async function listCandidateAssessments({
       workspaceName: row.workspaceName,
       briefTitle: row.briefTitle,
       dueAt: row.dueAt,
-      isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now }),
+      // DeadlinePassed never reads the invitation, so it is not joined in.
+      isOverdue:
+        resolveAssessmentClock({
+          assessment: { status, dueAt: row.dueAt },
+          invitation: null,
+          now,
+        }) === AssessmentClockState.DeadlinePassed,
       invitedAt: row.invitedAt,
     };
   });

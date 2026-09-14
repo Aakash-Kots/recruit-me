@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
+import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
+import { AssessmentClockState } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
@@ -22,6 +23,7 @@ import {
   findAssessmentForCandidate,
   findAssessmentForOrganization,
   findAssessmentRepository,
+  readAssessmentClock,
   toAssessmentMilestones,
   toAssessmentRepositoryView,
 } from "@/server/services/assessments/helpers";
@@ -49,8 +51,8 @@ type LoadCandidateAssessmentInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The workspace view: milestones, the pinned brief version, and the repository
-// link. isOverdue is computed for display only; no cron acts on it until PR 09.
+// The workspace view: milestones, the pinned brief version, the repository link,
+// and the invitation's expiry. isOverdue is judged at read, for display only.
 /** Everything the business assessment detail page reads. */
 export async function loadBusinessAssessment({
   organizationId,
@@ -99,6 +101,11 @@ export async function loadBusinessAssessment({
     : [];
 
   const repository = await findAssessmentRepository({ assessmentId, database });
+  const { clock, invitation } = await readAssessmentClock({
+    row,
+    now: new Date(),
+    database,
+  });
   const status = toAssessmentStatus(row.status);
 
   return {
@@ -112,11 +119,16 @@ export async function loadBusinessAssessment({
     disclosureVersion: row.disclosureVersion,
     environment: toAssessmentEnvironment(row.environment),
     dueAt: row.dueAt,
-    isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
+    isOverdue: clock === AssessmentClockState.DeadlinePassed,
     submissionPullRequestNumber: row.submissionPullRequestNumber,
     provisioningError: row.provisioningError,
     milestones: toAssessmentMilestones(row),
     repository: repository ? toAssessmentRepositoryView(repository) : null,
+    invitation:
+      invitation === null
+        ? null
+        : { expiresAt: invitation.expiresAt, timeZone: invitation.timeZone },
+    displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     pipelineId: leadRow?.pipelineId ?? "",
     stages,
   };
@@ -163,6 +175,11 @@ export async function loadCandidateAssessment({
     .limit(1);
 
   const repository = await findAssessmentRepository({ assessmentId, database });
+  const { clock, invitation } = await readAssessmentClock({
+    row,
+    now: new Date(),
+    database,
+  });
   const status = toAssessmentStatus(row.status);
   const environment = toAssessmentEnvironment(row.environment);
 
@@ -175,7 +192,9 @@ export async function loadCandidateAssessment({
     expectedHours: brief.expectedHours,
     deadlineDays: brief.deadlineDays,
     dueAt: row.dueAt,
-    isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now: new Date() }),
+    isOverdue: clock === AssessmentClockState.DeadlinePassed,
+    invitationExpiresAt: invitation?.expiresAt ?? null,
+    displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     environment,
     // Before acceptance nothing is stamped, so the preview falls back to the
     // version this environment will be accepted under.

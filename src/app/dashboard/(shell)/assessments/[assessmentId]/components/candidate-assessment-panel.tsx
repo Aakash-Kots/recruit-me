@@ -54,6 +54,9 @@ export async function CandidateAssessmentPanel({
           briefTitle={detail.briefTitle}
           expectedHours={detail.expectedHours}
           deadlineDays={detail.deadlineDays}
+          invitationExpiresAt={detail.invitationExpiresAt}
+          dueAt={detail.dueAt}
+          displayTimeZone={detail.displayTimeZone}
           hasLinkedGithub={detail.hasLinkedGithub}
           isWorkbench={detail.environment === AssessmentEnvironment.Workbench}
           briefBody={
