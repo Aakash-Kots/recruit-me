@@ -67,9 +67,9 @@ const UPLOAD_INTERRUPTED_MESSAGE = "The upload did not finish. Try again.";
 function ResumeHeader({ resume, uploadButton }: ResumeHeaderProps) {
   return (
     <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         {RESUME_PARSE_LIVE_STATUSES.includes(resume.parseStatus) ? <LiveDot /> : null}
-        <h2 className="truncate font-mono text-sm font-semibold">
+        <h2 className="max-w-full truncate font-mono text-sm font-semibold">
           {resume.originalFilename}
         </h2>
         <StatusLabel

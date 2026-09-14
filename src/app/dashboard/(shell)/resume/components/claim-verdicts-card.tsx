@@ -134,8 +134,8 @@ function ClaimVerdictRow({ item }: ClaimVerdictRowProps) {
           </span>
         </div>
 
-        <p className="text-sm font-medium">{item.statement}</p>
-        <p className="text-muted-foreground text-sm">{item.rationale}</p>
+        <p className="text-sm font-medium break-words">{item.statement}</p>
+        <p className="text-muted-foreground text-sm break-words">{item.rationale}</p>
 
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {/* The citation trail is the point of the feature: a verdict a reader
@@ -146,7 +146,7 @@ function ClaimVerdictRow({ item }: ClaimVerdictRowProps) {
               href={`${GITHUB_BASE_URL}/${citation.nameWithOwner}`}
               target="_blank"
               rel="noreferrer"
-              className="hover:text-foreground focus-visible:ring-ring/50 cursor-pointer rounded-sm font-mono underline underline-offset-4 outline-none focus-visible:ring-[3px]"
+              className="hover:text-foreground focus-visible:ring-ring/50 cursor-pointer rounded-sm font-mono break-all underline underline-offset-4 outline-none focus-visible:ring-[3px]"
             >
               {citation.nameWithOwner}
             </a>
