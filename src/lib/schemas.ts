@@ -130,6 +130,20 @@ import {
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
+import {
+  AssessmentChatMessagePayloadKind,
+  RecruiterChatClientFrameKind,
+  RecruiterChatServerFrameKind,
+  RecruiterChatToolName,
+} from "@/lib/enums/recruiter-chat";
+import {
+  RECRUITER_CHAT_LIST_LIMIT_MAX,
+  RECRUITER_CHAT_MESSAGE_MAX_CHARS,
+  RECRUITER_CHAT_PROTOCOL_VERSION,
+  RECRUITER_CHAT_RESOLVE_EVIDENCE_MAX_KEYS,
+  RECRUITER_CHAT_SEARCH_LIMIT_MAX,
+  RECRUITER_CHAT_SEARCH_QUERY_MAX_CHARS,
+} from "@/lib/constants/recruiter-chat";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
@@ -3352,4 +3366,239 @@ export const workbenchReasoningSnapshotEventSchema = z.object({
 });
 export type WorkbenchReasoningSnapshotEvent = z.infer<
   typeof workbenchReasoningSnapshotEventSchema
+>;
+
+// /////////////////////////////////////////////
+/* Recruiter assessment chat — tool inputs */
+// /////////////////////////////////////////////
+// Optional inputs are `.nullable()`, not `.optional()`: the strict JSON schema the
+// model receives forces every key required, so the model passes `null` to omit one.
+
+/** No arguments; the overview is fixed to the closure's assessment. */
+export const getAssessmentOverviewInputSchema = z.object({});
+export type GetAssessmentOverviewInput = z.infer<
+  typeof getAssessmentOverviewInputSchema
+>;
+
+/** A cursor-paged listing request over one assessment's activity. */
+export const recruiterChatPageInputSchema = z.object({
+  cursor: z.string().nullable(),
+  limit: z.number().int().min(1).max(RECRUITER_CHAT_LIST_LIMIT_MAX).nullable(),
+});
+export type RecruiterChatPageInput = z.infer<
+  typeof recruiterChatPageInputSchema
+>;
+
+/** No arguments; the pull requests are fixed to the closure's assessment. */
+export const getPullRequestsInputSchema = z.object({});
+export type GetPullRequestsInput = z.infer<typeof getPullRequestsInputSchema>;
+
+/** No arguments; the human review is fixed to the closure's assessment. */
+export const getHumanReviewInputSchema = z.object({});
+export type GetHumanReviewInput = z.infer<typeof getHumanReviewInputSchema>;
+
+/** No arguments; the sessions are fixed to the closure's assessment. */
+export const listAgentSessionsInputSchema = z.object({});
+export type ListAgentSessionsInput = z.infer<
+  typeof listAgentSessionsInputSchema
+>;
+
+/** A bounded window of one agent session's transcript rows. */
+export const getTranscriptWindowInputSchema = z.object({
+  agentSessionId: z.string().min(1),
+  fromOrdinal: z.number().int().nonnegative(),
+  toOrdinal: z.number().int().nonnegative(),
+});
+export type GetTranscriptWindowInput = z.infer<
+  typeof getTranscriptWindowInputSchema
+>;
+
+/** Whether to include the narrative alongside the reasoning-graph snapshot. */
+export const getReasoningGraphInputSchema = z.object({
+  includeNarrative: z.boolean().nullable(),
+});
+export type GetReasoningGraphInput = z.infer<
+  typeof getReasoningGraphInputSchema
+>;
+
+/** A batch of evidence keys to resolve back to their underlying items. */
+export const resolveEvidenceInputSchema = z.object({
+  keys: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(RECRUITER_CHAT_RESOLVE_EVIDENCE_MAX_KEYS),
+});
+export type ResolveEvidenceInput = z.infer<typeof resolveEvidenceInputSchema>;
+
+/** A case-insensitive search over one assessment's activity. */
+export const searchActivityInputSchema = z.object({
+  query: z.string().min(1).max(RECRUITER_CHAT_SEARCH_QUERY_MAX_CHARS),
+  limit: z.number().int().min(1).max(RECRUITER_CHAT_SEARCH_LIMIT_MAX).nullable(),
+});
+export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
+
+// /////////////////////////////////////////////
+/* Recruiter assessment chat — persistence */
+// /////////////////////////////////////////////
+
+// Text rows hold user prompts and assistant answers; tool rows hold the call and
+// its truncated result so a thread replays from the DB without re-running a tool.
+/** The stored `payload` of one persisted chat message. */
+export const assessmentChatMessagePayloadSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(AssessmentChatMessagePayloadKind.Text),
+    text: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AssessmentChatMessagePayloadKind.Tool),
+    callId: z.string(),
+    name: z.enum(RecruiterChatToolName),
+    args: z.unknown(),
+    result: z.string(),
+    truncated: z.boolean(),
+  }),
+]);
+export type AssessmentChatMessagePayload = z.infer<
+  typeof assessmentChatMessagePayloadSchema
+>;
+
+// /////////////////////////////////////////////
+/* Recruiter assessment chat — wire frames */
+// /////////////////////////////////////////////
+
+/** A frame the client sends up the chat socket. */
+export const assessmentChatClientFrameSchema = z.discriminatedUnion("kind", [
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    kind: z.literal(RecruiterChatClientFrameKind.UserMessage),
+    text: z.string().min(1).max(RECRUITER_CHAT_MESSAGE_MAX_CHARS),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    kind: z.literal(RecruiterChatClientFrameKind.Cancel),
+  }),
+  // The reconnect primitive: a reattaching tab replays server frames past the last
+  // `seq` it rendered; `null` means it has rendered none yet.
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    kind: z.literal(RecruiterChatClientFrameKind.Attach),
+    lastSeq: z.number().int().nonnegative().nullable(),
+  }),
+]);
+export type AssessmentChatClientFrame = z.infer<
+  typeof assessmentChatClientFrameSchema
+>;
+
+// Each frame carries a monotonic `seq` per thread (the replay clock) and the
+// `ordinal` of the persisted row it pertains to, so the client folds by ordinal.
+/** A frame the server sends down the chat socket. */
+export const assessmentChatServerFrameSchema = z.discriminatedUnion("kind", [
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.Delta),
+    ordinal: z.number().int().nonnegative(),
+    text: z.string(),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.ToolCall),
+    ordinal: z.number().int().nonnegative(),
+    callId: z.string(),
+    name: z.enum(RecruiterChatToolName),
+    args: z.unknown(),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.ToolResult),
+    ordinal: z.number().int().nonnegative(),
+    callId: z.string(),
+    name: z.enum(RecruiterChatToolName),
+    result: z.string(),
+    truncated: z.boolean(),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.Done),
+    ordinal: z.number().int().nonnegative(),
+    modelId: z.string().nullable(),
+    promptTokens: z.number().int().nonnegative().nullable(),
+    completionTokens: z.number().int().nonnegative().nullable(),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.Canceled),
+    ordinal: z.number().int().nonnegative(),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.Failed),
+    ordinal: z.number().int().nonnegative(),
+    message: z.string(),
+  }),
+  // No `ordinal`: the gap means the client's last `seq` fell out of the ring, so it
+  // must reload the whole thread from the DB rather than fold this frame.
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.ReplayGap),
+  }),
+]);
+export type AssessmentChatServerFrame = z.infer<
+  typeof assessmentChatServerFrameSchema
+>;
+
+// The signed claims the socket token carries; the WS upgrade re-checks membership
+// and assessment-in-org against the DB rather than trusting these alone.
+/** The payload a minted chat access token carries and the verifier returns. */
+export const assessmentChatAccessTokenPayloadSchema = z.object({
+  threadId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  organizationId: z.string().min(1),
+  userId: z.string().min(1),
+  /** Epoch milliseconds after which the upgrade closes with 4401. */
+  expiresAt: z.number().int().positive(),
+});
+export type AssessmentChatAccessTokenClaims = z.infer<
+  typeof assessmentChatAccessTokenPayloadSchema
+>;
+
+// /////////////////////////////////////////////
+/* Recruiter assessment chat — actions */
+// /////////////////////////////////////////////
+
+// `threadId` null asks the service to open a fresh thread and return its id, so the
+// overlay's "New chat" and its first-ever open share one action.
+/** Authorize a member and mint a socket token for one thread on one assessment. */
+export const mintAssessmentChatAccessSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  threadId: z.string().min(1).nullable(),
+});
+export type MintAssessmentChatAccessInput = z.infer<
+  typeof mintAssessmentChatAccessSchema
+>;
+
+/** List the chat threads on one assessment for the switcher, newest first. */
+export const listAssessmentChatThreadsSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+});
+export type ListAssessmentChatThreadsInput = z.infer<
+  typeof listAssessmentChatThreadsSchema
+>;
+
+/** Load one thread's full message history so the overlay can render it. */
+export const loadAssessmentChatThreadSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  threadId: z.string().min(1),
+});
+export type LoadAssessmentChatThreadInput = z.infer<
+  typeof loadAssessmentChatThreadSchema
 >;

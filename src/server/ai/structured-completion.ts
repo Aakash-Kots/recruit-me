@@ -18,6 +18,7 @@ import {
   StructuredCompletionTruncatedError,
 } from "@/lib/errors/ai";
 import { readOpenRouterUsage } from "@/lib/helpers/ai/read-openrouter-usage";
+import { toStrictJsonSchema } from "@/lib/helpers/ai/to-strict-json-schema";
 import type {
   CompletionMessage,
   OpenRouterPlugin,
@@ -85,27 +86,6 @@ function parseAgainstSchema<TResult>(
   return { ok: true, data: result.data };
 }
 
-/** Force every object node closed, which strict-mode schema enforcement requires. */
-function withClosedObjects(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(withClosedObjects);
-  if (node === null || typeof node !== "object") return node;
-
-  const mapped = Object.fromEntries(
-    Object.entries(node as Record<string, unknown>).map(([key, value]) => [
-      key,
-      withClosedObjects(value),
-    ]),
-  );
-  if (mapped.type !== "object") return mapped;
-
-  const properties = (mapped.properties ?? {}) as Record<string, unknown>;
-  return {
-    ...mapped,
-    additionalProperties: false,
-    required: Object.keys(properties),
-  };
-}
-
 /** Drop attached documents, keeping the text a correction turn still needs. */
 function toTextOnlyMessages(
   messages: CompletionMessage[],
@@ -155,7 +135,7 @@ function buildCompletionBody<TResult>({
     json_schema: {
       name: input.schemaName,
       strict: true,
-      schema: withClosedObjects(jsonSchema) as Record<string, unknown>,
+      schema: toStrictJsonSchema(jsonSchema) as Record<string, unknown>,
     },
   } as const;
 
