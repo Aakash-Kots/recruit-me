@@ -1,0 +1,20 @@
+import type { DefineToolInput, ToolDefinition } from "@/lib/types/ai";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Erases a typed definition into the heterogeneous-array shape. The loop validates
+// `raw` against `inputSchema` before calling execute, so the cast only recovers the
+// type the erasure dropped — it never asserts an unchecked shape.
+/** Tie a tool's input schema to its typed execute, returning the storable definition. */
+export function defineTool<TInput>(
+  input: DefineToolInput<TInput>,
+): ToolDefinition {
+  return {
+    name: input.name,
+    description: input.description,
+    inputSchema: input.inputSchema,
+    execute: (raw) => input.execute(raw as TInput),
+  };
+}

@@ -11,6 +11,33 @@ import {
 /** The port the daemon listens on inside the sandbox; E2B forwards it publicly. */
 export const WORKBENCH_DAEMON_PORT = 49_152;
 
+/** How often the daemon rescans `/proc` for listening dev-server ports. */
+export const WORKBENCH_PREVIEW_PORT_SCAN_INTERVAL_MS = 2_000;
+
+// A dev server restarting on a config change reappears within a scan or two, so
+// a port is only reported closed after this many consecutive absent scans.
+/** How many consecutive scans without a port before the watcher reports it closed. */
+export const WORKBENCH_PREVIEW_PORT_CLOSE_SCANS = 2;
+
+// The daemon's own port and E2B's envd, which listen in every sandbox and are
+// never a candidate's app; widen if the spike finds more always-on listeners.
+/** Ports the preview watcher never reports, since nothing a candidate started listens there. */
+export const WORKBENCH_PREVIEW_RESERVED_PORTS: readonly number[] = [
+  WORKBENCH_DAEMON_PORT,
+  49_983,
+];
+
+/** The token the preview origin template carries where a port is substituted. */
+export const WORKBENCH_PREVIEW_PORT_PLACEHOLDER = "{port}";
+
+/** E2B's forwarding domain, the tail of every public sandbox host `getHost` builds. */
+export const WORKBENCH_PREVIEW_FORWARDING_DOMAIN = "e2b.app";
+
+// Vite rejects a `Host` it does not recognise, and the forwarded host is a
+// per-port subdomain, so the whole domain is trusted rather than one host.
+/** The wildcard suffix a candidate's Vite server must allow so its preview loads. */
+export const WORKBENCH_PREVIEW_ALLOWED_HOST_SUFFIX = `.${WORKBENCH_PREVIEW_FORWARDING_DOMAIN}`;
+
 /** How long a running sandbox may sit without activity before the cron pauses it. */
 export const WORKBENCH_IDLE_PAUSE_MS = 15 * 60 * 1000;
 
@@ -187,6 +214,8 @@ export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   [AssessmentSessionEventKind.WorktreeCreated]: SessionEventSource.Daemon,
   [AssessmentSessionEventKind.WorktreeDeleted]: SessionEventSource.Daemon,
   [AssessmentSessionEventKind.FileSaved]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.PreviewPortOpened]: SessionEventSource.Daemon,
+  [AssessmentSessionEventKind.PreviewPortClosed]: SessionEventSource.Daemon,
   [AssessmentSessionEventKind.WorkbenchOpened]: SessionEventSource.Browser,
   [AssessmentSessionEventKind.WorkbenchHeartbeat]: SessionEventSource.Browser,
   [AssessmentSessionEventKind.VisibilityChanged]: SessionEventSource.Browser,
@@ -199,6 +228,7 @@ export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   [AssessmentSessionEventKind.FileOpened]: SessionEventSource.Browser,
   [AssessmentSessionEventKind.DiffPanelDwell]: SessionEventSource.Browser,
   [AssessmentSessionEventKind.DiffFileViewed]: SessionEventSource.Browser,
+  [AssessmentSessionEventKind.PreviewOpened]: SessionEventSource.Browser,
 };
 
 /** The longest duration any session event payload may report. */

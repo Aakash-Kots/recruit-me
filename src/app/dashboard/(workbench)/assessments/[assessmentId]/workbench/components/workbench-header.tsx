@@ -25,6 +25,7 @@ import {
 import { BrandMark } from "@/shared-components/brand-mark";
 import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
 import { useWorkbenchStore } from "@/stores/workbench-store";
+import { WorkbenchPreviewMenu } from "./workbench-preview-menu";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -188,8 +189,9 @@ export function WorkbenchHeader({ view }: WorkbenchHeaderProps) {
         <BreadcrumbTrail items={trail} />
       </div>
 
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 items-center justify-center gap-1">
         <PaneToggleGroup />
+        <WorkbenchPreviewMenu />
       </div>
 
       {repository !== null &&

@@ -18,6 +18,8 @@ import { createFsChannel } from "./fs/fs-channel.ts";
 import { pushWorktreeBranches } from "./git/push-worktree-branches.ts";
 import { createHonoClient } from "./hono-client/hono-client.ts";
 import { startLocalSocketServer } from "./ipc/local-socket-server.ts";
+import { createPortWatcher } from "./preview/port-watcher.ts";
+import { createPreviewProxyManager } from "./preview/preview-proxy-manager.ts";
 import { createTerminalChannel } from "./pty/terminal-channel.ts";
 import { createIpcEventHandler } from "./telemetry/ipc-event-handler.ts";
 import { createTelemetryForwarder } from "./telemetry/telemetry-forwarder.ts";
@@ -95,12 +97,26 @@ const worktrees: WorktreeManager = createWorktreeManager({
   supervisor,
   fs,
 });
+
+// Fronts each detected dev server with a Host-rewriting proxy so its forwarded
+// preview clears the framework's host check; the watcher drives its lifecycle.
+const previewProxies = createPreviewProxyManager();
+
+// Reads the same `readyWorktrees` the idle push does, so a listener's cwd is
+// attributed to a worktree; its scan loop stays idle until bootstrap starts it.
+const portWatcher = createPortWatcher({
+  broadcaster,
+  forwarder,
+  proxyManager: previewProxies,
+  readWorktrees: () => readyWorktrees,
+});
 startWorkbenchServer({
   env,
   broadcaster,
   terminals,
   agents,
   worktrees,
+  portWatcher,
   setupToken,
   fs,
 });
@@ -116,6 +132,8 @@ await startLocalSocketServer({
 // drain gives up on the first unaccepted batch, so a dead API cannot hang exit.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
+    portWatcher.stop();
+    previewProxies.stop();
     void forwarder.stop().finally(() => process.exit(0));
   });
 }
@@ -173,6 +191,8 @@ if (stage === WorkbenchBootstrapStage.Ready) {
   fs.adoptWorktrees(bootstrapWorktrees);
   baselineSha = bootstrapBaselineSha;
   readyWorktrees = bootstrapWorktrees;
+  // Only now are worktree paths on disk, so a listener's cwd can be attributed.
+  portWatcher.start();
 }
 
 // Measured from process start, so a slow clone shows up as a slow boot.

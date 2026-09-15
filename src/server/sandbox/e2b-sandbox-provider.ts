@@ -7,6 +7,8 @@ import {
 import {
   WORKBENCH_DAEMON_PORT,
   WORKBENCH_HEALTH_POLL_INTERVAL_MS,
+  WORKBENCH_PREVIEW_FORWARDING_DOMAIN,
+  WORKBENCH_PREVIEW_PORT_PLACEHOLDER,
   WORKBENCH_SANDBOX_CREATE_TIMEOUT_MS,
   WORKBENCH_SANDBOX_TIMEOUT_MS,
 } from "@/lib/constants/workbench";
@@ -17,6 +19,7 @@ import {
   SandboxProvisionError,
 } from "@/lib/errors/workbench";
 import type {
+  BuildPortOriginTemplateInput,
   CreateSandboxInput,
   RefreshSandboxTimeoutInput,
   SandboxHandle,
@@ -179,6 +182,29 @@ export function createE2bSandboxProvider(): SandboxProvider {
       } catch (error) {
         throw toSandboxError(error);
       }
+    },
+
+    buildPortOriginTemplate: ({
+      providerSandboxId,
+      daemonUrl,
+    }: BuildPortOriginTemplateInput): string | null => {
+      const template = `https://${WORKBENCH_PREVIEW_PORT_PLACEHOLDER}-${providerSandboxId}.${WORKBENCH_PREVIEW_FORWARDING_DOMAIN}`;
+
+      // The daemon URL came from `getHost` at create/resume, so substituting the
+      // daemon port must reproduce it exactly; a mismatch means the host format
+      // drifted, and linking a guessed host is worse than hiding the menu.
+      const daemonOrigin = template.replace(
+        WORKBENCH_PREVIEW_PORT_PLACEHOLDER,
+        String(WORKBENCH_DAEMON_PORT),
+      );
+      if (daemonOrigin !== daemonUrl) {
+        console.error(
+          `Preview origin ${daemonOrigin} does not match daemon URL ${daemonUrl}; hiding preview`,
+        );
+        return null;
+      }
+
+      return template;
     },
 
     readRuntimeState: async (

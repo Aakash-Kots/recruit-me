@@ -218,6 +218,13 @@
       "when": 1789350200601,
       "tag": "0030_slimy_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1789402870584,
+      "tag": "0031_greedy_firebird",
+      "breakpoints": true
     }
   ]
 }

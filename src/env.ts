@@ -36,6 +36,8 @@ export const env = createEnv({
     /** Sender for every email, on a domain verified in Resend. */
     EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
     OPENROUTER_API_KEY: z.string().min(1),
+    /** NVIDIA build (integrate.api.nvidia.com) key; powers the recruiter assessment chat. */
+    NVIDIA_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
     // Optional: the prompt judge falls back to OpenRouter without it, so a
     // checkout with neither variable set still scores.

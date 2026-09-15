@@ -31,6 +31,11 @@ const DAEMON_MANIFEST_PATH = join(import.meta.dir, "../package.json");
 
 const BASH_PREEXEC_TAG = "0.7.0";
 
+// The image runs on Bun, but a candidate's repo whose `dev` script shells out to
+// `node`/`npm` needs a real Node; pinned to one LTS tarball for a reproducible
+// image, the same reason bun is pinned rather than installed from a repo.
+const NODE_VERSION = "22.20.0";
+
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
@@ -74,7 +79,15 @@ if (claudeAgentSdkVersion === undefined) {
 // and copy sources resolve against this file's own directory unless told otherwise.
 const template = Template({ fileContextPath: join(import.meta.dir, "..") })
   .fromBaseImage()
-  .aptInstall(["git", "curl"])
+  // `xz-utils` unpacks the Node tarball; `git`/`curl` are the daemon's own needs.
+  .aptInstall(["git", "curl", "xz-utils"])
+  // Extracted into `/usr/local` as root so `node`/`npm`/`corepack` land on the
+  // base PATH every shell inherits, then corepack shims a repo's pnpm/yarn.
+  .runCmd(
+    `curl -fsSL https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1`,
+    { user: "root" },
+  )
+  .runCmd("corepack enable", { user: "root" })
   // Nothing in a sandbox can answer a credential prompt, so git must fail
   // instead of hanging when the helper returns nothing.
   .setEnvs({ GIT_TERMINAL_PROMPT: "0" })

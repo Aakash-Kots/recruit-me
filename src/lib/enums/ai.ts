@@ -61,6 +61,8 @@ export enum LlmCallStage {
   ModelBakeoff = "model_bakeoff",
   WorkbenchPromptScore = "workbench_prompt_score",
   WorkbenchReasoningGraph = "workbench_reasoning_graph",
+  /** The recruiter's tool-using chat over one assessment's record. */
+  RecruiterAssessmentChat = "recruiter_assessment_chat",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.
@@ -68,4 +70,19 @@ export enum LlmCallStage {
 export enum LlmProvider {
   OpenRouter = "openrouter",
   Gemini = "gemini",
+  Nvidia = "nvidia",
+}
+
+/** The kinds of event a streaming tool-using completion yields. */
+export enum ToolCompletionEventKind {
+  /** A fragment of the model's user-facing answer text. */
+  Delta = "delta",
+  /** The model asked to call a tool, with validated arguments. */
+  ToolCall = "tool_call",
+  /** A tool ran and produced a (possibly truncated) result. */
+  ToolResult = "tool_result",
+  /** The loop finished; carries usage and the served model. */
+  Done = "done",
+  /** The loop failed; carries a message. */
+  Failed = "failed",
 }

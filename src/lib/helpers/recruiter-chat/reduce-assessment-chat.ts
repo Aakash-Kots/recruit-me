@@ -1,0 +1,242 @@
+import {
+  AssessmentChatConnectionStatus,
+  AssessmentChatDispatchKind,
+  AssessmentChatMessagePayloadKind,
+  AssessmentChatMessageRole,
+  AssessmentChatMessageStatus,
+  RecruiterChatServerFrameKind,
+} from "@/lib/enums/recruiter-chat";
+import type { AssessmentChatServerFrame } from "@/lib/schemas";
+import type {
+  AssessmentChatDispatch,
+  AssessmentChatMessageView,
+  AssessmentChatState,
+  AssessmentChatTextMessageView,
+  AssessmentChatToolMessageView,
+} from "@/lib/types/recruiter-chat";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** The store's state before any thread is attached. */
+export const EMPTY_ASSESSMENT_CHAT_STATE: AssessmentChatState = {
+  threadId: null,
+  messages: [],
+  lastSeq: null,
+  connection: AssessmentChatConnectionStatus.Idle,
+  isTurnActive: false,
+  error: null,
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Insert or replace the row at an ordinal, keeping the list sorted by ordinal. */
+function upsertByOrdinal(
+  messages: AssessmentChatMessageView[],
+  next: AssessmentChatMessageView,
+): AssessmentChatMessageView[] {
+  const without = messages.filter((message) => message.ordinal !== next.ordinal);
+  return [...without, next].sort((a, b) => a.ordinal - b.ordinal);
+}
+
+/** The row at an ordinal, or undefined when the turn has not created it yet. */
+function findByOrdinal(
+  messages: AssessmentChatMessageView[],
+  ordinal: number,
+): AssessmentChatMessageView | undefined {
+  return messages.find((message) => message.ordinal === ordinal);
+}
+
+/** The next free ordinal, mirroring the server's `max + 1`. */
+function nextOrdinal(messages: AssessmentChatMessageView[]): number {
+  return messages.reduce((max, message) => Math.max(max, message.ordinal), -1) + 1;
+}
+
+/** Fold a validated server frame into the message list and turn flags. */
+function reduceServerFrame(
+  state: AssessmentChatState,
+  frame: AssessmentChatServerFrame,
+): AssessmentChatState {
+  // A gap means the client's last seq fell out of the ring; the hook reloads the
+  // thread from the DB, so the reducer must not advance seq past the gap here.
+  if (frame.kind === RecruiterChatServerFrameKind.ReplayGap) return state;
+
+  // Frames may be replayed; never fold one already seen, and always track the high
+  // water mark so a reconnecting tab re-attaches from the right place.
+  if (state.lastSeq !== null && frame.seq <= state.lastSeq) return state;
+  const withSeq: AssessmentChatState = { ...state, lastSeq: frame.seq };
+
+  switch (frame.kind) {
+    case RecruiterChatServerFrameKind.Delta: {
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      const priorText =
+        existing?.kind === AssessmentChatMessagePayloadKind.Text
+          ? existing.text
+          : "";
+      const row: AssessmentChatTextMessageView = {
+        kind: AssessmentChatMessagePayloadKind.Text,
+        ordinal: frame.ordinal,
+        role: AssessmentChatMessageRole.Assistant,
+        status: AssessmentChatMessageStatus.Streaming,
+        text: priorText + frame.text,
+      };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, row),
+        isTurnActive: true,
+      };
+    }
+    case RecruiterChatServerFrameKind.ToolCall: {
+      const row: AssessmentChatToolMessageView = {
+        kind: AssessmentChatMessagePayloadKind.Tool,
+        ordinal: frame.ordinal,
+        callId: frame.callId,
+        name: frame.name,
+        args: frame.args,
+        result: null,
+        truncated: false,
+      };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, row),
+        isTurnActive: true,
+      };
+    }
+    case RecruiterChatServerFrameKind.ToolResult: {
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      const base: AssessmentChatToolMessageView =
+        existing?.kind === AssessmentChatMessagePayloadKind.Tool
+          ? existing
+          : {
+              kind: AssessmentChatMessagePayloadKind.Tool,
+              ordinal: frame.ordinal,
+              callId: frame.callId,
+              name: frame.name,
+              args: null,
+              result: null,
+              truncated: false,
+            };
+      const row: AssessmentChatToolMessageView = {
+        ...base,
+        result: frame.result,
+        truncated: frame.truncated,
+      };
+      return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
+    }
+    case RecruiterChatServerFrameKind.Done: {
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      if (existing?.kind !== AssessmentChatMessagePayloadKind.Text) {
+        return { ...withSeq, isTurnActive: false };
+      }
+      const row: AssessmentChatTextMessageView = {
+        ...existing,
+        status: AssessmentChatMessageStatus.Completed,
+      };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, row),
+        isTurnActive: false,
+      };
+    }
+    case RecruiterChatServerFrameKind.Canceled:
+    case RecruiterChatServerFrameKind.Failed: {
+      const message =
+        frame.kind === RecruiterChatServerFrameKind.Failed ? frame.message : null;
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      const row: AssessmentChatTextMessageView =
+        existing?.kind === AssessmentChatMessagePayloadKind.Text
+          ? { ...existing, status: AssessmentChatMessageStatus.Failed }
+          : {
+              kind: AssessmentChatMessagePayloadKind.Text,
+              ordinal: frame.ordinal,
+              role: AssessmentChatMessageRole.Assistant,
+              status: AssessmentChatMessageStatus.Failed,
+              text: "",
+            };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, row),
+        isTurnActive: false,
+        error: message,
+      };
+    }
+  }
+}
+
+// /////////////////////////////////////////////
+/* Helpers — export */
+// /////////////////////////////////////////////
+
+/** Fold one dispatch into the chat state; pure, so the store is a thin wrapper. */
+export function reduceAssessmentChat(
+  state: AssessmentChatState,
+  action: AssessmentChatDispatch,
+): AssessmentChatState {
+  switch (action.kind) {
+    case AssessmentChatDispatchKind.ThreadReset:
+      return {
+        ...EMPTY_ASSESSMENT_CHAT_STATE,
+        connection: state.connection,
+      };
+    case AssessmentChatDispatchKind.ThreadLoaded:
+      return {
+        ...state,
+        threadId: action.thread.threadId,
+        messages: [...action.thread.messages].sort(
+          (a, b) => a.ordinal - b.ordinal,
+        ),
+        lastSeq: null,
+        isTurnActive: action.thread.messages.some(
+          (message) =>
+            message.kind === AssessmentChatMessagePayloadKind.Text &&
+            message.status === AssessmentChatMessageStatus.Streaming,
+        ),
+        error: null,
+      };
+    case AssessmentChatDispatchKind.ConnectionChanged:
+      return { ...state, connection: action.connection };
+    case AssessmentChatDispatchKind.UserMessageSent: {
+      const row: AssessmentChatTextMessageView = {
+        kind: AssessmentChatMessagePayloadKind.Text,
+        ordinal: nextOrdinal(state.messages),
+        role: AssessmentChatMessageRole.User,
+        status: AssessmentChatMessageStatus.Completed,
+        text: action.text,
+      };
+      return {
+        ...state,
+        messages: upsertByOrdinal(state.messages, row),
+        isTurnActive: true,
+        error: null,
+      };
+    }
+    case AssessmentChatDispatchKind.ServerFrame:
+      return reduceServerFrame(state, action.frame);
+    case AssessmentChatDispatchKind.TurnTimedOut: {
+      // A stale timer that fires after the turn already settled must not resurrect
+      // a failure or clobber a completed answer.
+      if (!state.isTurnActive) return state;
+      const last = state.messages.at(-1);
+      const row: AssessmentChatTextMessageView =
+        last?.kind === AssessmentChatMessagePayloadKind.Text &&
+        last.role === AssessmentChatMessageRole.Assistant
+          ? { ...last, status: AssessmentChatMessageStatus.Failed }
+          : {
+              kind: AssessmentChatMessagePayloadKind.Text,
+              ordinal: nextOrdinal(state.messages),
+              role: AssessmentChatMessageRole.Assistant,
+              status: AssessmentChatMessageStatus.Failed,
+              text: "",
+            };
+      return {
+        ...state,
+        messages: upsertByOrdinal(state.messages, row),
+        isTurnActive: false,
+        error: action.message,
+      };
+    }
+  }
+}

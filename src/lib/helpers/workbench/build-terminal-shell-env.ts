@@ -1,3 +1,4 @@
+import { buildPreviewHostEnv } from "@/lib/helpers/workbench/build-preview-host-env";
 import type { BuildTerminalShellEnvInput } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -26,5 +27,6 @@ export function buildTerminalShellEnv({
     // failed auth errors out instead of hanging on a prompt nothing can answer.
     GIT_TERMINAL_PROMPT: "0",
     WORKBENCH_PTY_ID: worktreeId,
+    ...buildPreviewHostEnv(),
   };
 }
