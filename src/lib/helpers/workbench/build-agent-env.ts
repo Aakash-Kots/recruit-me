@@ -1,3 +1,4 @@
+import { buildPreviewHostEnv } from "@/lib/helpers/workbench/build-preview-host-env";
 import type { BuildAgentEnvInput } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -23,5 +24,8 @@ export function buildAgentEnv({
     LANG: processEnv.LANG ?? "C.UTF-8",
     TERM: "xterm-256color",
     CLAUDE_CODE_OAUTH_TOKEN: credentialToken,
+    // Parity with the PTY: a dev server the agent starts must bind and accept the
+    // forwarded Host too, so its preview is reachable like a terminal-started one.
+    ...buildPreviewHostEnv(),
   };
 }

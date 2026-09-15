@@ -47,11 +47,13 @@ describe("buildAgentEnv", () => {
     ).toEqual([
       "CLAUDE_CODE_OAUTH_TOKEN",
       "HOME",
+      "HOST",
       "LANG",
       "PATH",
       "SHELL",
       "TERM",
       "USER",
+      "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS",
     ]);
   });
 

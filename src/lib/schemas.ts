@@ -2019,6 +2019,9 @@ export const listeningPortSchema = z.object({
   processName: z.string().nullable(),
   worktreeId: z.string().min(1).nullable(),
   openedAt: z.number().int().nonnegative(),
+  // The daemon's Host-rewriting proxy port E2B forwards; the browser links here
+  // so the dev server sees a localhost Host. Null from a daemon predating it.
+  previewPort: previewPortSchema.nullable().default(null),
 });
 export type ListeningPort = z.infer<typeof listeningPortSchema>;
 
