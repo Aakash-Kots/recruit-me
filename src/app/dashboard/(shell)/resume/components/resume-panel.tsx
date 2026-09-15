@@ -23,7 +23,7 @@ export async function ResumePanel() {
   const isResumeParsed = resume?.parseStatus === ResumeParseStatus.Parsed;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader
         title="Resume"
         meta="Your experience, skills, and education, read from your latest document."

@@ -47,7 +47,7 @@ function ExperienceRow({ experience }: ExperienceRowProps) {
       </div>
       <p className="text-muted-foreground text-sm">{experience.companyName}</p>
       {experience.description ? (
-        <p className="text-muted-foreground mt-1 text-sm whitespace-pre-line">
+        <p className="text-muted-foreground mt-1 max-w-prose text-sm whitespace-pre-line">
           {experience.description}
         </p>
       ) : null}

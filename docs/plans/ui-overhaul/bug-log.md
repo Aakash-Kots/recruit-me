@@ -61,6 +61,10 @@ IDs increase globally and are never reused.
   `AlertBanner`'s icon renders in the text colour instead of its tone. In `alert.tsx`, `[&>svg]:text-current` overrides the banner's `text-status-*` icon class.
   Repro: any amber, red or green `AlertBanner`, e.g. Settings with `?github=request_pending`; inspect the icon's computed colour.
 
+- **UI-025** · `visual` · `major` · fixed ([#78](https://github.com/Aakash-Kots/recruit-me/pull/78))
+  Every sidebar page got `px-6 py-6` from the shell, but each panel then wrapped itself in its own `mx-auto max-w-{2xl|3xl|4xl|5xl|6xl}` cap. Six different caps made padding look inconsistent and wasted width on wide screens. The shell now owns padding and width once (`px-4 py-6 sm:px-6`, a single `max-w-[120rem]` cap that only bites on ultra-wide monitors); panels no longer set a page-level max-width, forms cap their own fields, and long prose caps with `max-w-prose`.
+  Repro: any sidebar page at 1440px+ width, before the fix, next to another with a different cap.
+
 ---
 
 ## Public and auth
@@ -163,7 +167,7 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/pipelines/[pipelineId]`
 
-- **UI-019** · `visual` · `major` · open
+- **UI-019** · `visual` · `major` · fixed ([#78](https://github.com/Aakash-Kots/recruit-me/pull/78) shell cause; the kit `StageIndicator` cause remains)
   Horizontally scrolling content widens the whole page inside the shell. There are two causes. First, `SidebarInset` is a `flex-1` item with no `min-w-0`. Second, the kit `StageIndicator`'s `sr-only` span is absolutely positioned, so it escapes any scroll container that isn't itself positioned. The pipeline Board works around both on its scroller (`relative` + `contain: inline-size`), but the root causes in the shell and kit remain.
   Repro: before the workaround, `/pipelines/[pipelineId]?view=board` at 1024px width → the page gains a horizontal scrollbar.
 

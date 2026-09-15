@@ -9,10 +9,7 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 /** Placeholder shaped like the brief editor's header, form boxes and preview while the brief loads. */
 export default function BriefLoading() {
   return (
-    <div
-      aria-busy="true"
-      className="mx-auto flex w-full max-w-6xl flex-col gap-6"
-    >
+    <div aria-busy="true" className="flex w-full flex-col gap-6">
       <span className="sr-only">Loading</span>
 
       <div className="border-border flex items-center gap-3 border-b pb-4">

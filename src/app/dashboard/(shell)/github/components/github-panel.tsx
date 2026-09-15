@@ -25,7 +25,7 @@ export async function GithubPanel({ errorParam }: GithubPanelProps) {
   const connection = await findGithubConnection({ userId: user.id });
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader
         title="GitHub"
         meta={

@@ -122,7 +122,7 @@ export async function CandidateAssessmentsPanel({
   const visible = listState === AssessmentListState.Closed ? closed : open;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader
         title="Assessments"
         meta="When a business invites you to build a take-home, it shows up here."

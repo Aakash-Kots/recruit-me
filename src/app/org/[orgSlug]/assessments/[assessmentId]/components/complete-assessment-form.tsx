@@ -67,7 +67,7 @@ export function CompleteAssessmentForm({
   }
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+    <form className="flex max-w-2xl flex-col gap-3" onSubmit={handleSubmit}>
       <div className="flex items-center gap-2">
         <Switch
           id={`assessment-move-${assessmentId}`}

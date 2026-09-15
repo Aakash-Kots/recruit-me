@@ -47,7 +47,7 @@ export async function CandidateAssessmentPanel({
 
   if (detail.status === AssessmentStatus.Invited) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="flex w-full flex-col gap-6">
         <AssessmentAcceptance
           assessmentId={detail.id}
           workspaceName={detail.workspaceName}
@@ -93,7 +93,7 @@ export async function CandidateAssessmentPanel({
       : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <AssessmentProgress
         detail={detail}
         pullRequests={pullRequests}

@@ -122,7 +122,7 @@ export function PipelineDetailsForm({
       <ListBox>
         <ListBoxHeader variant={ListBoxHeaderVariant.Title} title="Details" />
 
-        <div className="flex flex-col gap-4 p-4">
+        <div className="flex max-w-2xl flex-col gap-4 p-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pipeline-name">Name</Label>
             <Input
