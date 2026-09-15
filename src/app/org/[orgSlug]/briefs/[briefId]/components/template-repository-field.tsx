@@ -3,8 +3,8 @@
 import { CheckCircle, Warning } from "@phosphor-icons/react";
 import { useState } from "react";
 import { checkBriefTemplateRepository } from "@/app/org/[orgSlug]/actions";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import type { TemplateRepositoryCheck } from "@/lib/types/assessments";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 
@@ -50,60 +50,69 @@ export function TemplateRepositoryField({
     setIsChecking(true);
     setErrorMessage(null);
 
-    const result = await checkBriefTemplateRepository({
-      organizationId,
-      templateRepositoryFullName,
-    });
-    setIsChecking(false);
-    setCheckedValue(templateRepositoryFullName);
-    if (!result.ok) {
-      setCheck(null);
-      setErrorMessage(result.error.message);
-      return;
-    }
+    try {
+      const result = await checkBriefTemplateRepository({
+        organizationId,
+        templateRepositoryFullName,
+      });
+      setCheckedValue(templateRepositoryFullName);
+      if (!result.ok) {
+        setCheck(null);
+        setErrorMessage(result.error.message);
+        return;
+      }
 
-    // GitHub's own casing is written back, because that is the spelling the
-    // repository has to be generated from later.
-    setCheck(result.data);
-    setCheckedValue(result.data.fullName);
-    onChange(result.data.fullName);
+      // GitHub's own casing is written back, because that is the spelling the
+      // repository has to be generated from later.
+      setCheck(result.data);
+      setCheckedValue(result.data.fullName);
+      onChange(result.data.fullName);
+    } catch {
+      setCheck(null);
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsChecking(false);
+    }
   }
 
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="brief-template">Template repository</Label>
+      <p className="text-muted-foreground text-xs text-pretty">
+        Optional. Each candidate gets a private repository generated from this
+        one. It must be a template repository the GitHub App can see.
+      </p>
       <Input
         id="brief-template"
         value={value}
         placeholder="acme/take-home-template"
         disabled={isBusy}
+        className="font-mono text-sm"
         onChange={(event) => onChange(event.target.value)}
         onBlur={handleBlur}
       />
-      <p className="text-muted-foreground text-xs text-pretty">
-        Optional. Each candidate gets a private repository generated from this
-        one. It must be a template repository the GitHub App can see.
-      </p>
 
       {isChecking ? (
-        <span className="text-muted-foreground font-mono text-xs">
+        <span role="status" className="text-muted-foreground font-mono text-xs">
           Checking with GitHub…
         </span>
       ) : null}
 
       {check === null ? null : (
-        <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
-          <CheckCircle aria-hidden className="size-3.5" />
-          {check.fullName} · template · {check.isPrivate ? "private" : "public"}{" "}
-          · {check.defaultBranch}
+        <span className="flex items-center gap-1.5 font-mono text-xs">
+          <CheckCircle aria-hidden className="text-status-green size-3.5" />
+          <span className="text-muted-foreground">
+            {check.fullName} · template · {check.isPrivate ? "private" : "public"}{" "}
+            · {check.defaultBranch}
+          </span>
         </span>
       )}
 
       {errorMessage === null ? null : (
-        <Alert variant="destructive">
-          <Warning />
-          <AlertDescription>{errorMessage}</AlertDescription>
-        </Alert>
+        <p role="alert" className="text-status-red flex items-start gap-1.5 text-xs">
+          <Warning aria-hidden className="mt-px size-3.5 shrink-0" />
+          {errorMessage}
+        </p>
       )}
     </div>
   );

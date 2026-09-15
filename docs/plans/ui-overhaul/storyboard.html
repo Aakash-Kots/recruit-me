@@ -1,0 +1,2018 @@
+<title>recruit-me Shell Storyboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<style>
+:root, .mock[data-mock="light"] {
+  --page: #f3f3f3;
+  --bg: #ffffff;
+  --fg: #0a0a0a;
+  --subtle: #fafafa;
+  --muted: #f5f5f5;
+  --muted-fg: #737373;
+  --border: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --primary: #1f883d;
+  --primary-fg: #ffffff;
+  --accent: #dafbe1;
+  --accent-fg: #0a3622;
+  --green-fg: #1a7f37; --green-bg: #dafbe1; --green-bd: #aceebb;
+  --amber-fg: #9a6700; --amber-bg: #fff8c5; --amber-bd: #eac54f;
+  --purple-fg: #8250df; --purple-bg: #fbefff; --purple-bd: #d8b9ff;
+  --red-fg: #cf222e; --red-bg: #ffebe9; --red-bd: #ffcecb;
+  --solid-purple: #8250df; --solid-red: #cf222e;
+  --c0: #ebedf0; --c1: #9be9a8; --c2: #40c463; --c3: #30a14e; --c4: #216e39; --c5: #0e4429;
+  --t-green: #116329; --t-blue: #0969da; --t-yellow: #9a6700; --t-magenta: #8250df;
+  --av-l: 0.9; --av-fg-l: 0.34;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -16px rgba(0,0,0,.18);
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --radius: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #161616;
+    --bg: #0a0a0a;
+    --fg: #fafafa;
+    --subtle: #171717;
+    --muted: #262626;
+    --muted-fg: #a1a1a1;
+    --border: #262626;
+    --border-strong: #383838;
+    --primary: #3fb950;
+    --primary-fg: #04160a;
+    --accent: #0e2b16;
+    --accent-fg: #aff5b4;
+    --green-fg: #3fb950; --green-bg: rgba(46,160,67,.15); --green-bd: rgba(46,160,67,.4);
+    --amber-fg: #d29922; --amber-bg: rgba(187,128,9,.15); --amber-bd: rgba(187,128,9,.4);
+    --purple-fg: #bc8cff; --purple-bg: rgba(163,113,247,.15); --purple-bd: rgba(163,113,247,.4);
+    --red-fg: #ff7b72; --red-bg: rgba(248,81,73,.15); --red-bd: rgba(248,81,73,.4);
+    --solid-purple: #8957e5; --solid-red: #da3633;
+    --c0: #161b22; --c1: #0e4429; --c2: #006d32; --c3: #26a641; --c4: #39d353; --c5: #aff5b4;
+    --t-green: #3fb950; --t-blue: #58a6ff; --t-yellow: #d29922; --t-magenta: #bc8cff;
+    --av-l: 0.34; --av-fg-l: 0.9;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+  }
+}
+:root[data-theme="dark"], .mock[data-mock="dark"] {
+  --page: #161616;
+  --bg: #0a0a0a;
+  --fg: #fafafa;
+  --subtle: #171717;
+  --muted: #262626;
+  --muted-fg: #a1a1a1;
+  --border: #262626;
+  --border-strong: #383838;
+  --primary: #3fb950;
+  --primary-fg: #04160a;
+  --accent: #0e2b16;
+  --accent-fg: #aff5b4;
+  --green-fg: #3fb950; --green-bg: rgba(46,160,67,.15); --green-bd: rgba(46,160,67,.4);
+  --amber-fg: #d29922; --amber-bg: rgba(187,128,9,.15); --amber-bd: rgba(187,128,9,.4);
+  --purple-fg: #bc8cff; --purple-bg: rgba(163,113,247,.15); --purple-bd: rgba(163,113,247,.4);
+  --red-fg: #ff7b72; --red-bg: rgba(248,81,73,.15); --red-bd: rgba(248,81,73,.4);
+  --solid-purple: #8957e5; --solid-red: #da3633;
+  --c0: #161b22; --c1: #0e4429; --c2: #006d32; --c3: #26a641; --c4: #39d353; --c5: #aff5b4;
+  --t-green: #3fb950; --t-blue: #58a6ff; --t-yellow: #d29922; --t-magenta: #bc8cff;
+  --av-l: 0.34; --av-fg-l: 0.9;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+}
+
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--fg); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button { font-family: inherit; }
+
+/* ---------- Page chrome ---------- */
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.intro { padding: 44px 0 28px; }
+.eyebrow { font: 500 11.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-fg); }
+.intro h1 { font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.025em; margin: 8px 0 0; text-wrap: balance; }
+.intro p { max-width: 68ch; color: var(--muted-fg); margin: 10px 0 0; font-size: 15px; }
+.decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 24px 0 0; }
+.decisions div { background: var(--bg); padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
+.decisions dt { font: 500 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); }
+.decisions dd { margin: 0; font-size: 13.5px; }
+
+.bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--page) 85%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+.bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 52px; }
+.jumps { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.jumps a { font-size: 13px; color: var(--muted-fg); text-decoration: none; padding: 5px 9px; border-radius: 6px; white-space: nowrap; }
+.jumps a:hover { color: var(--fg); background: var(--muted); }
+.seg-wrap { display: flex; align-items: center; gap: 10px; flex: none; }
+.seg-wrap > span { font-size: 12.5px; color: var(--muted-fg); }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; background: var(--bg); }
+.seg button { font: 500 12.5px var(--sans); padding: 5px 11px; background: transparent; color: var(--muted-fg); border: 0; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+
+.frame { padding-top: 56px; scroll-margin-top: 40px; }
+.frame-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 14px; }
+.route { font: 500 12px var(--mono); color: var(--muted-fg); }
+.frame-h h2 { font-size: 21px; font-weight: 600; letter-spacing: -.015em; margin: 3px 0 0; }
+.frame-h p { margin: 4px 0 0; color: var(--muted-fg); max-width: 72ch; }
+.side { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 9px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--muted-fg); white-space: nowrap; background: var(--bg); }
+.scroller { overflow-x: auto; border-radius: 10px; box-shadow: var(--shadow); }
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0 0; padding: 0; list-style: none; }
+.notes li { font-size: 13px; color: var(--muted-fg); display: flex; gap: 8px; align-items: baseline; }
+.notes b { font: 500 11px var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--border); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.notes code, .frame-h code, .kit-note code { font: 12px var(--mono); color: var(--fg); }
+footer.end { padding: 64px 0 80px; color: var(--muted-fg); font-size: 13px; }
+@media (max-width: 860px) { .notes { grid-template-columns: 1fr; } .seg-wrap > span { display: none; } }
+
+/* ---------- Mock primitives ---------- */
+.mock { background: var(--bg); color: var(--fg); border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; min-width: 1060px; font-size: 14px; }
+.ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.hstack { display: flex; align-items: center; gap: 8px; }
+.stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.muted { color: var(--muted-fg); }
+.small { font-size: 12.5px; }
+.mono { font-family: var(--mono); }
+.tnum { font-variant-numeric: tabular-nums; }
+.strong { font-weight: 600; }
+.link { color: var(--fg); font-weight: 600; text-decoration: none; }
+.link:hover { color: var(--primary); text-decoration: underline; }
+
+.m-top { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 20px; background: var(--subtle); }
+.mark { width: 30px; height: 30px; border-radius: 7px; background: var(--fg); color: var(--bg); display: grid; place-items: center; font: 600 12px var(--mono); letter-spacing: -.04em; }
+.crumbs { display: flex; align-items: center; gap: 2px; font-size: 14px; margin-left: 6px; }
+.crumbs a { color: var(--fg); padding: 4px 7px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.crumbs a:hover { background: var(--muted); }
+.crumbs .sep { color: var(--border-strong); font-size: 16px; }
+.crumbs .cur { font-weight: 600; padding: 4px 7px; }
+.org-sq { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font: 600 10px var(--sans); background: var(--accent); color: var(--accent-fg); }
+.jump { display: flex; align-items: center; gap: 8px; width: 300px; height: 32px; padding: 0 6px 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--muted-fg); font-size: 13px; background: var(--bg); }
+.jump span { flex: 1; }
+kbd { font: 500 11px var(--mono); border: 1px solid var(--border-strong); border-radius: 4px; padding: 1px 5px; color: var(--muted-fg); background: var(--subtle); }
+.icon-btn { width: 32px; height: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--muted-fg); display: grid; place-items: center; position: relative; cursor: pointer; }
+.icon-btn .ping { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); border: 2px solid var(--bg); }
+
+.m-tabs { display: flex; gap: 2px; padding: 0 12px; background: var(--subtle); border-bottom: 1px solid var(--border); }
+.tab { display: flex; align-items: center; position: relative; padding: 0 0 8px; color: var(--fg); text-decoration: none; font-size: 14px; }
+.tab > span { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; }
+.tab:hover > span { background: var(--muted); }
+.tab .ic { color: var(--muted-fg); }
+.tab.on { font-weight: 600; }
+.tab.on .ic { color: var(--fg); }
+.tab.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--primary); }
+.count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--muted); font: 500 12px/18px var(--sans); text-align: center; color: var(--fg); }
+
+.m-body { padding: 24px 28px 32px; }
+.grid-aside { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+.grid-left { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; align-items: start; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--subtle); color: var(--fg); font: 500 13px/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--muted); }
+.btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+.btn.primary:hover { filter: brightness(.95); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted-fg); }
+.btn.ghost:hover { background: var(--muted); color: var(--fg); }
+.btn.danger { color: var(--red-fg); }
+.btn.danger:hover { background: var(--red-bg); border-color: var(--red-bd); }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn.block { width: 100%; }
+
+.label { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border-strong); font: 500 12px/1 var(--sans); color: var(--muted-fg); white-space: nowrap; background: transparent; }
+.label.green { color: var(--green-fg); border-color: var(--green-bd); background: var(--green-bg); }
+.label.amber { color: var(--amber-fg); border-color: var(--amber-bd); background: var(--amber-bg); }
+.label.purple { color: var(--purple-fg); border-color: var(--purple-bd); background: var(--purple-bg); }
+.label.red { color: var(--red-fg); border-color: var(--red-bd); background: var(--red-bg); }
+.label.tag { color: var(--accent-fg); background: var(--accent); border-color: transparent; }
+.state { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font: 500 14px/1 var(--sans); }
+.state.green { background: var(--primary); color: var(--primary-fg); }
+.state.purple { background: var(--solid-purple); color: #fff; }
+.state.red { background: var(--solid-red); color: #fff; }
+.state.gray { background: var(--muted); color: var(--fg); }
+
+.avatar { --h: 150; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 600 12px/1 var(--sans); flex: none; background: oklch(var(--av-l) 0.05 var(--h)); color: oklch(var(--av-fg-l) 0.07 var(--h)); }
+.avatar.sm { width: 24px; height: 24px; font-size: 10px; }
+.avatar.xs { width: 20px; height: 20px; font-size: 9px; }
+.avatar.xl { width: 240px; height: 240px; font-size: 64px; font-weight: 500; border: 1px solid var(--border); }
+
+.box { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); min-width: 0; }
+.box-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 16px; background: var(--subtle); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+.box-h h4 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.rows > * + * { border-top: 1px solid var(--border); }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.row:hover { background: var(--subtle); }
+.box-f { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 9px 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-fg); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.dist { display: flex; gap: 2px; height: 8px; width: 170px; border-radius: 4px; overflow: hidden; background: var(--muted); }
+.dist span { display: block; }
+.pips { display: inline-flex; gap: 2px; }
+.pips i { width: 7px; height: 7px; border-radius: 2px; background: var(--muted); border: 1px solid var(--border-strong); }
+.pips i.on { background: var(--primary); border-color: var(--primary); }
+.stage { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+
+.h1 { font-size: 22px; font-weight: 600; letter-spacing: -.015em; margin: 0; line-height: 1.25; }
+.h1 .num { font-weight: 400; color: var(--muted-fg); font-family: var(--mono); font-size: 18px; margin-left: 6px; }
+.page-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+
+/* Overview */
+.org-h { display: flex; align-items: center; gap: 14px; }
+.org-av { width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; font: 600 20px var(--sans); background: var(--accent); color: var(--accent-fg); border: 1px solid var(--border); }
+.prow { display: grid; grid-template-columns: minmax(0, 1fr) 170px 72px; gap: 20px; }
+.rrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 56px; gap: 12px; }
+.date { width: 40px; flex: none; border: 1px solid var(--border); border-radius: var(--radius); text-align: center; overflow: hidden; }
+.date span { display: block; font: 600 9.5px/16px var(--mono); letter-spacing: .08em; background: var(--subtle); color: var(--muted-fg); border-bottom: 1px solid var(--border); }
+.date b { display: block; font: 600 16px/24px var(--sans); }
+.section-title { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+.activity { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.activity li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; font-size: 13px; }
+.activity .ic { margin-top: 2px; color: var(--muted-fg); }
+
+/* Pipeline */
+.filterbar { display: flex; gap: 8px; margin-bottom: 16px; }
+.finput { flex: 1; display: flex; align-items: center; height: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+.finput .btn { border: 0; border-right: 1px solid var(--border-strong); border-radius: 0; height: 100%; }
+.finput .q { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 10px; font: 13px var(--mono); color: var(--muted-fg); }
+.finput .q b { color: var(--fg); font-weight: 500; }
+.toggle-open { display: flex; gap: 14px; font-size: 14px; }
+.toggle-open a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--muted-fg); }
+.toggle-open a.on { color: var(--fg); font-weight: 600; }
+.lrow { display: grid; grid-template-columns: 32px minmax(0, 1fr) 150px 116px 44px 64px; gap: 14px; }
+.lrow .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.lrow .who > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+.score { font: 500 13px var(--mono); text-align: right; }
+.upd { text-align: right; }
+
+/* Lead */
+.tl { position: relative; display: flex; flex-direction: column; }
+.tl::before { content: ""; position: absolute; left: 15px; top: 16px; bottom: 16px; width: 2px; background: var(--border); }
+.tl-item { position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; }
+.tl-item.event { align-items: center; font-size: 13px; color: var(--muted-fg); }
+.tl-item.event b { color: var(--fg); font-weight: 600; }
+.tl-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--muted); color: var(--muted-fg); border: 3px solid var(--bg); position: relative; z-index: 1; }
+.tl-dot.green { background: var(--green-bg); color: var(--green-fg); }
+.tl-dot.amber { background: var(--amber-bg); color: var(--amber-fg); }
+.tl-dot.purple { background: var(--purple-bg); color: var(--purple-fg); }
+.tl-item > .avatar { border: 3px solid var(--bg); width: 36px; height: 36px; margin: -2px; position: relative; z-index: 1; }
+.comment { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.comment-h { display: flex; justify-content: space-between; align-items: center; background: var(--subtle); padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; border-radius: var(--radius) var(--radius) 0 0; }
+.comment-b { padding: 12px 14px; font-size: 14px; }
+.comment-b p { margin: 0; }
+.composer .comment-b { min-height: 72px; color: var(--muted-fg); }
+.composer .comment-f { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-top: 1px solid var(--border); }
+.meta { display: flex; flex-direction: column; }
+.meta section { padding: 14px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.meta section:first-child { padding-top: 0; }
+.meta h5 { margin: 0; display: flex; justify-content: space-between; align-items: center; font: 600 12px var(--sans); color: var(--muted-fg); }
+.meta .wrap-l { display: flex; flex-wrap: wrap; gap: 6px; }
+.meter { height: 6px; border-radius: 3px; background: var(--muted); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--primary); border-radius: 3px; }
+.kv { display: flex; justify-content: space-between; gap: 8px; }
+
+/* Profile */
+.bio { display: flex; flex-direction: column; gap: 14px; }
+.bio .name { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; }
+.bio .handle { font: 400 17px var(--mono); color: var(--muted-fg); }
+.bio ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.bio li { display: flex; align-items: center; gap: 8px; }
+.bio li .ic { color: var(--muted-fg); }
+.checklist { list-style: none; margin: 0; padding: 0; }
+.checklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 10px 14px; font-size: 13px; }
+.checklist li + li { border-top: 1px solid var(--border); }
+.checklist .ok { width: 18px; height: 18px; border-radius: 50%; background: var(--primary); color: var(--primary-fg); display: grid; place-items: center; }
+.checklist .ok .ic { width: 12px; height: 12px; stroke-width: 2; }
+.checklist .todo { width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed var(--border-strong); }
+.pinned { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.repo { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.repo .top { display: flex; align-items: center; gap: 8px; }
+.repo .top .ic { color: var(--muted-fg); }
+.repo p { margin: 0; font-size: 12.5px; color: var(--muted-fg); flex: 1; }
+.repo .foot { display: flex; gap: 16px; font-size: 12px; color: var(--muted-fg); }
+.lang { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid rgba(127,127,127,.3); }
+.contrib-wrap { padding: 14px 16px 10px; overflow-x: auto; }
+.months { display: grid; grid-template-columns: repeat(52, 12px); margin-left: 30px; font: 10.5px var(--mono); color: var(--muted-fg); height: 16px; }
+.cg { display: flex; gap: 6px; }
+.days { display: grid; grid-template-rows: repeat(7, 9px); row-gap: 3px; width: 24px; font: 10px/9px var(--mono); color: var(--muted-fg); }
+.contrib { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 9px); grid-auto-columns: 9px; gap: 3px; }
+.contrib i { border-radius: 2px; background: var(--c0); outline: 1px solid rgba(127,127,127,.08); outline-offset: -1px; }
+.legend { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12px; color: var(--muted-fg); }
+.legend .scale { display: flex; align-items: center; gap: 3px; }
+.legend .scale i { width: 9px; height: 9px; border-radius: 2px; }
+
+/* Assessment */
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 18px 20px 16px; }
+.step { position: relative; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.step::before { content: ""; position: absolute; top: 10px; left: 26px; right: 6px; height: 2px; border-radius: 1px; background: var(--border); }
+.step:last-child::before { display: none; }
+.step .node { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--bg); display: grid; place-items: center; position: relative; z-index: 1; }
+.step .node .ic { width: 12px; height: 12px; stroke-width: 2.2; }
+.step.done::before { background: var(--primary); }
+.step.done .node { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+.step.now .node { border-color: var(--primary); box-shadow: 0 0 0 4px var(--accent); }
+.step.now .node::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.step b { font-weight: 600; }
+.step.todo b { color: var(--muted-fg); font-weight: 500; }
+.prose { padding: 16px 20px 18px; font-size: 14px; }
+.prose h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; letter-spacing: -.01em; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.prose p { margin: 0 0 10px; max-width: 70ch; }
+.prose ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.prose code { font: 12.5px var(--mono); background: var(--muted); padding: 1px 5px; border-radius: 4px; }
+.term { margin: 0; padding: 12px 16px 14px; font: 12.5px/1.75 var(--mono); background: var(--subtle); border-radius: 0 0 var(--radius) var(--radius); overflow-x: auto; color: var(--fg); }
+.term .m { color: var(--muted-fg); }
+.term .g { color: var(--t-green); }
+.term .b { color: var(--t-blue); }
+.term .y { color: var(--t-yellow); }
+.term .p { color: var(--t-magenta); }
+.term .caret { display: inline-block; width: 7px; height: 14px; background: var(--primary); vertical-align: -2px; }
+.live { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--accent); }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metrics div { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.metrics div + div { border-left: 1px solid var(--border); }
+.metrics b { font: 600 20px var(--sans); letter-spacing: -.01em; }
+.metrics span { font-size: 12px; color: var(--muted-fg); }
+.repo-line { display: flex; align-items: center; gap: 8px; padding: 12px 14px; font: 12.5px var(--mono); }
+.repo-line span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pad { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.banner { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid var(--amber-bd); background: var(--amber-bg); font-size: 13px; }
+.banner .ic { color: var(--amber-fg); }
+.banner p { margin: 0; flex: 1; }
+
+/* Sidebar shell */
+main.wrap { max-width: 1340px; }
+.mock.shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto 1fr; min-width: 1240px; }
+.side-nav { grid-row: 1 / span 2; grid-column: 1; display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; background: var(--subtle); border-right: 1px solid var(--border); }
+.ws-switch, .side-acct { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: var(--radius); color: var(--fg); cursor: pointer; text-align: left; font: inherit; }
+.ws-switch { border: 1px solid var(--border); background: var(--bg); }
+.side-acct { border: 1px solid transparent; background: transparent; }
+.ws-switch:hover, .side-acct:hover { background: var(--muted); }
+.ws-switch .grow b, .side-acct .grow b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.ws-switch .grow span, .side-acct .grow span { display: block; font: 11.5px var(--mono); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-switch > .ic, .side-acct > .ic { color: var(--muted-fg); }
+.org-sq.lg { width: 28px; height: 28px; border-radius: 6px; font-size: 13px; flex: none; }
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px; }
+.side-links { display: flex; flex-direction: column; gap: 1px; }
+.side-label { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-fg); padding: 14px 10px 6px; }
+.side-link { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; color: var(--fg); text-decoration: none; font-size: 14px; }
+.side-link .ic { color: var(--muted-fg); }
+.side-link:hover { background: var(--muted); }
+.side-link.on { background: var(--bg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
+.side-link.on::before { content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 2px 2px 0; background: var(--primary); }
+.side-link.on .ic { color: var(--fg); }
+.side-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.m-head { grid-column: 2; display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 20px 0 12px; border-bottom: 1px solid var(--border); }
+.m-head .crumbs { margin-left: 0; }
+.icon-btn.quiet { border-color: transparent; background: transparent; }
+.icon-btn.quiet:hover { background: var(--muted); }
+.shell .m-body { grid-column: 2; }
+.shell .grid-aside { grid-template-columns: minmax(0, 1fr) 280px; }
+#search .shell .grid-aside { grid-template-columns: minmax(0, 1fr) 232px; }
+.prow2 { display: grid; grid-template-columns: minmax(0, 1fr) 190px 100px; gap: 16px; }
+.lrow2 { display: grid; grid-template-columns: 32px minmax(0, 1fr) 150px 110px; gap: 14px; }
+.lrow2 .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.lrow2 .who > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+.statrow { display: flex; }
+.statrow > div { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.statrow > div + div { border-left: 1px solid var(--border); }
+.statrow b { font: 600 22px var(--sans); letter-spacing: -.01em; }
+.statrow span { font-size: 12px; color: var(--muted-fg); }
+.menu { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; min-width: 0; }
+.menu .mi { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 5px; font-size: 13.5px; color: var(--fg); text-decoration: none; }
+.menu .mi:hover { background: var(--muted); }
+.menu .mi .ic { color: var(--muted-fg); }
+.menu .mh { padding: 8px 10px 6px; font-size: 12px; color: var(--muted-fg); }
+.menu .sep2 { height: 1px; background: var(--border); margin: 6px 0; }
+.menus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+.vchip { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--muted); font-size: 12px; color: var(--fg); }
+.vchip b { font-weight: 600; color: var(--muted-fg); }
+.label.fill { background: var(--muted); color: var(--fg); border-color: var(--border-strong); }
+
+/* Auth */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ic-fill { width: 18px; height: 18px; fill: currentColor; flex: none; }
+.auth { position: relative; display: flex; justify-content: center; align-items: flex-start; padding: 56px 24px 40px; background: var(--bg); }
+.auth-corner { position: absolute; top: 16px; right: 16px; display: flex; gap: 6px; }
+.auth-col { width: 352px; display: flex; flex-direction: column; gap: 16px; }
+.auth-head { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.auth-head .mark { width: 44px; height: 44px; border-radius: 10px; font-size: 16px; }
+.auth-head h3 { margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -.015em; }
+.typer { font: 13px/20px var(--mono); color: var(--muted-fg); min-height: 40px; max-width: 34ch; }
+.tcaret { display: inline-block; width: 7px; height: 15px; margin-left: 2px; background: var(--primary); vertical-align: -3px; animation: blink 1.05s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tcaret { animation: none; } }
+.auth-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--subtle); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.btn.gh { background: var(--fg); color: var(--bg); border-color: transparent; }
+.btn.gh:hover { background: var(--fg); filter: brightness(1.15); }
+.btn.lg { height: 38px; font-size: 14px; }
+.or { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted-fg); }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > span:first-child { font-size: 13px; font-weight: 500; display: flex; justify-content: space-between; align-items: baseline; }
+.field .hint { font-size: 12px; color: var(--muted-fg); }
+.input { height: 36px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); padding: 0 10px; display: flex; align-items: center; font-size: 14px; color: var(--fg); overflow: hidden; white-space: nowrap; }
+.input.ph { color: var(--muted-fg); }
+.input.focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent); }
+.input .dots { letter-spacing: .2em; font-size: 16px; }
+.textlink { color: var(--primary); text-decoration: none; font-weight: 500; }
+.textlink:hover { text-decoration: underline; }
+.auth-alt { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; text-align: center; font-size: 13.5px; }
+.auth-foot { display: flex; justify-content: center; gap: 16px; font-size: 12px; color: var(--muted-fg); }
+.auth-foot a { color: inherit; text-decoration: none; }
+.fine { font-size: 12px; color: var(--muted-fg); text-align: center; margin: 0; }
+.flash { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius); font-size: 13px; border: 1px solid var(--border); }
+.flash p { margin: 0; }
+.flash.red { background: var(--red-bg); border-color: var(--red-bd); }
+.flash.red .ic { color: var(--red-fg); margin-top: 2px; }
+.flash.amber { background: var(--amber-bg); border-color: var(--amber-bd); }
+.flash.amber .ic { color: var(--amber-fg); margin-top: 2px; }
+.signup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.signup .auth { padding-top: 48px; }
+.preview-pane { background: var(--subtle); border-left: 1px solid var(--border); padding: 48px 48px 40px; display: flex; flex-direction: column; gap: 16px; }
+.preview-pane h4 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+.preview-pane > p { margin: 0; color: var(--muted-fg); font-size: 13.5px; max-width: 46ch; }
+.pcard { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); box-shadow: var(--shadow); }
+.pcard-h { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--border); }
+.avatar.lg { width: 52px; height: 52px; font-size: 17px; }
+.src { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 12px 16px; align-items: start; }
+.src + .src { border-top: 1px solid var(--border); }
+.src > span:first-child { font: 500 11px/20px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted-fg); }
+.mini-repos { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-repos span { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--mono); border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; }
+.states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.mock.compact { min-width: 0; }
+.state-body { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.state-body h6 { margin: 0 0 2px; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-fg); }
+.state-body .big-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); }
+.state-body .big-ic .ic { width: 20px; height: 20px; }
+.state-body b.t { font-size: 16px; font-weight: 600; }
+.state-body p { margin: 0; font-size: 13px; color: var(--muted-fg); }
+@media (max-width: 900px) { .states { grid-template-columns: 1fr; } }
+.aud { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+.aud button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border: 0; background: transparent; color: var(--muted-fg); font: 500 13.5px var(--sans); cursor: pointer; }
+.aud button + button { border-left: 1px solid var(--border-strong); }
+.aud button:hover { color: var(--fg); background: var(--subtle); }
+.aud button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); box-shadow: inset 0 -2px 0 var(--primary); }
+[data-audience-scope][data-audience="candidate"] [data-show="company"],
+[data-audience-scope][data-audience="company"] [data-show="candidate"] { display: none !important; }
+
+/* Landing */
+.lnav { display: flex; align-items: center; justify-content: space-between; height: 60px; padding: 0 32px; border-bottom: 1px solid var(--border); }
+.lnav .links { display: flex; gap: 2px; }
+.lnav .links a { padding: 5px 10px; color: var(--muted-fg); font-size: 14px; text-decoration: none; border-radius: 6px; }
+.lnav .links a:hover { color: var(--fg); background: var(--muted); }
+.wordmark { font: 600 14px var(--mono); letter-spacing: -.02em; }
+.lhero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; padding: 64px 48px 56px; align-items: center; border-bottom: 1px solid var(--border); }
+.lhero h1 { font-size: 46px; line-height: 1.08; letter-spacing: -.035em; font-weight: 600; margin: 0; text-wrap: balance; }
+.lhero .sub { font-size: 16px; color: var(--muted-fg); margin: 16px 0 24px; max-width: 46ch; }
+.lhero .aud { max-width: 400px; }
+.lhero .typer { margin: 16px 0 22px; min-height: 20px; max-width: none; font-size: 14px; }
+.lhero .pcard { max-width: 460px; justify-self: end; width: 100%; }
+.lsec { padding: 56px 48px; border-bottom: 1px solid var(--border); }
+.lsec.alt { background: var(--subtle); }
+.lsec h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.025em; margin: 0; font-weight: 600; text-wrap: balance; }
+.lsec .lead { color: var(--muted-fg); margin: 8px 0 28px; max-width: 62ch; font-size: 15px; }
+.ce { display: flex; flex-direction: column; gap: 10px; }
+.ce-row { display: grid; grid-template-columns: minmax(0, .8fr) 20px minmax(0, 1.2fr); gap: 14px; align-items: center; }
+.ce-cols { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-fg); }
+.ce-claim { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 12px 14px; color: var(--muted-fg); font-size: 14px; background: var(--bg); }
+.ce-row > .ic { color: var(--muted-fg); }
+.ce-ev { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--bg); display: flex; flex-direction: column; gap: 6px; }
+.ce-ev p { margin: 0; font-size: 13px; color: var(--muted-fg); }
+.ce-ev .cite { margin-top: 2px; }
+.ltabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 0 0 22px; }
+.ltabs button { position: relative; background: none; border: 0; padding: 8px 12px 11px; font: 500 14px var(--sans); color: var(--muted-fg); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.ltabs button:hover { color: var(--fg); }
+.ltabs button[aria-pressed="true"] { color: var(--fg); font-weight: 600; }
+.ltabs button[aria-pressed="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--primary); }
+.steps4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.step4 { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); display: flex; flex-direction: column; min-width: 0; }
+.step4 .vis { height: 96px; padding: 12px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; background: var(--subtle); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
+.step4 .txt { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
+.step4 .num { font: 500 11px var(--mono); color: var(--muted-fg); }
+.step4 b { font-size: 14px; font-weight: 600; }
+.step4 p { margin: 0; font-size: 13px; color: var(--muted-fg); }
+.spot { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 40px; align-items: center; }
+.checks { list-style: none; padding: 0; margin: 18px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; font-size: 14px; }
+.checks .ic { color: var(--primary); margin-top: 3px; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.trio > div { display: flex; flex-direction: column; gap: 6px; }
+.trio .ic { width: 20px; height: 20px; color: var(--primary); margin-bottom: 4px; }
+.trio b { font-size: 15px; font-weight: 600; }
+.trio p { margin: 0; font-size: 13.5px; color: var(--muted-fg); max-width: 36ch; }
+.soon { display: flex; align-items: center; gap: 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 14px 16px; font-size: 14px; background: var(--bg); }
+.soon p { margin: 0; flex: 1; color: var(--muted-fg); }
+.soon b { color: var(--fg); font-weight: 600; }
+.lcta { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 48px; }
+.lcta h2 { font-size: 30px; letter-spacing: -.03em; margin: 0; font-weight: 600; }
+.lcta p { margin: 6px 0 0; color: var(--muted-fg); font-size: 15px; }
+.lfoot { display: flex; justify-content: space-between; align-items: center; padding: 18px 48px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted-fg); background: var(--subtle); }
+.lfoot nav { display: flex; gap: 16px; }
+.lfoot a { color: inherit; text-decoration: none; }
+.next { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted-fg); }
+.next .n { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 600 10.5px var(--mono); border: 1px solid var(--border-strong); }
+.next .n.on { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+.next .line { width: 20px; height: 1px; background: var(--border-strong); }
+.pv-q { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); font: 12.5px var(--mono); background: var(--bg); }
+.pv-q .pr { color: var(--primary); font-weight: 600; }
+.pv-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 16px; }
+.pv-row + .pv-row { border-top: 1px solid var(--border); }
+.pv-row .sc { font: 600 16px var(--mono); }
+
+/* Search */
+.qbar { display: flex; gap: 8px; }
+.qinput { flex: 1; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 14px; border: 1px solid var(--primary); box-shadow: 0 0 0 3px var(--accent); border-radius: var(--radius); font: 14px var(--mono); background: var(--bg); min-width: 0; }
+.qinput .pr { color: var(--primary); font-weight: 600; }
+.qinput .qt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qbar .btn { height: 44px; padding: 0 18px; }
+.intent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
+.token { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 3px 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font: 12px var(--mono); background: var(--subtle); color: var(--fg); }
+.token b { color: var(--muted-fg); font-weight: 400; }
+.token .x { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; color: var(--muted-fg); }
+.token .x .ic { width: 12px; height: 12px; }
+.token.off { border-style: dashed; color: var(--muted-fg); background: transparent; }
+.soft { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 13px; color: var(--muted-fg); }
+.soft b { color: var(--fg); font-weight: 500; }
+.runline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 18px; padding: 8px 12px; font: 12px var(--mono); color: var(--muted-fg); border: 1px solid var(--border); border-radius: var(--radius); background: var(--subtle); }
+.runline .st { display: inline-flex; align-items: center; gap: 5px; }
+.runline .st b { color: var(--fg); font-weight: 500; }
+.runline .st .ic { width: 13px; height: 13px; color: var(--primary); stroke-width: 2; }
+.runline .dash { width: 16px; height: 1px; background: var(--border-strong); }
+.runline .total { margin-left: auto; }
+.results { display: flex; flex-direction: column; gap: 12px; }
+.result { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.result.open { border-color: var(--border-strong); }
+#search .grid-aside { grid-template-columns: minmax(0, 1fr) 256px; }
+.res-main { display: grid; grid-template-columns: 18px 40px minmax(0, 1fr) 150px 128px; gap: 14px; align-items: center; padding: 14px 16px; }
+.ord { font: 500 13px var(--mono); color: var(--muted-fg); text-align: right; }
+.avatar.md { width: 40px; height: 40px; font-size: 14px; }
+.res-who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.res-who .nm { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.res-who .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.verdict { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted-fg); }
+.verdict .ic { width: 14px; height: 14px; }
+.verdict.ok .ic { color: var(--green-fg); }
+.verdict.part .ic { color: var(--muted-fg); }
+.verdict.bad { color: var(--red-fg); }
+.sb { display: flex; flex-direction: column; gap: 6px; }
+.sb-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted-fg); }
+.sb-top b { font: 600 20px/1 var(--mono); color: var(--fg); letter-spacing: -.02em; }
+.sbar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--muted); }
+.sbar span { display: block; }
+.res-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.res-evidence { border-top: 1px solid var(--border); background: var(--subtle); padding: 14px 16px 16px 88px; display: flex; flex-direction: column; gap: 14px; border-radius: 0 0 var(--radius) var(--radius); }
+.breakdown { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12px var(--mono); color: var(--muted-fg); }
+.breakdown b { color: var(--fg); font-weight: 500; }
+.claim { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: start; }
+.claim .stmt { font-size: 13.5px; font-weight: 500; }
+.claim p { margin: 2px 0 0; font-size: 13px; color: var(--muted-fg); max-width: 75ch; }
+.cite { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.cite a { font: 12px var(--mono); display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); text-decoration: none; color: var(--fg); }
+.cite a .ic { width: 13px; height: 13px; color: var(--muted-fg); }
+.cmds { list-style: none; margin: 0; padding: 0; }
+.cmds li { display: flex; flex-direction: column; gap: 2px; padding: 9px 14px; font-size: 12.5px; color: var(--muted-fg); }
+.cmds li + li { border-top: 1px solid var(--border); }
+.cmds code { font: 500 12.5px var(--mono); color: var(--fg); }
+
+/* Kit */
+.kit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 28px; }
+.kit-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.kit-panel.wide { grid-column: 1 / -1; }
+.kit-panel h6 { margin: 0; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-fg); }
+.kit-note { font-size: 13px; color: var(--muted-fg); margin: 0; max-width: 80ch; }
+.status-grid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 16px; align-items: center; font-size: 13px; }
+.status-grid > span:nth-child(odd) { font: 500 12px var(--mono); color: var(--muted-fg); }
+.wrap-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rule { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.rule div { padding: 10px 12px; font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; color: var(--muted-fg); }
+.rule div + div { border-left: 1px solid var(--border); }
+.empty { padding: 36px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.empty .ic { width: 24px; height: 24px; color: var(--muted-fg); margin-bottom: 4px; }
+.empty b { font-size: 16px; font-weight: 600; }
+.empty p { margin: 0 0 8px; color: var(--muted-fg); font-size: 13px; max-width: 42ch; }
+.sk { display: block; height: 10px; border-radius: 4px; background: linear-gradient(90deg, var(--muted) 0%, var(--subtle) 50%, var(--muted) 100%); background-size: 200% 100%; animation: sk 1.6s ease-in-out infinite; }
+@keyframes sk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+.tokens { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tokens th { text-align: left; font: 500 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); padding: 8px 12px; background: var(--subtle); border-bottom: 1px solid var(--border); }
+.tokens td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
+.tokens td:first-child { font: 12.5px var(--mono); }
+.chip { display: inline-flex; align-items: center; gap: 8px; font: 12px var(--mono); color: var(--muted-fg); }
+.chip i { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(127,127,127,.35); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-3.75v-4h-3.5v4H2.5z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></symbol>
+    <symbol id="i-kanban" viewBox="0 0 16 16"><rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7.5" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="5" rx="1"/></symbol>
+    <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 14c.7-2.9 2.8-4.5 5.25-4.5s4.55 1.6 5.25 4.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M3.5 1.75h5.75L12.5 5v9.25h-9z"/><path d="M9 1.75v3.5h3.5M5.75 8.5h4.5M5.75 11h3"/></symbol>
+    <symbol id="i-code" viewBox="0 0 16 16"><path d="M5.25 4.25 1.5 8l3.75 3.75M10.75 4.25 14.5 8l-3.75 3.75"/></symbol>
+    <symbol id="i-video" viewBox="0 0 16 16"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="m10.5 7 4-2.25v6.5l-4-2.25"/></symbol>
+    <symbol id="i-users" viewBox="0 0 16 16"><circle cx="5.75" cy="5.75" r="2.25"/><path d="M1.5 13.5c.5-2.3 2.1-3.5 4.25-3.5S9.5 11.2 10 13.5"/><path d="M10 3.75a2.25 2.25 0 1 1 0 4.25M11.5 10.2c1.5.4 2.5 1.5 3 3.3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.25"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 16 16"><path d="M3.5 11.5V7a4.5 4.5 0 0 1 9 0v4.5l1 1.25h-11z"/><path d="M6.5 14.5h3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3.25 3L13 4.75"/></symbol>
+    <symbol id="i-dot" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.75" fill="currentColor"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="m5.5 8.25 1.75 1.75L10.75 6.5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5.5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 7.25c0 2.5-2 3.25-7 3.5"/></symbol>
+    <symbol id="i-repo" viewBox="0 0 16 16"><path d="M3 13V3.25A1.75 1.75 0 0 1 4.75 1.5H13v10H4.75A1.75 1.75 0 0 0 3 13.25a1.25 1.25 0 0 0 1.25 1.25H6"/><path d="M8.5 12v3l1.25-1 1.25 1v-3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 16 16"><path d="m8 1.75 1.9 3.9 4.3.6-3.1 3 .75 4.25L8 11.5l-3.85 2 .75-4.25-3.1-3 4.3-.6z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5.5v-2A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></symbol>
+    <symbol id="i-caret" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></symbol>
+    <symbol id="i-comment" viewBox="0 0 16 16"><path d="M2 3.25C2 2.55 2.55 2 3.25 2h9.5c.7 0 1.25.55 1.25 1.25v7c0 .7-.55 1.25-1.25 1.25H7l-3 2.5v-2.5h-.75C2.55 11.5 2 10.95 2 10.25z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.75V8l2.25 1.5"/></symbol>
+    <symbol id="i-pr" viewBox="0 0 16 16"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M12 10.75V6a2 2 0 0 0-2-2H7.5M9 2.5 7.5 4 9 5.5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 16 16"><path d="M8 14.5s4.75-4.2 4.75-8a4.75 4.75 0 0 0-9.5 0c0 3.8 4.75 8 4.75 8z"/><circle cx="8" cy="6.5" r="1.75"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.75 9.25a2.75 2.75 0 0 0 3.9 0l2-2a2.75 2.75 0 0 0-3.9-3.9l-.9.9M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2 2a2.75 2.75 0 0 0 3.9 3.9l.9-.9"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 16 16"><rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.5"/><path d="m2.25 4.25 5.75 4.5 5.75-4.5"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2 14.5 13.5h-13z"/><path d="M8 6.5v3M8 11.5v.01"/></symbol>
+    <symbol id="i-play" viewBox="0 0 16 16"><path d="M4.5 2.75v10.5L13 8z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.25v1.5M8 13.25v1.5M1.25 8h1.5M13.25 8h1.5M3.2 3.2l1.05 1.05M11.75 11.75l1.05 1.05M3.2 12.8l1.05-1.05M11.75 4.25l1.05-1.05"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.75A5.75 5.75 0 0 1 6.25 2.5a5.75 5.75 0 1 0 7.25 7.25z"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5"/><path d="M6 2.5v11"/></symbol>
+    <symbol id="i-signout" viewBox="0 0 16 16"><path d="M6 2.5H3.25v11H6M10 5l3 3-3 3M13 8H6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-half" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></symbol>
+    <symbol id="i-x-circle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="m6 6 4 4M10 6l-4 4"/></symbol>
+    <symbol id="i-commit" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.5"/><path d="M1.5 8h4M10.5 8h4"/></symbol>
+    <symbol id="i-inbox"viewBox="0 0 16 16"><path d="M1.75 9.25 3.5 3h9l1.75 6.25v4H1.75z"/><path d="M1.75 9.25h3.5l1 1.5h3.5l1-1.5h3.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="wrap intro">
+  <div class="eyebrow">UI overhaul · step 1 · visual language</div>
+  <h1>A GitHub-style shell for recruit-me</h1>
+  <p>The landing page, sign in, sign up, and six screens from the company and candidate flows, redrawn with the tokens already in <code class="mono">globals.css</code>. Example people and companies throughout. Flip the preview theme in the bar below; every screen is designed for both.</p>
+  <dl class="decisions">
+    <div><dt>Base</dt><dd>shadcn/ui New York · Neutral</dd></div>
+    <div><dt>Accent</dt><dd>GitHub green #1f883d / #3fb950 on grays</dd></div>
+    <div><dt>Shell</dt><dd>Shared sidebar + breadcrumb header</dd></div>
+    <div><dt>Scope</dt><dd>UI only, on data the app already loads</dd></div>
+    <div><dt>Radius</dt><dd>6px, down from 10px (UI-002)</dd></div>
+    <div><dt>Terminal styling</dt><dd>Workbench, logs, events, ⌘K only</dd></div>
+  </dl>
+</header>
+
+<div class="bar">
+  <div class="wrap">
+    <nav class="jumps" aria-label="Screens">
+      <a href="#landing">Landing</a>
+      <a href="#signin">Sign in</a>
+      <a href="#signup">Sign up</a>
+      <a href="#overview">Company overview</a>
+      <a href="#search">Search</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#lead">Lead</a>
+      <a href="#profile">Candidate profile</a>
+      <a href="#assessment">Assessment</a>
+      <a href="#kit">Component kit</a>
+      <a href="#tokens">Tokens</a>
+    </nav>
+    <div class="seg-wrap">
+      <span>Preview theme</span>
+      <div class="seg" role="group" aria-label="Preview theme">
+        <button type="button" data-set="auto" aria-pressed="true">Match page</button>
+        <button type="button" data-set="light" aria-pressed="false">Light</button>
+        <button type="button" data-set="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+
+  <!-- ============ Landing ============ -->
+  <section class="frame" id="landing">
+    <div class="frame-h">
+      <div>
+        <div class="route">/</div>
+        <h2>Landing</h2>
+        <p>Product-led and aimed at both sides from the first screen. The hero toggle and the how-it-works tabs are the same control: switch them and the typewriter, call to action, hero screen and steps all change.</p>
+      </div>
+      <span class="side">Public</span>
+    </div>
+    <div class="scroller">
+      <div class="mock" data-audience-scope data-audience="company">
+        <header class="lnav">
+          <div class="hstack" style="gap:10px"><span class="mark">r/</span><span class="wordmark">recruit-me</span></div>
+          <nav class="links"><a href="#landing">For companies</a><a href="#landing">For candidates</a><a href="#landing">How it works</a></nav>
+          <div class="hstack">
+            <button type="button" class="icon-btn" aria-label="Switch theme"><svg class="ic"><use href="#i-moon"/></svg></button>
+            <a class="btn ghost" href="#signin">Sign in</a>
+            <a class="btn primary" href="#signup">Get started</a>
+          </div>
+        </header>
+
+        <div class="lhero">
+          <div>
+            <h1>Hire from what engineers actually shipped.</h1>
+            <p class="sub">recruit-me turns GitHub, a résumé and a real assessment into evidence you can check, one claim at a time.</p>
+            <div class="aud" role="group" aria-label="What brings you to recruit-me">
+              <button type="button" data-audience="company" aria-pressed="true"><svg class="ic"><use href="#i-users"/></svg>I’m hiring</button>
+              <button type="button" data-audience="candidate" aria-pressed="false"><svg class="ic"><use href="#i-user"/></svg>I’m looking for work</button>
+            </div>
+            <div class="typer" data-show="company" data-lines='["hire from commits, not keywords.","every claim checked against the code behind it.","see how candidates work, not how they interview.","assessments in a real repo, reviewed like a pull request."]'><span class="sr-only">Hire from commits, not keywords.</span><span aria-hidden="true"><span class="tt">hire from commits, not keywords.</span><span class="tcaret"></span></span></div>
+            <div class="typer" data-show="candidate" data-lines='["a profile built from what you actually shipped.","let your commits make the case.","show the work behind every line of your resume.","one assessment, reviewed like a real pull request."]'><span class="sr-only">A profile built from what you actually shipped.</span><span aria-hidden="true"><span class="tt">a profile built from what you actually shipped.</span><span class="tcaret"></span></span></div>
+            <div class="hstack" data-show="company"><a class="btn primary lg" href="#signup">Start hiring</a></div>
+            <div class="hstack" data-show="candidate"><a class="btn primary lg" href="#signup">Build my profile</a></div>
+          </div>
+
+          <div class="pcard" data-show="company">
+            <div style="padding:14px 16px;border-bottom:1px solid var(--border)">
+              <div class="pv-q"><span class="pr">&gt;</span><span>go engineers who built rate limiters, 5+ yrs</span></div>
+            </div>
+            <div class="pv-row">
+              <span class="avatar" style="--h:230">JB</span>
+              <div style="min-width:0"><div class="strong">Jonas Berg</div><span class="vchip"><b>Corroborated</b>Built a production rate limiter</span></div>
+              <span class="sc tnum">0.91</span>
+            </div>
+            <div class="pv-row">
+              <span class="avatar" style="--h:25">MO</span>
+              <div style="min-width:0"><div class="strong">Maya Okafor</div><span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span></div>
+              <span class="sc tnum">0.87</span>
+            </div>
+            <div class="pv-row">
+              <span class="avatar" style="--h:300">ED</span>
+              <div style="min-width:0"><div class="strong">Elif Demir</div><span class="vchip"><b>Conflicts with evidence</b>Led the rate-limiting rewrite</span></div>
+              <span class="sc tnum">0.74</span>
+            </div>
+            <div class="box-f"><span>Example search · 12 results · every score explained</span></div>
+          </div>
+
+          <div class="pcard" data-show="candidate">
+            <div class="pcard-h">
+              <span class="avatar lg" style="--h:320">PR</span>
+              <div class="grow"><div class="strong">Priya Raman</div><div class="mono small muted">praman · Bengaluru</div></div>
+            </div>
+            <div class="src">
+              <span>GitHub</span>
+              <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                <div class="contrib" data-weeks="22" data-seed="11" role="img" aria-label="Example contribution graph"></div>
+                <div class="mini-repos"><span><i class="lang" style="background:#00ADD8"></i>token-bucket-go</span><span><i class="lang" style="background:#00ADD8"></i>pgqueue</span></div>
+              </div>
+            </div>
+            <div class="src"><span>Resume</span><div class="small">Senior Engineer, Razorpay · 2021–now<br><span class="muted">4 roles · 12 skills parsed</span></div></div>
+            <div class="src">
+              <span>Verified</span>
+              <div style="display:flex;flex-direction:column;gap:4px">
+                <span class="verdict ok"><svg class="ic"><use href="#i-check-circle"/></svg>Built a Postgres job queue</span>
+                <span class="verdict ok"><svg class="ic"><use href="#i-check-circle"/></svg>6 years of Go</span>
+              </div>
+            </div>
+            <div class="box-f"><span>Example profile</span></div>
+          </div>
+        </div>
+
+        <section class="lsec">
+          <h2>A résumé is a claim. This is the evidence.</h2>
+          <p class="lead">Each claim is checked against the commits, repositories and assessment work behind it. Some hold up, some partly do, and some don’t.</p>
+          <div class="ce">
+            <div class="ce-row ce-cols"><span>What the résumé says</span><span></span><span>What the work shows</span></div>
+            <div class="ce-row">
+              <div class="ce-claim">“Proficient in Go”</div>
+              <svg class="ic"><use href="#i-arrow"/></svg>
+              <div class="ce-ev">
+                <span><span class="label fill">Corroborated</span></span>
+                <p>412 Go commits across 5 repositories over 6 years.</p>
+                <div class="cite"><a href="#landing"><svg class="ic"><use href="#i-repo"/></svg>praman/pgqueue</a><a href="#landing"><svg class="ic"><use href="#i-repo"/></svg>praman/token-bucket-go</a></div>
+              </div>
+            </div>
+            <div class="ce-row">
+              <div class="ce-claim">“Built a dashboard used by the ops team”</div>
+              <svg class="ic"><use href="#i-arrow"/></svg>
+              <div class="ce-ev">
+                <span><span class="label fill">Partly corroborated</span></span>
+                <p>The repository exists and has active commits, but no deployment was found.</p>
+                <div class="cite"><a href="#landing"><svg class="ic"><use href="#i-repo"/></svg>praman/ops-board</a></div>
+              </div>
+            </div>
+            <div class="ce-row">
+              <div class="ce-claim">“Led the rate-limiting rewrite”</div>
+              <svg class="ic"><use href="#i-arrow"/></svg>
+              <div class="ce-ev">
+                <span><span class="label fill">Conflicts with evidence</span></span>
+                <p>The rewrite PR and 31 of its 34 commits were authored by a teammate.</p>
+                <div class="cite"><a href="#landing"><svg class="ic"><use href="#i-pr"/></svg>limiter#212</a><a href="#landing"><svg class="ic"><use href="#i-commit"/></svg>9c0e41b refactor: token bucket</a></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="lsec alt">
+          <h2>How it works</h2>
+          <p class="lead">The same four steps you saw in the product, in order.</p>
+          <div class="ltabs" role="group" aria-label="Choose a side">
+            <button type="button" data-audience="company" aria-pressed="true"><svg class="ic"><use href="#i-users"/></svg>For companies</button>
+            <button type="button" data-audience="candidate" aria-pressed="false"><svg class="ic"><use href="#i-user"/></svg>For candidates</button>
+          </div>
+          <div class="steps4" data-show="company">
+            <div class="step4"><div class="vis"><span class="token"><b>--lang=</b>go</span><span class="token"><b>--years=</b>5</span></div><div class="txt"><span class="num">01</span><b>Search in plain language</b><p>Describe the engineer. Results rank by real work, with every score explained.</p></div></div>
+            <div class="step4"><div class="vis"><span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span></div><div class="txt"><span class="num">02</span><b>Track a pipeline</b><p>Move leads from sourced to offer, with notes and history on each one.</p></div></div>
+            <div class="step4"><div class="vis"><span class="label green">In progress</span><span class="label amber">Awaiting review</span></div><div class="txt"><span class="num">03</span><b>Send an assessment</b><p>Candidates build in a real repository with CI. You see commits, PRs and prompts.</p></div></div>
+            <div class="step4"><div class="vis"><div class="date"><span>SEP</span><b>18</b></div><span class="small muted">Technical · Zoom</span></div><div class="txt"><span class="num">04</span><b>Review and call</b><p>Read the score breakdown, then book the call from the lead page.</p></div></div>
+          </div>
+          <div class="steps4" data-show="candidate">
+            <div class="step4"><div class="vis"><div class="contrib" data-weeks="12" data-seed="5" aria-hidden="true"></div></div><div class="txt"><span class="num">01</span><b>Connect GitHub</b><p>Repositories, languages and commit history are imported and kept current.</p></div></div>
+            <div class="step4"><div class="vis"><span class="mono small">4 roles · 12 skills</span></div><div class="txt"><span class="num">02</span><b>Add your résumé</b><p>Roles and skills are parsed, then checked against what you built.</p></div></div>
+            <div class="step4"><div class="vis"><span class="mono small" style="color:var(--fg)">$ git push origin main</span></div><div class="txt"><span class="num">03</span><b>Take an assessment</b><p>Build in a real repository with the workbench, on your own schedule before the due date.</p></div></div>
+            <div class="step4"><div class="vis"><span class="label green">Scheduled</span><span class="small muted">Technical call</span></div><div class="txt"><span class="num">04</span><b>Get contacted</b><p>Companies reach out with context, because they’ve already seen the work.</p></div></div>
+          </div>
+        </section>
+
+        <section class="lsec">
+          <div class="spot">
+            <div>
+              <div class="eyebrow">Assessments</div>
+              <h2 style="margin-top:6px">An assessment that looks like the job</h2>
+              <ul class="checks">
+                <li><svg class="ic"><use href="#i-check"/></svg><span>A real repository with CI, provisioned when the candidate accepts</span></li>
+                <li><svg class="ic"><use href="#i-check"/></svg><span>A browser workbench with an editor, terminal and AI assistant</span></li>
+                <li><svg class="ic"><use href="#i-check"/></svg><span>Every push, PR, CI run and prompt is on the company’s timeline</span></li>
+                <li><svg class="ic"><use href="#i-check"/></svg><span>Submitting freezes the repository, so what gets reviewed is what was submitted</span></li>
+              </ul>
+            </div>
+            <div class="box">
+              <div class="box-h"><h4><span class="live"></span>Activity</h4><span class="muted small">Rate-limited job queue in Go</span></div>
+<pre class="term"><span class="m">14:07</span>  <span class="g">ci</span>      <span class="g">passed</span>   go test ./...  <span class="m">42 tests · 1.8s</span>
+<span class="m">14:02</span>  <span class="b">push</span>    feat/token-bucket  <span class="m">3 commits</span>
+<span class="m">13:40</span>  <span class="p">pr</span>      <span class="p">opened</span>   #3 Add sliding-window fallback
+<span class="m">11:12</span>  <span class="b">prompt</span>  workbench · "EVALSHA fails on cluster, why?"
+<span class="m">10:58</span>  <span class="b">push</span>    main  <span class="m">1 commit</span>
+<span class="m">$</span> <span class="caret"></span></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="lsec alt">
+          <h2>Candidates stay in control</h2>
+          <p class="lead">Companies see real work because candidates chose to share it.</p>
+          <div class="trio">
+            <div><svg class="ic"><use href="#i-search"/></svg><b>Opt in to search</b><p>Your profile only appears in company search if you turn it on.</p></div>
+            <div><svg class="ic"><use href="#i-check-circle"/></svg><b>See what companies see</b><p>Before an assessment starts, you see exactly which activity will be shared.</p></div>
+            <div><svg class="ic"><use href="#i-repo"/></svg><b>Your other repos stay yours</b><p>The assessment repository is shared. Everything else stays private unless it’s already public.</p></div>
+          </div>
+        </section>
+
+        <section class="lsec" style="padding-top:28px;padding-bottom:28px">
+          <div class="soon"><span class="label">Coming next</span><p><b>Live demo capture.</b> An agent opens what a candidate deployed, uses it, and records a short walkthrough.</p></div>
+        </section>
+
+        <div class="lcta">
+          <div><h2>Hire on evidence.</h2><p>Start a workspace for your team, or build a profile from the work you’ve already done.</p></div>
+          <div class="hstack"><a class="btn primary lg" href="#signup">Start hiring</a><a class="btn lg" href="#signup">Build my profile</a></div>
+        </div>
+        <footer class="lfoot"><span class="hstack"><span class="mark" style="width:22px;height:22px;font-size:9px;border-radius:5px">r/</span>recruit-me</span><nav><a href="#signin">Sign in</a></nav></footer>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>UI-007</b><span>Features that work lead the page: verification, search, pipelines, assessments. Demo capture shrinks to one “Coming next” row.</span></li>
+      <li><b>UI-008/009</b><span>Every call to action does something: <code>/signup?as=company</code> or <code>?as=candidate</code>, never a scroll-only anchor or a signed-in-only route.</span></li>
+      <li><b>UI-012</b><span>The typewriter is the only animation, and the same lines continue into sign-up. No grid pattern, border glow, ripple, number counters or forced-dark section.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Sign in ============ -->
+  <section class="frame" id="signin">
+    <div class="frame-h">
+      <div>
+        <div class="route">/login</div>
+        <h2>Sign in</h2>
+        <p>Laid out like github.com/login. The typewriter stays, now cycling through hiring lines under the heading; the form itself is ordinary, with every field visible at once.</p>
+      </div>
+      <span class="side">Both sides</span>
+    </div>
+    <div class="scroller">
+      <div class="mock">
+        <div class="auth">
+          <div class="auth-corner">
+            <button type="button" class="icon-btn" aria-label="Switch theme"><svg class="ic"><use href="#i-moon"/></svg></button>
+          </div>
+          <div class="auth-col">
+            <div class="auth-head">
+              <span class="mark">r/</span>
+              <h3>Sign in to recruit-me</h3>
+              <div class="typer" data-lines='["a profile built from what you actually shipped.","hire from commits, not keywords.","every claim checked against the code behind it.","assessments in a real repo, reviewed like a pull request."]'><span class="sr-only">A profile built from what you actually shipped.</span><span aria-hidden="true"><span class="tt">a profile built from what you actually shipped.</span><span class="tcaret"></span></span></div>
+            </div>
+            <div class="auth-card">
+              <button type="button" class="btn gh lg block"><svg class="ic-fill"><use href="#i-github"/></svg>Continue with GitHub</button>
+              <div class="or">or sign in with email</div>
+              <div class="field"><span>Email address</span><div class="input focus">ada@northwind.dev</div></div>
+              <div class="field"><span>Password</span><div class="input"><span class="dots">••••••••••••</span></div></div>
+              <button type="button" class="btn primary lg block">Sign in</button>
+              <a class="textlink small" href="#signin" style="text-align:center">Email me a sign-in link instead</a>
+            </div>
+            <div class="auth-alt">New to recruit-me? <a class="textlink" href="#signup">Find work</a> or <a class="textlink" href="#signup">start hiring</a></div>
+            
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="states">
+      <div class="scroller"><div class="mock compact">
+        <div class="state-body">
+          <h6>Returned from GitHub with an error</h6>
+          <div class="flash red"><svg class="ic"><use href="#i-x-circle"/></svg><p>GitHub authorization was cancelled. Nothing was connected.</p></div>
+          <button type="button" class="btn gh block"><svg class="ic-fill" style="width:16px;height:16px"><use href="#i-github"/></svg>Try GitHub again</button>
+          <div class="or">or</div>
+          <div class="field"><span>Email address</span><div class="input ph">you@example.com</div></div>
+        </div>
+      </div></div>
+      <div class="scroller"><div class="mock compact">
+        <div class="state-body">
+          <h6>Sign-in link sent</h6>
+          <span class="big-ic"><svg class="ic"><use href="#i-mail"/></svg></span>
+          <b class="t">Check your email</b>
+          <p>A sign-in link is on its way to <b style="color:var(--fg)">ada@northwind.dev</b>. It works once and expires in 15 minutes.</p>
+          <div class="hstack"><button type="button" class="btn sm" disabled style="opacity:.6;cursor:default">Resend in 0:42</button><a class="textlink small" href="#signin">Use a password instead</a></div>
+        </div>
+      </div></div>
+      <div class="scroller"><div class="mock compact">
+        <div class="state-body">
+          <h6>No account for that email</h6>
+          <div class="field"><span>Email address</span><div class="input">tomas@silva.dev</div></div>
+          <div class="flash amber"><svg class="ic"><use href="#i-warn"/></svg><p>No account uses that email yet.</p></div>
+          <button type="button" class="btn primary block">Create an account with this email</button>
+          <a class="textlink small" href="#signin">Try a different email</a>
+        </div>
+      </div></div>
+    </div>
+
+    <ul class="notes">
+      <li><b>Typewriter</b><span>The current animation types a line, holds, deletes it and types the next. With reduced motion, the first line shows without animating.</span></li>
+      <li><b>UI-005</b><span>Email and password appear together, so password managers fill both. GitHub stays the first option.</span></li>
+      <li><b>Kept</b><span>Error resume, the carried email, the sign-in link and the unknown-email offer keep today’s logic; only the presentation changes.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Sign up ============ -->
+  <section class="frame" id="signup">
+    <div class="frame-h">
+      <div>
+        <div class="route">/signup</div>
+        <h2>Sign up</h2>
+        <p>Sign-up starts by asking whether you’re looking for work or hiring. The typewriter lines, the order of the sign-up options and the preview all follow that choice. Try both in the mock.</p>
+      </div>
+      <span class="side">Both sides</span>
+    </div>
+    <div class="scroller">
+      <div class="mock">
+        <div class="signup" data-audience-scope data-audience="candidate">
+          <div class="auth">
+            <div class="auth-corner">
+              <button type="button" class="icon-btn" aria-label="Switch theme"><svg class="ic"><use href="#i-moon"/></svg></button>
+            </div>
+            <div class="auth-col">
+              <div class="auth-head">
+                <span class="mark">r/</span>
+                <h3>Create your account</h3>
+                <div class="aud" role="group" aria-label="What brings you to recruit-me">
+                  <button type="button" data-audience="candidate" aria-pressed="true"><svg class="ic"><use href="#i-user"/></svg>I’m looking for work</button>
+                  <button type="button" data-audience="company" aria-pressed="false"><svg class="ic"><use href="#i-users"/></svg>I’m hiring</button>
+                </div>
+                <div class="typer" data-show="candidate" data-lines='["a profile built from what you actually shipped.","let your commits make the case.","show the work behind every line of your resume.","one assessment, reviewed like a real pull request."]'><span class="sr-only">A profile built from what you actually shipped.</span><span aria-hidden="true"><span class="tt">a profile built from what you actually shipped.</span><span class="tcaret"></span></span></div>
+                <div class="typer" data-show="company" data-lines='["hire from commits, not keywords.","every claim checked against the code behind it.","see how candidates work, not how they interview.","assessments in a real repo, reviewed like a pull request."]'><span class="sr-only">Hire from commits, not keywords.</span><span aria-hidden="true"><span class="tt">hire from commits, not keywords.</span><span class="tcaret"></span></span></div>
+              </div>
+              <div class="auth-card">
+                <button type="button" class="btn gh lg block" data-show="candidate"><svg class="ic-fill"><use href="#i-github"/></svg>Sign up with GitHub</button>
+                <div class="or" data-show="candidate">or use your email</div>
+                <div class="field" data-show="candidate"><span>Name</span><div class="input">Priya Raman</div></div>
+                <div class="field" data-show="candidate"><span>Email address</span><div class="input">priya@raman.dev</div></div>
+                <div class="field" data-show="company"><span>Name</span><div class="input">Ada Chen</div></div>
+                <div class="field" data-show="company"><span>Work email</span><div class="input">ada@northwind.dev</div></div>
+                <div class="field"><span>Password <span class="hint">At least 8 characters</span></span><div class="input focus"><span class="dots">••••••••••</span></div></div>
+                <button type="button" class="btn primary lg block">Create account</button>
+                <div class="or" data-show="company">or</div>
+                <button type="button" class="btn lg block" data-show="company"><svg class="ic-fill"><use href="#i-github"/></svg>Sign up with GitHub</button>
+                
+              </div>
+              <div class="next" data-show="candidate"><span class="n on">1</span>Account<span class="line"></span><span class="n">2</span>Connect GitHub<span class="line"></span><span class="n">3</span>Add resume</div>
+              <div class="next" data-show="company"><span class="n on">1</span>Account<span class="line"></span><span class="n">2</span>Company workspace<span class="line"></span><span class="n">3</span>Invite team</div>
+              <div class="auth-alt">Already have an account? <a class="textlink" href="#signin">Sign in</a></div>
+            </div>
+          </div>
+
+          <div class="preview-pane" data-show="candidate">
+            <div class="eyebrow">What your profile becomes</div>
+            <h4>Evidence a company can check, not a list of keywords</h4>
+            <p>Connect GitHub and add your resume. recruit-me builds the profile, and every claim on it links to the work behind it.</p>
+            <div class="pcard">
+              <div class="pcard-h">
+                <span class="avatar lg" style="--h:320">PR</span>
+                <div class="grow"><div class="strong">Priya Raman</div><div class="mono small muted">praman · Bengaluru</div></div>
+              </div>
+              <div class="src">
+                <span>GitHub</span>
+                <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                  <div class="contrib" data-weeks="20" data-seed="7" role="img" aria-label="Example contribution graph"></div>
+                  <div class="mini-repos"><span><i class="lang" style="background:#00ADD8"></i>token-bucket-go</span><span><i class="lang" style="background:#00ADD8"></i>pgqueue</span></div>
+                </div>
+              </div>
+              <div class="src">
+                <span>Resume</span>
+                <div class="small">Senior Engineer, Razorpay · 2021–now<br><span class="muted">4 roles · 12 skills parsed</span></div>
+              </div>
+              <div class="src">
+                <span>Verified</span>
+                <div style="display:flex;flex-direction:column;gap:4px">
+                  <span class="verdict ok"><svg class="ic"><use href="#i-check-circle"/></svg>Built a Postgres job queue</span>
+                  <span class="verdict ok"><svg class="ic"><use href="#i-check-circle"/></svg>6 years of Go</span>
+                </div>
+              </div>
+            </div>
+            <p class="muted small" style="margin:0">Example profile. You choose whether companies can find yours in search.</p>
+          </div>
+
+          <div class="preview-pane" data-show="company">
+            <div class="eyebrow">What your workspace does</div>
+            <h4>Search by what people built, then check the evidence</h4>
+            <p>Describe the engineer you need. recruit-me ranks candidates by their real work and shows the commits behind every claim.</p>
+            <div class="pcard">
+              <div style="padding:14px 16px;border-bottom:1px solid var(--border)">
+                <div class="pv-q"><span class="pr">&gt;</span><span>go engineers who built rate limiters, 5+ yrs</span></div>
+              </div>
+              <div class="pv-row">
+                <span class="avatar" style="--h:230">JB</span>
+                <div style="min-width:0"><div class="strong">Jonas Berg</div><span class="vchip"><b>Corroborated</b>Built a production rate limiter</span></div>
+                <span class="sc tnum">0.91</span>
+              </div>
+              <div class="pv-row">
+                <span class="avatar" style="--h:25">MO</span>
+                <div style="min-width:0"><div class="strong">Maya Okafor</div><span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span></div>
+                <span class="sc tnum">0.87</span>
+              </div>
+              <div class="src" style="border-top:1px solid var(--border)">
+                <span>Pipeline</span>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <div class="dist" style="width:100%"><span style="flex:4;background:var(--c1)"></span><span style="flex:3;background:var(--c2)"></span><span style="flex:2;background:var(--c3)"></span><span style="flex:4;background:var(--c4)"></span><span style="flex:1;background:var(--c5)"></span></div>
+                  <span class="muted small">14 leads · 4 in assessment · 1 offer</span>
+                </div>
+              </div>
+            </div>
+            <p class="muted small" style="margin:0">Example workspace. Next you’ll name your company and invite teammates.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>Choice</b><span>Changes the typewriter lines, the order of the sign-up options (GitHub first for candidates, email first for companies), the next steps shown and the preview. Landing-page calls to action preselect it, e.g. <code>/signup?as=company</code>.</span></li>
+      <li><b>Routing</b><span>No new role column is needed to start: the choice sets where you land next, <code>/dashboard</code> or <code>/org/new</code>. Whether it becomes a stored role is for the product review.</span></li>
+      <li><b>UI-003</b><span>Auth pages gain the logo and a theme toggle, but not the app tabs, since a guest has nowhere to go yet.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Company overview ============ -->
+  <section class="frame" id="overview">
+    <div class="frame-h">
+      <div>
+        <div class="route">/org/[orgSlug]</div>
+        <h2>Company overview</h2>
+        <p>The shared sidebar shell, plus a real overview page in place of today’s redirect. It is built only from reads that already exist, answering “what needs me today?”</p>
+      </div>
+      <span class="side">Company</span>
+    </div>
+    <div class="scroller">
+      <div class="mock shell">
+        <aside class="side-nav">
+          <button type="button" class="ws-switch" aria-label="Switch workspace"><span class="org-sq lg">N</span><span class="grow"><b>Northwind Labs</b><span>northwind</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          <nav class="side-links" aria-label="Workspace">
+            <a class="side-link on" href="#overview" aria-current="page"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+            <a class="side-link" href="#search"><svg class="ic"><use href="#i-search"/></svg>Search</a>
+            <a class="side-link" href="#pipeline"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
+            <span class="side-label">Workspace</span>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          </nav>
+          <div class="side-foot">
+            <button type="button" class="side-acct" aria-label="Account menu"><span class="avatar sm" style="--h:260">AC</span><span class="grow"><b>Ada Chen</b><span>ada@northwind.dev</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+        </aside>
+        <header class="m-head">
+          <button type="button" class="icon-btn quiet" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+          <nav class="crumbs"><span class="cur">Overview</span></nav>
+        </header>
+<div class="m-body">
+          <div class="page-h">
+            <div class="org-h">
+              <span class="org-av">N</span>
+              <div>
+                <p class="h1">Northwind Labs</p>
+                <div class="muted small">northwind · 4 members</div>
+              </div>
+            </div>
+            <div class="hstack">
+              <a class="btn" href="#overview"><svg class="ic"><use href="#i-mail"/></svg>Invite member</a>
+              <a class="btn primary" href="#pipeline"><svg class="ic"><use href="#i-plus"/></svg>New pipeline</a>
+            </div>
+          </div>
+
+          <div class="grid-aside">
+            <div class="stack">
+              <div class="box">
+                <div class="box-h">
+                  <h4>Open pipelines <i class="count">3</i></h4>
+                  <a class="btn ghost sm" href="#pipeline">View all</a>
+                </div>
+                <div class="rows">
+                  <div class="row prow2">
+                    <div class="grow"><a class="link" href="#pipeline">Senior Backend Engineer</a><div class="muted small">Owns job queues and webhook delivery.</div></div>
+                    <span class="small tnum"><b>14</b> <span class="muted">active leads · 5 stages</span></span>
+                    <span class="muted small upd">Created Aug 28</span>
+                  </div>
+                  <div class="row prow2">
+                    <div class="grow"><a class="link" href="#pipeline">Founding Frontend Engineer</a><div class="muted small">First frontend hire; design-system heavy.</div></div>
+                    <span class="small tnum"><b>9</b> <span class="muted">active leads · 5 stages</span></span>
+                    <span class="muted small upd">Created Sep 2</span>
+                  </div>
+                  <div class="row prow2">
+                    <div class="grow"><a class="link" href="#pipeline">ML Platform Intern</a><div class="muted small">Summer internship, 12 weeks.</div></div>
+                    <span class="small tnum"><b>22</b> <span class="muted">active leads · 4 stages</span></span>
+                    <span class="muted small upd">Created Aug 14</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="box">
+                <div class="box-h"><h4>Needs your attention <i class="count">2</i></h4></div>
+                <div class="rows">
+                  <div class="row rrow">
+                    <span class="avatar sm" style="--h:25">MO</span>
+                    <div class="grow"><a class="link" href="#lead">Maya Okafor</a> <span class="muted">submitted</span> Rate-limited job queue in Go</div>
+                    <span class="label amber">Awaiting review</span>
+                    <span class="muted small upd">Sep 12</span>
+                  </div>
+                  <div class="row rrow">
+                    <span class="avatar sm" style="--h:90">DR</span>
+                    <div class="grow"><a class="link" href="#lead">Daniel Reyes</a> <span class="muted">technical call has passed with no outcome recorded</span></div>
+                    <span class="label amber">No outcome</span>
+                    <span class="muted small upd">Sep 11</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <aside class="stack">
+              <div class="box">
+                <div class="box-h"><h4>Upcoming calls</h4><a class="btn ghost sm" href="#overview">All calls</a></div>
+                <div class="rows">
+                  <div class="row">
+                    <div class="date"><span>SEP</span><b>15</b></div>
+                    <div class="grow"><div class="strong">Intro · Aiko Tanaka</div><div class="muted small">Tue 10:30 · Senior Backend Engineer</div></div>
+                  </div>
+                  <div class="row">
+                    <div class="date"><span>SEP</span><b>18</b></div>
+                    <div class="grow"><div class="strong">Technical · Maya Okafor</div><div class="muted small">Fri 14:00 · Senior Backend Engineer</div></div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div class="hstack" style="justify-content:space-between;margin-bottom:10px"><p class="section-title" style="margin:0">Members</p><a class="muted small" href="#overview">Manage</a></div>
+                <ul class="activity">
+                  <li style="grid-template-columns:24px minmax(0,1fr) auto;align-items:center"><span class="avatar xs" style="--h:260;width:24px;height:24px">AC</span><span>Ada Chen</span><span class="label">Owner</span></li>
+                  <li style="grid-template-columns:24px minmax(0,1fr) auto;align-items:center"><span class="avatar xs" style="--h:170;width:24px;height:24px">JB</span><span>Jordan Blake</span><span class="label">Admin</span></li>
+                  <li style="grid-template-columns:24px minmax(0,1fr) auto;align-items:center"><span class="avatar xs" style="--h:40;width:24px;height:24px">SO</span><span>Sam Ortiz</span><span class="label">Member</span></li>
+                </ul>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>UI-001</b><span>One shared sidebar component serves both sides: workspace switcher at the top, account menu at the bottom (see kit), and a breadcrumb header over the page.</span></li>
+      <li><b>Existing reads</b><span>The page composes <code>listPipelines</code>, <code>listOrganizationAssessments</code>, <code>listOrganizationCalls</code> and <code>listOrganizationMembers</code>. “Needs your attention” filters those in the UI.</span></li>
+      <li><b>Later</b><span>Tab counts, ⌘K, notifications, per-stage bars and an activity feed need new backend work, so they’re left out.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Search ============ -->
+  <section class="frame" id="search">
+    <div class="frame-h">
+      <div>
+        <div class="route">/org/[orgSlug]/search</div>
+        <h2>Search</h2>
+        <p>A plain-language search that shows how it understood the query, then a ranked list where every score has its breakdown and every claim shows the work behind it. Everything shown is already in the stream.</p>
+      </div>
+      <span class="side">Company</span>
+    </div>
+    <div class="scroller">
+      <div class="mock shell">
+        <aside class="side-nav">
+          <button type="button" class="ws-switch" aria-label="Switch workspace"><span class="org-sq lg">N</span><span class="grow"><b>Northwind Labs</b><span>northwind</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          <nav class="side-links" aria-label="Workspace">
+            <a class="side-link" href="#overview"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+            <a class="side-link on" href="#search" aria-current="page"><svg class="ic"><use href="#i-search"/></svg>Search</a>
+            <a class="side-link" href="#pipeline"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
+            <span class="side-label">Workspace</span>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          </nav>
+          <div class="side-foot">
+            <button type="button" class="side-acct" aria-label="Account menu"><span class="avatar sm" style="--h:260">AC</span><span class="grow"><b>Ada Chen</b><span>ada@northwind.dev</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+        </aside>
+        <header class="m-head">
+          <button type="button" class="icon-btn quiet" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+          <nav class="crumbs"><a href="#overview">northwind</a><span class="sep">/</span><span class="cur">Search</span></nav>
+        </header>
+<div class="m-body">
+          <div class="qbar">
+            <div class="qinput"><span class="pr">&gt;</span><span class="qt">senior go engineers who have built rate limiters or job queues, 5+ years, europe</span><kbd>↵</kbd></div>
+            <button type="button" class="btn primary">Search</button>
+          </div>
+          <div class="intent">
+            <span class="muted">Understood as</span>
+            <span class="token"><b>--lang=</b>go<span class="x" aria-label="Remove filter"><svg class="ic"><use href="#i-x"/></svg></span></span>
+            <span class="token"><b>--years=</b>5<span class="x" aria-label="Remove filter"><svg class="ic"><use href="#i-x"/></svg></span></span>
+            <span class="token off" title="Parsed, but not applied to results yet"><b>--loc=</b>europe<span class="x" aria-label="Remove filter"><svg class="ic"><use href="#i-x"/></svg></span></span>
+          </div>
+          <div class="soft">
+            <span><b>Looking for</b> built rate limiting or queueing systems</span>
+            <span><b>Verifying</b> claims about Go experience and production scale</span>
+          </div>
+
+          <div class="runline">
+            <span class="st"><svg class="ic"><use href="#i-check"/></svg><b>understand</b></span><span class="dash"></span>
+            <span class="st"><svg class="ic"><use href="#i-check"/></svg><b>recall</b></span><span class="dash"></span>
+            <span class="st"><svg class="ic"><use href="#i-check"/></svg><b>rerank</b></span><span class="dash"></span>
+            <span class="st"><svg class="ic"><use href="#i-check"/></svg><b>score</b></span>
+            <span class="total">12 results · only candidates who opted into search</span>
+          </div>
+
+          <div class="grid-aside">
+            <div class="results">
+              <div class="result open">
+                <div class="res-main">
+                  <span class="ord">1</span>
+                  <span class="avatar md" style="--h:230">JB</span>
+                  <div class="res-who">
+                    <div class="nm"><a class="link" href="#search">Jonas Berg</a><span class="muted small">Stockholm · 8 yrs</span></div>
+                    <div class="muted small">Backend engineer, payments infrastructure</div>
+                    <div class="chips">
+                      <span class="vchip"><b>Corroborated</b>Built a production rate limiter</span>
+                      <span class="vchip"><b>Partly corroborated</b>7 years of Go</span>
+                    </div>
+                  </div>
+                  <div class="sb">
+                    <div class="sb-top"><span>Score</span><b class="tnum">0.91</b></div>
+                    <div class="sbar" title="Relevance 0.38 · Evidence 0.27 · Recency 0.14 · Depth 0.12"><span style="flex:38;background:var(--c4)"></span><span style="flex:27;background:var(--c3)"></span><span style="flex:14;background:var(--c2)"></span><span style="flex:12;background:var(--c1)"></span><span style="flex:9"></span></div>
+                  </div>
+                  <div class="res-actions">
+                    <button type="button" class="btn sm primary"><svg class="ic"><use href="#i-plus"/></svg>Add to pipeline</button>
+                    <button type="button" class="btn sm ghost">Hide evidence<svg class="ic" style="transform:rotate(180deg)"><use href="#i-caret"/></svg></button>
+                  </div>
+                </div>
+                <div class="res-evidence">
+                  <div class="breakdown">
+                    <span>relevance <b>+0.38</b></span><span>evidence <b>+0.27</b></span><span>recency <b>+0.14</b></span><span>depth <b>+0.12</b></span><span>contradictions <b>0.00</b></span><span>= <b>0.91</b></span>
+                  </div>
+                  <div class="claim">
+                    <span><span class="label fill">Corroborated</span></span>
+                    <div>
+                      <div class="stmt">Built a distributed rate limiter serving production traffic</div>
+                      <p>Commits implement a token bucket over Redis with a Lua script, and three other repositories depend on it.</p>
+                      <div class="cite">
+                        <a href="#search"><svg class="ic"><use href="#i-repo"/></svg>jberg/throttle</a>
+                        <a href="#search"><svg class="ic"><use href="#i-commit"/></svg>a41f9c2 feat: sliding window limiter</a>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="claim">
+                    <span><span class="label fill">Partly corroborated</span></span>
+                    <div>
+                      <div class="stmt">7 years of Go</div>
+                      <p>Go commits span 2020–2026, about six years. The earlier role on the resume lists Java.</p>
+                      <div class="cite"><a href="#search"><svg class="ic"><use href="#i-repo"/></svg>jberg/go-kit-examples</a></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="result">
+                <div class="res-main">
+                  <span class="ord">2</span>
+                  <span class="avatar md" style="--h:25">MO</span>
+                  <div class="res-who">
+                    <div class="nm"><a class="link" href="#lead">Maya Okafor</a><span class="muted small">Lisbon · 6 yrs</span></div>
+                    <div class="muted small">Staff engineer, delivery platform</div>
+                    <div class="chips">
+                      <span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span>
+                    </div>
+                  </div>
+                  <div class="sb">
+                    <div class="sb-top"><span>Score</span><b class="tnum">0.87</b></div>
+                    <div class="sbar" title="Relevance 0.36 · Evidence 0.24 · Recency 0.15 · Depth 0.12"><span style="flex:36;background:var(--c4)"></span><span style="flex:24;background:var(--c3)"></span><span style="flex:15;background:var(--c2)"></span><span style="flex:12;background:var(--c1)"></span><span style="flex:13"></span></div>
+                  </div>
+                  <div class="res-actions">
+                    <a class="label green" href="#lead" style="justify-content:center;height:28px;text-decoration:none"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg>In Senior Backend</a>
+                    <button type="button" class="btn sm ghost">Show evidence<svg class="ic"><use href="#i-caret"/></svg></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="result">
+                <div class="res-main">
+                  <span class="ord">3</span>
+                  <span class="avatar md" style="--h:300">ED</span>
+                  <div class="res-who">
+                    <div class="nm"><a class="link" href="#search">Elif Demir</a><span class="muted small">Berlin · 9 yrs</span></div>
+                    <div class="muted small">Senior engineer, streaming data</div>
+                    <div class="chips">
+                      <span class="vchip"><b>Conflicts with evidence</b>Led the rate-limiting rewrite</span>
+                    </div>
+                  </div>
+                  <div class="sb">
+                    <div class="sb-top"><span>Score</span><b class="tnum">0.74</b></div>
+                    <div class="sbar" title="Relevance 0.34 · Evidence 0.18 · Recency 0.12 · Depth 0.14 · Contradictions −4"><span style="flex:34;background:var(--c4)"></span><span style="flex:18;background:var(--c3)"></span><span style="flex:12;background:var(--c2)"></span><span style="flex:10;background:var(--c1)"></span><span style="flex:4;background:var(--red-fg)"></span><span style="flex:22"></span></div>
+                  </div>
+                  <div class="res-actions">
+                    <button type="button" class="btn sm"><svg class="ic"><use href="#i-plus"/></svg>Add to pipeline</button>
+                    <button type="button" class="btn sm ghost">Show evidence<svg class="ic"><use href="#i-caret"/></svg></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="box-f" style="border:0;padding:4px 2px">
+                <span><i class="sw" style="background:var(--c4)"></i>Relevance</span>
+                <span><i class="sw" style="background:var(--c3)"></i>Evidence</span>
+                <span><i class="sw" style="background:var(--c2)"></i>Recency</span>
+                <span><i class="sw" style="background:var(--c1)"></i>Depth</span>
+                <span><i class="sw" style="background:var(--red-fg)"></i>Contradiction penalty</span>
+              </div>
+            </div>
+
+            <aside class="stack">
+              <div class="box">
+                <div class="box-h"><h4>Type a command</h4><span class="muted small">in the search box</span></div>
+                <ul class="cmds">
+                  <li><code>open 2</code>Show evidence for result 2</li>
+                  <li><code>close 1</code>Hide it again</li>
+                  <li><code>drop loc=europe</code>Remove a filter</li>
+                  <li><code>clear</code>Start a new search</li>
+                  <li><code>help</code>List every command</li>
+                </ul>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>Open</b><span>Search is a full terminal today. Proposal: keep the prompt and its commands, but show results as boxes. The alternative is the current terminal, restyled. Decide before this slice starts.</span></li>
+      <li><b>In the stream</b><span>Score and breakdown, verdicts, cited repos and commits, the “looking for / verifying” hints and <code>isApplied</code> tokens are all already sent; only the hints are new on screen.</span></li>
+      <li><b>Later</b><span>Stage counts and timing, résumé-line citations, recent searches and load-more need stream or schema changes.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Pipeline ============ -->
+  <section class="frame" id="pipeline">
+    <div class="frame-h">
+      <div>
+        <div class="route">/org/[orgSlug]/pipelines/[pipelineId]</div>
+        <h2>Pipeline</h2>
+        <p>Today’s kanban board stays as the Board view. A List view laid out like a GitHub issue list is added over the same data, with filtering done in the browser.</p>
+      </div>
+      <span class="side">Company</span>
+    </div>
+    <div class="scroller">
+      <div class="mock shell">
+        <aside class="side-nav">
+          <button type="button" class="ws-switch" aria-label="Switch workspace"><span class="org-sq lg">N</span><span class="grow"><b>Northwind Labs</b><span>northwind</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          <nav class="side-links" aria-label="Workspace">
+            <a class="side-link" href="#overview"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+            <a class="side-link" href="#search"><svg class="ic"><use href="#i-search"/></svg>Search</a>
+            <a class="side-link on" href="#pipeline" aria-current="page"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
+            <span class="side-label">Workspace</span>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          </nav>
+          <div class="side-foot">
+            <button type="button" class="side-acct" aria-label="Account menu"><span class="avatar sm" style="--h:260">AC</span><span class="grow"><b>Ada Chen</b><span>ada@northwind.dev</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+        </aside>
+        <header class="m-head">
+          <button type="button" class="icon-btn quiet" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+          <nav class="crumbs"><a href="#overview">northwind</a><span class="sep">/</span><a href="#pipeline">Pipelines</a><span class="sep">/</span><span class="cur">Senior Backend Engineer</span></nav>
+        </header>
+<div class="m-body">
+          <div class="page-h">
+            <div>
+              <div class="hstack" style="gap:10px"><p class="h1">Senior Backend Engineer</p><span class="label green"><svg class="ic" style="width:12px;height:12px"><use href="#i-dot"/></svg>Open</span></div>
+              <div class="muted small" style="margin-top:4px">Owns job queues and webhook delivery · created Aug 28 · 14 active leads · 5 stages</div>
+            </div>
+            <div class="hstack">
+              <a class="btn" href="#pipeline"><svg class="ic"><use href="#i-gear"/></svg>Pipeline settings</a>
+              <a class="btn primary" href="#search"><svg class="ic"><use href="#i-search"/></svg>Find candidates</a>
+            </div>
+          </div>
+
+          <div class="filterbar">
+            <div class="finput">
+              <button type="button" class="btn">Filters<svg class="ic"><use href="#i-caret"/></svg></button>
+              <div class="q"><svg class="ic"><use href="#i-search"/></svg><span><b>stage=</b>assessment <b>lang=</b>go</span></div>
+            </div>
+            <div class="seg" role="group" aria-label="View" style="border-radius:6px">
+              <button type="button" aria-pressed="true" style="height:30px;display:inline-flex;align-items:center;gap:6px"><svg class="ic"><use href="#i-file"/></svg>List</button>
+              <button type="button" aria-pressed="false" style="height:30px;display:inline-flex;align-items:center;gap:6px"><svg class="ic"><use href="#i-kanban"/></svg>Board</button>
+            </div>
+          </div>
+
+          <div class="box">
+            <div class="box-h">
+              <div class="toggle-open">
+                <a class="on" href="#pipeline"><svg class="ic"><use href="#i-dot"/></svg>14 Active</a>
+                <a href="#pipeline"><svg class="ic"><use href="#i-check"/></svg>Closed</a>
+              </div>
+              <div class="hstack" style="gap:2px">
+                <button type="button" class="btn ghost sm">Stage<svg class="ic"><use href="#i-caret"/></svg></button>
+                <button type="button" class="btn ghost sm">Language<svg class="ic"><use href="#i-caret"/></svg></button>
+                <button type="button" class="btn ghost sm">Sort: days in stage<svg class="ic"><use href="#i-caret"/></svg></button>
+              </div>
+            </div>
+            <div class="rows">
+              <div class="row lrow2">
+                <span class="avatar" style="--h:25">MO</span>
+                <div class="who"><div><a class="link" href="#lead">Maya Okafor</a><span class="muted small">Lisbon · 6 yrs</span></div><div class="muted small">Staff engineer, delivery platform · Go, Postgres</div></div>
+                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span>
+                <span class="muted small upd tnum">4 days in stage</span>
+              </div>
+              <div class="row lrow2">
+                <span class="avatar" style="--h:320">PR</span>
+                <div class="who"><div><a class="link" href="#lead">Priya Raman</a><span class="muted small">Bengaluru · 6 yrs</span></div><div class="muted small">Backend engineer, queues and Postgres · Go, Rust</div></div>
+                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span>
+                <span class="muted small upd tnum">3 days in stage</span>
+              </div>
+              <div class="row lrow2">
+                <span class="avatar" style="--h:200">TS</span>
+                <div class="who"><div><a class="link" href="#lead">Tomás Silva</a><span class="muted small">Porto · 5 yrs</span></div><div class="muted small">Platform engineer · Go, Kubernetes</div></div>
+                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span>
+                <span class="muted small upd tnum">3 days in stage</span>
+              </div>
+              <div class="row lrow2">
+                <span class="avatar" style="--h:90">DR</span>
+                <div class="who"><div><a class="link" href="#lead">Daniel Reyes</a><span class="muted small">Madrid · 7 yrs</span></div><div class="muted small">Backend engineer, logistics · Go, Kafka</div></div>
+                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>Call</span>
+                <span class="muted small upd tnum">6 days in stage</span>
+              </div>
+              <div class="row lrow2">
+                <span class="avatar" style="--h:140">LF</span>
+                <div class="who"><div><a class="link" href="#lead">Lena Fischer</a><span class="muted small">Munich · 9 yrs</span></div><div class="muted small">Principal engineer, distributed systems · Go, Rust</div></div>
+                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>Offer</span>
+                <span class="muted small upd tnum">1 day in stage</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>Views</b><span>List and Board share <code>loadPipelineBoard</code>. Board keeps today’s move menu. Proposed default: List. Closed links to the existing <code>/closed</code> page.</span></li>
+      <li><b>Filters</b><span>Stage, language and sort run in the browser over the leads already loaded. The filter box accepts <code>stage=</code> and <code>lang=</code>.</span></li>
+      <li><b>Later</b><span>Row source, owner, assessment status, score and last update, the “opened by” line, and adding a lead here all need backend work. “Find candidates” links to Search.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Lead ============ -->
+  <section class="frame" id="lead">
+    <div class="frame-h">
+      <div>
+        <div class="route">/org/[orgSlug]/leads/[leadId]</div>
+        <h2>Lead</h2>
+        <p>Laid out like a GitHub issue. One timeline merges what the page already loads, and the sidebar holds the facts about the lead.</p>
+      </div>
+      <span class="side">Company</span>
+    </div>
+    <div class="scroller">
+      <div class="mock shell">
+        <aside class="side-nav">
+          <button type="button" class="ws-switch" aria-label="Switch workspace"><span class="org-sq lg">N</span><span class="grow"><b>Northwind Labs</b><span>northwind</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          <nav class="side-links" aria-label="Workspace">
+            <a class="side-link" href="#overview"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+            <a class="side-link" href="#search"><svg class="ic"><use href="#i-search"/></svg>Search</a>
+            <a class="side-link on" href="#pipeline" aria-current="page"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
+            <span class="side-label">Workspace</span>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
+            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          </nav>
+          <div class="side-foot">
+            <button type="button" class="side-acct" aria-label="Account menu"><span class="avatar sm" style="--h:260">AC</span><span class="grow"><b>Ada Chen</b><span>ada@northwind.dev</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+        </aside>
+        <header class="m-head">
+          <button type="button" class="icon-btn quiet" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+          <nav class="crumbs"><a href="#overview">northwind</a><span class="sep">/</span><a href="#pipeline">Senior Backend Engineer</a><span class="sep">/</span><span class="cur">Maya Okafor</span></nav>
+        </header>
+<div class="m-body">
+          <div class="page-h" style="flex-direction:column;gap:12px">
+            <div class="hstack" style="justify-content:space-between;width:100%">
+              <div class="hstack" style="gap:12px">
+                <span class="avatar lg" style="--h:25">MO</span>
+                <div><p class="h1">Maya Okafor</p><div class="muted small">Staff engineer, delivery platform · Lisbon · 6 yrs</div></div>
+              </div>
+              <div class="hstack">
+                <button type="button" class="btn"><svg class="ic"><use href="#i-video"/></svg>Schedule call</button>
+                <button type="button" class="btn"><svg class="ic"><use href="#i-arrow"/></svg>Move stage</button>
+                <button type="button" class="btn danger">Reject</button>
+              </div>
+            </div>
+            <div class="hstack" style="gap:10px">
+              <span class="state green"><svg class="ic"><use href="#i-dot"/></svg>Active</span>
+              <span class="muted">In <b style="color:var(--fg)">Senior Backend Engineer</b> · <b style="color:var(--fg)">Assessment</b> for 4 days · added Sep 4</span>
+            </div>
+          </div>
+
+          <div class="grid-aside">
+            <div class="tl">
+              <div class="tl-item">
+                <span class="avatar" style="--h:260">AC</span>
+                <div class="comment">
+                  <div class="comment-h"><span><b>Ada Chen</b> <span class="muted">added a note · Sep 8</span></span></div>
+                  <div class="comment-b"><p>Her <span class="mono small">pgqueue</span> repo is exactly the queue design we want. Skipping the take-home screen and sending the Go brief.</p></div>
+                </div>
+              </div>
+              <div class="tl-item event"><span class="tl-dot"><svg class="ic"><use href="#i-arrow"/></svg></span><span><b>Ada Chen</b> moved from Screening to <b>Assessment</b> · Sep 9</span></div>
+              <div class="tl-item event"><span class="tl-dot"><svg class="ic"><use href="#i-mail"/></svg></span><span>Invited to <b>Rate-limited job queue in Go</b> · due Wed Sep 16 · Sep 9</span></div>
+              <div class="tl-item event"><span class="tl-dot green"><svg class="ic"><use href="#i-check-circle"/></svg></span><span><b>Maya</b> accepted the assessment · Sep 10</span></div>
+              <div class="tl-item event"><span class="tl-dot amber"><svg class="ic"><use href="#i-check-circle"/></svg></span><span><b>Maya</b> submitted the assessment · <a class="link" href="#lead">Review it</a> · Sep 12</span></div>
+              <div class="tl-item event"><span class="tl-dot"><svg class="ic"><use href="#i-video"/></svg></span><span><b>Ada Chen</b> scheduled a <b>technical call</b> for Fri Sep 18, 14:00</span></div>
+              <div class="tl-item composer">
+                <span class="avatar" style="--h:260">AC</span>
+                <div class="comment">
+                  <div class="comment-h"><span class="strong">Add a note</span><span class="muted small">Visible to Northwind Labs members only</span></div>
+                  <div class="comment-b">Leave a note for the team…</div>
+                  <div class="comment-f"><span class="muted small">Notes can be edited or deleted later</span><button type="button" class="btn primary sm">Add note</button></div>
+                </div>
+              </div>
+            </div>
+
+            <aside class="meta">
+              <section><h5>Stage</h5><span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span></section>
+              <section><h5>Owner</h5><span class="hstack"><span class="avatar xs" style="--h:260">AC</span>Ada Chen</span></section>
+              <section><h5>Source</h5><span class="hstack small"><svg class="ic"><use href="#i-search"/></svg>Search</span></section>
+              <section>
+                <h5>Assessment</h5>
+                <a class="link" href="#lead">Rate-limited job queue in Go</a>
+                <div class="hstack"><span class="label amber">Awaiting review</span><span class="muted small">Due Sep 16</span></div>
+              </section>
+              <section><h5>Next call</h5><div><div class="strong">Technical</div><div class="muted small">Fri Sep 18, 14:00 · 45 min</div></div></section>
+              <section>
+                <h5>Verified claims</h5>
+                <span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span>
+                <span class="vchip"><b>Partly corroborated</b>Led on-call for delivery</span>
+              </section>
+              <section style="border-bottom:0"><h5>Repositories</h5><span class="hstack small mono"><svg class="ic"><use href="#i-repo"/></svg>mokafor/pgqueue</span><span class="hstack small mono"><svg class="ic"><use href="#i-repo"/></svg>mokafor/webhook-relay</span></section>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>Timeline</b><span>The UI merges today’s stage and status changes, calls, notes (now a separate card) and assessment milestones, sorted by time.</span></li>
+      <li><b>UI-013</b><span>Lead source is loaded but never shown today. It now appears in the sidebar, next to the owner, verdicts and repositories that are already loaded.</span></li>
+      <li><b>Later</b><span>PR, commit and CI events, a score with percentile, the GitHub link and the originating search need backend work.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Candidate profile ============ -->
+  <section class="frame" id="profile">
+    <div class="frame-h">
+      <div>
+        <div class="route">/dashboard</div>
+        <h2>Candidate profile</h2>
+        <p>Laid out like a GitHub profile. Identity on the left; on the right, the evidence a company looks at. Everything shown comes from today’s profile, GitHub and resume reads.</p>
+      </div>
+      <span class="side">Candidate</span>
+    </div>
+    <div class="scroller">
+      <div class="mock shell">
+        <aside class="side-nav">
+          <div class="side-brand"><span class="mark">r/</span><span class="wordmark">recruit-me</span></div>
+          <nav class="side-links" aria-label="Profile">
+            <a class="side-link on" href="#profile" aria-current="page"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-repo"/></svg>GitHub</a>
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-file"/></svg>Resume</a>
+            <a class="side-link" href="#assessment"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
+            <span class="side-label">Workspaces</span>
+            <a class="side-link" href="#signup"><svg class="ic"><use href="#i-plus"/></svg>Create a workspace</a>
+          </nav>
+          <div class="side-foot">
+            <button type="button" class="side-acct" aria-label="Account menu"><span class="avatar sm" style="--h:320">PR</span><span class="grow"><b>Priya Raman</b><span>priya@raman.dev</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+        </aside>
+        <header class="m-head">
+          <button type="button" class="icon-btn quiet" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+          <nav class="crumbs"><span class="cur">Overview</span></nav>
+        </header>
+<div class="m-body">
+          <div class="grid-left">
+            <aside class="bio">
+              <span class="avatar xl" style="--h:320" title="GitHub avatar">PR</span>
+              <div><div class="name">Priya Raman</div><div class="handle">praman</div></div>
+              <p style="margin:0">Backend engineer. Queues, rate limiters, and the Postgres internals behind them.</p>
+              <button type="button" class="btn block">Edit profile</button>
+              <ul>
+                <li><svg class="ic"><use href="#i-pin"/></svg>Bengaluru</li>
+                <li><svg class="ic"><use href="#i-clock"/></svg>6 years experience</li>
+                <li><svg class="ic"><use href="#i-link"/></svg><span class="mono small">github.com/praman</span></li>
+              </ul>
+              <div class="box">
+                <div class="box-h"><h4>Profile strength</h4><span class="muted small tnum">2 of 3</span></div>
+                <ul class="checklist">
+                  <li><span class="ok"><svg class="ic"><use href="#i-check"/></svg></span><span><b>GitHub connected</b><br><span class="muted">38 repositories · 1,204 commits</span></span></li>
+                  <li><span class="ok"><svg class="ic"><use href="#i-check"/></svg></span><span><b>Resume parsed</b><br><span class="muted">4 roles, 12 skills</span></span></li>
+                  <li><span class="todo"></span><span><b>Appear in company search</b><br><a class="muted" href="#profile">Turn on search visibility →</a></span></li>
+                </ul>
+              </div>
+            </aside>
+
+            <div class="stack">
+              <div class="box">
+                <div class="statrow">
+                  <div><b class="tnum">38</b><span>Repositories</span></div>
+                  <div><b class="tnum">1,204</b><span>Your commits</span></div>
+                  <div style="flex:2"><span style="margin-bottom:6px">Top languages</span><div class="wrap-row" style="gap:6px"><span class="label tag">Go</span><span class="label tag">TypeScript</span><span class="label tag">Rust</span><span class="label tag">SQL</span></div></div>
+                </div>
+              </div>
+
+              <div>
+                <p class="section-title">Top repositories</p>
+                <div class="pinned">
+                  <div class="repo"><div class="top"><svg class="ic"><use href="#i-repo"/></svg><a class="link" href="#profile">praman/token-bucket-go</a></div><p>Distributed rate limiter on Redis with a sliding-window fallback.</p><div class="foot"><span><i class="lang" style="background:#00ADD8"></i>Go</span><span class="hstack" style="gap:4px"><svg class="ic" style="width:14px;height:14px"><use href="#i-star"/></svg>214</span><span>312 of your commits</span></div></div>
+                  <div class="repo"><div class="top"><svg class="ic"><use href="#i-repo"/></svg><a class="link" href="#profile">praman/pgqueue</a></div><p>Postgres SKIP LOCKED job queue with retries and dead-lettering.</p><div class="foot"><span><i class="lang" style="background:#00ADD8"></i>Go</span><span class="hstack" style="gap:4px"><svg class="ic" style="width:14px;height:14px"><use href="#i-star"/></svg>88</span><span>190 of your commits</span></div></div>
+                  <div class="repo"><div class="top"><svg class="ic"><use href="#i-repo"/></svg><a class="link" href="#profile">praman/span-flame</a></div><p>Flame graph viewer for OpenTelemetry spans, in the browser.</p><div class="foot"><span><i class="lang" style="background:#3178c6"></i>TypeScript</span><span class="hstack" style="gap:4px"><svg class="ic" style="width:14px;height:14px"><use href="#i-star"/></svg>41</span><span>96 of your commits</span></div></div>
+                  <div class="repo"><div class="top"><svg class="ic"><use href="#i-repo"/></svg><a class="link" href="#profile">praman/ringbuf</a></div><p>Lock-free single-producer ring buffer with benchmarks.</p><div class="foot"><span><i class="lang" style="background:#dea584"></i>Rust</span><span class="hstack" style="gap:4px"><svg class="ic" style="width:14px;height:14px"><use href="#i-star"/></svg>17</span><span>58 of your commits</span></div></div>
+                </div>
+              </div>
+
+              <div class="box">
+                <div class="box-h"><h4>Assessments</h4><a class="btn ghost sm" href="#assessment">View all</a></div>
+                <div class="rows">
+                  <div class="row">
+                    <span class="org-av" style="width:32px;height:32px;font-size:14px;border-radius:7px">N</span>
+                    <div class="grow"><a class="link" href="#assessment">Rate-limited job queue in Go</a><div class="muted small">Northwind Labs</div></div>
+                    <span class="label green">In progress</span>
+                    <span class="muted small">Due Wed Sep 16</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>Avatar</b><span>Uses the GitHub avatar in <code>user.image</code>, which Better Auth fills on GitHub sign-in or link. Falls back to initials.</span></li>
+      <li><b>Strength</b><span>Three steps from existing data: GitHub connected, resume parsed, search visibility on. The bio line is the existing headline.</span></li>
+      <li><b>Later</b><span>Bio and links beyond the headline, choosing pinned repos, a contribution graph and live demo links need backend work. Tabs have no counts for now.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Assessment ============ -->
+  <section class="frame" id="assessment">
+    <div class="frame-h">
+      <div>
+        <div class="route">/dashboard/assessments/[assessmentId]</div>
+        <h2>Assessment</h2>
+        <p>Status, deadline, brief and progress on one page, using only what the candidate assessment reads return today.</p>
+      </div>
+      <span class="side">Candidate</span>
+    </div>
+    <div class="scroller">
+      <div class="mock shell">
+        <aside class="side-nav">
+          <div class="side-brand"><span class="mark">r/</span><span class="wordmark">recruit-me</span></div>
+          <nav class="side-links" aria-label="Profile">
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-repo"/></svg>GitHub</a>
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-file"/></svg>Resume</a>
+            <a class="side-link on" href="#assessment" aria-current="page"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
+            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
+            <span class="side-label">Workspaces</span>
+            <a class="side-link" href="#signup"><svg class="ic"><use href="#i-plus"/></svg>Create a workspace</a>
+          </nav>
+          <div class="side-foot">
+            <button type="button" class="side-acct" aria-label="Account menu"><span class="avatar sm" style="--h:320">PR</span><span class="grow"><b>Priya Raman</b><span>priya@raman.dev</span></span><svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+        </aside>
+        <header class="m-head">
+          <button type="button" class="icon-btn quiet" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+          <nav class="crumbs"><a href="#assessment">Assessments</a><span class="sep">/</span><span class="cur">Rate-limited job queue in Go</span></nav>
+        </header>
+<div class="m-body">
+          <div class="page-h">
+            <div>
+              <div class="hstack" style="gap:10px"><p class="h1">Rate-limited job queue in Go</p><span class="state green" style="height:26px;font-size:13px"><svg class="ic"><use href="#i-dot"/></svg>In progress</span></div>
+              <div class="muted small" style="margin-top:6px">Northwind Labs · expected 6 hours</div>
+            </div>
+            <div class="hstack">
+              <button type="button" class="btn">Submit assessment</button>
+              <button type="button" class="btn primary"><svg class="ic"><use href="#i-play"/></svg>Open workbench</button>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="banner"><svg class="ic"><use href="#i-clock"/></svg><p><b>Due Wed Sep 16, 17:00 your time</b> · 3 days left. Submitting freezes the repository, so push your final work first.</p></div>
+
+            <div class="box">
+              <div class="steps">
+                <div class="step done"><span class="node"><svg class="ic"><use href="#i-check"/></svg></span><b>Invited</b><span class="muted small">Done</span></div>
+                <div class="step done"><span class="node"><svg class="ic"><use href="#i-check"/></svg></span><b>Accepted</b><span class="muted small">Done</span></div>
+                <div class="step now"><span class="node"></span><b>In progress</b><span class="muted small">You are here</span></div>
+                <div class="step todo"><span class="node"></span><b>Submitted</b><span class="muted small">By Wed Sep 16</span></div>
+                <div class="step todo"><span class="node"></span><b>Completed</b><span class="muted small">After review</span></div>
+              </div>
+            </div>
+
+            <div class="grid-aside">
+              <div class="stack">
+                <div class="box">
+                  <div class="box-h"><h4><svg class="ic"><use href="#i-file"/></svg>Brief</h4><span class="muted small">Expected 6 hours</span></div>
+                  <div class="prose">
+                    <h3>Build a rate-limited job queue</h3>
+                    <p>Northwind processes about 40k webhook deliveries an hour. Build a Go service that accepts jobs over HTTP and delivers them to downstream endpoints without exceeding each tenant’s rate limit.</p>
+                    <ul>
+                      <li>Per-tenant limits, configurable at runtime</li>
+                      <li>Retries with backoff; failed jobs land in a dead-letter queue</li>
+                      <li>Survives a restart without losing accepted jobs</li>
+                      <li>A <code>README</code> explaining the trade-offs you made</li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="box">
+                  <div class="box-h"><h4>Your activity</h4><span class="muted small">Workbench prompts appear here after you submit</span></div>
+                  <div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+                    <div><b class="tnum">3</b><span>Pull requests</span></div>
+                    <div><b class="tnum">2</b><span>Merged</span></div>
+                    <div><b class="tnum">23</b><span>Commits</span></div>
+                  </div>
+                  <div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--border)">
+                    <div><b class="tnum">1</b><span>Reviews received</span></div>
+                    <div><b class="tnum" style="color:var(--green-fg)">100%</b><span>CI pass rate</span></div>
+                    <div><b class="tnum">1 day</b><span>Accept to first PR</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="stack">
+                <div class="box">
+                  <div class="box-h"><h4>Repository</h4></div>
+                  <div class="repo-line"><svg class="ic"><use href="#i-repo"/></svg><span>northwind-assessments/priya-raman-queue</span><button type="button" class="icon-btn" style="width:28px;height:28px" aria-label="Copy repository name"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+                  <div class="metrics" style="border-top:1px solid var(--border)">
+                    <div><b class="tnum">23</b><span>Commits</span></div>
+                    <div><b class="tnum">3</b><span>Pull requests</span></div>
+                    <div><b class="tnum" style="color:var(--green-fg)">100%</b><span>CI passing</span></div>
+                  </div>
+                </div>
+                <div class="box">
+                  <div class="box-h"><h4>Visibility</h4></div>
+                  <div class="pad small">
+                    <p style="margin:0">Northwind Labs sees your commits, pull requests, CI runs and workbench prompts in this repository. Your other repositories aren’t shared.</p>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>Stepper</b><span>Driven by <code>status</code> alone. The candidate read has no milestone dates, so only the due date appears. The brief and visibility notice now stay after accepting.</span></li>
+      <li><b>Activity</b><span>Metrics come from the existing dashboard read. The prompt timeline is only returned after submission, so it appears then. The due time uses the browser’s time zone.</span></li>
+      <li><b>Later</b><span>Pipeline name, start date, “Add to calendar” and a single push/PR/CI activity log need backend work.</span></li>
+    </ul>
+  </section>
+
+  <!-- ============ Component kit ============ -->
+  <section class="frame" id="kit">
+    <div class="frame-h">
+      <div>
+        <div class="route">src/shadcn-components · src/shared-components</div>
+        <h2>Component kit</h2>
+        <p>The pieces every page above is built from. Most are restyled shadcn primitives; only the status label and stage indicator are new.</p>
+      </div>
+      <span class="side">Shared</span>
+    </div>
+    <div class="scroller">
+      <div class="mock">
+        <div class="kit">
+          <div class="kit-panel wide">
+            <h6>Status colour rule</h6>
+            <div class="rule">
+              <div><span class="label green">Green</span>Live: open, active, in progress</div>
+              <div><span class="label amber">Amber</span>Waiting on you: review, outcome, expiring</div>
+              <div><span class="label purple">Purple</span>Finished well: completed, hired</div>
+              <div><span class="label red">Red</span>Ended badly: declined, expired, rejected</div>
+              <div><span class="label">Gray</span>Not started or cancelled</div>
+            </div>
+          </div>
+
+          <div class="kit-panel">
+            <h6>Status labels by domain</h6>
+            <div class="status-grid">
+              <span>assessment</span><div class="wrap-row"><span class="label">Invited</span><span class="label green">Provisioning</span><span class="label green">In progress</span><span class="label amber">Awaiting review</span><span class="label purple">Completed</span><span class="label red">Declined</span><span class="label red">Expired</span><span class="label">Cancelled</span></div>
+              <span>lead</span><div class="wrap-row"><span class="label green">Active</span><span class="label purple">Hired</span><span class="label red">Rejected</span><span class="label">Withdrawn</span></div>
+              <span>pipeline</span><div class="wrap-row"><span class="label green">Open</span><span class="label purple">Closed</span></div>
+              <span>call</span><div class="wrap-row"><span class="label green">Scheduled</span><span class="label purple">Completed</span><span class="label red">No-show</span><span class="label">Cancelled</span></div>
+            </div>
+            <p class="kit-note">Colour follows the viewer’s side: an invitation is amber for the candidate (their move) and gray for the company; a submission is amber for the company (review it) and green for the candidate, since it stays live until it’s reviewed.</p>
+            <p class="kit-note">Claim verdicts are not statuses: company views show them neutral (gray, no icons) with the code’s labels, such as <span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span>. Only candidates see green and red on their own claims.</p>
+            <p class="kit-note">Page headers use the solid pill instead: <span class="state green" style="height:22px;font-size:12px;padding:0 8px">Active</span> <span class="state purple" style="height:22px;font-size:12px;padding:0 8px">Hired</span> <span class="state red" style="height:22px;font-size:12px;padding:0 8px">Rejected</span></p>
+          </div>
+
+          <div class="kit-panel">
+            <h6>Buttons</h6>
+            <div class="wrap-row">
+              <button type="button" class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>New pipeline</button>
+              <button type="button" class="btn">Pipeline settings</button>
+              <button type="button" class="btn ghost">Cancel</button>
+              <button type="button" class="btn danger">Reject lead</button>
+              <button type="button" class="btn sm">Small</button>
+            </div>
+            <p class="kit-note">One primary per view. Secondary actions use the bordered default; destructive actions stay red text until hovered.</p>
+            <h6 style="margin-top:8px">Stage indicator</h6>
+            <div class="wrap-row" style="gap:18px">
+              <span class="stage"><span class="pips"><i class="on"></i><i></i><i></i><i></i><i></i></span>Sourced</span>
+              <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>Screening</span>
+              <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>Call</span>
+              <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span>
+              <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>Offer</span>
+            </div>
+            <p class="kit-note">Pips show the stage’s position in the pipeline’s own stage order, so custom stages work too.</p>
+          </div>
+
+          <div class="kit-panel wide">
+            <h6>Sidebar menus</h6>
+            <div class="menus">
+              <div class="menu" aria-label="Workspace switcher example">
+                <div class="mh">Switch to</div>
+                <a class="mi" href="#profile"><span class="avatar xs" style="--h:260;width:20px;height:20px">AC</span>Your candidate profile</a>
+                <div class="sep2"></div>
+                <a class="mi" href="#overview"><span class="org-sq">N</span>Northwind Labs<svg class="ic" style="margin-left:auto;color:var(--primary)"><use href="#i-check"/></svg></a>
+                <a class="mi" href="#overview"><span class="org-sq">H</span>Harbor Health</a>
+                <div class="sep2"></div>
+                <a class="mi" href="#kit"><svg class="ic"><use href="#i-plus"/></svg>Create a workspace</a>
+              </div>
+              <div class="menu" aria-label="Account menu example">
+                <div class="mh">Signed in as <b style="color:var(--fg)">ada@northwind.dev</b></div>
+                <div class="sep2"></div>
+                <div class="mi" style="justify-content:space-between"><span class="hstack" style="gap:10px"><svg class="ic"><use href="#i-sun"/></svg>Theme</span><div class="seg" style="border-radius:6px"><button type="button" aria-pressed="true">System</button><button type="button" aria-pressed="false">Light</button><button type="button" aria-pressed="false">Dark</button></div></div>
+                <div class="sep2"></div>
+                <a class="mi" href="#signin"><svg class="ic"><use href="#i-signout"/></svg>Sign out</a>
+              </div>
+            </div>
+            <p class="kit-note">The workspace switcher replaces today’s org <code>Select</code> and the candidate sidebar’s workspaces list. The account menu takes theme and sign-out from the sidebar footer, so they stay reachable when the sidebar collapses.</p>
+          </div>
+
+          <div class="kit-panel">
+            <h6>Empty state</h6>
+            <div class="box">
+              <div class="box-h"><div class="toggle-open"><a href="#kit"><svg class="ic"><use href="#i-dot"/></svg>0 Active</a><a class="on" href="#kit"><svg class="ic"><use href="#i-check"/></svg>0 Closed</a></div></div>
+              <div class="empty">
+                <svg class="ic"><use href="#i-inbox"/></svg>
+                <b>No closed leads yet</b>
+                <p>Leads land here once they’re hired, rejected, or withdraw from Senior Backend Engineer.</p>
+                <a class="btn sm" href="#kit">View active leads</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="kit-panel">
+            <h6>Loading and alerts</h6>
+            <div class="box">
+              <div class="box-h"><span class="sk" style="width:120px"></span></div>
+              <div class="rows">
+                <div class="row"><span class="avatar" style="background:var(--muted)"></span><div class="grow" style="display:flex;flex-direction:column;gap:7px"><span class="sk" style="width:40%"></span><span class="sk" style="width:65%;height:8px"></span></div><span class="sk" style="width:64px;height:20px;border-radius:999px"></span></div>
+                <div class="row"><span class="avatar" style="background:var(--muted)"></span><div class="grow" style="display:flex;flex-direction:column;gap:7px"><span class="sk" style="width:32%"></span><span class="sk" style="width:55%;height:8px"></span></div><span class="sk" style="width:64px;height:20px;border-radius:999px"></span></div>
+              </div>
+            </div>
+            <div class="banner"><svg class="ic"><use href="#i-warn"/></svg><p>GitHub isn’t connected, so assessments can’t be sent yet.</p><a class="btn sm" href="#kit">Connect GitHub</a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Tokens ============ -->
+  <section class="frame" id="tokens">
+    <div class="frame-h">
+      <div>
+        <div class="route">src/app/globals.css</div>
+        <h2>Tokens</h2>
+        <p>Existing values, unchanged except the radius. The box header is an alias rather than a new colour.</p>
+      </div>
+      <span class="side">Shared</span>
+    </div>
+    <div class="scroller" style="box-shadow:none">
+      <div class="box" style="min-width:640px">
+        <table class="tokens">
+          <thead><tr><th>Token</th><th>Light</th><th>Dark</th><th>Used for</th></tr></thead>
+          <tbody>
+            <tr><td>--primary</td><td><span class="chip"><i style="background:#1f883d"></i>#1f883d</span></td><td><span class="chip"><i style="background:#3fb950"></i>#3fb950</span></td><td>Primary button, active tab underline, live states</td></tr>
+            <tr><td>--background</td><td><span class="chip"><i style="background:#ffffff"></i>#ffffff</span></td><td><span class="chip"><i style="background:#0a0a0a"></i>#0a0a0a</span></td><td>Page and box body</td></tr>
+            <tr><td>--muted / 50%</td><td><span class="chip"><i style="background:#fafafa"></i>#fafafa</span></td><td><span class="chip"><i style="background:#171717"></i>#171717</span></td><td>Top bar, tab strip, box headers (<code class="mono small">bg-muted/50</code> light, <code class="mono small">bg-card</code> dark)</td></tr>
+            <tr><td>--border</td><td><span class="chip"><i style="background:#e5e5e5"></i>#e5e5e5</span></td><td><span class="chip"><i style="background:#262626"></i>white 10%</span></td><td>Boxes, row dividers, timeline rail</td></tr>
+            <tr><td>--muted-foreground</td><td><span class="chip"><i style="background:#737373"></i>#737373</span></td><td><span class="chip"><i style="background:#a1a1a1"></i>#a1a1a1</span></td><td>Metadata, timestamps, inactive tab icons</td></tr>
+            <tr><td>--accent</td><td><span class="chip"><i style="background:#dafbe1"></i>#dafbe1</span></td><td><span class="chip"><i style="background:#0e2b16"></i>#0e2b16</span></td><td>Skill tags, org avatar, current-step ring</td></tr>
+            <tr><td>--radius</td><td colspan="2"><span class="mono small">0.625rem → 0.375rem (6px)</span></td><td>All boxes, buttons, inputs (UI-002)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p class="kit-note" style="margin-top:12px">Amber, purple and red status colors come from GitHub’s published palette, already present as the <code>--terminal-ansi-*</code> values. They would become status tokens.</p>
+  </section>
+
+  <footer class="end">Storyboard for <span class="mono">docs/plans/ui-overhaul</span>. Example data only; every person, company and number here is illustrative.</footer>
+</main>
+
+<script>
+(function () {
+  var mocks = document.querySelectorAll('.mock');
+  var buttons = document.querySelectorAll('.seg button');
+  function apply(mode) {
+    mocks.forEach(function (m) {
+      if (mode === 'auto') { m.removeAttribute('data-mock'); } else { m.setAttribute('data-mock', mode); }
+    });
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.set === mode)); });
+  }
+  var saved = 'auto';
+  try { saved = localStorage.getItem('storyboard-mock-theme') || 'auto'; } catch (e) {}
+  apply(saved);
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      apply(b.dataset.set);
+      try { localStorage.setItem('storyboard-mock-theme', b.dataset.set); } catch (e) {}
+    });
+  });
+
+  var ramp = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
+  document.querySelectorAll('.contrib').forEach(function (grid) {
+    var weeks = Number(grid.getAttribute('data-weeks')) || 52;
+    var seed = Number(grid.getAttribute('data-seed')) || 20260913;
+    function rand() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+    var frag = document.createDocumentFragment();
+    for (var w = 0; w < weeks; w++) {
+      var season = 0.55 + 0.35 * Math.sin(w / 6.5) + (w > weeks - 12 ? 0.25 : 0);
+      for (var d = 0; d < 7; d++) {
+        var weekend = d === 0 || d === 6;
+        var v = rand() * season * (weekend ? 0.55 : 1.15);
+        var level = v < 0.22 ? 0 : v < 0.45 ? 1 : v < 0.7 ? 2 : v < 0.9 ? 3 : 4;
+        var cell = document.createElement('i');
+        cell.style.background = ramp[level];
+        frag.appendChild(cell);
+      }
+    }
+    grid.appendChild(frag);
+  });
+
+  document.querySelectorAll('[data-audience-scope]').forEach(function (scope) {
+    var choices = scope.querySelectorAll('button[data-audience]');
+    choices.forEach(function (choice) {
+      choice.addEventListener('click', function () {
+        var audience = choice.dataset.audience;
+        scope.setAttribute('data-audience', audience);
+        choices.forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.audience === audience)); });
+      });
+    });
+  });
+
+  var reduceMotion = false;
+  try { reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  document.querySelectorAll('.typer').forEach(function (el) {
+    var out = el.querySelector('.tt');
+    var lines;
+    try { lines = JSON.parse(el.getAttribute('data-lines')); } catch (e) { return; }
+    if (!out || reduceMotion || lines.length < 2) return;
+    var index = 0;
+    var pos = lines[0].length;
+    var deleting = true;
+    function tick() {
+      var line = lines[index];
+      if (deleting) {
+        pos -= 1;
+        out.textContent = line.slice(0, pos);
+        if (pos <= 0) { deleting = false; index = (index + 1) % lines.length; return setTimeout(tick, 320); }
+        return setTimeout(tick, 16);
+      }
+      pos += 1;
+      out.textContent = line.slice(0, pos);
+      if (pos >= line.length) { deleting = true; return setTimeout(tick, 2600); }
+      return setTimeout(tick, 34);
+    }
+    setTimeout(tick, 2600);
+  });
+})();
+</script>

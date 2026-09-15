@@ -33,7 +33,9 @@ export function AssessmentBriefPanel({
             rubric v{briefVersion}
           </span>
         </div>
-        <MarkdownContent content={body} />
+        <div className="max-w-prose">
+          <MarkdownContent content={body} />
+        </div>
       </CardContent>
     </Card>
   );

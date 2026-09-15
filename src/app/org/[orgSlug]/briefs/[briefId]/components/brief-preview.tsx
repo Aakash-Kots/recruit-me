@@ -1,10 +1,12 @@
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+import { StatusTone } from "@/lib/enums/status";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
-import { Badge } from "@/shadcn-components/badge";
-import { Card, CardContent } from "@/shadcn-components/card";
 import { AssessmentVisibilityDisclosure } from "@/shared-components/assessment-visibility-disclosure";
+import { ListBox, ListBoxHeader } from "@/shared-components/list-box";
 import { MarkdownContent } from "@/shared-components/markdown-content";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -26,12 +28,17 @@ type BriefPreviewProps = {
 export function BriefPreview({ workspaceName, detail }: BriefPreviewProps) {
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-muted-foreground text-sm font-medium">
-        What the candidate will see
-      </h2>
+      <ListBox>
+        <ListBoxHeader
+          variant={ListBoxHeaderVariant.Title}
+          title="What the candidate will see"
+        />
 
-      <Card>
-        <CardContent className="flex flex-col gap-3">
+        <p className="border-border text-muted-foreground border-b px-4 py-2 text-xs">
+          Showing the last saved version
+        </p>
+
+        <div className="flex flex-col gap-3 p-4">
           <span className="text-muted-foreground text-xs">{workspaceName}</span>
           <h3 className="text-lg font-semibold tracking-tight">
             {detail.brief.title}
@@ -44,25 +51,27 @@ export function BriefPreview({ workspaceName, detail }: BriefPreviewProps) {
           {detail.brief.stackTags.length === 0 ? null : (
             <div className="flex flex-wrap gap-1.5">
               {detail.brief.stackTags.map((tag) => (
-                <Badge key={tag} variant="outline">
-                  {tag}
-                </Badge>
+                <StatusLabel key={tag} tone={StatusTone.Gray} label={tag} />
               ))}
             </div>
           )}
 
-          {detail.body.trim() === "" ? (
-            <p className="text-muted-foreground text-sm">Nothing written yet.</p>
-          ) : (
-            <MarkdownContent content={detail.body} />
-          )}
+          <div className="border-border border-t pt-3">
+            {detail.body.trim() === "" ? (
+              <p className="text-muted-foreground text-sm">
+                Nothing written yet.
+              </p>
+            ) : (
+              <MarkdownContent content={detail.body} />
+            )}
+          </div>
 
           <p className="text-muted-foreground text-sm text-pretty">
             Using AI tools is expected. The rubric asks about your reasoning, so
             be ready to explain the choices behind what you submit.
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </ListBox>
 
       <AssessmentVisibilityDisclosure
         workspaceName={workspaceName}

@@ -11,13 +11,21 @@ import {
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
   DEFAULT_RUBRIC_CRITERION_WEIGHT,
 } from "@/lib/constants/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+import { StatusTone } from "@/lib/enums/status";
 import { normalizeRubricWeights } from "@/lib/helpers/assessments/normalize-rubric-weights";
 import type { RubricCriterionView } from "@/lib/types/assessments";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import { Card, CardContent } from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import { Textarea } from "@/shadcn-components/textarea";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import {
+  ListBox,
+  ListBoxFooter,
+  ListBoxHeader,
+  ListBoxRows,
+} from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -50,9 +58,39 @@ type CriterionRowFieldsProps = {
   onRemove: () => void;
 };
 
+type RubricHeaderProps = {
+  isAddDisabled: boolean;
+  onAdd: () => void;
+};
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+function RubricHeader({ isAddDisabled, onAdd }: RubricHeaderProps) {
+  return (
+    <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+      <div className="flex min-w-0 flex-col py-1">
+        <h2 className="text-sm font-semibold">Rubric</h2>
+        <p className="text-muted-foreground text-xs text-pretty">
+          Weights are relative. The percentage beside each one is its share of
+          the score.
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isAddDisabled}
+        className="cursor-pointer"
+        onClick={onAdd}
+      >
+        <Plus aria-hidden />
+        Add criterion
+      </Button>
+    </ListBoxHeader>
+  );
+}
 
 function CriterionRowFields({
   row,
@@ -65,7 +103,7 @@ function CriterionRowFields({
   onRemove,
 }: CriterionRowFieldsProps) {
   return (
-    <li className="flex flex-col gap-2 rounded-md border p-3">
+    <div className="flex flex-col gap-2 px-4 py-3">
       <div className="flex items-center gap-2">
         <Input
           value={row.title}
@@ -84,46 +122,48 @@ function CriterionRowFields({
           max={ASSESSMENT_RUBRIC_MAX_WEIGHT}
           aria-label="Criterion weight"
           disabled={isBusy}
-          className="w-20"
+          className="w-20 shrink-0"
           onChange={(event) => onEdit({ weight: event.target.value })}
         />
-        <span className="text-muted-foreground w-12 shrink-0 text-right font-mono text-xs">
+        <span className="text-muted-foreground w-10 shrink-0 text-right font-mono text-xs">
           {Math.round(weightShare * 100)}%
         </span>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Move criterion earlier"
-          disabled={isBusy || isFirst}
-          className="cursor-pointer"
-          onClick={() => onMove(-1)}
-        >
-          <ArrowUp aria-hidden />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Move criterion later"
-          disabled={isBusy || isLast}
-          className="cursor-pointer"
-          onClick={() => onMove(1)}
-        >
-          <ArrowDown aria-hidden />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Delete criterion"
-          disabled={isBusy}
-          className="cursor-pointer"
-          onClick={onRemove}
-        >
-          <Trash aria-hidden />
-        </Button>
+        <div className="flex shrink-0 items-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Move criterion earlier"
+            disabled={isBusy || isFirst}
+            className="cursor-pointer"
+            onClick={() => onMove(-1)}
+          >
+            <ArrowUp aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Move criterion later"
+            disabled={isBusy || isLast}
+            className="cursor-pointer"
+            onClick={() => onMove(1)}
+          >
+            <ArrowDown aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete criterion"
+            disabled={isBusy}
+            className="hover:text-status-red cursor-pointer"
+            onClick={onRemove}
+          >
+            <Trash aria-hidden />
+          </Button>
+        </div>
       </div>
 
       <Textarea
@@ -132,9 +172,10 @@ function CriterionRowFields({
         placeholder="What a reviewer is looking for here."
         aria-label="Criterion description"
         disabled={isBusy}
+        className="min-h-16 text-sm"
         onChange={(event) => onEdit({ description: event.target.value })}
       />
-    </li>
+    </div>
   );
 }
 
@@ -193,49 +234,66 @@ export function RubricEditor({
     setIsBusy(true);
     setErrorMessage(null);
 
-    const result = await saveWorkspaceBriefRubric({
-      organizationId,
-      briefId,
-      criteria: rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        description: row.description,
-        weight: Number(row.weight),
-      })),
-    });
-    setIsBusy(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
+    try {
+      const result = await saveWorkspaceBriefRubric({
+        organizationId,
+        briefId,
+        criteria: rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          description: row.description,
+          weight: Number(row.weight),
+        })),
+      });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
 
-    // Resynced from the saved rows rather than kept: an issued brief writes a
-    // whole new generation, and the ids held here are dead the moment it does.
-    setRows(
-      result.data.map((criterion) => ({
-        key: criterion.id,
-        id: criterion.id,
-        title: criterion.title,
-        description: criterion.description,
-        weight: String(criterion.weight),
-      })),
-    );
-    router.refresh();
+      // Resynced from the saved rows rather than kept: an issued brief writes a
+      // whole new generation, and the ids held here are dead the moment it does.
+      setRows(
+        result.data.map((criterion) => ({
+          key: criterion.id,
+          id: criterion.id,
+          title: criterion.title,
+          description: criterion.description,
+          weight: String(criterion.weight),
+        })),
+      );
+      router.refresh();
+    } catch {
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsBusy(false);
+    }
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-sm font-medium">Rubric</h2>
-          <p className="text-muted-foreground text-xs text-pretty">
-            Weights are relative. The percentage beside each one is its share of
-            the score.
-          </p>
-        </div>
+    <ListBox>
+      <RubricHeader
+        isAddDisabled={isBusy || rows.length >= ASSESSMENT_RUBRIC_MAX_CRITERIA}
+        onAdd={() =>
+          setRows([
+            ...rows,
+            {
+              key: crypto.randomUUID(),
+              id: null,
+              title: "",
+              description: "",
+              weight: String(DEFAULT_RUBRIC_CRITERION_WEIGHT),
+            },
+          ])
+        }
+      />
 
-        <ul className="flex flex-col gap-2">
-          {rows.map((row, index) => (
+      <ListBoxRows>
+        {rows.length === 0 ? (
+          <p className="text-muted-foreground px-4 py-6 text-center text-sm">
+            No criteria yet
+          </p>
+        ) : (
+          rows.map((row, index) => (
             <CriterionRowFields
               key={row.key}
               row={row}
@@ -255,49 +313,28 @@ export function RubricEditor({
                 setRows(rows.filter((entry) => entry.key !== row.key))
               }
             />
-          ))}
-        </ul>
-
-        {errorMessage === null ? null : (
-          <Alert variant="destructive">
-            <Warning />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
+          ))
         )}
+      </ListBoxRows>
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isBusy || rows.length >= ASSESSMENT_RUBRIC_MAX_CRITERIA}
-            className="cursor-pointer"
-            onClick={() =>
-              setRows([
-                ...rows,
-                {
-                  key: crypto.randomUUID(),
-                  id: null,
-                  title: "",
-                  description: "",
-                  weight: String(DEFAULT_RUBRIC_CRITERION_WEIGHT),
-                },
-              ])
-            }
-          >
-            <Plus aria-hidden />
-            Add criterion
-          </Button>
-
-          <Button
-            type="button"
-            disabled={isBusy || !isSaveable}
-            className="cursor-pointer"
-            onClick={handleSave}
-          >
-            {isBusy ? "Saving…" : "Save rubric"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+      <ListBoxFooter>
+        {errorMessage === null ? null : (
+          <div className="w-full">
+            <AlertBanner tone={StatusTone.Red} icon={Warning}>
+              {errorMessage}
+            </AlertBanner>
+          </div>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          disabled={isBusy || !isSaveable}
+          className="ml-auto cursor-pointer"
+          onClick={handleSave}
+        >
+          {isBusy ? "Saving…" : "Save rubric"}
+        </Button>
+      </ListBoxFooter>
+    </ListBox>
   );
 }

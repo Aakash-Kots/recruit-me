@@ -1,0 +1,83 @@
+"use client";
+
+import { useState } from "react";
+import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
+import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
+import { FilterBar } from "@/shared-components/filter-bar";
+
+// /////////////////////////////////////////////
+/* Enums */
+// /////////////////////////////////////////////
+
+/** Qualifier keys the kit's FilterBar demo understands. */
+enum KitFilterKey {
+  Stage = "stage",
+  Lang = "lang",
+}
+
+/** The two views the kit's view toggle demo switches between. */
+enum KitLeadsView {
+  List = "list",
+  Board = "board",
+}
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const KIT_FILTER_BAR_INITIAL_QUERY = "stage=call,offer lang=go queue";
+const KIT_FILTER_QUALIFIER_KEYS = Object.values(KitFilterKey);
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** FilterBar wired to parseFilterQuery, with a live readout and a List/Board toggle. */
+export function KitFilterBarSection() {
+  const [query, setQuery] = useState(KIT_FILTER_BAR_INITIAL_QUERY);
+  const [view, setView] = useState<KitLeadsView>(KitLeadsView.List);
+
+  const parsed = parseFilterQuery({ query, qualifierKeys: KIT_FILTER_QUALIFIER_KEYS });
+
+  return (
+    <div className="flex flex-col gap-3">
+      <FilterBar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Filter leads"
+        qualifierKeys={KIT_FILTER_QUALIFIER_KEYS}
+        trailing={
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={view}
+            onValueChange={(value) => {
+              if (value !== "") setView(value as KitLeadsView);
+            }}
+            aria-label="Leads view"
+          >
+            <ToggleGroupItem value={KitLeadsView.List}>List</ToggleGroupItem>
+            <ToggleGroupItem value={KitLeadsView.Board}>Board</ToggleGroupItem>
+          </ToggleGroup>
+        }
+      />
+      <dl className="flex flex-col gap-1 rounded-md border border-border bg-muted/50 p-3 font-mono text-xs">
+        {KIT_FILTER_QUALIFIER_KEYS.map((key) => {
+          const values = parsed.qualifiers[key];
+          if (values === undefined) return null;
+          return (
+            <div key={key} className="flex gap-2">
+              <dt className="text-muted-foreground">{key}=</dt>
+              <dd>{`[${values.join(", ")}]`}</dd>
+            </div>
+          );
+        })}
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">text=</dt>
+          <dd>{parsed.text === "" ? "—" : parsed.text}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}

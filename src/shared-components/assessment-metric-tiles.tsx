@@ -1,5 +1,7 @@
 import type { AssessmentMetrics } from "@/lib/types/assessments";
+import { ListBox } from "@/shared-components/list-box";
 import { MetricTile } from "@/shared-components/metric-tile";
+import { MetricTileGrid } from "@/shared-components/metric-tile-grid";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -31,41 +33,43 @@ function toTileValue(value: number | null): string {
 /** The six headline numbers describing the shape of a candidate's work. */
 export function AssessmentMetricTiles({ metrics }: AssessmentMetricTilesProps) {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-      <MetricTile
-        label="Pull requests"
-        value={String(metrics.pullRequestCount)}
-        detail={`${metrics.mergedPullRequestCount} merged`}
-      />
-      <MetricTile
-        label="Median PR size"
-        value={toTileValue(metrics.medianPullRequestSize)}
-        detail="lines changed"
-      />
-      <MetricTile
-        label="Commits"
-        value={String(metrics.commitCount)}
-        detail={`+${metrics.totalAdditions} −${metrics.totalDeletions}`}
-      />
-      <MetricTile
-        label="CI pass rate"
-        value={
-          metrics.ciPassRate === null
-            ? "—"
-            : `${Math.round(metrics.ciPassRate * 100)}%`
-        }
-        detail={`of ${metrics.ciRatedPullRequestCount} pull requests`}
-      />
-      <MetricTile
-        label="Days to first PR"
-        value={toTileValue(metrics.daysFromAcceptToFirstPullRequest)}
-        detail="from accepting"
-      />
-      <MetricTile
-        label="Days to submit"
-        value={toTileValue(metrics.daysFromAcceptToSubmit)}
-        detail="from accepting"
-      />
-    </div>
+    <ListBox>
+      <MetricTileGrid columns={3}>
+        <MetricTile
+          label="Pull requests"
+          value={String(metrics.pullRequestCount)}
+          detail={`${metrics.mergedPullRequestCount} merged`}
+        />
+        <MetricTile
+          label="Median PR size"
+          value={toTileValue(metrics.medianPullRequestSize)}
+          detail="lines changed"
+        />
+        <MetricTile
+          label="Commits"
+          value={String(metrics.commitCount)}
+          detail={`+${metrics.totalAdditions} −${metrics.totalDeletions}`}
+        />
+        <MetricTile
+          label="CI pass rate"
+          value={
+            metrics.ciPassRate === null
+              ? "—"
+              : `${Math.round(metrics.ciPassRate * 100)}%`
+          }
+          detail={`of ${metrics.ciRatedPullRequestCount} pull requests`}
+        />
+        <MetricTile
+          label="Days to first PR"
+          value={toTileValue(metrics.daysFromAcceptToFirstPullRequest)}
+          detail="from accepting"
+        />
+        <MetricTile
+          label="Days to submit"
+          value={toTileValue(metrics.daysFromAcceptToSubmit)}
+          detail="from accepting"
+        />
+      </MetricTileGrid>
+    </ListBox>
   );
 }

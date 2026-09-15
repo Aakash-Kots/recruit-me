@@ -1,9 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { loadAssessmentAgentTranscriptPage } from "@/app/dashboard/actions";
 import { loadBusinessAgentTranscriptPage } from "@/app/org/[orgSlug]/actions";
 import { DashboardAudience } from "@/lib/enums/assessments";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import {
   AgentHistoryStatus,
   AgentMessageListMode,
@@ -24,6 +26,7 @@ import {
   SelectValue,
 } from "@/shadcn-components/select";
 import { AgentMessageList } from "@/shared-components/agent-message-list";
+import { ListBox, ListBoxHeader } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -55,6 +58,20 @@ type LoadPageInput = {
   beforeOrdinal: number | null;
 };
 
+type TranscriptBoxProps = {
+  sessionPicker?: ReactNode;
+  children: ReactNode;
+};
+
+type TranscriptNoteProps = {
+  children: ReactNode;
+};
+
+type TranscriptBodyProps = {
+  loaded: LoadedTranscript | null;
+  onLoadEarlier: () => void;
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -63,6 +80,67 @@ type LoadPageInput = {
 function toSessionLabel(session: WorkbenchSessionSummary): string {
   const worktree = session.worktreeName ?? "deleted worktree";
   return `${session.title} · ${worktree} · ${pluralize(session.turnCount, "turn")}`;
+}
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function TranscriptBox({ sessionPicker, children }: TranscriptBoxProps) {
+  return (
+    <ListBox>
+      <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+        <h3 className="shrink-0 text-sm font-semibold">Agent transcripts</h3>
+        {sessionPicker}
+      </ListBoxHeader>
+      {children}
+    </ListBox>
+  );
+}
+
+function TranscriptNote({ children }: TranscriptNoteProps) {
+  return (
+    <p className="text-muted-foreground px-4 py-6 text-center text-sm">
+      {children}
+    </p>
+  );
+}
+
+// A first page that failed has no rows either, but the list's own retry
+// control handles it, so only loading and a truly empty session get a note.
+function TranscriptBody({ loaded, onLoadEarlier }: TranscriptBodyProps) {
+  if (loaded === null) {
+    return <TranscriptNote>Choose a session to read its transcript.</TranscriptNote>;
+  }
+  if (loaded.rows.length === 0 && loaded.historyStatus === AgentHistoryStatus.Loading) {
+    return <TranscriptNote>Loading transcript…</TranscriptNote>;
+  }
+  if (loaded.rows.length === 0 && loaded.historyStatus === AgentHistoryStatus.Complete) {
+    return <TranscriptNote>This session has no messages.</TranscriptNote>;
+  }
+
+  const messages = toAgentMessagesFromTranscriptRows({
+    agentSessionId: loaded.agentSessionId,
+    rows: loaded.rows,
+  });
+  // Taken from the rows, not the messages: the oldest row may be a tool result
+  // that folded into a card rather than becoming a message of its own.
+  const oldestLoadedOrdinal =
+    loaded.rows.length === 0
+      ? null
+      : Math.min(...loaded.rows.map((row) => row.ordinal));
+
+  return (
+    <div className="flex h-96 flex-col">
+      <AgentMessageList
+        mode={AgentMessageListMode.ReadOnly}
+        messages={messages}
+        historyStatus={loaded.historyStatus}
+        oldestLoadedOrdinal={oldestLoadedOrdinal}
+        onLoadEarlier={onLoadEarlier}
+      />
+    </div>
+  );
 }
 
 // /////////////////////////////////////////////
@@ -78,18 +156,28 @@ export function WorkbenchTranscriptViewer(
 ) {
   const [loaded, setLoaded] = useState<LoadedTranscript | null>(null);
 
-  const fetchPage = ({
+  // A dropped connection rejects rather than returning a failed result, so both
+  // outcomes land in the same failed state.
+  const fetchPage = async ({
     agentSessionId,
     beforeOrdinal,
-  }: LoadPageInput): Promise<ActionResult<AgentTranscriptPage>> =>
-    props.audience === DashboardAudience.Business
-      ? loadBusinessAgentTranscriptPage({
-          organizationId: props.organizationId,
-          assessmentId: props.assessmentId,
-          agentSessionId,
-          beforeOrdinal,
-        })
-      : loadAssessmentAgentTranscriptPage({ agentSessionId, beforeOrdinal });
+  }: LoadPageInput): Promise<ActionResult<AgentTranscriptPage> | null> => {
+    try {
+      return props.audience === DashboardAudience.Business
+        ? await loadBusinessAgentTranscriptPage({
+            organizationId: props.organizationId,
+            assessmentId: props.assessmentId,
+            agentSessionId,
+            beforeOrdinal,
+          })
+        : await loadAssessmentAgentTranscriptPage({
+            agentSessionId,
+            beforeOrdinal,
+          });
+    } catch {
+      return null;
+    }
+  };
 
   const handleSelectSession = async (agentSessionId: string): Promise<void> => {
     setLoaded({
@@ -106,7 +194,7 @@ export function WorkbenchTranscriptViewer(
       if (current === null || current.agentSessionId !== agentSessionId) {
         return current;
       }
-      if (!result.ok) {
+      if (result === null || !result.ok) {
         return { ...current, historyStatus: AgentHistoryStatus.Failed };
       }
       return {
@@ -135,7 +223,7 @@ export function WorkbenchTranscriptViewer(
       if (current === null || current.agentSessionId !== agentSessionId) {
         return current;
       }
-      if (!result.ok) {
+      if (result === null || !result.ok) {
         return { ...current, historyStatus: AgentHistoryStatus.Failed };
       }
       return {
@@ -152,62 +240,41 @@ export function WorkbenchTranscriptViewer(
 
   if (props.sessions.length === 0) {
     return (
-      <p className="text-muted-foreground text-sm">
-        No agent sessions were opened.
-      </p>
+      <TranscriptBox>
+        <TranscriptNote>No agent sessions were opened.</TranscriptNote>
+      </TranscriptBox>
     );
   }
 
-  const messages =
-    loaded === null
-      ? []
-      : toAgentMessagesFromTranscriptRows({
-          agentSessionId: loaded.agentSessionId,
-          rows: loaded.rows,
-        });
-  // Taken from the rows, not the messages: the oldest row may be a tool result
-  // that folded into a card rather than becoming a message of its own.
-  const oldestLoadedOrdinal =
-    loaded === null || loaded.rows.length === 0
-      ? null
-      : Math.min(...loaded.rows.map((row) => row.ordinal));
-
   return (
-    <div className="flex flex-col gap-3">
-      <Select
-        value={loaded?.agentSessionId ?? ""}
-        onValueChange={handleSelectSession}
-      >
-        <SelectTrigger
-          className="w-full cursor-pointer"
-          aria-label="Agent session"
+    <TranscriptBox
+      sessionPicker={
+        <Select
+          value={loaded?.agentSessionId ?? ""}
+          onValueChange={handleSelectSession}
         >
-          <SelectValue placeholder="Choose a session to read" />
-        </SelectTrigger>
-        <SelectContent>
-          {props.sessions.map((session) => (
-            <SelectItem
-              key={session.id}
-              value={session.id}
-              className="cursor-pointer"
-            >
-              {toSessionLabel(session)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {loaded === null ? null : (
-        <div className="flex h-96 flex-col rounded-md border">
-          <AgentMessageList
-            mode={AgentMessageListMode.ReadOnly}
-            messages={messages}
-            historyStatus={loaded.historyStatus}
-            oldestLoadedOrdinal={oldestLoadedOrdinal}
-            onLoadEarlier={handleLoadEarlier}
-          />
-        </div>
-      )}
-    </div>
+          <SelectTrigger
+            size="sm"
+            className="bg-background min-w-0 cursor-pointer sm:w-80"
+            aria-label="Agent session"
+          >
+            <SelectValue placeholder="Choose a session to read" />
+          </SelectTrigger>
+          <SelectContent>
+            {props.sessions.map((session) => (
+              <SelectItem
+                key={session.id}
+                value={session.id}
+                className="cursor-pointer"
+              >
+                {toSessionLabel(session)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    >
+      <TranscriptBody loaded={loaded} onLoadEarlier={handleLoadEarlier} />
+    </TranscriptBox>
   );
 }

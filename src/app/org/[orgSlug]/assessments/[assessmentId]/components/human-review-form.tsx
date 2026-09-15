@@ -185,7 +185,7 @@ export function HumanReviewForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+    <form className="flex max-w-2xl flex-col gap-4" onSubmit={handleSubmit}>
       {board.criteria.map((criterion) => (
         <CriterionSheet
           key={criterion.id}

@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { ArrowLeft } from "@phosphor-icons/react/ssr";
+import { ArrowLeft, FileText } from "@phosphor-icons/react/ssr";
 import { RevisionFlow } from "@/app/dashboard/(shell)/resume/revise/components/revision-flow";
 import {
   RESUME_PDF_CONTENT_TYPE,
   RESUME_SIGNED_URL_TTL_SECONDS,
 } from "@/lib/constants/resume";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { AppRoute } from "@/lib/enums/routes";
 import {
   ResumeDocumentKind,
@@ -24,13 +25,7 @@ import { findResumeSkills } from "@/server/services/resume/find-resume-skills";
 import { buildRevisionHeader } from "@/server/services/resume-revision/build-revision-header";
 import { findResumeRevision } from "@/server/services/resume-revision/find-resume-revision";
 import { Button } from "@/shadcn-components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shadcn-components/card";
+import { EmptyState } from "@/shared-components/empty-state";
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -39,23 +34,20 @@ import {
 /** Shown when there is no active parsed resume to revise yet. */
 function NoResumeState() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Nothing to revise yet</CardTitle>
-        <CardDescription>
-          Upload a resume and let it finish parsing, then come back to analyse
-          and improve your profile.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <EmptyState
+      icon={FileText}
+      title="Nothing to revise yet"
+      description="Upload a resume and let it finish parsing, then come back to analyse and improve your profile."
+      action={
         <Button asChild variant="outline" className="w-fit cursor-pointer">
           <Link href={AppRoute.Resume}>
             <ArrowLeft weight="bold" />
             Back to resume
           </Link>
         </Button>
-      </CardContent>
-    </Card>
+      }
+      placement={EmptyStatePlacement.Standalone}
+    />
   );
 }
 
@@ -70,7 +62,7 @@ export async function RevisePanel() {
 
   if (!activeResume) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <div className="flex w-full flex-col gap-6">
         <NoResumeState />
       </div>
     );
@@ -132,7 +124,7 @@ export async function RevisePanel() {
         };
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <RevisionFlow
         revisionId={revision?.id ?? null}
         // A saved draft with no analysis still belongs on the document: the work

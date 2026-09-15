@@ -2,8 +2,9 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-/** Selectable color themes; each value is the class applied to the html element. */
+/** Selectable color themes; `Light` and `Dark` are html classes, `System` follows the OS. */
 export enum Theme {
   Light = "light",
   Dark = "dark",
+  System = "system",
 }

@@ -6,6 +6,7 @@ import type { GithubConnectOutcome } from "@/lib/enums/github-app";
 import { requireWorkspaceRole } from "@/server/organizations";
 import { listCallLinks } from "@/server/services/calls/list-call-links";
 import { findGithubInstallation } from "@/server/services/github-app/find-installation";
+import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -39,8 +40,8 @@ export async function SettingsPanel({
   ]);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title="Settings" />
       <WorkspaceSettingsForm
         organizationId={workspace.organizationId}
         name={workspace.organizationName}

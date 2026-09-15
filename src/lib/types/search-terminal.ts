@@ -1,3 +1,4 @@
+import type { ScoreBreakdownTerm } from "@/lib/enums/search";
 import type {
   SearchIntentFacet,
   SearchStage,
@@ -6,6 +7,7 @@ import type {
   TerminalDispatchKind,
   TerminalInputKind,
   TerminalLineKind,
+  TerminalLineScope,
 } from "@/lib/enums/search-terminal";
 import type {
   SearchIntent,
@@ -49,6 +51,7 @@ export type TerminalWarnLine = TerminalLineBase & {
 export type TerminalNoteLine = TerminalLineBase & {
   kind: TerminalLineKind.Note;
   text: string;
+  scope: TerminalLineScope;
 };
 
 /** A search that stopped, and the stage it stopped at. */
@@ -56,6 +59,7 @@ export type TerminalErrorLine = TerminalLineBase & {
   kind: TerminalLineKind.Error;
   text: string;
   stage: SearchStage | null;
+  scope: TerminalLineScope;
 };
 
 /** Nobody came back, said in a way that points at the likely cause. */
@@ -145,6 +149,40 @@ export type SearchTerminalDispatch =
       lineId: string;
       lead: CandidateLeadSummary;
     };
+
+/** One search's output, gathered from the buffer for the results view. */
+export type SearchRunView = {
+  /** The run's prompt line id, stable for the life of the run. */
+  id: string;
+  rawQuery: string;
+  intent: TerminalIntentLine | null;
+  warnings: TerminalWarnLine[];
+  results: TerminalResultLine[];
+  empty: TerminalEmptyLine | null;
+  failure: TerminalErrorLine | null;
+  /** The settled summary and its footnote, in buffer order. */
+  notes: TerminalNoteLine[];
+};
+
+/** The buffer split into search runs and the command log. */
+export type SearchTerminalView = {
+  runs: SearchRunView[];
+  /** Command output, kept apart from the runs it was typed between. */
+  commandLog: (TerminalNoteLine | TerminalErrorLine)[];
+};
+
+/** One segment of a result's score bar, as a share of the bar's width. */
+export type SearchScoreBarSegment = {
+  /** Null for the unfilled remainder of the track. */
+  term: ScoreBreakdownTerm | null;
+  share: number;
+};
+
+/** One row of the "Type a command" box. */
+export type SearchCommandExample = {
+  example: string;
+  description: string;
+};
 
 // The lead page has the same four facts off a different row, and fabricating a
 // whole SearchTerminalResult to reuse the helper would be a lie in a type.

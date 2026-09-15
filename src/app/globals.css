@@ -9,10 +9,12 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Remapped from shadcn's formula so buttons, inputs and boxes share 6px and
+     menus get 8px, matching the GitHub look. */
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 2px);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -52,10 +54,31 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+
+  /* Status labels and pills; see the colour rule in the kit. */
+  --color-status-green: var(--status-green);
+  --color-status-green-muted: var(--status-green-muted);
+  --color-status-amber: var(--status-amber);
+  --color-status-amber-muted: var(--status-amber-muted);
+  --color-status-purple: var(--status-purple);
+  --color-status-purple-muted: var(--status-purple-muted);
+  --color-status-purple-emphasis: var(--status-purple-emphasis);
+  --color-status-red: var(--status-red);
+  --color-status-red-muted: var(--status-red-muted);
+  --color-status-red-emphasis: var(--status-red-emphasis);
+  --color-status-emphasis-foreground: var(--status-emphasis-foreground);
+
+  /* Log-shaped content outside the workbench colours its line kinds with these. */
+  --color-terminal-ansi-red: var(--terminal-ansi-red);
+  --color-terminal-ansi-green: var(--terminal-ansi-green);
+  --color-terminal-ansi-yellow: var(--terminal-ansi-yellow);
+  --color-terminal-ansi-blue: var(--terminal-ansi-blue);
+  --color-terminal-ansi-magenta: var(--terminal-ansi-magenta);
+  --color-terminal-ansi-cyan: var(--terminal-ansi-cyan);
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.375rem;
 
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -92,14 +115,14 @@
   --contrib-2: oklch(0.727 0.178 148.543); /* #40c463 */
   --contrib-3: oklch(0.627 0.157 148.345); /* #30a14e */
   --contrib-4: oklch(0.478 0.112 150.024); /* #216e39 */
-  /* The sidebar inherits the app's tokens so it tracks the green theme and dark
-     mode without a second palette to keep in sync. */
-  --sidebar: var(--card);
+  /* The sidebar aliases the app's tokens so it tracks both themes without a
+     second palette; only its surface is its own, a subtle gray under the page. */
+  --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: var(--card-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
@@ -132,6 +155,20 @@
   --terminal-ansi-bright-magenta: oklch(0.669 0.19 297.44); /* #a475f9 */
   --terminal-ansi-bright-cyan: oklch(0.614 0.094 217.765); /* #3192aa */
   --terminal-ansi-bright-white: oklch(0.666 0.018 250.92); /* #8c959f */
+
+  /* Status foregrounds alias the terminal palette; light amber and the label
+     fills are GitHub Primer values, since terminal yellow reads brown here. */
+  --status-green: var(--terminal-ansi-bright-green); /* #1a7f37 */
+  --status-green-muted: var(--accent); /* #dafbe1 */
+  --status-amber: oklch(0.554 0.117 75.008); /* #9a6700 */
+  --status-amber-muted: oklch(0.972 0.066 101.011); /* #fff8c5 */
+  --status-purple: var(--terminal-ansi-magenta); /* #8250df */
+  --status-purple-muted: oklch(0.966 0.025 317.721); /* #fbefff */
+  --status-purple-emphasis: var(--terminal-ansi-magenta); /* #8250df */
+  --status-red: var(--terminal-ansi-red); /* #cf222e */
+  --status-red-muted: oklch(0.955 0.022 24.438); /* #ffebe9 */
+  --status-red-emphasis: var(--terminal-ansi-red); /* #cf222e */
+  --status-emphasis-foreground: oklch(1 0 0); /* #ffffff */
 
   /* Syntax highlighting is the one place the green-mono chart/contrib ramp cannot
      tell a keyword from a string, so code gets its own low-saturation palette,
@@ -185,6 +222,8 @@
   --contrib-3: oklch(0.637 0.178 146.245); /* #26a641 */
   --contrib-4: oklch(0.762 0.212 145.617); /* #39d353 */
 
+  --sidebar: var(--card);
+
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to
      xterm round-trips through a canvas that un-premultiplies alpha. */
@@ -212,6 +251,20 @@
   --terminal-ansi-bright-magenta: oklch(0.801 0.127 305.856); /* #d2a8ff */
   --terminal-ansi-bright-cyan: oklch(0.804 0.111 201.785); /* #56d4dd */
   --terminal-ansi-bright-white: oklch(0.97 0.01 247.932); /* #f0f6fc */
+
+  /* Redeclared so each alias resolves against this theme's terminal steps;
+     fills are translucent tints, pills are Primer's solid dark values. */
+  --status-green: var(--terminal-ansi-green); /* #3fb950 */
+  --status-green-muted: var(--accent); /* #0e2b16 */
+  --status-amber: var(--terminal-ansi-yellow); /* #d29922 */
+  --status-amber-muted: color-mix(in oklch, var(--status-amber) 15%, transparent);
+  --status-purple: var(--terminal-ansi-magenta); /* #bc8cff */
+  --status-purple-muted: color-mix(in oklch, var(--status-purple) 15%, transparent);
+  --status-purple-emphasis: oklch(0.584 0.205 295.559); /* #8957e5 */
+  --status-red: var(--terminal-ansi-red); /* #ff7b72 */
+  --status-red-muted: color-mix(in oklch, var(--status-red) 15%, transparent);
+  --status-red-emphasis: oklch(0.586 0.201 26.793); /* #da3633 */
+  --status-emphasis-foreground: oklch(1 0 0); /* #ffffff */
 
   /* The light group lifted for legibility against the dark --card. */
   --cm-keyword: oklch(0.75 0.16 310);

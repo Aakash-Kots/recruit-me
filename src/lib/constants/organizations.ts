@@ -60,3 +60,7 @@ export const ORGANIZATION_ROLE_DESCRIPTIONS: Record<OrganizationRole, string> = 
   [OrganizationRole.Admin]: "Manage members and settings",
   [OrganizationRole.Member]: "Search and review candidates",
 };
+
+/** Shown when a workspace action never reached the server, so no result came back. */
+export const WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE =
+  "Couldn't reach the server. Check your connection and try again.";

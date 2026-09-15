@@ -15,8 +15,8 @@ export enum GithubAuthMode {
   Link = "link",
 }
 
-/** Which credential flow a route and the auth terminal are running. */
-export enum AuthTerminalMode {
+/** Which credential flow a route and the auth form are running. */
+export enum AuthFlowMode {
   SignIn = "sign_in",
   SignUp = "sign_up",
   SignInLink = "sign_in_link",
@@ -56,4 +56,12 @@ export enum AuthFormStatus {
 export enum SignInLinkRequestOutcome {
   Sent = "sent",
   AccountNotFound = "account_not_found",
+}
+
+// Not a stored role: it only picks copy and where a new account lands. The
+// values double as the `?as=` query values the landing page links with.
+/** Which side a visitor says they are on when they create an account. */
+export enum AuthAudience {
+  Candidate = "candidate",
+  Company = "company",
 }

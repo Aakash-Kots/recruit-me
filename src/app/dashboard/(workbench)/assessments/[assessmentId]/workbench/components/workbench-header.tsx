@@ -1,17 +1,29 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowSquareOut,
   GitBranch,
   TreeStructure,
 } from "@phosphor-icons/react";
-import Link from "next/link";
+import type { ReactNode } from "react";
 import { AssessmentRepositoryStatus } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
+import { StatusTone } from "@/lib/enums/status";
 import { WorkbenchPane, WorkbenchSandboxStatus } from "@/lib/enums/workbench";
-import type { WorkbenchView } from "@/lib/types/workbench";
+import { cn } from "@/lib/helpers/common/cn";
+import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
+import type {
+  WorkbenchPaneLayout,
+  WorkbenchView,
+} from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
+import { Separator } from "@/shadcn-components/separator";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@/shadcn-components/toggle-group";
+import { BrandMark } from "@/shared-components/brand-mark";
+import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { WorkbenchPreviewMenu } from "./workbench-preview-menu";
 
@@ -23,11 +35,11 @@ type WorkbenchHeaderProps = {
   view: WorkbenchView;
 };
 
-type PaneToggleProps = {
+type PaneToggleOption = {
   pane: WorkbenchPane;
   label: string;
-  isOpen: boolean;
-  icon: React.ReactNode;
+  layoutKey: keyof WorkbenchPaneLayout;
+  icon: ReactNode;
 };
 
 type ConnectionPillProps = {
@@ -46,42 +58,101 @@ const SANDBOX_STATUS_LABELS: Record<WorkbenchSandboxStatus, string> = {
   [WorkbenchSandboxStatus.Failed]: "Failed",
 };
 
+const SANDBOX_STATUS_TONES: Record<WorkbenchSandboxStatus, StatusTone> = {
+  [WorkbenchSandboxStatus.Creating]: StatusTone.Gray,
+  [WorkbenchSandboxStatus.Running]: StatusTone.Green,
+  [WorkbenchSandboxStatus.Paused]: StatusTone.Gray,
+  [WorkbenchSandboxStatus.Terminated]: StatusTone.Gray,
+  [WorkbenchSandboxStatus.Failed]: StatusTone.Red,
+};
+
+const STATUS_DOT_CLASSES: Record<StatusTone, string> = {
+  [StatusTone.Green]: "bg-status-green",
+  [StatusTone.Amber]: "bg-muted-foreground",
+  [StatusTone.Purple]: "bg-muted-foreground",
+  [StatusTone.Red]: "bg-status-red",
+  [StatusTone.Gray]: "bg-muted-foreground",
+};
+
+const PANE_TOGGLES: readonly PaneToggleOption[] = [
+  {
+    pane: WorkbenchPane.WorktreeRail,
+    label: "Worktrees",
+    layoutKey: "isWorktreeRailOpen",
+    icon: <TreeStructure aria-hidden className="size-3.5" />,
+  },
+  {
+    pane: WorkbenchPane.DiffPanel,
+    label: "Diff",
+    layoutKey: "isDiffPanelOpen",
+    icon: <GitBranch aria-hidden className="size-3.5" />,
+  },
+];
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function PaneToggle({ pane, label, isOpen, icon }: PaneToggleProps) {
+function PaneToggleGroup() {
+  const paneLayout = useWorkbenchStore((state) => state.paneLayout);
   const setPaneOpen = useWorkbenchStore((state) => state.setPaneOpen);
+  const openPanes = PANE_TOGGLES.filter((toggle) => paneLayout[toggle.layoutKey]).map(
+    (toggle) => toggle.pane,
+  );
 
   return (
-    <Button
-      type="button"
+    <ToggleGroup
+      type="multiple"
+      variant="outline"
       size="sm"
-      variant={isOpen ? "secondary" : "ghost"}
-      aria-pressed={isOpen}
-      className="h-7 cursor-pointer gap-1.5 px-2 text-xs"
-      onClick={() => setPaneOpen({ pane, isOpen: !isOpen })}
+      aria-label="Panes"
+      value={openPanes}
+      onValueChange={(values) => {
+        const changedToggle = PANE_TOGGLES.find(
+          (toggle) => values.includes(toggle.pane) !== paneLayout[toggle.layoutKey],
+        );
+        if (changedToggle === undefined) return;
+        setPaneOpen({
+          pane: changedToggle.pane,
+          isOpen: !paneLayout[changedToggle.layoutKey],
+        });
+      }}
     >
-      {icon}
-      {label}
-    </Button>
+      {PANE_TOGGLES.map((toggle) => (
+        <ToggleGroupItem
+          key={toggle.pane}
+          value={toggle.pane}
+          className="h-7 cursor-pointer gap-1.5 px-2 text-xs"
+        >
+          {toggle.icon}
+          {toggle.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
 // Null while the shell is still asking, which reads as connecting rather than as
 // a sandbox in some unknown state.
 function ConnectionPill({ sandboxStatus }: ConnectionPillProps) {
-  const isReady = sandboxStatus === WorkbenchSandboxStatus.Running;
   const label =
     sandboxStatus === null
       ? "Connecting"
       : SANDBOX_STATUS_LABELS[sandboxStatus];
+  const tone =
+    sandboxStatus === null ? StatusTone.Gray : SANDBOX_STATUS_TONES[sandboxStatus];
+  const isStarting =
+    sandboxStatus === null || sandboxStatus === WorkbenchSandboxStatus.Creating;
 
   return (
-    <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
+    <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 font-mono text-xs whitespace-nowrap">
       <span
         aria-hidden
-        className={`size-1.5 rounded-full ${isReady ? "bg-primary" : "bg-muted-foreground"}`}
+        className={cn(
+          "size-1.5 rounded-full",
+          STATUS_DOT_CLASSES[tone],
+          isStarting && "motion-safe:animate-pulse",
+        )}
       />
       {label}
     </span>
@@ -97,38 +168,29 @@ function ConnectionPill({ sandboxStatus }: ConnectionPillProps) {
 /** The workbench's chrome: where they are, how to leave, and what is open. */
 export function WorkbenchHeader({ view }: WorkbenchHeaderProps) {
   const connection = useWorkbenchStore((state) => state.connection);
-  const paneLayout = useWorkbenchStore((state) => state.paneLayout);
   const repository = view.repository;
+  const trail: BreadcrumbItem[] = [
+    { label: "Assessments", href: AppRoute.Assessments },
+    {
+      label: view.briefTitle,
+      href: `${AppRoute.Assessments}/${view.assessmentId}`,
+    },
+    { label: "Workbench", href: null },
+  ];
 
   return (
-    <header className="border-border/60 flex h-10 shrink-0 items-center gap-3 border-b px-3">
-      <Button
-        asChild
-        size="sm"
-        variant="ghost"
-        className="h-7 cursor-pointer gap-1.5 px-2 text-xs"
-      >
-        <Link href={`${AppRoute.Assessments}/${view.assessmentId}`}>
-          <ArrowLeft aria-hidden className="size-3.5" />
-          Assessment
-        </Link>
-      </Button>
-
-      <span className="truncate text-sm font-medium">{view.briefTitle}</span>
+    <header className="border-border bg-background flex h-10 shrink-0 items-center gap-3 border-b px-3">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <BrandMark hasWordmark={false} />
+        <Separator
+          orientation="vertical"
+          className="mr-1 data-[orientation=vertical]:h-4"
+        />
+        <BreadcrumbTrail items={trail} />
+      </div>
 
       <div className="flex flex-1 items-center justify-center gap-1">
-        <PaneToggle
-          pane={WorkbenchPane.WorktreeRail}
-          label="Worktrees"
-          isOpen={paneLayout.isWorktreeRailOpen}
-          icon={<TreeStructure aria-hidden className="size-3.5" />}
-        />
-        <PaneToggle
-          pane={WorkbenchPane.DiffPanel}
-          label="Diff"
-          isOpen={paneLayout.isDiffPanelOpen}
-          icon={<GitBranch aria-hidden className="size-3.5" />}
-        />
+        <PaneToggleGroup />
         <WorkbenchPreviewMenu />
       </div>
 
@@ -146,7 +208,7 @@ export function WorkbenchHeader({ view }: WorkbenchHeaderProps) {
           asChild
           size="sm"
           variant="outline"
-          className="h-7 cursor-pointer gap-1.5 px-2 text-xs"
+          className="h-7 shrink-0 cursor-pointer gap-1.5 px-2 text-xs"
         >
           <a
             href={`${repository.htmlUrl}/compare`}

@@ -23,7 +23,7 @@ import { Card, CardContent } from "@/shadcn-components/card";
 import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
@@ -87,21 +87,15 @@ function CandidateWorkbenchSection({
             <WorkbenchMetricsPanel metrics={dashboard.workbench.metrics} />
             <WorkbenchCoverageNote coverage={dashboard.workbench.coverage} />
             {dashboard.workbench.reasoning === null ? null : (
-              <>
-                <h3 className="text-sm font-medium">Your reasoning</h3>
-                <WorkbenchReasoningGraph
-                  reasoning={dashboard.workbench.reasoning}
-                />
-              </>
+              <WorkbenchReasoningGraph
+                reasoning={dashboard.workbench.reasoning}
+              />
             )}
-            <h3 className="text-sm font-medium">Your prompts</h3>
             <WorkbenchPromptTimeline prompts={dashboard.workbench.prompts} />
-            <h3 className="text-sm font-medium">Agent transcripts</h3>
             <WorkbenchTranscriptViewer
               audience={DashboardAudience.Candidate}
               sessions={dashboard.workbench.sessions}
             />
-            <h3 className="text-sm font-medium">Terminal commands</h3>
             <WorkbenchTerminalCommandLog
               audience={DashboardAudience.Candidate}
               assessmentId={assessmentId}
@@ -143,9 +137,10 @@ export function AssessmentProgress({
           <h1 className="text-2xl font-semibold tracking-tight">
             {detail.briefTitle}
           </h1>
-          <AssessmentStatusBadge
+          <AssessmentStatusLabel
             status={detail.status}
             isOverdue={detail.isOverdue}
+            audience={DashboardAudience.Candidate}
           />
         </div>
         {detail.dueAt === null ? null : (
