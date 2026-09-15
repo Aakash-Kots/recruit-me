@@ -81,7 +81,7 @@ function InviteForm({
     <div className="border-border flex flex-col gap-2 border-b px-4 py-3">
       <form
         onSubmit={onSubmit}
-        className="flex flex-col gap-3 sm:flex-row sm:items-end"
+        className="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-end"
       >
         <div className="flex flex-1 flex-col gap-1.5">
           <Label htmlFor="invite-email">Email</Label>

@@ -73,9 +73,11 @@ export function AppShell(props: AppShellProps) {
           activeWorkspace={props.activeWorkspace}
         />
       )}
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <AppShellHeader navGroups={navGroups} root={root} />
-        <div className="flex-1 px-6 py-6">{props.children}</div>
+        <div className="flex-1 px-4 py-6 sm:px-6">
+          <div className="mx-auto w-full max-w-[120rem]">{props.children}</div>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

@@ -280,7 +280,7 @@ Setup: the user runs `bun dev`. For step 13 the user also runs `bun run build` t
 
 ### Today
 
-`src/app/dashboard/(shell)/layout.tsx` and `src/app/org/[orgSlug]/layout.tsx` each render `SidebarProvider > <Side>Sidebar > SidebarInset`, with an identical sticky `h-14` header holding only `SidebarTrigger` and a `px-6 py-10` content wrapper.
+`src/app/dashboard/(shell)/layout.tsx` and `src/app/org/[orgSlug]/layout.tsx` each render `SidebarProvider > <Side>Sidebar > SidebarInset`, with an identical sticky `h-14` header holding only `SidebarTrigger`. `AppShell` (`src/shared-components/app-shell.tsx`) now owns padding and width once: a `px-4 py-6 sm:px-6` content wrapper around a single `mx-auto w-full max-w-[120rem]` cap that only bites on ultra-wide monitors. Panels never set their own page-level max-width; forms cap their own field groups (typically `max-w-2xl`), and long prose caps with `max-w-prose`.
 
 `DashboardSidebar` (`src/app/dashboard/components/dashboard-sidebar.tsx`) has:
 

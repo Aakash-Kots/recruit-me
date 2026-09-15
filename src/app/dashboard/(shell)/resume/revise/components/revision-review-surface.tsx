@@ -151,7 +151,7 @@ export function RevisionReviewSurface({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-      <div ref={documentRef}>
+      <div ref={documentRef} className="max-w-3xl">
         <RevisionDocument
           draft={draft}
           surface={{

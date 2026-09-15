@@ -19,7 +19,7 @@ export async function CandidateCallsPanel() {
   const { upcoming, past } = splitCandidateCalls({ calls, now: new Date() });
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader
         title="Calls"
         meta="When a business books a call with you, it shows up here with the link you need to join it."

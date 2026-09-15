@@ -69,7 +69,7 @@ function AssessmentGroup({ orgSlug, title, assessments }: AssessmentGroupProps) 
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-muted-foreground text-sm font-medium">{title}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {assessments.map((assessment) => (
           <AssessmentRow
             key={assessment.id}
@@ -102,7 +102,7 @@ export async function AssessmentsPanel({ orgSlug }: AssessmentsPanelProps) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Assessments</h1>
 
       {assessments.length === 0 ? (

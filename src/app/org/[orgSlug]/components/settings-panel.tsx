@@ -40,7 +40,7 @@ export async function SettingsPanel({
   ]);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader title="Settings" />
       <WorkspaceSettingsForm
         organizationId={workspace.organizationId}

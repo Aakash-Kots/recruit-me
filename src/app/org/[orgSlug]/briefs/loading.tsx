@@ -8,7 +8,7 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 /** Placeholder shaped like the briefs list box while the briefs load. */
 export default function BriefsLoading() {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader title="Briefs" />
       <SkeletonRows
         rowCount={3}

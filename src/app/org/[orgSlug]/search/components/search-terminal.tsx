@@ -173,7 +173,7 @@ export function SearchTerminal(props: SearchTerminalProps) {
   const { runs, commandLog } = groupSearchTerminalLines(state.lines);
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+    <div className="grid w-full gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="flex min-w-0 flex-col gap-4">
         <SearchQueryBar
           ref={promptRef}
