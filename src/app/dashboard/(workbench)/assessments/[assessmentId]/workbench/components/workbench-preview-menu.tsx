@@ -3,7 +3,7 @@
 import { Browser } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
-import { AssessmentSessionEventKind, PreviewBindScope } from "@/lib/enums/workbench";
+import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import { toPreviewOrigin } from "@/lib/helpers/workbench/to-preview-origin";
 import type { ListeningPort } from "@/lib/schemas";
 import type { TrackWorkbenchEvent } from "@/lib/types/workbench";
@@ -62,8 +62,8 @@ function trackOpen({ track, activeWorktreeId, port }: TrackOpenInput): void {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// A loopback server is not forwarded, so its item is inert with the one-line fix
-// rather than a dead link the candidate would click and blame the sandbox for.
+// The daemon's proxy dials loopback, so even a localhost-only server is
+// reachable through its companion port and gets a live link like any other.
 function PreviewMenuItem({
   port,
   originTemplate,
@@ -72,19 +72,11 @@ function PreviewMenuItem({
 }: PreviewMenuItemProps) {
   const label = toPortLabel(port, worktreeName);
 
-  if (port.bindScope === PreviewBindScope.Loopback) {
-    return (
-      <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
-        <span className="font-mono text-xs">{label}</span>
-        <span className="text-muted-foreground text-xs">
-          Listening on localhost only. Restart it with{" "}
-          <code>--host 0.0.0.0</code>.
-        </span>
-      </DropdownMenuItem>
-    );
-  }
-
-  const origin = toPreviewOrigin({ template: originTemplate, port: port.port });
+  const origin = toPreviewOrigin({
+    template: originTemplate,
+    port: port.port,
+    previewPort: port.previewPort,
+  });
   return (
     <DropdownMenuItem asChild className="cursor-pointer font-mono text-xs">
       <a
@@ -136,11 +128,12 @@ export function WorkbenchPreviewMenu() {
     for (const port of preview.ports) {
       if (announcedPorts.current.has(port.port)) continue;
       announcedPorts.current.add(port.port);
-      // A loopback server has no reachable origin, so it is tracked as announced
-      // but never toasted with an Open that could not resolve.
-      if (port.bindScope !== PreviewBindScope.AllInterfaces) continue;
 
-      const origin = toPreviewOrigin({ template: originTemplate, port: port.port });
+      const origin = toPreviewOrigin({
+        template: originTemplate,
+        port: port.port,
+        previewPort: port.previewPort,
+      });
       toast(`Your app is running on port ${port.port}`, {
         action: {
           label: "Open",

@@ -17,6 +17,7 @@ import type {
   ListeningPortsState,
   ScannedListeningPort,
 } from "@/lib/types/workbench";
+import type { PreviewProxyManager } from "./preview-proxy-manager.ts";
 import type { TelemetryForwarder } from "../telemetry/telemetry-forwarder.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "../ws/broadcast.ts";
 import type { WorkbenchSocket } from "../ws/connection.ts";
@@ -28,6 +29,8 @@ import type { WorkbenchSocket } from "../ws/connection.ts";
 type CreatePortWatcherInput = {
   broadcaster: Broadcaster;
   forwarder: TelemetryForwarder;
+  /** Fronts each dev port with a Host-rewriting proxy the browser links instead. */
+  proxyManager: PreviewProxyManager;
   /** The live worktree set, longest-prefix matched against a listener's cwd. */
   readWorktrees: () => readonly WorkbenchWorktree[];
 };
@@ -62,6 +65,7 @@ export type PortWatcher = {
 export function createPortWatcher({
   broadcaster,
   forwarder,
+  proxyManager,
   readWorktrees,
 }: CreatePortWatcherInput): PortWatcher {
   let state: ListeningPortsState = { tracked: {} };
@@ -179,9 +183,13 @@ export function createPortWatcher({
       readFile("/proc/net/tcp6", "utf8").catch(() => ""),
     ]);
 
+    const ownedPorts = proxyManager.ownedPorts();
     const inodeByPort = new Map<number, string>();
     const scanned: ScannedListeningPort[] = [];
     for (const socket of [...parseProcNetTcp(tcp), ...parseProcNetTcp(tcp6)]) {
+      // A companion proxy is a LISTEN row too; excluded here so it is never
+      // reported as a phantom dev server nor recursively proxied.
+      if (ownedPorts.has(socket.port)) continue;
       inodeByPort.set(socket.port, socket.inode);
       scanned.push({ port: socket.port, bindScope: toPreviewBindScope(socket.address) });
     }
@@ -212,12 +220,16 @@ export function createPortWatcher({
           processName: null,
           worktreeId: null,
         };
+        // Fronted with a Host-rewriting proxy the browser links instead, so the
+        // dev server's host check passes on the forwarded subdomain.
+        const previewPort = proxyManager.ensureProxy(transition.port);
         portsById.set(transition.port, {
           port: transition.port,
           bindScope: transition.bindScope,
           processName,
           worktreeId,
           openedAt: transition.openedAt,
+          previewPort,
         });
         forwarder.track({
           kind: AssessmentSessionEventKind.PreviewPortOpened,
@@ -228,6 +240,7 @@ export function createPortWatcher({
       } else {
         const closed = portsById.get(transition.port);
         portsById.delete(transition.port);
+        proxyManager.closeProxy(transition.port);
         forwarder.track({
           kind: AssessmentSessionEventKind.PreviewPortClosed,
           worktreeId: closed?.worktreeId ?? null,

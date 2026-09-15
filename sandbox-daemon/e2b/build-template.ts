@@ -85,8 +85,9 @@ const template = Template({ fileContextPath: join(import.meta.dir, "..") })
   // base PATH every shell inherits, then corepack shims a repo's pnpm/yarn.
   .runCmd(
     `curl -fsSL https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1`,
+    { user: "root" },
   )
-  .runCmd("corepack enable")
+  .runCmd("corepack enable", { user: "root" })
   // Nothing in a sandbox can answer a credential prompt, so git must fail
   // instead of hanging when the helper returns nothing.
   .setEnvs({ GIT_TERMINAL_PROMPT: "0" })
