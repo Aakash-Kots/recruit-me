@@ -1,4 +1,4 @@
-import { MODEL_QUERY_UNDERSTANDING } from "@/lib/constants/models";
+import { MODEL_UNION_ALPHA } from "@/lib/constants/models";
 import {
   SEARCH_INTENT_CACHE_PREFIX,
   SEARCH_INTENT_CACHE_TTL_SECONDS,
@@ -25,10 +25,7 @@ type WriteCachedSearchIntentInput = {
 function toIntentKey(rawQuery: string): string {
   return toCacheKey({
     prefix: SEARCH_INTENT_CACHE_PREFIX,
-    parts: [
-      SEARCH_QUERY_UNDERSTANDING_PROMPT_VERSION,
-      MODEL_QUERY_UNDERSTANDING,
-    ],
+    parts: [SEARCH_QUERY_UNDERSTANDING_PROMPT_VERSION, MODEL_UNION_ALPHA],
     value: rawQuery,
   });
 }

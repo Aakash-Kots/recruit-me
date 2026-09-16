@@ -3,7 +3,6 @@ import type { z } from "zod/v4";
 import type {
   ContentPartType,
   LlmCallStage,
-  LlmProvider,
   MessageRole,
   OpenRouterPdfEngine,
   ReasoningEffort,
@@ -47,8 +46,6 @@ export type StructuredCompletionInput<TResult> = {
   reasoningEffort: ReasoningEffort;
   /** Which pipeline stage this call is for, so its spend is attributable. */
   stage: LlmCallStage;
-  /** Which endpoint serves the call; OpenRouter unless a stage opts out. */
-  provider?: LlmProvider;
   plugins?: readonly OpenRouterPlugin[];
   /** Tighter than the client ceiling, for a stage someone is sitting and waiting on. */
   timeoutMs?: number;
@@ -104,12 +101,6 @@ export type LlmUsageRecord = OpenRouterUsage & {
   stage: LlmCallStage;
   modelId: string;
   providerSlug: string | null;
-};
-
-/** Which endpoint and model the workbench prompt judge resolved to for this process. */
-export type WorkbenchScoreRouting = {
-  provider: LlmProvider;
-  model: string;
 };
 
 // The array holds heterogeneous tools, so the stored shape is erased; `defineTool`
