@@ -1,7 +1,7 @@
 import type OpenAI from "openai";
 import { APIUserAbortError } from "openai";
 import { z } from "zod/v4";
-import { MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACK } from "@/lib/constants/models";
+import { MODEL_UNION_ALPHA } from "@/lib/constants/models";
 import { LlmProvider, ToolCompletionEventKind } from "@/lib/enums/ai";
 import { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
 import { accumulateToolCallDeltas } from "@/lib/helpers/ai/accumulate-tool-call-deltas";
@@ -19,7 +19,7 @@ import type {
   ToolDefinition,
 } from "@/lib/types/ai";
 import { gemini } from "@/server/ai/gemini";
-import { nvidia } from "@/server/ai/nvidia";
+import { openrouter } from "@/server/ai/openrouter";
 import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 
 // /////////////////////////////////////////////
@@ -44,6 +44,13 @@ type StreamToolTurnsInput = {
   toolsByName: Map<RecruiterChatToolName, ToolDefinition>;
   toolParams: OpenAI.Chat.Completions.ChatCompletionTool[];
 };
+
+// `usage` is an OpenRouter extension the OpenAI SDK's param type does not know
+// about, so the streaming body is typed here and passed as a variable.
+type ToolCompletionBody =
+  OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming & {
+    usage?: { include: boolean };
+  };
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -102,9 +109,11 @@ function describeProviderFailure(
   return `${attempt.providerSlug} ${attempt.model}${statusText}: ${reason}`;
 }
 
-// Google/Gemini is the reliable primary; NVIDIA is tried only if it fails. When no
-// Gemini key is configured the chat runs on NVIDIA alone rather than not at all.
-/** Google/Gemini first (when keyed), then NVIDIA, in attempt order. */
+// Google/Gemini leads; union-alpha (OpenRouter) is the fallback, tried only when
+// Gemini fails. This inverts the structured stages because union-alpha's tool-calling
+// endpoint 429s too often to lead an interactive turn. With no Gemini key the chat
+// runs on union-alpha alone.
+/** Google/Gemini first (when keyed), then union-alpha (OpenRouter), in attempt order. */
 function buildProviderAttempts(primaryModel: string): ProviderAttempt[] {
   const attempts: ProviderAttempt[] = [];
   if (gemini !== null) {
@@ -115,9 +124,9 @@ function buildProviderAttempts(primaryModel: string): ProviderAttempt[] {
     });
   }
   attempts.push({
-    client: nvidia,
-    model: MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACK,
-    providerSlug: LlmProvider.Nvidia,
+    client: openrouter,
+    model: MODEL_UNION_ALPHA,
+    providerSlug: LlmProvider.OpenRouter,
   });
   return attempts;
 }
@@ -138,16 +147,22 @@ async function* streamToolTurns({
     // it has rather than call a tool whose result it could never read.
     const isFinalTurn = turn === input.maxToolTurns - 1;
 
-    const stream = await attempt.client.chat.completions.create(
-      {
-        model: attempt.model,
-        messages,
-        stream: true,
-        stream_options: { include_usage: true },
-        ...(isFinalTurn ? {} : { tools: toolParams, tool_choice: "auto" }),
-      },
-      { signal: input.signal, timeout: input.timeoutMs },
-    );
+    const body: ToolCompletionBody = {
+      model: attempt.model,
+      messages,
+      stream: true,
+      stream_options: { include_usage: true },
+      // OpenRouter needs the usage flag to price the call; Gemini reports cost on
+      // its own. union-alpha's cloaked endpoint takes no provider-routing block.
+      ...(attempt.providerSlug === LlmProvider.OpenRouter
+        ? { usage: { include: true } }
+        : {}),
+      ...(isFinalTurn ? {} : { tools: toolParams, tool_choice: "auto" }),
+    };
+    const stream = await attempt.client.chat.completions.create(body, {
+      signal: input.signal,
+      timeout: input.timeoutMs,
+    });
 
     let answerText = "";
     let toolCalls: AccumulatedToolCall[] = [];
@@ -271,7 +286,7 @@ async function* streamToolTurns({
 
 /**
  * Stream a tool-using chat completion, running tools server-side until the model
- * stops or the budget is spent, on Gemini and falling back to NVIDIA if it fails.
+ * stops or the budget is spent, on Gemini and falling back to union-alpha if it fails.
  */
 export async function* runToolCompletion(
   input: ToolCompletionInput,

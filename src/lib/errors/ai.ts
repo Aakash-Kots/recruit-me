@@ -28,13 +28,6 @@ export class StructuredCompletionTruncatedError extends AppError {
   }
 }
 
-/** A call asked for a provider this process has no client for; retrying cannot help. */
-export class LlmProviderUnavailableError extends AppError {
-  constructor(message = "The requested LLM provider is not configured") {
-    super("LLM_PROVIDER_UNAVAILABLE", message);
-  }
-}
-
 // The status is carried because callers must tell a rate limit from a bad input:
 // one is retried whole and the other is narrowed down to the offending item.
 /** The Voyage API returned a non-success response. */

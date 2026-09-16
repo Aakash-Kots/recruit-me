@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { MODEL_WORKBENCH_PROMPT_SCORE } from "@/lib/constants/models";
 import { WORKBENCH_PROMPT_SCORE_RATIONALE_MAX_CHARS } from "@/lib/constants/workbench";
 import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { PromptScoreStatus } from "@/lib/enums/workbench";
@@ -12,7 +13,6 @@ import type {
   ScoredWorkbenchPrompt,
   WorkbenchPromptScoreBatchResult,
 } from "@/lib/types/workbench";
-import { resolveWorkbenchScoreRouting } from "@/server/ai/resolve-workbench-score-routing";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentPrompt } from "@/server/db/schema";
@@ -99,10 +99,8 @@ export async function scoreWorkbenchSessionPrompts({
   });
   if (context === null) return NO_PENDING_RESULT;
 
-  const routing = resolveWorkbenchScoreRouting();
   const completion = await createStructuredCompletion({
-    provider: routing.provider,
-    model: routing.model,
+    model: MODEL_WORKBENCH_PROMPT_SCORE,
     messages: buildPromptScoreMessages(context),
     schema: workbenchPromptScoreBatchSchema,
     schemaName: "workbench_prompt_score_batch",

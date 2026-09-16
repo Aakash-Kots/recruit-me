@@ -1,18 +1,13 @@
 import type OpenAI from "openai";
 import { APIConnectionTimeoutError, APIUserAbortError } from "openai";
 import { z } from "zod/v4";
+import { MODEL_UNION_ALPHA } from "@/lib/constants/models";
 import {
   OPENROUTER_PROVIDER_PREFERENCES,
   STRUCTURED_COMPLETION_MAX_ATTEMPTS,
 } from "@/lib/constants/openrouter";
+import { ContentPartType, MessageRole, type ReasoningEffort } from "@/lib/enums/ai";
 import {
-  ContentPartType,
-  LlmProvider,
-  MessageRole,
-  type ReasoningEffort,
-} from "@/lib/enums/ai";
-import {
-  LlmProviderUnavailableError,
   StructuredCompletionError,
   StructuredCompletionTimeoutError,
   StructuredCompletionTruncatedError,
@@ -21,11 +16,9 @@ import { readOpenRouterUsage } from "@/lib/helpers/ai/read-openrouter-usage";
 import { toStrictJsonSchema } from "@/lib/helpers/ai/to-strict-json-schema";
 import type {
   CompletionMessage,
-  OpenRouterPlugin,
   StructuredCompletionInput,
   StructuredCompletionResult,
 } from "@/lib/types/ai";
-import { gemini } from "@/server/ai/gemini";
 import { openrouter } from "@/server/ai/openrouter";
 import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 
@@ -36,31 +29,20 @@ import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 type SchemaParseOutcome<TResult> =
   { ok: true; data: TResult } | { ok: false; failure: string };
 
-// `reasoning` and `provider` are OpenRouter extensions the OpenAI SDK's param
-// type does not know about, so the body is typed here and passed as a variable.
+// `reasoning`, `provider` and `usage.include` are OpenRouter extensions the OpenAI
+// SDK's param type does not know about, so the body is typed here and passed as a
+// variable. `reasoning`/`provider` are absent on the union-alpha attempt.
 type OpenRouterCompletionBody =
   OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
-    reasoning: { effort: ReasoningEffort };
-    provider: typeof OPENROUTER_PROVIDER_PREFERENCES;
-    plugins?: readonly OpenRouterPlugin[];
+    reasoning?: { effort: ReasoningEffort };
+    provider?: typeof OPENROUTER_PROVIDER_PREFERENCES;
     usage: { include: boolean };
   };
 
-// A plain OpenAI body: Gemini's compatible endpoint honours strict JSON schema
-// and top-level reasoning_effort, and knows none of OpenRouter's extensions.
-type GeminiCompletionBody = Omit<
-  OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
-  "reasoning_effort"
-> & {
-  reasoning_effort: ReasoningEffort;
-};
-
-type CompletionBody = OpenRouterCompletionBody | GeminiCompletionBody;
-
-type BuildCompletionBodyInput<TResult> = {
+type RunCompletionAttemptInput<TResult> = {
   input: StructuredCompletionInput<TResult>;
-  messages: CompletionMessage[];
-  jsonSchema: Record<string, unknown>;
+  initialMessages: CompletionMessage[];
+  buildBody: (messages: CompletionMessage[]) => OpenRouterCompletionBody;
 };
 
 // /////////////////////////////////////////////
@@ -111,73 +93,31 @@ function readServingProvider(completion: object): string | null {
   return typeof provider === "string" ? provider : null;
 }
 
-/** The client for a provider, or a typed failure when this process has none. */
-function resolveClient(provider: LlmProvider): OpenAI {
-  if (provider === LlmProvider.OpenRouter) return openrouter;
-  if (gemini === null) {
-    throw new LlmProviderUnavailableError(
-      "Gemini was requested but GEMINI_API_KEY is not set",
-    );
-  }
-  return gemini;
-}
-
-// The OpenRouter branch is the only place a provider block is constructed, so no
-// call site can omit the data-policy or quantization guarantees.
-/** Build the request body in the shape the resolved provider's endpoint expects. */
-function buildCompletionBody<TResult>({
-  input,
-  messages,
-  jsonSchema,
-}: BuildCompletionBodyInput<TResult>): CompletionBody {
-  const responseFormat = {
-    type: "json_schema",
-    json_schema: {
-      name: input.schemaName,
-      strict: true,
-      schema: toStrictJsonSchema(jsonSchema) as Record<string, unknown>,
-    },
-  } as const;
-
-  if (input.provider === LlmProvider.Gemini) {
-    return {
-      model: input.model,
-      messages,
-      reasoning_effort: input.reasoningEffort,
-      response_format: responseFormat,
-    };
-  }
-
+// union-alpha's cloaked endpoint rejects response-format schema enforcement, so the
+// schema rides in the prompt and the validation-retry loop enforces the shape.
+/** A system directive telling a schema-less model exactly what JSON to return. */
+function buildSchemaDirective(
+  schemaName: string,
+  strictSchema: Record<string, unknown>,
+): CompletionMessage {
   return {
-    model: input.model,
-    messages,
-    reasoning: { effort: input.reasoningEffort },
-    response_format: responseFormat,
-    provider: OPENROUTER_PROVIDER_PREFERENCES,
-    plugins: input.plugins,
-    // Without this OpenRouter reports neither cost nor cached-token counts, so
-    // the ledger records a call it cannot price and a cache it cannot see.
-    usage: { include: true },
+    role: MessageRole.System,
+    content: `Respond with a single JSON object and nothing else — no prose, no markdown fences. It must conform exactly to this JSON Schema named "${schemaName}", using only the properties it defines and including every required one:\n${JSON.stringify(strictSchema)}`,
   };
 }
 
-// /////////////////////////////////////////////
-/* Service */
-// /////////////////////////////////////////////
-
-/**
- * Run a chat completion whose response is validated against a Zod schema,
- * retrying with the validation error fed back before giving up.
- */
-export async function createStructuredCompletion<TResult>(
-  input: StructuredCompletionInput<TResult>,
-): Promise<StructuredCompletionResult<TResult>> {
-  const { $schema: _ignored, ...jsonSchema } = z.toJSONSchema(input.schema, {
-    io: "output",
-  });
-  const client = resolveClient(input.provider ?? LlmProvider.OpenRouter);
-
-  let messages: CompletionMessage[] = [...input.messages];
+// Runs one model to a schema-valid result, retrying with the validation error fed
+// back. Throws on transport failure, timeout, truncation, or exhausted retries, so
+// the caller can fall back to another model or surface a typed error.
+/** Drive a single model through the validate-and-retry loop. */
+async function runCompletionAttempt<TResult>({
+  input,
+  initialMessages,
+  buildBody,
+}: RunCompletionAttemptInput<TResult>): Promise<
+  StructuredCompletionResult<TResult>
+> {
+  let messages: CompletionMessage[] = [...initialMessages];
   let lastFailure = "no response";
 
   for (
@@ -185,10 +125,10 @@ export async function createStructuredCompletion<TResult>(
     attempt < STRUCTURED_COMPLETION_MAX_ATTEMPTS;
     attempt += 1
   ) {
-    const body = buildCompletionBody({ input, messages, jsonSchema });
+    const body = buildBody(messages);
     // Passed as request options rather than in the body: both are transport
     // concerns, and the SDK applies them across its own internal retries too.
-    const completion = await client.chat.completions
+    const completion = await openrouter.chat.completions
       .create(body, {
         ...(input.timeoutMs === undefined ? {} : { timeout: input.timeoutMs }),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -254,4 +194,73 @@ export async function createStructuredCompletion<TResult>(
   throw new StructuredCompletionError(
     `${input.schemaName} did not validate after ${STRUCTURED_COMPLETION_MAX_ATTEMPTS} attempts: ${lastFailure}`,
   );
+}
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+/**
+ * Run a schema-validated chat completion on union-alpha, falling back to the
+ * stage's own model on any failure so a stage never degrades below what it ships.
+ */
+export async function createStructuredCompletion<TResult>(
+  input: StructuredCompletionInput<TResult>,
+): Promise<StructuredCompletionResult<TResult>> {
+  const { $schema: _ignored, ...jsonSchema } = z.toJSONSchema(input.schema, {
+    io: "output",
+  });
+  const strictSchema = toStrictJsonSchema(jsonSchema) as Record<string, unknown>;
+
+  // Primary: union-alpha. Its endpoint offers no json_schema enforcement, no
+  // reasoning param, and no ZDR/quantization guarantees, so the schema is prompted,
+  // json_object mode is used, and no provider block is sent.
+  try {
+    return await runCompletionAttempt({
+      input,
+      initialMessages: [
+        buildSchemaDirective(input.schemaName, strictSchema),
+        ...input.messages,
+      ],
+      buildBody: (messages) => ({
+        model: MODEL_UNION_ALPHA,
+        messages,
+        response_format: { type: "json_object" },
+        plugins: input.plugins,
+        usage: { include: true },
+      }),
+    });
+  } catch (error) {
+    // A caller-side abort means the caller left; do not spend a fallback call.
+    if (error instanceof APIUserAbortError) throw error;
+    const reason = error instanceof Error ? error.message : "the model call failed";
+    console.error(
+      `[structured-completion] union-alpha failed for ${input.schemaName}, falling back to ${input.model}: ${reason}`,
+    );
+  }
+
+  // Fallback: the stage's own model with native strict json_schema, reasoning
+  // effort, and the full ZDR/quantization provider block — the prior behaviour.
+  return runCompletionAttempt({
+    input,
+    initialMessages: [...input.messages],
+    buildBody: (messages) => ({
+      model: input.model,
+      messages,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: input.schemaName,
+          strict: true,
+          schema: strictSchema,
+        },
+      },
+      reasoning: { effort: input.reasoningEffort },
+      provider: OPENROUTER_PROVIDER_PREFERENCES,
+      // Without this OpenRouter reports neither cost nor cached-token counts, so
+      // the ledger records a call it cannot price and a cache it cannot see.
+      usage: { include: true },
+      ...(input.plugins === undefined ? {} : { plugins: input.plugins }),
+    }),
+  });
 }
