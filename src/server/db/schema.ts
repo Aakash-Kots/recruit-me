@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -244,6 +245,11 @@ export const assessmentStatusEnum = pgEnum("assessment_status", [
   "expired",
   "cancelled",
 ]);
+
+export const assessmentInvitationResolutionEnum = pgEnum(
+  "assessment_invitation_resolution",
+  ["lead"],
+);
 
 export const assessmentRepositoryStatusEnum = pgEnum(
   "assessment_repository_status",
@@ -1213,8 +1219,47 @@ export const assessment = pgTable(
     index("assessment_candidate_idx").on(table.candidateProfileId),
     index("assessment_lead_idx").on(table.leadId),
     index("assessment_due_status_idx").on(table.status, table.dueAt),
+    // One open copy of a brief per candidate across every pipeline of the
+    // workspace; a closed one frees the slot, so retakes stay possible. Dated
+    // from this rule's release: assessments issued before it may sit open in
+    // duplicate, and validating the index against them would fail.
+    uniqueIndex("assessment_open_brief_candidate_idx")
+      .on(table.candidateProfileId, table.briefId)
+      .where(
+        sql`status in ('invited', 'accepted', 'in_progress', 'submitted') and invited_at >= timestamp '2026-09-15 00:00:00'`,
+      ),
+    check(
+      "assessment_open_due_at_check",
+      sql`${table.status} not in ('accepted', 'in_progress') or ${table.dueAt} is not null`,
+    ),
   ],
 );
+
+// Facts about how an assessment was offered, one row per assessment. No status:
+// an invitation is open exactly when its assessment is invited and unexpired.
+export const assessmentInvitation = pgTable("assessment_invitation", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  assessmentId: text("assessment_id")
+    .notNull()
+    .unique()
+    .references(() => assessment.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  // Normalised (trimmed, lowercased): Better Auth lowercases on every lookup.
+  recipientEmail: text("recipient_email").notNull(),
+  resolution: assessmentInvitationResolutionEnum("resolution").notNull(),
+  // The sender's IANA zone; every deadline is rounded to the hour in it.
+  timeZone: text("time_zone").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
 
 // The repository provisioned in the company's account for one assessment.
 // `githubRepoId` is the join key the webhook dispatcher uses to decide whether a
