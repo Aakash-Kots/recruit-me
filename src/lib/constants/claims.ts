@@ -1,4 +1,5 @@
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -24,6 +25,17 @@ export const CLAIM_VERDICT_LABELS: Record<ClaimVerdict, string> = {
   [ClaimVerdict.Unsupported]: "Couldn't check",
   [ClaimVerdict.Contradicted]: "Conflicts with evidence",
   [ClaimVerdict.NotVerifiable]: "Not checkable",
+};
+
+// Candidate-facing only. Recruiters see every verdict gray, so no red ever sits
+// beside a stranger's name; that policy lives in the search verdict badge.
+/** Colour of each verdict on a candidate's own claims. */
+export const CLAIM_VERDICT_TONES: Record<ClaimVerdict, StatusTone> = {
+  [ClaimVerdict.Corroborated]: StatusTone.Green,
+  [ClaimVerdict.PartiallyCorroborated]: StatusTone.Gray,
+  [ClaimVerdict.Unsupported]: StatusTone.Gray,
+  [ClaimVerdict.Contradicted]: StatusTone.Red,
+  [ClaimVerdict.NotVerifiable]: StatusTone.Gray,
 };
 
 // The label alone is not enough: "Couldn't check" is the common verdict for a

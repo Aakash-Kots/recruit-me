@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { Card, CardContent } from "@/shadcn-components/card";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -23,16 +23,20 @@ type AssessmentCardProps = {
 export function AssessmentCard({ orgSlug, assessment }: AssessmentCardProps) {
   return (
     <Link
-      href={buildOrgAssessmentRoute({ slug: orgSlug, assessmentId: assessment.id })}
+      href={buildOrgAssessmentRoute({
+        slug: orgSlug,
+        assessmentId: assessment.id,
+      })}
       className="cursor-pointer"
     >
       <Card className="hover:border-primary/40 transition-colors">
         <CardContent className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
             <span className="text-sm font-medium">{assessment.briefTitle}</span>
-            <AssessmentStatusBadge
+            <AssessmentStatusLabel
               status={assessment.status}
               isOverdue={assessment.isOverdue}
+              audience={DashboardAudience.Business}
             />
           </div>
           {assessment.dueAt === null ? null : (

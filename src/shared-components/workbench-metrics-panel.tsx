@@ -1,6 +1,8 @@
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import type { WorkbenchMetricsView } from "@/lib/types/workbench";
+import { ListBox } from "@/shared-components/list-box";
 import { MetricTile } from "@/shared-components/metric-tile";
+import { MetricTileGrid } from "@/shared-components/metric-tile-grid";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -41,68 +43,70 @@ function toRateValue(rate: number | null): string {
 export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <MetricTile
-          label="Active time"
-          value={formatDurationMs(metrics.activeMs)}
-          detail={`${formatDurationMs(metrics.idleMs)} idle`}
-        />
-        <MetricTile
-          label="Prompts"
-          value={String(metrics.promptCount)}
-          detail={`${toTileValue(metrics.medianPromptChars)} median chars`}
-        />
-        <MetricTile
-          label="Median prompt gap"
-          value={toDurationValue(metrics.medianPromptGapMs)}
-          detail="between prompts"
-        />
-        <MetricTile
-          label="Prompt quality"
-          value={toTileValue(metrics.promptQualityMean)}
-          detail="advisory · mean of scored prompts"
-        />
-        <MetricTile
-          label="Agent turns"
-          value={String(metrics.agentTurnCount)}
-          detail={`${metrics.interruptCount} interrupted · ${metrics.failedTurnCount} failed`}
-        />
-        <MetricTile
-          label="Tool uses"
-          value={String(metrics.toolUseCount)}
-          detail="by the agent"
-        />
-        <MetricTile
-          label="Diff review time"
-          value={formatDurationMs(metrics.diffReviewMs)}
-          detail={`${metrics.diffReviewCount} reviews`}
-        />
-        <MetricTile
-          label="Review after turn"
-          value={toRateValue(metrics.reviewAfterTurnRate)}
-          detail="of agent turns"
-        />
-        <MetricTile
-          label="Manual edits"
-          value={String(metrics.manualLinesChanged)}
-          detail={`${metrics.manualSaveCount} saves`}
-        />
-        <MetricTile
-          label="Terminal commands"
-          value={String(metrics.terminalCommandCount)}
-          detail="run by hand"
-        />
-        <MetricTile
-          label="Worktrees"
-          value={String(metrics.worktreeCount)}
-          detail="branches opened"
-        />
-        <MetricTile
-          label="Sessions"
-          value={String(metrics.sessionCount)}
-          detail="agent conversations"
-        />
-      </div>
+      <ListBox>
+        <MetricTileGrid columns={3}>
+          <MetricTile
+            label="Active time"
+            value={formatDurationMs(metrics.activeMs)}
+            detail={`${formatDurationMs(metrics.idleMs)} idle`}
+          />
+          <MetricTile
+            label="Prompts"
+            value={String(metrics.promptCount)}
+            detail={`${toTileValue(metrics.medianPromptChars)} median chars`}
+          />
+          <MetricTile
+            label="Median prompt gap"
+            value={toDurationValue(metrics.medianPromptGapMs)}
+            detail="between prompts"
+          />
+          <MetricTile
+            label="Prompt quality"
+            value={toTileValue(metrics.promptQualityMean)}
+            detail="advisory · mean of scored prompts"
+          />
+          <MetricTile
+            label="Agent turns"
+            value={String(metrics.agentTurnCount)}
+            detail={`${metrics.interruptCount} interrupted · ${metrics.failedTurnCount} failed`}
+          />
+          <MetricTile
+            label="Tool uses"
+            value={String(metrics.toolUseCount)}
+            detail="by the agent"
+          />
+          <MetricTile
+            label="Diff review time"
+            value={formatDurationMs(metrics.diffReviewMs)}
+            detail={`${metrics.diffReviewCount} reviews`}
+          />
+          <MetricTile
+            label="Review after turn"
+            value={toRateValue(metrics.reviewAfterTurnRate)}
+            detail="of agent turns"
+          />
+          <MetricTile
+            label="Manual edits"
+            value={String(metrics.manualLinesChanged)}
+            detail={`${metrics.manualSaveCount} saves`}
+          />
+          <MetricTile
+            label="Terminal commands"
+            value={String(metrics.terminalCommandCount)}
+            detail="run by hand"
+          />
+          <MetricTile
+            label="Worktrees"
+            value={String(metrics.worktreeCount)}
+            detail="branches opened"
+          />
+          <MetricTile
+            label="Sessions"
+            value={String(metrics.sessionCount)}
+            detail="agent conversations"
+          />
+        </MetricTileGrid>
+      </ListBox>
       <p className="text-muted-foreground text-xs">
         Workbench signals — advisory. Observed behavior, not a score; the human
         review decides.

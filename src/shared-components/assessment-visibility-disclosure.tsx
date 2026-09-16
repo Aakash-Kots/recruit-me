@@ -1,6 +1,8 @@
+import type { Icon } from "@phosphor-icons/react";
 import { Eye, EyeSlash } from "@phosphor-icons/react/ssr";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import type { AssessmentVisibilityDisclosure as AssessmentVisibilityDisclosureEntry } from "@/lib/types/assessments";
-import { Card, CardContent } from "@/shadcn-components/card";
+import { ListBox, ListBoxHeader, ListBoxRows } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -11,6 +13,34 @@ type AssessmentVisibilityDisclosureProps = {
   /** The entry the assessment's environment and stamped version resolve to. */
   disclosure: AssessmentVisibilityDisclosureEntry;
 };
+
+type DisclosureSectionProps = {
+  icon: Icon;
+  title: string;
+  lines: readonly string[];
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function DisclosureSection({ icon: IconComponent, title, lines }: DisclosureSectionProps) {
+  return (
+    <div className="flex flex-col gap-2 px-4 py-3">
+      <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+        <IconComponent aria-hidden className="size-3.5" />
+        {title}
+      </span>
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+        {lines.map((line) => (
+          <li key={line} className="text-pretty">
+            {line}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -24,38 +54,19 @@ export function AssessmentVisibilityDisclosure({
   disclosure,
 }: AssessmentVisibilityDisclosureProps) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <h2 className="text-sm font-medium">What {workspaceName} will see</h2>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
-            <Eye aria-hidden className="size-3.5" />
-            Shared
-          </span>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-            {disclosure.seen.map((line) => (
-              <li key={line} className="text-pretty">
-                {line}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
-            <EyeSlash aria-hidden className="size-3.5" />
-            Not shared
-          </span>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-            {disclosure.notSeen.map((line) => (
-              <li key={line} className="text-pretty">
-                {line}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </CardContent>
-    </Card>
+    <ListBox>
+      <ListBoxHeader
+        variant={ListBoxHeaderVariant.Title}
+        title={`What ${workspaceName} will see`}
+      />
+      <ListBoxRows>
+        <DisclosureSection icon={Eye} title="Shared" lines={disclosure.seen} />
+        <DisclosureSection
+          icon={EyeSlash}
+          title="Not shared"
+          lines={disclosure.notSeen}
+        />
+      </ListBoxRows>
+    </ListBox>
   );
 }

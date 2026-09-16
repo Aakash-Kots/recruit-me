@@ -129,3 +129,9 @@ export enum AssessmentClockState {
   InvitationExpired = "invitation_expired",
   DeadlinePassed = "deadline_passed",
 }
+
+/** Which half of the candidate's assessments list is showing, held in `?state=`. */
+export enum AssessmentListState {
+  Open = "open",
+  Closed = "closed",
+}

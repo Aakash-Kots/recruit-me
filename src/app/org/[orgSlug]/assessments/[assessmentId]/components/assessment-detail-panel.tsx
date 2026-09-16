@@ -42,7 +42,7 @@ import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-til
 import { AssessmentMilestones } from "@/shared-components/assessment-milestones";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
@@ -153,21 +153,15 @@ function WorkbenchSection({
         <WorkbenchMetricsPanel metrics={workbench.metrics} />
         <WorkbenchCoverageNote coverage={workbench.coverage} />
         {workbench.reasoning === null ? null : (
-          <>
-            <h3 className="text-sm font-medium">Reasoning</h3>
-            <WorkbenchReasoningGraph reasoning={workbench.reasoning} />
-          </>
+          <WorkbenchReasoningGraph reasoning={workbench.reasoning} />
         )}
-        <h3 className="text-sm font-medium">Prompts</h3>
         <WorkbenchPromptTimeline prompts={workbench.prompts} />
-        <h3 className="text-sm font-medium">Agent transcripts</h3>
         <WorkbenchTranscriptViewer
           audience={DashboardAudience.Business}
           organizationId={organizationId}
           assessmentId={assessmentId}
           sessions={workbench.sessions}
         />
-        <h3 className="text-sm font-medium">Terminal commands</h3>
         <WorkbenchTerminalCommandLog
           audience={DashboardAudience.Business}
           organizationId={organizationId}
@@ -267,15 +261,16 @@ export async function AssessmentDetailPanel({
   const isTerminal = ASSESSMENT_TERMINAL_STATUSES.includes(detail.status);
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <div className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">
             {detail.candidateName}
           </h1>
-          <AssessmentStatusBadge
+          <AssessmentStatusLabel
             status={detail.status}
             isOverdue={detail.isOverdue}
+            audience={DashboardAudience.Business}
           />
         </div>
         <span className="text-muted-foreground text-sm">

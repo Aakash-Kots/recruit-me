@@ -1,13 +1,34 @@
-import { Kanban } from "@phosphor-icons/react/ssr";
+import { CheckCircle, Kanban } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { CreatePipelineForm } from "@/app/org/[orgSlug]/pipelines/components/create-pipeline-form";
+import {
+  PIPELINE_STATUS_LABELS,
+  PIPELINE_STATUS_TONES,
+} from "@/lib/constants/pipelines";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
+import { OrgSection } from "@/lib/enums/organizations";
 import { PipelineStatus } from "@/lib/enums/pipelines";
+import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { buildOrgPipelineRoute } from "@/lib/helpers/routes/build-org-route";
+import { toPipelineStatus } from "@/lib/helpers/pipelines/to-pipeline-status";
+import {
+  buildOrgPipelineRoute,
+  buildOrgRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import type { PipelineSummary } from "@/lib/types/pipelines";
-import { Card, CardContent } from "@/shadcn-components/card";
 import { requireWorkspace } from "@/server/organizations";
 import { listPipelines } from "@/server/services/pipelines/list-pipelines";
+import { EmptyState } from "@/shared-components/empty-state";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+  ListBoxTabs,
+} from "@/shared-components/list-box";
+import { PageHeader } from "@/shared-components/page-header";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -15,63 +36,137 @@ import { listPipelines } from "@/server/services/pipelines/list-pipelines";
 
 type PipelinesPanelProps = {
   orgSlug: string;
+  /** Straight off the URL, so it is narrowed here rather than trusted. */
+  rawStatus: string | undefined;
 };
 
-type PipelineCardProps = {
+type PipelineRowProps = {
   orgSlug: string;
   pipeline: PipelineSummary;
 };
 
-type PipelineGroupProps = {
+type PipelineListBoxProps = {
   orgSlug: string;
-  title: string;
   pipelines: PipelineSummary[];
+  selected: PipelineStatus;
+};
+
+type EmptyTabCopy = {
+  title: string;
+  description: string;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const EMPTY_TAB_COPY: Record<PipelineStatus, EmptyTabCopy> = {
+  [PipelineStatus.Open]: {
+    title: "No open pipelines",
+    description:
+      "Every pipeline here is closed. Reopen one from its settings, or start a new one.",
+  },
+  [PipelineStatus.Closed]: {
+    title: "No closed pipelines",
+    description: "Pipelines you close from their settings are listed here.",
+  },
 };
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function PipelineCard({ orgSlug, pipeline }: PipelineCardProps) {
+function PipelineRow({ orgSlug, pipeline }: PipelineRowProps) {
   return (
-    <Link
-      href={buildOrgPipelineRoute({ slug: orgSlug, pipelineId: pipeline.id })}
-      className="cursor-pointer"
-    >
-      <Card className="hover:border-primary/40 transition-colors">
-        <CardContent className="flex flex-col gap-1.5">
-          <span className="font-medium">{pipeline.name}</span>
-          {pipeline.description === null ? null : (
-            <p className="text-muted-foreground text-sm text-pretty">
-              {pipeline.description}
-            </p>
-          )}
-          <span className="text-muted-foreground font-mono text-xs">
-            {pluralize(pipeline.stageCount, "stage")} ·{" "}
-            {pluralize(pipeline.activeLeadCount, "active lead")}
-          </span>
-        </CardContent>
-      </Card>
-    </Link>
+    <ListBoxRow isInteractive>
+      <Kanban aria-hidden className="text-muted-foreground size-4 shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={buildOrgPipelineRoute({
+              slug: orgSlug,
+              pipelineId: pipeline.id,
+            })}
+            className="hover:text-primary focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm font-semibold outline-none focus-visible:ring-[3px]"
+          >
+            {pipeline.name}
+          </Link>
+          <StatusLabel
+            tone={PIPELINE_STATUS_TONES[pipeline.status]}
+            label={PIPELINE_STATUS_LABELS[pipeline.status]}
+          />
+        </div>
+        {pipeline.description === null ? null : (
+          <p className="text-muted-foreground line-clamp-2 text-sm text-pretty">
+            {pipeline.description}
+          </p>
+        )}
+        <span className="text-muted-foreground text-xs">
+          {pluralize(pipeline.activeLeadCount, "active lead")} ·{" "}
+          {pluralize(pipeline.stageCount, "stage")} · Created{" "}
+          {formatCalendarDate(pipeline.createdAt)}
+        </span>
+      </div>
+    </ListBoxRow>
   );
 }
 
-function PipelineGroup({ orgSlug, title, pipelines }: PipelineGroupProps) {
-  if (pipelines.length === 0) return null;
+// Both counts come from the one list already loaded, so switching tabs is a
+// filter over it rather than another read.
+function PipelineListBox({
+  orgSlug,
+  pipelines,
+  selected,
+}: PipelineListBoxProps) {
+  const route = buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines });
+  const visible = pipelines.filter((pipeline) => pipeline.status === selected);
+  const countOf = (status: PipelineStatus) =>
+    pipelines.filter((pipeline) => pipeline.status === status).length;
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-muted-foreground text-sm font-medium">{title}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {pipelines.map((pipeline) => (
-          <PipelineCard
-            key={pipeline.id}
-            orgSlug={orgSlug}
-            pipeline={pipeline}
-          />
-        ))}
-      </div>
-    </section>
+    <ListBox>
+      <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+        <ListBoxTabs
+          items={[
+            {
+              kind: ListBoxTabKind.Link,
+              label: PIPELINE_STATUS_LABELS[PipelineStatus.Open],
+              count: countOf(PipelineStatus.Open),
+              href: route,
+              isActive: selected === PipelineStatus.Open,
+              icon: Kanban,
+            },
+            {
+              kind: ListBoxTabKind.Link,
+              label: PIPELINE_STATUS_LABELS[PipelineStatus.Closed],
+              count: countOf(PipelineStatus.Closed),
+              href: `${route}?status=${PipelineStatus.Closed}`,
+              isActive: selected === PipelineStatus.Closed,
+              icon: CheckCircle,
+            },
+          ]}
+        />
+      </ListBoxHeader>
+
+      {visible.length === 0 ? (
+        <EmptyState
+          icon={Kanban}
+          title={EMPTY_TAB_COPY[selected].title}
+          description={EMPTY_TAB_COPY[selected].description}
+          placement={EmptyStatePlacement.InBox}
+        />
+      ) : (
+        <ListBoxRows>
+          {visible.map((pipeline) => (
+            <PipelineRow
+              key={pipeline.id}
+              orgSlug={orgSlug}
+              pipeline={pipeline}
+            />
+          ))}
+        </ListBoxRows>
+      )}
+    </ListBox>
   );
 }
 
@@ -79,46 +174,53 @@ function PipelineGroup({ orgSlug, title, pipelines }: PipelineGroupProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The workspace's pipelines, open ones first, with the way to add another. */
-export async function PipelinesPanel({ orgSlug }: PipelinesPanelProps) {
+/** The workspace's pipelines, filtered to open or closed, with the way to add another. */
+export async function PipelinesPanel({
+  orgSlug,
+  rawStatus,
+}: PipelinesPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
   const pipelines = await listPipelines({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
   });
 
-  const open = pipelines.filter(
-    (pipeline) => pipeline.status === PipelineStatus.Open,
-  );
-  const closed = pipelines.filter(
-    (pipeline) => pipeline.status === PipelineStatus.Closed,
-  );
+  // An unrecognised status falls back to Open rather than an error page, so a
+  // stale link still lands somewhere useful.
+  const selected = toPipelineStatus(rawStatus ?? "");
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Pipelines</h1>
-        <CreatePipelineForm
-          organizationId={workspace.organizationId}
-          orgSlug={orgSlug}
-        />
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        title="Pipelines"
+        actions={
+          <CreatePipelineForm
+            organizationId={workspace.organizationId}
+            orgSlug={orgSlug}
+          />
+        }
+      />
 
       {pipelines.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-            <Kanban aria-hidden className="text-muted-foreground size-6" />
-            <p className="text-sm font-medium">No pipelines yet</p>
-            <p className="text-muted-foreground max-w-sm text-sm text-pretty">
-              A pipeline is one role you are hiring for. Create one, then
-              shortlist people into it from search.
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <PipelineGroup orgSlug={orgSlug} title="Open" pipelines={open} />
-      <PipelineGroup orgSlug={orgSlug} title="Closed" pipelines={closed} />
+        <EmptyState
+          icon={Kanban}
+          title="No pipelines yet"
+          description="A pipeline is one role you are hiring for. Create one, then shortlist people into it from search."
+          action={
+            <CreatePipelineForm
+              organizationId={workspace.organizationId}
+              orgSlug={orgSlug}
+            />
+          }
+          placement={EmptyStatePlacement.Standalone}
+        />
+      ) : (
+        <PipelineListBox
+          orgSlug={orgSlug}
+          pipelines={pipelines}
+          selected={selected}
+        />
+      )}
     </div>
   );
 }

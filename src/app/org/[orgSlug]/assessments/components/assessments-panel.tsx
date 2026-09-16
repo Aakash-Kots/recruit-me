@@ -1,13 +1,14 @@
 import { PaperPlaneTilt } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
+import { DashboardAudience } from "@/lib/enums/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { requireWorkspace } from "@/server/organizations";
 import { listOrganizationAssessments } from "@/server/services/assessments/list-organization-assessments";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -42,9 +43,10 @@ function AssessmentRow({ orgSlug, assessment }: AssessmentCardProps) {
         <CardContent className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
             <span className="font-medium">{assessment.candidateName}</span>
-            <AssessmentStatusBadge
+            <AssessmentStatusLabel
               status={assessment.status}
               isOverdue={assessment.isOverdue}
+              audience={DashboardAudience.Business}
             />
           </div>
           <span className="text-muted-foreground text-sm">
@@ -67,7 +69,7 @@ function AssessmentGroup({ orgSlug, title, assessments }: AssessmentGroupProps) 
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-muted-foreground text-sm font-medium">{title}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {assessments.map((assessment) => (
           <AssessmentRow
             key={assessment.id}
@@ -100,7 +102,7 @@ export async function AssessmentsPanel({ orgSlug }: AssessmentsPanelProps) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Assessments</h1>
 
       {assessments.length === 0 ? (

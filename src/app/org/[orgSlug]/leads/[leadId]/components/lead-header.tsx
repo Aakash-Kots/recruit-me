@@ -10,7 +10,7 @@ import {
 } from "@/app/org/[orgSlug]/actions";
 import { MoveLeadMenu } from "@/app/org/[orgSlug]/components/move-lead-menu";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
-import { LeadStatus } from "@/lib/enums/leads";
+import { LeadStatus, MoveLeadMenuTriggerKind } from "@/lib/enums/leads";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { buildOrgPipelineRoute } from "@/lib/helpers/routes/build-org-route";
 import type { LeadCandidateSummary, LeadHeaderSummary } from "@/lib/types/leads";
@@ -140,6 +140,7 @@ export function LeadHeader({
         </div>
 
         <MoveLeadMenu
+          trigger={{ kind: MoveLeadMenuTriggerKind.Icon }}
           currentStageId={position.stage.id}
           stages={stages}
           status={position.status}

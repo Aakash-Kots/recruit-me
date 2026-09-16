@@ -58,13 +58,17 @@ export function StackTagField({ tags, isBusy, onChange }: StackTagFieldProps) {
       {tags.length === 0 ? null : (
         <div className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (
-            <Badge key={tag} variant="secondary" className="gap-1">
+            <Badge
+              key={tag}
+              variant="outline"
+              className="border-border text-muted-foreground h-5.5 gap-1 rounded-full pr-1 pl-2 text-xs font-medium"
+            >
               {tag}
               <button
                 type="button"
                 aria-label={`Remove ${tag}`}
                 disabled={isBusy}
-                className="cursor-pointer"
+                className="hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-4 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed"
                 onClick={() =>
                   onChange(tags.filter((candidate) => candidate !== tag))
                 }

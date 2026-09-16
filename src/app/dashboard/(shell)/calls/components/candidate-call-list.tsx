@@ -1,8 +1,18 @@
-import { ArrowSquareOut } from "@phosphor-icons/react/ssr";
+import type { Icon } from "@phosphor-icons/react";
+import { ArrowSquareOut, VideoCamera } from "@phosphor-icons/react/ssr";
 import { CALL_KIND_LABELS } from "@/lib/constants/calls";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { CandidateCallView } from "@/lib/types/calls";
-import { Card, CardContent } from "@/shadcn-components/card";
+import { Button } from "@/shadcn-components/button";
+import { EmptyState } from "@/shared-components/empty-state";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+} from "@/shared-components/list-box";
 import { LocalDateTime } from "@/shared-components/local-date-time";
 
 // /////////////////////////////////////////////
@@ -11,7 +21,9 @@ import { LocalDateTime } from "@/shared-components/local-date-time";
 
 type CandidateCallListProps = {
   title: string;
-  emptyMessage: string;
+  emptyIcon: Icon;
+  emptyTitle: string;
+  emptyDescription: string;
   calls: CandidateCallView[];
   /** Only what is still ahead is worth handing someone a link to. */
   isJoinable: boolean;
@@ -28,8 +40,9 @@ type CandidateCallRowProps = {
 
 function CandidateCallRow({ call, isJoinable }: CandidateCallRowProps) {
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col">
+    <ListBoxRow>
+      <VideoCamera aria-hidden className="text-muted-foreground size-4 shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">
           {CALL_KIND_LABELS[call.kind]} with {call.organizationName}
         </span>
@@ -40,17 +53,14 @@ function CandidateCallRow({ call, isJoinable }: CandidateCallRowProps) {
       </div>
 
       {isJoinable ? (
-        <a
-          href={call.meetingUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-primary flex cursor-pointer items-center gap-1.5 text-xs hover:underline"
-        >
-          <ArrowSquareOut aria-hidden className="size-3.5" />
-          Join
-        </a>
+        <Button variant="outline" size="sm" asChild>
+          <a href={call.meetingUrl} target="_blank" rel="noreferrer">
+            <ArrowSquareOut aria-hidden />
+            Join
+          </a>
+        </Button>
       ) : null}
-    </li>
+    </ListBoxRow>
   );
 }
 
@@ -61,32 +71,37 @@ function CandidateCallRow({ call, isJoinable }: CandidateCallRowProps) {
 /** One group of the candidate's calls: when, how long, and where to go. */
 export function CandidateCallList({
   title,
-  emptyMessage,
+  emptyIcon,
+  emptyTitle,
+  emptyDescription,
   calls,
   isJoinable,
 }: CandidateCallListProps) {
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium">{title}</h2>
-      <Card>
-        <CardContent>
-          {calls.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">
-              {emptyMessage}
-            </p>
-          ) : (
-            <ul className="divide-y">
-              {calls.map((call) => (
-                <CandidateCallRow
-                  key={call.callId}
-                  call={call}
-                  isJoinable={isJoinable}
-                />
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+    <ListBox>
+      <ListBoxHeader
+        variant={ListBoxHeaderVariant.Title}
+        title={title}
+        count={calls.length}
+      />
+      {calls.length === 0 ? (
+        <EmptyState
+          icon={emptyIcon}
+          title={emptyTitle}
+          description={emptyDescription}
+          placement={EmptyStatePlacement.InBox}
+        />
+      ) : (
+        <ListBoxRows>
+          {calls.map((call) => (
+            <CandidateCallRow
+              key={call.callId}
+              call={call}
+              isJoinable={isJoinable}
+            />
+          ))}
+        </ListBoxRows>
+      )}
+    </ListBox>
   );
 }

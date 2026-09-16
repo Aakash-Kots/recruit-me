@@ -49,6 +49,9 @@ const TOOL_ICONS: Record<WorkbenchToolKind, Icon> = {
   [WorkbenchToolKind.Other]: Wrench,
 };
 
+const CODE_BLOCK_CLASSES =
+  "bg-muted/50 border-border rounded-sm border p-2 font-mono text-xs";
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -88,7 +91,7 @@ function ToolStatusGlyph({ status }: ToolStatusGlyphProps) {
     case ToolUseStatus.Succeeded:
       return <Check aria-hidden className="text-muted-foreground size-3.5" />;
     case ToolUseStatus.Failed:
-      return <X aria-hidden className="text-destructive size-3.5" />;
+      return <X aria-hidden className="text-status-red size-3.5" />;
     case ToolUseStatus.Interrupted:
       return (
         <Prohibit aria-hidden className="text-muted-foreground size-3.5" />
@@ -98,7 +101,12 @@ function ToolStatusGlyph({ status }: ToolStatusGlyphProps) {
 
 function ToolOutput({ output }: ToolOutputProps) {
   return (
-    <pre className="bg-muted text-muted-foreground max-h-64 overflow-auto rounded-md p-2 font-mono text-xs whitespace-pre-wrap">
+    <pre
+      className={cn(
+        CODE_BLOCK_CLASSES,
+        "text-muted-foreground max-h-64 overflow-auto whitespace-pre-wrap",
+      )}
+    >
       {output.text}
       {output.omittedChars > 0 ? (
         <span className="text-muted-foreground/70">{`\n… ${output.omittedChars} characters omitted`}</span>
@@ -115,10 +123,22 @@ function ToolDetailBody({ message }: AgentToolCardProps) {
   if (detail.toolKind === WorkbenchToolKind.FileEdit) {
     return (
       <div className="flex flex-col gap-1">
-        <pre className="bg-muted text-muted-foreground max-h-48 overflow-auto rounded-md p-2 font-mono text-xs whitespace-pre-wrap">
+        <pre
+          className={cn(
+            CODE_BLOCK_CLASSES,
+            "text-muted-foreground max-h-48 overflow-auto whitespace-pre-wrap",
+          )}
+        >
+          <span className="sr-only">Before: </span>
           {detail.oldText}
         </pre>
-        <pre className="bg-muted max-h-48 overflow-auto rounded-md p-2 font-mono text-xs whitespace-pre-wrap">
+        <pre
+          className={cn(
+            CODE_BLOCK_CLASSES,
+            "max-h-48 overflow-auto whitespace-pre-wrap",
+          )}
+        >
+          <span className="sr-only">After: </span>
           {detail.newText}
         </pre>
       </div>
@@ -128,7 +148,7 @@ function ToolDetailBody({ message }: AgentToolCardProps) {
   return (
     <div className="flex flex-col gap-1">
       {detail.toolKind === WorkbenchToolKind.Bash ? (
-        <code className="bg-muted rounded-md p-2 font-mono text-xs break-all">
+        <code className={cn(CODE_BLOCK_CLASSES, "break-all")}>
           {detail.command}
         </code>
       ) : null}
@@ -153,7 +173,7 @@ export function AgentToolCard({ message }: AgentToolCardProps) {
       <button
         type="button"
         aria-expanded={isExpanded}
-        className="hover:bg-muted/50 flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left"
+        className="hover:bg-muted/50 focus-visible:ring-ring/50 flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-[3px]"
         onClick={() => setIsExpanded((expanded) => !expanded)}
       >
         <CaretRight

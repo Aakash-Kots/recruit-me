@@ -1,4 +1,4 @@
-import { WORKBENCH_PREVIEW_ALLOWED_HOST_SUFFIX } from "@/lib/constants/workbench";
+import { buildPreviewHostEnv } from "@/lib/helpers/workbench/build-preview-host-env";
 import type { BuildTerminalShellEnvInput } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -27,11 +27,6 @@ export function buildTerminalShellEnv({
     // failed auth errors out instead of hanging on a prompt nothing can answer.
     GIT_TERMINAL_PROMPT: "0",
     WORKBENCH_PTY_ID: worktreeId,
-    // A dev server bound to loopback is not forwarded, so a candidate's app must
-    // bind every interface; frameworks that read HOST pick this up unprompted.
-    HOST: "0.0.0.0",
-    // Vite refuses a request whose Host it does not recognise, and the preview
-    // arrives on a forwarded subdomain, so its whole domain is trusted here.
-    __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: WORKBENCH_PREVIEW_ALLOWED_HOST_SUFFIX,
+    ...buildPreviewHostEnv(),
   };
 }

@@ -27,3 +27,31 @@ export enum PipelineView {
   Closed = "closed",
   Settings = "settings",
 }
+
+/** The two ways one pipeline's active leads are laid out on its page. */
+export enum PipelineLeadsView {
+  List = "list",
+  Board = "board",
+}
+
+/** How the List view orders a pipeline's active leads. */
+export enum PipelineLeadSort {
+  DaysInStage = "days",
+  Name = "name",
+  StageOrder = "stage",
+}
+
+/** Qualifier keys the pipeline filter box understands, matching the search flags. */
+export enum PipelineLeadFilterKey {
+  Stage = "stage",
+  Lang = "lang",
+}
+
+/** Search params that hold a pipeline page's view, filters and sort. */
+export enum PipelineLeadsSearchParam {
+  View = "view",
+  Stage = "stage",
+  Lang = "lang",
+  Query = "q",
+  Sort = "sort",
+}

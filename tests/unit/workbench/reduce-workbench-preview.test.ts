@@ -20,6 +20,7 @@ const PORT: ListeningPort = {
   processName: "next-server",
   worktreeId: "wt_main",
   openedAt: 1_000,
+  previewPort: 44_321,
 };
 
 const PREVIEW_WITH_PORT: WorkbenchPreviewView = {

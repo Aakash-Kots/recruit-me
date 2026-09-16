@@ -329,6 +329,8 @@ export type ReduceListeningPortsResult = {
 export type ToPreviewOriginInput = {
   template: string;
   port: number;
+  /** The daemon proxy port to link instead of the dev port; falls back to the dev port. */
+  previewPort: number | null;
 };
 
 /** Input to the workbench route helper. */

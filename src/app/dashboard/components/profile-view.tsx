@@ -47,7 +47,7 @@ export async function ProfileView() {
     completeness.completedCount === completeness.totalCount;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <ProfileHeader name={user.name} email={user.email} details={details} />
       {isProfileComplete ? null : (
         <ProfileCompleteness completeness={completeness} />

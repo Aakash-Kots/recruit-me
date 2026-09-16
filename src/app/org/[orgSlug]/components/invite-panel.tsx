@@ -10,21 +10,16 @@ import {
 import {
   ORGANIZATION_ROLE_DESCRIPTIONS,
   ORGANIZATION_ROLE_LABELS,
+  WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE,
 } from "@/lib/constants/organizations";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { OrganizationRole } from "@/lib/enums/organizations";
+import { StatusTone } from "@/lib/enums/status";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { buildOrgInvitationRoute } from "@/lib/helpers/routes/build-org-route";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import {
@@ -34,7 +29,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shadcn-components/select";
+import { AlertBanner } from "@/shared-components/alert-banner";
 import { CopyLinkButton } from "@/shared-components/copy-link-button";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+} from "@/shared-components/list-box";
+import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,6 +49,16 @@ type InvitePanelProps = {
   pendingInvitations: PendingInvitationSummary[];
 };
 
+type InviteFormProps = {
+  email: string;
+  role: OrganizationRole;
+  invitableRoles: OrganizationRole[];
+  isSending: boolean;
+  onEmailChange: (email: string) => void;
+  onRoleChange: (role: OrganizationRole) => void;
+  onSubmit: (event: React.FormEvent) => void;
+};
+
 type PendingInvitationRowProps = {
   invitation: PendingInvitationSummary;
   onCancel: () => void;
@@ -55,36 +68,100 @@ type PendingInvitationRowProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
+function InviteForm({
+  email,
+  role,
+  invitableRoles,
+  isSending,
+  onEmailChange,
+  onRoleChange,
+  onSubmit,
+}: InviteFormProps) {
+  return (
+    <div className="border-border flex flex-col gap-2 border-b px-4 py-3">
+      <form
+        onSubmit={onSubmit}
+        className="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-end"
+      >
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Label htmlFor="invite-email">Email</Label>
+          <Input
+            id="invite-email"
+            type="email"
+            value={email}
+            placeholder="teammate@company.com"
+            required
+            onChange={(event) => onEmailChange(event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5 sm:w-36">
+          <Label htmlFor="invite-role">Role</Label>
+          <Select
+            value={role}
+            onValueChange={(value) => onRoleChange(value as OrganizationRole)}
+          >
+            <SelectTrigger id="invite-role" className="w-full cursor-pointer">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {invitableRoles.map((entry) => (
+                <SelectItem key={entry} value={entry} className="cursor-pointer">
+                  {ORGANIZATION_ROLE_LABELS[entry]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button type="submit" className="cursor-pointer" disabled={isSending}>
+          <PaperPlaneTilt />
+          {isSending ? "Sending…" : "Invite"}
+        </Button>
+      </form>
+      <p className="text-muted-foreground text-xs">
+        {ORGANIZATION_ROLE_DESCRIPTIONS[role]}
+      </p>
+    </div>
+  );
+}
+
 function PendingInvitationRow({
   invitation,
   onCancel,
 }: PendingInvitationRowProps) {
   return (
-    <li className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate font-mono text-sm">{invitation.email}</span>
-        <span className="text-muted-foreground text-xs">
-          {ORGANIZATION_ROLE_LABELS[invitation.role]} · expires{" "}
-          {formatCalendarDate(invitation.expiresAt)}
-        </span>
+    <ListBoxRow>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-mono text-sm">{invitation.email}</span>
+            <StatusLabel
+              tone={StatusTone.Gray}
+              label={ORGANIZATION_ROLE_LABELS[invitation.role]}
+            />
+          </div>
+          <span className="text-muted-foreground text-xs">
+            invited by {invitation.inviterName} · expires{" "}
+            {formatCalendarDate(invitation.expiresAt)}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <CopyLinkButton
+            path={buildOrgInvitationRoute({ invitationId: invitation.id })}
+            label="Copy link"
+          />
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            className="cursor-pointer"
+            onClick={onCancel}
+          >
+            <X />
+            Cancel
+          </Button>
+        </div>
       </div>
-      <div className="flex items-center gap-2">
-        <CopyLinkButton
-          path={buildOrgInvitationRoute({ invitationId: invitation.id })}
-          label="Copy link"
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="cursor-pointer"
-          onClick={onCancel}
-        >
-          <X />
-          Cancel
-        </Button>
-      </div>
-    </li>
+    </ListBoxRow>
   );
 }
 
@@ -109,108 +186,93 @@ export function InvitePanel({
 
   const invitableRoles = toGrantableRoles(viewerRole);
 
-  async function handleSubmit(event: React.FormEvent) {
+  async function handleSubmitInvite(event: React.FormEvent) {
     event.preventDefault();
     setIsSending(true);
     setErrorMessage(null);
 
-    const result = await inviteMember({ organizationId, email, role });
-    setIsSending(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
+    try {
+      const result = await inviteMember({ organizationId, email, role });
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+      setInvitations(result.data);
+      setEmail("");
+      router.refresh();
+    } catch {
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+    } finally {
+      setIsSending(false);
     }
-
-    setInvitations(result.data);
-    setEmail("");
-    router.refresh();
   }
 
-  async function handleCancel(invitation: PendingInvitationSummary) {
+  async function handleCancelInvitation(invitation: PendingInvitationSummary) {
     const previousInvitations = invitations;
     setInvitations(invitations.filter((entry) => entry.id !== invitation.id));
     setErrorMessage(null);
 
-    const result = await cancelInvitation({ invitationId: invitation.id });
-    if (!result.ok) {
+    // A dropped connection rejects instead of returning a failed result, so
+    // both paths roll back.
+    try {
+      const result = await cancelInvitation({ invitationId: invitation.id });
+      if (!result.ok) {
+        setInvitations(previousInvitations);
+        setErrorMessage(result.error.message);
+        return;
+      }
+      router.refresh();
+    } catch {
       setInvitations(previousInvitations);
-      setErrorMessage(result.error.message);
-      return;
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     }
-    router.refresh();
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Invite by email</CardTitle>
-        <CardDescription>
-          Only the invited address can accept. Copy the link and send it to
-          them.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col gap-3 sm:flex-row sm:items-end"
-        >
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Label htmlFor="invite-email">Email</Label>
-            <Input
-              id="invite-email"
-              type="email"
-              value={email}
-              placeholder="teammate@company.com"
-              required
-              onChange={(event) => setEmail(event.target.value)}
+    <ListBox>
+      <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+        <div className="flex min-w-0 flex-col py-1">
+          <h2 className="text-sm font-semibold">Invite by email</h2>
+          <p className="text-muted-foreground text-xs">
+            Only the invited address can accept. Copy the link and send it to
+            them.
+          </p>
+        </div>
+      </ListBoxHeader>
+
+      <InviteForm
+        email={email}
+        role={role}
+        invitableRoles={invitableRoles}
+        isSending={isSending}
+        onEmailChange={setEmail}
+        onRoleChange={setRole}
+        onSubmit={handleSubmitInvite}
+      />
+
+      {errorMessage ? (
+        <div className="border-border border-b px-4 py-3">
+          <AlertBanner tone={StatusTone.Red} icon={Warning}>
+            {errorMessage}
+          </AlertBanner>
+        </div>
+      ) : null}
+
+      <ListBoxRows>
+        {invitations.length === 0 ? (
+          <ListBoxRow>
+            <p className="text-muted-foreground text-sm">No pending invitations</p>
+          </ListBoxRow>
+        ) : (
+          invitations.map((invitation) => (
+            <PendingInvitationRow
+              key={invitation.id}
+              invitation={invitation}
+              onCancel={() => handleCancelInvitation(invitation)}
             />
-          </div>
-          <div className="flex flex-col gap-1.5 sm:w-40">
-            <Label htmlFor="invite-role">Role</Label>
-            <Select
-              value={role}
-              onValueChange={(value) => setRole(value as OrganizationRole)}
-            >
-              <SelectTrigger id="invite-role" className="cursor-pointer">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {invitableRoles.map((entry) => (
-                  <SelectItem key={entry} value={entry} className="cursor-pointer">
-                    {ORGANIZATION_ROLE_LABELS[entry]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button type="submit" className="cursor-pointer" disabled={isSending}>
-            <PaperPlaneTilt />
-            {isSending ? "Sending…" : "Invite"}
-          </Button>
-        </form>
-        <p className="text-muted-foreground text-xs">
-          {ORGANIZATION_ROLE_DESCRIPTIONS[role]}
-        </p>
-
-        {errorMessage ? (
-          <Alert variant="destructive">
-            <Warning />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {invitations.length > 0 ? (
-          <ul className="divide-border divide-y border-t">
-            {invitations.map((invitation) => (
-              <PendingInvitationRow
-                key={invitation.id}
-                invitation={invitation}
-                onCancel={() => handleCancel(invitation)}
-              />
-            ))}
-          </ul>
-        ) : null}
-      </CardContent>
-    </Card>
+          ))
+        )}
+      </ListBoxRows>
+    </ListBox>
   );
 }

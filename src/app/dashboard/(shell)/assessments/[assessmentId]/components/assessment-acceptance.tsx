@@ -120,7 +120,7 @@ export function AssessmentAcceptance({
 
       {briefBody === null ? null : (
         <Card>
-          <CardContent>{briefBody}</CardContent>
+          <CardContent className="max-w-prose">{briefBody}</CardContent>
         </Card>
       )}
 

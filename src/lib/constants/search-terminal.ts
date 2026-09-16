@@ -1,4 +1,5 @@
 import { SearchIntentFacet, SearchStage } from "@/lib/enums/search-terminal";
+import type { SearchCommandExample } from "@/lib/types/search-terminal";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -94,3 +95,21 @@ export const SEARCH_TERMINAL_COMMAND_HELP: readonly string[] = [
   "help            print this list",
   "anything else   runs as a new search",
 ];
+
+// Real syntax rather than descriptions of it, so each row can be typed as-is.
+/** The commands listed beside the results, with what each one does. */
+export const SEARCH_TERMINAL_COMMAND_EXAMPLES: readonly SearchCommandExample[] = [
+  { example: "open 2", description: "Show evidence for result 2" },
+  { example: "close 1", description: "Hide it again" },
+  { example: "drop loc=europe", description: "Remove a filter" },
+  { example: "clear", description: "Clear every search" },
+  { example: "help", description: "List every command" },
+];
+
+/** The short name each pipeline stage shows in the run line. */
+export const SEARCH_STAGE_LABELS: Record<SearchStage, string> = {
+  [SearchStage.Understand]: "understand",
+  [SearchStage.Recall]: "recall",
+  [SearchStage.Rerank]: "rerank",
+  [SearchStage.Score]: "score",
+};

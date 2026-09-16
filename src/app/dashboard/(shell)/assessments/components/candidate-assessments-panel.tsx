@@ -1,26 +1,47 @@
-import { PaperPlaneTilt } from "@phosphor-icons/react/ssr";
+import { CheckCircle, Circle, PaperPlaneTilt } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
+import { AssessmentListState, DashboardAudience } from "@/lib/enums/assessments";
+import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
 import { AppRoute } from "@/lib/enums/routes";
-import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import { splitCandidateAssessments } from "@/lib/helpers/assessments/split-candidate-assessments";
 import type { AssessmentCandidateSummary } from "@/lib/types/assessments";
-import { Card, CardContent } from "@/shadcn-components/card";
+import { Button } from "@/shadcn-components/button";
 import { requireUser } from "@/server/auth";
 import { listCandidateAssessments } from "@/server/services/assessments/list-candidate-assessments";
-import { AssessmentStatusBadge } from "@/shared-components/assessment-status-badge";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
+import { EmptyState } from "@/shared-components/empty-state";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRow,
+  ListBoxRows,
+  ListBoxTabs,
+} from "@/shared-components/list-box";
+import { LocalDateTime } from "@/shared-components/local-date-time";
+import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
+type CandidateAssessmentsPanelProps = {
+  listState: AssessmentListState;
+};
+
 type AssessmentRowProps = {
   assessment: AssessmentCandidateSummary;
 };
 
-type AssessmentGroupProps = {
-  title: string;
-  assessments: AssessmentCandidateSummary[];
+type EmptyTabBodyProps = {
+  listState: AssessmentListState;
 };
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const CLOSED_TAB_HREF = `${AppRoute.Assessments}?state=${AssessmentListState.Closed}`;
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -30,43 +51,58 @@ function AssessmentRow({ assessment }: AssessmentRowProps) {
   return (
     <Link
       href={`${AppRoute.Assessments}/${assessment.id}`}
-      className="cursor-pointer"
+      className="focus-visible:ring-ring/50 block cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
     >
-      <Card className="hover:border-primary/40 transition-colors">
-        <CardContent className="flex flex-col gap-1.5">
-          <div className="flex items-start justify-between gap-3">
-            <span className="font-medium">{assessment.briefTitle}</span>
-            <AssessmentStatusBadge
-              status={assessment.status}
-              isOverdue={assessment.isOverdue}
-            />
-          </div>
-          <span className="text-muted-foreground text-sm">
-            {assessment.workspaceName}
+      <ListBoxRow isInteractive>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-sm font-medium">
+            {assessment.briefTitle}
           </span>
-          {assessment.dueAt === null ? null : (
-            <span className="text-muted-foreground font-mono text-xs">
-              Due {formatCalendarDate(assessment.dueAt)}
-            </span>
-          )}
-        </CardContent>
-      </Card>
+          <span className="text-muted-foreground truncate text-xs">
+            {assessment.workspaceName}
+            {assessment.dueAt === null ? null : (
+              <span className="font-mono">
+                {" · Due "}
+                <LocalDateTime value={assessment.dueAt} />
+              </span>
+            )}
+          </span>
+        </div>
+        <AssessmentStatusLabel
+          status={assessment.status}
+          isOverdue={assessment.isOverdue}
+          audience={DashboardAudience.Candidate}
+        />
+      </ListBoxRow>
     </Link>
   );
 }
 
-function AssessmentGroup({ title, assessments }: AssessmentGroupProps) {
-  if (assessments.length === 0) return null;
-
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-muted-foreground text-sm font-medium">{title}</h2>
-      <div className="flex flex-col gap-3">
-        {assessments.map((assessment) => (
-          <AssessmentRow key={assessment.id} assessment={assessment} />
-        ))}
-      </div>
-    </section>
+function EmptyTabBody({ listState }: EmptyTabBodyProps) {
+  return listState === AssessmentListState.Closed ? (
+    <EmptyState
+      icon={CheckCircle}
+      title="No closed assessments"
+      description="Assessments land here once they are completed, declined, expired, or cancelled."
+      placement={EmptyStatePlacement.InBox}
+      action={
+        <Button variant="outline" size="sm" asChild>
+          <Link href={AppRoute.Assessments}>View open assessments</Link>
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={Circle}
+      title="No open assessments"
+      description="Nothing is waiting on you right now. Your past assessments are under Closed."
+      placement={EmptyStatePlacement.InBox}
+      action={
+        <Button variant="outline" size="sm" asChild>
+          <Link href={CLOSED_TAB_HREF}>View closed assessments</Link>
+        </Button>
+      }
+    />
   );
 }
 
@@ -76,42 +112,63 @@ function AssessmentGroup({ title, assessments }: AssessmentGroupProps) {
 
 // Everything a candidate is allowed to know about their own assessments and
 // nothing from the workspace side: no lead, no stage, no score.
-/** The assessments you have been invited to, the open ones first. */
-export async function CandidateAssessmentsPanel() {
+/** The assessments you have been invited to, one tab for open and one for closed. */
+export async function CandidateAssessmentsPanel({
+  listState,
+}: CandidateAssessmentsPanelProps) {
   const user = await requireUser();
   const assessments = await listCandidateAssessments({ userId: user.id });
-
-  const open = assessments.filter(
-    (assessment) => !ASSESSMENT_TERMINAL_STATUSES.includes(assessment.status),
-  );
-  const closed = assessments.filter((assessment) =>
-    ASSESSMENT_TERMINAL_STATUSES.includes(assessment.status),
-  );
+  const { open, closed } = splitCandidateAssessments(assessments);
+  const visible = listState === AssessmentListState.Closed ? closed : open;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Assessments</h1>
-        <p className="text-muted-foreground text-sm">
-          When a business invites you to build a take-home, it shows up here.
-        </p>
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        title="Assessments"
+        meta="When a business invites you to build a take-home, it shows up here."
+      />
 
-      {assessments.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-            <PaperPlaneTilt aria-hidden className="text-muted-foreground size-6" />
-            <p className="text-sm font-medium">No assessments yet</p>
-            <p className="text-muted-foreground max-w-sm text-sm text-pretty">
-              Invitations from businesses will appear here, with the brief and
-              what you will be building.
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
+      <ListBox>
+        <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+          <ListBoxTabs
+            items={[
+              {
+                kind: ListBoxTabKind.Link,
+                label: "Open",
+                count: open.length,
+                href: AppRoute.Assessments,
+                isActive: listState === AssessmentListState.Open,
+                icon: Circle,
+              },
+              {
+                kind: ListBoxTabKind.Link,
+                label: "Closed",
+                count: closed.length,
+                href: CLOSED_TAB_HREF,
+                isActive: listState === AssessmentListState.Closed,
+                icon: CheckCircle,
+              },
+            ]}
+          />
+        </ListBoxHeader>
 
-      <AssessmentGroup title="Open" assessments={open} />
-      <AssessmentGroup title="Closed" assessments={closed} />
+        {assessments.length === 0 ? (
+          <EmptyState
+            icon={PaperPlaneTilt}
+            title="No assessments yet"
+            description="Invitations from businesses will appear here, with the brief and what you will be building."
+            placement={EmptyStatePlacement.InBox}
+          />
+        ) : visible.length === 0 ? (
+          <EmptyTabBody listState={listState} />
+        ) : (
+          <ListBoxRows>
+            {visible.map((assessment) => (
+              <AssessmentRow key={assessment.id} assessment={assessment} />
+            ))}
+          </ListBoxRows>
+        )}
+      </ListBox>
     </div>
   );
 }

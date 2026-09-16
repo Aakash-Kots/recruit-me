@@ -1,4 +1,5 @@
 import { GithubSyncStatus } from "@/lib/enums/github";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -19,6 +20,16 @@ export const GITHUB_SYNC_STATUS_LABELS: Record<GithubSyncStatus, string> = {
   [GithubSyncStatus.Syncing]: "Syncing now",
   [GithubSyncStatus.Synced]: "Up to date",
   [GithubSyncStatus.Failed]: "Last sync failed",
+};
+
+// A synced account is a healthy steady state, not a finished record, so it is
+// green rather than purple.
+/** Colour of each ingestion status. */
+export const GITHUB_SYNC_STATUS_TONES: Record<GithubSyncStatus, StatusTone> = {
+  [GithubSyncStatus.Pending]: StatusTone.Gray,
+  [GithubSyncStatus.Syncing]: StatusTone.Green,
+  [GithubSyncStatus.Synced]: StatusTone.Green,
+  [GithubSyncStatus.Failed]: StatusTone.Red,
 };
 
 /** Repositories highlighted on a candidate's own profile, most active first. */
@@ -97,3 +108,8 @@ export const GITHUB_INGEST_THROTTLE_LIMIT = 30;
 // attempt, and a primary-limit reset can be an hour out.
 /** Attempts an ingestion run makes before it fails. */
 export const GITHUB_INGEST_RETRIES = 5;
+
+/** Ingestion statuses where work is running right now, shown with a live dot. */
+export const GITHUB_SYNC_LIVE_STATUSES: readonly GithubSyncStatus[] = [
+  GithubSyncStatus.Syncing,
+];

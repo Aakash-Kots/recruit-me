@@ -2,10 +2,12 @@ import { InvitePanel } from "@/app/org/[orgSlug]/components/invite-panel";
 import { JoinLinksManager } from "@/app/org/[orgSlug]/components/join-links-manager";
 import { MemberList } from "@/app/org/[orgSlug]/components/member-list";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { pluralize } from "@/lib/helpers/common/pluralize";
 import { requireWorkspace } from "@/server/organizations";
 import { listJoinLinks } from "@/server/services/organizations/list-join-links";
 import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
 import { listPendingInvitations } from "@/server/services/organizations/list-pending-invitations";
+import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -35,8 +37,8 @@ export async function MembersPanel({ orgSlug }: MembersPanelProps) {
   ]);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title="Members" meta={pluralize(members.length, "member")} />
 
       <MemberList
         organizationId={workspace.organizationId}
