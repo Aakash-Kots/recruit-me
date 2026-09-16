@@ -1220,10 +1220,14 @@ export const assessment = pgTable(
     index("assessment_lead_idx").on(table.leadId),
     index("assessment_due_status_idx").on(table.status, table.dueAt),
     // One open copy of a brief per candidate across every pipeline of the
-    // workspace; a closed one frees the slot, so retakes stay possible.
+    // workspace; a closed one frees the slot, so retakes stay possible. Dated
+    // from this rule's release: assessments issued before it may sit open in
+    // duplicate, and validating the index against them would fail.
     uniqueIndex("assessment_open_brief_candidate_idx")
       .on(table.candidateProfileId, table.briefId)
-      .where(sql`status in ('invited', 'accepted', 'in_progress', 'submitted')`),
+      .where(
+        sql`status in ('invited', 'accepted', 'in_progress', 'submitted') and invited_at >= timestamp '2026-09-15 00:00:00'`,
+      ),
     check(
       "assessment_open_due_at_check",
       sql`${table.status} not in ('accepted', 'in_progress') or ${table.dueAt} is not null`,
