@@ -1,5 +1,9 @@
 # 02 — Invitation Record and Deadlines
 
+> Ships as three PRs: `02a` (invitation record and time rules), `02b` (submit claim and
+> candidate view), `02c` (deadline jobs). Scope per PR, build state and the environment
+> gotchas are in [`02-split.md`](02-split.md). This file stays the source of truth for behaviour.
+
 ## Goal
 
 Give every new assessment an `assessment_invitation` row, make both deadlines real, and close the gaps in the lifecycle that deadlines expose. The company's existing **Issue assessment** dialog on the lead page gains a required invitation expiry and sends the browser's time zone. Both deadlines are rounded up to the hour in that zone. Accept, decline and submit are judged at the instant the server received the request. Cancel, open workbench, retry provisioning and provisioning's last step refuse to act once the relevant time has passed. Timed work is a **deadline job**: an Inngest event with a future `ts`, sent inside the transaction that commits the deadline. At its time, a handler locks the assessment and acts only if the row still matches the deadline the job was scheduled for. Actions that close an invitation or a deadline send a best-effort cancel event after commit, which saves runs but is never needed for correctness. The expiry handlers are the only writers of `expired`. Pushes stop at `dueAt`. Every exit from `accepted` freezes the repository, including the one that races provisioning. One open assessment per candidate profile per brief is enforced by a partial unique index. The candidate page renders from one pure resolver, `resolveCandidateAssessmentView`, and refreshes itself when its next deadline passes.
