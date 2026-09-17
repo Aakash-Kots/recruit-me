@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { DashboardAudience } from "@/lib/enums/assessments";
-import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
+import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -23,7 +23,10 @@ type AssessmentCardProps = {
 export function AssessmentCard({ orgSlug, assessment }: AssessmentCardProps) {
   return (
     <Link
-      href={buildOrgAssessmentRoute({ slug: orgSlug, assessmentId: assessment.id })}
+      href={buildOrgAssessmentRoute({
+        slug: orgSlug,
+        assessmentId: assessment.id,
+      })}
       className="cursor-pointer"
     >
       <Card className="hover:border-primary/40 transition-colors">
@@ -38,9 +41,23 @@ export function AssessmentCard({ orgSlug, assessment }: AssessmentCardProps) {
           </div>
           {assessment.dueAt === null ? null : (
             <span className="text-muted-foreground font-mono text-xs">
-              Due {formatCalendarDate(assessment.dueAt)}
+              Due{" "}
+              {formatDateTime({
+                value: assessment.dueAt,
+                timeZone: assessment.displayTimeZone,
+              })}
             </span>
           )}
+          {assessment.status === AssessmentStatus.Invited &&
+          assessment.invitationExpiresAt !== null ? (
+            <span className="text-muted-foreground font-mono text-xs">
+              Invitation expires{" "}
+              {formatDateTime({
+                value: assessment.invitationExpiresAt,
+                timeZone: assessment.displayTimeZone,
+              })}
+            </span>
+          ) : null}
         </CardContent>
       </Card>
     </Link>

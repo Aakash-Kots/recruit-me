@@ -1,7 +1,16 @@
-import { AssessmentStatus } from "@/lib/enums/assessments";
-import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import {
+  AssessmentClockState,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import {
+  AssessmentInvitationExpiredError,
+  AssessmentNotFoundError,
+} from "@/lib/errors/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
+import {
+  lockAssessmentForCandidate,
+  readAssessmentClock,
+} from "@/server/services/assessments/helpers";
 import { transitionAssessment } from "@/server/services/assessments/transition-assessment";
 
 // /////////////////////////////////////////////
@@ -11,6 +20,8 @@ import { transitionAssessment } from "@/server/services/assessments/transition-a
 type DeclineAssessmentInput = {
   userId: string;
   assessmentId: string;
+  /** Server receipt time of the request; the decision is judged at it. */
+  requestedAt: Date;
   database?: DbOrTransaction;
 };
 
@@ -25,6 +36,7 @@ type DeclineAssessmentInput = {
 export async function declineAssessment({
   userId,
   assessmentId,
+  requestedAt,
   database = db,
 }: DeclineAssessmentInput): Promise<void> {
   await database.transaction(async (transaction) => {
@@ -34,6 +46,15 @@ export async function declineAssessment({
       database: transaction,
     });
     if (!locked) throw new AssessmentNotFoundError();
+
+    const { clock } = await readAssessmentClock({
+      row: locked,
+      now: requestedAt,
+      database: transaction,
+    });
+    if (clock === AssessmentClockState.InvitationExpired) {
+      throw new AssessmentInvitationExpiredError();
+    }
 
     await transitionAssessment({
       assessmentId,

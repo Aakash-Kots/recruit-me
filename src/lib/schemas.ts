@@ -152,6 +152,7 @@ import {
   SearchStage,
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
+import { isValidTimeZone } from "@/lib/helpers/common/is-valid-time-zone";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
@@ -1398,6 +1399,13 @@ export type ValidateTemplateRepositoryInput = z.infer<
 /* Assessments */
 // /////////////////////////////////////////////
 
+/** An IANA time zone name the runtime can format dates in. */
+export const timeZoneSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine(isValidTimeZone, { error: "Unknown time zone" });
+
 // The due date is optional: left null, provisioning computes it from the brief's
 // deadline at acceptance; set here, this absolute date overrides that.
 /** Issuing one brief to one lead as an assessment. */
@@ -1405,7 +1413,9 @@ export const issueAssessmentSchema = z.object({
   organizationId: z.string().min(1),
   leadId: z.string().min(1),
   briefId: z.string().min(1),
+  invitationExpiresAt: z.iso.datetime(),
   dueAt: z.iso.datetime().nullable(),
+  timeZone: timeZoneSchema,
 });
 export type IssueAssessmentInput = z.infer<typeof issueAssessmentSchema>;
 

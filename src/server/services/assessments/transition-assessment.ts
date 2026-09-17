@@ -15,7 +15,8 @@ import type { Assessment } from "@/server/db/types";
 
 // Extra columns some transitions set in the same atomic write: dueAt at accept,
 // disclosureVersion at accept, the PR number at submit, provisioningError when a
-// run gives up. Milestone timestamps are stamped from `to`, not passed in.
+// run gives up. Which milestone is stamped follows from `to`; only its instant
+// may be passed in.
 type TransitionAssessmentInput = {
   assessmentId: string;
   to: AssessmentStatus;
@@ -24,6 +25,8 @@ type TransitionAssessmentInput = {
   disclosureVersion?: number;
   submissionPullRequestNumber?: number;
   provisioningError?: string | null;
+  /** The instant a decision was judged at; defaults to now. */
+  milestoneAt?: Date;
   database?: DbOrTransaction;
 };
 
@@ -68,20 +71,21 @@ export async function transitionAssessment({
   disclosureVersion,
   submissionPullRequestNumber,
   provisioningError,
+  milestoneAt,
   database = db,
 }: TransitionAssessmentInput): Promise<Assessment> {
   if (!resolveAssessmentTransition({ from: expectedFrom, to })) {
     throw new AssessmentInvalidTransitionError();
   }
 
-  const now = new Date();
+  const stampedAt = milestoneAt ?? new Date();
   const milestone = MILESTONE_BY_STATUS[to];
 
   const [updated] = await database
     .update(assessment)
     .set({
       status: to,
-      ...(milestone ? { [milestone]: now } : {}),
+      ...(milestone ? { [milestone]: stampedAt } : {}),
       ...(dueAt !== undefined ? { dueAt } : {}),
       ...(disclosureVersion !== undefined ? { disclosureVersion } : {}),
       ...(submissionPullRequestNumber !== undefined

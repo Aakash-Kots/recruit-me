@@ -551,6 +551,8 @@ export const issueLeadAssessment = createAuthenticatedAction({
       leadId: input.leadId,
       briefId: input.briefId,
       dueAt: input.dueAt === null ? null : new Date(input.dueAt),
+      invitationExpiresAt: new Date(input.invitationExpiresAt),
+      timeZone: input.timeZone,
     }),
 });
 

@@ -1,5 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
+import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
+import { AssessmentClockState } from "@/lib/enums/assessments";
+import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -13,12 +15,17 @@ import type { DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   assessmentBrief,
+  assessmentInvitation,
   assessmentRepository,
   candidateProfile,
   githubAppInstallation,
   user,
 } from "@/server/db/schema";
-import type { Assessment, AssessmentRepository } from "@/server/db/types";
+import type {
+  Assessment,
+  AssessmentInvitation,
+  AssessmentRepository,
+} from "@/server/db/types";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -39,6 +46,18 @@ type FindAssessmentForCandidateInput = {
 type FindAssessmentRepositoryInput = {
   assessmentId: string;
   database: DbOrTransaction;
+};
+
+type ReadAssessmentClockInput = {
+  row: Assessment;
+  now: Date;
+  database: DbOrTransaction;
+};
+
+type AssessmentClockReading = {
+  clock: AssessmentClockState;
+  /** Null for a legacy assessment; returned so callers need not read it twice. */
+  invitation: AssessmentInvitation | null;
 };
 
 type ReadAssessmentSummariesInput = {
@@ -182,6 +201,27 @@ export async function findAssessmentGithubContext({
   return row ?? null;
 }
 
+/** Which deadline blocks an assessment at `now`, with the invitation it was judged against. */
+export async function readAssessmentClock({
+  row,
+  now,
+  database,
+}: ReadAssessmentClockInput): Promise<AssessmentClockReading> {
+  const [invitationRow] = await database
+    .select()
+    .from(assessmentInvitation)
+    .where(eq(assessmentInvitation.assessmentId, row.id))
+    .limit(1);
+  const invitation = invitationRow ?? null;
+  const clock = resolveAssessmentClock({
+    assessment: { status: toAssessmentStatus(row.status), dueAt: row.dueAt },
+    invitation,
+    now,
+  });
+
+  return { clock, invitation };
+}
+
 /** Pull the six milestone timestamps off an assessment row. */
 export function toAssessmentMilestones(row: Assessment): AssessmentMilestones {
   return {
@@ -206,9 +246,9 @@ export function toAssessmentRepositoryView(
   };
 }
 
-// One extra query each for brief titles and candidate names rather than a wide
-// join per row, so the list page and the issue action share one shape without
-// repeating the join. Overdue is computed against the caller's clock at read.
+// One extra query each for brief titles, candidate names and invitations rather
+// than a wide join per row, so the list page and the issue action share one
+// shape without repeating the join. Overdue is judged at the moment of read.
 /** Turn assessment rows into the summaries the business list renders. */
 export async function readAssessmentSummaries({
   rows,
@@ -239,8 +279,22 @@ export async function readAssessmentSummaries({
     candidateRows.map((row) => [row.id, row.name] as const),
   );
 
+  const invitationRows = await database
+    .select()
+    .from(assessmentInvitation)
+    .where(
+      inArray(
+        assessmentInvitation.assessmentId,
+        rows.map((row) => row.id),
+      ),
+    );
+  const invitationByAssessmentId = new Map(
+    invitationRows.map((row) => [row.assessmentId, row] as const),
+  );
+
   return rows.map((row) => {
     const status = toAssessmentStatus(row.status);
+    const invitation = invitationByAssessmentId.get(row.id) ?? null;
     return {
       id: row.id,
       status,
@@ -248,7 +302,14 @@ export async function readAssessmentSummaries({
       briefTitle: briefTitleById.get(row.briefId) ?? "",
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
       dueAt: row.dueAt,
-      isOverdue: isAssessmentOverdue({ status, dueAt: row.dueAt, now }),
+      isOverdue:
+        resolveAssessmentClock({
+          assessment: { status, dueAt: row.dueAt },
+          invitation,
+          now,
+        }) === AssessmentClockState.DeadlinePassed,
+      invitationExpiresAt: invitation?.expiresAt ?? null,
+      displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
       milestones: toAssessmentMilestones(row),
       updatedAt: row.updatedAt,
     };

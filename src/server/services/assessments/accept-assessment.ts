@@ -1,18 +1,29 @@
 import { eq } from "drizzle-orm";
+import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { INNGEST_EVENT_ASSESSMENT_PROVISION } from "@/lib/constants/inngest-events";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentClockState,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import { resolveAcceptedDueAt } from "@/lib/helpers/assessments/resolve-accepted-due-at";
+import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import {
+  AssessmentDeadlinePassedError,
   AssessmentGithubNotLinkedError,
   AssessmentInvalidTransitionError,
+  AssessmentInvitationExpiredError,
   AssessmentNotFoundError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubAccount } from "@/server/db/schema";
 import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
-import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
+import {
+  lockAssessmentForCandidate,
+  readAssessmentClock,
+} from "@/server/services/assessments/helpers";
 import { transitionAssessment } from "@/server/services/assessments/transition-assessment";
 import { inngest } from "@/server/inngest";
 
@@ -23,14 +34,10 @@ import { inngest } from "@/server/inngest";
 type AcceptAssessmentInput = {
   userId: string;
   assessmentId: string;
+  /** Server receipt time of the request; the decision is judged at it. */
+  requestedAt: Date;
   database?: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // /////////////////////////////////////////////
 /* Service */
@@ -44,6 +51,7 @@ const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 export async function acceptAssessment({
   userId,
   assessmentId,
+  requestedAt,
   database = db,
 }: AcceptAssessmentInput): Promise<void> {
   await database.transaction(async (transaction) => {
@@ -55,6 +63,15 @@ export async function acceptAssessment({
     if (!locked) throw new AssessmentNotFoundError();
     if (locked.status !== AssessmentStatus.Invited) {
       throw new AssessmentInvalidTransitionError();
+    }
+
+    const { clock, invitation } = await readAssessmentClock({
+      row: locked,
+      now: requestedAt,
+      database: transaction,
+    });
+    if (clock === AssessmentClockState.InvitationExpired) {
+      throw new AssessmentInvitationExpiredError();
     }
 
     const [linked] = await transaction
@@ -71,9 +88,24 @@ export async function acceptAssessment({
     });
     if (!brief) throw new BriefNotFoundError();
 
-    const dueAt =
-      locked.dueAt ??
-      new Date(Date.now() + brief.deadlineDays * MILLISECONDS_PER_DAY);
+    const dueAt = resolveAcceptedDueAt({
+      pinnedDueAt: locked.dueAt,
+      acceptedAt: requestedAt,
+      deadlineDays: brief.deadlineDays,
+      timeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
+    });
+
+    // Only a legacy pinned date can already be past here: a new pinned date is
+    // never earlier than the invitation expiry checked above.
+    if (
+      resolveAssessmentClock({
+        assessment: { status: AssessmentStatus.Accepted, dueAt },
+        invitation: null,
+        now: requestedAt,
+      }) === AssessmentClockState.DeadlinePassed
+    ) {
+      throw new AssessmentDeadlinePassedError();
+    }
 
     await transitionAssessment({
       assessmentId,
@@ -83,6 +115,7 @@ export async function acceptAssessment({
       disclosureVersion: resolveEnvironmentDisclosureVersion(
         toAssessmentEnvironment(locked.environment),
       ),
+      milestoneAt: requestedAt,
       database: transaction,
     });
   });

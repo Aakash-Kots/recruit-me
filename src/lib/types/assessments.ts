@@ -108,6 +108,10 @@ export type AssessmentSummary = {
   candidateName: string;
   dueAt: Date | null;
   isOverdue: boolean;
+  /** Null for a legacy assessment issued before invitations had an expiry. */
+  invitationExpiresAt: Date | null;
+  /** The zone the sender set deadlines in, so every render shows the same wall clock. */
+  displayTimeZone: string;
   milestones: AssessmentMilestones;
   updatedAt: Date;
 };
@@ -129,6 +133,10 @@ export type AssessmentBusinessDetail = {
   provisioningError: string | null;
   milestones: AssessmentMilestones;
   repository: AssessmentRepositoryView | null;
+  /** Null for a legacy assessment issued before invitations had an expiry. */
+  invitation: AssessmentInvitationView | null;
+  /** The zone the sender set deadlines in, so every render shows the same wall clock. */
+  displayTimeZone: string;
   /** The pipeline the lead sits in, so completion can offer its stages. */
   pipelineId: string;
   stages: PipelineStageSummary[];
@@ -158,6 +166,10 @@ export type AssessmentCandidateDetail = {
   deadlineDays: number;
   dueAt: Date | null;
   isOverdue: boolean;
+  /** Null for a legacy assessment issued before invitations had an expiry. */
+  invitationExpiresAt: Date | null;
+  /** The zone the sender set deadlines in, so every render shows the same wall clock. */
+  displayTimeZone: string;
   /** Where the work happens, pinned from the brief when the assessment was issued. */
   environment: AssessmentEnvironment;
   /** The disclosure the candidate is shown before accepting. */
@@ -187,13 +199,6 @@ export type BuildRepositoryNameInput = {
   briefTitle: string;
   candidateLogin: string;
   assessmentId: string;
-};
-
-/** The state an overdue check reads, with the clock passed in so it stays pure. */
-export type AssessmentOverdueInput = {
-  status: AssessmentStatus;
-  dueAt: Date | null;
-  now: Date;
 };
 
 // Everything the provisioning workflow needs, resolved once so no later step
@@ -503,6 +508,73 @@ export type AssessmentHumanReviewBoard = {
   overallWeightedMean: number | null;
   /** Whether some single reviewer covered every criterion, which gates completion. */
   hasCompleteScoreSet: boolean;
+};
+
+// /////////////////////////////////////////////
+/* Clock and invitation types */
+// /////////////////////////////////////////////
+
+/** The lifecycle facts a clock reads off an assessment row. */
+export type AssessmentLifecycleFacts = {
+  status: AssessmentStatus;
+  dueAt: Date | null;
+};
+
+/** The invitation facts a clock reads, when an invitation exists. */
+export type AssessmentInvitationFacts = {
+  expiresAt: Date;
+};
+
+/** What `resolveAssessmentClock` reads: lifecycle, invitation, and the instant to judge against. */
+export type AssessmentClockInput = {
+  assessment: AssessmentLifecycleFacts;
+  invitation: AssessmentInvitationFacts | null;
+  now: Date;
+};
+
+/** An instant to round up to the next whole hour, in a given zone. */
+export type RoundUpToZonedHourInput = {
+  instant: Date;
+  timeZone: string;
+};
+
+/** A deadline and the instant to judge it against. */
+export type IsDeadlinePassedInput = {
+  deadline: Date;
+  now: Date;
+};
+
+/** A `dueAt` to check against the enforcement cutoff. */
+export type IsDeadlineEnforcedInput = {
+  dueAt: Date;
+};
+
+/** What a sender requests when setting an invitation's expiry and optional due date. */
+export type ResolveInvitationDeadlinesInput = {
+  requestedExpiresAt: Date;
+  requestedDueAt: Date | null;
+  timeZone: string;
+  now: Date;
+};
+
+/** The two deadlines resolved for a new invitation, both rounded to the hour. */
+export type InvitationDeadlines = {
+  expiresAt: Date;
+  dueAt: Date | null;
+};
+
+/** What accepting an assessment needs to resolve its due date. */
+export type ResolveAcceptedDueAtInput = {
+  pinnedDueAt: Date | null;
+  acceptedAt: Date;
+  deadlineDays: number;
+  timeZone: string;
+};
+
+/** An invitation's expiry and the zone it was set in, as a view reads it. */
+export type AssessmentInvitationView = {
+  expiresAt: Date;
+  timeZone: string;
 };
 
 /** The candidate's assessments, split by whether their lifecycle is over. */

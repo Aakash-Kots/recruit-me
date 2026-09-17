@@ -1,18 +1,38 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  AssessmentInvitationResolution,
+} from "@/lib/enums/assessments";
+import { PipelineStatus } from "@/lib/enums/pipelines";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import {
+  AssessmentAlreadyOpenError,
+  AssessmentRecipientNotFoundError,
   BriefNotActiveError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
+import {
+  PipelineClosedError,
+  PipelineNotFoundError,
+} from "@/lib/errors/pipelines";
+import { normalizeEmailAddress } from "@/lib/helpers/auth/normalize-email-address";
+import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-invitation-deadlines";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessment, assessmentBrief } from "@/server/db/schema";
+import {
+  assessment,
+  assessmentBrief,
+  assessmentInvitation,
+  candidateProfile,
+  user,
+} from "@/server/db/schema";
 import { lockBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
+import { isUniqueViolation } from "@/server/services/organizations/helpers";
+import { findPipelineForOrganization } from "@/server/services/pipelines/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -25,6 +45,10 @@ type IssueAssessmentInput = {
   briefId: string;
   /** An absolute deadline chosen at issue; null lets acceptance derive it. */
   dueAt: Date | null;
+  /** When the invitation stops being acceptable, before rounding to the hour. */
+  invitationExpiresAt: Date;
+  /** The sender's IANA zone, which every deadline is rounded in. */
+  timeZone: string;
   database?: DbOrTransaction;
 };
 
@@ -43,6 +67,8 @@ export async function issueAssessment({
   leadId,
   briefId,
   dueAt,
+  invitationExpiresAt,
+  timeZone,
   database = db,
 }: IssueAssessmentInput): Promise<AssessmentSummary> {
   await assertOrganizationRole({
@@ -52,51 +78,93 @@ export async function issueAssessment({
     database,
   });
 
-  return database.transaction(async (transaction) => {
-    const leadRow = await findLeadForOrganization({
-      organizationId,
-      leadId,
-      database: transaction,
-    });
-    if (!leadRow) throw new LeadNotFoundError();
+  const now = new Date();
+  const deadlines = resolveInvitationDeadlines({
+    requestedExpiresAt: invitationExpiresAt,
+    requestedDueAt: dueAt,
+    timeZone,
+    now,
+  });
 
-    const brief = await lockBriefForOrganization({
-      organizationId,
-      briefId,
-      database: transaction,
-    });
-    if (!brief) throw new BriefNotFoundError();
-    if (brief.status !== AssessmentBriefStatus.Active) {
-      throw new BriefNotActiveError("Only an active brief can be issued");
-    }
-
-    if (brief.firstIssuedAt === null) {
-      await transaction
-        .update(assessmentBrief)
-        .set({ firstIssuedAt: new Date() })
-        .where(eq(assessmentBrief.id, briefId));
-    }
-
-    const [created] = await transaction
-      .insert(assessment)
-      .values({
+  // Postgres aborts the transaction on a unique violation, so it is translated
+  // out here. Only the open-brief index can raise one: the invitation row is new.
+  try {
+    return await database.transaction(async (transaction) => {
+      const leadRow = await findLeadForOrganization({
         organizationId,
         leadId,
-        candidateProfileId: leadRow.candidateProfileId,
-        briefId,
-        briefVersion: brief.version,
-        environment: brief.environment,
-        dueAt,
-        issuedByUserId: actorUserId,
-      })
-      .returning();
-    if (!created) throw new BriefNotFoundError();
+        database: transaction,
+      });
+      if (!leadRow) throw new LeadNotFoundError();
 
-    const [summary] = await readAssessmentSummaries({
-      rows: [created],
-      database: transaction,
+      const pipelineRow = await findPipelineForOrganization({
+        organizationId,
+        pipelineId: leadRow.pipelineId,
+        database: transaction,
+      });
+      if (!pipelineRow) throw new PipelineNotFoundError();
+      if (pipelineRow.status !== PipelineStatus.Open) {
+        throw new PipelineClosedError();
+      }
+
+      const brief = await lockBriefForOrganization({
+        organizationId,
+        briefId,
+        database: transaction,
+      });
+      if (!brief) throw new BriefNotFoundError();
+      if (brief.status !== AssessmentBriefStatus.Active) {
+        throw new BriefNotActiveError("Only an active brief can be issued");
+      }
+
+      if (brief.firstIssuedAt === null) {
+        await transaction
+          .update(assessmentBrief)
+          .set({ firstIssuedAt: new Date() })
+          .where(eq(assessmentBrief.id, briefId));
+      }
+
+      const [recipient] = await transaction
+        .select({ email: user.email })
+        .from(candidateProfile)
+        .innerJoin(user, eq(user.id, candidateProfile.userId))
+        .where(eq(candidateProfile.id, leadRow.candidateProfileId))
+        .limit(1);
+      if (!recipient) throw new AssessmentRecipientNotFoundError();
+
+      const [created] = await transaction
+        .insert(assessment)
+        .values({
+          organizationId,
+          leadId,
+          candidateProfileId: leadRow.candidateProfileId,
+          briefId,
+          briefVersion: brief.version,
+          environment: brief.environment,
+          dueAt: deadlines.dueAt,
+          issuedByUserId: actorUserId,
+        })
+        .returning();
+      if (!created) throw new BriefNotFoundError();
+
+      await transaction.insert(assessmentInvitation).values({
+        assessmentId: created.id,
+        organizationId,
+        recipientEmail: normalizeEmailAddress(recipient.email),
+        resolution: AssessmentInvitationResolution.Lead,
+        timeZone,
+        expiresAt: deadlines.expiresAt,
+      });
+
+      const [summary] = await readAssessmentSummaries({
+        rows: [created],
+        database: transaction,
+      });
+      if (!summary) throw new BriefNotFoundError();
+      return summary;
     });
-    if (!summary) throw new BriefNotFoundError();
-    return summary;
-  });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new AssessmentAlreadyOpenError();
+    throw error;
+  }
 }

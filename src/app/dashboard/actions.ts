@@ -418,15 +418,23 @@ export const updateCandidateProfileDetails = createAuthenticatedAction({
 /** Accept an assessment invitation after acknowledging the disclosure. */
 export const acceptAssessmentInvitation = createAuthenticatedAction({
   schema: acceptAssessmentSchema,
-  handler: ({ input, user }) =>
-    acceptAssessment({ userId: user.id, assessmentId: input.assessmentId }),
+  handler: ({ input, user, receivedAt }) =>
+    acceptAssessment({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      requestedAt: receivedAt,
+    }),
 });
 
 /** Decline an assessment invitation in one click. */
 export const declineAssessmentInvitation = createAuthenticatedAction({
   schema: declineAssessmentSchema,
-  handler: ({ input, user }) =>
-    declineAssessment({ userId: user.id, assessmentId: input.assessmentId }),
+  handler: ({ input, user, receivedAt }) =>
+    declineAssessment({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      requestedAt: receivedAt,
+    }),
 });
 
 /** Submit the chosen pull request as the candidate's assessment work. */
