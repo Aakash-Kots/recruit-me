@@ -1,6 +1,5 @@
 import { NonRetriableError } from "inngest";
 import {
-  LlmProviderUnavailableError,
   StructuredCompletionError,
   StructuredCompletionTruncatedError,
 } from "@/lib/errors/ai";
@@ -33,7 +32,6 @@ export function toInngestError(error: unknown): Error {
     error instanceof ValidationError ||
     error instanceof StructuredCompletionError ||
     error instanceof StructuredCompletionTruncatedError ||
-    error instanceof LlmProviderUnavailableError ||
     error instanceof ReasoningSnapshotSequenceConflictError
   ) {
     return new NonRetriableError(error.message, { cause: error });

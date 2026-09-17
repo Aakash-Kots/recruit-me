@@ -7,7 +7,7 @@ import {
   WORKBENCH_REASONING_TIMEOUT_MS,
   WORKBENCH_REASONING_VERIFY_ATTEMPTS,
 } from "@/lib/constants/workbench";
-import { LlmCallStage, LlmProvider, ReasoningEffort } from "@/lib/enums/ai";
+import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { NotFoundError } from "@/lib/errors/common";
 import { buildReasoningMessages } from "@/lib/helpers/workbench/build-reasoning-messages";
 import { mergeReasoningGraphDelta } from "@/lib/helpers/workbench/merge-reasoning-graph-delta";
@@ -174,7 +174,6 @@ export async function judgeReasoningChunk({
   for (let attempt = 0; attempt < WORKBENCH_REASONING_VERIFY_ATTEMPTS; attempt += 1) {
     const completion = await createStructuredCompletion({
       model: MODEL_WORKBENCH_REASONING_GRAPH,
-      provider: LlmProvider.OpenRouter,
       schema: reasoningGraphDeltaSchema,
       schemaName: "workbench_reasoning_graph_delta",
       stage: LlmCallStage.WorkbenchReasoningGraph,

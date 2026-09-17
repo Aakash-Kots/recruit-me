@@ -70,7 +70,6 @@ export enum LlmCallStage {
 export enum LlmProvider {
   OpenRouter = "openrouter",
   Gemini = "gemini",
-  Nvidia = "nvidia",
 }
 
 /** The kinds of event a streaming tool-using completion yields. */
