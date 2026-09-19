@@ -94,7 +94,11 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 | 02 | [02-claude-code-hooks.md](02-claude-code-hooks.md) | Zero-install Claude Code capture through http hooks and a server-side mapper | 01 |
 | 03 | [03-capture-cli.md](03-capture-cli.md) | Optional `bunx @recruit-me/harness` CLI: offline spool, on-device redaction, transcript enrichment | 01, 02 |
 | 04 | [04-editor-extension.md](04-editor-extension.md) | Optional VS Code-family extension for human behavioral signal | 01 |
-| 05 | [05-other-harnesses.md](05-other-harnesses.md) | Copilot, Cursor, Codex and Gemini hook adapters; gateway recorded as rejected | 01, 02 |
+| 05 | [05-other-harnesses.md](05-other-harnesses.md) | Umbrella: shared adapter shape, sequence, gateway recorded as rejected | 01, 02 |
+| 05a | [05a-copilot.md](05a-copilot.md) | Copilot provenance via User-Agent on the shared Claude route; `copilot` enum value | 01, 02 |
+| 05b | [05b-cursor.md](05b-cursor.md) | Cursor adapter; folds in the ingest generalization every later adapter needs | 01, 02, 05a |
+| 05c | [05c-codex.md](05c-codex.md) | Codex adapter — Claude-shaped events with a `turn_id` correlator | 01, 02, 05b |
+| 05d | [05d-gemini.md](05d-gemini.md) | Gemini adapter — `Before`/`After` turn bracketing | 01, 02, 05b |
 | 06 | [06-recruiter-provenance.md](06-recruiter-provenance.md) | Provenance labels, coverage notes, absent-metric reasons, candidate connection status | 01 (grows with 02–05) |
 | 07 | [07-working-topology.md](07-working-topology.md) | Real git branch, one worktree per real git worktree, base-branch lineage, sub-agent session tree | 01, 02, 03 |
 

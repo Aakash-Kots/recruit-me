@@ -1,112 +1,80 @@
-# 05 — Other harnesses
+# 05 — Other harnesses (umbrella)
 
 ## Goal
 
-Candidates on Copilot, Cursor, Codex or Gemini get agent capture through their harness's own hook system, each through a thin adapter that maps its payloads into the same rows doc 02 produces. The API-key gateway from the earlier draft is recorded here as rejected for now, with the reasons.
+Candidates on Copilot, Cursor, Codex or Gemini get agent capture through their harness's own hook system, each through a thin adapter that maps its payloads into the same rows doc 02 produces. Each adapter is its own PR with its own migration; this doc is the umbrella that states the shared shape, the sequence, and the rejected API-key gateway. The per-adapter detail lives in the sub-docs.
+
+## Sub-docs and sequence
+
+| PR | Doc | What ships |
+|---|---|---|
+| 05a | [05a-copilot.md](05a-copilot.md) | Copilot provenance via `User-Agent` on the existing Claude route; `copilot` enum value; provider labels. No new route or mapper. |
+| 05b | [05b-cursor.md](05b-cursor.md) | Cursor adapter (first real mapper) — folds in the ingest generalization every later adapter needs. |
+| 05c | [05c-codex.md](05c-codex.md) | Codex adapter — Claude-shaped events with a `turn_id` correlator. |
+| 05d | [05d-gemini.md](05d-gemini.md) | Gemini adapter — `Before/After` turn bracketing. |
+
+Copilot is first because it is nearly free (it reuses the Claude route). Cursor is second because it is the first harness whose wire shape differs, so it carries the generalization; Codex and Gemini then ride on that generalized pipeline.
 
 ## Depends on
 
-- 01 (harness source, push and setup tokens, `/api/harness` routes, `ingestClaudeHookEvent`'s transaction shape).
-- 02 (the mapper output contract `{ sessionEvents, transcriptEntries, sessionPatch }`, `to-harness-client-event-id.ts`, `to-cwd-relative-path.ts`, `render-claude-setup-script.ts`).
+- 01 (harness source, push and setup tokens, `/api/harness` routes, `harnessAuthMiddleware`, `rateLimitByAssessment`, `harnessHookRateLimiter`, `HOOK_BODY_LIMIT_BYTES`).
+- 02 (the mapper output contract, `ingest-claude-hook-event.ts`, `to-harness-client-event-id.ts`, `to-cwd-relative-path.ts`, `to-stored-prompt-text.ts`, `render-claude-setup-script.ts` and its command transport).
 - Existing: the `agent_provider` pgEnum in `src/server/db/schema.ts` and `AgentProviderKind` in `src/lib/enums/workbench.ts`.
 
----
+## Contract as merged in 01–02 (correct these facts, not the earlier draft)
 
-### 1. One adapter per harness
+An earlier draft of this doc described the doc-02 pipeline inaccurately. The merged code is:
 
-Each harness gets `POST /api/harness/hooks/<harness>` in `server/routes/harness.ts`, a pure mapper `src/lib/helpers/harness/map-<harness>-hook-event.ts` returning doc 02's contract, a schema union in `src/lib/schemas.ts`, a setup script renderer in `server/lib/helpers/harness/render-<harness>-setup-script.ts`, and fixtures captured with the same recipe as doc 02. The ingest service from doc 02 is parameterized by mapper and provider; nothing else on the server changes per harness. `AgentProviderKind` grows one value per adapter shipped, twin to the `agent_provider` pgEnum, and each adapter is its own PR with its own migration.
+- The mapper `src/lib/helpers/harness/map-claude-hook-event.ts` returns `MappedClaudeHookEvent = { sessionEvents, transcriptEntries, closesSession: boolean }` (`src/lib/types/harness.ts`) — **not** `sessionPatch`. The session status/`closedAt` mutation lives in the ingest service, gated on `closesSession`.
+- The ingest service is `src/server/services/harness/ingest-claude-hook-event.ts`, function `ingestClaudeHookEvent`. It is **hardcoded to Claude** today (direct `mapClaudeHookEvent` import, `AgentProviderKind.ClaudeCode` literal). 05a threads a `provider` through it; 05b renames it to `ingest-harness-hook-event.ts` and parameterizes it by mapper + provider + correlator.
+- `AgentProviderKind` and `agentProviderEnum` currently hold exactly one value, `claude_code`. Each adapter PR adds one value to **both**, same change, then the user runs `bun run db:generate` and `bun run db:migrate`.
+- No provider→label map exists yet. 05a introduces `AGENT_PROVIDER_LABELS` in `src/lib/constants/workbench.ts` and humanizes the provider in `to-session-event-payload-entries.ts`. The recruiter provider **badge** and coverage wording are doc 06, not here.
 
-Hook facts below were verified against each vendor's docs on 2026-09-18 and must be re-verified before each adapter is implemented.
+Reusable as-is (provider-agnostic): `toCwdRelativePath`, `toStoredPromptText`, `ensureHarnessAgentSession` (already takes `provider`), `authenticateHarness` and token mint/exchange, and the whole `recordSessionEvents` / `recordAgentTranscript` / `recordWorkbenchPrompts` / `sendWorkbenchMetricsRollup` downstream.
 
-### 2. Copilot (VS Code and CLI)
+## Shared shape every adapter follows
 
-Copilot in VS Code and the Copilot CLI read `.claude/settings.json` and `.claude/settings.local.json` hooks directly, support `http` hooks, and post Claude-shaped payloads (PascalCase event names, snake_case fields; VS Code ignores matchers). The doc 02 one-liner therefore already captures Copilot with no adapter. What this PR decides is provenance: a `User-Agent` check in the Claude Code route tags the session's `provider` as `Copilot` when the header identifies Copilot, and otherwise records `ClaudeCode`. Fixtures are captured from both Copilot surfaces to confirm the field names match; where they differ, the Claude schema members gain optional aliases rather than a second route. `AgentProviderKind.Copilot = "copilot"`.
+- One `POST /api/harness/hooks/<harness>` and one `GET /api/harness/setup/<harness>` in `server/routes/harness.ts`, reusing `harnessAuthMiddleware`, the body limit, the rate limiter, the **200-on-bad-body** validator, and the subagent drop. The reply is always `{}`/200; ingest faults are swallowed to 200. (Copilot is the exception: it reuses the Claude route.)
+- A pure mapper `src/lib/helpers/harness/map-<harness>-hook-event.ts` returning `MappedHarnessHookEvent` (renamed from `MappedClaudeHookEvent` in 05b), living in `src/lib` so doc 03's CLI can bundle it, with redaction at the edge.
+- A `<harness>HookEventSchema` discriminated union in `src/lib/schemas.ts`, every member `.loose()`, unknown event a 200 no-op.
+- A per-harness event-name enum in `src/lib/enums/harness.ts`, and one `AgentProviderKind`/`agent_provider` value per adapter (twin, same change).
+- A setup renderer in `server/lib/helpers/harness/render-<harness>-setup-script.ts` writing the harness's own hook file with the transport the harness supports, refusing to overwrite and excluding through `.git/info/exclude`.
+- Fixtures captured with the doc-02 recipe, and mapper tests in `tests/unit/harness/`.
 
-### 3. Cursor
+The ingest service (from 05b) is parameterized by mapper, provider and correlator; nothing else on the server changes per harness.
 
-Cursor reads `.cursor/hooks.json`, supports `command` and `prompt` hook types only, and uses lowerCamelCase event names. The adapter's setup script writes `command` hooks using the `curl` transport from doc 02 (`--max-time 3 --retry 2`, `head -c` truncation), since there is no http type. Mapping:
+## The API-key gateway, rejected for now
 
-| Cursor event | Rows |
-|---|---|
-| `sessionStart` | `agent_session_started { provider: cursor }` |
-| `beforeSubmitPrompt.prompt` | `prompt_submitted` and `user_prompt` |
-| `postToolUse.{tool_name, tool_input, tool_output, duration}` | `agent_tool_used` with a real `durationMs`, `tool_use` and `tool_result` |
-| `afterAgentResponse.text` | `assistant_text` and `agent_turn_completed`, correlated to the prompt by `conversation_id` and `generation_id` |
-| `sessionEnd` | `agent_session_closed` |
+The earlier draft proposed a gateway the candidate repoints `ANTHROPIC_BASE_URL` at, to capture prompts and responses from model traffic. Rejected:
 
-`workspace_roots[0]` is the working directory for relative paths. `AgentProviderKind.Cursor = "cursor"`.
-
-### 4. Codex
-
-Codex reads `.codex/hooks.json`, PascalCase Claude-shaped events, with `turn_id` as the turn correlator instead of `prompt_id`. The mapper is doc 02's with the correlator renamed; the schema union accepts either. `AgentProviderKind.Codex = "codex"`. Whether Codex supports http hooks or only commands is a fixture-capture question; the setup script writes whichever the docs at implementation time support.
-
-### 5. Gemini
-
-Gemini CLI reads `.gemini/settings.json` with `BeforeAgent`, `AfterAgent`, `BeforeTool` and `AfterTool`. `BeforeAgent` carries the prompt and bounds the turn's start; `AfterAgent` bounds its end and carries the response; `AfterTool` maps to the tool rows. `AgentProviderKind.Gemini = "gemini"`.
-
-### 6. The API-key gateway, rejected for now
-
-The earlier draft proposed a gateway the candidate repoints `ANTHROPIC_BASE_URL` at, so we capture prompts and responses from model traffic. Verified facts:
-
-- `ANTHROPIC_BASE_URL` alone keeps the claude.ai subscription as the credential (OAuth passthrough is documented), but any gateway credential displaces the subscription, and Anthropic disclaims third-party gateways. A subscription candidate would either lose their subscription for the assessment or route OAuth through our proxy, which is the ToS and fragility problem the series exists to avoid.
+- `ANTHROPIC_BASE_URL` alone keeps the claude.ai subscription as the credential, but any gateway credential displaces the subscription, and Anthropic disclaims third-party gateways. A subscription candidate would lose their subscription for the assessment or route OAuth through our proxy — the ToS and fragility problem this series exists to avoid.
 - Every harness this series targets now has a hook system that yields prompts, responses and tool calls without touching model traffic.
-- A gateway is a publicly reachable service that holds other people's API keys in flight, a liability the rest of the product never carries.
+- A gateway is a publicly reachable service holding other people's API keys in flight, a liability the rest of the product never carries.
 
 If a harness with no hooks and repointable API-key traffic becomes a real target, the gateway is the fallback for that harness only, with the candidate's own API key and usage pricing, never OAuth. Until then it is not built.
-
-## Schema changes
-
-Per adapter, in its own PR:
-
-```ts
-// src/server/db/schema.ts
-export const agentProviderEnum = pgEnum("agent_provider", [
-  "claude_code",
-  "copilot", // and later: "cursor", "codex", "gemini", one per adapter PR
-]);
-```
-
-Twin `AgentProviderKind` value in `src/lib/enums/workbench.ts` with the identical string, in the same change.
-
-> After editing `schema.ts`, tell the user to run `bun run db:generate` and then `bun run db:migrate`. Never run them, and never edit `src/server/db/migrations/`.
-
-## Files added / changed
-
-| File | Change |
-|---|---|
-| `src/server/db/schema.ts` | One `agent_provider` value per adapter |
-| `src/lib/enums/workbench.ts` | Matching `AgentProviderKind` value |
-| `src/lib/enums/harness.ts` | Per-harness hook event name enums |
-| `src/lib/schemas.ts` | Per-harness hook event unions; Claude members accept Codex's `turn_id` and Copilot aliases |
-| `src/lib/helpers/harness/map-cursor-hook-event.ts`, `map-codex-hook-event.ts`, `map-gemini-hook-event.ts` | **new** |
-| `src/lib/helpers/harness/detect-hook-provider.ts` | **new** — User-Agent to `AgentProviderKind` for the shared Claude route |
-| `src/server/services/harness/ingest-harness-hook-event.ts` | Parameterized by mapper and provider (generalized from doc 02's service) |
-| `server/routes/harness.ts` | `POST /hooks/<harness>`, `GET /setup/<harness>` |
-| `server/lib/helpers/harness/render-<harness>-setup-script.ts` | **new** per adapter |
-| `src/lib/constants/assessments.ts` or `workbench.ts` | Provider labels for the recruiter session list |
-| `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress.tsx` | Harness picker on the connect card |
-| `tests/unit/harness/<harness>-hook-fixtures.ts`, `map-<harness>-hook-event.test.ts` | **new** per adapter |
 
 ## Key decisions
 
 - One adapter per harness, each a pure mapper into doc 02's contract, so the server pipeline is shared and every harness is one PR.
-- Copilot is captured by the Claude Code route through the shared settings file; only provenance detection is added.
+- Copilot is captured by the Claude Code route through the shared settings file; only provenance detection (by `User-Agent`) is added.
+- The ingest generalization ships folded into the first real mapper (Cursor), exercised by real rows, with the Claude tests as the regression gate.
+- Provider enum values are added one per shipped adapter, so the pgEnum never lists a provider nothing writes.
 - The gateway is rejected for now and would only ever be API-key, never OAuth.
-- Provider enum values are added one per shipped adapter, not all at once, so the pgEnum never lists a provider nothing writes.
 
 ## Rejected alternatives
 
-- A single generic "harness hook" schema every vendor is coerced into on the client: the client is a shell hook; the coercion belongs on the server where it is testable.
+- A single generic "harness hook" schema every vendor is coerced into on the client: the client is a shell hook; coercion belongs on the server where it is testable.
 - Building the gateway now as a Cursor fallback: Cursor has command hooks.
-- Adding all four provider enum values in 01: dead values in a DB enum until each adapter ships.
+- Adding all four provider enum values up front: dead values in a DB enum until each adapter ships.
+- A standalone generalization PR before Cursor: churn with no behavior change and no new coverage.
 
 ## Verification
 
-1. Per adapter: re-verify the vendor docs, capture fixtures, `bun run check`, fixture-driven mapper tests including correlator edge cases (missing `turn_id`, `generation_id` reuse), and a manual session in the harness with the user's running stack confirming rows, rollup and the recruiter transcript.
-2. Copilot: one session from VS Code and one from the CLI through the doc 02 one-liner, confirming the provider is detected and the rows match the Claude Code shape.
+Per adapter, in its sub-doc. In summary: re-verify the vendor docs, capture fixtures, `bun run check`, fixture-driven mapper tests including correlator edge cases, and a manual session in the harness with the user's running stack confirming rows, rollup and the recruiter transcript. 05b additionally runs the Claude mapper + ingest tests unchanged as the refactor regression gate. Copilot runs one VS Code and one CLI session through the shared one-liner and confirms provenance.
 
 ## Open questions
 
-- Whether Copilot should be told apart from Claude Code at all, or whether "captured through Claude-compatible hooks" is the honest provider label.
-- Which of Codex's hook types exist at implementation time.
-- Whether Cursor's `generation_id` is stable across a retried generation.
+- Whether the Copilot CLI and VS Code send distinguishable User-Agents. (05a)
+- Whether Cursor's `generation_id` is stable across a retried generation. (05b)
+- Which of Codex's hook types exist at implementation time. (05c)
+- Whether Gemini exposes a turn id correlating `BeforeAgent`/`AfterAgent`, and whether it has an explicit session-end event. (05d)
