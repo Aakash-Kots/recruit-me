@@ -54,6 +54,16 @@ console.log(
 // INNGEST_DEV pins the SDK's event/API base to the dev server we launched — without it the SDK
 // defaults to :8288, so a port-scanned stack silently sends events to another worktree's instance.
 
+// An explicit value always wins: a named tunnel or a deployed API is a better
+// origin than a quick tunnel whose hostname changes on every restart. Started
+// before the Hono server — cloudflared claims the URL from the port alone, so
+// both processes can carry WORKBENCH_API_PUBLIC_URL from their first render (the
+// Hono server renders the harness install script and needs the public origin).
+const tunnel =
+  process.env.WORKBENCH_API_PUBLIC_URL === undefined
+    ? await startWorkbenchApiTunnel({ port: honoPort })
+    : null;
+
 // FRONTEND_URL is the Hono CORS origin, so it must track the frontend's scanned port too.
 const serverProcess = Bun.spawn(["bun", "scripts/dev/run-server.ts"], {
   stdin: "inherit",
@@ -64,18 +74,9 @@ const serverProcess = Bun.spawn(["bun", "scripts/dev/run-server.ts"], {
     PORT: String(honoPort),
     FRONTEND_URL: frontendUrl,
     INNGEST_DEV: inngestUrl,
+    ...(tunnel === null ? {} : { WORKBENCH_API_PUBLIC_URL: tunnel.publicUrl }),
   },
 });
-
-// An explicit value always wins: a named tunnel or a deployed API is a better
-// origin than a quick tunnel whose hostname changes on every restart.
-const tunnel =
-  process.env.WORKBENCH_API_PUBLIC_URL === undefined
-    ? await startWorkbenchApiTunnel({ port: honoPort })
-    : null;
-
-// Started after the tunnel so the Next process that builds a sandbox's env has
-// the public origin from its first render rather than after a restart.
 const frontendProcess = Bun.spawn(["bun", "scripts/dev/run-next.ts"], {
   stdin: "inherit",
   stdout: "inherit",

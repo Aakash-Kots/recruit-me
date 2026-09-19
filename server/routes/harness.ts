@@ -1,13 +1,30 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
-import { HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE } from "@/lib/constants/harness";
+import { RateLimiterMemory } from "rate-limiter-flexible";
+import {
+  HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
+  HOOK_BODY_LIMIT_BYTES,
+} from "@/lib/constants/harness";
+import { HarnessHookTransport } from "@/lib/enums/harness";
 import { SessionEventSource } from "@/lib/enums/workbench";
+import { HarnessNotConnectableError } from "@/lib/errors/harness";
 import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-session-events";
-import { harnessTelemetryBatchSchema } from "@/lib/schemas";
+import {
+  claudeHookEventSchema,
+  claudeHookSetupQuerySchema,
+  harnessSetupExchangeSchema,
+  harnessTelemetryBatchSchema,
+} from "@/lib/schemas";
+import type { HarnessPushGrant } from "@/lib/types/harness";
 import type { SessionEventIngestResult } from "@/lib/types/workbench";
+import { env } from "@/env";
+import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
+import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
+import { verifyHarnessSetupToken } from "@/server/services/harness/verify-harness-setup-token";
 import { ingestTelemetryBatch } from "@/server/services/workbench/ingest-telemetry-batch";
+import { rateLimitByAssessment } from "../lib/helpers/api/rate-limit-by-assessment";
+import { renderClaudeSetupScript } from "../lib/helpers/harness/render-claude-setup-script";
 import { toHarnessErrorResponse } from "../lib/helpers/api/to-harness-error-response";
 import {
   harnessAuthMiddleware,
@@ -34,36 +51,32 @@ const harnessTelemetryRateLimiter = new RateLimiterMemory({
   duration: RATE_LIMIT_WINDOW_SECONDS,
 });
 
+// A separate budget from telemetry so a batched daemon and a chatty hook client
+// never contend, even though the per-minute ceiling is the same.
+const harnessHookRateLimiter = new RateLimiterMemory({
+  keyPrefix: "harness-hooks",
+  points: HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
+  duration: RATE_LIMIT_WINDOW_SECONDS,
+});
+
 // /////////////////////////////////////////////
 /* Routes */
 // /////////////////////////////////////////////
 
 // requestLogger logs only method, path and status on 4xx/5xx and never a body:
 // a checked invariant here because a hook body carries the candidate's prompts.
-/** The API a candidate's own harness pushes telemetry to, authenticated by its push token. */
+// Auth is per-route, not `.use("*")`: the setup routes carry their token in the
+// query or body and must stay reachable before a push token exists.
+/** The API a candidate's own harness pushes telemetry and Claude Code hooks to. */
 export const harnessRoutes = new Hono<HarnessAuthEnv>()
-  .use("*", harnessAuthMiddleware)
   .post(
     "/telemetry",
+    harnessAuthMiddleware,
     bodyLimit({ maxSize: TELEMETRY_BODY_LIMIT_BYTES }),
-    async (c, next) => {
-      try {
-        await harnessTelemetryRateLimiter.consume(c.get("harness").assessmentId);
-      } catch (error) {
-        if (!(error instanceof RateLimiterRes)) throw error;
-        c.header("Retry-After", String(Math.ceil(error.msBeforeNext / 1000)));
-        return c.json(
-          {
-            error: {
-              code: "RATE_LIMITED",
-              message: "Too many telemetry batches.",
-            },
-          },
-          429,
-        );
-      }
-      await next();
-    },
+    rateLimitByAssessment({
+      limiter: harnessTelemetryRateLimiter,
+      message: "Too many telemetry batches.",
+    }),
     zValidator("json", harnessTelemetryBatchSchema),
     async (c) => {
       const receivedAt = new Date();
@@ -83,6 +96,82 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
           deferRollup: true,
         });
         return c.json<{ data: SessionEventIngestResult }>({ data: ingest }, 200);
+      } catch (error) {
+        return toHarnessErrorResponse(c, error);
+      }
+    },
+  )
+  .post(
+    "/hooks/claude-code",
+    harnessAuthMiddleware,
+    bodyLimit({ maxSize: HOOK_BODY_LIMIT_BYTES }),
+    rateLimitByAssessment({
+      limiter: harnessHookRateLimiter,
+      message: "Too many hook deliveries.",
+    }),
+    // Every reply here is Claude Code's hook-output shape (an empty object = no
+    // decision), not this API's `{ data }` envelope; a hook Claude Code changed
+    // the shape of must never stall the turn, so a bad body is a 200 no-op.
+    zValidator("json", claudeHookEventSchema, (result, c) => {
+      if (!result.success) return c.json({}, 200);
+    }),
+    async (c) => {
+      const receivedAt = new Date();
+      const event = c.req.valid("json");
+      const { assessmentId } = c.get("harness");
+
+      // A subagent's hooks would double-count a turn; only the top-level agent's
+      // events are telemetry.
+      if (event.agent_id) return c.json({}, 200);
+
+      try {
+        await ingestClaudeHookEvent({ assessmentId, event, receivedAt });
+      } catch {
+        // A hook blocks the candidate's turn until we answer, so an ingest fault
+        // is swallowed to a 200 rather than held open or surfaced as a retry.
+      }
+      return c.json({}, 200);
+    },
+  )
+  .get(
+    "/setup/claude-code",
+    zValidator("query", claudeHookSetupQuerySchema),
+    async (c) => {
+      try {
+        const { token, transport } = c.req.valid("query");
+        const apiOrigin = env.WORKBENCH_API_PUBLIC_URL;
+        if (!apiOrigin) {
+          throw new HarnessNotConnectableError(
+            "The harness ingest origin is not configured",
+          );
+        }
+        await verifyHarnessSetupToken({ setupToken: token });
+        const script = renderClaudeSetupScript({
+          apiOrigin,
+          setupToken: token,
+          transport: transport ?? HarnessHookTransport.Http,
+        });
+        return c.text(script, 200, {
+          "Content-Type": "text/plain; charset=utf-8",
+        });
+      } catch (error) {
+        return toHarnessErrorResponse(c, error);
+      }
+    },
+  )
+  .post(
+    "/setup/exchange",
+    zValidator("json", harnessSetupExchangeSchema),
+    async (c) => {
+      try {
+        const { token } = c.req.valid("json");
+        const { pushToken, pushExpiresAt } = await exchangeHarnessSetupToken({
+          setupToken: token,
+        });
+        return c.json<{ data: HarnessPushGrant }>(
+          { data: { pushToken, pushExpiresAt } },
+          200,
+        );
       } catch (error) {
         return toHarnessErrorResponse(c, error);
       }
