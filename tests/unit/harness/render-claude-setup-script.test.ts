@@ -1,0 +1,86 @@
+import { execFileSync } from "node:child_process";
+import { describe, expect, test } from "vitest";
+import { HarnessHookTransport } from "@/lib/enums/harness";
+import { renderClaudeSetupScript } from "../../../server/lib/helpers/harness/render-claude-setup-script";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const API_ORIGIN = "https://tunnel.example.com";
+const SETUP_TOKEN = "v1.setup.token";
+const RUNTIME_PUSH_TOKEN = "v1.push.token";
+const EXPECTED_HOOK_URL = `${API_ORIGIN}/api/harness/hooks/claude-code`;
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// The script never overwrites an existing settings file, so its emit_settings
+// heredoc is run in isolation with the two runtime vars set — the same way the
+// script itself invokes it — to assert the settings file it writes is expanded.
+function runEmitSettings(script: string): string {
+  const match = script.match(/emit_settings\(\) \{[\s\S]*?\nHOOK_SETTINGS_EOF\n\}/);
+  if (!match) throw new Error("emit_settings function not found in script");
+
+  return execFileSync(
+    "sh",
+    [
+      "-c",
+      `${match[0]}\nPUSH_TOKEN="${RUNTIME_PUSH_TOKEN}" HOOK_URL="${EXPECTED_HOOK_URL}" emit_settings`,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("renderClaudeSetupScript", () => {
+  test("expands the runtime vars into the written http settings", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      transport: HarnessHookTransport.Http,
+    });
+
+    const settings = runEmitSettings(script);
+    expect(settings).not.toContain("$HOOK_URL");
+    expect(settings).not.toContain("$PUSH_TOKEN");
+
+    const parsed = JSON.parse(settings);
+    expect(parsed.allowedHttpHookUrls).toEqual([EXPECTED_HOOK_URL]);
+    const hook = parsed.hooks.SessionStart[0].hooks[0];
+    expect(hook.url).toBe(EXPECTED_HOOK_URL);
+    expect(hook.headers.Authorization).toBe(`Bearer ${RUNTIME_PUSH_TOKEN}`);
+  });
+
+  test("expands the runtime vars into the command transport", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      transport: HarnessHookTransport.Command,
+    });
+
+    const settings = runEmitSettings(script);
+    expect(settings).not.toContain("$HOOK_URL");
+    expect(settings).not.toContain("$PUSH_TOKEN");
+
+    const parsed = JSON.parse(settings);
+    const hook = parsed.hooks.SessionStart[0].hooks[0];
+    expect(hook.command).toContain(`Bearer ${RUNTIME_PUSH_TOKEN}`);
+    expect(hook.command).toContain(EXPECTED_HOOK_URL);
+  });
+
+  test("never emits the push token in the served script text", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      transport: HarnessHookTransport.Http,
+    });
+
+    expect(script).not.toContain(RUNTIME_PUSH_TOKEN);
+    expect(script).toContain("$PUSH_TOKEN");
+  });
+});

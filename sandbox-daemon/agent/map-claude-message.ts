@@ -6,7 +6,7 @@ import {
 } from "@/lib/enums/workbench";
 import { truncateToolOutput } from "@/lib/helpers/workbench/truncate-tool-output";
 import type { AgentStreamEvent } from "@/lib/schemas";
-import { classifyClaudeTool } from "./classify-claude-tool.ts";
+import { classifyClaudeTool } from "@/lib/helpers/workbench/classify-claude-tool";
 
 // /////////////////////////////////////////////
 /* Types */

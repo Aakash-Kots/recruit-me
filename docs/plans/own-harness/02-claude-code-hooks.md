@@ -17,7 +17,8 @@ Verified against the Claude Code docs on 2026-09-18. Hook names, payload shapes 
 
 - Handler types are `command`, `http`, `prompt`, `agent` and `mcp_tool`. An `http` hook POSTs the same JSON a command hook receives on stdin, with optional `headers` (environment interpolation only for names listed in `allowedEnvVars`), and expects the same JSON reply shape. A settings key `allowedHttpHookUrls` restricts destinations when defined. Only `command` hooks support `async`; an http hook blocks the turn until it responds or its `timeout` elapses. The default timeout is 600 seconds (30 for `UserPromptSubmit`). Hook failures are non-blocking: the turn continues.
 - Every event carries `session_id`, `transcript_path`, `cwd`, `permission_mode` and `hook_event_name`. `prompt_id` (2.1.196 and later) is present from the first prompt on and correlates `UserPromptSubmit`, `PostToolUse` and `Stop` within a turn. `agent_id` and `agent_type` appear only inside subagents. There is no timestamp and no token usage in any hook payload.
-- Per event: `UserPromptSubmit.prompt`; `PostToolUse.{tool_name, tool_input, tool_use_id, tool_output}` (older material says `tool_response`; confirm empirically); `PostToolUseFailure.tool_error`; `Stop.{last_assistant_message, stop_hook_active}`; `StopFailure.{error_type, error_message}`; `SessionStart.source` in `startup | resume | clear | compact | fork`; `SessionEnd.reason`. `SessionEnd` hooks share a 1.5-second budget unless a longer per-hook `timeout` is set.
+- Per event: `UserPromptSubmit.prompt`; `PostToolUse.{tool_name, tool_input, tool_use_id, tool_output}` (`tool_output` is the live field name, confirmed against 2.0.x; `tool_response` is kept as an older/newer alias the schema also accepts via `.loose()`); `PostToolUseFailure.{tool_name, tool_input, error}` (the failure field is `error`, a string — **not** `tool_error`); `Stop.{last_assistant_message, stop_hook_active}`; `StopFailure.error_type` only (**no** `error_message`); `SessionStart.source` in `startup | resume | clear | compact | fork`; `SessionEnd.reason`. `SessionEnd` hooks share a 1.5-second budget unless a longer per-hook `timeout` is set.
+- `StopFailure.error_type` is a richer enum than earlier drafts assumed: `rate_limit | overloaded | authentication_failed | oauth_org_not_allowed | account_on_hold | billing_error | invalid_request | model_not_found | server_error | max_output_tokens | cloud_credential_error | unknown`. The mapper maps `rate_limit → RateLimited`; the credential family (`authentication_failed | oauth_org_not_allowed | account_on_hold | billing_error | cloud_credential_error`) `→ CredentialInvalid`; everything else `→ ExecutionError`. A `source` or `error_type` value Claude Code adds later still ingests, since both are validated as free strings and classified in the mapper.
 - Settings files: `.claude/settings.json` is meant to be committed; `.claude/settings.local.json` is project-local and is only added to `.gitignore` when Claude Code itself writes it, so a file we write must be excluded by us. Hooks in settings files run without a folder-trust prompt. `CLAUDE_CONFIG_DIR` relocates `~/.claude`. The transcript JSONL under `~/.claude/projects/<encoded cwd>/<session>.jsonl` is documented as internal and unstable; this doc does not read it.
 
 Fixture capture recipe, run once per Claude Code version before implementing: install a temporary command hook `cat > "$TMPDIR/hook-$(date +%s%N).json"` on the seven events, run one short session with a prompt, an `Edit`, a `Bash` call and a failing tool, then save the files as inline literals in `tests/unit/harness/claude-hook-fixtures.ts`. Every mapper test in §8 runs against those literals.
@@ -95,9 +96,9 @@ A pure helper, `src/lib/helpers/harness/map-claude-hook-event.ts`, turns one hoo
 | `SessionStart` | `agent_session_started { provider: claude_code, resumed: source === "resume" }`; `compact` emits nothing | — |
 | `UserPromptSubmit` | `prompt_submitted { text, textTruncated, charCount, wordCount, composeMs: 0, pastedCharCount: 0 }` | `user` / `user_prompt { text }`, the identical string from `toStoredPromptText` |
 | `PostToolUse` | `agent_tool_used { toolName, toolKind, path, durationMs: 0, isError: false }` | `assistant` / `tool_use { toolUseId, toolName, toolKind, detail }` then `tool` / `tool_result { output, isError: false, durationMs: 0 }` |
-| `PostToolUseFailure` | same with `isError: true` | same, `output = tool_error`, `isError: true` |
+| `PostToolUseFailure` | same with `isError: true` | same, `output = error`, `isError: true` |
 | `Stop` | `agent_turn_completed { durationMs, msToFirstToken: null, inputTokens: 0, outputTokens: 0, reportedCostNanoUsd: null, toolUseCount }` | `assistant` / `assistant_text { text: last_assistant_message, isPartial: false }` then `system` / `turn_result { outcome: completed, providerSessionId: session_id, … }` |
-| `StopFailure` | `agent_turn_failed { errorKind, durationMs }` with `rate_limit → RateLimited`, `authentication_failed → CredentialInvalid`, else `ExecutionError` | `system` / `turn_result { outcome: failed }` |
+| `StopFailure` | `agent_turn_failed { errorKind, durationMs }` with `rate_limit → RateLimited`, the credential family (`authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `billing_error`, `cloud_credential_error`) `→ CredentialInvalid`, else `ExecutionError` | `system` / `turn_result { outcome: failed }` |
 | `SessionEnd` | `agent_session_closed { turnCount }` | — ; session status becomes `closed` |
 
 `durationMs` on `Stop` is `receivedAt` minus the `receivedAt` of the `prompt_submitted` event with the same `prompt_id`, which the service reads back from the table; `toolUseCount` is the count of `agent_tool_used` rows with that `prompt_id` in their payload. A `Stop` with no `prompt_id` (older client, or a stop before any prompt) records `durationMs: 0` and `toolUseCount: 0`.
@@ -159,7 +160,7 @@ None.
 | `src/server/services/harness/ingest-claude-hook-event.ts` | **new** |
 | `server/routes/harness.ts` | `POST /hooks/claude-code`, `GET /setup/claude-code`, `POST /setup/exchange` |
 | `server/lib/helpers/harness/render-claude-setup-script.ts` | **new** |
-| `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress.tsx` | `OwnHarnessSection` shows the one-liner, the paste block, and the waiting/connected state |
+| `src/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section.tsx` | `OwnHarnessSection` (its own file, not `assessment-progress.tsx`) shows the one-liner, the manual paste-block fallback, and the waiting/connected state |
 | `workers/workflows/harness/sweep-idle-sessions.ts`, `workers/workflows/functions.ts` | Optional idle sweep |
 | `tests/unit/harness/claude-hook-fixtures.ts`, `map-claude-hook-event.test.ts`, `to-harness-client-event-id.test.ts`, `to-cwd-relative-path.test.ts` | **new** |
 | `tests/unit/workbench/classify-claude-tool.test.ts` | Moved from the daemon package |
@@ -190,6 +191,6 @@ None.
 
 ## Open questions
 
-- Whether `tool_output` or `tool_response` is the live field name; the schema should accept both until verified.
+- ~~Whether `tool_output` or `tool_response` is the live field name~~ — resolved: `tool_output` is live (2.0.x); the schema keeps `tool_response` as an accepted alias and the mapper falls back to it.
 - Whether to fingerprint Copilot traffic arriving through the same settings file; carried to doc 05.
 - Whether the idle sweep is worth shipping in this PR or waiting for evidence of stuck sessions.

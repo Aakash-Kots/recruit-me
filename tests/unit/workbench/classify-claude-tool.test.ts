@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { WORKBENCH_TRANSCRIPT_MAX_TOOL_OUTPUT_CHARS } from "@/lib/constants/workbench";
 import { WorkbenchToolKind } from "@/lib/enums/workbench";
-import { classifyClaudeTool } from "../classify-claude-tool.ts";
+import { classifyClaudeTool } from "@/lib/helpers/workbench/classify-claude-tool";
 
 // /////////////////////////////////////////////
 /* Tests */

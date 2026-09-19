@@ -1,4 +1,5 @@
 import { WorkbenchToolKind } from "@/lib/enums/workbench";
+import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { truncateToolOutput } from "@/lib/helpers/workbench/truncate-tool-output";
 import type { ToolUseDetail } from "@/lib/schemas";
 
@@ -7,7 +8,7 @@ import type { ToolUseDetail } from "@/lib/schemas";
 // /////////////////////////////////////////////
 
 /** One Claude `tool_use` block, named and with its raw provider-shaped input. */
-export type ClassifyClaudeToolInput = {
+type ClassifyClaudeToolInput = {
   toolName: string;
   input: unknown;
 };
@@ -28,12 +29,6 @@ const CLAUDE_TOOL_GLOB = "Glob";
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-function readString(input: unknown, key: string): string | null {
-  if (typeof input !== "object" || input === null) return null;
-  const value = (input as Record<string, unknown>)[key];
-  return typeof value === "string" ? value : null;
-}
 
 // Every string a detail carries is capped to the transcript budget before it can
 // reach the wire, so one huge edit or read path cannot blow the frame size.
@@ -56,16 +51,16 @@ export function classifyClaudeTool({
     case CLAUDE_TOOL_EDIT:
       return {
         toolKind: WorkbenchToolKind.FileEdit,
-        path: cap(readString(input, "file_path") ?? ""),
-        oldText: cap(readString(input, "old_string") ?? ""),
-        newText: cap(readString(input, "new_string") ?? ""),
+        path: cap(readStringField(input, "file_path") ?? ""),
+        oldText: cap(readStringField(input, "old_string") ?? ""),
+        newText: cap(readStringField(input, "new_string") ?? ""),
       };
 
     case CLAUDE_TOOL_WRITE: {
-      const content = readString(input, "content") ?? "";
+      const content = readStringField(input, "content") ?? "";
       return {
         toolKind: WorkbenchToolKind.FileWrite,
-        path: cap(readString(input, "file_path") ?? ""),
+        path: cap(readStringField(input, "file_path") ?? ""),
         lineCount: content === "" ? 0 : content.split("\n").length,
       };
     }
@@ -73,24 +68,24 @@ export function classifyClaudeTool({
     case CLAUDE_TOOL_READ:
       return {
         toolKind: WorkbenchToolKind.FileRead,
-        path: cap(readString(input, "file_path") ?? ""),
+        path: cap(readStringField(input, "file_path") ?? ""),
       };
 
     case CLAUDE_TOOL_BASH: {
-      const description = readString(input, "description");
+      const description = readStringField(input, "description");
       return {
         toolKind: WorkbenchToolKind.Bash,
-        command: cap(readString(input, "command") ?? ""),
+        command: cap(readStringField(input, "command") ?? ""),
         description: description === null ? null : cap(description),
       };
     }
 
     case CLAUDE_TOOL_GREP:
     case CLAUDE_TOOL_GLOB: {
-      const path = readString(input, "path");
+      const path = readStringField(input, "path");
       return {
         toolKind: WorkbenchToolKind.Search,
-        pattern: cap(readString(input, "pattern") ?? ""),
+        pattern: cap(readStringField(input, "pattern") ?? ""),
         path: path === null ? null : cap(path),
       };
     }

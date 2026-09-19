@@ -79,7 +79,11 @@ import {
   AssessmentEnvironment,
 } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
-import { HarnessTokenPurpose } from "@/lib/enums/harness";
+import {
+  ClaudeHookEventName,
+  HarnessHookTransport,
+  HarnessTokenPurpose,
+} from "@/lib/enums/harness";
 import {
   ClaimType,
   ClaimVerdict,
@@ -3077,6 +3081,90 @@ export const harnessTelemetryBatchSchema = z.object({
     .default([]),
 });
 export type HarnessTelemetryBatch = z.infer<typeof harnessTelemetryBatchSchema>;
+
+// Every member is `.loose()` so a newer Claude Code that adds fields still parses:
+// the mapper reads only what it knows and an unknown extra rides along untouched.
+// `tool_input`/`tool_output` are raw provider blobs, normalized downstream.
+const claudeHookBaseSchema = z.object({
+  session_id: z.string().min(1),
+  cwd: z.string().optional(),
+  // Present only within a turn; the setup one-liner never sets it. Used to pair a
+  // Stop back to its prompt and to key events for idempotent redelivery.
+  prompt_id: z.string().optional(),
+  // Set when the hook fired inside a subagent; such events are dropped upstream.
+  agent_id: z.string().optional(),
+});
+
+/** One Claude Code hook payload, discriminated by its `hook_event_name`. */
+export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SessionStart),
+      // A free string, classified against ClaudeSessionStartSource in the mapper
+      // so a source Claude Code adds later still ingests as a fresh session.
+      source: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.UserPromptSubmit),
+      prompt: z.string(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostToolUse),
+      tool_name: z.string(),
+      tool_input: z.unknown(),
+      tool_use_id: z.string().optional(),
+      // `tool_output` is the live field; `tool_response` is the older/newer alias.
+      // Either may be absent, so both are optional and the mapper falls back.
+      tool_output: z.unknown().optional(),
+      tool_response: z.unknown().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostToolUseFailure),
+      tool_name: z.string(),
+      tool_input: z.unknown(),
+      tool_use_id: z.string().optional(),
+      error: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.Stop),
+      last_assistant_message: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.StopFailure),
+      // Classified against ClaudeStopFailureKind in the mapper; a string keeps an
+      // unrecognized error_type ingesting as a generic execution failure.
+      error_type: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SessionEnd),
+      reason: z.string().optional(),
+    })
+    .loose(),
+]);
+export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
+
+/** The setup token carried in the install one-liner's URL, and the hook transport to render. */
+export const claudeHookSetupQuerySchema = z.object({
+  token: z.string().min(1),
+  transport: z.enum(HarnessHookTransport).optional(),
+});
+
+/** The setup token a running install exchanges for a push token. */
+export const harnessSetupExchangeSchema = z.object({
+  token: z.string().min(1),
+});
 
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.
