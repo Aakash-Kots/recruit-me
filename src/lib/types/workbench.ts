@@ -1547,6 +1547,8 @@ export type ComputeWorkbenchMetricsInput = {
   worktreeCount: number;
   /** Which sources reported, so browser- and daemon-derived fields null out when absent. */
   presentSources: readonly SessionEventSource[];
+  /** Which sources emitted a heartbeat, so the presence and diff-review group nulls out when none did. */
+  heartbeatSources: readonly SessionEventSource[];
 };
 
 /** What a recompute wrote and how many events it folded in, for the step's log. */

@@ -39,6 +39,7 @@ import {
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
 } from "@/lib/constants/assessments";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
+import { HARNESS_RECENT_AGENT_WRITES_LIMIT } from "@/lib/constants/harness";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
@@ -3084,6 +3085,32 @@ export const harnessTelemetryBatchSchema = z.object({
     .default([]),
 });
 export type HarnessTelemetryBatch = z.infer<typeof harnessTelemetryBatchSchema>;
+
+/** One recent agent file-write the extension matches a save against to suppress it. */
+export const harnessAgentFileWriteSchema = z.object({
+  path: worktreeRelativePathSchema,
+  at: z.iso.datetime(),
+});
+
+// The editor extension has no agent session and does not know the server's
+// worktree ids, so it reads the one worktree and the turn context to anchor on.
+/** What GET /me returns: the assessment's worktree and the turn context the extension anchors on. */
+export const harnessIdentitySchema = z.object({
+  assessmentId: z.string().min(1),
+  worktreeId: z.string().min(1),
+  /** The last turn the harness reported completing, for tagging post-turn diff review. */
+  lastTurnCompletedAt: z.iso.datetime().nullable(),
+  recentAgentFileWrites: z
+    .array(harnessAgentFileWriteSchema)
+    .max(HARNESS_RECENT_AGENT_WRITES_LIMIT)
+    .default([]),
+});
+export type HarnessIdentity = z.infer<typeof harnessIdentitySchema>;
+
+/** The query GET /me accepts: the extension's workspace folder, stamped as the worktree path. */
+export const harnessIdentityQuerySchema = z.object({
+  cwd: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS).optional(),
+});
 
 // Every member is `.loose()` so a newer Claude Code that adds fields still parses:
 // the mapper reads only what it knows and an unknown extra rides along untouched.

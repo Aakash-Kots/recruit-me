@@ -13,14 +13,17 @@ import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-sessio
 import {
   claudeHookEventSchema,
   claudeHookSetupQuerySchema,
+  harnessIdentityQuerySchema,
   harnessSetupExchangeSchema,
   harnessTelemetryBatchSchema,
+  type HarnessIdentity,
 } from "@/lib/schemas";
 import type { HarnessPushGrant } from "@/lib/types/harness";
 import type { SessionEventIngestResult } from "@/lib/types/workbench";
 import { env } from "@/env";
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
 import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
+import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
 import { verifyHarnessSetupToken } from "@/server/services/harness/verify-harness-setup-token";
 import { ingestTelemetryBatch } from "@/server/services/workbench/ingest-telemetry-batch";
 import { rateLimitByAssessment } from "../lib/helpers/api/rate-limit-by-assessment";
@@ -55,6 +58,14 @@ const harnessTelemetryRateLimiter = new RateLimiterMemory({
 // never contend, even though the per-minute ceiling is the same.
 const harnessHookRateLimiter = new RateLimiterMemory({
   keyPrefix: "harness-hooks",
+  points: HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
+  duration: RATE_LIMIT_WINDOW_SECONDS,
+});
+
+// The extension polls /me once per flush, so the same per-minute ceiling on its
+// own budget is generous; the limit only bounds a wedged extension re-polling.
+const harnessIdentityRateLimiter = new RateLimiterMemory({
+  keyPrefix: "harness-identity",
   points: HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
   duration: RATE_LIMIT_WINDOW_SECONDS,
 });
@@ -96,6 +107,26 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
           deferRollup: true,
         });
         return c.json<{ data: SessionEventIngestResult }>({ data: ingest }, 200);
+      } catch (error) {
+        return toHarnessErrorResponse(c, error);
+      }
+    },
+  )
+  .get(
+    "/me",
+    harnessAuthMiddleware,
+    rateLimitByAssessment({
+      limiter: harnessIdentityRateLimiter,
+      message: "Too many identity checks.",
+    }),
+    zValidator("query", harnessIdentityQuerySchema),
+    async (c) => {
+      const { assessmentId } = c.get("harness");
+      const { cwd } = c.req.valid("query");
+
+      try {
+        const identity = await loadHarnessIdentity({ assessmentId, cwd });
+        return c.json<{ data: HarnessIdentity }>({ data: identity }, 200);
       } catch (error) {
         return toHarnessErrorResponse(c, error);
       }

@@ -115,6 +115,7 @@ function inputOf(
     sessionCount: 0,
     worktreeCount: 0,
     presentSources: [SessionEventSource.Browser, SessionEventSource.Daemon],
+    heartbeatSources: [SessionEventSource.Browser],
     ...overrides,
   };
 }
@@ -447,11 +448,12 @@ describe("computeWorkbenchMetrics provenance", () => {
     expect(metrics.workbenchCommitShare).toBe(1);
   });
 
-  test("no browser source nulls every browser-derived field but keeps commit share", () => {
+  test("no heartbeat source nulls every presence-derived field but keeps commit share", () => {
     const metrics = computeWorkbenchMetrics(
       inputOf(PROVENANCE_EVENTS, {
         ...COMMIT_OVERRIDE,
         presentSources: [SessionEventSource.Daemon],
+        heartbeatSources: [],
       }),
     );
 
@@ -463,7 +465,7 @@ describe("computeWorkbenchMetrics provenance", () => {
     expect(metrics.workbenchCommitShare).toBe(1);
   });
 
-  test("no daemon source nulls commit share but keeps browser-derived fields", () => {
+  test("no daemon source nulls commit share but keeps presence-derived fields", () => {
     const metrics = computeWorkbenchMetrics(
       inputOf(PROVENANCE_EVENTS, {
         ...COMMIT_OVERRIDE,
@@ -474,5 +476,34 @@ describe("computeWorkbenchMetrics provenance", () => {
     expect(metrics.workbenchCommitShare).toBeNull();
     expect(metrics.activeMs).toBeGreaterThan(0);
     expect(metrics.diffReviewMs).toBe(3_000);
+  });
+
+  test("a harness heartbeat turns the presence group on for an own-harness run", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(PROVENANCE_EVENTS, {
+        presentSources: [SessionEventSource.Harness],
+        heartbeatSources: [SessionEventSource.Harness],
+      }),
+    );
+
+    expect(metrics.activeMs).toBeGreaterThan(0);
+    expect(metrics.diffReviewMs).toBe(3_000);
+    expect(metrics.diffReviewCount).toBe(1);
+    // Own-harness commits arrive via the GitHub App, not the daemon, so the share stays null.
+    expect(metrics.workbenchCommitShare).toBeNull();
+  });
+
+  test("a hooks-only own-harness run with no heartbeat leaves the presence group null", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(PROVENANCE_EVENTS, {
+        presentSources: [SessionEventSource.Harness],
+        heartbeatSources: [],
+      }),
+    );
+
+    expect(metrics.activeMs).toBeNull();
+    expect(metrics.idleMs).toBeNull();
+    expect(metrics.diffReviewMs).toBeNull();
+    expect(metrics.reviewAfterTurnRate).toBeNull();
   });
 });

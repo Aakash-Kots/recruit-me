@@ -6,6 +6,10 @@
 # The harness CLI is its own npm-publishable package; its bundle is built, not committed.
 /harness-cli/node_modules
 /harness-cli/dist
+# The editor extension is its own package; its bundle and .vsix are built, not committed.
+/vscode-extension/node_modules
+/vscode-extension/dist
+/vscode-extension/*.vsix
 .pnp
 .pnp.*
 

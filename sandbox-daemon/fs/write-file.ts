@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { open, readFile, rename, stat } from "node:fs/promises";
 import { FsWriteConflictError } from "@/lib/errors/workbench";
+import { countLineChanges } from "@/lib/helpers/workbench/count-line-changes";
 import { sha256Hex } from "./content-hash.ts";
 import { toSafeWorktreePath } from "./git-safety.ts";
 
@@ -26,37 +27,6 @@ export type WriteWorktreeFileResult = {
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-// A single-hunk approximation, not a full diff: it trims the common head and
-// tail so telemetry sees a plausible +/- without an O(n·m) edit-distance pass.
-function countLineChanges(
-  previous: string,
-  next: string,
-): { added: number; removed: number } {
-  if (previous === next) return { added: 0, removed: 0 };
-
-  const previousLines = previous.split("\n");
-  const nextLines = next.split("\n");
-  const shorter = Math.min(previousLines.length, nextLines.length);
-
-  let start = 0;
-  while (start < shorter && previousLines[start] === nextLines[start]) {
-    start += 1;
-  }
-
-  let previousEnd = previousLines.length;
-  let nextEnd = nextLines.length;
-  while (
-    previousEnd > start &&
-    nextEnd > start &&
-    previousLines[previousEnd - 1] === nextLines[nextEnd - 1]
-  ) {
-    previousEnd -= 1;
-    nextEnd -= 1;
-  }
-
-  return { added: nextEnd - start, removed: previousEnd - start };
-}
 
 // Optimistic-concurrency and crash-atomic: the base hash is checked against the
 // live disk copy first, then the new bytes land through a temp file and rename.

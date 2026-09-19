@@ -18,12 +18,22 @@ describe("SESSION_EVENT_SOURCES_BY_KIND", () => {
     ).toBe(true);
   });
 
-  // Heartbeats are a browser signal; a harness never runs one, so a pushed
-  // heartbeat must be dropped rather than counted as browser presence.
-  test("a harness may not report a browser heartbeat", () => {
+  // The editor extension is the harness's presence source, so a harness heartbeat
+  // is a real signal, not a browser one to drop.
+  test("a harness may report a heartbeat from the editor extension", () => {
     expect(
       SESSION_EVENT_SOURCES_BY_KIND[
         AssessmentSessionEventKind.WorkbenchHeartbeat
+      ].includes(SessionEventSource.Harness),
+    ).toBe(true);
+  });
+
+  // A sandbox transition is the server's to record; no harness ever runs a
+  // sandbox, so the survivor filter still drops a harness-sourced one.
+  test("a harness may not report a server sandbox event", () => {
+    expect(
+      SESSION_EVENT_SOURCES_BY_KIND[
+        AssessmentSessionEventKind.SandboxCreated
       ].includes(SessionEventSource.Harness),
     ).toBe(false);
   });

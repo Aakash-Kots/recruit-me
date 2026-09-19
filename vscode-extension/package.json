@@ -1,0 +1,42 @@
+{
+  "name": "recruit-me-harness",
+  "displayName": "recruit-me: assessment activity",
+  "description": "Reports your editor presence, saves, terminal commands and diff review for a recruit-me own-harness assessment. Captures no agent traffic.",
+  "version": "0.1.0",
+  "type": "module",
+  "publisher": "recruit-me",
+  "private": true,
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      {
+        "command": "recruitMe.connect",
+        "title": "recruit-me: Connect assessment"
+      },
+      {
+        "command": "recruitMe.disconnect",
+        "title": "recruit-me: Disconnect assessment"
+      },
+      {
+        "command": "recruitMe.showStatus",
+        "title": "recruit-me: Show capture status"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "build": "bun run build.ts",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.23",
+    "@types/vscode": "^1.93.0",
+    "@vscode/vsce": "^3.2.1"
+  }
+}

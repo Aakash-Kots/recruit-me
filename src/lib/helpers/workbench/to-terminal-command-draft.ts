@@ -1,39 +1,16 @@
-import {
-  WORKBENCH_TELEMETRY_MAX_DURATION_MS,
-  WORKBENCH_TERMINAL_COMMAND_MAX_CHARS,
-} from "@/lib/constants/workbench";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
-import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
+import { buildTerminalCommandPayload } from "@/lib/helpers/workbench/build-terminal-command-payload";
 import type {
   DaemonTerminalCommandIpcEvent,
   TimedSessionEventDraft,
 } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const NUL_CHARACTER = "\u0000";
-
-// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A cut after a high surrogate would leave half a pair, which jsonb refuses.
-function truncateCommand(command: string): string {
-  const lastCode = command.charCodeAt(WORKBENCH_TERMINAL_COMMAND_MAX_CHARS - 1);
-  const isSplitPair = lastCode >= 0xd800 && lastCode <= 0xdbff;
-
-  return command.slice(
-    0,
-    isSplitPair
-      ? WORKBENCH_TERMINAL_COMMAND_MAX_CHARS - 1
-      : WORKBENCH_TERMINAL_COMMAND_MAX_CHARS,
-  );
-}
-
-// Redacted before truncating, so a secret straddling the cut is still caught.
-// The worktree is the PTY's own id, which is how the drawer names its shells.
+// The worktree is the PTY's own id, which is how the drawer names its shells;
+// redaction, truncation and the duration clamp all live in the shared payload core.
 /** Turn a shell hook's command report into a `terminal_command_executed` draft. */
 export function toTerminalCommandDraft({
   ptyId,
@@ -46,25 +23,19 @@ export function toTerminalCommandDraft({
     character.charCodeAt(0),
   );
   // Non-fatal decoding turns invalid UTF-8 into U+FFFD instead of throwing.
-  const command = redactSecrets(
-    new TextDecoder().decode(bytes).replaceAll(NUL_CHARACTER, ""),
-  );
-  const commandTruncated = command.length > WORKBENCH_TERMINAL_COMMAND_MAX_CHARS;
+  const command = new TextDecoder().decode(bytes);
 
   return {
     draft: {
       kind: AssessmentSessionEventKind.TerminalCommandExecuted,
       worktreeId: ptyId,
       agentSessionId: null,
-      payload: {
-        command: commandTruncated ? truncateCommand(command) : command,
-        commandTruncated,
+      payload: buildTerminalCommandPayload({
+        command,
         exitCode,
-        durationMs: Math.min(
-          Math.max(0, endedAt - startedAt),
-          WORKBENCH_TELEMETRY_MAX_DURATION_MS,
-        ),
-      },
+        startedAtMs: startedAt,
+        endedAtMs: endedAt,
+      }),
     },
     occurredAt: new Date(startedAt),
   };
