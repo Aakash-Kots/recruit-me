@@ -4,11 +4,11 @@ import {
   INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT,
 } from "@/lib/constants/inngest-events";
 import { WORKBENCH_TELEMETRY_LATE_GRACE_MS } from "@/lib/constants/workbench";
-import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import {
   ReasoningSnapshotTrigger,
   SandboxTerminationReason,
 } from "@/lib/enums/workbench";
+import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { executeFreezeCollaboratorActivity } from "../../activities/assessments/freeze-collaborator";
 import { executeLoadAssessmentEnvironmentActivity } from "../../activities/assessments/load-assessment-environment";
 import { executeMarkRepositoryFrozenActivity } from "../../activities/assessments/mark-repository-frozen";
@@ -56,9 +56,9 @@ export const freezeAssessmentRepositoryFunction = inngest.createFunction(
       executeLoadAssessmentEnvironmentActivity({ assessmentId }),
     );
 
-    // A local assessment has no workbench telemetry, so it skips the wait and
-    // the rollup entirely; only a workbench freeze pays the late-telemetry grace.
-    if (environment === AssessmentEnvironment.Workbench) {
+    // A local assessment has no behavioral telemetry, so it skips the wait and
+    // the rollup entirely; only an instrumented freeze pays the late-telemetry grace.
+    if (isInstrumentedEnvironment(environment)) {
       // The last beacon can land after freeze, so settle before the final
       // recompute: this is the one rollup no later batch can correct.
       await step.sleep(

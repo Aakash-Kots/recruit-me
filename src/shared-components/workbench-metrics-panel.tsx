@@ -47,8 +47,8 @@ export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
         <MetricTileGrid columns={3}>
           <MetricTile
             label="Active time"
-            value={formatDurationMs(metrics.activeMs)}
-            detail={`${formatDurationMs(metrics.idleMs)} idle`}
+            value={toDurationValue(metrics.activeMs)}
+            detail={`${toDurationValue(metrics.idleMs)} idle`}
           />
           <MetricTile
             label="Prompts"
@@ -77,8 +77,8 @@ export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
           />
           <MetricTile
             label="Diff review time"
-            value={formatDurationMs(metrics.diffReviewMs)}
-            detail={`${metrics.diffReviewCount} reviews`}
+            value={toDurationValue(metrics.diffReviewMs)}
+            detail={`${toTileValue(metrics.diffReviewCount)} reviews`}
           />
           <MetricTile
             label="Review after turn"

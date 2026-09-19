@@ -94,6 +94,7 @@ async function toAssessmentDashboard({
     case AssessmentDisclosureVersion.V1:
       return { disclosureVersion: version, hasActivity, metrics };
     case AssessmentDisclosureVersion.V2:
+    case AssessmentDisclosureVersion.V3:
       return {
         disclosureVersion: version,
         hasActivity,

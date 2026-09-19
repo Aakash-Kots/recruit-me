@@ -5,6 +5,7 @@ import {
 import {
   AssessmentSessionEventKind,
   DiffRefreshReason,
+  SessionEventSource,
 } from "@/lib/enums/workbench";
 import type {
   ComputeWorkbenchMetricsInput,
@@ -91,6 +92,7 @@ export function computeWorkbenchMetrics({
   countedCommitShas,
   sessionCount,
   worktreeCount,
+  presentSources,
 }: ComputeWorkbenchMetricsInput): WorkbenchMetrics {
   const promptCharCounts: number[] = [];
   const promptTimesBySession = new Map<string, number[]>();
@@ -179,12 +181,17 @@ export function computeWorkbenchMetrics({
   ).length;
   const medianPromptChars = toMedian(promptCharCounts);
 
+  // Provenance gates: a field a source never reported is "not observed" (null),
+  // never a self-reported zero the recruiter would read as a real measurement.
+  const hasBrowser = presentSources.includes(SessionEventSource.Browser);
+  const hasDaemon = presentSources.includes(SessionEventSource.Daemon);
+
   return {
     promptCount,
     medianPromptGapMs: toMedian(toPromptGaps(promptTimesBySession)),
     medianPromptChars: medianPromptChars === null ? null : Math.round(medianPromptChars),
-    activeMs: Math.max(0, presentMs - idleMs),
-    idleMs,
+    activeMs: hasBrowser ? Math.max(0, presentMs - idleMs) : null,
+    idleMs: hasBrowser ? idleMs : null,
     agentTurnCount,
     interruptCount,
     failedTurnCount,
@@ -192,14 +199,16 @@ export function computeWorkbenchMetrics({
     manualSaveCount,
     manualLinesChanged,
     terminalCommandCount,
-    diffReviewMs,
-    diffReviewCount,
+    diffReviewMs: hasBrowser ? diffReviewMs : null,
+    diffReviewCount: hasBrowser ? diffReviewCount : null,
     reviewAfterTurnRate:
-      agentTurnCount === 0 ? null : Math.min(1, reviewAfterTurnCount / agentTurnCount),
+      !hasBrowser || agentTurnCount === 0
+        ? null
+        : Math.min(1, reviewAfterTurnCount / agentTurnCount),
     worktreeCount,
     sessionCount,
     workbenchCommitShare:
-      distinctCountedShas.size === 0
+      !hasDaemon || distinctCountedShas.size === 0
         ? null
         : workbenchPushedCount / distinctCountedShas.size,
     promptQualityMean: toPromptQualityMean(prompts),

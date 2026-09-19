@@ -71,6 +71,7 @@ const SOURCE_FILTER_ORDER: readonly SessionEventSource[] = [
   SessionEventSource.Server,
   SessionEventSource.Daemon,
   SessionEventSource.Browser,
+  SessionEventSource.Harness,
 ];
 
 // Rendered on the server only, so a fixed locale cannot disagree with hydration.

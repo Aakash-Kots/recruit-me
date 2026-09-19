@@ -13,14 +13,15 @@ import type {
 /* Constants */
 // /////////////////////////////////////////////
 
-// A sandbox that exists before its first rollup has activity but no numbers yet;
-// the zero view lets the business see the panel rather than an empty state.
+// An assessment with activity but no rollup yet has no numbers; the zero view
+// lets the business see the panel rather than an empty state.
 const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   events: [],
   prompts: [],
   countedCommitShas: [],
   sessionCount: 0,
   worktreeCount: 0,
+  presentSources: [],
 });
 
 // /////////////////////////////////////////////
@@ -67,12 +68,12 @@ export function resolveWorkbenchDisclosure({
   audience,
   status,
   metrics,
-  hasSandbox,
+  hasActivity,
   prompts,
   sessions,
   reasoning,
 }: ResolveWorkbenchDisclosureInput): WorkbenchDisclosure {
-  if (metrics === null && !hasSandbox) {
+  if (metrics === null && !hasActivity) {
     return { kind: WorkbenchDisclosureKind.NoActivity };
   }
 

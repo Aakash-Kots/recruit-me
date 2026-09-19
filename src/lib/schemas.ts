@@ -79,6 +79,7 @@ import {
   AssessmentEnvironment,
 } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
+import { HarnessTokenPurpose } from "@/lib/enums/harness";
 import {
   ClaimType,
   ClaimVerdict,
@@ -1507,6 +1508,14 @@ export const openWorkbenchSchema = z.object({
 });
 export type OpenWorkbenchInput = z.infer<typeof openWorkbenchSchema>;
 
+/** A candidate minting the push token their own harness pushes telemetry with. */
+export const mintHarnessPushTokenSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type MintHarnessPushTokenInput = z.infer<
+  typeof mintHarnessPushTokenSchema
+>;
+
 /** A candidate asking for a fresh socket access token for a live sandbox. */
 export const refreshWorkbenchAccessSchema = z.object({
   assessmentId: z.string().min(1),
@@ -1750,6 +1759,31 @@ export const workbenchAccessTokenPayloadSchema = z.object({
 });
 export type WorkbenchAccessTokenPayload = z.infer<
   typeof workbenchAccessTokenPayloadSchema
+>;
+
+// Two purposes, two schemas: the push verifier parses against the push schema,
+// so a setup token (a different literal purpose) can never satisfy it, and the
+// reverse holds. Both bind one assessment and carry their own expiry.
+/** What a harness push token asserts: the right to push telemetry for one assessment. */
+export const harnessPushTokenPayloadSchema = z.object({
+  assessmentId: z.string().min(1),
+  purpose: z.literal(HarnessTokenPurpose.Push),
+  /** Epoch milliseconds after which the ingest edge rejects the token. */
+  expiresAt: z.number().int().positive(),
+});
+export type HarnessPushTokenPayload = z.infer<
+  typeof harnessPushTokenPayloadSchema
+>;
+
+/** What a harness setup token asserts: the right to exchange for a push token at install. */
+export const harnessSetupTokenPayloadSchema = z.object({
+  assessmentId: z.string().min(1),
+  purpose: z.literal(HarnessTokenPurpose.Setup),
+  /** Epoch milliseconds after which the setup exchange rejects the token. */
+  expiresAt: z.number().int().positive(),
+});
+export type HarnessSetupTokenPayload = z.infer<
+  typeof harnessSetupTokenPayloadSchema
 >;
 
 /** One worktree of an assessment, as both the daemon and the browser see it. */
@@ -3016,6 +3050,33 @@ export const daemonTelemetryBatchSchema = z.object({
     .default([]),
 });
 export type DaemonTelemetryBatch = z.infer<typeof daemonTelemetryBatchSchema>;
+
+/** One harness session the batch references, upserted before its rows land. */
+export const harnessSessionInputSchema = z.object({
+  providerSessionId: z.string().min(1),
+  provider: z.enum(AgentProviderKind),
+  // The harness's working directory, taken from the first session seen; the
+  // assessment's one worktree is created at this path.
+  worktreePath: z.string().min(1).optional(),
+});
+export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
+
+// The daemon batch plus the sessions it references: a harness names its own
+// sessions by provider id, where a sandbox daemon rode a single known session.
+/** A batch pushed from a candidate's own harness, its assessment named by the token. */
+export const harnessTelemetryBatchSchema = z.object({
+  sentAt: z.iso.datetime(),
+  events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
+  transcript: z
+    .array(agentTranscriptEntryInputSchema)
+    .max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS)
+    .default([]),
+  sessions: z
+    .array(harnessSessionInputSchema)
+    .max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS)
+    .default([]),
+});
+export type HarnessTelemetryBatch = z.infer<typeof harnessTelemetryBatchSchema>;
 
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.

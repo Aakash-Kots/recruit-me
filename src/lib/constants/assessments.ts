@@ -193,6 +193,20 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
         "your Claude account, its billing, or any credential you connect",
       ],
     },
+    {
+      version: AssessmentDisclosureVersion.V3,
+      seen: [
+        "the prompts you send your coding agent and when you send them",
+        "the agent's replies and the tools it ran on your behalf, including file edits, commands and searches, with secrets removed before we store them",
+        "which agent sessions you started, resumed and ended",
+        "your commits and pushes to the assessment repository",
+      ],
+      notSeen: [
+        "your keystrokes, editor, terminal, browser or anything your agent did not do",
+        "anything before you connect the hooks or after you submit",
+        "your Claude account, its billing, or any credential the agent uses",
+      ],
+    },
   ];
 
 /** The disclosure version a candidate accepting today is shown. */
@@ -435,4 +449,11 @@ export const PULL_REQUEST_STATE_TONES: Record<PullRequestState, StatusTone> = {
 export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string> = {
   [AssessmentEnvironment.Local]: "Their own machine",
   [AssessmentEnvironment.Workbench]: "Browser workbench",
+  [AssessmentEnvironment.OwnHarness]: "Their own machine, instrumented",
 };
+
+// The array twin of `isInstrumentedEnvironment`, for `inArray` in SQL where a
+// helper call cannot go. Both must list the same environments.
+/** Environments whose behavioral telemetry flows through the workbench pipeline. */
+export const INSTRUMENTED_ASSESSMENT_ENVIRONMENTS: readonly AssessmentEnvironment[] =
+  [AssessmentEnvironment.Workbench, AssessmentEnvironment.OwnHarness];

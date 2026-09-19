@@ -3,16 +3,15 @@ import {
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
-import {
-  AssessmentEnvironment,
-  AssessmentStatus,
-} from "@/lib/enums/assessments";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import {
   AssessmentInvalidTransitionError,
   AssessmentNoPullRequestError,
   AssessmentNotFoundError,
   AssessmentProvisioningError,
 } from "@/lib/errors/assessments";
+import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { createInstallationOctokit } from "@/server/github/app-auth";
@@ -133,7 +132,7 @@ export async function submitAssessment({
   });
 
   // Freeze and reconcile are independent: the repository stops accepting pushes
-  // while the reconcile reads back whatever the deliveries missed. A workbench
+  // while the reconcile reads back whatever the deliveries missed. An instrumented
   // submission also scores its prompts, now that the conversation is complete.
   await inngest.send([
     {
@@ -146,7 +145,7 @@ export async function submitAssessment({
       name: INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
       data: { assessmentId },
     },
-    ...(found.environment === AssessmentEnvironment.Workbench
+    ...(isInstrumentedEnvironment(toAssessmentEnvironment(found.environment))
       ? [
           {
             id: `workbench-prompts-score-${assessmentId}`,

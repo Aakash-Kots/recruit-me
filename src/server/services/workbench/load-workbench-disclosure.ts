@@ -16,7 +16,6 @@ import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentAgentSession,
   assessmentPrompt,
-  assessmentSandbox,
   assessmentSessionEvent,
   assessmentWorkbenchMetrics,
   assessmentWorktree,
@@ -47,17 +46,19 @@ export async function loadWorkbenchDisclosure({
   status,
   database = dbRead,
 }: LoadWorkbenchDisclosureInput): Promise<WorkbenchDisclosure> {
-  const [metricsRow, sandboxRow, promptRows, sessionRows, reasoning] =
+  const [metricsRow, sessionEventRow, promptRows, sessionRows, reasoning] =
     await Promise.all([
       database
         .select()
         .from(assessmentWorkbenchMetrics)
         .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
         .limit(1),
+      // Any stored event means the assessment has begun reporting; an own-harness
+      // assessment never has a sandbox row, so activity is the honest probe.
       database
-        .select({ id: assessmentSandbox.id })
-        .from(assessmentSandbox)
-        .where(eq(assessmentSandbox.assessmentId, assessmentId))
+        .select({ id: assessmentSessionEvent.id })
+        .from(assessmentSessionEvent)
+        .where(eq(assessmentSessionEvent.assessmentId, assessmentId))
         .limit(1),
       database
         .select({
@@ -111,7 +112,10 @@ export async function loadWorkbenchDisclosure({
     audience,
     status,
     metrics: metricsRow[0] ?? null,
-    hasSandbox: sandboxRow.length > 0,
+    hasActivity:
+      metricsRow.length > 0 ||
+      sessionEventRow.length > 0 ||
+      sessionRows.length > 0,
     prompts: promptRows.map(({ prompt, payload, occurredAt }) =>
       toWorkbenchPromptView({
         prompt,

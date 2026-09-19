@@ -36,6 +36,7 @@ const SOURCE_KIND_TONES: Record<SessionEventSource, TerminalLogKindTone> = {
   [SessionEventSource.Server]: TerminalLogKindTone.Green,
   [SessionEventSource.Daemon]: TerminalLogKindTone.Blue,
   [SessionEventSource.Browser]: TerminalLogKindTone.Muted,
+  [SessionEventSource.Harness]: TerminalLogKindTone.Blue,
 };
 
 // /////////////////////////////////////////////

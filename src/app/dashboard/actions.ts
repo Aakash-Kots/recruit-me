@@ -41,6 +41,7 @@ import {
   disconnectAgentCredentialSchema,
   listCandidateWorkbenchTerminalCommandsSchema,
   loadAgentTranscriptPageSchema,
+  mintHarnessPushTokenSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
   renameWorktreeSchema,
@@ -63,6 +64,7 @@ import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
 import { declineAssessment } from "@/server/services/assessments/decline-assessment";
+import { mintHarnessConnection } from "@/server/services/harness/mint-harness-connection";
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { closeAgentSession } from "@/server/services/workbench/close-agent-session";
@@ -455,6 +457,15 @@ export const openAssessmentWorkbench = createAuthenticatedAction({
   schema: openWorkbenchSchema,
   handler: ({ input, user }) =>
     openWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
+// No sandbox lifecycle: an own-harness assessment runs on the candidate's own
+// machine, so connecting is only minting the tokens and handing back the origin.
+/** Mint the push and setup tokens a candidate connects their own harness with. */
+export const mintHarnessPushToken = createAuthenticatedAction({
+  schema: mintHarnessPushTokenSchema,
+  handler: ({ input, user }) =>
+    mintHarnessConnection({ userId: user.id, assessmentId: input.assessmentId }),
 });
 
 // Separate from opening, because a socket that reconnects after its ten-minute

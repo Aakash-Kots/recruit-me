@@ -3,15 +3,18 @@ import {
   SESSION_EVENT_SOURCES_BY_KIND,
   WORKBENCH_TELEMETRY_MAX_PAYLOAD_CHARS,
 } from "@/lib/constants/workbench";
-import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { SessionEventSource } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { correctEventOccurredAt } from "@/lib/helpers/workbench/correct-event-occurred-at";
 import { isTelemetryIngestOpen } from "@/lib/helpers/workbench/is-telemetry-ingest-open";
 import type { SessionEventInput } from "@/lib/schemas";
-import type { SessionEventIngestResult } from "@/lib/types/workbench";
+import type {
+  SessionEventEmitter,
+  SessionEventIngestResult,
+} from "@/lib/types/workbench";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
@@ -25,14 +28,6 @@ import { findAssessmentForCandidate } from "@/server/services/assessments/helper
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
-
-type SessionEventEmitter =
-  | { source: SessionEventSource.Browser; userId: string; assessmentId: string }
-  | {
-      source: SessionEventSource.Daemon;
-      sandboxId: string;
-      assessmentId: string;
-    };
 
 type RecordSessionEventsInput = {
   emitter: SessionEventEmitter;
@@ -163,7 +158,7 @@ export async function recordSessionEvents({
   const row = await findEmitterAssessment({ emitter, database });
   if (
     !row ||
-    toAssessmentEnvironment(row.environment) !== AssessmentEnvironment.Workbench
+    !isInstrumentedEnvironment(toAssessmentEnvironment(row.environment))
   ) {
     throw new AssessmentNotFoundError();
   }
@@ -190,7 +185,7 @@ export async function recordSessionEvents({
   // this assessment's; a foreign or unknown id is dropped, never inserted.
   const survivors = events.filter(
     (event) =>
-      SESSION_EVENT_SOURCES_BY_KIND[event.kind] === emitter.source &&
+      SESSION_EVENT_SOURCES_BY_KIND[event.kind].includes(emitter.source) &&
       JSON.stringify(event.payload).length <=
         WORKBENCH_TELEMETRY_MAX_PAYLOAD_CHARS &&
       (event.agentSessionId === null ||
@@ -203,7 +198,7 @@ export async function recordSessionEvents({
     return { acceptedCount: 0, duplicateCount: 0, rejectedCount };
   }
 
-  // Only a workbench assessment reaches here, and one is always accepted first.
+  // Only an instrumented assessment reaches here, and one is always accepted first.
   const acceptedAt = row.acceptedAt ?? receivedAt;
   const inserted = await database
     .insert(assessmentSessionEvent)

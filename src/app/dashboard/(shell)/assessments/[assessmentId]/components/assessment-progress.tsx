@@ -1,5 +1,6 @@
 import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
+import { OwnHarnessSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section";
 import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
 import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
 import {
@@ -17,6 +18,7 @@ import type {
   AssessmentDashboard,
   AssessmentPullRequestOption,
 } from "@/lib/types/assessments";
+import type { HarnessActivity } from "@/lib/types/harness";
 import { Alert, AlertDescription, AlertTitle } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -40,6 +42,8 @@ type AssessmentProgressProps = {
   pullRequests: AssessmentPullRequestOption[];
   /** Null before any work could have been read from the repository. */
   dashboard: AssessmentDashboard | null;
+  /** Non-null only for an own-harness assessment the candidate can connect to. */
+  harnessActivity: HarnessActivity | null;
 };
 
 type CandidateWorkbenchSectionProps = {
@@ -60,7 +64,7 @@ function CandidateWorkbenchSection({
 }: CandidateWorkbenchSectionProps) {
   if (
     dashboard === null ||
-    dashboard.disclosureVersion !== AssessmentDisclosureVersion.V2
+    dashboard.disclosureVersion === AssessmentDisclosureVersion.V1
   ) {
     return null;
   }
@@ -117,6 +121,7 @@ export function AssessmentProgress({
   detail,
   pullRequests,
   dashboard,
+  harnessActivity,
 }: AssessmentProgressProps) {
   const isAwaitingRepository =
     detail.status === AssessmentStatus.Accepted && detail.repository === null;
@@ -126,6 +131,9 @@ export function AssessmentProgress({
   const isWorkbenchOpenable =
     detail.status === AssessmentStatus.InProgress &&
     detail.environment === AssessmentEnvironment.Workbench;
+  const isHarnessConnectable =
+    detail.status === AssessmentStatus.InProgress &&
+    detail.environment === AssessmentEnvironment.OwnHarness;
 
   return (
     <div className="flex flex-col gap-6">
@@ -170,6 +178,10 @@ export function AssessmentProgress({
             </Link>
           </Button>
         </div>
+      ) : null}
+
+      {isHarnessConnectable && harnessActivity !== null ? (
+        <OwnHarnessSection assessmentId={detail.id} activity={harnessActivity} />
       ) : null}
 
       {detail.repository === null ? null : (

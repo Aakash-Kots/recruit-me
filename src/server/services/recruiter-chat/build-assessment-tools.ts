@@ -15,6 +15,7 @@ import {
   ReasoningEvidenceKind,
   WorkbenchDisclosureKind,
 } from "@/lib/enums/workbench";
+import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
 import { defineTool } from "@/lib/helpers/recruiter-chat/define-tool";
 import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
 import {
@@ -136,7 +137,8 @@ export function buildAssessmentTools({
         ]);
 
         const workbenchMetrics =
-          dashboard.disclosureVersion === AssessmentDisclosureVersion.V2 &&
+          (dashboard.disclosureVersion === AssessmentDisclosureVersion.V2 ||
+            dashboard.disclosureVersion === AssessmentDisclosureVersion.V3) &&
           dashboard.workbench.kind === WorkbenchDisclosureKind.Available
             ? dashboard.workbench.metrics
             : null;
@@ -206,7 +208,7 @@ export function buildAssessmentTools({
     }),
   ];
 
-  if (disclosureVersion !== AssessmentDisclosureVersion.V2) return baseTools;
+  if (!hasBehavioralDisclosure(disclosureVersion)) return baseTools;
 
   const workbenchTools: ToolDefinition[] = [
     defineTool({

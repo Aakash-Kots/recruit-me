@@ -473,8 +473,21 @@ export type AssessmentDashboardV2 = {
   workbench: WorkbenchDisclosure;
 };
 
+// V3 (own-harness) discloses the same agent signal as V2 and renders the same
+// workbench mirror; the harness pushes those rows instead of a sandbox daemon.
+/** The dashboard an assessment accepted under disclosure V3 renders. */
+export type AssessmentDashboardV3 = {
+  disclosureVersion: AssessmentDisclosureVersion.V3;
+  hasActivity: boolean;
+  metrics: AssessmentMetrics;
+  workbench: WorkbenchDisclosure;
+};
+
 /** What a dashboard loader returns, tagged by the disclosure it was built under. */
-export type AssessmentDashboard = AssessmentDashboardV1 | AssessmentDashboardV2;
+export type AssessmentDashboard =
+  | AssessmentDashboardV1
+  | AssessmentDashboardV2
+  | AssessmentDashboardV3;
 
 // /////////////////////////////////////////////
 /* Human review read models */

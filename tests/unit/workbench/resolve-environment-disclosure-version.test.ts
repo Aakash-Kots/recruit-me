@@ -21,4 +21,10 @@ describe("resolveEnvironmentDisclosureVersion", () => {
       resolveEnvironmentDisclosureVersion(AssessmentEnvironment.Workbench),
     ).toBe(AssessmentDisclosureVersion.V2);
   });
+
+  test("an own-harness assessment is accepted under the own-harness disclosure", () => {
+    expect(
+      resolveEnvironmentDisclosureVersion(AssessmentEnvironment.OwnHarness),
+    ).toBe(AssessmentDisclosureVersion.V3);
+  });
 });

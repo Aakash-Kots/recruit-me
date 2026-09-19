@@ -10,6 +10,7 @@ import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
 import { assessmentChatWsRoutes } from "./routes/assessment-chat-ws";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
+import { harnessRoutes } from "./routes/harness";
 import { workbenchDaemonRoutes } from "./routes/workbench-daemon";
 
 // /////////////////////////////////////////////
@@ -45,6 +46,7 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 
 app.route("/api/webhooks/github", githubWebhookRoutes);
 app.route("/api/workbench/daemon", workbenchDaemonRoutes);
+app.route("/api/harness", harnessRoutes);
 app.route("/api/assessments/chat", assessmentChatWsRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.

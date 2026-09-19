@@ -10,7 +10,6 @@ import {
   WORKBENCH_SYSTEM_ACTOR_ID,
   WORKBENCH_TRANSCRIPT_PAGE_SIZE,
 } from "@/lib/constants/workbench";
-import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import {
   AssessmentSessionEventKind,
   SandboxTerminationReason,
@@ -18,6 +17,7 @@ import {
 } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { SandboxConfigurationError } from "@/lib/errors/workbench";
+import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAgentCredentialStatus } from "@/lib/helpers/workbench/to-agent-credential-status";
 import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
@@ -217,6 +217,15 @@ export function deriveSandboxAccessSecret(sandboxId: string): string {
     .digest("hex");
 }
 
+// The "harness:" prefix guarantees a sandbox secret and a push secret for the
+// same id can never coincide, so a workbench token can never sign a push token.
+/** The per-assessment secret a harness push token is signed and verified under. */
+export function deriveAssessmentPushSecret(assessmentId: string): string {
+  return createHmac("sha256", env.WORKBENCH_DAEMON_SECRET)
+    .update(`harness:${assessmentId}`)
+    .digest("hex");
+}
+
 /** The short-lived credential the browser presents at the daemon's socket upgrade. */
 export async function mintSandboxAccessToken({
   assessmentId,
@@ -328,8 +337,8 @@ export async function findAgentSessionForCandidate({
 }
 
 // Membership is asserted before the lookup, and a local assessment reads as
-// missing: it has no workbench session for a business to look at.
-/** One workbench assessment of a workspace the actor belongs to, or a typed miss. */
+// missing: it has no instrumented session for a business to look at.
+/** One instrumented assessment of a workspace the actor belongs to, or a typed miss. */
 export async function findWorkbenchAssessmentForOrganization({
   organizationId,
   actorUserId,
@@ -349,7 +358,7 @@ export async function findWorkbenchAssessmentForOrganization({
   });
   if (
     !row ||
-    toAssessmentEnvironment(row.environment) !== AssessmentEnvironment.Workbench
+    !isInstrumentedEnvironment(toAssessmentEnvironment(row.environment))
   ) {
     throw new AssessmentNotFoundError();
   }
