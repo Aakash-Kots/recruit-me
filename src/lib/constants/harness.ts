@@ -1,3 +1,6 @@
+import { HarnessRouteSegment } from "@/lib/enums/harness";
+import { AgentProviderKind } from "@/lib/enums/workbench";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -39,6 +42,23 @@ export const HOOK_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
 // hook key always yields the same client event id and dedups on redelivery.
 /** The uuidv5 namespace that turns a hook's natural key into a stable client event id. */
 export const HARNESS_EVENT_NAMESPACE = "a7c1e6d2-9b34-4f88-8e21-0c5d3a9f7b62";
+
+// Copilot posts through Claude Code's shared hook route, so it can only be told
+// apart by the request User-Agent, matched lowercased. PLACEHOLDER: verify these
+// against a captured Copilot User-Agent before trusting the provenance.
+/** Lowercased User-Agent substrings that mark a GitHub Copilot harness on the shared Claude route. */
+export const COPILOT_USER_AGENT_MARKERS = ["copilot"] as const;
+
+// Copilot reads Claude Code's settings file and http hooks, so it rides the same
+// `claude-code` route; each later harness maps to its own segment.
+/** The route segment each provider's hook and setup routes post to. */
+export const HARNESS_PROVIDER_ROUTE_SEGMENTS: Record<
+  AgentProviderKind,
+  HarnessRouteSegment
+> = {
+  [AgentProviderKind.ClaudeCode]: HarnessRouteSegment.ClaudeCode,
+  [AgentProviderKind.Copilot]: HarnessRouteSegment.ClaudeCode,
+};
 
 // Matched against the basename of a Read path; a hit drops the tool output so a
 // secret file's contents never enter the transcript, while the read still shows.

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
-import { HarnessHookTransport } from "@/lib/enums/harness";
+import { HarnessHookTransport, HarnessRouteSegment } from "@/lib/enums/harness";
 import { renderClaudeSetupScript } from "../../../server/lib/helpers/harness/render-claude-setup-script";
 
 // /////////////////////////////////////////////
@@ -10,7 +10,7 @@ import { renderClaudeSetupScript } from "../../../server/lib/helpers/harness/ren
 const API_ORIGIN = "https://tunnel.example.com";
 const SETUP_TOKEN = "v1.setup.token";
 const RUNTIME_PUSH_TOKEN = "v1.push.token";
-const EXPECTED_HOOK_URL = `${API_ORIGIN}/api/harness/hooks/claude-code`;
+const EXPECTED_HOOK_URL = `${API_ORIGIN}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}`;
 
 // /////////////////////////////////////////////
 /* Helpers */

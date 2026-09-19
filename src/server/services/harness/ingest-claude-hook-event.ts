@@ -34,6 +34,8 @@ type IngestClaudeHookEventInput = {
   assessmentId: string;
   event: ClaudeHookEvent;
   receivedAt: Date;
+  /** Which coding agent sent the hook, resolved from the request User-Agent. */
+  provider: AgentProviderKind;
 };
 
 type ComputeStopMetricsInput = {
@@ -127,13 +129,14 @@ export async function ingestClaudeHookEvent({
   assessmentId,
   event,
   receivedAt,
+  provider,
 }: IngestClaudeHookEventInput): Promise<SessionEventIngestResult> {
   const result = await db.transaction(async (tx) => {
     const session = await ensureHarnessAgentSession({
       assessmentId,
       session: {
         providerSessionId: event.session_id,
-        provider: AgentProviderKind.ClaudeCode,
+        provider,
         worktreePath: event.cwd,
       },
       database: tx,
@@ -154,6 +157,7 @@ export async function ingestClaudeHookEvent({
       worktreeId: session.worktreeId,
       sessionTurnCount: session.turnCount,
       stopMetrics,
+      provider,
     });
 
     const ingest = await recordSessionEvents({

@@ -38,6 +38,8 @@ import type { HarnessStopMetrics, MappedClaudeHookEvent } from "@/lib/types/harn
 type MapClaudeHookEventInput = {
   event: ClaudeHookEvent;
   receivedAt: Date;
+  /** Which coding agent sent the hook, stamped onto the session-started event. */
+  provider: AgentProviderKind;
   /** The resolved agent session db id the rows reference. */
   agentSessionId: string;
   /** The session's worktree db id, for the events that require one. */
@@ -145,6 +147,7 @@ function toTurnErrorKind(errorType: string | undefined): AgentTurnErrorKind {
 export async function mapClaudeHookEvent({
   event,
   receivedAt,
+  provider,
   agentSessionId,
   worktreeId,
   sessionTurnCount,
@@ -175,7 +178,7 @@ export async function mapClaudeHookEvent({
         worktreeId,
         agentSessionId,
         payload: {
-          provider: AgentProviderKind.ClaudeCode,
+          provider,
           resumed: event.source === ClaudeSessionStartSource.Resume,
         },
       };

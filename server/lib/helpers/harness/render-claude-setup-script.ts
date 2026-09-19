@@ -2,7 +2,11 @@ import {
   HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS,
   HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
 } from "@/lib/constants/harness";
-import { ClaudeHookEventName, HarnessHookTransport } from "@/lib/enums/harness";
+import {
+  ClaudeHookEventName,
+  HarnessHookTransport,
+  HarnessRouteSegment,
+} from "@/lib/enums/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -93,7 +97,7 @@ set -eu
 
 API_ORIGIN='${apiOrigin}'
 SETUP_TOKEN='${setupToken}'
-HOOK_URL="$API_ORIGIN/api/harness/hooks/claude-code"
+HOOK_URL="$API_ORIGIN/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}"
 SETTINGS_DIR='.claude'
 SETTINGS_FILE="$SETTINGS_DIR/settings.local.json"
 

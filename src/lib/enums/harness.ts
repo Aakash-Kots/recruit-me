@@ -43,3 +43,8 @@ export enum HarnessHookTransport {
   Http = "http",
   Command = "command",
 }
+
+/** The URL path segment a harness's hook and setup routes live under; Copilot shares Claude Code's. */
+export enum HarnessRouteSegment {
+  ClaudeCode = "claude-code",
+}
