@@ -259,6 +259,7 @@ export const assessmentRepositoryStatusEnum = pgEnum(
 export const assessmentEnvironmentEnum = pgEnum("assessment_environment", [
   "local",
   "workbench",
+  "own_harness",
 ]);
 
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
@@ -324,6 +325,7 @@ export const sessionEventSourceEnum = pgEnum("session_event_source", [
   "browser",
   "daemon",
   "server",
+  "harness",
 ]);
 
 export const agentProviderEnum = pgEnum("agent_provider", ["claude_code"]);
@@ -1465,6 +1467,11 @@ export const assessmentAgentSession = pgTable(
       table.status,
     ),
     index("assessment_agent_session_worktree_idx").on(table.worktreeId),
+    // Harness sessions upsert by their provider session id; workbench sessions
+    // leave it null and are excluded by the partial predicate.
+    uniqueIndex("assessment_agent_session_provider_session_idx")
+      .on(table.assessmentId, table.providerSessionId)
+      .where(sql`provider_session_id is not null`),
   ],
 );
 
@@ -1509,8 +1516,10 @@ export const assessmentWorkbenchMetrics = pgTable(
     promptCount: integer("prompt_count").notNull().default(0),
     medianPromptGapMs: bigint("median_prompt_gap_ms", { mode: "number" }),
     medianPromptChars: integer("median_prompt_chars"),
-    activeMs: bigint("active_ms", { mode: "number" }).notNull().default(0),
-    idleMs: bigint("idle_ms", { mode: "number" }).notNull().default(0),
+    // Nullable: browser-derived, so null (not zero) when no browser reported,
+    // as with an own-harness assessment that never had a sandbox tab.
+    activeMs: bigint("active_ms", { mode: "number" }),
+    idleMs: bigint("idle_ms", { mode: "number" }),
     agentTurnCount: integer("agent_turn_count").notNull().default(0),
     interruptCount: integer("interrupt_count").notNull().default(0),
     failedTurnCount: integer("failed_turn_count").notNull().default(0),
@@ -1520,10 +1529,9 @@ export const assessmentWorkbenchMetrics = pgTable(
     terminalCommandCount: integer("terminal_command_count")
       .notNull()
       .default(0),
-    diffReviewMs: bigint("diff_review_ms", { mode: "number" })
-      .notNull()
-      .default(0),
-    diffReviewCount: integer("diff_review_count").notNull().default(0),
+    // Nullable for the same reason as active_ms: diff dwell is a browser signal.
+    diffReviewMs: bigint("diff_review_ms", { mode: "number" }),
+    diffReviewCount: integer("diff_review_count"),
     reviewAfterTurnRate: numeric("review_after_turn_rate", {
       precision: 5,
       scale: 4,
