@@ -50,6 +50,12 @@ function toSetupCommand(connection: HarnessConnection): string {
   return `curl -fsSL "${connection.apiOrigin}/api/harness/setup/claude-code?token=${connection.setupToken}" | sh`;
 }
 
+// The published CLI is the install path for Windows and anyone who will not pipe
+// to sh: it spools on-device, redacts locally, and enriches turns with token use.
+function toCliCommand(connection: HarnessConnection): string {
+  return `bunx @recruit-me/harness connect ${connection.pushToken} --api ${connection.apiOrigin}`;
+}
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
@@ -95,6 +101,10 @@ function ConnectionInstructions({ connection }: ConnectionInstructionsProps) {
       <CopyableCommand
         label="Run this in your assessment clone"
         command={toSetupCommand(connection)}
+      />
+      <CopyableCommand
+        label="Or, with the CLI (Windows, offline spooling, on-device redaction)"
+        command={toCliCommand(connection)}
       />
       <div className="border-border flex flex-col gap-2 border-t pt-3">
         <span className="text-muted-foreground text-xs">

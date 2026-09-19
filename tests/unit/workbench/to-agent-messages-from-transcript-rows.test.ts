@@ -197,4 +197,28 @@ describe("toAgentMessagesFromTranscriptRows", () => {
       },
     ]);
   });
+
+  test("renders the redacted-on-device note the CLI's server insert reserves at ordinal -1", () => {
+    const messages = toAgentMessagesFromTranscriptRows({
+      agentSessionId: SESSION_ID,
+      rows: [
+        row(0, AgentMessageRole.User, {
+          kind: AgentTranscriptEntryKind.UserPrompt,
+          text: "hi",
+        }),
+        row(-1, AgentMessageRole.System, {
+          kind: AgentTranscriptEntryKind.SystemNote,
+          note: AgentSystemNoteKind.RedactedOnDevice,
+        }),
+      ],
+    });
+
+    // The reserved negative ordinal sorts the note to the front of the session.
+    expect(messages[0]).toEqual({
+      kind: AgentMessageKind.SystemNote,
+      id: "as_1:-1",
+      ordinal: -1,
+      note: { kind: AgentSystemNoteViewKind.RedactedOnDevice },
+    });
+  });
 });

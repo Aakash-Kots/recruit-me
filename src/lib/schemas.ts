@@ -3062,6 +3062,9 @@ export const harnessSessionInputSchema = z.object({
   // The harness's working directory, taken from the first session seen; the
   // assessment's one worktree is created at this path.
   worktreePath: z.string().min(1).optional(),
+  // The capture CLI redacts on-device before pushing; the server records the fact
+  // once per session so a recruiter knows the text was scrubbed before it left.
+  redactedOnDevice: z.boolean().optional(),
 });
 export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
 

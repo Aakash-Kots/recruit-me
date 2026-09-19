@@ -419,7 +419,8 @@ export type AgentTranscriptPage = {
 export type AgentSystemNoteView =
   | { kind: AgentSystemNoteViewKind.TurnInterrupted }
   | { kind: AgentSystemNoteViewKind.TurnFailed; errorKind: AgentTurnErrorKind }
-  | { kind: AgentSystemNoteViewKind.SandboxRecreated };
+  | { kind: AgentSystemNoteViewKind.SandboxRecreated }
+  | { kind: AgentSystemNoteViewKind.RedactedOnDevice };
 
 // Every arm carries the ordinal it was reserved at, which is what makes a
 // replayed frame replace its message instead of appending a second one.

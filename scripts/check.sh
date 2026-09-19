@@ -27,11 +27,12 @@ PIDS=()
 # Phase 1: lint + test in parallel
 # The daemon bundles `src/lib`, so a shared module that quietly drags in a
 # `node:`-only or infra import must fail here rather than in a candidate's box.
-PHASE1_CHECKS=("lint" "test" "daemon")
+PHASE1_CHECKS=("lint" "test" "daemon" "harness")
 PHASE1_COMMANDS=(
   "bun run lint"
   "bun run test"
   "bun run daemon:check"
+  "bun run harness:check"
 )
 
 echo ""
@@ -66,7 +67,7 @@ echo ""
 bunx tsc --noEmit > "$TMPDIR/typecheck.out" 2>&1
 echo $? > "$TMPDIR/typecheck.exit"
 
-CHECKS=("lint" "test" "daemon" "build" "typecheck")
+CHECKS=("lint" "test" "daemon" "harness" "build" "typecheck")
 
 echo ""
 echo "========================================"
