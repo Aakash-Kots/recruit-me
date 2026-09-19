@@ -6,7 +6,6 @@ import {
   AgentSessionDispatchKind,
   AgentSessionStatus,
   AgentStreamEventKind,
-  AgentSystemNoteViewKind,
   AgentTranscriptEntryKind,
   AgentTurnOutcome,
   ControlServerFrameKind,
@@ -15,6 +14,7 @@ import {
 } from "@/lib/enums/workbench";
 import { deriveSessionTitle } from "@/lib/helpers/workbench/derive-session-title";
 import { toOutcomeNote } from "@/lib/helpers/workbench/to-outcome-note";
+import { toSystemNoteViewKind } from "@/lib/helpers/workbench/to-system-note-view-kind";
 import {
   toAgentMessageId,
   toPendingAgentMessageId,
@@ -520,7 +520,7 @@ function applyHistoryRow(
 
     case AgentTranscriptEntryKind.SystemNote:
       return upsertNote(session, row.ordinal, {
-        kind: AgentSystemNoteViewKind.SandboxRecreated,
+        kind: toSystemNoteViewKind(row.entry.note),
       });
   }
 }

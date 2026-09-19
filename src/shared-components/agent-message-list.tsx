@@ -97,6 +97,8 @@ function toSystemNoteCopy(note: AgentSystemNoteView): string {
       return TURN_FAILED_COPY[note.errorKind];
     case AgentSystemNoteViewKind.SandboxRecreated:
       return "The sandbox was recreated, so Claude no longer remembers this conversation.";
+    case AgentSystemNoteViewKind.RedactedOnDevice:
+      return "This session's text was redacted on the candidate's machine before it was sent.";
   }
 }
 

@@ -387,6 +387,7 @@ export enum AgentTurnOutcome {
 /** A persisted system note kind (render-only notes live in 06c's AgentSystemNoteView). */
 export enum AgentSystemNoteKind {
   SandboxRecreated = "sandbox_recreated",
+  RedactedOnDevice = "redacted_on_device",
 }
 
 /** The supervisor frames the daemon sends beside the seven stream kinds. */
@@ -445,6 +446,7 @@ export enum AgentSystemNoteViewKind {
   TurnInterrupted = "turn_interrupted",
   TurnFailed = "turn_failed",
   SandboxRecreated = "sandbox_recreated",
+  RedactedOnDevice = "redacted_on_device",
 }
 
 /** Where a click-driven panel is between "never asked" and "showing a page". */

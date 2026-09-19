@@ -1,0 +1,21 @@
+{
+  "name": "@recruit-me/harness",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "recruit-me-harness": "./dist/harness.js"
+  },
+  "files": ["dist"],
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "scripts": {
+    "start": "bun run main.ts",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "build": "bun run build.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.23"
+  }
+}
