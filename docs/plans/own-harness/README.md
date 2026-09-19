@@ -82,6 +82,7 @@ Hook timeouts are seconds, not minutes. A hook failure is non-blocking. When our
 | 04 | — | — (new allowed kinds for the harness source only) |
 | 05 | — | `agent_provider` + one value per adapter shipped (`copilot`, `cursor`, `codex`, `gemini`) |
 | 06 | — | — |
+| 07 | `assessment_worktree` +4 cols +git-key index; `assessment_agent_session` +3 cols, rewritten partial unique index | — |
 
 Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src/lib/enums/` in the same change; `src/server/db/migrations/` is never edited by hand.
 
@@ -95,8 +96,9 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 | 04 | [04-editor-extension.md](04-editor-extension.md) | Optional VS Code-family extension for human behavioral signal | 01 |
 | 05 | [05-other-harnesses.md](05-other-harnesses.md) | Copilot, Cursor, Codex and Gemini hook adapters; gateway recorded as rejected | 01, 02 |
 | 06 | [06-recruiter-provenance.md](06-recruiter-provenance.md) | Provenance labels, coverage notes, absent-metric reasons, candidate connection status | 01 (grows with 02–05) |
+| 07 | [07-working-topology.md](07-working-topology.md) | Real git branch, one worktree per real git worktree, base-branch lineage, sub-agent session tree | 01, 02, 03 |
 
-The spine is 01 then 02. After 01, an own-harness assessment exists end to end: a brief is issued with the new environment, accepted under V3, a token is minted, a `curl` batch lands, the rollup runs, and the recruiter sees metrics. After 02, that is real for Claude Code with nothing installed. Everything after is optional depth: 03 for candidates who want offline safety and token usage, 04 for keystroke-level behavior, 05 for other harnesses, 06 for the presentation that keeps self-reported data honest.
+The spine is 01 then 02. After 01, an own-harness assessment exists end to end: a brief is issued with the new environment, accepted under V3, a token is minted, a `curl` batch lands, the rollup runs, and the recruiter sees metrics. After 02, that is real for Claude Code with nothing installed. Everything after is optional depth: 03 for candidates who want offline safety and token usage, 04 for keystroke-level behavior, 05 for other harnesses, 06 for the presentation that keeps self-reported data honest, 07 for the real working topology (git branch, one row per real worktree, base-branch lineage and the sub-agent tree). 07 revises 01's "one worktree per assessment" to one per real git worktree and reverses 02's dropping of sub-agent events; it depends on 03 for the git dimensions, since only the CLI can read git on the candidate's machine.
 
 ## Glossary
 
