@@ -93,6 +93,7 @@ export function computeWorkbenchMetrics({
   sessionCount,
   worktreeCount,
   presentSources,
+  heartbeatSources,
 }: ComputeWorkbenchMetricsInput): WorkbenchMetrics {
   const promptCharCounts: number[] = [];
   const promptTimesBySession = new Map<string, number[]>();
@@ -183,15 +184,17 @@ export function computeWorkbenchMetrics({
 
   // Provenance gates: a field a source never reported is "not observed" (null),
   // never a self-reported zero the recruiter would read as a real measurement.
-  const hasBrowser = presentSources.includes(SessionEventSource.Browser);
+  // Presence and diff review need a heartbeat-bearing source (the browser, or the
+  // editor extension on an own-harness run), not the browser specifically.
+  const hasPresenceSignal = heartbeatSources.length > 0;
   const hasDaemon = presentSources.includes(SessionEventSource.Daemon);
 
   return {
     promptCount,
     medianPromptGapMs: toMedian(toPromptGaps(promptTimesBySession)),
     medianPromptChars: medianPromptChars === null ? null : Math.round(medianPromptChars),
-    activeMs: hasBrowser ? Math.max(0, presentMs - idleMs) : null,
-    idleMs: hasBrowser ? idleMs : null,
+    activeMs: hasPresenceSignal ? Math.max(0, presentMs - idleMs) : null,
+    idleMs: hasPresenceSignal ? idleMs : null,
     agentTurnCount,
     interruptCount,
     failedTurnCount,
@@ -199,10 +202,10 @@ export function computeWorkbenchMetrics({
     manualSaveCount,
     manualLinesChanged,
     terminalCommandCount,
-    diffReviewMs: hasBrowser ? diffReviewMs : null,
-    diffReviewCount: hasBrowser ? diffReviewCount : null,
+    diffReviewMs: hasPresenceSignal ? diffReviewMs : null,
+    diffReviewCount: hasPresenceSignal ? diffReviewCount : null,
     reviewAfterTurnRate:
-      !hasBrowser || agentTurnCount === 0
+      !hasPresenceSignal || agentTurnCount === 0
         ? null
         : Math.min(1, reviewAfterTurnCount / agentTurnCount),
     worktreeCount,

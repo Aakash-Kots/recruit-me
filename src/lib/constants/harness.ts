@@ -49,3 +49,38 @@ export const HARNESS_SENSITIVE_FILE_PATTERNS = [
   "id_*",
   "*.key",
 ] as const;
+
+// /////////////////////////////////////////////
+/* Editor extension */
+// /////////////////////////////////////////////
+
+// One reading below WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS, so a beat that lands a
+// little late still caps to a full interval and never reads as time away.
+/** How often the connected extension reports the candidate is still present. */
+export const HARNESS_HEARTBEAT_INTERVAL_MS = 30_000;
+
+// A save this close to an agent's own write is the agent's edit landing on disk,
+// not the candidate typing, so it is dropped rather than counted as a manual save.
+/** How near an agent file-write a save must fall to be suppressed as agent-caused. */
+export const HARNESS_AGENT_SAVE_SUPPRESSION_MS = 2_000;
+
+// A diff opened within this of a turn finishing is the candidate reviewing that
+// turn's output, which is what the review-after-turn rate is meant to measure.
+/** How soon after a turn a diff dwell must start to count as reviewing that turn. */
+export const HARNESS_DIFF_REVIEW_WINDOW_MS = 2 * 60 * 1000;
+
+// Only writes within the suppression window can ever match a save, so the list
+// the identity endpoint returns is capped to the most recent handful.
+/** The most recent agent file-writes GET /me returns for save suppression. */
+export const HARNESS_RECENT_AGENT_WRITES_LIMIT = 50;
+
+// Bounds how far back agent writes are looked up so the list is the last few
+// turns' worth, not the whole assessment's history.
+/** How far back GET /me looks for recent agent file-writes. */
+export const HARNESS_RECENT_AGENT_WRITES_WINDOW_MS = 5 * 60 * 1000;
+
+// Derived from the extension's publisher and name in vscode-extension/package.json;
+// shared so the dashboard link and the extension's own "open Marketplace" agree.
+/** The Marketplace listing for the VS Code-family editor extension. */
+export const HARNESS_EXTENSION_MARKETPLACE_URL =
+  "https://marketplace.visualstudio.com/items?itemName=recruit-me.recruit-me-harness";

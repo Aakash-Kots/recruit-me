@@ -190,7 +190,8 @@ export const WORKBENCH_TERMINAL_SCROLLBACK = 5_000;
 // Exhaustive on purpose: a new kind cannot compile until someone decides which
 // edges may post it, and server kinds are never accepted from any edge. The
 // agent kinds accept the harness source too, since an own-harness assessment
-// reports the same lifecycle without a sandbox daemon.
+// reports the same lifecycle without a sandbox daemon; the human-behavior kinds
+// accept it as well, since the editor extension is the harness's presence source.
 /** The edges each session event kind may arrive through. */
 export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   AssessmentSessionEventKind,
@@ -203,6 +204,7 @@ export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   [AssessmentSessionEventKind.SandboxBooted]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.TerminalCommandExecuted]: [
     SessionEventSource.Daemon,
+    SessionEventSource.Harness,
   ],
   [AssessmentSessionEventKind.BranchPushed]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.AgentCredentialConnected]: [
@@ -238,21 +240,39 @@ export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   ],
   [AssessmentSessionEventKind.WorktreeCreated]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.WorktreeDeleted]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.FileSaved]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.FileSaved]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
   [AssessmentSessionEventKind.PreviewPortOpened]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.PreviewPortClosed]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.WorkbenchOpened]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.WorkbenchHeartbeat]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.WorkbenchHeartbeat]: [
+    SessionEventSource.Browser,
+    SessionEventSource.Harness,
+  ],
   [AssessmentSessionEventKind.VisibilityChanged]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.IdleStarted]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.IdleEnded]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.IdleStarted]: [
+    SessionEventSource.Browser,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.IdleEnded]: [
+    SessionEventSource.Browser,
+    SessionEventSource.Harness,
+  ],
   [AssessmentSessionEventKind.PanelToggled]: [SessionEventSource.Browser],
   [AssessmentSessionEventKind.TerminalToggled]: [SessionEventSource.Browser],
   [AssessmentSessionEventKind.TabSwitched]: [SessionEventSource.Browser],
   [AssessmentSessionEventKind.WorktreeSwitched]: [SessionEventSource.Browser],
   [AssessmentSessionEventKind.FileOpened]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.DiffPanelDwell]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.DiffFileViewed]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.DiffPanelDwell]: [
+    SessionEventSource.Browser,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.DiffFileViewed]: [
+    SessionEventSource.Browser,
+    SessionEventSource.Harness,
+  ],
   [AssessmentSessionEventKind.PreviewOpened]: [SessionEventSource.Browser],
 };
 

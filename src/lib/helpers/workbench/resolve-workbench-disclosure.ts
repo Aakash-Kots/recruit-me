@@ -22,6 +22,7 @@ const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   sessionCount: 0,
   worktreeCount: 0,
   presentSources: [],
+  heartbeatSources: [],
 });
 
 // /////////////////////////////////////////////

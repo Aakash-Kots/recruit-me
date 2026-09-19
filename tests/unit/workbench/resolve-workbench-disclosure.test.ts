@@ -19,6 +19,7 @@ const METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   sessionCount: 1,
   worktreeCount: 1,
   presentSources: [SessionEventSource.Harness],
+  heartbeatSources: [],
 });
 
 // /////////////////////////////////////////////

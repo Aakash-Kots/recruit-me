@@ -1,7 +1,11 @@
 import { and, asc, eq } from "drizzle-orm";
-import { PromptScoreStatus } from "@/lib/enums/workbench";
+import {
+  AssessmentSessionEventKind,
+  PromptScoreStatus,
+} from "@/lib/enums/workbench";
 import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
+import { toSessionEventSource } from "@/lib/helpers/workbench/to-session-event-source";
 import type {
   RecomputeWorkbenchMetricsResult,
   StoredSessionEvent,
@@ -56,6 +60,7 @@ export async function recomputeWorkbenchMetrics({
     commitRows,
     promptRows,
     sourceCounts,
+    heartbeatSourceRows,
   ] = await Promise.all([
       database
         .select({
@@ -103,6 +108,20 @@ export async function recomputeWorkbenchMetrics({
           ),
         ),
       countAssessmentEventsBySource({ assessmentId, database }),
+      // Which sources emitted presence, so the presence and diff-review group
+      // counts as observed only when a heartbeat-bearing source actually reported.
+      database
+        .selectDistinct({ source: assessmentSessionEvent.source })
+        .from(assessmentSessionEvent)
+        .where(
+          and(
+            eq(assessmentSessionEvent.assessmentId, assessmentId),
+            eq(
+              assessmentSessionEvent.kind,
+              AssessmentSessionEventKind.WorkbenchHeartbeat,
+            ),
+          ),
+        ),
     ]);
 
   // The one cast: the column types cannot narrow into the per-kind payload union,
@@ -118,6 +137,10 @@ export async function recomputeWorkbenchMetrics({
     sessionCount: agentSessionRows.length,
     worktreeCount: worktreeRows.length,
     presentSources: sourceCounts.map((sourceCount) => sourceCount.source),
+    heartbeatSources: heartbeatSourceRows.flatMap((row) => {
+      const source = toSessionEventSource(row.source);
+      return source === null ? [] : [source];
+    }),
   });
 
   await upsertWorkbenchMetrics({ assessmentId, metrics, database });

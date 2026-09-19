@@ -5,10 +5,12 @@ import {
   CircleNotch,
   Copy,
   Plugs,
+  PuzzlePiece,
   Terminal,
 } from "@phosphor-icons/react";
 import { useState } from "react";
 import { mintHarnessPushToken } from "@/app/dashboard/actions";
+import { HARNESS_EXTENSION_MARKETPLACE_URL } from "@/lib/constants/harness";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type { HarnessActivity, HarnessConnection } from "@/lib/types/harness";
 import { Button } from "@/shadcn-components/button";
@@ -112,6 +114,22 @@ function ConnectionInstructions({ connection }: ConnectionInstructionsProps) {
         </span>
         <CopyableCommand label="Ingest origin" command={connection.apiOrigin} />
         <CopyableCommand label="Push token" command={connection.pushToken} />
+      </div>
+      <div className="border-border flex flex-col gap-2 border-t pt-3">
+        <span className="text-muted-foreground text-xs">
+          Using VS Code, Cursor, or Windsurf? Install the extension and connect it
+          with the ingest origin and push token above — it reports your editor
+          presence, saves, and diff review alongside the hooks.
+        </span>
+        <a
+          href={HARNESS_EXTENSION_MARKETPLACE_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="text-primary flex w-fit cursor-pointer items-center gap-1 text-xs underline"
+        >
+          <PuzzlePiece aria-hidden />
+          Get the recruit-me editor extension
+        </a>
       </div>
       <div className="text-muted-foreground flex items-center gap-2 text-xs">
         <CircleNotch className="animate-spin" aria-hidden />
