@@ -328,7 +328,10 @@ export const sessionEventSourceEnum = pgEnum("session_event_source", [
   "harness",
 ]);
 
-export const agentProviderEnum = pgEnum("agent_provider", ["claude_code"]);
+export const agentProviderEnum = pgEnum("agent_provider", [
+  "claude_code",
+  "copilot",
+]);
 
 export const agentCredentialStatusEnum = pgEnum("agent_credential_status", [
   "active",

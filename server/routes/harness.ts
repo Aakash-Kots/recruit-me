@@ -6,9 +6,10 @@ import {
   HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
   HOOK_BODY_LIMIT_BYTES,
 } from "@/lib/constants/harness";
-import { HarnessHookTransport } from "@/lib/enums/harness";
+import { HarnessHookTransport, HarnessRouteSegment } from "@/lib/enums/harness";
 import { SessionEventSource } from "@/lib/enums/workbench";
 import { HarnessNotConnectableError } from "@/lib/errors/harness";
+import { detectHookProvider } from "@/lib/helpers/harness/detect-hook-provider";
 import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-session-events";
 import {
   claudeHookEventSchema,
@@ -133,7 +134,7 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     },
   )
   .post(
-    "/hooks/claude-code",
+    `/hooks/${HarnessRouteSegment.ClaudeCode}`,
     harnessAuthMiddleware,
     bodyLimit({ maxSize: HOOK_BODY_LIMIT_BYTES }),
     rateLimitByAssessment({
@@ -150,13 +151,14 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       const receivedAt = new Date();
       const event = c.req.valid("json");
       const { assessmentId } = c.get("harness");
+      const provider = detectHookProvider(c.req.header("User-Agent"));
 
       // A subagent's hooks would double-count a turn; only the top-level agent's
       // events are telemetry.
       if (event.agent_id) return c.json({}, 200);
 
       try {
-        await ingestClaudeHookEvent({ assessmentId, event, receivedAt });
+        await ingestClaudeHookEvent({ assessmentId, event, receivedAt, provider });
       } catch {
         // A hook blocks the candidate's turn until we answer, so an ingest fault
         // is swallowed to a 200 rather than held open or surfaced as a retry.
@@ -165,7 +167,7 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     },
   )
   .get(
-    "/setup/claude-code",
+    `/setup/${HarnessRouteSegment.ClaudeCode}`,
     zValidator("query", claudeHookSetupQuerySchema),
     async (c) => {
       try {

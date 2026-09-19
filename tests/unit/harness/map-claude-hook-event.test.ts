@@ -41,7 +41,11 @@ const NO_METRICS: HarnessStopMetrics = { durationMs: 0, toolUseCount: 0 };
 /* Helpers */
 // /////////////////////////////////////////////
 
-function map(event: ClaudeHookEvent, stopMetrics: HarnessStopMetrics = NO_METRICS) {
+function map(
+  event: ClaudeHookEvent,
+  stopMetrics: HarnessStopMetrics = NO_METRICS,
+  provider: AgentProviderKind = AgentProviderKind.ClaudeCode,
+) {
   return mapClaudeHookEvent({
     event,
     receivedAt: RECEIVED_AT,
@@ -49,6 +53,7 @@ function map(event: ClaudeHookEvent, stopMetrics: HarnessStopMetrics = NO_METRIC
     worktreeId: WORKTREE_ID,
     sessionTurnCount: 3,
     stopMetrics,
+    provider,
   });
 }
 
@@ -67,6 +72,17 @@ describe("mapClaudeHookEvent", () => {
     expect(event?.kind).toBe(AssessmentSessionEventKind.AgentSessionStarted);
     expect(event?.payload).toEqual({
       provider: AgentProviderKind.ClaudeCode,
+      resumed: false,
+    });
+  });
+
+  test("a SessionStart stamps the provider it was told the hook came from", async () => {
+    const [event] = (
+      await map(sessionStartStartupFixture, NO_METRICS, AgentProviderKind.Copilot)
+    ).sessionEvents;
+
+    expect(event?.payload).toEqual({
+      provider: AgentProviderKind.Copilot,
       resumed: false,
     });
   });

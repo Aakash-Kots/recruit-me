@@ -303,6 +303,7 @@ export enum SessionEventSource {
 /** Which coding agent a candidate connected. */
 export enum AgentProviderKind {
   ClaudeCode = "claude_code",
+  Copilot = "copilot",
 }
 
 // Mirrors the `agent_credential_status` pgEnum in schema.ts.

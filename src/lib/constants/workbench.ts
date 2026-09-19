@@ -1,4 +1,5 @@
 import {
+  AgentProviderKind,
   AssessmentSessionEventKind,
   SessionEventSource,
   WorkbenchSandboxStatus,
@@ -186,6 +187,14 @@ export const WORKBENCH_TERMINAL_MAX_DIMENSION = 1_000;
 
 /** How many lines of scrollback each worktree's terminal keeps in the browser. */
 export const WORKBENCH_TERMINAL_SCROLLBACK = 5_000;
+
+// The single place a provider enum value becomes English, so every recruiter
+// surface and later harness adapter humanizes provenance the same way.
+/** The human-readable name for each coding agent a candidate can connect. */
+export const AGENT_PROVIDER_LABELS: Record<AgentProviderKind, string> = {
+  [AgentProviderKind.ClaudeCode]: "Claude Code",
+  [AgentProviderKind.Copilot]: "Copilot",
+};
 
 // Exhaustive on purpose: a new kind cannot compile until someone decides which
 // edges may post it, and server kinds are never accepted from any edge. The

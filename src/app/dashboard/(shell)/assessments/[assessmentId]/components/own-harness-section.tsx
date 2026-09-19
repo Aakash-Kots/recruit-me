@@ -10,7 +10,12 @@ import {
 } from "@phosphor-icons/react";
 import { useState } from "react";
 import { mintHarnessPushToken } from "@/app/dashboard/actions";
-import { HARNESS_EXTENSION_MARKETPLACE_URL } from "@/lib/constants/harness";
+import {
+  HARNESS_EXTENSION_MARKETPLACE_URL,
+  HARNESS_PROVIDER_ROUTE_SEGMENTS,
+} from "@/lib/constants/harness";
+import { AGENT_PROVIDER_LABELS } from "@/lib/constants/workbench";
+import { AgentProviderKind } from "@/lib/enums/workbench";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type { HarnessActivity, HarnessConnection } from "@/lib/types/harness";
 import { Button } from "@/shadcn-components/button";
@@ -27,10 +32,17 @@ type OwnHarnessSectionProps = {
 
 type ConnectFlowProps = {
   assessmentId: string;
+  provider: AgentProviderKind;
 };
 
 type ConnectionInstructionsProps = {
   connection: HarnessConnection;
+  provider: AgentProviderKind;
+};
+
+type ProviderPickerProps = {
+  selectedProvider: AgentProviderKind;
+  onSelect: (provider: AgentProviderKind) => void;
 };
 
 type CopyableCommandProps = {
@@ -43,13 +55,36 @@ type ConnectedStatusProps = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// The order the provider toggles render in; Claude Code is the default first.
+const PROVIDER_OPTIONS: readonly AgentProviderKind[] = [
+  AgentProviderKind.ClaudeCode,
+  AgentProviderKind.Copilot,
+];
+
+// Copilot reads Claude Code's settings file and http hooks, so the same one-liner
+// wires it up; only this copy tells the candidate which agent to start.
+const PROVIDER_BLURBS: Record<AgentProviderKind, string> = {
+  [AgentProviderKind.ClaudeCode]:
+    "Work this assessment in your own Claude Code. Run one command in your clone and every prompt, tool call, and reply is pushed here as you work — nothing is installed and nothing is committed to the repo.",
+  [AgentProviderKind.Copilot]:
+    "Work this assessment in GitHub Copilot. Run one command in your clone and every prompt, tool call, and reply is pushed here as you work — nothing is installed and nothing is committed to the repo.",
+};
+
+// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 // The candidate pipes this into `sh`; it exchanges the setup token for a push
 // token, writes .claude/settings.local.json, and git-ignores it locally.
-function toSetupCommand(connection: HarnessConnection): string {
-  return `curl -fsSL "${connection.apiOrigin}/api/harness/setup/claude-code?token=${connection.setupToken}" | sh`;
+function toSetupCommand(
+  connection: HarnessConnection,
+  provider: AgentProviderKind,
+): string {
+  const segment = HARNESS_PROVIDER_ROUTE_SEGMENTS[provider];
+  return `curl -fsSL "${connection.apiOrigin}/api/harness/setup/${segment}?token=${connection.setupToken}" | sh`;
 }
 
 // The published CLI is the install path for Windows and anyone who will not pipe
@@ -94,15 +129,43 @@ function CopyableCommand({ label, command }: CopyableCommandProps) {
   );
 }
 
+/** A radio row that picks which coding agent the candidate will connect. */
+function ProviderPicker({ selectedProvider, onSelect }: ProviderPickerProps) {
+  return (
+    <div role="radiogroup" aria-label="Coding agent" className="flex gap-2">
+      {PROVIDER_OPTIONS.map((provider) => {
+        const isSelected = provider === selectedProvider;
+        return (
+          <Button
+            key={provider}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            variant={isSelected ? "default" : "outline"}
+            size="sm"
+            className="cursor-pointer"
+            onClick={() => onSelect(provider)}
+          >
+            {AGENT_PROVIDER_LABELS[provider]}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 // The one-liner is the happy path; the fallback lets a candidate who will not
 // pipe to sh configure the hook by hand from the same tokens.
 /** The install one-liner plus the manual origin/token fallback. */
-function ConnectionInstructions({ connection }: ConnectionInstructionsProps) {
+function ConnectionInstructions({
+  connection,
+  provider,
+}: ConnectionInstructionsProps) {
   return (
     <div className="flex flex-col gap-4">
       <CopyableCommand
         label="Run this in your assessment clone"
-        command={toSetupCommand(connection)}
+        command={toSetupCommand(connection, provider)}
       />
       <CopyableCommand
         label="Or, with the CLI (Windows, offline spooling, on-device redaction)"
@@ -140,7 +203,7 @@ function ConnectionInstructions({ connection }: ConnectionInstructionsProps) {
 }
 
 /** The token generator and, once minted, the install instructions. */
-function ConnectFlow({ assessmentId }: ConnectFlowProps) {
+function ConnectFlow({ assessmentId, provider }: ConnectFlowProps) {
   const [connection, setConnection] = useState<HarnessConnection | null>(null);
   const [isMinting, setIsMinting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -158,7 +221,7 @@ function ConnectFlow({ assessmentId }: ConnectFlowProps) {
   }
 
   if (connection !== null) {
-    return <ConnectionInstructions connection={connection} />;
+    return <ConnectionInstructions connection={connection} provider={provider} />;
   }
 
   return (
@@ -204,6 +267,9 @@ export function OwnHarnessSection({
   assessmentId,
   activity,
 }: OwnHarnessSectionProps) {
+  const [selectedProvider, setSelectedProvider] = useState<AgentProviderKind>(
+    AgentProviderKind.ClaudeCode,
+  );
   const isConnected = activity.eventCount > 0;
 
   return (
@@ -215,16 +281,20 @@ export function OwnHarnessSection({
             Connect your harness
           </h2>
           <p className="text-muted-foreground text-sm text-pretty">
-            Work this assessment in your own Claude Code. Run one command in your
-            clone and every prompt, tool call, and reply is pushed here as you
-            work — nothing is installed and nothing is committed to the repo.
+            {PROVIDER_BLURBS[selectedProvider]}
           </p>
         </div>
 
         {isConnected ? (
           <ConnectedStatus activity={activity} />
         ) : (
-          <ConnectFlow assessmentId={assessmentId} />
+          <>
+            <ProviderPicker
+              selectedProvider={selectedProvider}
+              onSelect={setSelectedProvider}
+            />
+            <ConnectFlow assessmentId={assessmentId} provider={selectedProvider} />
+          </>
         )}
       </CardContent>
     </Card>

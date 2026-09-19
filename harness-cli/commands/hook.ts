@@ -1,5 +1,6 @@
 import { WORKBENCH_TELEMETRY_MAX_DURATION_MS } from "@/lib/constants/workbench";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
+import { AgentProviderKind } from "@/lib/enums/workbench";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event";
 import { claudeHookEventSchema, type ClaudeHookEvent } from "@/lib/schemas";
@@ -170,6 +171,9 @@ export async function buildHookSpool({
     worktreeId: providerSessionId,
     sessionTurnCount: current.turnCount,
     stopMetrics,
+    // The CLI captures Claude Code locally; the shared route detects Copilot from
+    // the request User-Agent, a signal the on-device CLI never sees.
+    provider: AgentProviderKind.ClaudeCode,
   });
   const mapped =
     enrichment === null ? baseMapped : enrichStopMapping(baseMapped, enrichment);

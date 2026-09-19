@@ -1,4 +1,8 @@
-import { GIT_SHA_PATTERN } from "@/lib/constants/workbench";
+import {
+  AGENT_PROVIDER_LABELS,
+  GIT_SHA_PATTERN,
+} from "@/lib/constants/workbench";
+import { AgentProviderKind } from "@/lib/enums/workbench";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import type { SessionEventPayload } from "@/lib/schemas";
 import type { SessionEventPayloadEntry } from "@/lib/types/workbench";
@@ -22,6 +26,14 @@ const TEXT_PREVIEW_MAX_CHARS = 500;
 // /////////////////////////////////////////////
 
 function formatPayloadValue(key: string, value: unknown): string {
+  // The stored provider is an enum string; the log shows its human label.
+  if (
+    key === "provider" &&
+    typeof value === "string" &&
+    value in AGENT_PROVIDER_LABELS
+  ) {
+    return AGENT_PROVIDER_LABELS[value as AgentProviderKind];
+  }
   if (typeof value === "number" && DURATION_KEY_PATTERN.test(key)) {
     return formatDurationMs(value);
   }
