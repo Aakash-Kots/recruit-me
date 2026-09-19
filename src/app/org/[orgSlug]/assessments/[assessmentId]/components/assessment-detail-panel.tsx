@@ -11,13 +11,13 @@ import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
   AssessmentDisclosureVersion,
-  AssessmentEnvironment,
   AssessmentStatus,
   AssessmentView,
 } from "@/lib/enums/assessments";
 import { DashboardAudience } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import {
   buildOrgAssessmentRoute,
@@ -131,15 +131,15 @@ function ActivitySection({ dashboard, pullRequests }: ActivitySectionProps) {
   );
 }
 
-// Only V2 assessments carry the mirror, and only its Available branch has numbers
-// to show; every other disclosure renders nothing rather than an empty card.
+// Every behavioral disclosure (V2 workbench, V3 own-harness) carries the mirror,
+// and only its Available branch has numbers to show; V1 renders nothing.
 function WorkbenchSection({
   organizationId,
   assessmentId,
   dashboard,
 }: WorkbenchSectionProps) {
   if (
-    dashboard.disclosureVersion !== AssessmentDisclosureVersion.V2 ||
+    dashboard.disclosureVersion === AssessmentDisclosureVersion.V1 ||
     dashboard.workbench.kind !== WorkbenchDisclosureKind.Available
   ) {
     return null;
@@ -282,7 +282,7 @@ export async function AssessmentDetailPanel({
         >
           View the lead
         </Link>
-        {detail.environment === AssessmentEnvironment.Workbench ? (
+        {isInstrumentedEnvironment(detail.environment) ? (
           <Link
             href={buildOrgAssessmentRoute({
               slug: orgSlug,

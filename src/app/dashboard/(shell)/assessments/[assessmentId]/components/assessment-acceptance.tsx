@@ -8,6 +8,7 @@ import {
   acceptAssessmentInvitation,
   declineAssessmentInvitation,
 } from "@/app/dashboard/actions";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
@@ -33,13 +34,52 @@ type AssessmentAcceptanceProps = {
   displayTimeZone: string;
   /** Whether the candidate has a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
-  /** Whether the work happens in the browser workbench rather than locally. */
-  isWorkbench: boolean;
+  /** Where the work happens, so the acceptance screen names the tooling it needs. */
+  environment: AssessmentEnvironment;
   /** The brief prose, rendered on the server so the parser stays off the client. */
   briefBody: React.ReactNode;
   /** The resolved visibility disclosure, rendered on the server. */
   disclosure: React.ReactNode;
 };
+
+type EnvironmentNoticeProps = {
+  environment: AssessmentEnvironment;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// Each instrumented environment needs a different thing of the candidate before
+// they start; a local assessment needs nothing said here.
+/** The pre-start notice for the environment the assessment runs in. */
+function EnvironmentNotice({ environment }: EnvironmentNoticeProps) {
+  switch (environment) {
+    case AssessmentEnvironment.Local:
+      return null;
+    case AssessmentEnvironment.Workbench:
+      return (
+        <Alert>
+          <Sparkle />
+          <AlertDescription>
+            You will work in a browser workbench and connect your own Claude
+            subscription to it. Without one you cannot start this assessment.
+          </AlertDescription>
+        </Alert>
+      );
+    case AssessmentEnvironment.OwnHarness:
+      return (
+        <Alert>
+          <Sparkle />
+          <AlertDescription>
+            You will work in your own harness on your own machine. You install a
+            small hook that reports your activity as you work; nothing runs on
+            our side.
+          </AlertDescription>
+        </Alert>
+      );
+  }
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -58,7 +98,7 @@ export function AssessmentAcceptance({
   dueAt,
   displayTimeZone,
   hasLinkedGithub,
-  isWorkbench,
+  environment,
   briefBody,
   disclosure,
 }: AssessmentAcceptanceProps) {
@@ -131,15 +171,7 @@ export function AssessmentAcceptance({
 
       {disclosure}
 
-      {isWorkbench ? (
-        <Alert>
-          <Sparkle />
-          <AlertDescription>
-            You will work in a browser workbench and connect your own Claude
-            subscription to it. Without one you cannot start this assessment.
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <EnvironmentNotice environment={environment} />
 
       {errorMessage === null ? null : (
         <Alert variant="destructive">

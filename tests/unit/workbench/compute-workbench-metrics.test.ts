@@ -7,6 +7,7 @@ import {
   AgentTurnErrorKind,
   AssessmentSessionEventKind,
   DiffRefreshReason,
+  SessionEventSource,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
@@ -100,6 +101,8 @@ function dwell(input: {
   });
 }
 
+// Defaults to a workbench assessment's sources present, so browser- and
+// daemon-derived fields keep their pre-provenance values unless a test overrides.
 /** The full input with the given events and everything else empty. */
 function inputOf(
   events: StoredSessionEvent[],
@@ -111,6 +114,7 @@ function inputOf(
     countedCommitShas: [],
     sessionCount: 0,
     worktreeCount: 0,
+    presentSources: [SessionEventSource.Browser, SessionEventSource.Daemon],
     ...overrides,
   };
 }
@@ -403,5 +407,72 @@ describe("computeWorkbenchMetrics", () => {
     );
 
     expect(metrics.promptQualityMean).toBe(3);
+  });
+});
+
+// A field a source never reported must read as "not observed" (null), never a
+// self-reported zero. Own-harness pushes without a browser or a daemon-derived
+// commit share, so those fields are nulled for the recruiter view.
+describe("computeWorkbenchMetrics provenance", () => {
+  const COMMIT_SHA = "a".repeat(40);
+
+  const PROVENANCE_EVENTS: StoredSessionEvent[] = [
+    heartbeat(0),
+    heartbeat(5_000),
+    dwell({ atMs: 6_000, ms: 3_000, startedAfter: null }),
+    event({
+      kind: AssessmentSessionEventKind.BranchPushed,
+      atMs: 7_000,
+      payload: {
+        branch: "workbench/x",
+        headSha: COMMIT_SHA,
+        previousRemoteSha: null,
+        pushedShas: [COMMIT_SHA],
+        shasTruncated: false,
+      },
+    }),
+  ];
+
+  const COMMIT_OVERRIDE = { countedCommitShas: [COMMIT_SHA] };
+
+  test("with both sources present the browser and commit fields stay real numbers", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(PROVENANCE_EVENTS, COMMIT_OVERRIDE),
+    );
+
+    expect(metrics.activeMs).toBeGreaterThan(0);
+    expect(metrics.idleMs).toBe(0);
+    expect(metrics.diffReviewMs).toBe(3_000);
+    expect(metrics.diffReviewCount).toBe(1);
+    expect(metrics.workbenchCommitShare).toBe(1);
+  });
+
+  test("no browser source nulls every browser-derived field but keeps commit share", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(PROVENANCE_EVENTS, {
+        ...COMMIT_OVERRIDE,
+        presentSources: [SessionEventSource.Daemon],
+      }),
+    );
+
+    expect(metrics.activeMs).toBeNull();
+    expect(metrics.idleMs).toBeNull();
+    expect(metrics.diffReviewMs).toBeNull();
+    expect(metrics.diffReviewCount).toBeNull();
+    expect(metrics.reviewAfterTurnRate).toBeNull();
+    expect(metrics.workbenchCommitShare).toBe(1);
+  });
+
+  test("no daemon source nulls commit share but keeps browser-derived fields", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(PROVENANCE_EVENTS, {
+        ...COMMIT_OVERRIDE,
+        presentSources: [SessionEventSource.Browser],
+      }),
+    );
+
+    expect(metrics.workbenchCommitShare).toBeNull();
+    expect(metrics.activeMs).toBeGreaterThan(0);
+    expect(metrics.diffReviewMs).toBe(3_000);
   });
 });

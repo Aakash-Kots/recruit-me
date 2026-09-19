@@ -1034,6 +1034,15 @@ export type SessionEventIngestResult = {
   rejectedCount: number;
 };
 
+// The browser join is a candidate's authorization; the daemon and harness both
+// name an assessment their bearer token already proved, differing only in whether
+// a sandbox row backs the events.
+/** The authenticated origin of a telemetry batch, tagged by its event source. */
+export type SessionEventEmitter =
+  | { source: SessionEventSource.Browser; userId: string; assessmentId: string }
+  | { source: SessionEventSource.Daemon; sandboxId: string; assessmentId: string }
+  | { source: SessionEventSource.Harness; assessmentId: string };
+
 /** The events of a batch that parsed, beside how many did not. */
 export type PartitionedSessionEvents = {
   events: SessionEventInput[];
@@ -1235,6 +1244,12 @@ export type SessionEventLogFilter = {
 export type SessionEventKindCount = {
   source: SessionEventSource;
   kind: AssessmentSessionEventKind;
+  count: number;
+};
+
+/** How many of an assessment's session events one source accounts for. */
+export type SessionEventSourceCount = {
+  source: SessionEventSource;
   count: number;
 };
 
@@ -1529,6 +1544,8 @@ export type ComputeWorkbenchMetricsInput = {
   sessionCount: number;
   /** Every worktree the assessment ever held, deleted ones included. */
   worktreeCount: number;
+  /** Which sources reported, so browser- and daemon-derived fields null out when absent. */
+  presentSources: readonly SessionEventSource[];
 };
 
 /** What a recompute wrote and how many events it folded in, for the step's log. */
@@ -1544,8 +1561,9 @@ export type WorkbenchMetrics = {
   promptCount: number;
   medianPromptGapMs: number | null;
   medianPromptChars: number | null;
-  activeMs: number;
-  idleMs: number;
+  // Browser-derived: null (not zero) when no browser source reported.
+  activeMs: number | null;
+  idleMs: number | null;
   agentTurnCount: number;
   interruptCount: number;
   failedTurnCount: number;
@@ -1553,8 +1571,8 @@ export type WorkbenchMetrics = {
   manualSaveCount: number;
   manualLinesChanged: number;
   terminalCommandCount: number;
-  diffReviewMs: number;
-  diffReviewCount: number;
+  diffReviewMs: number | null;
+  diffReviewCount: number | null;
   reviewAfterTurnRate: number | null;
   worktreeCount: number;
   sessionCount: number;
@@ -1569,8 +1587,8 @@ export type WorkbenchMetrics = {
 
 /** The workbench metrics the panel renders, nulls preserved as dashes. */
 export type WorkbenchMetricsView = {
-  activeMs: number;
-  idleMs: number;
+  activeMs: number | null;
+  idleMs: number | null;
   promptCount: number;
   medianPromptGapMs: number | null;
   medianPromptChars: number | null;
@@ -1579,8 +1597,8 @@ export type WorkbenchMetricsView = {
   interruptCount: number;
   failedTurnCount: number;
   toolUseCount: number;
-  diffReviewMs: number;
-  diffReviewCount: number;
+  diffReviewMs: number | null;
+  diffReviewCount: number | null;
   reviewAfterTurnRate: number | null;
   manualSaveCount: number;
   manualLinesChanged: number;
@@ -1603,8 +1621,8 @@ export type ResolveWorkbenchDisclosureInput = {
   status: AssessmentStatus;
   /** The stored rollup, or null when none has been computed yet. */
   metrics: WorkbenchMetrics | null;
-  /** True when a sandbox row exists, so activity precedes the first rollup. */
-  hasSandbox: boolean;
+  /** True when a metrics row, session event, or agent session exists, so activity precedes the first rollup. */
+  hasActivity: boolean;
   prompts: WorkbenchPromptView[];
   sessions: WorkbenchSessionSummary[];
   /** The latest completed reasoning snapshot, or null when none has completed. */

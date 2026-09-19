@@ -188,47 +188,72 @@ export const WORKBENCH_TERMINAL_MAX_DIMENSION = 1_000;
 export const WORKBENCH_TERMINAL_SCROLLBACK = 5_000;
 
 // Exhaustive on purpose: a new kind cannot compile until someone decides which
-// edge may post it, and server kinds are never accepted from either edge.
-/** The one edge each session event kind may arrive through. */
+// edges may post it, and server kinds are never accepted from any edge. The
+// agent kinds accept the harness source too, since an own-harness assessment
+// reports the same lifecycle without a sandbox daemon.
+/** The edges each session event kind may arrive through. */
 export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   AssessmentSessionEventKind,
-  SessionEventSource
+  readonly SessionEventSource[]
 > = {
-  [AssessmentSessionEventKind.SandboxCreated]: SessionEventSource.Server,
-  [AssessmentSessionEventKind.SandboxResumed]: SessionEventSource.Server,
-  [AssessmentSessionEventKind.SandboxPaused]: SessionEventSource.Server,
-  [AssessmentSessionEventKind.SandboxTerminated]: SessionEventSource.Server,
-  [AssessmentSessionEventKind.SandboxBooted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.TerminalCommandExecuted]:
+  [AssessmentSessionEventKind.SandboxCreated]: [SessionEventSource.Server],
+  [AssessmentSessionEventKind.SandboxResumed]: [SessionEventSource.Server],
+  [AssessmentSessionEventKind.SandboxPaused]: [SessionEventSource.Server],
+  [AssessmentSessionEventKind.SandboxTerminated]: [SessionEventSource.Server],
+  [AssessmentSessionEventKind.SandboxBooted]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.TerminalCommandExecuted]: [
     SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.BranchPushed]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentCredentialConnected]:
+  ],
+  [AssessmentSessionEventKind.BranchPushed]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.AgentCredentialConnected]: [
     SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentSessionStarted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentSessionClosed]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.PromptSubmitted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentTurnCompleted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentTurnInterrupted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentTurnFailed]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.AgentToolUsed]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.WorktreeCreated]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.WorktreeDeleted]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.FileSaved]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.PreviewPortOpened]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.PreviewPortClosed]: SessionEventSource.Daemon,
-  [AssessmentSessionEventKind.WorkbenchOpened]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.WorkbenchHeartbeat]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.VisibilityChanged]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.IdleStarted]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.IdleEnded]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.PanelToggled]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.TerminalToggled]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.TabSwitched]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.WorktreeSwitched]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.FileOpened]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.DiffPanelDwell]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.DiffFileViewed]: SessionEventSource.Browser,
-  [AssessmentSessionEventKind.PreviewOpened]: SessionEventSource.Browser,
+  ],
+  [AssessmentSessionEventKind.AgentSessionStarted]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentSessionClosed]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.PromptSubmitted]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentTurnCompleted]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentTurnInterrupted]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentTurnFailed]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentToolUsed]: [
+    SessionEventSource.Daemon,
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.WorktreeCreated]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.WorktreeDeleted]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.FileSaved]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.PreviewPortOpened]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.PreviewPortClosed]: [SessionEventSource.Daemon],
+  [AssessmentSessionEventKind.WorkbenchOpened]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.WorkbenchHeartbeat]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.VisibilityChanged]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.IdleStarted]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.IdleEnded]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.PanelToggled]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.TerminalToggled]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.TabSwitched]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.WorktreeSwitched]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.FileOpened]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.DiffPanelDwell]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.DiffFileViewed]: [SessionEventSource.Browser],
+  [AssessmentSessionEventKind.PreviewOpened]: [SessionEventSource.Browser],
 };
 
 /** The longest duration any session event payload may report. */

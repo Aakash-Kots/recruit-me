@@ -78,6 +78,11 @@ const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
     description:
       "The candidate works in a sandbox in the browser and connects their own Claude subscription to it.",
   },
+  {
+    environment: AssessmentEnvironment.OwnHarness,
+    description:
+      "The candidate works on their own machine and installs a hook that pushes their activity here as they go.",
+  },
 ];
 
 // /////////////////////////////////////////////

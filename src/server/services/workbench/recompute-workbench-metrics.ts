@@ -16,6 +16,7 @@ import {
   assessmentSessionEvent,
   assessmentWorktree,
 } from "@/server/db/schema";
+import { countAssessmentEventsBySource } from "@/server/services/workbench/count-assessment-events-by-source";
 import { upsertWorkbenchMetrics } from "@/server/services/workbench/upsert-workbench-metrics";
 
 // /////////////////////////////////////////////
@@ -48,8 +49,14 @@ export async function recomputeWorkbenchMetrics({
   // The rollup trigger races the freeze cascade that deletes the assessment.
   if (!assessmentRow) return null;
 
-  const [eventRows, agentSessionRows, worktreeRows, commitRows, promptRows] =
-    await Promise.all([
+  const [
+    eventRows,
+    agentSessionRows,
+    worktreeRows,
+    commitRows,
+    promptRows,
+    sourceCounts,
+  ] = await Promise.all([
       database
         .select({
           kind: assessmentSessionEvent.kind,
@@ -95,6 +102,7 @@ export async function recomputeWorkbenchMetrics({
             eq(assessmentPrompt.scoreStatus, PromptScoreStatus.Scored),
           ),
         ),
+      countAssessmentEventsBySource({ assessmentId, database }),
     ]);
 
   // The one cast: the column types cannot narrow into the per-kind payload union,
@@ -109,6 +117,7 @@ export async function recomputeWorkbenchMetrics({
       .map((commit) => commit.sha),
     sessionCount: agentSessionRows.length,
     worktreeCount: worktreeRows.length,
+    presentSources: sourceCounts.map((sourceCount) => sourceCount.source),
   });
 
   await upsertWorkbenchMetrics({ assessmentId, metrics, database });

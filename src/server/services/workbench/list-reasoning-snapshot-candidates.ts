@@ -1,10 +1,11 @@
 import { and, eq, inArray, lt } from "drizzle-orm";
+import { INSTRUMENTED_ASSESSMENT_ENVIRONMENTS } from "@/lib/constants/assessments";
 import {
   WORKBENCH_REASONING_MIN_NEW_COMMITS,
   WORKBENCH_REASONING_PENDING_STALE_MS,
   WORKBENCH_TELEMETRY_LATE_GRACE_MS,
 } from "@/lib/constants/workbench";
-import { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import {
   ReasoningSnapshotStatus,
   ReasoningSnapshotTrigger,
@@ -99,7 +100,10 @@ export async function listReasoningSnapshotCandidates({
     .from(assessment)
     .where(
       and(
-        eq(assessment.environment, AssessmentEnvironment.Workbench),
+        inArray(
+          assessment.environment,
+          INSTRUMENTED_ASSESSMENT_ENVIRONMENTS,
+        ),
         inArray(assessment.status, [
           ...IN_PROGRESS_STATUSES,
           ...TERMINAL_STATUSES,

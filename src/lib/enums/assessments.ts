@@ -94,13 +94,15 @@ export enum PullRequestCiVerdict {
 export enum AssessmentDisclosureVersion {
   V1 = 1,
   V2 = 2,
+  V3 = 3,
 }
 
 // Mirrors the `assessment_environment` pgEnum in schema.ts.
-/** Where a candidate does the work: their own machine, or a browser sandbox. */
+/** Where a candidate does the work: their own machine, a browser sandbox, or their own instrumented harness. */
 export enum AssessmentEnvironment {
   Local = "local",
   Workbench = "workbench",
+  OwnHarness = "own_harness",
 }
 
 /** Sub-pages nested under one business assessment, as the last path segment of each. */

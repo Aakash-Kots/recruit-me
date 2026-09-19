@@ -16,6 +16,10 @@ import type { AssessmentWorktree } from "@/server/db/types";
 
 type EnsureDefaultWorktreeInput = {
   assessmentId: string;
+  /** The on-disk path of the checkout; defaults to the sandbox repo path. */
+  path?: string;
+  /** The branch the worktree tracks; defaults to the workbench default branch. */
+  branchName?: string;
   database?: DbOrTransaction;
 };
 
@@ -28,6 +32,8 @@ type EnsureDefaultWorktreeInput = {
 /** The `main` worktree every workbench assessment starts with. */
 export async function ensureDefaultWorktree({
   assessmentId,
+  path = WORKBENCH_REPO_PATH,
+  branchName = `${WORKBENCH_BRANCH_PREFIX}${WORKBENCH_DEFAULT_WORKTREE_SLUG}`,
   database = db,
 }: EnsureDefaultWorktreeInput): Promise<AssessmentWorktree> {
   // The baseline is the head of the default branch before the candidate could
@@ -44,8 +50,8 @@ export async function ensureDefaultWorktree({
       assessmentId,
       name: WORKBENCH_DEFAULT_WORKTREE_NAME,
       slug: WORKBENCH_DEFAULT_WORKTREE_SLUG,
-      branchName: `${WORKBENCH_BRANCH_PREFIX}${WORKBENCH_DEFAULT_WORKTREE_SLUG}`,
-      path: WORKBENCH_REPO_PATH,
+      branchName,
+      path,
       isDefault: true,
       createdFromSha: repository?.baselineSha ?? null,
     })

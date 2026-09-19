@@ -33,6 +33,7 @@ describe("countSessionEventsBySource", () => {
       [SessionEventSource.Browser]: 0,
       [SessionEventSource.Daemon]: 1,
       [SessionEventSource.Server]: 7,
+      [SessionEventSource.Harness]: 0,
     });
   });
 
@@ -41,6 +42,7 @@ describe("countSessionEventsBySource", () => {
       [SessionEventSource.Browser]: 0,
       [SessionEventSource.Daemon]: 0,
       [SessionEventSource.Server]: 0,
+      [SessionEventSource.Harness]: 0,
     });
   });
 });

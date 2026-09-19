@@ -296,6 +296,7 @@ export enum SessionEventSource {
   Browser = "browser",
   Daemon = "daemon",
   Server = "server",
+  Harness = "harness",
 }
 
 // Mirrors the `agent_provider` pgEnum in schema.ts.

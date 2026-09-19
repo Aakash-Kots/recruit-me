@@ -2,19 +2,18 @@ import { notFound } from "next/navigation";
 import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
-import {
-  AssessmentEnvironment,
-  AssessmentStatus,
-} from "@/lib/enums/assessments";
+import { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import type {
   AssessmentDashboard,
   AssessmentPullRequestOption,
 } from "@/lib/types/assessments";
+import type { HarnessActivity } from "@/lib/types/harness";
 import { requireUser } from "@/server/auth";
 import { loadCandidateAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequests } from "@/server/services/assessments/list-assessment-pull-requests";
 import { loadCandidateAssessment } from "@/server/services/assessments/load-assessment";
+import { loadHarnessActivity } from "@/server/services/harness/load-harness-activity";
 import { AssessmentVisibilityDisclosure } from "@/shared-components/assessment-visibility-disclosure";
 import { MarkdownContent } from "@/shared-components/markdown-content";
 
@@ -58,7 +57,7 @@ export async function CandidateAssessmentPanel({
           dueAt={detail.dueAt}
           displayTimeZone={detail.displayTimeZone}
           hasLinkedGithub={detail.hasLinkedGithub}
-          isWorkbench={detail.environment === AssessmentEnvironment.Workbench}
+          environment={detail.environment}
           briefBody={
             detail.briefBody.trim() === "" ? null : (
               <MarkdownContent content={detail.briefBody} />
@@ -95,12 +94,21 @@ export async function CandidateAssessmentPanel({
         })
       : null;
 
+  // Only own-harness assessments have a connect card, and only while in progress;
+  // every other environment threads null so the card never renders.
+  const harnessActivity: HarnessActivity | null =
+    detail.environment === AssessmentEnvironment.OwnHarness &&
+    detail.status === AssessmentStatus.InProgress
+      ? await loadHarnessActivity({ assessmentId })
+      : null;
+
   return (
     <div className="flex w-full flex-col gap-6">
       <AssessmentProgress
         detail={detail}
         pullRequests={pullRequests}
         dashboard={dashboard}
+        harnessActivity={harnessActivity}
       />
     </div>
   );

@@ -19,17 +19,13 @@ import type {
   AgentCredentialView,
   SessionEventIngestResult,
 } from "@/lib/types/workbench";
-import { db } from "@/server/db/client";
+import { ingestTelemetryBatch } from "@/server/services/workbench/ingest-telemetry-batch";
 import { markAgentCredentialInvalid } from "@/server/services/workbench/mark-agent-credential-invalid";
-import { recordAgentTranscript } from "@/server/services/workbench/record-agent-transcript";
 import { saveAgentCredential } from "@/server/services/workbench/save-agent-credential";
 import { resolveCandidateProfileForSandbox } from "@/server/services/workbench/helpers";
 import { loadDaemonBootstrap } from "@/server/services/workbench/load-daemon-bootstrap";
 import { mintGitCredentials } from "@/server/services/workbench/mint-git-credentials";
 import { recordDaemonHeartbeat } from "@/server/services/workbench/record-daemon-heartbeat";
-import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
-import { recordWorkbenchPrompts } from "@/server/services/workbench/record-workbench-prompts";
-import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
 import { toDaemonErrorResponse } from "../lib/helpers/api/to-daemon-error-response";
 import {
   sandboxAuthMiddleware,
@@ -135,40 +131,20 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
       const { events, rejectedCount } = partitionSessionEvents(batch.events);
 
       try {
-        // One transaction so a session's events and its transcript rows land
-        // together: the browser never sees a rollup a stored row can't explain.
-        const ingest = await db.transaction(async (tx) => {
-          const result = await recordSessionEvents({
-            emitter: {
-              source: SessionEventSource.Daemon,
-              sandboxId,
-              assessmentId,
-            },
-            events,
-            sentAt: new Date(batch.sentAt),
-            receivedAt,
-            preRejectedCount: rejectedCount,
-            database: tx,
-          });
-          await recordAgentTranscript({
-            sandboxAssessmentId: assessmentId,
-            entries: batch.transcript,
-            database: tx,
-          });
-          // Prompt rows are materialized here, not scored: the judge runs once
-          // per session after submission, when the whole conversation is in.
-          await recordWorkbenchPrompts({ assessmentId, database: tx });
-          return result;
+        const ingest = await ingestTelemetryBatch({
+          emitter: {
+            source: SessionEventSource.Daemon,
+            sandboxId,
+            assessmentId,
+          },
+          events,
+          transcript: batch.transcript,
+          sessions: [],
+          sentAt: new Date(batch.sentAt),
+          receivedAt,
+          preRejectedCount: rejectedCount,
         });
-        // After the write commits: a rollup that ran against the pre-commit
-        // state would work without the batch it was triggered by.
-        if (ingest.acceptedCount > 0) {
-          await sendWorkbenchMetricsRollup({ assessmentId, receivedAt });
-        }
-        return c.json<{ data: SessionEventIngestResult }>(
-          { data: ingest },
-          200,
-        );
+        return c.json<{ data: SessionEventIngestResult }>({ data: ingest }, 200);
       } catch (error) {
         return toDaemonErrorResponse(c, error);
       }

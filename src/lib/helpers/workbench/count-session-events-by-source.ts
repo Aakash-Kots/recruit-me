@@ -9,6 +9,7 @@ const NO_SOURCE_COUNTS: Record<SessionEventSource, number> = {
   [SessionEventSource.Browser]: 0,
   [SessionEventSource.Daemon]: 0,
   [SessionEventSource.Server]: 0,
+  [SessionEventSource.Harness]: 0,
 };
 
 // /////////////////////////////////////////////
