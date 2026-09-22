@@ -47,9 +47,9 @@ Pushed rows land in `assessment_session_event`, `assessment_agent_message`, `ass
 
 Every recruiter surface that shows own-harness data says it is self-reported by the candidate's harness, and every metric the harness cannot observe renders as absent with a reason, never as a zero.
 
-### 5. Install is one line and commits nothing
+### 5. Install is nothing, or one line
 
-The candidate pastes one command in their clone. It writes a private, uncommitted settings file and excludes it from git. The assessment repository, its baseline SHA and the provisioning workflow do not change.
+From 08 on, provisioning commits the capture config (`.claude/settings.json`, and from 09 `.cursor/hooks.json`) into the assessment repository before the invite, and that commit is the baseline, so the candidate installs nothing and every clone and worktree is captured. Repositories provisioned before 08 keep 02's one-line install, which writes a private, uncommitted settings file and excludes it from git.
 
 ### 6. We never slow or break the candidate's harness
 
@@ -65,7 +65,9 @@ Hook timeouts are seconds, not minutes. A hook failure is non-blocking. When our
 | Push credential | Stateless HMAC token bound to the assessment, revoked by the assessment status gate | A token table with revocation rows | `is-telemetry-ingest-open.ts` already closes ingest 15 minutes after submit or close; a token outlives nothing that matters, and re-minting is idempotent |
 | First Claude Code capture path | Native `type: "http"` hooks in `.claude/settings.local.json` posting raw hook JSON; the server maps it | A local CLI first; OpenTelemetry export; transcript tailing | Zero install and no runtime on the candidate's machine. OTel redacts prompt content by default and needs env plumbing; noted as a future channel for token usage. The transcript JSONL is documented as internal and unstable |
 | Hook transport fallback | `type: "command"` with `curl` and `async: true`, selectable at setup | — | http hooks cannot be async and stall up to their timeout during our outage; doc 02 specifies both and the implementation PR measures before choosing the default |
-| Where the hook config lives | `.claude/settings.local.json` written by the setup script, excluded through `.git/info/exclude` | Baking `.claude/settings.json` into the assessment repo before the baseline SHA | Templated repositories record their baseline at creation, so a later commit would show in the candidate's diff; and a committed hook file would carry a token |
+| Where the hook config lives | ~~`.claude/settings.local.json` written by the setup script~~ **Revised by 08:** committed `.claude/settings.json` (and `.cursor/hooks.json`, 09) at provisioning, before the invite, with the baseline moved to that commit; the one-liner remains for pre-08 repositories | Keeping the uncommitted one-liner as the default | The one-liner captures only the clone it ran in and misses every new clone, machine and worktree tool. The two original objections are answered in 08 §2: the baseline moves to the settings commit, and the committed token is a separate `repo` purpose bound to one assessment, expiring at due date plus grace and dead once ingest closes |
+| Per-edit AI diffs | `PreToolUse`/`PostToolUse` on edit tools into an `assessment_code_edit` ledger, using `tool_response`'s own before-file and patch (08c) | Reading files in a hook; OTel edit decisions only | Exact per-edit diffs plus accept/modify/reject with nothing installed |
+| Commit attribution | Line-level matching of GitHub commit patches against the edit ledger; unexplained lines are `unknown`, never `human` (09a) | Cursor's AI Code Tracking API; trusting co-author trailers | The Cursor API is Enterprise-only over the paying team; trailers are user-controlled |
 | Transcript ordinals | Server-assigned under a per-session advisory lock | Client-assigned ordinals | Hooks carry no sequence number and Claude Code runs tools in parallel; only the server sees arrival order |
 | Redaction | At the ingest edge before any write (02); on-device with the CLI (03) | On-device only | The zero-install path has no code on the candidate's machine to redact with; the deviation is stated in the V3 copy |
 | API-key gateway | Rejected for now | Building it as the Cursor fallback | Every target harness now has hooks; a gateway credential displaces a subscription; Anthropic disclaims third-party gateways |
@@ -82,7 +84,9 @@ Hook timeouts are seconds, not minutes. A hook failure is non-blocking. When our
 | 04 | — | — (new allowed kinds for the harness source only) |
 | 05 | — | `agent_provider` + one value per adapter shipped (`copilot`, `cursor`, `codex`, `gemini`) |
 | 06 | — | — |
-| 07 | `assessment_worktree` +4 cols +git-key index; `assessment_agent_session` +3 cols, rewritten partial unique index | — |
+| 07 | `assessment_worktree` +4 cols +git-key index; `assessment_agent_session` +3 cols, rewritten partial unique index (both shipped by 08b/08d instead) | — |
+| 08 | `assessment_repository` +3 cols; `assessment_agent_session` 07's cols + model/mode/effort/token cols; new `assessment_code_edit`; `assessment_worktree` 07's cols; new `assessment_otel_datapoint` (08f) | `assessment_session_event_kind` + 12 values; new `code_edit_origin`, `code_edit_status` |
+| 09 | new `assessment_commit_attribution`, `assessment_commit_attribution_line_ref` | new `commit_attribution_unknown_reason`; `agent_provider` + `cursor`; `code_edit_origin` + `tab_completion`; `assessment_session_event_kind` + `agent_thought` |
 
 Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src/lib/enums/` in the same change; `src/server/db/migrations/` is never edited by hand.
 
@@ -97,8 +101,10 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 | 05 | [05-other-harnesses.md](05-other-harnesses.md) | Copilot, Cursor, Codex and Gemini hook adapters; gateway recorded as rejected | 01, 02 |
 | 06 | [06-recruiter-provenance.md](06-recruiter-provenance.md) | Provenance labels, coverage notes, absent-metric reasons, candidate connection status | 01 (grows with 02–05) |
 | 07 | [07-working-topology.md](07-working-topology.md) | Real git branch, one worktree per real git worktree, base-branch lineage, sub-agent session tree | 01, 02, 03 |
+| 08 | [08-committed-claude-capture.md](08-committed-claude-capture.md) | Capture config committed at provisioning (zero install); every useful Claude Code hook; sub-agent tree; per-edit AI diffs; working-tree snapshots with git topology; optional transcript sync and OTel | 01, 02 (07's schema) |
+| 09 | [09-cursor-hooks-and-attribution.md](09-cursor-hooks-and-attribution.md) | Line-level commit attribution (agent / shell / Tab / human / unknown); committed Cursor hooks with Tab capture | 08 |
 
-The spine is 01 then 02. After 01, an own-harness assessment exists end to end: a brief is issued with the new environment, accepted under V3, a token is minted, a `curl` batch lands, the rollup runs, and the recruiter sees metrics. After 02, that is real for Claude Code with nothing installed. Everything after is optional depth: 03 for candidates who want offline safety and token usage, 04 for keystroke-level behavior, 05 for other harnesses, 06 for the presentation that keeps self-reported data honest, 07 for the real working topology (git branch, one row per real worktree, base-branch lineage and the sub-agent tree). 07 revises 01's "one worktree per assessment" to one per real git worktree and reverses 02's dropping of sub-agent events; it depends on 03 for the git dimensions, since only the CLI can read git on the candidate's machine.
+The spine is 01 then 02. After 01, an own-harness assessment exists end to end: a brief is issued with the new environment, accepted under V3, a token is minted, a `curl` batch lands, the rollup runs, and the recruiter sees metrics. After 02, that is real for Claude Code with nothing installed. Everything after is optional depth: 03 for candidates who want offline safety and token usage, 04 for keystroke-level behavior, 05 for other harnesses, 06 for the presentation that keeps self-reported data honest, 07 for the real working topology (git branch, one row per real worktree, base-branch lineage and the sub-agent tree). 07 revises 01's "one worktree per assessment" to one per real git worktree and reverses 02's dropping of sub-agent events; it depends on 03 for the git dimensions, since only the CLI can read git on the candidate's machine. 08 reverses principle 5's "commits nothing": capture config is committed at provisioning, which makes capture automatic in every clone and worktree (Conductor included). 08b ships 07's sub-agent tree and 08d ships 07's git dimensions through a committed script, so neither needs the CLI; 07 remains the CLI transport for them. 08 also corrects doc 02 (`SessionStart` does not support http hooks; `StopFailure` carries `error`; settings-file hooks do wait for workspace trust in interactive sessions). 09 builds commit attribution on 08's edit ledger and supersedes 05 §3 for Cursor.
 
 ## Glossary
 
