@@ -19,6 +19,28 @@ export const OPENROUTER_PROVIDER_PREFERENCES = {
   quantizations: ["bf16", "fp16", "fp8"],
 } as const;
 
+// The decision endpoint takes no generation parameters and its one provider
+// reports no quantization, so the chat block above would route to nothing.
+// Privacy is the part that still applies, and it is not optional here either.
+/** Applied to every System One call, in place of the chat provider block. */
+export const OPENROUTER_SYSTEM_ONE_PROVIDER_PREFERENCES = {
+  data_collection: "deny",
+  zdr: true,
+} as const;
+
+/** OpenRouter's System One decision endpoint, relative to the client's base URL. */
+export const OPENROUTER_SYSTEM_ONE_PATH = "/systemone";
+
+// Decisions return in well under a second, and every caller has a language model
+// to fall through to, so a stalled one should fail fast rather than hold a batch.
+/** Wall time one System One request may take before the client gives up. */
+export const OPENROUTER_SYSTEM_ONE_TIMEOUT_MS = 15_000;
+
+// OpenRouter bills in credits, one credit to the dollar. Stored as nano-USD
+// because a float cannot be summed as money.
+/** Nano-USD per OpenRouter credit, the ledger's unit of cost. */
+export const OPENROUTER_NANO_USD_PER_CREDIT = 1_000_000_000;
+
 // Public and unauthenticated, and the same response carries pricing, so checking
 // that a slug is live and costing a run out are one request.
 /** OpenRouter's model catalogue. */

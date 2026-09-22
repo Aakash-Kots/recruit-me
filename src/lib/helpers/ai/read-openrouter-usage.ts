@@ -1,12 +1,5 @@
+import { OPENROUTER_NANO_USD_PER_CREDIT } from "@/lib/constants/openrouter";
 import type { OpenRouterUsage } from "@/lib/types/ai";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// OpenRouter bills in credits, one credit to the dollar. Stored as nano-USD
-// because a float cannot be summed as money.
-const NANO_USD_PER_CREDIT = 1_000_000_000;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -38,6 +31,6 @@ export function readOpenRouterUsage(usage: unknown): OpenRouterUsage {
     completionTokens: readFiniteNumber(usage, "completion_tokens") ?? 0,
     cachedPromptTokens: readFiniteNumber(promptDetails, "cached_tokens"),
     cacheWriteTokens: readFiniteNumber(promptDetails, "cache_write_tokens"),
-    costNanoUsd: cost === null ? null : Math.round(cost * NANO_USD_PER_CREDIT),
+    costNanoUsd: cost === null ? null : Math.round(cost * OPENROUTER_NANO_USD_PER_CREDIT),
   };
 }

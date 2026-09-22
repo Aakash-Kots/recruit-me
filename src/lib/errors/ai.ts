@@ -28,6 +28,13 @@ export class StructuredCompletionTruncatedError extends AppError {
   }
 }
 
+/** A decision model returned a response that did not answer the question asked. */
+export class DecisionCompletionError extends AppError {
+  constructor(message = "Decision completion returned no usable answer") {
+    super("DECISION_COMPLETION_FAILED", message);
+  }
+}
+
 // The status is carried because callers must tell a rate limit from a bad input:
 // one is retried whole and the other is narrowed down to the offending item.
 /** The Voyage API returned a non-success response. */

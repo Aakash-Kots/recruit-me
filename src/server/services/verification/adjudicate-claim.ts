@@ -1,6 +1,7 @@
 import {
   MODEL_CLAIM_ADJUDICATION,
   MODEL_CLAIM_ADJUDICATION_ESCALATION,
+  MODEL_CLAIM_TRIAGE,
 } from "@/lib/constants/models";
 import {
   CLAIM_EVIDENCE_VERSION,
@@ -10,8 +11,13 @@ import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
 import { ClaimVerdict, ClaimVerdictSource } from "@/lib/enums/claims";
 import { ClaimCitationError } from "@/lib/errors/claims";
 import { ValidationError } from "@/lib/errors/common";
-import { buildClaimAdjudicationMessages } from "@/lib/helpers/verification/build-claim-adjudication-messages";
+import {
+  buildClaimAdjudicationMessages,
+  buildClaimTriageRequest,
+} from "@/lib/helpers/verification/build-claim-adjudication-messages";
+import { buildTriagedVerdict } from "@/lib/helpers/verification/build-triaged-verdict";
 import { buildUnsupportedVerdict } from "@/lib/helpers/verification/build-unsupported-verdict";
+import { readClaimTriageSettlement } from "@/lib/helpers/verification/read-claim-triage-settlement";
 import { resolveAdjudicationCitations } from "@/lib/helpers/verification/resolve-adjudication-citations";
 import { claimAdjudicationSchema } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
@@ -19,6 +25,7 @@ import type {
   AdjudicatedVerdict,
   ClaimEvidenceResult,
 } from "@/lib/types/claims";
+import { createChoiceDecision } from "@/server/ai/decision-completion";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
 
 // /////////////////////////////////////////////
@@ -34,6 +41,36 @@ type AdjudicateWithModelInput = {
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+// Swallows every failure: the pre-screen exists only to save a completion, so a
+// broken one must cost that saving and nothing else — never a verdict.
+/** Let the decision model settle a claim that needs no citation, or defer. */
+async function triageClaim(
+  source: ClaimEvidenceResult,
+): Promise<AdjudicatedVerdict | null> {
+  try {
+    const decision = await createChoiceDecision({
+      model: MODEL_CLAIM_TRIAGE,
+      stage: LlmCallStage.ClaimTriage,
+      ...buildClaimTriageRequest(source),
+    });
+    const settlement = readClaimTriageSettlement(decision.answer);
+    if (settlement === null) return null;
+
+    return buildTriagedVerdict({
+      source,
+      settlement,
+      servingModel: decision.servingModel,
+      servingProvider: decision.servingProvider,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[adjudicate-claim] triage failed for claim ${source.claim.id}, adjudicating instead: ${reason}`,
+    );
+    return null;
+  }
+}
 
 // High reasoning effort on both tiers: one variable changes at a time, and this
 // verdict is the product rather than a step on the way to it.
@@ -100,8 +137,8 @@ async function adjudicateWithModel(
 // /////////////////////////////////////////////
 
 /**
- * Judge one claim against the evidence it was handed, escalating a contradiction
- * to the stronger model before it is allowed to penalise anyone.
+ * Judge one claim against the evidence it was handed: settled cheaply where no
+ * citation is needed, escalating a contradiction before it may penalise anyone.
  */
 export async function adjudicateClaim(
   input: ClaimEvidenceResult,
@@ -114,6 +151,9 @@ export async function adjudicateClaim(
   ) {
     return buildUnsupportedVerdict(input);
   }
+
+  const triaged = await triageClaim(input);
+  if (triaged !== null) return triaged;
 
   const messages = buildClaimAdjudicationMessages(input);
   const adjudicated = await adjudicateWithModel({

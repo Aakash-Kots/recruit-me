@@ -63,6 +63,8 @@ export enum LlmCallStage {
   WorkbenchReasoningGraph = "workbench_reasoning_graph",
   /** The recruiter's tool-using chat over one assessment's record. */
   RecruiterAssessmentChat = "recruiter_assessment_chat",
+  /** The decision-model pre-screen that settles a claim before adjudication. */
+  ClaimTriage = "claim_triage",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.
@@ -70,6 +72,12 @@ export enum LlmCallStage {
 export enum LlmProvider {
   OpenRouter = "openrouter",
   Gemini = "gemini",
+}
+
+// Only the pick-one kind is asked today; the API's other kinds join as a caller needs them.
+/** The kinds of question a System One decision model answers. */
+export enum DecisionQuestionType {
+  Choice = "choice",
 }
 
 /** The kinds of event a streaming tool-using completion yields. */

@@ -28,6 +28,8 @@ type AdjudicateClaimBatchActivityResult = {
   skippedCount: number;
   /** Verdicts settled by rule, so the completions this batch avoided are visible. */
   ruleDecidedCount: number;
+  /** Verdicts the decision-model pre-screen settled, the other avoided completions. */
+  classifierDecidedCount: number;
   verdictCounts: Partial<Record<ClaimVerdict, number>>;
 };
 
@@ -46,6 +48,7 @@ export async function executeAdjudicateClaimBatchActivity(
     failedCount: 0,
     skippedCount: 0,
     ruleDecidedCount: 0,
+    classifierDecidedCount: 0,
     verdictCounts: {},
   };
 
@@ -77,6 +80,9 @@ export async function executeAdjudicateClaimBatchActivity(
         });
         if (adjudicated.verdictSource === ClaimVerdictSource.Rule) {
           result.ruleDecidedCount += 1;
+        }
+        if (adjudicated.verdictSource === ClaimVerdictSource.Classifier) {
+          result.classifierDecidedCount += 1;
         }
         result.verdictCounts[adjudicated.verdict] =
           (result.verdictCounts[adjudicated.verdict] ?? 0) + 1;

@@ -63,6 +63,7 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
     let failedCount = 0;
     let skippedCount = 0;
     let ruleDecidedCount = 0;
+    let classifierDecidedCount = 0;
     const verdictCounts: Partial<Record<ClaimVerdict, number>> = {};
 
     // Batched so each step loads the shared corpus once, and sequential because
@@ -84,6 +85,7 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
       failedCount += result.failedCount;
       skippedCount += result.skippedCount;
       ruleDecidedCount += result.ruleDecidedCount;
+      classifierDecidedCount += result.classifierDecidedCount;
       for (const verdict of Object.values(ClaimVerdict)) {
         const count = result.verdictCounts[verdict];
         if (count) verdictCounts[verdict] = (verdictCounts[verdict] ?? 0) + count;
@@ -102,6 +104,7 @@ export const verifyProfileClaimsFunction = inngest.createFunction(
       // The completions this run did not have to buy, which is the only place
       // the saving is visible without querying the usage ledger.
       ruleDecidedCount,
+      classifierDecidedCount,
       verdictCounts,
       skippedForMissingEvidence: false,
     };

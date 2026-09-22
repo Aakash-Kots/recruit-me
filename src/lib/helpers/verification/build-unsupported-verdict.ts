@@ -1,36 +1,14 @@
 import {
+  CLAIM_ABSENCE_NOT_PENALTY_NOTE,
   CLAIM_EVIDENCE_VERSION,
   CLAIM_RULE_VERDICT_CONFIDENCE,
 } from "@/lib/constants/verification";
 import { ClaimVerdict, ClaimVerdictSource } from "@/lib/enums/claims";
+import { describeEvidenceCoverage } from "@/lib/helpers/verification/describe-evidence-coverage";
 import type {
   AdjudicatedVerdict,
   ClaimEvidenceResult,
-  GithubEvidenceCoverage,
 } from "@/lib/types/claims";
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** Say what was searched, so "none found" is not read as "nothing exists". */
-function describeCoverage(coverage: GithubEvidenceCoverage): string {
-  const searched = `${coverage.evidenceRepositoryCount} public, non-fork ${coverage.evidenceRepositoryCount === 1 ? "repository was" : "repositories were"} searched, covering ${coverage.includedCommitCount} authored commits.`;
-
-  // A repository whose history was never fetched holds unknown evidence, not
-  // absent evidence, and the difference decides whether this verdict can move.
-  const gaps = [
-    coverage.commitUnsyncedRepositoryCount > 0
-      ? `${coverage.commitUnsyncedRepositoryCount} of them had no commit history fetched`
-      : null,
-    coverage.repositoryListTruncated
-      ? "the repository listing itself was truncated"
-      : null,
-  ].filter((gap): gap is string => gap !== null);
-
-  if (gaps.length === 0) return searched;
-  return `${searched} Coverage is incomplete: ${gaps.join(", and ")}.`;
-}
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -52,8 +30,8 @@ export function buildUnsupportedVerdict(
     // that absence is the expected case rather than a mark against anyone.
     rationale: [
       `No public repository or commit in the synced GitHub history matches ${input.claim.subject}.`,
-      describeCoverage(input.evidence.coverage),
-      "Absence of public evidence is not evidence against the claim — most professional work is private.",
+      describeEvidenceCoverage(input.evidence.coverage),
+      CLAIM_ABSENCE_NOT_PENALTY_NOTE,
     ].join(" "),
     evidenceSnapshot: input.evidence,
     citedRepositoryIds: [],

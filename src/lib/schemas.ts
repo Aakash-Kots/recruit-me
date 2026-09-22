@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { DecisionQuestionType } from "@/lib/enums/ai";
 import {
   RESUME_REVISION_DATE_PATTERN,
   RESUME_REVISION_MAX_CERTIFICATIONS,
@@ -601,6 +602,39 @@ export const claimAdjudicationSchema = z
     { error: "a verdict resting on positive evidence must cite it" },
   );
 export type ClaimAdjudication = z.infer<typeof claimAdjudicationSchema>;
+
+// /////////////////////////////////////////////
+/* Decision models */
+// /////////////////////////////////////////////
+
+/** A System One model's answer to one pick-one question. */
+export const decisionChoiceAnswerSchema = z.object({
+  type: z.literal(DecisionQuestionType.Choice),
+  /** The highest-probability option, keyed as it was in the question's criteria. */
+  choice: z.string(),
+  /** Every option mapped to its probability; the values sum to one. */
+  probabilities: z.record(z.string(), z.number()),
+  /** Certainty derived from the shape of the distribution, not the pick's own share. */
+  confidence: z.number(),
+});
+export type DecisionChoiceAnswer = z.infer<typeof decisionChoiceAnswerSchema>;
+
+// Answers are left unparsed here so usage can be read and billed first: a
+// response whose answer is unusable was still charged for.
+/** The envelope OpenRouter's System One endpoint returns. */
+export const systemOneResponseSchema = z.object({
+  model: z.string(),
+  /** OpenRouter's serving provider; absent on TypeSafe's own endpoint. */
+  provider: z.string().nullish(),
+  answers: z.record(z.string(), z.unknown()),
+  usage: z.object({
+    input_tokens: z.number(),
+    output_tokens: z.number(),
+    /** OpenRouter credits, one to the dollar; absent when unreported. */
+    cost: z.number().nullish(),
+  }),
+});
+export type SystemOneResponse = z.infer<typeof systemOneResponseSchema>;
 
 // /////////////////////////////////////////////
 /* Commit clustering */
