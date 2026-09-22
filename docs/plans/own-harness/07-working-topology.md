@@ -4,6 +4,8 @@
 
 Capture the candidate's real working topology so a recruiter can reconstruct exactly how they worked, not just that they worked. After this PR an own-harness assessment records the real git branch of every session, one `assessment_worktree` row per real git worktree instead of one synthetic row per assessment, the base branch and merge-base each worktree was cut from, and the sub-agent session tree with a parent link on every child. Git topology is read on the candidate's machine by the capture CLI shelling out to read-only git on `SessionStart`; the sub-agent tree flows through both the zero-install http endpoint and the CLI. All four dimensions are disclosed under a new **V4**.
 
+> **Revised by [08](08-committed-claude-capture.md):** 08b ships dim 4 (the sub-agent tree) and its schema; 08d ships dims 1–3 without the CLI through a committed snapshot script that sends this doc's git context. This doc remains the CLI transport for dims 1–3. 08 takes disclosure V4, so this doc's V4 becomes the next free version.
+
 ## Depends on
 
 - 01 for the environment, harness source, push token, ingest edge, and the session/worktree upsert this doc rewrites: `src/server/services/harness/ensure-harness-agent-session.ts`, `src/server/services/workbench/ensure-default-worktree.ts`, `src/server/services/workbench/ingest-telemetry-batch.ts`, `harnessSessionInputSchema` and `harnessTelemetryBatchSchema` in `src/lib/schemas.ts`.

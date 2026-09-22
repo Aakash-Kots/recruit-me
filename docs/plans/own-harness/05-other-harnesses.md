@@ -24,6 +24,8 @@ Copilot in VS Code and the Copilot CLI read `.claude/settings.json` and `.claude
 
 ### 3. Cursor
 
+> Superseded by [09](09-cursor-hooks-and-attribution.md) §3, which commits the hooks at provisioning, adds Tab and sub-agent capture, and handles Cursor running Claude Code hooks.
+
 Cursor reads `.cursor/hooks.json`, supports `command` and `prompt` hook types only, and uses lowerCamelCase event names. The adapter's setup script writes `command` hooks using the `curl` transport from doc 02 (`--max-time 3 --retry 2`, `head -c` truncation), since there is no http type. Mapping:
 
 | Cursor event | Rows |

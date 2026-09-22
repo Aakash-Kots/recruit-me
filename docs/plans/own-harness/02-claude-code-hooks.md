@@ -4,6 +4,8 @@
 
 A Claude Code candidate pastes one line in their clone, and from then on every prompt, tool call and reply lands in `assessment_session_event`, `assessment_agent_message` and `assessment_agent_session` with nothing installed on their machine and nothing committed to the repository. Works with a subscription or an API key, in a plain terminal or an editor, because it never touches model traffic.
 
+> **Corrections from [08](08-committed-claude-capture.md) §1 (verified 2026-09-22):** `SessionStart` does not support `http` hooks (command or `mcp_tool` only), so it must be a `command` hook; `StopFailure` carries `error`, not `error_type`; interactive sessions hold settings-file hooks until workspace trust is accepted (`-p`/SDK sessions do not); and `allowedHttpHookUrls` merges across settings files, so a project-listed URL is never blocked by a user allowlist.
+
 ## Depends on
 
 - 01 (environment, harness source, push and setup tokens, `/api/harness` route file, `ensureHarnessAgentSession`, `ingestTelemetryBatch`, `toStoredPromptText`).
