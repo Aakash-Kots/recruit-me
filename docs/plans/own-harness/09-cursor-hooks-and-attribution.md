@@ -23,13 +23,13 @@ The per-commit and per-assessment shares render beside the commit list.
 
 ## Depends on
 
-- **08a:**
+- **[08a](08a-committed-settings-provisioning.md):**
   - committed-config provisioning (`workers/activities/assessments/write-harness-settings.ts`);
   - the `repo` token purpose;
   - the baseline-at-settings-commit rule;
   - the tamper signal for post-baseline changes under `.claude/`, which 09b extends to `.cursor/`.
-- **08c and 08d:** the `assessment_code_edit` ledger, `CodeEditOrigin`, `CodeEditStatus`, and the snapshot script mechanism (private index, turn-boundary windows) that 09b reuses.
-- **08b:** the sub-agent session tree, and the new session-event kinds Cursor maps onto.
+- **[08c](08c-per-edit-ai-diffs.md) and [08d](08d-working-tree-snapshots.md):** the `assessment_code_edit` ledger, `CodeEditOrigin`, `CodeEditStatus`, and the snapshot script mechanism (private index, turn-boundary windows) that 09b reuses.
+- **[08b](08b-full-hook-set-and-subagents.md):** the sub-agent session tree, and the new session-event kinds Cursor maps onto.
 - **Existing commit ingest:**
   - `workers/activities/assessment-activity/apply-push-webhook.ts`, `ingest-assessment-commits.ts`, `reconcile-commits.ts`;
   - `src/server/services/assessment-activity/upsert-commits.ts`;
@@ -203,7 +203,7 @@ The same `repo` token is used, and the file is merged into an existing `.cursor/
 - `beforeReadFile` and `beforeTabFileRead`: they carry file content we do not want, and fire per read.
 - `workspaceOpen`.
 
-**Mapper:** `src/lib/helpers/harness/map-cursor-hook-event.ts`, pure, returning doc 02's `{ sessionEvents, transcriptEntries, sessionPatch }` contract plus doc 08c's `codeEdits`.
+**Mapper:** `src/lib/helpers/harness/map-cursor-hook-event.ts`, pure, returning doc 02's `{ sessionEvents, transcriptEntries, sessionPatch }` contract plus [08c](08c-per-edit-ai-diffs.md)'s `codeEdits`.
 
 | Cursor event | Rows |
 |---|---|
@@ -256,7 +256,7 @@ The candidate sees the same bar on their own assessment page, per README princip
 
 ### 5. Disclosure
 
-Cursor capture and attribution extend the V4 entry defined by 08 if they ship before it, and otherwise a new version. They add:
+Cursor capture and attribution take the next free disclosure version after whichever 08 PRs have shipped ([08 §6](08-committed-claude-capture.md#6-disclosure-versioning)); a shipped version is never edited. They add:
 - **seen:**
   - "Cursor Agent sessions, prompts, replies, tool and terminal use, and which edits came from Agent or Tab completions";
   - "for each commit, an estimate of which lines came from your coding agent, from Tab completions, or were written by hand";
