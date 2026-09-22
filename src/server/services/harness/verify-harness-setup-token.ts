@@ -1,15 +1,18 @@
 import { eq } from "drizzle-orm";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
-import { HarnessNotAuthenticatedError } from "@/lib/errors/harness";
+import {
+  HarnessCaptureCommittedError,
+  HarnessNotAuthenticatedError,
+} from "@/lib/errors/harness";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import {
   decodeUnverifiedHmacPayload,
   verifyHmacToken,
 } from "@/lib/helpers/common/hmac-token";
 import { harnessSetupTokenPayloadSchema } from "@/lib/schemas";
-import type { AuthenticatedHarness } from "@/lib/types/harness";
+import type { VerifiedHarnessSetup } from "@/lib/types/harness";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessment } from "@/server/db/schema";
+import { assessment, assessmentRepository } from "@/server/db/schema";
 import { deriveAssessmentPushSecret } from "@/server/services/workbench/helpers";
 
 // /////////////////////////////////////////////
@@ -27,12 +30,13 @@ type VerifyHarnessSetupTokenInput = {
 
 // Every rejection is the same error so a caller cannot tell a forged signature
 // from a wrong assessment; unlike the push token this has no ingest-window gate,
-// since a candidate exchanges it before the first hook has fired.
+// since a candidate exchanges it before the first hook has fired. A repository
+// with committed capture refuses, so a stale one-liner cannot add a second channel.
 /** Resolve the setup token the install one-liner presents to the assessment it may connect. */
 export async function verifyHarnessSetupToken({
   setupToken,
   database = db,
-}: VerifyHarnessSetupTokenInput): Promise<AuthenticatedHarness> {
+}: VerifyHarnessSetupTokenInput): Promise<VerifiedHarnessSetup> {
   const claims = decodeUnverifiedHmacPayload({
     token: setupToken,
     schema: harnessSetupTokenPayloadSchema,
@@ -46,17 +50,28 @@ export async function verifyHarnessSetupToken({
   });
   if (!verified) throw new HarnessNotAuthenticatedError();
 
-  const [row] = await database
-    .select()
+  const [joined] = await database
+    .select({
+      row: assessment,
+      captureSettingsSha: assessmentRepository.captureSettingsSha,
+    })
     .from(assessment)
+    .leftJoin(
+      assessmentRepository,
+      eq(assessmentRepository.assessmentId, assessment.id),
+    )
     .where(eq(assessment.id, verified.assessmentId))
     .limit(1);
   if (
-    !row ||
-    toAssessmentEnvironment(row.environment) !== AssessmentEnvironment.OwnHarness
+    !joined ||
+    toAssessmentEnvironment(joined.row.environment) !==
+      AssessmentEnvironment.OwnHarness
   ) {
     throw new HarnessNotAuthenticatedError();
   }
+  if (joined.captureSettingsSha !== null) {
+    throw new HarnessCaptureCommittedError();
+  }
 
-  return { assessmentId: row.id };
+  return { assessmentId: joined.row.id };
 }

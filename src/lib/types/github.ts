@@ -140,6 +140,12 @@ export type AssessmentCommitsQuery = {
   variables: Record<string, string | number | null>;
 };
 
+/** One commit that touched a capture config path, as the path-filtered history returns it. */
+export type CaptureConfigCommitNode = {
+  oid: string;
+  committedDate: string;
+};
+
 /** A GraphQL error scoped to one field, which the caller may absorb and continue past. */
 export type GithubGraphqlPathError = {
   path: string;

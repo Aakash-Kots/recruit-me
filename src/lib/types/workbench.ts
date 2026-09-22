@@ -74,6 +74,7 @@ import type {
   WorktreeSafety,
 } from "@/lib/schemas";
 import type { AssessmentRepositoryView } from "@/lib/types/assessments";
+import type { CaptureConfigChange } from "@/lib/types/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -1612,10 +1613,12 @@ export type WorkbenchMetricsView = {
   lastActivityAt: Date | null;
 };
 
-/** What the coverage note reads: the workbench share of counted commits. */
+/** What the coverage note reads: the workbench share of counted commits and any capture-config change. */
 export type WorkbenchCoverageView = {
   /** An unrounded fraction in [0, 1], or null when there are no counted commits yet. */
   workbenchCommitShare: number | null;
+  /** The latest commit that changed the committed capture configuration, or null. */
+  captureConfigChange: CaptureConfigChange | null;
 };
 
 /** What resolving a workbench disclosure reads: the stored rollup and who is asking. */
@@ -1630,6 +1633,7 @@ export type ResolveWorkbenchDisclosureInput = {
   sessions: WorkbenchSessionSummary[];
   /** The latest completed reasoning snapshot, or null when none has completed. */
   reasoning: ReasoningGraphView | null;
+  captureConfigChange: CaptureConfigChange | null;
 };
 
 // A version-tagged union, not one optional-laden shape: a candidate mid-assessment

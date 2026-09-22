@@ -4,6 +4,7 @@ import {
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { HarnessTokenPurpose } from "@/lib/enums/harness";
 import { HarnessNotAuthenticatedError } from "@/lib/errors/harness";
 import type { DbOrTransaction } from "@/server/db/client";
 
@@ -18,6 +19,9 @@ const { authenticateHarness } = await import(
 const { mintHarnessTokens } = await import(
   "@/server/services/harness/mint-harness-tokens"
 );
+const { mintHarnessRepoToken } = await import(
+  "@/server/services/harness/mint-harness-repo-token"
+);
 
 // /////////////////////////////////////////////
 /* Types */
@@ -31,24 +35,40 @@ type FakeAssessmentRow = {
   closedAt: Date | null;
 };
 
+type FakeJoinedRow = {
+  row: FakeAssessmentRow;
+  captureSettingsSha: string | null;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
 const ASSESSMENT_ID = "asm_1";
 const SUBMITTED_AT = new Date("2026-09-12T10:00:00.000Z");
+const CAPTURE_SETTINGS_SHA = "a1b2c3d";
+const REPO_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A minimal stand-in for the one `select().from().where().limit()` the service
-// runs, resolving to the single assessment row it expects.
-function fakeDatabase(rows: FakeAssessmentRow[]): DbOrTransaction {
+// A minimal stand-in for the one `select().from().leftJoin().where().limit()`
+// the service runs, resolving to the assessment joined to its repository.
+function fakeDatabase(
+  rows: FakeAssessmentRow[],
+  captureSettingsSha: string | null = null,
+): DbOrTransaction {
+  const joined: FakeJoinedRow[] = rows.map((row) => ({
+    row,
+    captureSettingsSha,
+  }));
   return {
     select: () => ({
       from: () => ({
-        where: () => ({ limit: () => Promise.resolve(rows) }),
+        leftJoin: () => ({
+          where: () => ({ limit: () => Promise.resolve(joined) }),
+        }),
       }),
     }),
   } as unknown as DbOrTransaction;
@@ -84,7 +104,11 @@ describe("authenticateHarness", () => {
         receivedAt: new Date(),
         database: fakeDatabase([rowOf()]),
       }),
-    ).toEqual({ assessmentId: ASSESSMENT_ID });
+    ).toEqual({
+      assessmentId: ASSESSMENT_ID,
+      purpose: HarnessTokenPurpose.Push,
+      isCaptureCommitted: false,
+    });
   });
 
   test("a submitted assessment inside the grace window is authenticated", async () => {
@@ -103,7 +127,11 @@ describe("authenticateHarness", () => {
           }),
         ]),
       }),
-    ).toEqual({ assessmentId: ASSESSMENT_ID });
+    ).toEqual({
+      assessmentId: ASSESSMENT_ID,
+      purpose: HarnessTokenPurpose.Push,
+      isCaptureCommitted: false,
+    });
   });
 
   test("a submitted assessment past the grace window is rejected", async () => {
@@ -149,6 +177,64 @@ describe("authenticateHarness", () => {
         database: fakeDatabase([
           rowOf({ environment: AssessmentEnvironment.Workbench }),
         ]),
+      }),
+    ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
+  });
+
+  test("a committed repo token is authenticated as the repo channel", async () => {
+    const repoToken = await mintHarnessRepoToken({
+      assessmentId: ASSESSMENT_ID,
+      expiresAt: Date.now() + REPO_TOKEN_TTL_MS,
+    });
+
+    expect(
+      await authenticateHarness({
+        pushToken: repoToken,
+        receivedAt: new Date(),
+        database: fakeDatabase([rowOf()], CAPTURE_SETTINGS_SHA),
+      }),
+    ).toEqual({
+      assessmentId: ASSESSMENT_ID,
+      purpose: HarnessTokenPurpose.Repo,
+      isCaptureCommitted: true,
+    });
+  });
+
+  test("a repo token is rejected once the ingest window closes", async () => {
+    const repoToken = await mintHarnessRepoToken({
+      assessmentId: ASSESSMENT_ID,
+      expiresAt: Date.now() + REPO_TOKEN_TTL_MS,
+    });
+
+    await expect(
+      authenticateHarness({
+        pushToken: repoToken,
+        receivedAt: new Date(
+          SUBMITTED_AT.getTime() + WORKBENCH_TELEMETRY_LATE_GRACE_MS + 60_000,
+        ),
+        database: fakeDatabase(
+          [
+            rowOf({
+              status: AssessmentStatus.Submitted,
+              submittedAt: SUBMITTED_AT,
+            }),
+          ],
+          CAPTURE_SETTINGS_SHA,
+        ),
+      }),
+    ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
+  });
+
+  test("a setup token is never accepted as a push token", async () => {
+    const { setupToken } = await mintHarnessTokens({
+      assessmentId: ASSESSMENT_ID,
+    });
+
+    await expect(
+      authenticateHarness({
+        pushToken: setupToken,
+        receivedAt: new Date(),
+        database: fakeDatabase([rowOf()]),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });

@@ -8,9 +8,10 @@ import {
   PuzzlePiece,
   Terminal,
 } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { mintHarnessPushToken } from "@/app/dashboard/actions";
 import {
+  HARNESS_COMMITTED_SETTINGS_PATH,
   HARNESS_EXTENSION_MARKETPLACE_URL,
   HARNESS_PROVIDER_ROUTE_SEGMENTS,
 } from "@/lib/constants/harness";
@@ -32,7 +33,8 @@ type OwnHarnessSectionProps = {
 
 type ConnectFlowProps = {
   assessmentId: string;
-  provider: AgentProviderKind;
+  generateLabel: string;
+  renderConnection: (connection: HarnessConnection) => ReactNode;
 };
 
 type ConnectionInstructionsProps = {
@@ -54,6 +56,25 @@ type ConnectedStatusProps = {
   activity: HarnessActivity;
 };
 
+type ActivityStatusProps = {
+  activity: HarnessActivity;
+};
+
+type CommittedCaptureStatusProps = {
+  assessmentId: string;
+  activity: HarnessActivity;
+  captureSettingsSha: string;
+};
+
+type ExtensionConnectProps = {
+  assessmentId: string;
+};
+
+type ManualConnectProps = {
+  assessmentId: string;
+  activity: HarnessActivity;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -72,6 +93,8 @@ const PROVIDER_BLURBS: Record<AgentProviderKind, string> = {
   [AgentProviderKind.Copilot]:
     "Work this assessment in GitHub Copilot. Run one command in your clone and every prompt, tool call, and reply is pushed here as you work — nothing is installed and nothing is committed to the repo.",
 };
+
+const SHORT_SHA_LENGTH = 7;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -194,16 +217,27 @@ function ConnectionInstructions({
           Get the recruit-me editor extension
         </a>
       </div>
-      <div className="text-muted-foreground flex items-center gap-2 text-xs">
-        <CircleNotch className="animate-spin" aria-hidden />
-        Waiting for the first activity from your harness…
-      </div>
+      <WaitingForActivity />
     </div>
   );
 }
 
-/** The token generator and, once minted, the install instructions. */
-function ConnectFlow({ assessmentId, provider }: ConnectFlowProps) {
+/** The spinner shown until the first harness event lands. */
+function WaitingForActivity() {
+  return (
+    <div className="text-muted-foreground flex items-center gap-2 text-xs">
+      <CircleNotch className="animate-spin" aria-hidden />
+      Waiting for the first activity from your harness…
+    </div>
+  );
+}
+
+/** The token generator and, once minted, whatever the caller renders from the connection. */
+function ConnectFlow({
+  assessmentId,
+  generateLabel,
+  renderConnection,
+}: ConnectFlowProps) {
   const [connection, setConnection] = useState<HarnessConnection | null>(null);
   const [isMinting, setIsMinting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -220,9 +254,7 @@ function ConnectFlow({ assessmentId, provider }: ConnectFlowProps) {
     setConnection(result.data);
   }
 
-  if (connection !== null) {
-    return <ConnectionInstructions connection={connection} provider={provider} />;
-  }
+  if (connection !== null) return renderConnection(connection);
 
   return (
     <div className="flex flex-col gap-2">
@@ -233,7 +265,7 @@ function ConnectFlow({ assessmentId, provider }: ConnectFlowProps) {
         onClick={handleGenerate}
       >
         <Plugs aria-hidden />
-        {isMinting ? "Generating…" : "Generate connect command"}
+        {isMinting ? "Generating…" : generateLabel}
       </Button>
       {errorMessage === null ? null : (
         <span className="text-destructive text-xs">{errorMessage}</span>
@@ -256,45 +288,161 @@ function ConnectedStatus({ activity }: ConnectedStatusProps) {
   );
 }
 
+/** Connected once any event has landed, waiting before then. */
+function ActivityStatus({ activity }: ActivityStatusProps) {
+  return activity.eventCount > 0 ? (
+    <ConnectedStatus activity={activity} />
+  ) : (
+    <WaitingForActivity />
+  );
+}
+
+// The extension reports editor behavior on its own channel, so it still needs a
+// push token even when the Claude hooks come from the committed settings file.
+/** The editor extension link plus a token reveal carrying only the origin and push token. */
+function ExtensionConnect({ assessmentId }: ExtensionConnectProps) {
+  return (
+    <div className="border-border flex flex-col gap-2 border-t pt-3">
+      <span className="text-muted-foreground text-xs">
+        Using VS Code, Cursor, or Windsurf? Install the extension and connect it
+        with a push token — it reports your editor presence, saves, and diff
+        review alongside Claude Code.
+      </span>
+      <a
+        href={HARNESS_EXTENSION_MARKETPLACE_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="text-primary flex w-fit cursor-pointer items-center gap-1 text-xs underline"
+      >
+        <PuzzlePiece aria-hidden />
+        Get the recruit-me editor extension
+      </a>
+      <ConnectFlow
+        assessmentId={assessmentId}
+        generateLabel="Generate extension token"
+        renderConnection={(connection) => (
+          <div className="flex flex-col gap-2">
+            <CopyableCommand label="Ingest origin" command={connection.apiOrigin} />
+            <CopyableCommand label="Push token" command={connection.pushToken} />
+          </div>
+        )}
+      />
+    </div>
+  );
+}
+
+// The settings file is the candidate's to change; the warning is for a change they
+// did not make, since a hook command runs on their machine the next time claude starts.
+/** The status-only card for a repository whose capture settings were committed at provisioning. */
+function CommittedCaptureStatus({
+  assessmentId,
+  activity,
+  captureSettingsSha,
+}: CommittedCaptureStatusProps) {
+  const { captureConfigChange } = activity;
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-muted-foreground text-sm text-pretty">
+        Capture is built into this repository: start{" "}
+        <code className="font-mono">claude</code> at the repository root of any
+        clone or worktree, and every prompt, tool call, and reply is reported
+        here. There is nothing to install.
+      </p>
+      <ActivityStatus activity={activity} />
+      <div className="text-muted-foreground flex flex-col gap-1 text-xs text-pretty">
+        <span>
+          The capture settings live in{" "}
+          <code className="font-mono">{HARNESS_COMMITTED_SETTINGS_PATH}</code>,
+          added in commit{" "}
+          <code className="text-foreground font-mono">
+            {captureSettingsSha.slice(0, SHORT_SHA_LENGTH)}
+          </code>
+          . If that file changes and you didn&apos;t change it, don&apos;t run
+          Claude Code until you&apos;ve read the diff.
+        </span>
+        <span>
+          You can change the capture configuration; any change is visible to the
+          reviewer.
+        </span>
+        {captureConfigChange === null ? null : (
+          <span>
+            The capture configuration was changed in commit{" "}
+            <code className="text-foreground font-mono">
+              {captureConfigChange.sha.slice(0, SHORT_SHA_LENGTH)}
+            </code>{" "}
+            on {formatCalendarDate(captureConfigChange.modifiedAt)}.
+          </span>
+        )}
+      </div>
+      <ExtensionConnect assessmentId={assessmentId} />
+    </div>
+  );
+}
+
+/** The provider picker and install flow for a repository without committed capture. */
+function ManualConnect({ assessmentId, activity }: ManualConnectProps) {
+  const [selectedProvider, setSelectedProvider] = useState<AgentProviderKind>(
+    AgentProviderKind.ClaudeCode,
+  );
+
+  return (
+    <>
+      <p className="text-muted-foreground text-sm text-pretty">
+        {PROVIDER_BLURBS[selectedProvider]}
+      </p>
+      {activity.eventCount > 0 ? (
+        <ConnectedStatus activity={activity} />
+      ) : (
+        <>
+          <ProviderPicker
+            selectedProvider={selectedProvider}
+            onSelect={setSelectedProvider}
+          />
+          <ConnectFlow
+            assessmentId={assessmentId}
+            generateLabel="Generate connect command"
+            renderConnection={(connection) => (
+              <ConnectionInstructions
+                connection={connection}
+                provider={selectedProvider}
+              />
+            )}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// The first event flips the card from connect to connected; minting is
-// idempotent, so re-running the one-liner on a second machine is safe.
+// A committed settings file makes the one-liner redundant and its hook events are
+// dropped server-side, so that card is status-only. Minting is idempotent, so
+// re-running the one-liner on a second machine is safe on the manual path.
 /** The connect surface for an own-harness assessment: install the hook, watch events arrive. */
 export function OwnHarnessSection({
   assessmentId,
   activity,
 }: OwnHarnessSectionProps) {
-  const [selectedProvider, setSelectedProvider] = useState<AgentProviderKind>(
-    AgentProviderKind.ClaudeCode,
-  );
-  const isConnected = activity.eventCount > 0;
-
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="flex items-center gap-2 text-sm font-medium">
-            <Terminal aria-hidden />
-            Connect your harness
-          </h2>
-          <p className="text-muted-foreground text-sm text-pretty">
-            {PROVIDER_BLURBS[selectedProvider]}
-          </p>
-        </div>
-
-        {isConnected ? (
-          <ConnectedStatus activity={activity} />
+        <h2 className="flex items-center gap-2 text-sm font-medium">
+          <Terminal aria-hidden />
+          {activity.captureSettingsSha === null
+            ? "Connect your harness"
+            : "Your harness"}
+        </h2>
+        {activity.captureSettingsSha === null ? (
+          <ManualConnect assessmentId={assessmentId} activity={activity} />
         ) : (
-          <>
-            <ProviderPicker
-              selectedProvider={selectedProvider}
-              onSelect={setSelectedProvider}
-            />
-            <ConnectFlow assessmentId={assessmentId} provider={selectedProvider} />
-          </>
+          <CommittedCaptureStatus
+            assessmentId={assessmentId}
+            activity={activity}
+            captureSettingsSha={activity.captureSettingsSha}
+          />
         )}
       </CardContent>
     </Card>

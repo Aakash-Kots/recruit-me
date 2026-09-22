@@ -75,9 +75,8 @@ type ToAssessmentDashboardInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The switch is the enforcement: adding a V3 to the enum makes this stop
-// compiling until someone states what that version is allowed to carry. The
-// workbench mirror is read only for V2, so a V1 dashboard costs no extra query.
+// Only V1 withholds behavioral signal, so a new disclosure version renders the
+// workbench mirror with no change here; V1 costs no extra query.
 /** Shape the computed metrics into the dashboard the accepted disclosure permits. */
 async function toAssessmentDashboard({
   disclosureVersion,
@@ -90,23 +89,20 @@ async function toAssessmentDashboard({
 }: ToAssessmentDashboardInput): Promise<AssessmentDashboard> {
   const version = resolveDisclosureVersion(disclosureVersion);
 
-  switch (version) {
-    case AssessmentDisclosureVersion.V1:
-      return { disclosureVersion: version, hasActivity, metrics };
-    case AssessmentDisclosureVersion.V2:
-    case AssessmentDisclosureVersion.V3:
-      return {
-        disclosureVersion: version,
-        hasActivity,
-        metrics,
-        workbench: await loadWorkbenchDisclosure({
-          assessmentId,
-          audience,
-          status,
-          database,
-        }),
-      };
+  if (version === AssessmentDisclosureVersion.V1) {
+    return { disclosureVersion: version, hasActivity, metrics };
   }
+  return {
+    disclosureVersion: version,
+    hasActivity,
+    metrics,
+    workbench: await loadWorkbenchDisclosure({
+      assessmentId,
+      audience,
+      status,
+      database,
+    }),
+  };
 }
 
 // One builder for both callers, so the payload is identical by construction

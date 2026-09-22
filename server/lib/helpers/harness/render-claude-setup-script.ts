@@ -1,12 +1,9 @@
+import { HARNESS_CLAUDE_HOOK_EVENTS } from "@/lib/constants/harness";
 import {
-  HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS,
-  HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-} from "@/lib/constants/harness";
-import {
-  ClaudeHookEventName,
   HarnessHookTransport,
   HarnessRouteSegment,
 } from "@/lib/enums/harness";
+import { buildClaudeCaptureSettings } from "@/lib/helpers/harness/build-claude-capture-settings";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,61 +19,19 @@ type RenderClaudeSetupScriptInput = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Every turn-time event shares one budget; SessionEnd gets a tighter one so a
-// slow answer during an outage never holds the terminal open on exit.
-const EVENT_TIMEOUT_SECONDS: Record<ClaudeHookEventName, number> = {
-  [ClaudeHookEventName.SessionStart]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-  [ClaudeHookEventName.UserPromptSubmit]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-  [ClaudeHookEventName.PostToolUse]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-  [ClaudeHookEventName.PostToolUseFailure]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-  [ClaudeHookEventName.Stop]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-  [ClaudeHookEventName.StopFailure]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
-  [ClaudeHookEventName.SessionEnd]: HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS,
-};
-
-// A command hook truncates on the client, so a huge Read output never fills the
-// pipe; async keeps it off the turn's critical path.
-const COMMAND_HOOK_MAX_BYTES = 1_000_000;
-
-// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 // `$HOOK_URL` and `$PUSH_TOKEN` are left as shell variables the runtime expands
-// inside the script's heredoc, so the push token never rides in this served text.
-function buildSettingsJson(transport: HarnessHookTransport): string {
-  const hooks = Object.fromEntries(
-    Object.entries(EVENT_TIMEOUT_SECONDS).map(([event, timeout]) => [
-      event,
-      [
-        {
-          hooks: [
-            transport === HarnessHookTransport.Http
-              ? {
-                  type: HarnessHookTransport.Http,
-                  url: "$HOOK_URL",
-                  headers: { Authorization: "Bearer $PUSH_TOKEN" },
-                  timeout,
-                }
-              : {
-                  type: HarnessHookTransport.Command,
-                  command: `head -c ${COMMAND_HOOK_MAX_BYTES} | curl -sS --max-time ${timeout} --retry 2 --data-binary @- -H 'Content-Type: application/json' -H 'Authorization: Bearer $PUSH_TOKEN' "$HOOK_URL"`,
-                  timeout,
-                  async: true,
-                },
-          ],
-        },
-      ],
-    ]),
-  );
-  const settings =
-    transport === HarnessHookTransport.Http
-      ? { allowedHttpHookUrls: ["$HOOK_URL"], hooks }
-      : { hooks };
-  return JSON.stringify(settings, null, 2);
+// inside the script's heredoc; any `${…}` is escaped so it reaches the hook's shell.
+function buildSettingsHeredocBody(transport: HarnessHookTransport): string {
+  const settings = buildClaudeCaptureSettings({
+    registrations: HARNESS_CLAUDE_HOOK_EVENTS,
+    transport,
+    hookUrl: "$HOOK_URL",
+    bearerToken: "$PUSH_TOKEN",
+  });
+  return JSON.stringify(settings, null, 2).replaceAll("${", "\\${");
 }
 
 // /////////////////////////////////////////////
@@ -91,7 +46,7 @@ export function renderClaudeSetupScript({
   setupToken,
   transport,
 }: RenderClaudeSetupScriptInput): string {
-  const settingsJson = buildSettingsJson(transport);
+  const settingsJson = buildSettingsHeredocBody(transport);
   return `#!/bin/sh
 set -eu
 

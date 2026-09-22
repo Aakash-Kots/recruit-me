@@ -1,6 +1,7 @@
 import type {
   AssessmentProvisioningContext,
   AssessmentRepositoryProvisionResult,
+  CommittedCaptureSettings,
 } from "@/lib/types/assessments";
 import { recordAssessmentRepository } from "@/server/services/assessments/record-assessment-repository";
 import { toInngestError } from "./to-inngest-error";
@@ -14,6 +15,8 @@ type RecordAssessmentRepositoryActivityInput = {
   repository: AssessmentRepositoryProvisionResult;
   /** Head at provisioning: the templated repo's, or the seeded README commit. */
   baselineSha: string | null;
+  /** The committed capture settings, for an own-harness repository; null elsewhere. */
+  captureSettings: CommittedCaptureSettings | null;
 };
 
 // /////////////////////////////////////////////
@@ -27,6 +30,7 @@ export async function executeRecordAssessmentRepositoryActivity({
   context,
   repository,
   baselineSha,
+  captureSettings,
 }: RecordAssessmentRepositoryActivityInput): Promise<void> {
   try {
     await recordAssessmentRepository({
@@ -38,6 +42,7 @@ export async function executeRecordAssessmentRepositoryActivity({
       defaultBranch: repository.defaultBranch,
       candidateGithubLogin: context.candidateLogin,
       baselineSha,
+      captureSettings,
     });
   } catch (error) {
     throw toInngestError(error);

@@ -1290,6 +1290,13 @@ export const assessmentRepository = pgTable("assessment_repository", {
   // The SHA the repository had before the candidate could push. Everything at or
   // before it is template, not work, and 07 excludes it by this line.
   baselineSha: text("baseline_sha"),
+  // The commit provisioning wrote the capture settings in, for an own-harness
+  // repository; null elsewhere, and null marks a pre-committed-capture repository.
+  captureSettingsSha: text("capture_settings_sha"),
+  captureSettingsVersion: integer("capture_settings_version"),
+  // The latest post-baseline commit that touched a capture config path, if any.
+  captureConfigModifiedAt: timestamp("capture_config_modified_at"),
+  captureConfigModifiedSha: text("capture_config_modified_sha"),
   status: assessmentRepositoryStatusEnum("status")
     .notNull()
     .default("provisioned"),

@@ -121,8 +121,8 @@ function redactToolUseDetail(detail: ToolUseDetail): ToolUseDetail {
 
 // rate_limit throttles; the credential family means the token is unusable;
 // everything else is a generic execution failure the transcript still records.
-function toTurnErrorKind(errorType: string | undefined): AgentTurnErrorKind {
-  switch (errorType) {
+function toTurnErrorKind(error: string | undefined): AgentTurnErrorKind {
+  switch (error) {
     case ClaudeStopFailureKind.RateLimit:
       return AgentTurnErrorKind.RateLimited;
     case ClaudeStopFailureKind.AuthenticationFailed:
@@ -166,10 +166,12 @@ export async function mapClaudeHookEvent({
       // A compact keeps the same session and starts no new turn, so it records
       // nothing; the session row already exists from its first hook.
       if (event.source === ClaudeSessionStartSource.Compact) return empty;
+      // Keyed so a copy from a second settings file dedups; two genuine resumes
+      // of one session collapse to one row, which only loses a lifecycle marker.
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator: `${event.source ?? ""}|${event.transcript_path ?? ""}`,
       });
       const sessionEvent: SessionEventInput = {
         kind: AssessmentSessionEventKind.AgentSessionStarted,
@@ -362,7 +364,7 @@ export async function mapClaudeHookEvent({
     }
 
     case ClaudeHookEventName.StopFailure: {
-      const errorKind = toTurnErrorKind(event.error_type);
+      const errorKind = toTurnErrorKind(event.error ?? event.error_type);
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,

@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { AppError, NotFoundError } from "@/lib/errors/common";
+import { HarnessCaptureCommittedError } from "@/lib/errors/harness";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -11,8 +12,8 @@ import { AppError, NotFoundError } from "@/lib/errors/common";
 export function toHarnessErrorResponse(c: Context, error: unknown): Response {
   if (!(error instanceof AppError)) throw error;
 
-  return c.json(
-    { error: { code: error.code, message: error.message } },
-    error instanceof NotFoundError ? 404 : 400,
-  );
+  const body = { error: { code: error.code, message: error.message } };
+  if (error instanceof NotFoundError) return c.json(body, 404);
+  if (error instanceof HarnessCaptureCommittedError) return c.json(body, 409);
+  return c.json(body, 400);
 }

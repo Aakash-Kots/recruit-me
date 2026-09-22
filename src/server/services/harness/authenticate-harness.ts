@@ -11,7 +11,7 @@ import { isTelemetryIngestOpen } from "@/lib/helpers/workbench/is-telemetry-inge
 import { harnessPushTokenPayloadSchema } from "@/lib/schemas";
 import type { AuthenticatedHarness } from "@/lib/types/harness";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessment } from "@/server/db/schema";
+import { assessment, assessmentRepository } from "@/server/db/schema";
 import { deriveAssessmentPushSecret } from "@/server/services/workbench/helpers";
 
 // /////////////////////////////////////////////
@@ -32,7 +32,7 @@ type AuthenticateHarnessInput = {
 // Every rejection is the same error so a caller cannot tell a forged signature
 // from a closed window; the token names its own assessment, which the derived
 // secret then binds it to.
-/** Resolve the push token a harness presents to the assessment it may push telemetry for. */
+/** Resolve the push or repo token a harness presents to the assessment it may push telemetry for. */
 export async function authenticateHarness({
   pushToken,
   receivedAt,
@@ -53,17 +53,26 @@ export async function authenticateHarness({
   });
   if (!verified) throw new HarnessNotAuthenticatedError();
 
-  const [row] = await database
-    .select()
+  const [joined] = await database
+    .select({
+      row: assessment,
+      captureSettingsSha: assessmentRepository.captureSettingsSha,
+    })
     .from(assessment)
+    .leftJoin(
+      assessmentRepository,
+      eq(assessmentRepository.assessmentId, assessment.id),
+    )
     .where(eq(assessment.id, verified.assessmentId))
     .limit(1);
   if (
-    !row ||
-    toAssessmentEnvironment(row.environment) !== AssessmentEnvironment.OwnHarness
+    !joined ||
+    toAssessmentEnvironment(joined.row.environment) !==
+      AssessmentEnvironment.OwnHarness
   ) {
     throw new HarnessNotAuthenticatedError();
   }
+  const { row, captureSettingsSha } = joined;
 
   const isOpen = isTelemetryIngestOpen({
     status: toAssessmentStatus(row.status),
@@ -73,5 +82,9 @@ export async function authenticateHarness({
   });
   if (!isOpen) throw new HarnessNotAuthenticatedError();
 
-  return { assessmentId: row.id };
+  return {
+    assessmentId: row.id,
+    purpose: verified.purpose,
+    isCaptureCommitted: captureSettingsSha !== null,
+  };
 }

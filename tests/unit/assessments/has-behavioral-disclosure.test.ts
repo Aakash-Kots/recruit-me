@@ -18,4 +18,8 @@ describe("hasBehavioralDisclosure", () => {
   test("the own-harness disclosure carries behavioral signal", () => {
     expect(hasBehavioralDisclosure(AssessmentDisclosureVersion.V3)).toBe(true);
   });
+
+  test("the committed-capture disclosure carries behavioral signal", () => {
+    expect(hasBehavioralDisclosure(AssessmentDisclosureVersion.V4)).toBe(true);
+  });
 });

@@ -56,6 +56,7 @@ function selectActivityContext(database: DbOrTransaction) {
       defaultBranch: assessmentRepository.defaultBranch,
       candidateGithubLogin: githubAccount.login,
       baselineSha: assessmentRepository.baselineSha,
+      captureSettingsSha: assessmentRepository.captureSettingsSha,
     })
     .from(assessmentRepository)
     .innerJoin(assessment, eq(assessment.id, assessmentRepository.assessmentId))
@@ -78,6 +79,7 @@ function toActivityContext(row: {
   defaultBranch: string;
   candidateGithubLogin: string;
   baselineSha: string | null;
+  captureSettingsSha: string | null;
 }): AssessmentActivityContext {
   const [ownerLogin = "", repositoryName = ""] = row.fullName.split("/");
 
@@ -90,6 +92,7 @@ function toActivityContext(row: {
     defaultBranch: row.defaultBranch,
     candidateGithubLogin: row.candidateGithubLogin,
     baselineSha: row.baselineSha,
+    captureSettingsSha: row.captureSettingsSha,
   };
 }
 

@@ -37,6 +37,7 @@ function inputOf(
     prompts: [],
     sessions: [],
     reasoning: null,
+    captureConfigChange: null,
     ...overrides,
   };
 }
