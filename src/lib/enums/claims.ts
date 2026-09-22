@@ -51,6 +51,8 @@ export enum ClaimVerdict {
 export enum ClaimVerdictSource {
   Model = "model",
   Rule = "rule",
+  /** A decision model settled it before any language model was asked. */
+  Classifier = "classifier",
 }
 
 /** Where a domain or ownership term was found, so a match can be audited. */

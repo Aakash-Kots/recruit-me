@@ -2,6 +2,7 @@ import type OpenAI from "openai";
 import type { z } from "zod/v4";
 import type {
   ContentPartType,
+  DecisionQuestionType,
   LlmCallStage,
   MessageRole,
   OpenRouterPdfEngine,
@@ -9,6 +10,7 @@ import type {
   ToolCompletionEventKind,
 } from "@/lib/enums/ai";
 import type { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
+import type { DecisionChoiceAnswer } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -94,6 +96,41 @@ export type OpenRouterUsage = {
   cacheWriteTokens: number | null;
   /** Null when the response carries no cost, which is not the same as free. */
   costNanoUsd: number | null;
+};
+
+// An object lets a long question keep its supporting text in named fields, which
+// the question then refers to by name in backticks.
+/** What a decision model is asked to decide, as prose or as named parts. */
+export type DecisionInstructions =
+  | string
+  | Record<string, string | readonly string[]>;
+
+/** One pick-one question put to a System One decision model. */
+export type DecisionChoiceQuestion = {
+  type: DecisionQuestionType.Choice;
+  instructions: DecisionInstructions;
+  /** Every option mapped to what it means; null when its name says enough. */
+  criteria: Record<string, string | null>;
+};
+
+/** The state a decision model evaluates and the one question it answers. */
+export type DecisionRequest = {
+  state: string;
+  question: DecisionChoiceQuestion;
+};
+
+/** A decision request routed to one model and attributed to one stage. */
+export type ChoiceDecisionInput = DecisionRequest & {
+  model: string;
+  stage: LlmCallStage;
+};
+
+/** A validated pick, with the model and provider that actually served it. */
+export type ChoiceDecisionResult = {
+  answer: DecisionChoiceAnswer;
+  servingModel: string;
+  servingProvider: string | null;
+  usage: OpenRouterUsage;
 };
 
 /** One vendor call's realized accounting, as the usage ledger stores it. */

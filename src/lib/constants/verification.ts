@@ -1,4 +1,5 @@
 import { ClaimVerdict } from "@/lib/enums/claims";
+import type { ClaimTriageSettleableVerdict } from "@/lib/types/claims";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -24,6 +25,23 @@ export const CLAIM_VERDICTS_REQUIRING_CITATION: readonly ClaimVerdict[] = [
 // card displays rather than anything ranking reads.
 /** Confidence carried by a verdict a rule reached without asking a model. */
 export const CLAIM_RULE_VERDICT_CONFIDENCE = 0.9;
+
+// Only the two verdicts that never carry a citation: a decision model cannot cite,
+// and neither can move a score, so a wrong settle loses credit but never costs any.
+/** Verdicts the decision-model pre-screen may settle without adjudication. */
+export const CLAIM_TRIAGE_SETTLEABLE_VERDICTS: readonly ClaimTriageSettleableVerdict[] =
+  [ClaimVerdict.Unsupported, ClaimVerdict.NotVerifiable];
+
+// High because a wrong settle is a corroboration the candidate never gets to see,
+// and the saving only needs the clear cases. Re-measure with `eval:triage`.
+/** Probability the pre-screen's pick must reach before it settles a claim. */
+export const CLAIM_TRIAGE_SETTLE_MIN_PROBABILITY = 0.9;
+
+// Shared by every verdict settled without a model's prose: a recruiter reads the
+// rationale verbatim, and an unexplained unsupported reads as doubt.
+/** Closes every settled unsupported rationale on the rubric's own rule. */
+export const CLAIM_ABSENCE_NOT_PENALTY_NOTE =
+  "Absence of public evidence is not evidence against the claim — most professional work is private.";
 
 // One completion each, so an unbounded claim set is an unbounded bill.
 // Verifiable claims are adjudicated before partially verifiable ones.

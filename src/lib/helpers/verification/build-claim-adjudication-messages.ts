@@ -1,7 +1,7 @@
 import { CLAIM_TYPE_LABELS } from "@/lib/constants/claims";
-import { ClaimType } from "@/lib/enums/claims";
-import { MessageRole } from "@/lib/enums/ai";
-import type { CompletionMessage } from "@/lib/types/ai";
+import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
+import { DecisionQuestionType, MessageRole } from "@/lib/enums/ai";
+import type { CompletionMessage, DecisionRequest } from "@/lib/types/ai";
 import type {
   ClaimAdjudicationSource,
   ClaimEvidenceBundle,
@@ -14,24 +14,39 @@ import type {
 /* Constants */
 // /////////////////////////////////////////////
 
-const ADJUDICATION_RULES = [
+// Split from the output rules so the decision-model pre-screen is held to the
+// same judgement as the adjudicator, without format rules it has no way to obey.
+const JUDGEMENT_RULES = [
   "Judge only the evidence in this prompt. No outside knowledge about companies, technologies, ecosystems, or what is typical for a role. If the bundle does not contain it, it does not exist. A judgement that leans on what you already know cannot be shown to anyone, and being shown the rows is the entire point.",
   "unsupported is the honest default, and it is neutral. Most professional engineering sits in private repositories nothing here can see, so absence of evidence is the expected case rather than a suspicious one. unsupported means we could not check this. It costs the candidate nothing.",
   "contradicted requires positive conflicting evidence. Never absence. The bar is evidence that actively fights the claim: sustained activity in the wrong years, or a repository the candidate demonstrably did not author. \"None found\" is unsupported. Reaching for contradicted on silence is the one error in this task with real cost to a real person.",
   "Read a zero as a measured zero, and a limit as a limit. Where the bundle reports excluded, unsynced, truncated, or private data, that is a gap in what was collected, never proof the work did not happen. A capped history is a floor, not a total.",
   "Commit counts for a technology are attributed by the languages a repository is measured in at HEAD, not per commit. No per-file history is available. A repository that changed language mid-period reports its whole history under the current one, so treat these counts as an approximation and lean on dates and repository names where they disagree.",
+] as const;
+
+const OUTPUT_RULES = [
   "Confidence measures how strong the evidence is, not how strong the verdict is. unsupported at 0.9 is coherent and common: it says we are confident there was nothing to check against. Emit a number between 0 and 1.",
   "Cite what you used, by the number on its tag. Every repository and commit your reasoning rested on goes in citedRepositoryNumbers or citedCommitNumbers. A corroborated, partially_corroborated, or contradicted verdict that cites nothing is rejected and the claim is left unjudged. An unsupported verdict may cite nothing, because there was nothing to cite.",
   "Two to four sentences of rationale, addressed to a recruiter reading it beside the claim. Name the specific evidence. Do not restate the claim, and do not hedge into prose that could not be wrong.",
 ] as const;
 
-const VERDICT_GUIDE = [
-  "corroborated — the evidence directly and substantially supports the claim, within the period claimed.",
-  "partially_corroborated — the evidence supports part of the claim, supports it weakly, or shows adjacent work that falls short of what was asserted.",
-  "unsupported — no evidence either way. Neutral, and never a penalty.",
-  "contradicted — the evidence positively conflicts with the claim.",
-  "not_verifiable — nothing this bundle contains, and nothing it could ever contain, could settle the claim. Claims like this are normally filtered out before they reach you; if one arrives, this is the verdict. Never unsupported, which would wrongly imply we looked.",
-] as const;
+// Keyed by verdict so the same text is the rubric's guide and the pre-screen's
+// criteria. Declaration order is the order the rubric renders them in.
+const VERDICT_DESCRIPTIONS: Record<ClaimVerdict, string> = {
+  [ClaimVerdict.Corroborated]:
+    "the evidence directly and substantially supports the claim, within the period claimed.",
+  [ClaimVerdict.PartiallyCorroborated]:
+    "the evidence supports part of the claim, supports it weakly, or shows adjacent work that falls short of what was asserted.",
+  [ClaimVerdict.Unsupported]:
+    "no evidence either way. Neutral, and never a penalty.",
+  [ClaimVerdict.Contradicted]:
+    "the evidence positively conflicts with the claim.",
+  [ClaimVerdict.NotVerifiable]:
+    "nothing this bundle contains, and nothing it could ever contain, could settle the claim. Claims like this are normally filtered out before they reach you; if one arrives, this is the verdict. Never unsupported, which would wrongly imply we looked.",
+};
+
+const TRIAGE_QUESTION =
+  "The state is one claim from a candidate's resume and a fixed bundle of facts about their public GitHub history. Following `rules`, which verdict does that bundle support for the claim?";
 
 const WORKED_EXAMPLES = [
   "Worked examples, in the order they matter:",
@@ -54,10 +69,14 @@ const CLAIM_ADJUDICATION_RUBRIC = [
   "You are shown a fixed bundle of facts produced by database queries. You cannot run a query, and nothing outside this prompt is available to you. That constraint is deliberate: a recruiter, or a candidate contesting your verdict, will be shown the exact rows you rested it on. A judgement drawn from anything else cannot be shown to either of them.",
   "",
   "Rules:",
-  ...ADJUDICATION_RULES.map((rule, index) => `${index + 1}. ${rule}`),
+  ...[...JUDGEMENT_RULES, ...OUTPUT_RULES].map(
+    (rule, index) => `${index + 1}. ${rule}`,
+  ),
   "",
   "Verdicts:",
-  ...VERDICT_GUIDE.map((entry) => `- ${entry}`),
+  ...Object.entries(VERDICT_DESCRIPTIONS).map(
+    ([verdict, description]) => `- ${verdict} — ${description}`,
+  ),
   "",
   WORKED_EXAMPLES.join("\n"),
 ].join("\n");
@@ -205,6 +224,30 @@ function renderCitables(evidence: ClaimEvidenceBundle): string {
   ].join("\n\n");
 }
 
+/** Render one claim and everything gathered for it, the candidate-specific half. */
+function renderClaimBundle(source: ClaimAdjudicationSource): string {
+  const { claim, evidence } = source;
+  const period = evidence.window.isUnbounded
+    ? "not stated, so the whole history counts as in-period"
+    : `${toDay(evidence.window.fromIso)} to ${toDay(evidence.window.untilIso)}${evidence.window.isOpenEnded ? " (ongoing)" : ""}`;
+
+  return [
+    `Claim (${CLAIM_TYPE_LABELS[claim.claimType].toLowerCase()}): "${claim.statement}"`,
+    `Subject: ${claim.subject}`,
+    `Period asserted: ${period}`,
+    "",
+    "<coverage>",
+    renderCoverage(evidence.coverage),
+    "</coverage>",
+    "",
+    "<facts>",
+    renderFacts(evidence.facts),
+    "</facts>",
+    "",
+    renderCitables(evidence),
+  ].join("\n");
+}
+
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -216,30 +259,25 @@ function renderCitables(evidence: ClaimEvidenceBundle): string {
 export function buildClaimAdjudicationMessages(
   source: ClaimAdjudicationSource,
 ): CompletionMessage[] {
-  const { claim, evidence } = source;
-  const period = evidence.window.isUnbounded
-    ? "not stated, so the whole history counts as in-period"
-    : `${toDay(evidence.window.fromIso)} to ${toDay(evidence.window.untilIso)}${evidence.window.isOpenEnded ? " (ongoing)" : ""}`;
-
   return [
     { role: MessageRole.System, content: CLAIM_ADJUDICATION_RUBRIC },
-    {
-      role: MessageRole.User,
-      content: [
-        `Claim (${CLAIM_TYPE_LABELS[claim.claimType].toLowerCase()}): "${claim.statement}"`,
-        `Subject: ${claim.subject}`,
-        `Period asserted: ${period}`,
-        "",
-        "<coverage>",
-        renderCoverage(evidence.coverage),
-        "</coverage>",
-        "",
-        "<facts>",
-        renderFacts(evidence.facts),
-        "</facts>",
-        "",
-        renderCitables(evidence),
-      ].join("\n"),
-    },
+    { role: MessageRole.User, content: renderClaimBundle(source) },
   ];
+}
+
+/**
+ * Build the pre-screen's question for one claim: the adjudicator's own bundle as
+ * state, and its judgement rules and verdict guide as the choice.
+ */
+export function buildClaimTriageRequest(
+  source: ClaimAdjudicationSource,
+): DecisionRequest {
+  return {
+    state: renderClaimBundle(source),
+    question: {
+      type: DecisionQuestionType.Choice,
+      instructions: { rules: JUDGEMENT_RULES, question: TRIAGE_QUESTION },
+      criteria: VERDICT_DESCRIPTIONS,
+    },
+  };
 }

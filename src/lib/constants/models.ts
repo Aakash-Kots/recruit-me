@@ -20,6 +20,13 @@ export const MODEL_CLAIM_EXTRACTION = "moonshotai/kimi-k3";
 /** Adjudication is the product; DeepSeek is 5.2x/8.6x cheaper and routes wider. */
 export const MODEL_CLAIM_ADJUDICATION = "deepseek/deepseek-v4-pro-0813";
 
+// A decision model, not a language model: it picks a verdict with a probability
+// and cannot write a rationale or cite a row, so it only ever settles the verdicts
+// that need neither. Called directly, never through union-alpha. Pinned, not
+// jev-latest, so a verdict can be traced to the weights that reached it.
+/** Pre-screen that settles a claim before the adjudicator is paid for it. */
+export const MODEL_CLAIM_TRIAGE = "typesafe/jev-1.13";
+
 /** Only a contradiction penalises anyone, so only a contradiction is re-bought. */
 export const MODEL_CLAIM_ADJUDICATION_ESCALATION = "moonshotai/kimi-k3";
 

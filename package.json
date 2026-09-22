@@ -29,6 +29,7 @@
     "eval:claim-relevance": "bun scripts/eval/run-claim-relevance-sweep.ts",
     "eval:diff": "bun scripts/eval/diff-eval-runs.ts",
     "eval:bakeoff": "bun scripts/eval/run-model-bakeoff.ts",
+    "eval:triage": "bun scripts/eval/run-triage-bakeoff.ts",
     "eval:fixtures": "bun scripts/eval/export-adjudication-fixtures.ts"
   },
   "dependencies": {

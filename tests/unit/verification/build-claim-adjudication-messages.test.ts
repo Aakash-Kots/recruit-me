@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { GITHUB_COMMIT_SYNCED_REPOSITORY_LIMIT } from "@/lib/constants/github";
-import { MessageRole } from "@/lib/enums/ai";
+import { DecisionQuestionType, MessageRole } from "@/lib/enums/ai";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
-import { buildClaimAdjudicationMessages } from "@/lib/helpers/verification/build-claim-adjudication-messages";
+import {
+  buildClaimAdjudicationMessages,
+  buildClaimTriageRequest,
+} from "@/lib/helpers/verification/build-claim-adjudication-messages";
 import type {
   ClaimEvidenceBundle,
   ClaimEvidenceCommitCounts,
@@ -275,5 +278,52 @@ describe("buildClaimAdjudicationMessages", () => {
     });
 
     expect(user?.content).toContain("Period asserted: not stated");
+  });
+});
+
+describe("buildClaimTriageRequest", () => {
+  // The pre-screen settles the same claim the adjudicator would have judged, so
+  // it must see the same bundle, not a summary that could disagree with it.
+  test("the state is exactly the adjudicator's user turn", () => {
+    const source = { claim: buildClaim(), evidence: buildBundle() };
+    const [, user] = buildClaimAdjudicationMessages(source);
+
+    expect(buildClaimTriageRequest(source).state).toBe(user?.content);
+  });
+
+  test("offers every verdict as an option, described as the rubric describes it", () => {
+    const source = { claim: buildClaim(), evidence: buildBundle() };
+    const [system] = buildClaimAdjudicationMessages(source);
+    const { question } = buildClaimTriageRequest(source);
+
+    expect(question.type).toBe(DecisionQuestionType.Choice);
+    expect(Object.keys(question.criteria).toSorted()).toEqual(
+      Object.values(ClaimVerdict).toSorted(),
+    );
+    for (const [verdict, description] of Object.entries(question.criteria)) {
+      expect(system?.content).toContain(`- ${verdict} — ${description}`);
+    }
+  });
+
+  // Output rules ask for citations and prose a decision model cannot produce.
+  test("carries the judgement rules but not the output-format rules", () => {
+    const { question } = buildClaimTriageRequest({
+      claim: buildClaim(),
+      evidence: buildBundle(),
+    });
+    const instructions = JSON.stringify(question.instructions);
+
+    expect(instructions).toContain("contradicted requires positive conflicting evidence");
+    expect(instructions).not.toContain("citedRepositoryNumbers");
+  });
+
+  test("no candidate data reaches the question, only the state", () => {
+    const { question } = buildClaimTriageRequest({
+      claim: buildClaim({ statement: "Built Kafka consumers at Initech" }),
+      evidence: buildBundle(),
+    });
+
+    expect(JSON.stringify(question)).not.toContain("Initech");
+    expect(JSON.stringify(question)).not.toContain("acme/gateway");
   });
 });

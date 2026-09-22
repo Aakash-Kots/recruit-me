@@ -467,6 +467,17 @@ export type ResolvedClaimCitations = {
   droppedRefCount: number;
 };
 
+/** The verdicts a decision model may reach alone, since neither carries a citation. */
+export type ClaimTriageSettleableVerdict =
+  | ClaimVerdict.Unsupported
+  | ClaimVerdict.NotVerifiable;
+
+/** A verdict the pre-screen settled, at the probability it was picked with. */
+export type ClaimTriageSettlement = {
+  verdict: ClaimTriageSettleableVerdict;
+  probability: number;
+};
+
 /** One adjudicated verdict, ready to write. */
 export type AdjudicatedVerdict = {
   profileClaimId: string;
