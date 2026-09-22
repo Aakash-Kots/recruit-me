@@ -108,6 +108,7 @@ export const claimVerdictEnum = pgEnum("claim_verdict", [
 export const claimVerdictSourceEnum = pgEnum("claim_verdict_source", [
   "model",
   "rule",
+  "classifier",
 ]);
 
 export const chunkTypeEnum = pgEnum("chunk_type", [
@@ -207,6 +208,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "workbench_prompt_score",
   "workbench_reasoning_graph",
   "recruiter_assessment_chat",
+  "claim_triage",
 ]);
 
 export const assessmentChatMessageRoleEnum = pgEnum(
