@@ -1,11 +1,11 @@
 "use client";
 
 import { CaretDown } from "@phosphor-icons/react";
-import { CandidateCardReveal } from "@/app/org/[orgSlug]/search/components/candidate-card-reveal";
-import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/search/components/candidate-verdict-badge";
-import { SearchResultEvidence } from "@/app/org/[orgSlug]/search/components/search-result-evidence";
-import { SearchScoreBar } from "@/app/org/[orgSlug]/search/components/search-score-bar";
-import { ShortlistControl } from "@/app/org/[orgSlug]/search/components/shortlist-control";
+import { CandidateCardReveal } from "@/app/org/[orgSlug]/candidates/search/components/candidate-card-reveal";
+import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/candidates/search/components/candidate-verdict-badge";
+import { SearchResultEvidence } from "@/app/org/[orgSlug]/candidates/search/components/search-result-evidence";
+import { SearchScoreBar } from "@/app/org/[orgSlug]/candidates/search/components/search-score-bar";
+import { ShortlistControl } from "@/app/org/[orgSlug]/candidates/search/components/shortlist-control";
 import { SEARCH_CANDIDATE_CARD_VERDICT_LIMIT } from "@/lib/constants/search-terminal";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { cn } from "@/lib/helpers/common/cn";

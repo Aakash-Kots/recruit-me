@@ -36,7 +36,7 @@ describe("buildWorkspaceNavGroups", () => {
     OrganizationRole.Member,
   ])("%s sees the sections, then Settings under Workspace", (role) => {
     expect(labelsOf(role)).toEqual([
-      ["Search", "Pipelines", "Assessments", "Calls"],
+      ["Candidates", "Pipelines", "Assessments", "Calls"],
       ["Settings"],
     ]);
   });
@@ -70,7 +70,7 @@ describe("buildWorkspaceNavGroups", () => {
       .flatMap((group) => group.items)
       .map((item) => item.href);
     expect(hrefs).toEqual([
-      "/org/northwind/search",
+      "/org/northwind/candidates",
       "/org/northwind/pipelines",
       "/org/northwind/assessments",
       "/org/northwind/calls",
@@ -88,6 +88,17 @@ describe("buildWorkspaceNavGroups", () => {
       .filter((item) => isNavItemActive(pathname, item))
       .map((item) => item.label);
     expect(activeLabels).toEqual(["Assessments"]);
+  });
+
+  test.each([
+    "/org/northwind/candidates",
+    "/org/northwind/candidates/search",
+  ])("%s keeps Candidates active", (pathname) => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive(pathname, item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Candidates"]);
   });
 
   test("a lead page keeps Pipelines active and no other item", () => {

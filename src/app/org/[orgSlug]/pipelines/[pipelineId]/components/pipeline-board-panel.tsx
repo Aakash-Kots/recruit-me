@@ -6,7 +6,7 @@ import {
   PIPELINE_STATUS_LABELS,
   PIPELINE_STATUS_TONES,
 } from "@/lib/constants/pipelines";
-import { OrgSection } from "@/lib/enums/organizations";
+import { OrgCandidatesTab, OrgSection } from "@/lib/enums/organizations";
 import { PipelineStatus, PipelineView } from "@/lib/enums/pipelines";
 import { PipelineNotFoundError } from "@/lib/errors/pipelines";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
@@ -15,6 +15,7 @@ import { readPipelineLeadsUrlState } from "@/lib/helpers/pipelines/read-pipeline
 import {
   buildOrgPipelineRoute,
   buildOrgRoute,
+  buildOrgTabRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { PipelineLeadsRawSearchParams } from "@/lib/types/pipelines";
 import { Button } from "@/shadcn-components/button";
@@ -60,7 +61,11 @@ export async function PipelineBoardPanel({
 
   const { pipeline } = board;
   const pipelinesHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Pipelines });
-  const searchHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
+  const searchHref = buildOrgTabRoute({
+    slug: orgSlug,
+    section: OrgSection.Candidates,
+    tab: OrgCandidatesTab.Search,
+  });
   const isOpen = pipeline.status === PipelineStatus.Open;
   const meta = [
     pipeline.description,

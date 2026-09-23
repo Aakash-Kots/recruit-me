@@ -1,6 +1,7 @@
 import type { AssessmentView } from "@/lib/enums/assessments";
 import {
   OrgAssessmentsTab,
+  type OrgCandidatesTab,
   OrgSection,
   type OrgSettingsTab,
 } from "@/lib/enums/organizations";
@@ -29,10 +30,17 @@ type BuildOrgAssessmentsTabRouteInput = {
   tab: OrgAssessmentsTab;
 };
 
+type BuildOrgCandidatesTabRouteInput = {
+  slug: string;
+  section: OrgSection.Candidates;
+  tab: OrgCandidatesTab;
+};
+
 // A union so each section only accepts its own tabs.
 type BuildOrgTabRouteInput =
   | BuildOrgSettingsTabRouteInput
-  | BuildOrgAssessmentsTabRouteInput;
+  | BuildOrgAssessmentsTabRouteInput
+  | BuildOrgCandidatesTabRouteInput;
 
 type BuildOrgPipelineRouteInput = {
   slug: string;

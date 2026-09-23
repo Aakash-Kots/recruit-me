@@ -40,6 +40,7 @@ import { buildPipelineLeadsSearchParams } from "@/lib/helpers/pipelines/build-pi
 import { filterBoardStages } from "@/lib/helpers/pipelines/filter-board-stages";
 import { listPipelineLeadRows } from "@/lib/helpers/pipelines/list-pipeline-lead-rows";
 import type { ActionResult } from "@/lib/types/api";
+import type { FilterValueMenuProps } from "@/lib/types/filter-query";
 import type {
   BoardStage,
   PipelineLeadsUrlState,
@@ -47,9 +48,7 @@ import type {
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -57,6 +56,7 @@ import {
 } from "@/shadcn-components/dropdown-menu";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { EmptyState } from "@/shared-components/empty-state";
+import { FilterValueMenu } from "@/shared-components/filter-value-menu";
 import {
   ListBox,
   ListBoxHeader,
@@ -75,14 +75,6 @@ type PipelineLeadsProps = {
   initialUrlState: PipelineLeadsUrlState;
   searchHref: string;
   closedHref: string;
-};
-
-type FilterValueMenuProps = {
-  label: string;
-  emptyLabel: string;
-  options: string[];
-  selectedTokens: string[];
-  onToggle: (option: string) => void;
 };
 
 type SortMenuProps = {
@@ -116,45 +108,6 @@ const LEAD_CHANGE_UNREACHABLE_MESSAGE =
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-// Selecting keeps the menu open, so several stages or languages can be ticked
-// in one visit.
-function FilterValueMenu({
-  label,
-  emptyLabel,
-  options,
-  selectedTokens,
-  onToggle,
-}: FilterValueMenuProps) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="cursor-pointer">
-          {label}
-          <CaretDown aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Filter by {label.toLowerCase()}</DropdownMenuLabel>
-        {options.length === 0 ? (
-          <DropdownMenuItem disabled>{emptyLabel}</DropdownMenuItem>
-        ) : (
-          options.map((option) => (
-            <DropdownMenuCheckboxItem
-              key={option}
-              checked={selectedTokens.includes(toFilterToken(option))}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={() => onToggle(option)}
-              className="cursor-pointer"
-            >
-              {option}
-            </DropdownMenuCheckboxItem>
-          ))
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 function SortMenu({ sort, onSortChange }: SortMenuProps) {
   return (

@@ -10,15 +10,19 @@ import type { WorkspaceContext } from "@/lib/types/organizations";
 // /////////////////////////////////////////////
 
 // Leads have no nav item of their own; they are reached from a pipeline, so a
-// lead page keeps Pipelines highlighted. Briefs live under Assessments. Members
-// can only open the Members tab of Settings, so their link goes straight there.
+// lead page keeps Pipelines highlighted. Briefs live under Assessments, search
+// under Candidates. Members can only open the Members tab of Settings, so their
+// link goes straight there.
 /** The workspace side's sidebar nav for this viewer, in display order. */
 export function buildWorkspaceNavGroups(
   workspace: WorkspaceContext,
 ): AppNavGroup[] {
   const slug = workspace.organizationSlug;
   const pipelinesRoute = buildOrgRoute({ slug, section: OrgSection.Pipelines });
-  const searchRoute = buildOrgRoute({ slug, section: OrgSection.Search });
+  const candidatesRoute = buildOrgRoute({
+    slug,
+    section: OrgSection.Candidates,
+  });
   const assessmentsRoute = buildOrgRoute({
     slug,
     section: OrgSection.Assessments,
@@ -31,10 +35,10 @@ export function buildWorkspaceNavGroups(
       label: null,
       items: [
         {
-          label: "Search",
-          href: searchRoute,
-          icon: AppNavIcon.Search,
-          match: { type: AppNavMatch.Prefix, prefixes: [searchRoute] },
+          label: "Candidates",
+          href: candidatesRoute,
+          icon: AppNavIcon.Candidates,
+          match: { type: AppNavMatch.Prefix, prefixes: [candidatesRoute] },
         },
         {
           label: "Pipelines",

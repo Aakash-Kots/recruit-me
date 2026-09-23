@@ -1,5 +1,5 @@
 import { Check } from "@phosphor-icons/react/ssr";
-import { SearchStatusLine } from "@/app/org/[orgSlug]/search/components/search-status-line";
+import { SearchStatusLine } from "@/app/org/[orgSlug]/candidates/search/components/search-status-line";
 import { SEARCH_STAGE_LABELS } from "@/lib/constants/search-terminal";
 import { SearchStage } from "@/lib/enums/search-terminal";
 import { cn } from "@/lib/helpers/common/cn";

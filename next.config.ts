@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 // Relative paths: the `@/` alias is not resolved when Next loads this file.
 import {
   OrgAssessmentsTab,
+  OrgCandidatesTab,
   OrgSection,
   OrgSettingsTab,
 } from "./src/lib/enums/organizations";
@@ -38,6 +39,11 @@ const nextConfig: NextConfig = {
       {
         source: `${WORKSPACE_ROUTE}/briefs/:briefId`,
         destination: `${WORKSPACE_BRIEFS_ROUTE}/:briefId`,
+        permanent: false,
+      },
+      {
+        source: `${WORKSPACE_ROUTE}/search`,
+        destination: `${WORKSPACE_ROUTE}/${OrgSection.Candidates}/${OrgCandidatesTab.Search}`,
         permanent: false,
       },
     ];

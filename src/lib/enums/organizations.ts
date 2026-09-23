@@ -32,12 +32,12 @@ export enum InvitationPageState {
 
 /** Pages nested under a workspace, as the last path segment of each. */
 export enum OrgSection {
+  Candidates = "candidates",
   Pipelines = "pipelines",
   Leads = "leads",
   Calls = "calls",
   Assessments = "assessments",
   Settings = "settings",
-  Search = "search",
 }
 
 /** Tabs under the workspace Settings page, as the path segment after `settings`. */
@@ -49,4 +49,9 @@ export enum OrgSettingsTab {
 /** Tabs under the workspace Assessments page, as the path segment after `assessments`. */
 export enum OrgAssessmentsTab {
   Briefs = "briefs",
+}
+
+/** Tabs under the workspace Candidates page, as the path segment after `candidates`. */
+export enum OrgCandidatesTab {
+  Search = "search",
 }

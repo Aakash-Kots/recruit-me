@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SearchTerminalShell } from "@/app/org/[orgSlug]/search/components/search-terminal-shell";
+import { SearchTerminalShell } from "@/app/org/[orgSlug]/candidates/search/components/search-terminal-shell";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -14,7 +14,7 @@ type SearchPageProps = {
 /* Metadata */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Search · recruit-me" };
+export const metadata: Metadata = { title: "Search · Candidates · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */

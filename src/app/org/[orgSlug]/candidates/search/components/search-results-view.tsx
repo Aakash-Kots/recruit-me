@@ -7,10 +7,10 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useState } from "react";
-import { SearchIntentRow } from "@/app/org/[orgSlug]/search/components/search-intent-row";
-import { SearchResultRow } from "@/app/org/[orgSlug]/search/components/search-result-row";
-import { SearchRunLine } from "@/app/org/[orgSlug]/search/components/search-run-line";
-import { SearchScoreLegend } from "@/app/org/[orgSlug]/search/components/search-score-bar";
+import { SearchIntentRow } from "@/app/org/[orgSlug]/candidates/search/components/search-intent-row";
+import { SearchResultRow } from "@/app/org/[orgSlug]/candidates/search/components/search-result-row";
+import { SearchRunLine } from "@/app/org/[orgSlug]/candidates/search/components/search-run-line";
+import { SearchScoreLegend } from "@/app/org/[orgSlug]/candidates/search/components/search-score-bar";
 import {
   SEARCH_CANDIDATE_SKELETON_COUNT,
   SEARCH_SKELETON_STAGES,

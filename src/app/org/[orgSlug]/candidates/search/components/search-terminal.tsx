@@ -2,10 +2,10 @@
 
 import { useCallback, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SearchCommandLog } from "@/app/org/[orgSlug]/search/components/search-command-log";
-import { SearchCommandsBox } from "@/app/org/[orgSlug]/search/components/search-commands-box";
-import { SearchQueryBar } from "@/app/org/[orgSlug]/search/components/search-query-bar";
-import { SearchResultsView } from "@/app/org/[orgSlug]/search/components/search-results-view";
+import { SearchCommandLog } from "@/app/org/[orgSlug]/candidates/search/components/search-command-log";
+import { SearchCommandsBox } from "@/app/org/[orgSlug]/candidates/search/components/search-commands-box";
+import { SearchQueryBar } from "@/app/org/[orgSlug]/candidates/search/components/search-query-bar";
+import { SearchResultsView } from "@/app/org/[orgSlug]/candidates/search/components/search-results-view";
 import { useEventStream } from "@/hooks/use-event-stream";
 import {
   SearchTerminalCommand,
