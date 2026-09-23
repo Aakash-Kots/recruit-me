@@ -274,6 +274,13 @@
       "when": 1790206129678,
       "tag": "0038_wise_stick",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1790206378371,
+      "tag": "0039_lazy_korvac",
+      "breakpoints": true
     }
   ]
 }
