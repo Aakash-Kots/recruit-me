@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Warning } from "@phosphor-icons/react";
 import { updateWorkspace } from "@/app/org/[orgSlug]/actions";
-import { SettingsBoxHeader } from "@/app/org/[orgSlug]/components/settings-box-header";
+import { SettingsBoxHeader } from "@/app/org/[orgSlug]/settings/components/settings-box-header";
 import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
 import { ORGANIZATION_NAME_MAX_CHARACTERS } from "@/lib/constants/organizations";
 import { StatusTone } from "@/lib/enums/status";

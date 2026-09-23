@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { OrgSection } from "@/lib/enums/organizations";
+import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
 import { PipelineView } from "@/lib/enums/pipelines";
 import {
   buildOrgInvitationRoute,
@@ -7,6 +7,7 @@ import {
   buildOrgLeadRoute,
   buildOrgPipelineRoute,
   buildOrgRoute,
+  buildOrgTabRoute,
 } from "@/lib/helpers/routes/build-org-route";
 
 // /////////////////////////////////////////////
@@ -19,9 +20,21 @@ describe("buildOrgRoute", () => {
   });
 
   test("appends the section as the last segment", () => {
-    expect(buildOrgRoute({ slug: "acme", section: OrgSection.Members })).toBe(
-      "/org/acme/members",
+    expect(buildOrgRoute({ slug: "acme", section: OrgSection.Settings })).toBe(
+      "/org/acme/settings",
     );
+  });
+});
+
+describe("buildOrgTabRoute", () => {
+  test("appends the tab after its section", () => {
+    expect(
+      buildOrgTabRoute({
+        slug: "acme",
+        section: OrgSection.Settings,
+        tab: OrgSettingsTab.Members,
+      }),
+    ).toBe("/org/acme/settings/members");
   });
 });
 

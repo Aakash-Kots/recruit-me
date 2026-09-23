@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { MembersPanel } from "@/app/org/[orgSlug]/components/members-panel";
+import { MembersPanel } from "@/app/org/[orgSlug]/settings/components/members-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -13,7 +13,7 @@ type MembersPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Members · recruit-me" };
+export const metadata: Metadata = { title: "Members · Settings · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */

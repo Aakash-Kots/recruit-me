@@ -34,10 +34,15 @@ export enum InvitationPageState {
 export enum OrgSection {
   Pipelines = "pipelines",
   Leads = "leads",
-  Members = "members",
   Calls = "calls",
   Briefs = "briefs",
   Assessments = "assessments",
   Settings = "settings",
   Search = "search",
+}
+
+/** Tabs under the workspace Settings page, as the path segment after `settings`. */
+export enum OrgSettingsTab {
+  Members = "members",
+  Github = "github",
 }

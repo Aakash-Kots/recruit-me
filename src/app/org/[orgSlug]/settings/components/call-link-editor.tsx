@@ -8,7 +8,7 @@ import {
   removeCallLink,
   saveCallLink,
 } from "@/app/org/[orgSlug]/actions";
-import { SettingsBoxHeader } from "@/app/org/[orgSlug]/components/settings-box-header";
+import { SettingsBoxHeader } from "@/app/org/[orgSlug]/settings/components/settings-box-header";
 import {
   CALL_LINK_KIND_LABELS,
   CALL_LINK_LABEL_MAX_CHARACTERS,

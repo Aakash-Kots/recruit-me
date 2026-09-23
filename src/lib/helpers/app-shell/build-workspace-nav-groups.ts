@@ -1,8 +1,8 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AppNavIcon, AppNavMatch } from "@/lib/enums/app-shell";
-import { OrgSection } from "@/lib/enums/organizations";
-import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AppNavGroup, AppNavItem } from "@/lib/types/app-shell";
+import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
+import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
+import type { AppNavGroup } from "@/lib/types/app-shell";
 import type { WorkspaceContext } from "@/lib/types/organizations";
 
 // /////////////////////////////////////////////
@@ -10,7 +10,8 @@ import type { WorkspaceContext } from "@/lib/types/organizations";
 // /////////////////////////////////////////////
 
 // Leads have no nav item of their own; they are reached from a pipeline, so a
-// lead page keeps Pipelines highlighted.
+// lead page keeps Pipelines highlighted. Members can only open the Members tab
+// of Settings, so their Settings link goes straight there.
 /** The workspace side's sidebar nav for this viewer, in display order. */
 export function buildWorkspaceNavGroups(
   workspace: WorkspaceContext,
@@ -24,21 +25,7 @@ export function buildWorkspaceNavGroups(
     section: OrgSection.Assessments,
   });
   const callsRoute = buildOrgRoute({ slug, section: OrgSection.Calls });
-  const membersRoute = buildOrgRoute({ slug, section: OrgSection.Members });
   const settingsRoute = buildOrgRoute({ slug, section: OrgSection.Settings });
-
-  const membersItem: AppNavItem = {
-    label: "Members",
-    href: membersRoute,
-    icon: AppNavIcon.Members,
-    match: { type: AppNavMatch.Prefix, prefixes: [membersRoute] },
-  };
-  const settingsItem: AppNavItem = {
-    label: "Settings",
-    href: settingsRoute,
-    icon: AppNavIcon.Settings,
-    match: { type: AppNavMatch.Prefix, prefixes: [settingsRoute] },
-  };
 
   return [
     {
@@ -84,9 +71,20 @@ export function buildWorkspaceNavGroups(
     },
     {
       label: "Workspace",
-      items: ORGANIZATION_MANAGER_ROLES.includes(workspace.role)
-        ? [membersItem, settingsItem]
-        : [membersItem],
+      items: [
+        {
+          label: "Settings",
+          href: ORGANIZATION_MANAGER_ROLES.includes(workspace.role)
+            ? settingsRoute
+            : buildOrgTabRoute({
+                slug,
+                section: OrgSection.Settings,
+                tab: OrgSettingsTab.Members,
+              }),
+          icon: AppNavIcon.Settings,
+          match: { type: AppNavMatch.Prefix, prefixes: [settingsRoute] },
+        },
+      ],
     },
   ];
 }

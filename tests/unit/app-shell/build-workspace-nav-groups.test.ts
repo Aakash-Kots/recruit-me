@@ -30,22 +30,35 @@ function labelsOf(role: OrganizationRole): string[][] {
 // /////////////////////////////////////////////
 
 describe("buildWorkspaceNavGroups", () => {
-  test("members see the sections in storyboard order without Settings", () => {
-    expect(labelsOf(OrganizationRole.Member)).toEqual([
+  test.each([
+    OrganizationRole.Owner,
+    OrganizationRole.Admin,
+    OrganizationRole.Member,
+  ])("%s sees the sections, then Settings under Workspace", (role) => {
+    expect(labelsOf(role)).toEqual([
       ["Search", "Pipelines", "Briefs", "Assessments", "Calls"],
-      ["Members"],
+      ["Settings"],
     ]);
   });
 
-  test.each([OrganizationRole.Owner, OrganizationRole.Admin])(
-    "%s also sees Settings under Workspace",
-    (role) => {
-      expect(labelsOf(role)).toEqual([
-        ["Search", "Pipelines", "Briefs", "Assessments", "Calls"],
-        ["Members", "Settings"],
-      ]);
-    },
-  );
+  test("a member's Settings link opens the Members tab, the only one they can see", () => {
+    const settings = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .find((item) => item.label === "Settings");
+    expect(settings?.href).toBe("/org/northwind/settings/members");
+  });
+
+  test.each([
+    "/org/northwind/settings",
+    "/org/northwind/settings/members",
+    "/org/northwind/settings/github",
+  ])("%s keeps Settings active", (pathname) => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive(pathname, item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Settings"]);
+  });
 
   test("the second group is headed Workspace and the first has no heading", () => {
     const groups = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member));
@@ -62,7 +75,6 @@ describe("buildWorkspaceNavGroups", () => {
       "/org/northwind/briefs",
       "/org/northwind/assessments",
       "/org/northwind/calls",
-      "/org/northwind/members",
       "/org/northwind/settings",
     ]);
   });

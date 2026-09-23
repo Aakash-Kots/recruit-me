@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+// Relative paths: the `@/` alias is not resolved when Next loads this file.
+import { OrgSection, OrgSettingsTab } from "./src/lib/enums/organizations";
+import { AppRoute } from "./src/lib/enums/routes";
+
+const WORKSPACE_ROUTE = `${AppRoute.OrgRoot}/:orgSlug`;
 
 const nextConfig: NextConfig = {
   // CI gates typecheck separately; keep the build focused on bundling.
@@ -10,6 +15,17 @@ const nextConfig: NextConfig = {
       // Resume uploads flow through server actions.
       bodySizeLimit: "10mb",
     },
+  },
+  // Workspace pages that moved under a tabbed section. Their old paths no
+  // longer exist as sections, so the sources are literal; bookmarks keep working.
+  async redirects() {
+    return [
+      {
+        source: `${WORKSPACE_ROUTE}/members`,
+        destination: `${WORKSPACE_ROUTE}/${OrgSection.Settings}/${OrgSettingsTab.Members}`,
+        permanent: false,
+      },
+    ];
   },
 };
 

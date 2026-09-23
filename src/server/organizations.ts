@@ -43,16 +43,18 @@ export const requireWorkspace = cache(
   },
 );
 
-// A member who lacks the role is sent to the overview rather than shown an
-// error: they are inside the workspace, just not on this page of it.
+// A member who lacks the role is sent elsewhere rather than shown an error:
+// they are inside the workspace, just not on this page of it. `deniedHref`
+// names a nearer page they can see; without it they go to the workspace root.
 /** The workspace context, redirecting members whose role is not allowed here. */
 export async function requireWorkspaceRole(
   slug: string,
   allowedRoles: readonly OrganizationRole[],
+  deniedHref?: string,
 ): Promise<WorkspaceContext> {
   const workspace = await requireWorkspace(slug);
   if (!allowedRoles.includes(workspace.role)) {
-    redirect(buildOrgRoute({ slug }));
+    redirect(deniedHref ?? buildOrgRoute({ slug }));
   }
   return workspace;
 }

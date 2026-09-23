@@ -12,7 +12,7 @@ import {
   beginGithubInstallation,
   disconnectGithub,
 } from "@/app/org/[orgSlug]/actions";
-import { SettingsBoxHeader } from "@/app/org/[orgSlug]/components/settings-box-header";
+import { SettingsBoxHeader } from "@/app/org/[orgSlug]/settings/components/settings-box-header";
 import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
 import {
   GITHUB_ACCOUNT_TYPE_LABELS,

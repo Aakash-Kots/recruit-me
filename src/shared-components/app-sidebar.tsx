@@ -14,7 +14,6 @@ import {
   Kanban,
   MagnifyingGlass,
   Plus,
-  Users,
   VideoCamera,
 } from "@phosphor-icons/react";
 import { AppNavIcon, AppShellContext } from "@/lib/enums/app-shell";
@@ -89,7 +88,6 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Search]: MagnifyingGlass,
   [AppNavIcon.Pipelines]: Kanban,
   [AppNavIcon.Briefs]: ClipboardText,
-  [AppNavIcon.Members]: Users,
   [AppNavIcon.Settings]: Gear,
 };
 

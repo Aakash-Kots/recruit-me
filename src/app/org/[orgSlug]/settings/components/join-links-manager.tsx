@@ -7,7 +7,7 @@ import {
   createWorkspaceJoinLink,
   revokeWorkspaceJoinLink,
 } from "@/app/org/[orgSlug]/actions";
-import { ConfirmActionDialog } from "@/app/org/[orgSlug]/components/confirm-action-dialog";
+import { ConfirmActionDialog } from "@/app/org/[orgSlug]/settings/components/confirm-action-dialog";
 import {
   ORGANIZATION_JOIN_LINK_ROLES,
   ORGANIZATION_ROLE_LABELS,

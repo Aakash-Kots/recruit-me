@@ -1,5 +1,5 @@
 import type { AssessmentView } from "@/lib/enums/assessments";
-import { OrgSection } from "@/lib/enums/organizations";
+import { OrgSection, type OrgSettingsTab } from "@/lib/enums/organizations";
 import type { PipelineView } from "@/lib/enums/pipelines";
 import { AppRoute } from "@/lib/enums/routes";
 
@@ -11,6 +11,13 @@ type BuildOrgRouteInput = {
   slug: string;
   /** Omitted for the workspace overview. */
   section?: OrgSection;
+};
+
+// A union so each section only accepts its own tabs as more sections gain them.
+type BuildOrgTabRouteInput = {
+  slug: string;
+  section: OrgSection.Settings;
+  tab: OrgSettingsTab;
 };
 
 type BuildOrgPipelineRouteInput = {
@@ -53,6 +60,15 @@ type BuildOrgInvitationRouteInput = {
 export function buildOrgRoute({ slug, section }: BuildOrgRouteInput): string {
   const root = `${AppRoute.OrgRoot}/${encodeURIComponent(slug)}`;
   return section === undefined ? root : `${root}/${section}`;
+}
+
+/** The path of one tab of a tabbed workspace section; the section's own path is its first tab. */
+export function buildOrgTabRoute({
+  slug,
+  section,
+  tab,
+}: BuildOrgTabRouteInput): string {
+  return `${buildOrgRoute({ slug, section })}/${tab}`;
 }
 
 /** The path of one pipeline's board, or one of its nested views. */
