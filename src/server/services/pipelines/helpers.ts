@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { toPipelineRole } from "@/lib/helpers/pipelines/to-pipeline-role";
 import { toPipelineStageKind } from "@/lib/helpers/pipelines/to-pipeline-stage-kind";
 import { toPipelineStatus } from "@/lib/helpers/pipelines/to-pipeline-status";
 import type {
@@ -86,6 +87,7 @@ export function toPipelineSummary({
     name: row.name,
     description: row.description,
     status: toPipelineStatus(row.status),
+    role: toPipelineRole(row.role),
     stageCount,
     activeLeadCount,
     createdAt: row.createdAt,

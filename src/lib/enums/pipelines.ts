@@ -9,6 +9,20 @@ export enum PipelineStatus {
   Closed = "closed",
 }
 
+// Mirrors the `pipeline_role` pgEnum in schema.ts.
+/** The kind of role a pipeline hires for, which picks the avatar it shows. */
+export enum PipelineRole {
+  Engineering = "engineering",
+  Design = "design",
+  Product = "product",
+  Data = "data",
+  Sales = "sales",
+  Marketing = "marketing",
+  Operations = "operations",
+  People = "people",
+  General = "general",
+}
+
 // Mirrors the `pipeline_stage_kind` pgEnum in schema.ts. The kind is what later
 // features attach to — a call stage is where a scheduled call belongs — so a
 // renamed stage keeps meaning something to the rest of the product.

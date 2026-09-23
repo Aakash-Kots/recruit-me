@@ -21,6 +21,7 @@ import { Label } from "@/shadcn-components/label";
 import { Switch } from "@/shadcn-components/switch";
 import { Textarea } from "@/shadcn-components/textarea";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PipelineRolePicker } from "@/shared-components/pipeline-role-picker";
 import {
   ListBox,
   ListBoxFooter,
@@ -78,7 +79,7 @@ function StatusField({ savedStatus, isOpen, onOpenChange }: StatusFieldProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Renames the pipeline and decides whether anybody new can be added to it. */
+/** Renames the pipeline, picks its avatar, and decides whether anybody new can be added to it. */
 export function PipelineDetailsForm({
   organizationId,
   pipeline,
@@ -86,6 +87,7 @@ export function PipelineDetailsForm({
   const router = useRouter();
   const [name, setName] = useState(pipeline.name);
   const [description, setDescription] = useState(pipeline.description ?? "");
+  const [role, setRole] = useState(pipeline.role);
   const [isOpen, setIsOpen] = useState(
     pipeline.status === PipelineStatus.Open,
   );
@@ -104,6 +106,7 @@ export function PipelineDetailsForm({
         name,
         description: description.trim() === "" ? null : description,
         status: isOpen ? PipelineStatus.Open : PipelineStatus.Closed,
+        role,
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);
@@ -131,6 +134,11 @@ export function PipelineDetailsForm({
               maxLength={PIPELINE_NAME_MAX_CHARACTERS}
               onChange={(event) => setName(event.target.value)}
             />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Avatar</Label>
+            <PipelineRolePicker value={role} onValueChange={setRole} />
           </div>
 
           <div className="flex flex-col gap-1.5">

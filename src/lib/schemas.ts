@@ -159,7 +159,11 @@ import {
 } from "@/lib/constants/recruiter-chat";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
+import {
+  PipelineRole,
+  PipelineStageKind,
+  PipelineStatus,
+} from "@/lib/enums/pipelines";
 import {
   SearchIntentFacet,
   SearchStage,
@@ -985,6 +989,7 @@ export const createPipelineSchema = z.object({
     .trim()
     .max(PIPELINE_DESCRIPTION_MAX_CHARACTERS)
     .nullable(),
+  role: z.enum(PipelineRole),
 });
 export type CreatePipelineInput = z.infer<typeof createPipelineSchema>;
 
@@ -1003,8 +1008,23 @@ export const updatePipelineSchema = z.object({
     .max(PIPELINE_DESCRIPTION_MAX_CHARACTERS)
     .nullable(),
   status: z.enum(PipelineStatus),
+  role: z.enum(PipelineRole),
 });
 export type UpdatePipelineInput = z.infer<typeof updatePipelineSchema>;
+
+// Sparse by design: a pipeline the model skipped keeps the general role.
+/** The role backfill model's answer: a role for each pipeline name it was shown. */
+export const pipelineRoleClassificationSchema = z.object({
+  classifications: z.array(
+    z.object({
+      pipelineId: z.string(),
+      role: z.enum(PipelineRole),
+    }),
+  ),
+});
+export type PipelineRoleClassification = z.infer<
+  typeof pipelineRoleClassificationSchema
+>;
 
 // A null id is a stage that does not exist yet, which is what lets the editor
 // submit added, renamed and reordered stages as one list.
@@ -3806,6 +3826,26 @@ export const openRouterEndpointsResponseSchema = z.object({
 });
 export type OpenRouterEndpointsResponse = z.infer<
   typeof openRouterEndpointsResponseSchema
+>;
+
+// Image output is an OpenRouter extension the OpenAI SDK's response type does not
+// carry, so the drawn image is read off the message here as a base64 data URL.
+/** A chat completion from an image model, down to the first image it drew. */
+export const openRouterImageCompletionSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z.object({
+          images: z
+            .array(z.object({ image_url: z.object({ url: z.string() }) }))
+            .min(1),
+        }),
+      }),
+    )
+    .min(1),
+});
+export type OpenRouterImageCompletion = z.infer<
+  typeof openRouterImageCompletionSchema
 >;
 
 // /////////////////////////////////////////////

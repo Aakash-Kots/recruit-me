@@ -9,7 +9,9 @@ import {
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
   PIPELINE_NAME_MAX_CHARACTERS,
 } from "@/lib/constants/pipelines";
+import type { PipelineRole } from "@/lib/enums/pipelines";
 import { StatusTone } from "@/lib/enums/status";
+import { guessPipelineRole } from "@/lib/helpers/pipelines/guess-pipeline-role";
 import { buildOrgPipelineRoute } from "@/lib/helpers/routes/build-org-route";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -25,6 +27,7 @@ import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Textarea } from "@/shadcn-components/textarea";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PipelineRolePicker } from "@/shared-components/pipeline-role-picker";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -51,11 +54,20 @@ export function CreatePipelineForm({
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  // Null until an avatar is clicked, so the guess keeps following the name as
+  // it is typed and stops only once somebody has chosen for themselves.
+  const [pickedRole, setPickedRole] = useState<PipelineRole | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const nameId = `${fieldId}-name`;
   const descriptionId = `${fieldId}-description`;
+  const role = pickedRole ?? guessPipelineRole(name);
+
+  function handleOpenChange(nextIsOpen: boolean) {
+    setIsOpen(nextIsOpen);
+    if (!nextIsOpen) setPickedRole(null);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -67,13 +79,14 @@ export function CreatePipelineForm({
         organizationId,
         name,
         description: description.trim() === "" ? null : description,
+        role,
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);
         return;
       }
 
-      setIsOpen(false);
+      handleOpenChange(false);
       router.push(
         buildOrgPipelineRoute({ slug: orgSlug, pipelineId: result.data.id }),
       );
@@ -86,7 +99,7 @@ export function CreatePipelineForm({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button type="button" className="cursor-pointer">
           <Plus aria-hidden />
@@ -114,6 +127,11 @@ export function CreatePipelineForm({
               autoFocus
               onChange={(event) => setName(event.target.value)}
             />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Avatar</Label>
+            <PipelineRolePicker value={role} onValueChange={setPickedRole} />
           </div>
 
           <div className="flex flex-col gap-1.5">

@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import type { PipelineStatus } from "@/lib/enums/pipelines";
+import type { PipelineRole, PipelineStatus } from "@/lib/enums/pipelines";
 import { PipelineNotFoundError } from "@/lib/errors/pipelines";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { pipeline } from "@/server/db/schema";
@@ -17,6 +17,7 @@ type UpdatePipelineServiceInput = {
   name: string;
   description: string | null;
   status: PipelineStatus;
+  role: PipelineRole;
   database?: DbOrTransaction;
 };
 
@@ -24,7 +25,7 @@ type UpdatePipelineServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Rename a pipeline, rewrite its description, or open and close it. */
+/** Rename a pipeline, rewrite its description, change its role, or open and close it. */
 export async function updatePipeline({
   organizationId,
   actorUserId,
@@ -32,6 +33,7 @@ export async function updatePipeline({
   name,
   description,
   status,
+  role,
   database = db,
 }: UpdatePipelineServiceInput): Promise<Pipeline> {
   await assertOrganizationMember({
@@ -42,7 +44,7 @@ export async function updatePipeline({
 
   const [updated] = await database
     .update(pipeline)
-    .set({ name, description, status })
+    .set({ name, description, status, role })
     .where(
       and(
         eq(pipeline.id, pipelineId),

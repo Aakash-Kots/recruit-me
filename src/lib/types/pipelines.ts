@@ -2,6 +2,7 @@ import type {
   PipelineLeadFilterKey,
   PipelineLeadSort,
   PipelineLeadsView,
+  PipelineRole,
   PipelineStageKind,
   PipelineStatus,
 } from "@/lib/enums/pipelines";
@@ -11,6 +12,12 @@ import type { BoardLead } from "@/lib/types/leads";
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
+
+/** The words in a pipeline name that mark it as one role. */
+export type PipelineRoleKeywords = {
+  role: PipelineRole;
+  keywords: readonly string[];
+};
 
 /** One stage of the process every new pipeline starts with. */
 export type DefaultPipelineStage = {
@@ -32,6 +39,7 @@ export type PipelineSummary = {
   name: string;
   description: string | null;
   status: PipelineStatus;
+  role: PipelineRole;
   stageCount: number;
   /** Active leads only, because closed ones have left the board. */
   activeLeadCount: number;

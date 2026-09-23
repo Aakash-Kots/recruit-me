@@ -1,4 +1,5 @@
 import { DEFAULT_PIPELINE_STAGES } from "@/lib/constants/pipelines";
+import type { PipelineRole } from "@/lib/enums/pipelines";
 import { PipelineWriteError } from "@/lib/errors/pipelines";
 import { repositionStages } from "@/lib/helpers/pipelines/reposition-stages";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -15,6 +16,7 @@ type CreatePipelineServiceInput = {
   actorUserId: string;
   name: string;
   description: string | null;
+  role: PipelineRole;
   database?: DbOrTransaction;
 };
 
@@ -28,6 +30,7 @@ export async function createPipeline({
   actorUserId,
   name,
   description,
+  role,
   database = db,
 }: CreatePipelineServiceInput): Promise<Pipeline> {
   await assertOrganizationMember({
@@ -43,6 +46,7 @@ export async function createPipeline({
         organizationId,
         name,
         description,
+        role,
         createdByUserId: actorUserId,
       })
       .returning();

@@ -231,10 +231,11 @@ export const createWorkspacePipeline = createAuthenticatedAction({
       actorUserId: user.id,
       name: input.name,
       description: input.description,
+      role: input.role,
     }),
 });
 
-/** Rename a pipeline, rewrite its description, or open and close it. */
+/** Rename a pipeline, rewrite its description, change its role, or open and close it. */
 export const updateWorkspacePipeline = createAuthenticatedAction({
   schema: updatePipelineSchema,
   handler: ({ input, user }) =>
@@ -245,6 +246,7 @@ export const updateWorkspacePipeline = createAuthenticatedAction({
       name: input.name,
       description: input.description,
       status: input.status,
+      role: input.role,
     }),
 });
 

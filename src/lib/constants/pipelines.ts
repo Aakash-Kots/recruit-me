@@ -2,11 +2,15 @@ import {
   PipelineLeadFilterKey,
   PipelineLeadSort,
   PipelineLeadsView,
+  PipelineRole,
   PipelineStageKind,
   PipelineStatus,
 } from "@/lib/enums/pipelines";
 import { StatusTone } from "@/lib/enums/status";
-import type { DefaultPipelineStage } from "@/lib/types/pipelines";
+import type {
+  DefaultPipelineStage,
+  PipelineRoleKeywords,
+} from "@/lib/types/pipelines";
 import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
@@ -52,6 +56,141 @@ export const PIPELINE_STAGE_KIND_LABELS: Record<PipelineStageKind, string> = {
   [PipelineStageKind.Offer]: "Offer",
   [PipelineStageKind.Custom]: "Custom",
 };
+
+/** Display copy for each pipeline role. */
+export const PIPELINE_ROLE_LABELS: Record<PipelineRole, string> = {
+  [PipelineRole.Engineering]: "Engineering",
+  [PipelineRole.Design]: "Design",
+  [PipelineRole.Product]: "Product",
+  [PipelineRole.Data]: "Data",
+  [PipelineRole.Sales]: "Sales",
+  [PipelineRole.Marketing]: "Marketing",
+  [PipelineRole.Operations]: "Operations",
+  [PipelineRole.People]: "People",
+  [PipelineRole.General]: "General",
+};
+
+/** Public path holding one `<role>.webp` avatar per pipeline role. */
+export const PIPELINE_ROLE_AVATAR_DIRECTORY = "/avatars/roles";
+
+// Checked in order, first match wins: engineering leads so a data or ML engineer
+// reads as engineering, and design precedes product so a product designer is design.
+/** Name keywords that mark a pipeline as each role; general is whatever matches none. */
+export const PIPELINE_ROLE_KEYWORDS: readonly PipelineRoleKeywords[] = [
+  {
+    role: PipelineRole.Engineering,
+    keywords: [
+      "engineer",
+      "engineering",
+      "developer",
+      "dev",
+      "devops",
+      "sre",
+      "swe",
+      "sde",
+      "software",
+      "programmer",
+      "frontend",
+      "front-end",
+      "front end",
+      "backend",
+      "back-end",
+      "back end",
+      "fullstack",
+      "full-stack",
+      "full stack",
+      "mobile",
+      "ios",
+      "android",
+      "infrastructure",
+      "infra",
+      "platform",
+      "qa",
+      "security",
+      "architect",
+      "embedded",
+      "firmware",
+      "cto",
+    ],
+  },
+  {
+    role: PipelineRole.Design,
+    keywords: ["designer", "design", "ux", "ui", "illustrator", "creative"],
+  },
+  {
+    role: PipelineRole.Data,
+    keywords: [
+      "data",
+      "analyst",
+      "analytics",
+      "scientist",
+      "machine learning",
+      "ml",
+      "ai",
+      "bi",
+    ],
+  },
+  {
+    role: PipelineRole.Product,
+    keywords: ["product", "pm", "cpo"],
+  },
+  {
+    role: PipelineRole.Sales,
+    keywords: [
+      "sales",
+      "sdr",
+      "bdr",
+      "ae",
+      "account executive",
+      "account manager",
+      "business development",
+      "revenue",
+    ],
+  },
+  {
+    role: PipelineRole.Marketing,
+    keywords: [
+      "marketing",
+      "marketer",
+      "growth",
+      "brand",
+      "content",
+      "seo",
+      "copywriter",
+      "social media",
+      "communications",
+    ],
+  },
+  {
+    role: PipelineRole.People,
+    keywords: [
+      "recruiter",
+      "recruiting",
+      "recruitment",
+      "talent",
+      "hr",
+      "human resources",
+      "people",
+    ],
+  },
+  {
+    role: PipelineRole.Operations,
+    keywords: [
+      "operations",
+      "ops",
+      "support",
+      "success",
+      "customer",
+      "finance",
+      "accountant",
+      "legal",
+      "admin",
+      "office manager",
+      "chief of staff",
+      "executive assistant",
+    ],
+  },
+];
 
 /** Display copy for each pipeline status. */
 export const PIPELINE_STATUS_LABELS: Record<PipelineStatus, string> = {
