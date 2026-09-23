@@ -90,10 +90,21 @@ describe("resolveBreadcrumbTrail", () => {
     ).toEqual([WORKSPACE_ROOT, ...pageTrail]);
   });
 
-  test("a pathname no nav item owns leaves only the root", () => {
+  test("the workspace overview shows the root then Overview", () => {
     expect(
       resolveBreadcrumbTrail({
         pathname: "/org/northwind",
+        navGroups: WORKSPACE_NAV_GROUPS,
+        root: WORKSPACE_ROOT,
+        pageTrail: null,
+      }),
+    ).toEqual([WORKSPACE_ROOT, { label: "Overview", href: null }]);
+  });
+
+  test("a pathname no nav item owns leaves only the root", () => {
+    expect(
+      resolveBreadcrumbTrail({
+        pathname: "/org/northwind/unknown",
         navGroups: WORKSPACE_NAV_GROUPS,
         root: WORKSPACE_ROOT,
         pageTrail: null,

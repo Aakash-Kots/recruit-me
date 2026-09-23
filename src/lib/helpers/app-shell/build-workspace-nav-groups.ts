@@ -35,6 +35,12 @@ export function buildWorkspaceNavGroups(
       label: null,
       items: [
         {
+          label: "Overview",
+          href: buildOrgRoute({ slug }),
+          icon: AppNavIcon.Overview,
+          match: { type: AppNavMatch.Exact },
+        },
+        {
           label: "Candidates",
           href: candidatesRoute,
           icon: AppNavIcon.Candidates,

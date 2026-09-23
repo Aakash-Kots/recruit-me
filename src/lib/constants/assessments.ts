@@ -260,6 +260,15 @@ export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Cancelled,
 ];
 
+// Submitted is left out: the candidate is done and the business is next, so the
+// overview counts it as awaiting review instead of as live.
+/** The statuses at which an assessment is still with the candidate. */
+export const ASSESSMENT_LIVE_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Invited,
+  AssessmentStatus.Accepted,
+  AssessmentStatus.InProgress,
+];
+
 // Before work starts there is nothing in the repository to read back, and after
 // completion the numbers are what the decision was made on.
 /** The statuses at which a candidate is shown the metrics the business sees. */

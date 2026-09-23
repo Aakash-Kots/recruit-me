@@ -64,3 +64,15 @@ export const ORGANIZATION_ROLE_DESCRIPTIONS: Record<OrganizationRole, string> = 
 /** Shown when a workspace action never reached the server, so no result came back. */
 export const WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE =
   "Couldn't reach the server. Check your connection and try again.";
+
+/** Most items the overview's "Needs your attention" box lists before summarising the rest. */
+export const OVERVIEW_ATTENTION_LIMIT = 8;
+
+/** Most open pipelines the overview lists before pointing at the full page. */
+export const OVERVIEW_OPEN_PIPELINES_LIMIT = 5;
+
+/** Most members the overview's aside lists before pointing at Settings. */
+export const OVERVIEW_MEMBERS_LIMIT = 6;
+
+/** How many days ahead the overview counts scheduled calls. */
+export const OVERVIEW_CALL_WINDOW_DAYS = 7;

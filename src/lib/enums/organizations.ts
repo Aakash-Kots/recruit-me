@@ -55,3 +55,10 @@ export enum OrgAssessmentsTab {
 export enum OrgCandidatesTab {
   Search = "search",
 }
+
+/** Why an item sits in the workspace overview's "Needs your attention" list. */
+export enum OverviewAttentionKind {
+  AssessmentSubmitted = "assessment_submitted",
+  AssessmentOverdue = "assessment_overdue",
+  CallAwaitingOutcome = "call_awaiting_outcome",
+}
