@@ -148,9 +148,9 @@ export const githubImportItemStatusEnum = pgEnum("github_import_item_status", [
   "failed",
 ]);
 
-export const pipelineStatusEnum = pgEnum("pipeline_status", ["open", "closed"]);
+export const roleStatusEnum = pgEnum("role_status", ["open", "closed"]);
 
-export const pipelineRoleEnum = pgEnum("pipeline_role", [
+export const roleCategoryEnum = pgEnum("role_category", [
   "engineering",
   "design",
   "product",
@@ -162,7 +162,7 @@ export const pipelineRoleEnum = pgEnum("pipeline_role", [
   "general",
 ]);
 
-export const pipelineStageKindEnum = pgEnum("pipeline_stage_kind", [
+export const roleStageKindEnum = pgEnum("role_stage_kind", [
   "sourced",
   "screening",
   "call",
@@ -663,14 +663,14 @@ export const organizationJoinLink = pgTable(
 );
 
 // /////////////////////////////////////////////
-/* Pipeline tables */
+/* Role tables */
 // /////////////////////////////////////////////
 
 // The CRM layer: a workspace's hiring process, its named stages, and the people
 // moving through them. Every table hangs off `organization`, so leaving a
-// workspace takes its pipelines with it.
-export const pipeline = pgTable(
-  "pipeline",
+// workspace takes its roles with it.
+export const role = pgTable(
+  "role",
   {
     id: text("id")
       .primaryKey()
@@ -680,9 +680,9 @@ export const pipeline = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     description: text("description"),
-    status: pipelineStatusEnum("status").notNull().default("open"),
-    // Null only on rows that predate the column, until the role backfill runs.
-    role: pipelineRoleEnum("role"),
+    status: roleStatusEnum("status").notNull().default("open"),
+    // Null only on rows that predate the column, until the category backfill runs.
+    category: roleCategoryEnum("category"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -692,34 +692,34 @@ export const pipeline = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [index("pipeline_org_idx").on(table.organizationId)],
+  (table) => [index("role_org_idx").on(table.organizationId)],
 );
 
 // `position` is spaced in steps rather than kept contiguous, so a reorder
 // rewrites the moved rows rather than every row after them.
-export const pipelineStage = pgTable(
-  "pipeline_stage",
+export const roleStage = pgTable(
+  "role_stage",
   {
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    pipelineId: text("pipeline_id")
+    roleId: text("role_id")
       .notNull()
-      .references(() => pipeline.id, { onDelete: "cascade" }),
+      .references(() => role.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    kind: pipelineStageKindEnum("kind").notNull(),
+    kind: roleStageKindEnum("kind").notNull(),
     position: integer("position").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("pipeline_stage_position_idx").on(
-      table.pipelineId,
+    uniqueIndex("role_stage_position_idx").on(
+      table.roleId,
       table.position,
     ),
   ],
 );
 
-// organizationId is denormalized off pipeline so every workspace-scoped read
+// organizationId is denormalized off role so every workspace-scoped read
 // filters on the lead row itself rather than joining to prove ownership.
 // currentStageId restricts: a stage holding leads cannot be deleted out from
 // under them, which is what forces the reassignment step in the stage editor.
@@ -732,15 +732,15 @@ export const lead = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    pipelineId: text("pipeline_id")
+    roleId: text("role_id")
       .notNull()
-      .references(() => pipeline.id, { onDelete: "cascade" }),
+      .references(() => role.id, { onDelete: "cascade" }),
     candidateProfileId: text("candidate_profile_id")
       .notNull()
       .references(() => candidateProfile.id, { onDelete: "cascade" }),
     currentStageId: text("current_stage_id")
       .notNull()
-      .references(() => pipelineStage.id, { onDelete: "restrict" }),
+      .references(() => roleStage.id, { onDelete: "restrict" }),
     status: leadStatusEnum("status").notNull().default("active"),
     source: leadSourceEnum("source").notNull(),
     ownerUserId: text("owner_user_id").references(() => user.id, {
@@ -756,13 +756,13 @@ export const lead = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    uniqueIndex("lead_pipeline_candidate_idx").on(
-      table.pipelineId,
+    uniqueIndex("lead_role_candidate_idx").on(
+      table.roleId,
       table.candidateProfileId,
     ),
     index("lead_org_status_idx").on(table.organizationId, table.status),
     index("lead_candidate_idx").on(table.candidateProfileId),
-    index("lead_pipeline_stage_idx").on(table.pipelineId, table.currentStageId),
+    index("lead_role_stage_idx").on(table.roleId, table.currentStageId),
   ],
 );
 
@@ -780,10 +780,10 @@ export const leadStageTransition = pgTable(
     leadId: text("lead_id")
       .notNull()
       .references(() => lead.id, { onDelete: "cascade" }),
-    fromStageId: text("from_stage_id").references(() => pipelineStage.id, {
+    fromStageId: text("from_stage_id").references(() => roleStage.id, {
       onDelete: "set null",
     }),
-    toStageId: text("to_stage_id").references(() => pipelineStage.id, {
+    toStageId: text("to_stage_id").references(() => roleStage.id, {
       onDelete: "set null",
     }),
     leadStatus: leadStatusEnum("lead_status").notNull().default("active"),
@@ -1240,7 +1240,7 @@ export const assessment = pgTable(
     index("assessment_candidate_idx").on(table.candidateProfileId),
     index("assessment_lead_idx").on(table.leadId),
     index("assessment_due_status_idx").on(table.status, table.dueAt),
-    // One open copy of a brief per candidate across every pipeline of the
+    // One open copy of a brief per candidate across every role of the
     // workspace; a closed one frees the slot, so retakes stay possible. Dated
     // from this rule's release: assessments issued before it may sit open in
     // duplicate, and validating the index against them would fail.
