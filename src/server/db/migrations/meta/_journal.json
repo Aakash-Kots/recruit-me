@@ -253,6 +253,13 @@
       "when": 1790113050315,
       "tag": "0035_glossy_silver_samurai",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1790119980173,
+      "tag": "0036_hard_cannonball",
+      "breakpoints": true
     }
   ]
 }
