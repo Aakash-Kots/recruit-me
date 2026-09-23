@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
+import {
+  AssessmentDisclosureVersion,
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
 import { SessionEventSource, WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
 import { resolveWorkbenchDisclosure } from "@/lib/helpers/workbench/resolve-workbench-disclosure";
@@ -17,9 +21,11 @@ const METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   prompts: [],
   countedCommitShas: [],
   sessionCount: 1,
+  subagentTypeBySessionId: new Map(),
   worktreeCount: 1,
   presentSources: [SessionEventSource.Harness],
   heartbeatSources: [],
+  disclosureVersion: AssessmentDisclosureVersion.V5,
 });
 
 // /////////////////////////////////////////////
@@ -38,6 +44,7 @@ function inputOf(
     sessions: [],
     reasoning: null,
     captureConfigChange: null,
+    midSessionSettingsChange: null,
     ...overrides,
   };
 }

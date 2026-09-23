@@ -1,13 +1,17 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type {
   AssessmentStatus,
   DashboardAudience,
 } from "@/lib/enums/assessments";
+import { ClaudeConfigChangeSource } from "@/lib/enums/harness";
+import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import { toCaptureConfigChange } from "@/lib/helpers/harness/to-capture-config-change";
 import { resolveWorkbenchDisclosure } from "@/lib/helpers/workbench/resolve-workbench-disclosure";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import { toWorkbenchPromptView } from "@/lib/helpers/workbench/to-workbench-prompt-view";
+import type { MidSessionSettingsChange } from "@/lib/types/harness";
 import type {
+  AgentConfigChangedPayload,
   PromptSubmittedPayload,
   WorkbenchDisclosure,
   WorkbenchSessionSummary,
@@ -55,6 +59,7 @@ export async function loadWorkbenchDisclosure({
     sessionRows,
     reasoning,
     repositoryRow,
+    settingsChangeRow,
   ] = await Promise.all([
     database
       .select()
@@ -106,6 +111,26 @@ export async function loadWorkbenchDisclosure({
       .from(assessmentRepository)
       .where(eq(assessmentRepository.assessmentId, assessmentId))
       .limit(1),
+    // The earliest change is the one that matters: every later event was
+    // captured under settings the candidate had already edited.
+    database
+      .select({ payload: assessmentSessionEvent.payload })
+      .from(assessmentSessionEvent)
+      .where(
+        and(
+          eq(assessmentSessionEvent.assessmentId, assessmentId),
+          eq(
+            assessmentSessionEvent.kind,
+            AssessmentSessionEventKind.AgentConfigChanged,
+          ),
+          inArray(
+            sql`${assessmentSessionEvent.payload}->>'source'`,
+            Object.values(ClaudeConfigChangeSource),
+          ),
+        ),
+      )
+      .orderBy(asc(assessmentSessionEvent.occurredAt))
+      .limit(1),
   ]);
 
   const sessions: WorkbenchSessionSummary[] = sessionRows.map(
@@ -115,6 +140,9 @@ export async function loadWorkbenchDisclosure({
       worktreeName,
       title: session.title,
       status: toAgentSessionStatus(session.status),
+      parentAgentSessionId: session.parentAgentSessionId,
+      agentType: session.agentType,
+      model: session.model,
       turnCount: session.turnCount,
       inputTokens: session.inputTokens,
       outputTokens: session.outputTokens,
@@ -123,6 +151,13 @@ export async function loadWorkbenchDisclosure({
       lastMessageAt: session.lastMessageAt,
     }),
   );
+
+  const settingsChange = settingsChangeRow[0];
+  // A config-changed row always carries a config-changed payload.
+  const midSessionSettingsChange: MidSessionSettingsChange | null =
+    settingsChange
+      ? { path: (settingsChange.payload as AgentConfigChangedPayload).path }
+      : null;
 
   return resolveWorkbenchDisclosure({
     audience,
@@ -145,5 +180,6 @@ export async function loadWorkbenchDisclosure({
     captureConfigChange: repositoryRow[0]
       ? toCaptureConfigChange(repositoryRow[0])
       : null,
+    midSessionSettingsChange,
   });
 }

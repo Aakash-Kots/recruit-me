@@ -96,6 +96,7 @@ export enum AssessmentDisclosureVersion {
   V2 = 2,
   V3 = 3,
   V4 = 4,
+  V5 = 5,
 }
 
 // Mirrors the `assessment_environment` pgEnum in schema.ts.

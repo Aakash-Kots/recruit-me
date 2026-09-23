@@ -1,4 +1,10 @@
-import { HARNESS_SENSITIVE_FILE_PATTERNS } from "@/lib/constants/harness";
+import {
+  HARNESS_COMPACT_SUMMARY_MAX_CHARS,
+  HARNESS_EVENT_DETAIL_MAX_CHARS,
+  HARNESS_EVENT_LABEL_MAX_CHARS,
+  HARNESS_SENSITIVE_FILE_PATTERNS,
+} from "@/lib/constants/harness";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
   ClaudeHookEventName,
   ClaudeSessionStartSource,
@@ -7,10 +13,12 @@ import {
 import {
   AgentMessageRole,
   AgentProviderKind,
+  AgentSystemNoteKind,
   AgentTranscriptEntryKind,
   AgentTurnErrorKind,
   AgentTurnOutcome,
   AssessmentSessionEventKind,
+  ContextCompactionPhase,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
@@ -46,7 +54,24 @@ type MapClaudeHookEventInput = {
   worktreeId: string;
   /** The session's current turn count, stamped onto a SessionEnd's close event. */
   sessionTurnCount: number;
-  /** Turn timing recovered from the matching prompt row, for a Stop/StopFailure. */
+  /** Turn timing recovered from the matching prompt row, or a sub-agent's start, for a stop hook. */
+  stopMetrics: HarnessStopMetrics;
+  /** Wall time since the session's last compaction started, for a PostCompact. */
+  compactionDurationMs: number | null;
+  /** The disclosure the candidate accepted; fields only V5 discloses are left off below it. */
+  disclosureVersion: AssessmentDisclosureVersion;
+};
+
+type ToCappedTextInput = {
+  value: string;
+  maxChars: number;
+};
+
+type ToTurnEntriesInput = {
+  agentSessionId: string;
+  occurredAt: string;
+  providerSessionId: string;
+  lastAssistantMessage: string | undefined;
   stopMetrics: HarnessStopMetrics;
 };
 
@@ -119,6 +144,62 @@ function redactToolUseDetail(detail: ToolUseDetail): ToolUseDetail {
   }
 }
 
+// Well-formed after the cut, since a slice can split a surrogate pair and the
+// event schema rejects a lone one.
+function toCappedText({ value, maxChars }: ToCappedTextInput): string {
+  return redactSecrets(value).slice(0, maxChars).toWellFormed();
+}
+
+function toEventLabel(value: string): string {
+  return toCappedText({ value, maxChars: HARNESS_EVENT_LABEL_MAX_CHARS });
+}
+
+// A completed turn's transcript: the closing assistant message when there is one,
+// then the turn result. A top-level Stop and a sub-agent's SubagentStop share it.
+function toTurnEntries({
+  agentSessionId,
+  occurredAt,
+  providerSessionId,
+  lastAssistantMessage,
+  stopMetrics,
+}: ToTurnEntriesInput): AgentTranscriptEntryInput[] {
+  const assistantEntry: AgentTranscriptEntryInput[] =
+    lastAssistantMessage === undefined || lastAssistantMessage === ""
+      ? []
+      : [
+          {
+            agentSessionId,
+            ordinal: 0,
+            role: AgentMessageRole.Assistant,
+            occurredAt,
+            entry: {
+              kind: AgentTranscriptEntryKind.AssistantText,
+              text: redactSecrets(lastAssistantMessage),
+              isPartial: false,
+            },
+          },
+        ];
+  const turnEntry: AgentTranscriptEntryInput = {
+    agentSessionId,
+    ordinal: assistantEntry.length,
+    role: AgentMessageRole.System,
+    occurredAt,
+    entry: {
+      kind: AgentTranscriptEntryKind.TurnResult,
+      outcome: AgentTurnOutcome.Completed,
+      errorKind: null,
+      durationMs: stopMetrics.durationMs,
+      msToFirstToken: null,
+      inputTokens: 0,
+      outputTokens: 0,
+      reportedCostNanoUsd: null,
+      toolUseCount: stopMetrics.toolUseCount,
+      providerSessionId,
+    },
+  };
+  return [...assistantEntry, turnEntry];
+}
+
 // rate_limit throttles; the credential family means the token is unusable;
 // everything else is a generic execution failure the transcript still records.
 function toTurnErrorKind(error: string | undefined): AgentTurnErrorKind {
@@ -152,6 +233,8 @@ export async function mapClaudeHookEvent({
   worktreeId,
   sessionTurnCount,
   stopMetrics,
+  compactionDurationMs,
+  disclosureVersion,
 }: MapClaudeHookEventInput): Promise<MappedClaudeHookEvent> {
   const occurredAt = receivedAt.toISOString();
   const sessionId = event.session_id;
@@ -160,11 +243,18 @@ export async function mapClaudeHookEvent({
     transcriptEntries: [],
     closesSession: false,
   };
+  const isFullHookSet = disclosureVersion >= AssessmentDisclosureVersion.V5;
+  const envelope = { occurredAt, worktreeId, agentSessionId };
+  const eventOnly = (sessionEvent: SessionEventInput): MappedClaudeHookEvent => ({
+    sessionEvents: [sessionEvent],
+    transcriptEntries: [],
+    closesSession: false,
+  });
 
   switch (event.hook_event_name) {
     case ClaudeHookEventName.SessionStart: {
-      // A compact keeps the same session and starts no new turn, so it records
-      // nothing; the session row already exists from its first hook.
+      // A compact keeps the same session and starts no new turn; PostCompact
+      // records the compaction itself, and ingest reads this start's model.
       if (event.source === ClaudeSessionStartSource.Compact) return empty;
       // Keyed so a copy from a second settings file dedups; two genuine resumes
       // of one session collapse to one row, which only loses a lifecycle marker.
@@ -182,6 +272,28 @@ export async function mapClaudeHookEvent({
         payload: {
           provider,
           resumed: event.source === ClaudeSessionStartSource.Resume,
+          ...(isFullHookSet
+            ? {
+                ...(event.source ? { source: toEventLabel(event.source) } : {}),
+                ...(event.model ? { model: toEventLabel(event.model) } : {}),
+                ...(event.seconds_since_last_response === undefined
+                  ? {}
+                  : {
+                      secondsSinceLastResponse: Math.max(
+                        Math.round(event.seconds_since_last_response),
+                        0,
+                      ),
+                    }),
+                ...(event.context_tokens === undefined
+                  ? {}
+                  : {
+                      contextTokens: Math.max(
+                        Math.round(event.context_tokens),
+                        0,
+                      ),
+                    }),
+              }
+            : {}),
         },
       };
       return { sessionEvents: [sessionEvent], transcriptEntries: [], closesSession: false };
@@ -208,6 +320,12 @@ export async function mapClaudeHookEvent({
           wordCount: trimmed === "" ? 0 : trimmed.split(/\s+/).length,
           composeMs: 0,
           pastedCharCount: 0,
+          ...(isFullHookSet && event.permission_mode
+            ? { permissionMode: toEventLabel(event.permission_mode) }
+            : {}),
+          ...(isFullHookSet && event.effort?.level
+            ? { effort: toEventLabel(event.effort.level) }
+            : {}),
         },
       };
       const transcriptEntry: AgentTranscriptEntryInput = {
@@ -233,6 +351,7 @@ export async function mapClaudeHookEvent({
       );
       const absolutePath = readStringField(event.tool_input, "file_path");
       const toolUseId = event.tool_use_id ?? crypto.randomUUID();
+      const durationMs = Math.max(Math.round(event.duration_ms ?? 0), 0);
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
@@ -263,8 +382,9 @@ export async function mapClaudeHookEvent({
           toolName: event.tool_name,
           toolKind: detail.toolKind,
           path: toCwdRelativePath({ absolutePath, cwd: event.cwd }),
-          durationMs: 0,
+          durationMs,
           isError,
+          ...(isError && event.is_interrupt ? { isInterrupt: true } : {}),
         },
       };
       const toolUseEntry: AgentTranscriptEntryInput = {
@@ -290,7 +410,7 @@ export async function mapClaudeHookEvent({
           toolUseId,
           isError,
           output,
-          durationMs: 0,
+          durationMs,
         },
       };
       return {
@@ -319,46 +439,23 @@ export async function mapClaudeHookEvent({
           outputTokens: 0,
           reportedCostNanoUsd: null,
           toolUseCount: stopMetrics.toolUseCount,
-        },
-      };
-      const message = event.last_assistant_message;
-      const assistantEntry: AgentTranscriptEntryInput[] =
-        message === undefined || message === ""
-          ? []
-          : [
-              {
-                agentSessionId,
-                ordinal: 0,
-                role: AgentMessageRole.Assistant,
-                occurredAt,
-                entry: {
-                  kind: AgentTranscriptEntryKind.AssistantText,
-                  text: redactSecrets(message),
-                  isPartial: false,
-                },
-              },
-            ];
-      const turnEntry: AgentTranscriptEntryInput = {
-        agentSessionId,
-        ordinal: assistantEntry.length,
-        role: AgentMessageRole.System,
-        occurredAt,
-        entry: {
-          kind: AgentTranscriptEntryKind.TurnResult,
-          outcome: AgentTurnOutcome.Completed,
-          errorKind: null,
-          durationMs: stopMetrics.durationMs,
-          msToFirstToken: null,
-          inputTokens: 0,
-          outputTokens: 0,
-          reportedCostNanoUsd: null,
-          toolUseCount: stopMetrics.toolUseCount,
-          providerSessionId: sessionId,
+          ...(isFullHookSet && event.background_tasks
+            ? { backgroundTaskCount: event.background_tasks.length }
+            : {}),
+          ...(isFullHookSet && event.session_crons
+            ? { sessionCronCount: event.session_crons.length }
+            : {}),
         },
       };
       return {
         sessionEvents: [sessionEvent],
-        transcriptEntries: [...assistantEntry, turnEntry],
+        transcriptEntries: toTurnEntries({
+          agentSessionId,
+          occurredAt,
+          providerSessionId: sessionId,
+          lastAssistantMessage: event.last_assistant_message,
+          stopMetrics,
+        }),
         closesSession: false,
       };
     }
@@ -422,6 +519,348 @@ export async function mapClaudeHookEvent({
         transcriptEntries: [],
         closesSession: true,
       };
+    }
+
+    case ClaudeHookEventName.UserPromptExpansion: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: event.prompt_id ?? null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentCommandExpanded,
+        clientEventId,
+        ...envelope,
+        payload: {
+          expansionType: toEventLabel(event.expansion_type),
+          commandName: toEventLabel(event.command_name),
+          commandSource: event.command_source
+            ? toEventLabel(event.command_source)
+            : null,
+          commandArgs: toCappedText({
+            value: event.command_args ?? "",
+            maxChars: HARNESS_EVENT_DETAIL_MAX_CHARS,
+          }),
+        },
+      });
+    }
+
+    case ClaudeHookEventName.PermissionRequest: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentPermissionRequested,
+        clientEventId,
+        ...envelope,
+        payload: {
+          toolName: toEventLabel(event.tool_name),
+          toolKind: classifyClaudeTool({
+            toolName: event.tool_name,
+            input: event.tool_input,
+          }).toolKind,
+        },
+      });
+    }
+
+    case ClaudeHookEventName.PermissionDenied: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentPermissionDenied,
+        clientEventId,
+        ...envelope,
+        payload: {
+          toolName: toEventLabel(event.tool_name),
+          toolKind: classifyClaudeTool({
+            toolName: event.tool_name,
+            input: event.tool_input,
+          }).toolKind,
+          reason: event.reason
+            ? toCappedText({
+                value: event.reason,
+                maxChars: HARNESS_EVENT_DETAIL_MAX_CHARS,
+              })
+            : null,
+        },
+      });
+    }
+
+    case ClaudeHookEventName.PostToolBatch: {
+      // The first call's id is unique to this batch, so a redelivery dedups.
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: event.tool_calls[0]?.tool_use_id ?? null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentToolBatchCompleted,
+        clientEventId,
+        ...envelope,
+        payload: { size: event.tool_calls.length },
+      });
+    }
+
+    case ClaudeHookEventName.Notification: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentNotification,
+        clientEventId,
+        ...envelope,
+        payload: { notificationType: toEventLabel(event.notification_type) },
+      });
+    }
+
+    case ClaudeHookEventName.SubagentStart: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: event.agent_id,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentSessionStarted,
+        clientEventId,
+        ...envelope,
+        payload: {
+          provider,
+          resumed: false,
+          isSubagent: true,
+          ...(event.agent_type ? { agentType: toEventLabel(event.agent_type) } : {}),
+        },
+      });
+    }
+
+    // A sub-agent runs one turn and ends, so its stop both completes the turn and
+    // closes the child session; the two events share a hook, so their keys differ.
+    case ClaudeHookEventName.SubagentStop: {
+      const turnClientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: `${event.agent_id}:turn`,
+      });
+      const closedClientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: `${event.agent_id}:closed`,
+      });
+      const turnEvent: SessionEventInput = {
+        kind: AssessmentSessionEventKind.AgentTurnCompleted,
+        clientEventId: turnClientEventId,
+        ...envelope,
+        payload: {
+          durationMs: stopMetrics.durationMs,
+          msToFirstToken: null,
+          inputTokens: 0,
+          outputTokens: 0,
+          reportedCostNanoUsd: null,
+          toolUseCount: stopMetrics.toolUseCount,
+        },
+      };
+      // The turn this hook completes has not been counted onto the row yet.
+      const closedEvent: SessionEventInput = {
+        kind: AssessmentSessionEventKind.AgentSessionClosed,
+        clientEventId: closedClientEventId,
+        ...envelope,
+        payload: { turnCount: sessionTurnCount + 1 },
+      };
+      return {
+        sessionEvents: [turnEvent, closedEvent],
+        transcriptEntries: toTurnEntries({
+          agentSessionId,
+          occurredAt,
+          providerSessionId: sessionId,
+          lastAssistantMessage: event.last_assistant_message,
+          stopMetrics,
+        }),
+        closesSession: true,
+      };
+    }
+
+    case ClaudeHookEventName.PreCompact: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.ContextCompacted,
+        clientEventId,
+        ...envelope,
+        payload: {
+          phase: ContextCompactionPhase.Started,
+          trigger: toEventLabel(event.trigger),
+          durationMs: null,
+          summaryChars: null,
+          hadCustomInstructions: Boolean(event.custom_instructions),
+        },
+      });
+    }
+
+    // The summary is what the agent carries forward in place of the conversation,
+    // so the transcript keeps it (redacted, capped) on the compaction note.
+    case ClaudeHookEventName.PostCompact: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      const summary = event.compact_summary
+        ? toCappedText({
+            value: event.compact_summary,
+            maxChars: HARNESS_COMPACT_SUMMARY_MAX_CHARS,
+          })
+        : null;
+      const sessionEvent: SessionEventInput = {
+        kind: AssessmentSessionEventKind.ContextCompacted,
+        clientEventId,
+        ...envelope,
+        payload: {
+          phase: ContextCompactionPhase.Completed,
+          trigger: toEventLabel(event.trigger),
+          durationMs: compactionDurationMs,
+          summaryChars: event.compact_summary?.length ?? null,
+          hadCustomInstructions: null,
+        },
+      };
+      const noteEntry: AgentTranscriptEntryInput = {
+        agentSessionId,
+        ordinal: 0,
+        role: AgentMessageRole.System,
+        occurredAt,
+        entry: {
+          kind: AgentTranscriptEntryKind.SystemNote,
+          note: AgentSystemNoteKind.ContextCompacted,
+          ...(summary ? { detail: summary } : {}),
+        },
+      };
+      return {
+        sessionEvents: [sessionEvent],
+        transcriptEntries: [noteEntry],
+        closesSession: false,
+      };
+    }
+
+    // A resume reloads the same files for the same reason, so it dedups.
+    case ClaudeHookEventName.InstructionsLoaded: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: `${event.load_reason}|${event.file_path}`,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentInstructionsLoaded,
+        clientEventId,
+        ...envelope,
+        payload: {
+          memoryType: toEventLabel(event.memory_type),
+          loadReason: toEventLabel(event.load_reason),
+          path: toCwdRelativePath({
+            absolutePath: event.file_path,
+            cwd: event.cwd,
+          }),
+        },
+      });
+    }
+
+    case ClaudeHookEventName.ConfigChange: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentConfigChanged,
+        clientEventId,
+        ...envelope,
+        payload: {
+          source: toEventLabel(event.source),
+          path: toCwdRelativePath({
+            absolutePath: event.file_path ?? null,
+            cwd: event.cwd,
+          }),
+        },
+      });
+    }
+
+    case ClaudeHookEventName.PostModelSwitch: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentModelSwitched,
+        clientEventId,
+        ...envelope,
+        payload: {
+          fromModel: event.from_model ? toEventLabel(event.from_model) : null,
+          toModel: toEventLabel(event.to_model),
+        },
+      });
+    }
+
+    // The hook's own cwd is already the new directory, so the move is measured
+    // from the directory it left.
+    case ClaudeHookEventName.CwdChanged: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: null,
+      });
+      return eventOnly({
+        kind: AssessmentSessionEventKind.AgentCwdChanged,
+        clientEventId,
+        ...envelope,
+        payload: {
+          path: toCwdRelativePath({
+            absolutePath: event.new_cwd,
+            cwd: event.old_cwd,
+          }),
+        },
+      });
+    }
+
+    case ClaudeHookEventName.TaskCreated:
+    case ClaudeHookEventName.TaskCompleted: {
+      const clientEventId = await toHarnessClientEventId({
+        sessionId,
+        hookEventName: event.hook_event_name,
+        discriminator: event.task_id,
+      });
+      const payload = {
+        taskId: toEventLabel(event.task_id),
+        subject: toCappedText({
+          value: event.task_subject,
+          maxChars: HARNESS_EVENT_DETAIL_MAX_CHARS,
+        }),
+        teammateName: event.teammate_name
+          ? toEventLabel(event.teammate_name)
+          : null,
+      };
+      return eventOnly(
+        event.hook_event_name === ClaudeHookEventName.TaskCreated
+          ? {
+              kind: AssessmentSessionEventKind.AgentTaskCreated,
+              clientEventId,
+              ...envelope,
+              payload,
+            }
+          : {
+              kind: AssessmentSessionEventKind.AgentTaskCompleted,
+              clientEventId,
+              ...envelope,
+              payload,
+            },
+      );
     }
   }
 }

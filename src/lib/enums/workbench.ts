@@ -274,6 +274,19 @@ export enum AssessmentSessionEventKind {
   FileSaved = "file_saved",
   PreviewPortOpened = "preview_port_opened",
   PreviewPortClosed = "preview_port_closed",
+  // harness
+  ContextCompacted = "context_compacted",
+  AgentCommandExpanded = "agent_command_expanded",
+  AgentPermissionRequested = "agent_permission_requested",
+  AgentPermissionDenied = "agent_permission_denied",
+  AgentToolBatchCompleted = "agent_tool_batch_completed",
+  AgentNotification = "agent_notification",
+  AgentInstructionsLoaded = "agent_instructions_loaded",
+  AgentConfigChanged = "agent_config_changed",
+  AgentModelSwitched = "agent_model_switched",
+  AgentCwdChanged = "agent_cwd_changed",
+  AgentTaskCreated = "agent_task_created",
+  AgentTaskCompleted = "agent_task_completed",
   // browser
   WorkbenchOpened = "workbench_opened",
   WorkbenchHeartbeat = "workbench_heartbeat",
@@ -389,6 +402,13 @@ export enum AgentTurnOutcome {
 export enum AgentSystemNoteKind {
   SandboxRecreated = "sandbox_recreated",
   RedactedOnDevice = "redacted_on_device",
+  ContextCompacted = "context_compacted",
+}
+
+/** Which edge of a compaction a `context_compacted` event records. */
+export enum ContextCompactionPhase {
+  Started = "started",
+  Completed = "completed",
 }
 
 /** The supervisor frames the daemon sends beside the seven stream kinds. */
@@ -448,6 +468,7 @@ export enum AgentSystemNoteViewKind {
   TurnFailed = "turn_failed",
   SandboxRecreated = "sandbox_recreated",
   RedactedOnDevice = "redacted_on_device",
+  ContextCompacted = "context_compacted",
 }
 
 /** Where a click-driven panel is between "never asked" and "showing a page". */

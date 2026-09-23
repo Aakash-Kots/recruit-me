@@ -1,14 +1,23 @@
-import { and, count, eq, gte, max } from "drizzle-orm";
+import { and, count, desc, eq, gte, max, sql } from "drizzle-orm";
+import {
+  HARNESS_CLAUDE_AGENT_TOOL_NAME,
+  HARNESS_EVENT_LABEL_MAX_CHARS,
+} from "@/lib/constants/harness";
 import { WORKBENCH_TELEMETRY_MAX_DURATION_MS } from "@/lib/constants/workbench";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import {
   AgentProviderKind,
   AgentSessionStatus,
   AssessmentSessionEventKind,
+  ContextCompactionPhase,
   SessionEventSource,
 } from "@/lib/enums/workbench";
+import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event";
+import { shouldIngestClaudeHookEvent } from "@/lib/helpers/harness/should-ingest-claude-hook-event";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
+import { toSubagentSessionPatch } from "@/lib/helpers/harness/to-subagent-session-patch";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics } from "@/lib/types/harness";
@@ -36,6 +45,8 @@ type IngestClaudeHookEventInput = {
   receivedAt: Date;
   /** Which coding agent sent the hook, resolved from the request User-Agent. */
   provider: AgentProviderKind;
+  /** The disclosure the candidate accepted, which bounds what is kept. */
+  disclosureVersion: AssessmentDisclosureVersion;
 };
 
 type ComputeStopMetricsInput = {
@@ -45,6 +56,30 @@ type ComputeStopMetricsInput = {
   receivedAt: Date;
   database: DbOrTransaction;
 };
+
+type ComputeCompactionDurationInput = {
+  event: ClaudeHookEvent;
+  session: AssessmentAgentSession;
+  receivedAt: Date;
+  database: DbOrTransaction;
+};
+
+type UpdateSessionSettingsInput = {
+  event: ClaudeHookEvent;
+  session: AssessmentAgentSession;
+  database: DbOrTransaction;
+};
+
+type PatchSubagentSessionInput = {
+  event: ClaudeHookEvent;
+  assessmentId: string;
+  provider: AgentProviderKind;
+  database: DbOrTransaction;
+};
+
+type SessionSettingsPatch = Partial<
+  Pick<AssessmentAgentSession, "model" | "permissionMode" | "effortLevel">
+>;
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -65,9 +100,34 @@ const STOP_HOOK_EVENTS = [
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A hook carries no turn timing, so a Stop's duration is the wall time since its
-// prompt row landed and its tool count is the tool events since then; without a
-// prompt_id to find that row, both are zero.
+function toClampedDurationMs(from: Date, to: Date): number {
+  return Math.min(
+    Math.max(to.getTime() - from.getTime(), 0),
+    WORKBENCH_TELEMETRY_MAX_DURATION_MS,
+  );
+}
+
+async function countToolEventsSince(
+  session: AssessmentAgentSession,
+  since: Date,
+  database: DbOrTransaction,
+): Promise<number> {
+  const [toolCount] = await database
+    .select({ value: count() })
+    .from(assessmentSessionEvent)
+    .where(
+      and(
+        eq(assessmentSessionEvent.assessmentId, session.assessmentId),
+        eq(assessmentSessionEvent.agentSessionId, session.id),
+        eq(assessmentSessionEvent.kind, AssessmentSessionEventKind.AgentToolUsed),
+        gte(assessmentSessionEvent.occurredAt, since),
+      ),
+    );
+  return toolCount?.value ?? 0;
+}
+
+// A hook carries no turn timing, so a Stop's duration and tool count run from its
+// prompt row; without a prompt_id to find that row, both are zero.
 async function computeStopMetrics({
   event,
   session,
@@ -76,6 +136,17 @@ async function computeStopMetrics({
   database,
 }: ComputeStopMetricsInput): Promise<HarnessStopMetrics> {
   const zero: HarnessStopMetrics = { durationMs: 0, toolUseCount: 0 };
+  // A sub-agent has no prompt row; its one turn runs from its session's creation.
+  if (event.hook_event_name === ClaudeHookEventName.SubagentStop) {
+    return {
+      durationMs: toClampedDurationMs(session.createdAt, receivedAt),
+      toolUseCount: await countToolEventsSince(
+        session,
+        session.createdAt,
+        database,
+      ),
+    };
+  }
   if (!STOP_HOOK_EVENTS.includes(event.hook_event_name) || !event.prompt_id) {
     return zero;
   }
@@ -97,23 +168,141 @@ async function computeStopMetrics({
     .limit(1);
   if (!promptRow) return zero;
 
-  const durationMs = Math.min(
-    Math.max(receivedAt.getTime() - promptRow.occurredAt.getTime(), 0),
-    WORKBENCH_TELEMETRY_MAX_DURATION_MS,
-  );
-  const [toolCount] = await database
-    .select({ value: count() })
+  return {
+    durationMs: toClampedDurationMs(promptRow.occurredAt, receivedAt),
+    toolUseCount: await countToolEventsSince(
+      session,
+      promptRow.occurredAt,
+      database,
+    ),
+  };
+}
+
+// PreCompact and PostCompact share no key, so a compaction's duration runs from
+// the session's latest started edge; null when that edge never landed.
+async function computeCompactionDurationMs({
+  event,
+  session,
+  receivedAt,
+  database,
+}: ComputeCompactionDurationInput): Promise<number | null> {
+  if (event.hook_event_name !== ClaudeHookEventName.PostCompact) return null;
+  const [startedRow] = await database
+    .select({ occurredAt: assessmentSessionEvent.occurredAt })
     .from(assessmentSessionEvent)
     .where(
       and(
-        eq(assessmentSessionEvent.assessmentId, assessmentId),
+        eq(assessmentSessionEvent.assessmentId, session.assessmentId),
         eq(assessmentSessionEvent.agentSessionId, session.id),
-        eq(assessmentSessionEvent.kind, AssessmentSessionEventKind.AgentToolUsed),
-        gte(assessmentSessionEvent.occurredAt, promptRow.occurredAt),
+        eq(
+          assessmentSessionEvent.kind,
+          AssessmentSessionEventKind.ContextCompacted,
+        ),
+        sql`${assessmentSessionEvent.payload}->>'phase' = ${ContextCompactionPhase.Started}`,
       ),
-    );
+    )
+    .orderBy(desc(assessmentSessionEvent.occurredAt))
+    .limit(1);
+  return startedRow ? toClampedDurationMs(startedRow.occurredAt, receivedAt) : null;
+}
 
-  return { durationMs, toolUseCount: toolCount?.value ?? 0 };
+// The session row carries the latest model, mode and effort so the picker can
+// label it; written only on change, since nearly every hook repeats them.
+async function updateSessionSettings({
+  event,
+  session,
+  database,
+}: UpdateSessionSettingsInput): Promise<void> {
+  const model =
+    event.hook_event_name === ClaudeHookEventName.SessionStart
+      ? event.model
+      : event.hook_event_name === ClaudeHookEventName.PostModelSwitch
+        ? event.to_model
+        : undefined;
+  const nextModel = model?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS);
+  const nextMode = event.permission_mode?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS);
+  const nextEffort = event.effort?.level?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS);
+  const patch: SessionSettingsPatch = {
+    ...(nextModel && nextModel !== session.model ? { model: nextModel } : {}),
+    ...(nextMode && nextMode !== session.permissionMode
+      ? { permissionMode: nextMode }
+      : {}),
+    ...(nextEffort && nextEffort !== session.effortLevel
+      ? { effortLevel: nextEffort }
+      : {}),
+  };
+  if (Object.keys(patch).length === 0) return;
+  await database
+    .update(assessmentAgentSession)
+    .set(patch)
+    .where(eq(assessmentAgentSession.id, session.id));
+}
+
+// The child is looked up without reopening it, since its SubagentStop has usually
+// closed it already; a result that beat the child's own hooks creates it.
+async function patchSubagentSession({
+  event,
+  assessmentId,
+  provider,
+  database,
+}: PatchSubagentSessionInput): Promise<void> {
+  if (
+    event.hook_event_name !== ClaudeHookEventName.PostToolUse ||
+    event.tool_name !== HARNESS_CLAUDE_AGENT_TOOL_NAME
+  ) {
+    return;
+  }
+  const patch = toSubagentSessionPatch(event.tool_response ?? event.tool_output);
+  if (!patch) return;
+
+  const [existing] = await database
+    .select({ id: assessmentAgentSession.id })
+    .from(assessmentAgentSession)
+    .where(
+      and(
+        eq(assessmentAgentSession.assessmentId, assessmentId),
+        eq(assessmentAgentSession.providerSessionId, event.session_id),
+        eq(assessmentAgentSession.agentId, patch.agentId),
+      ),
+    )
+    .limit(1);
+  const child =
+    existing ??
+    (await ensureHarnessAgentSession({
+      assessmentId,
+      session: {
+        providerSessionId: event.session_id,
+        provider,
+        worktreePath: event.cwd,
+        agentId: patch.agentId,
+        agentType:
+          readStringField(event.tool_input, "subagent_type")?.slice(
+            0,
+            HARNESS_EVENT_LABEL_MAX_CHARS,
+          ) ?? undefined,
+      },
+      database,
+    }));
+  if (!child) return;
+
+  await database
+    .update(assessmentAgentSession)
+    .set({
+      parentToolUseId: event.tool_use_id ?? null,
+      ...(patch.model === null ? {} : { model: patch.model }),
+      ...(patch.inputTokens === null ? {} : { inputTokens: patch.inputTokens }),
+      ...(patch.outputTokens === null ? {} : { outputTokens: patch.outputTokens }),
+      ...(patch.cacheReadTokens === null
+        ? {}
+        : { cacheReadTokens: patch.cacheReadTokens }),
+      ...(patch.cacheCreationTokens === null
+        ? {}
+        : { cacheCreationTokens: patch.cacheCreationTokens }),
+      ...(patch.totalDurationMs === null
+        ? {}
+        : { totalDurationMs: patch.totalDurationMs }),
+    })
+    .where(eq(assessmentAgentSession.id, child.id));
 }
 
 // /////////////////////////////////////////////
@@ -130,7 +319,13 @@ export async function ingestClaudeHookEvent({
   event,
   receivedAt,
   provider,
+  disclosureVersion,
 }: IngestClaudeHookEventInput): Promise<SessionEventIngestResult> {
+  if (!shouldIngestClaudeHookEvent({ event, disclosureVersion })) {
+    return NOTHING_INGESTED;
+  }
+  const isFullHookSet = disclosureVersion >= AssessmentDisclosureVersion.V5;
+
   const result = await db.transaction(async (tx) => {
     const session = await ensureHarnessAgentSession({
       assessmentId,
@@ -138,15 +333,27 @@ export async function ingestClaudeHookEvent({
         providerSessionId: event.session_id,
         provider,
         worktreePath: event.cwd,
+        agentId: event.agent_id,
+        agentType: event.agent_type?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS),
       },
       database: tx,
     });
     if (!session) return NOTHING_INGESTED;
 
+    if (isFullHookSet) {
+      await updateSessionSettings({ event, session, database: tx });
+    }
+
     const stopMetrics = await computeStopMetrics({
       event,
       session,
       assessmentId,
+      receivedAt,
+      database: tx,
+    });
+    const compactionDurationMs = await computeCompactionDurationMs({
+      event,
+      session,
       receivedAt,
       database: tx,
     });
@@ -157,6 +364,8 @@ export async function ingestClaudeHookEvent({
       worktreeId: session.worktreeId,
       sessionTurnCount: session.turnCount,
       stopMetrics,
+      compactionDurationMs,
+      disclosureVersion,
       provider,
     });
 
@@ -196,6 +405,10 @@ export async function ingestClaudeHookEvent({
         .update(assessmentAgentSession)
         .set({ status: AgentSessionStatus.Closed, closedAt: receivedAt })
         .where(eq(assessmentAgentSession.id, session.id));
+    }
+
+    if (isFullHookSet && ingest.acceptedCount > 0) {
+      await patchSubagentSession({ event, assessmentId, provider, database: tx });
     }
 
     await recordWorkbenchPrompts({ assessmentId, database: tx });

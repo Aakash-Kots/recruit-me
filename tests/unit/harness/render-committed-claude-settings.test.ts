@@ -6,6 +6,7 @@ import {
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
   ClaudeHookEventName,
+  ClaudeNotificationType,
   HarnessHookTransport,
   HarnessRouteSegment,
 } from "@/lib/enums/harness";
@@ -60,10 +61,15 @@ describe("renderCommittedClaudeSettings", () => {
   });
 
   test("registers exactly the events the stamped disclosure covers", () => {
-    const covered = renderCommittedClaudeSettings({
+    const ownHarness = renderCommittedClaudeSettings({
       apiOrigin: API_ORIGIN,
       repoToken: REPO_TOKEN,
       disclosureVersion: AssessmentDisclosureVersion.V4,
+    });
+    const fullHookSet = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V5,
     });
     const uncovered = renderCommittedClaudeSettings({
       apiOrigin: API_ORIGIN,
@@ -71,9 +77,29 @@ describe("renderCommittedClaudeSettings", () => {
       disclosureVersion: AssessmentDisclosureVersion.V2,
     });
 
-    expect(Object.keys(covered.hooks)).toEqual(
+    expect(Object.keys(ownHarness.hooks)).toEqual(
+      HARNESS_CLAUDE_HOOK_EVENTS.filter(
+        (registration) =>
+          registration.sinceDisclosureVersion <= AssessmentDisclosureVersion.V4,
+      ).map((registration) => registration.event),
+    );
+    expect(ownHarness.hooks[ClaudeHookEventName.SubagentStop]).toBeUndefined();
+    expect(Object.keys(fullHookSet.hooks)).toEqual(
       HARNESS_CLAUDE_HOOK_EVENTS.map((registration) => registration.event),
     );
     expect(uncovered.hooks).toEqual({});
+  });
+
+  test("narrows Notification to the prompts that wait on the candidate", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V5,
+    });
+
+    expect(hooks[ClaudeHookEventName.Notification]?.[0]?.matcher).toBe(
+      Object.values(ClaudeNotificationType).join("|"),
+    );
+    expect(hooks[ClaudeHookEventName.Stop]?.[0]?.matcher).toBeUndefined();
   });
 });

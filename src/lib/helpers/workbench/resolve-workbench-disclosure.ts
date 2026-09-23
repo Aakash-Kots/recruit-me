@@ -1,4 +1,7 @@
-import { DashboardAudience } from "@/lib/enums/assessments";
+import {
+  AssessmentDisclosureVersion,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
 import { isReleasedToCandidate } from "@/lib/helpers/workbench/is-released-to-candidate";
@@ -20,9 +23,11 @@ const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   prompts: [],
   countedCommitShas: [],
   sessionCount: 0,
+  subagentTypeBySessionId: new Map(),
   worktreeCount: 0,
   presentSources: [],
   heartbeatSources: [],
+  disclosureVersion: AssessmentDisclosureVersion.V1,
 });
 
 // /////////////////////////////////////////////
@@ -52,6 +57,12 @@ function toWorkbenchMetricsView(
     terminalCommandCount: metrics.terminalCommandCount,
     worktreeCount: metrics.worktreeCount,
     sessionCount: metrics.sessionCount,
+    subagentCount: metrics.subagentCount,
+    subagentToolCallCount: metrics.subagentToolCallCount,
+    subagentTypeCounts: metrics.subagentTypeCounts,
+    permissionPromptCount: metrics.permissionPromptCount,
+    compactionCount: metrics.compactionCount,
+    planModePromptCount: metrics.planModePromptCount,
     firstActivityAt: metrics.firstActivityAt,
     lastActivityAt: metrics.lastActivityAt,
   };
@@ -74,6 +85,7 @@ export function resolveWorkbenchDisclosure({
   sessions,
   reasoning,
   captureConfigChange,
+  midSessionSettingsChange,
 }: ResolveWorkbenchDisclosureInput): WorkbenchDisclosure {
   if (metrics === null && !hasActivity) {
     return { kind: WorkbenchDisclosureKind.NoActivity };
@@ -93,6 +105,7 @@ export function resolveWorkbenchDisclosure({
     coverage: {
       workbenchCommitShare: resolved.workbenchCommitShare,
       captureConfigChange,
+      midSessionSettingsChange,
     },
     prompts,
     sessions,

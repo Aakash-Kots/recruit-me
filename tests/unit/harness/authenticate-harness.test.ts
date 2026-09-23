@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { WORKBENCH_TELEMETRY_LATE_GRACE_MS } from "@/lib/constants/workbench";
 import {
+  AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -33,6 +34,7 @@ type FakeAssessmentRow = {
   status: AssessmentStatus;
   submittedAt: Date | null;
   closedAt: Date | null;
+  disclosureVersion: number | null;
 };
 
 type FakeJoinedRow = {
@@ -81,6 +83,7 @@ function rowOf(overrides: Partial<FakeAssessmentRow> = {}): FakeAssessmentRow {
     status: AssessmentStatus.InProgress,
     submittedAt: null,
     closedAt: null,
+    disclosureVersion: AssessmentDisclosureVersion.V5,
     ...overrides,
   };
 }
@@ -108,6 +111,7 @@ describe("authenticateHarness", () => {
       assessmentId: ASSESSMENT_ID,
       purpose: HarnessTokenPurpose.Push,
       isCaptureCommitted: false,
+      disclosureVersion: AssessmentDisclosureVersion.V5,
     });
   });
 
@@ -131,6 +135,7 @@ describe("authenticateHarness", () => {
       assessmentId: ASSESSMENT_ID,
       purpose: HarnessTokenPurpose.Push,
       isCaptureCommitted: false,
+      disclosureVersion: AssessmentDisclosureVersion.V5,
     });
   });
 
@@ -197,6 +202,7 @@ describe("authenticateHarness", () => {
       assessmentId: ASSESSMENT_ID,
       purpose: HarnessTokenPurpose.Repo,
       isCaptureCommitted: true,
+      disclosureVersion: AssessmentDisclosureVersion.V5,
     });
   });
 

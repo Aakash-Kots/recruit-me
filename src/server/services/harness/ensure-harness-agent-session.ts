@@ -1,5 +1,8 @@
-import { and, count, eq, sql } from "drizzle-orm";
-import { HARNESS_MAX_SESSIONS_PER_ASSESSMENT } from "@/lib/constants/harness";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
+import {
+  HARNESS_MAX_SESSIONS_PER_ASSESSMENT,
+  HARNESS_MAX_SUBAGENTS_PER_SESSION,
+} from "@/lib/constants/harness";
 import { WORKBENCH_DEFAULT_SESSION_TITLE } from "@/lib/constants/workbench";
 import { AgentSessionStatus } from "@/lib/enums/workbench";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
@@ -19,54 +22,98 @@ type EnsureHarnessAgentSessionInput = {
   database: DbOrTransaction;
 };
 
+type FindHarnessAgentSessionInput = {
+  assessmentId: string;
+  providerSessionId: string;
+  agentId: string | null;
+  database: DbOrTransaction;
+};
+
+type InsertHarnessAgentSessionInput = EnsureHarnessAgentSessionInput & {
+  agentId: string | null;
+};
+
 // /////////////////////////////////////////////
-/* Service */
+/* Helpers */
 // /////////////////////////////////////////////
 
-// The advisory lock is per (assessment, provider session) so two first hooks for
-// one unknown session serialize instead of both missing the reselect and both
-// inserting; it must run inside the caller's transaction to be held for the write.
-/** Upsert the agent session a pushed batch names, or null when the assessment is at its cap. */
-export async function ensureHarnessAgentSession({
+async function findHarnessAgentSession({
   assessmentId,
-  session,
+  providerSessionId,
+  agentId,
   database,
-}: EnsureHarnessAgentSessionInput): Promise<AssessmentAgentSession | null> {
-  await database.execute(
-    sql`select pg_advisory_xact_lock(hashtext(${`${assessmentId}:${session.providerSessionId}`}))`,
-  );
-
-  const [existing] = await database
+}: FindHarnessAgentSessionInput): Promise<AssessmentAgentSession | null> {
+  const [row] = await database
     .select()
     .from(assessmentAgentSession)
     .where(
       and(
         eq(assessmentAgentSession.assessmentId, assessmentId),
-        eq(assessmentAgentSession.providerSessionId, session.providerSessionId),
+        eq(assessmentAgentSession.providerSessionId, providerSessionId),
+        agentId === null
+          ? isNull(assessmentAgentSession.agentId)
+          : eq(assessmentAgentSession.agentId, agentId),
       ),
     )
     .limit(1);
+  return row ?? null;
+}
 
-  // A resumed session was closed; record-agent-transcript skips status and title
-  // rollups for closed sessions, so it must be reopened before its rows land.
-  if (existing) {
-    if (toAgentSessionStatus(existing.status) !== AgentSessionStatus.Closed) {
-      return existing;
+// Each cap stops a runaway hook minting rows without bound; a batch over it is
+// still accepted, just without this session's rows.
+async function insertHarnessAgentSession({
+  assessmentId,
+  session,
+  agentId,
+  database,
+}: InsertHarnessAgentSessionInput): Promise<AssessmentAgentSession | null> {
+  if (agentId !== null) {
+    const parent = await ensureHarnessAgentSession({
+      assessmentId,
+      session: { ...session, agentId: undefined, agentType: undefined },
+      database,
+    });
+    if (!parent) return null;
+
+    const [childCount] = await database
+      .select({ value: count() })
+      .from(assessmentAgentSession)
+      .where(eq(assessmentAgentSession.parentAgentSessionId, parent.id));
+    if ((childCount?.value ?? 0) >= HARNESS_MAX_SUBAGENTS_PER_SESSION) {
+      return null;
     }
-    const [reopened] = await database
-      .update(assessmentAgentSession)
-      .set({ status: AgentSessionStatus.Idle, closedAt: null })
-      .where(eq(assessmentAgentSession.id, existing.id))
+
+    const [inserted] = await database
+      .insert(assessmentAgentSession)
+      .values({
+        assessmentId,
+        worktreeId: parent.worktreeId,
+        provider: session.provider,
+        providerSessionId: session.providerSessionId,
+        agentId,
+        agentType: session.agentType ?? null,
+        parentAgentSessionId: parent.id,
+        status: AgentSessionStatus.Idle,
+        title: session.agentType ?? WORKBENCH_DEFAULT_SESSION_TITLE,
+      })
+      // The only other unique key is the random id, so an untargeted do-nothing
+      // arbitrates on the provider-session index, which is an expression Drizzle cannot name.
+      .onConflictDoNothing()
       .returning();
-    return reopened ?? existing;
+    return inserted ?? null;
   }
 
-  // The cap stops a runaway hook from minting sessions without bound; a batch
-  // over it is still accepted, just without this session's rows.
+  // Sub-agents are excluded so a fan-out can never lock the candidate out of
+  // starting a session of their own.
   const [sessionCount] = await database
     .select({ value: count() })
     .from(assessmentAgentSession)
-    .where(eq(assessmentAgentSession.assessmentId, assessmentId));
+    .where(
+      and(
+        eq(assessmentAgentSession.assessmentId, assessmentId),
+        isNull(assessmentAgentSession.parentAgentSessionId),
+      ),
+    );
   if ((sessionCount?.value ?? 0) >= HARNESS_MAX_SESSIONS_PER_ASSESSMENT) {
     return null;
   }
@@ -87,30 +134,68 @@ export async function ensureHarnessAgentSession({
       status: AgentSessionStatus.Idle,
       title: WORKBENCH_DEFAULT_SESSION_TITLE,
     })
-    .onConflictDoNothing({
-      target: [
-        assessmentAgentSession.assessmentId,
-        assessmentAgentSession.providerSessionId,
-      ],
-      // The arbiter is the partial unique index, so its predicate is required.
-      where: sql`${assessmentAgentSession.providerSessionId} is not null`,
-    })
+    .onConflictDoNothing()
     .returning();
+  return inserted ?? null;
+}
 
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+// The lock is per (assessment, provider session, agent) so two first hooks for one
+// session serialize; a child takes its parent's lock first, so no two can deadlock.
+/** Upsert the agent session a hook or pushed batch names, or null when a cap is reached. */
+export async function ensureHarnessAgentSession({
+  assessmentId,
+  session,
+  database,
+}: EnsureHarnessAgentSessionInput): Promise<AssessmentAgentSession | null> {
+  const agentId = session.agentId ?? null;
+  if (agentId !== null) {
+    await database.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`${assessmentId}:${session.providerSessionId}:`}))`,
+    );
+  }
+  await database.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`${assessmentId}:${session.providerSessionId}:${agentId ?? ""}`}))`,
+  );
+
+  const existing = await findHarnessAgentSession({
+    assessmentId,
+    providerSessionId: session.providerSessionId,
+    agentId,
+    database,
+  });
+
+  // A resumed session, or an in-process teammate's next message, was closed;
+  // record-agent-transcript skips rollups for closed sessions, so reopen it first.
+  if (existing) {
+    if (toAgentSessionStatus(existing.status) !== AgentSessionStatus.Closed) {
+      return existing;
+    }
+    const [reopened] = await database
+      .update(assessmentAgentSession)
+      .set({ status: AgentSessionStatus.Idle, closedAt: null })
+      .where(eq(assessmentAgentSession.id, existing.id))
+      .returning();
+    return reopened ?? existing;
+  }
+
+  const inserted = await insertHarnessAgentSession({
+    assessmentId,
+    session,
+    agentId,
+    database,
+  });
   if (inserted) return inserted;
 
-  // The lock makes a conflict here unreachable in practice; reselect keeps the
-  // return honest rather than trusting that.
-  const [row] = await database
-    .select()
-    .from(assessmentAgentSession)
-    .where(
-      and(
-        eq(assessmentAgentSession.assessmentId, assessmentId),
-        eq(assessmentAgentSession.providerSessionId, session.providerSessionId),
-      ),
-    )
-    .limit(1);
-
-  return row ?? null;
+  // The lock makes a conflict unreachable in practice, so a null here is almost
+  // always a cap; the reselect keeps the return honest either way.
+  return findHarnessAgentSession({
+    assessmentId,
+    providerSessionId: session.providerSessionId,
+    agentId,
+    database,
+  });
 }

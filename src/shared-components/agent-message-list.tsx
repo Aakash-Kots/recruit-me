@@ -56,6 +56,10 @@ type AgentTextBodyProps = {
   isStreaming: boolean;
 };
 
+type SystemNoteItemProps = {
+  note: AgentSystemNoteView;
+};
+
 type HistoryControlProps = {
   historyStatus: AgentHistoryStatus;
   oldestLoadedOrdinal: number | null;
@@ -99,6 +103,8 @@ function toSystemNoteCopy(note: AgentSystemNoteView): string {
       return "The sandbox was recreated, so Claude no longer remembers this conversation.";
     case AgentSystemNoteViewKind.RedactedOnDevice:
       return "This session's text was redacted on the candidate's machine before it was sent.";
+    case AgentSystemNoteViewKind.ContextCompacted:
+      return "Context compacted: Claude replaced the conversation so far with its own summary.";
   }
 }
 
@@ -113,6 +119,30 @@ function AgentTextBody({ markdown, isStreaming }: AgentTextBodyProps) {
 
   return (
     <MarkdownContent content={isStreaming ? deferredMarkdown : markdown} />
+  );
+}
+
+// A compaction's summary is the agent's own account of the work so far, so it
+// is kept one click away rather than inline where it would drown the thread.
+function SystemNoteItem({ note }: SystemNoteItemProps) {
+  const copy = (
+    <p className="text-muted-foreground text-center text-xs text-pretty">
+      {toSystemNoteCopy(note)}
+    </p>
+  );
+  if (note.kind !== AgentSystemNoteViewKind.ContextCompacted || !note.summary) {
+    return copy;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      {copy}
+      <details className="text-muted-foreground text-xs">
+        <summary className="cursor-pointer text-center">Show summary</summary>
+        <p className="bg-muted mt-1 rounded-md px-3 py-2 whitespace-pre-wrap">
+          {note.summary}
+        </p>
+      </details>
+    </div>
   );
 }
 
@@ -150,11 +180,7 @@ const AgentMessageItem = memo(function AgentMessageItem({
       return <AgentToolCard message={message} />;
 
     case AgentMessageKind.SystemNote:
-      return (
-        <p className="text-muted-foreground text-center text-xs text-pretty">
-          {toSystemNoteCopy(message.note)}
-        </p>
-      );
+      return <SystemNoteItem note={message.note} />;
   }
 });
 

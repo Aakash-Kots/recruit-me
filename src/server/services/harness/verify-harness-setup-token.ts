@@ -4,6 +4,7 @@ import {
   HarnessCaptureCommittedError,
   HarnessNotAuthenticatedError,
 } from "@/lib/errors/harness";
+import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import {
   decodeUnverifiedHmacPayload,
@@ -73,5 +74,8 @@ export async function verifyHarnessSetupToken({
     throw new HarnessCaptureCommittedError();
   }
 
-  return { assessmentId: joined.row.id };
+  return {
+    assessmentId: joined.row.id,
+    disclosureVersion: resolveDisclosureVersion(joined.row.disclosureVersion),
+  };
 }

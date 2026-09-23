@@ -3,13 +3,16 @@ import {
   WORKBENCH_REDACTED_SECRET,
   WORKBENCH_TRANSCRIPT_MAX_TOOL_OUTPUT_CHARS,
 } from "@/lib/constants/workbench";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import {
   AgentProviderKind,
+  AgentSystemNoteKind,
   AgentTranscriptEntryKind,
   AgentTurnErrorKind,
   AgentTurnOutcome,
   AssessmentSessionEventKind,
+  ContextCompactionPhase,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event";
@@ -17,17 +20,44 @@ import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text"
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics } from "@/lib/types/harness";
 import {
+  configChangeFixture,
+  cwdChangedFixture,
+  instructionsLoadedFixture,
+  permissionRequestFixture,
+  postCompactFixture,
+  postToolBatchFixture,
+  postToolUseAgentFixture,
   postToolUseEditFixture,
   postToolUseFailureFixture,
+  preCompactFixture,
   sessionEndFixture,
   sessionStartCompactFixture,
+  sessionStartResumeContextFixture,
   sessionStartResumeFixture,
   sessionStartStartupFixture,
   stopFailureAuthenticationFixture,
   stopFailureRateLimitFixture,
   stopFixture,
+  stopWithBackgroundTaskFixture,
+  subagentStartFixture,
+  subagentStopFixture,
+  taskCompletedFixture,
+  taskCreatedFixture,
+  userPromptExpansionFixture,
   userPromptSubmitFixture,
+  userPromptSubmitPlanModeFixture,
 } from "./claude-hook-fixtures";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type MapOptions = {
+  stopMetrics?: HarnessStopMetrics;
+  provider?: AgentProviderKind;
+  compactionDurationMs?: number | null;
+  disclosureVersion?: AssessmentDisclosureVersion;
+};
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -44,8 +74,12 @@ const NO_METRICS: HarnessStopMetrics = { durationMs: 0, toolUseCount: 0 };
 
 function map(
   event: ClaudeHookEvent,
-  stopMetrics: HarnessStopMetrics = NO_METRICS,
-  provider: AgentProviderKind = AgentProviderKind.ClaudeCode,
+  {
+    stopMetrics = NO_METRICS,
+    provider = AgentProviderKind.ClaudeCode,
+    compactionDurationMs = null,
+    disclosureVersion = AssessmentDisclosureVersion.V4,
+  }: MapOptions = {},
 ) {
   return mapClaudeHookEvent({
     event,
@@ -55,6 +89,15 @@ function map(
     sessionTurnCount: 3,
     stopMetrics,
     provider,
+    compactionDurationMs,
+    disclosureVersion,
+  });
+}
+
+function mapFullHookSet(event: ClaudeHookEvent, options: MapOptions = {}) {
+  return map(event, {
+    ...options,
+    disclosureVersion: AssessmentDisclosureVersion.V5,
   });
 }
 
@@ -79,7 +122,7 @@ describe("mapClaudeHookEvent", () => {
 
   test("a SessionStart stamps the provider it was told the hook came from", async () => {
     const [event] = (
-      await map(sessionStartStartupFixture, NO_METRICS, AgentProviderKind.Copilot)
+      await map(sessionStartStartupFixture, { provider: AgentProviderKind.Copilot })
     ).sessionEvents;
 
     expect(event?.payload).toEqual({
@@ -156,7 +199,9 @@ describe("mapClaudeHookEvent", () => {
   });
 
   test("a Stop completes the turn with the recovered metrics", async () => {
-    const result = await map(stopFixture, { durationMs: 4200, toolUseCount: 2 });
+    const result = await map(stopFixture, {
+      stopMetrics: { durationMs: 4200, toolUseCount: 2 },
+    });
     const [event] = result.sessionEvents;
 
     expect(event?.kind).toBe(AssessmentSessionEventKind.AgentTurnCompleted);
@@ -347,5 +392,261 @@ describe("mapClaudeHookEvent", () => {
 
     expect(first).toBeDefined();
     expect(first).not.toBe(second);
+  });
+});
+
+describe("mapClaudeHookEvent under the full hook set", () => {
+  test("a resume SessionStart records its context fields from V5 only", async () => {
+    const [full] = (await mapFullHookSet(sessionStartResumeContextFixture))
+      .sessionEvents;
+    const [legacy] = (await map(sessionStartResumeContextFixture)).sessionEvents;
+
+    expect(full?.payload).toEqual({
+      provider: AgentProviderKind.ClaudeCode,
+      resumed: true,
+      source: "resume",
+      secondsSinceLastResponse: 167,
+      contextTokens: 22711,
+    });
+    expect(legacy?.payload).toEqual({
+      provider: AgentProviderKind.ClaudeCode,
+      resumed: true,
+    });
+  });
+
+  test("a prompt carries its permission mode and effort from V5 only", async () => {
+    const [full] = (await mapFullHookSet(userPromptSubmitPlanModeFixture))
+      .sessionEvents;
+    const [legacy] = (await map(userPromptSubmitPlanModeFixture)).sessionEvents;
+
+    expect(full?.payload).toMatchObject({ permissionMode: "plan", effort: "medium" });
+    expect(legacy?.payload).not.toHaveProperty("permissionMode");
+    expect(legacy?.payload).not.toHaveProperty("effort");
+  });
+
+  test("a tool event takes its duration from duration_ms in every version", async () => {
+    const [legacy] = (await map(postToolUseAgentFixture)).sessionEvents;
+
+    expect(legacy?.payload).toMatchObject({ durationMs: 3603 });
+  });
+
+  test("a cancelled tool is flagged as an interrupt, not only an error", async () => {
+    const [event] = (
+      await mapFullHookSet({ ...postToolUseFailureFixture, is_interrupt: true })
+    ).sessionEvents;
+
+    expect(event?.payload).toMatchObject({ isError: true, isInterrupt: true });
+  });
+
+  test("a Stop counts the background tasks still running", async () => {
+    const [event] = (await mapFullHookSet(stopWithBackgroundTaskFixture))
+      .sessionEvents;
+
+    expect(event?.payload).toMatchObject({
+      backgroundTaskCount: 1,
+      sessionCronCount: 0,
+    });
+  });
+
+  test("a slash command expansion records the command, not the expanded prompt", async () => {
+    const [event] = (await mapFullHookSet(userPromptExpansionFixture))
+      .sessionEvents;
+
+    expect(event?.kind).toBe(AssessmentSessionEventKind.AgentCommandExpanded);
+    expect(event?.payload).toEqual({
+      expansionType: "slash_command",
+      commandName: "greet",
+      commandSource: "projectSettings",
+      commandArgs: "Alice",
+    });
+  });
+
+  test("a permission prompt records the tool it asked about", async () => {
+    const [event] = (await mapFullHookSet(permissionRequestFixture))
+      .sessionEvents;
+
+    expect(event?.kind).toBe(AssessmentSessionEventKind.AgentPermissionRequested);
+    expect(event?.payload).toEqual({
+      toolName: "Bash",
+      toolKind: WorkbenchToolKind.Bash,
+    });
+  });
+
+  test("a permission denial keeps its redacted reason", async () => {
+    const secret = `sk-ant-${"B".repeat(30)}`;
+    const [event] = (
+      await mapFullHookSet({
+        hook_event_name: ClaudeHookEventName.PermissionDenied,
+        session_id: "s",
+        tool_name: "Bash",
+        tool_input: { command: "curl example.com" },
+        reason: `blocked a call carrying ${secret}`,
+      })
+    ).sessionEvents;
+
+    if (event?.kind !== AssessmentSessionEventKind.AgentPermissionDenied) {
+      throw new Error("expected a permission-denied event");
+    }
+    expect(event.payload.reason).toContain(WORKBENCH_REDACTED_SECRET);
+    expect(event.payload.reason).not.toContain(secret);
+  });
+
+  test("a tool batch records its size and dedups on its first call", async () => {
+    const first = await mapFullHookSet(postToolBatchFixture);
+    const second = await mapFullHookSet(postToolBatchFixture);
+
+    expect(first.sessionEvents[0]?.payload).toEqual({ size: 2 });
+    expect(first.sessionEvents[0]?.clientEventId).toBe(
+      second.sessionEvents[0]?.clientEventId,
+    );
+  });
+
+  test("a notification records its type", async () => {
+    const [event] = (
+      await mapFullHookSet({
+        hook_event_name: ClaudeHookEventName.Notification,
+        session_id: "s",
+        notification_type: "permission_prompt",
+        message: "Claude needs your permission to use Bash",
+      })
+    ).sessionEvents;
+
+    expect(event?.kind).toBe(AssessmentSessionEventKind.AgentNotification);
+    expect(event?.payload).toEqual({ notificationType: "permission_prompt" });
+  });
+
+  test("a SubagentStart opens a sub-agent session with its type", async () => {
+    const result = await mapFullHookSet(subagentStartFixture);
+    const [event] = result.sessionEvents;
+
+    expect(result.closesSession).toBe(false);
+    expect(event?.kind).toBe(AssessmentSessionEventKind.AgentSessionStarted);
+    expect(event?.payload).toEqual({
+      provider: AgentProviderKind.ClaudeCode,
+      resumed: false,
+      isSubagent: true,
+      agentType: "Explore",
+    });
+  });
+
+  test("a SubagentStop completes the sub-agent's turn and closes its session", async () => {
+    const result = await mapFullHookSet(subagentStopFixture, {
+      stopMetrics: { durationMs: 3600, toolUseCount: 1 },
+    });
+
+    expect(result.closesSession).toBe(true);
+    expect(result.sessionEvents.map((event) => event.kind)).toEqual([
+      AssessmentSessionEventKind.AgentTurnCompleted,
+      AssessmentSessionEventKind.AgentSessionClosed,
+    ]);
+    expect(result.sessionEvents[0]?.payload).toMatchObject({
+      durationMs: 3600,
+      toolUseCount: 1,
+    });
+    expect(result.sessionEvents[1]?.payload).toEqual({ turnCount: 4 });
+    expect(
+      new Set(result.sessionEvents.map((event) => event.clientEventId)).size,
+    ).toBe(2);
+    expect(result.transcriptEntries.map((entry) => entry.entry.kind)).toEqual([
+      AgentTranscriptEntryKind.AssistantText,
+      AgentTranscriptEntryKind.TurnResult,
+    ]);
+  });
+
+  test("a PreCompact records the started edge with its instructions flag", async () => {
+    const [event] = (await mapFullHookSet(preCompactFixture)).sessionEvents;
+
+    expect(event?.kind).toBe(AssessmentSessionEventKind.ContextCompacted);
+    expect(event?.payload).toEqual({
+      phase: ContextCompactionPhase.Started,
+      trigger: "manual",
+      durationMs: null,
+      summaryChars: null,
+      hadCustomInstructions: true,
+    });
+  });
+
+  test("a PostCompact records the completed edge and a summary note", async () => {
+    if (postCompactFixture.hook_event_name !== ClaudeHookEventName.PostCompact) {
+      throw new Error("expected a PostCompact fixture");
+    }
+    const summary = postCompactFixture.compact_summary;
+    const result = await mapFullHookSet(postCompactFixture, {
+      compactionDurationMs: 14000,
+    });
+    const [event] = result.sessionEvents;
+    const [note] = result.transcriptEntries;
+
+    expect(event?.payload).toEqual({
+      phase: ContextCompactionPhase.Completed,
+      trigger: "manual",
+      durationMs: 14000,
+      summaryChars: summary?.length,
+      hadCustomInstructions: null,
+    });
+    expect(note?.entry).toEqual({
+      kind: AgentTranscriptEntryKind.SystemNote,
+      note: AgentSystemNoteKind.ContextCompacted,
+      detail: summary,
+    });
+  });
+
+  test("an instructions load records the cwd-relative file", async () => {
+    const [event] = (await mapFullHookSet(instructionsLoadedFixture))
+      .sessionEvents;
+
+    expect(event?.payload).toEqual({
+      memoryType: "Project",
+      loadReason: "session_start",
+      path: "CLAUDE.md",
+    });
+  });
+
+  test("a settings change records its source and cwd-relative file", async () => {
+    const [event] = (await mapFullHookSet(configChangeFixture)).sessionEvents;
+
+    expect(event?.kind).toBe(AssessmentSessionEventKind.AgentConfigChanged);
+    expect(event?.payload).toEqual({
+      source: "project_settings",
+      path: ".claude/settings.json",
+    });
+  });
+
+  test("a model switch records both models", async () => {
+    const [event] = (
+      await mapFullHookSet({
+        hook_event_name: ClaudeHookEventName.PostModelSwitch,
+        session_id: "s",
+        from_model: "claude-sonnet-5",
+        to_model: "claude-opus-5-5",
+      })
+    ).sessionEvents;
+
+    expect(event?.kind).toBe(AssessmentSessionEventKind.AgentModelSwitched);
+    expect(event?.payload).toEqual({
+      fromModel: "claude-sonnet-5",
+      toModel: "claude-opus-5-5",
+    });
+  });
+
+  test("a cwd change is measured from the directory it left", async () => {
+    const [event] = (await mapFullHookSet(cwdChangedFixture)).sessionEvents;
+
+    expect(event?.payload).toEqual({ path: "src" });
+  });
+
+  test("a task's creation and completion share a payload but not an id", async () => {
+    const [created] = (await mapFullHookSet(taskCreatedFixture)).sessionEvents;
+    const [completed] = (await mapFullHookSet(taskCompletedFixture))
+      .sessionEvents;
+
+    expect(created?.kind).toBe(AssessmentSessionEventKind.AgentTaskCreated);
+    expect(completed?.kind).toBe(AssessmentSessionEventKind.AgentTaskCompleted);
+    expect(created?.payload).toEqual({
+      taskId: "1",
+      subject: "write multiply",
+      teammateName: null,
+    });
+    expect(created?.clientEventId).not.toBe(completed?.clientEventId);
   });
 });

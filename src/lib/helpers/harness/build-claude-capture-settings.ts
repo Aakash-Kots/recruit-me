@@ -79,6 +79,7 @@ export function buildClaudeCaptureSettings({
       registration.event,
       [
         {
+          ...(registration.matcher ? { matcher: registration.matcher } : {}),
           hooks: [
             buildClaudeHookHandler({
               registration,

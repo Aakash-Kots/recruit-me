@@ -57,7 +57,7 @@ Two hook moments give the before/after:
 
 **What this gives:**
 - **Snapshots around each edit**, without a `PreToolUse` file read: `originalFile` *is* the before-snapshot, and the patched result is the after-snapshot.
-- **The candidate's review behavior:** acceptance, modification and rejection rates. These fill 08b's `rejectedEditCount`, which is absent until this PR.
+- **The candidate's review behavior:** acceptance, modification and rejection rates. This PR adds `rejectedEditCount` to the rollup; 08b left it out because nothing could feed it.
 - **The substrate for commit attribution** in doc 09.
 
 `PreToolUse` exists here for the rejected and modified signals, not for the before-snapshot.

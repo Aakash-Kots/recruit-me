@@ -2,11 +2,15 @@ import {
   WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS,
   WORKBENCH_REVIEW_MIN_DWELL_MS,
 } from "@/lib/constants/workbench";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { ClaudePermissionMode } from "@/lib/enums/harness";
 import {
   AssessmentSessionEventKind,
+  ContextCompactionPhase,
   DiffRefreshReason,
   SessionEventSource,
 } from "@/lib/enums/workbench";
+import type { SubagentTypeCounts } from "@/lib/schemas";
 import type {
   ComputeWorkbenchMetricsInput,
   ScoredPromptInput,
@@ -70,6 +74,20 @@ function toPresentMs(heartbeatTimes: readonly number[]): number {
   return presentMs;
 }
 
+// A session with no recorded type still counts toward the sub-agent total, just
+// not toward any type's tally.
+/** How many sub-agent sessions ran of each agent type. */
+function toSubagentTypeCounts(
+  subagentTypeBySessionId: ReadonlyMap<string, string | null>,
+): SubagentTypeCounts {
+  const counts = new Map<string, number>();
+  for (const agentType of subagentTypeBySessionId.values()) {
+    if (agentType === null) continue;
+    counts.set(agentType, (counts.get(agentType) ?? 0) + 1);
+  }
+  return Object.fromEntries(counts);
+}
+
 /** The mean quality of the scored prompts, or null when none are scored. */
 function toPromptQualityMean(prompts: readonly ScoredPromptInput[]): number | null {
   const scores = prompts
@@ -91,9 +109,11 @@ export function computeWorkbenchMetrics({
   prompts,
   countedCommitShas,
   sessionCount,
+  subagentTypeBySessionId,
   worktreeCount,
   presentSources,
   heartbeatSources,
+  disclosureVersion,
 }: ComputeWorkbenchMetricsInput): WorkbenchMetrics {
   const promptCharCounts: number[] = [];
   const promptTimesBySession = new Map<string, number[]>();
@@ -112,6 +132,10 @@ export function computeWorkbenchMetrics({
   let diffReviewMs = 0;
   let diffReviewCount = 0;
   let reviewAfterTurnCount = 0;
+  let subagentToolCallCount = 0;
+  let permissionPromptCount = 0;
+  let compactionCount = 0;
+  let planModePromptCount = 0;
   let firstActivityMs: number | null = null;
   let lastActivityMs: number | null = null;
   let computedThroughMs: number | null = null;
@@ -126,9 +150,24 @@ export function computeWorkbenchMetrics({
     computedThroughMs =
       computedThroughMs === null ? receivedMs : Math.max(computedThroughMs, receivedMs);
 
+    // A sub-agent's turns and tools are its own, not the candidate's, so they only
+    // feed the sub-agent tool tally and never the candidate's prompt or turn counts.
+    if (
+      event.agentSessionId !== null &&
+      subagentTypeBySessionId.has(event.agentSessionId)
+    ) {
+      if (event.kind === AssessmentSessionEventKind.AgentToolUsed) {
+        subagentToolCallCount += 1;
+      }
+      continue;
+    }
+
     switch (event.kind) {
       case AssessmentSessionEventKind.PromptSubmitted: {
         promptCount += 1;
+        if (event.payload.permissionMode === ClaudePermissionMode.Plan) {
+          planModePromptCount += 1;
+        }
         promptCharCounts.push(event.payload.charCount);
         const times = promptTimesBySession.get(event.agentSessionId) ?? [];
         promptTimesBySession.set(event.agentSessionId, [...times, occurredMs]);
@@ -172,6 +211,14 @@ export function computeWorkbenchMetrics({
       case AssessmentSessionEventKind.BranchPushed:
         for (const sha of event.payload.pushedShas) pushedShas.add(sha);
         break;
+      case AssessmentSessionEventKind.AgentPermissionRequested:
+        permissionPromptCount += 1;
+        break;
+      case AssessmentSessionEventKind.ContextCompacted:
+        if (event.payload.phase === ContextCompactionPhase.Completed) {
+          compactionCount += 1;
+        }
+        break;
     }
   }
 
@@ -188,6 +235,9 @@ export function computeWorkbenchMetrics({
   // editor extension on an own-harness run), not the browser specifically.
   const hasPresenceSignal = heartbeatSources.length > 0;
   const hasDaemon = presentSources.includes(SessionEventSource.Daemon);
+  const hasFullHookSet =
+    presentSources.includes(SessionEventSource.Harness) &&
+    disclosureVersion >= AssessmentDisclosureVersion.V5;
 
   return {
     promptCount,
@@ -210,6 +260,14 @@ export function computeWorkbenchMetrics({
         : Math.min(1, reviewAfterTurnCount / agentTurnCount),
     worktreeCount,
     sessionCount,
+    subagentCount: hasFullHookSet ? subagentTypeBySessionId.size : null,
+    subagentToolCallCount: hasFullHookSet ? subagentToolCallCount : null,
+    subagentTypeCounts: hasFullHookSet
+      ? toSubagentTypeCounts(subagentTypeBySessionId)
+      : null,
+    permissionPromptCount: hasFullHookSet ? permissionPromptCount : null,
+    compactionCount: hasFullHookSet ? compactionCount : null,
+    planModePromptCount: hasFullHookSet ? planModePromptCount : null,
     workbenchCommitShare:
       !hasDaemon || distinctCountedShas.size === 0
         ? null

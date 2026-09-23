@@ -30,6 +30,19 @@ export type MappedClaudeHookEvent = {
   closesSession: boolean;
 };
 
+// Null fields are ones the result did not report, and are left untouched on the
+// row; a background agent reports only its id and model.
+/** What a parent's `Agent` tool result says about the child session it started. */
+export type SubagentSessionPatch = {
+  agentId: string;
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheCreationTokens: number | null;
+  totalDurationMs: number | null;
+};
+
 /** A minted pair of harness tokens with the epoch-ms instants each expires at. */
 export type MintedHarnessTokens = {
   pushToken: string;
@@ -57,11 +70,15 @@ export type AuthenticatedHarness = {
   purpose: HarnessTokenPurpose.Push | HarnessTokenPurpose.Repo;
   /** True once provisioning committed capture settings into the assessment repository. */
   isCaptureCommitted: boolean;
+  /** The disclosure the candidate accepted, which bounds the hook events ingest keeps. */
+  disclosureVersion: AssessmentDisclosureVersion;
 };
 
 /** The assessment a verified setup token lets the install one-liner connect. */
 export type VerifiedHarnessSetup = {
   assessmentId: string;
+  /** The disclosure the candidate accepted, which bounds the hooks the script registers. */
+  disclosureVersion: AssessmentDisclosureVersion;
 };
 
 /** Everything a candidate's machine needs to start pushing: tokens and the ingest origin. */
@@ -90,6 +107,12 @@ export type CaptureConfigChange = {
   modifiedAt: Date;
 };
 
+/** The first time Claude Code reported its project or local settings changing mid-session. */
+export type MidSessionSettingsChange = {
+  /** The settings file relative to the session's directory, or null when outside it. */
+  path: string | null;
+};
+
 /** One row of the Claude hook table both the setup script and the committed settings render from. */
 export type ClaudeHookRegistration = {
   event: ClaudeHookEventName;
@@ -98,6 +121,8 @@ export type ClaudeHookRegistration = {
   commandOnly: boolean;
   /** The first disclosure version whose copy covers this event. */
   sinceDisclosureVersion: AssessmentDisclosureVersion;
+  /** Narrows which occurrences of the event fire the hook; absent means all of them. */
+  matcher?: string;
 };
 
 /** One Claude Code hook handler, as written into a settings file. */
@@ -117,6 +142,7 @@ export type ClaudeHookHandler =
 
 /** One matcher group under a Claude Code settings hook event. */
 export type ClaudeHookMatcherGroup = {
+  matcher?: string;
   hooks: ClaudeHookHandler[];
 };
 
