@@ -202,6 +202,207 @@ describe("reduceAssessmentChat", () => {
     expect(failed.isTurnActive).toBe(false);
   });
 
+  test("accumulates reasoning apart from the answer text on the same row", () => {
+    const thought = reduceAssessmentChat(
+      EMPTY_ASSESSMENT_CHAT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "Check the ",
+      }),
+    );
+    const moreThought = reduceAssessmentChat(
+      thought,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: RecruiterChatServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "commits first.",
+      }),
+    );
+    const answered = reduceAssessmentChat(
+      moreThought,
+      serverFrame({
+        v: V,
+        seq: 3,
+        kind: RecruiterChatServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Looking at commits.",
+      }),
+    );
+
+    const row = textAt(answered, 1);
+    expect(row.reasoning).toBe("Check the commits first.");
+    expect(row.text).toBe("Looking at commits.");
+    expect(row.status).toBe(AssessmentChatMessageStatus.Streaming);
+  });
+
+  test("settles a round's segment once its tool call arrives", () => {
+    const narrated = reduceAssessmentChat(
+      EMPTY_ASSESSMENT_CHAT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Checking commits.",
+      }),
+    );
+    const called = reduceAssessmentChat(
+      narrated,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: RecruiterChatServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: RecruiterChatToolName.ListCommits,
+        args: { cursor: null, limit: null },
+      }),
+    );
+
+    expect(textAt(called, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(called.isTurnActive).toBe(true);
+  });
+
+  test("interleaves prose, tool and prose segments in ordinal order", () => {
+    const frames: AssessmentChatServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Checking commits.",
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: RecruiterChatServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: RecruiterChatToolName.ListCommits,
+        args: { cursor: null, limit: null },
+      },
+      {
+        v: V,
+        seq: 3,
+        kind: RecruiterChatServerFrameKind.ToolResult,
+        ordinal: 2,
+        callId: "call_a",
+        name: RecruiterChatToolName.ListCommits,
+        result: "[]",
+        truncated: false,
+      },
+      {
+        v: V,
+        seq: 4,
+        kind: RecruiterChatServerFrameKind.SegmentStarted,
+        ordinal: 3,
+      },
+      {
+        v: V,
+        seq: 5,
+        kind: RecruiterChatServerFrameKind.Delta,
+        ordinal: 3,
+        text: "They made no commits.",
+      },
+    ];
+    const streaming = frames.reduce(
+      (state, frame) => reduceAssessmentChat(state, serverFrame(frame)),
+      EMPTY_ASSESSMENT_CHAT_STATE,
+    );
+
+    expect(streaming.messages.map((message) => message.kind)).toEqual([
+      AssessmentChatMessagePayloadKind.Text,
+      AssessmentChatMessagePayloadKind.Tool,
+      AssessmentChatMessagePayloadKind.Text,
+    ]);
+    expect(textAt(streaming, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(streaming, 3).status).toBe(AssessmentChatMessageStatus.Streaming);
+    expect(textAt(streaming, 3).text).toBe("They made no commits.");
+
+    const done = reduceAssessmentChat(
+      streaming,
+      serverFrame({
+        v: V,
+        seq: 6,
+        kind: RecruiterChatServerFrameKind.Done,
+        ordinal: 3,
+        modelId: "stealth/space-bunny-alpha",
+        promptTokens: 10,
+        completionTokens: 20,
+      }),
+    );
+
+    expect(textAt(done, 3).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(done.isTurnActive).toBe(false);
+  });
+
+  test("a segment_started frame settles earlier segments and opens an empty row", () => {
+    const first = reduceAssessmentChat(
+      EMPTY_ASSESSMENT_CHAT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "thinking",
+      }),
+    );
+    const started = reduceAssessmentChat(
+      first,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: RecruiterChatServerFrameKind.SegmentStarted,
+        ordinal: 3,
+      }),
+    );
+
+    expect(textAt(started, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(started, 1).reasoning).toBe("thinking");
+    const opened = textAt(started, 3);
+    expect(opened.status).toBe(AssessmentChatMessageStatus.Streaming);
+    expect(opened.text).toBe("");
+    expect(opened.reasoning).toBe("");
+  });
+
+  test("a failed frame fails only the live segment and keeps earlier prose completed", () => {
+    const frames: AssessmentChatServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Checking commits.",
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: RecruiterChatServerFrameKind.SegmentStarted,
+        ordinal: 3,
+      },
+      {
+        v: V,
+        seq: 3,
+        kind: RecruiterChatServerFrameKind.Failed,
+        ordinal: 3,
+        message: "overloaded",
+      },
+    ];
+    const failed = frames.reduce(
+      (state, frame) => reduceAssessmentChat(state, serverFrame(frame)),
+      EMPTY_ASSESSMENT_CHAT_STATE,
+    );
+
+    expect(textAt(failed, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(failed, 3).status).toBe(AssessmentChatMessageStatus.Failed);
+    expect(failed.isTurnActive).toBe(false);
+  });
+
   test("loads history sorted by ordinal and keeps the connection status", () => {
     const connected: AssessmentChatState = {
       ...EMPTY_ASSESSMENT_CHAT_STATE,
@@ -219,6 +420,7 @@ describe("reduceAssessmentChat", () => {
             role: AssessmentChatMessageRole.Assistant,
             status: AssessmentChatMessageStatus.Completed,
             text: "answer",
+            reasoning: "",
           },
           {
             kind: AssessmentChatMessagePayloadKind.Text,
@@ -226,6 +428,7 @@ describe("reduceAssessmentChat", () => {
             role: AssessmentChatMessageRole.User,
             status: AssessmentChatMessageStatus.Completed,
             text: "question",
+            reasoning: "",
           },
         ],
       },

@@ -104,6 +104,7 @@ export async function loadAssessmentChatThread({
           : AssessmentChatMessageRole.Assistant,
       status: toMessageStatus(row.status),
       text: row.payload.text,
+      reasoning: row.payload.reasoning ?? "",
     };
   });
 

@@ -1,6 +1,9 @@
 import { and, asc, eq, max } from "drizzle-orm";
 import { APIUserAbortError } from "openai";
-import { MODEL_RECRUITER_ASSESSMENT_CHAT } from "@/lib/constants/models";
+import {
+  MODEL_RECRUITER_ASSESSMENT_CHAT,
+  MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACKS,
+} from "@/lib/constants/models";
 import {
   RECRUITER_CHAT_MAX_TOOL_TURNS,
   RECRUITER_CHAT_PROTOCOL_VERSION,
@@ -43,11 +46,18 @@ type RunAssessmentChatTurnInput = {
   database?: DbOrTransaction;
 };
 
-type MarkAssistantFailedInput = {
-  database: DbOrTransaction;
-  threadId: string;
+// One model round's assistant row: the prose and reasoning it has streamed so far.
+type ChatSegment = {
   ordinal: number;
   text: string;
+  reasoning: string;
+};
+
+type SettleSegmentInput = {
+  database: DbOrTransaction;
+  threadId: string;
+  segment: ChatSegment;
+  status: AssessmentChatMessageStatus;
 };
 
 // /////////////////////////////////////////////
@@ -73,23 +83,27 @@ function toChatStatus(value: string): AssessmentChatMessageStatus {
   );
 }
 
-/** Mark the assistant answer row failed, keeping whatever text had streamed in. */
-async function markAssistantFailed({
+/** Close a round's assistant row with its final status, text and reasoning. */
+async function settleSegment({
   database,
   threadId,
-  ordinal,
-  text,
-}: MarkAssistantFailedInput): Promise<void> {
+  segment,
+  status,
+}: SettleSegmentInput): Promise<void> {
   await database
     .update(assessmentChatMessage)
     .set({
-      status: AssessmentChatMessageStatus.Failed,
-      payload: { kind: AssessmentChatMessagePayloadKind.Text, text },
+      status,
+      payload: {
+        kind: AssessmentChatMessagePayloadKind.Text,
+        text: segment.text,
+        reasoning: segment.reasoning,
+      },
     })
     .where(
       and(
         eq(assessmentChatMessage.threadId, threadId),
-        eq(assessmentChatMessage.ordinal, ordinal),
+        eq(assessmentChatMessage.ordinal, segment.ordinal),
       ),
     );
 }
@@ -123,8 +137,9 @@ export async function* runAssessmentChatTurn({
     assessment.disclosureVersion,
   );
 
-  // User row at max + 1, the assistant answer row at max + 2 (streaming), so a
-  // reload during the turn shows the in-flight answer; tool rows follow at + 3.
+  // User row at max + 1 and the first round's assistant row at max + 2 (streaming),
+  // so a reload mid-turn shows it in flight. Each later round and each tool call
+  // takes the next ordinal in arrival order, so prose and tools interleave on replay.
   const [{ value: currentMax } = { value: null }] = await database
     .select({ value: max(assessmentChatMessage.ordinal) })
     .from(assessmentChatMessage)
@@ -185,12 +200,15 @@ export async function* runAssessmentChatTurn({
   });
 
   const callOrdinals = new Map<string, number>();
-  let nextToolOrdinal = assistantOrdinal + 1;
-  let answerText = "";
+  let nextOrdinal = assistantOrdinal + 1;
+  let segment: ChatSegment = { ordinal: assistantOrdinal, text: "", reasoning: "" };
 
   try {
     for await (const event of runToolCompletion({
-      model: MODEL_RECRUITER_ASSESSMENT_CHAT,
+      models: [
+        MODEL_RECRUITER_ASSESSMENT_CHAT,
+        ...MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACKS,
+      ],
       messages: buildAssessmentChatMessages({ history }),
       tools,
       stage: LlmCallStage.RecruiterAssessmentChat,
@@ -201,19 +219,54 @@ export async function* runAssessmentChatTurn({
     })) {
       switch (event.kind) {
         case ToolCompletionEventKind.Delta: {
-          answerText += event.text;
+          segment = { ...segment, text: segment.text + event.text };
           yield {
             v: RECRUITER_CHAT_PROTOCOL_VERSION,
             seq: nextSeq(),
             kind: RecruiterChatServerFrameKind.Delta,
-            ordinal: assistantOrdinal,
+            ordinal: segment.ordinal,
             text: event.text,
           };
           break;
         }
+        case ToolCompletionEventKind.ReasoningDelta: {
+          segment = { ...segment, reasoning: segment.reasoning + event.text };
+          yield {
+            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            seq: nextSeq(),
+            kind: RecruiterChatServerFrameKind.ReasoningDelta,
+            ordinal: segment.ordinal,
+            text: event.text,
+          };
+          break;
+        }
+        case ToolCompletionEventKind.RoundStarted: {
+          await settleSegment({
+            database,
+            threadId,
+            segment,
+            status: AssessmentChatMessageStatus.Completed,
+          });
+          segment = { ordinal: nextOrdinal, text: "", reasoning: "" };
+          nextOrdinal += 1;
+          await database.insert(assessmentChatMessage).values({
+            threadId,
+            ordinal: segment.ordinal,
+            role: AssessmentChatMessageRole.Assistant,
+            status: AssessmentChatMessageStatus.Streaming,
+            payload: { kind: AssessmentChatMessagePayloadKind.Text, text: "" },
+          });
+          yield {
+            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            seq: nextSeq(),
+            kind: RecruiterChatServerFrameKind.SegmentStarted,
+            ordinal: segment.ordinal,
+          };
+          break;
+        }
         case ToolCompletionEventKind.ToolCall: {
-          const ordinal = nextToolOrdinal;
-          nextToolOrdinal += 1;
+          const ordinal = nextOrdinal;
+          nextOrdinal += 1;
           callOrdinals.set(event.callId, ordinal);
           await database.insert(assessmentChatMessage).values({
             threadId,
@@ -241,7 +294,7 @@ export async function* runAssessmentChatTurn({
           break;
         }
         case ToolCompletionEventKind.ToolResult: {
-          const ordinal = callOrdinals.get(event.callId) ?? nextToolOrdinal;
+          const ordinal = callOrdinals.get(event.callId) ?? nextOrdinal;
           await database
             .update(assessmentChatMessage)
             .set({
@@ -279,7 +332,8 @@ export async function* runAssessmentChatTurn({
               status: AssessmentChatMessageStatus.Completed,
               payload: {
                 kind: AssessmentChatMessagePayloadKind.Text,
-                text: answerText,
+                text: segment.text,
+                reasoning: segment.reasoning,
               },
               modelId: event.servingModel,
               promptTokens: event.usage.promptTokens,
@@ -288,14 +342,14 @@ export async function* runAssessmentChatTurn({
             .where(
               and(
                 eq(assessmentChatMessage.threadId, threadId),
-                eq(assessmentChatMessage.ordinal, assistantOrdinal),
+                eq(assessmentChatMessage.ordinal, segment.ordinal),
               ),
             );
           yield {
             v: RECRUITER_CHAT_PROTOCOL_VERSION,
             seq: nextSeq(),
             kind: RecruiterChatServerFrameKind.Done,
-            ordinal: assistantOrdinal,
+            ordinal: segment.ordinal,
             modelId: event.servingModel,
             promptTokens: event.usage.promptTokens,
             completionTokens: event.usage.completionTokens,
@@ -307,17 +361,17 @@ export async function* runAssessmentChatTurn({
             `[assessment-chat] model call failed on thread ${threadId}:`,
             event.message,
           );
-          await markAssistantFailed({
+          await settleSegment({
             database,
             threadId,
-            ordinal: assistantOrdinal,
-            text: answerText,
+            segment,
+            status: AssessmentChatMessageStatus.Failed,
           });
           yield {
             v: RECRUITER_CHAT_PROTOCOL_VERSION,
             seq: nextSeq(),
             kind: RecruiterChatServerFrameKind.Failed,
-            ordinal: assistantOrdinal,
+            ordinal: segment.ordinal,
             message: event.message,
           };
           return;
@@ -326,19 +380,19 @@ export async function* runAssessmentChatTurn({
     }
   } catch (error: unknown) {
     // A caller-side abort is the recruiter pressing Stop or leaving; persist the
-    // partial answer as failed and report it as canceled, not as a real failure.
+    // in-flight round as failed and report it as canceled, not as a real failure.
     if (!(error instanceof APIUserAbortError)) throw error;
-    await markAssistantFailed({
+    await settleSegment({
       database,
       threadId,
-      ordinal: assistantOrdinal,
-      text: answerText,
+      segment,
+      status: AssessmentChatMessageStatus.Failed,
     });
     yield {
       v: RECRUITER_CHAT_PROTOCOL_VERSION,
       seq: nextSeq(),
       kind: RecruiterChatServerFrameKind.Canceled,
-      ordinal: assistantOrdinal,
+      ordinal: segment.ordinal,
     };
   }
 }

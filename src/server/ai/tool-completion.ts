@@ -1,7 +1,6 @@
 import type OpenAI from "openai";
 import { APIUserAbortError } from "openai";
 import { z } from "zod/v4";
-import { MODEL_UNION_ALPHA } from "@/lib/constants/models";
 import { LlmProvider, ToolCompletionEventKind } from "@/lib/enums/ai";
 import { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
 import { accumulateToolCallDeltas } from "@/lib/helpers/ai/accumulate-tool-call-deltas";
@@ -18,7 +17,6 @@ import type {
   ToolCompletionMessage,
   ToolDefinition,
 } from "@/lib/types/ai";
-import { gemini } from "@/server/ai/gemini";
 import { openrouter } from "@/server/ai/openrouter";
 import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 
@@ -30,26 +28,19 @@ type ToolArgumentsOutcome =
   | { ok: true; value: unknown }
   | { ok: false; failure: string };
 
-// The OpenAI-compatible client, the model slug it serves, and the slug stamped on
-// the usage ledger — one per provider we will try in order.
-type ProviderAttempt = {
-  client: OpenAI;
-  model: string;
-  providerSlug: LlmProvider;
-};
-
 type StreamToolTurnsInput = {
-  attempt: ProviderAttempt;
   input: ToolCompletionInput;
   toolsByName: Map<RecruiterChatToolName, ToolDefinition>;
   toolParams: OpenAI.Chat.Completions.ChatCompletionTool[];
 };
 
-// `usage` is an OpenRouter extension the OpenAI SDK's param type does not know
-// about, so the streaming body is typed here and passed as a variable.
+// `models`, `provider` and `usage` are OpenRouter extensions the OpenAI SDK's param
+// type does not know about, so the streaming body is typed here and passed as a variable.
 type ToolCompletionBody =
   OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming & {
-    usage?: { include: boolean };
+    models: string[];
+    provider: { require_parameters: boolean };
+    usage: { include: boolean };
   };
 
 // /////////////////////////////////////////////
@@ -96,46 +87,26 @@ function toToolErrorMessage(
   return { role: "tool", tool_call_id: callId, content: message };
 }
 
-// Names the provider, model, and HTTP status so a wrong or dead slug is obvious
-// in the log and the UI instead of collapsing to a vague "the model call failed".
-/** A diagnosable one-line description of a provider attempt's failure. */
-function describeProviderFailure(
-  attempt: ProviderAttempt,
-  error: unknown,
-): string {
+/** A thinking model's streamed reasoning fragment, which OpenRouter adds to the delta. */
+function readReasoningDelta(delta: object): string {
+  if (!("reasoning" in delta)) return "";
+  return typeof delta.reasoning === "string" ? delta.reasoning : "";
+}
+
+// Names the model chain and HTTP status so a dead slug or an exhausted free tier is
+// obvious in the log and the UI instead of collapsing to "the model call failed".
+/** A diagnosable one-line description of a failed tool loop. */
+function describeFailure(models: readonly string[], error: unknown): string {
   const status = (error as { status?: number }).status;
   const reason = error instanceof Error ? error.message : "the model call failed";
   const statusText = typeof status === "number" ? ` (HTTP ${status})` : "";
-  return `${attempt.providerSlug} ${attempt.model}${statusText}: ${reason}`;
+  return `openrouter ${models.join(" → ")}${statusText}: ${reason}`;
 }
 
-// Google/Gemini leads; union-alpha (OpenRouter) is the fallback, tried only when
-// Gemini fails. This inverts the structured stages because union-alpha's tool-calling
-// endpoint 429s too often to lead an interactive turn. With no Gemini key the chat
-// runs on union-alpha alone.
-/** Google/Gemini first (when keyed), then union-alpha (OpenRouter), in attempt order. */
-function buildProviderAttempts(primaryModel: string): ProviderAttempt[] {
-  const attempts: ProviderAttempt[] = [];
-  if (gemini !== null) {
-    attempts.push({
-      client: gemini,
-      model: primaryModel,
-      providerSlug: LlmProvider.Gemini,
-    });
-  }
-  attempts.push({
-    client: openrouter,
-    model: MODEL_UNION_ALPHA,
-    providerSlug: LlmProvider.OpenRouter,
-  });
-  return attempts;
-}
-
-// No try/catch here: a failure throws so the caller can fall back to the next
-// provider, and a caller-side abort propagates untouched.
-/** Stream one provider's tool loop, running tools server-side until it settles. */
+// No try/catch here: a failure throws so the caller reports it once, and a
+// caller-side abort propagates untouched.
+/** Stream the tool loop, running tools server-side until the model settles. */
 async function* streamToolTurns({
-  attempt,
   input,
   toolsByName,
   toolParams,
@@ -146,20 +117,21 @@ async function* streamToolTurns({
     // The last allowed request drops tools, so the model must answer with what
     // it has rather than call a tool whose result it could never read.
     const isFinalTurn = turn === input.maxToolTurns - 1;
+    if (turn > 0) yield { kind: ToolCompletionEventKind.RoundStarted };
 
+    // OpenRouter walks `models` in order within this one request, so a 429 or 5xx
+    // on the lead model falls through before any token reaches the recruiter.
     const body: ToolCompletionBody = {
-      model: attempt.model,
+      model: input.models[0] ?? "",
+      models: [...input.models],
       messages,
       stream: true,
       stream_options: { include_usage: true },
-      // OpenRouter needs the usage flag to price the call; Gemini reports cost on
-      // its own. union-alpha's cloaked endpoint takes no provider-routing block.
-      ...(attempt.providerSlug === LlmProvider.OpenRouter
-        ? { usage: { include: true } }
-        : {}),
+      usage: { include: true },
+      provider: { require_parameters: true },
       ...(isFinalTurn ? {} : { tools: toolParams, tool_choice: "auto" }),
     };
-    const stream = await attempt.client.chat.completions.create(body, {
+    const stream = await openrouter.chat.completions.create(body, {
       signal: input.signal,
       timeout: input.timeoutMs,
     });
@@ -167,7 +139,7 @@ async function* streamToolTurns({
     let answerText = "";
     let toolCalls: AccumulatedToolCall[] = [];
     let usageRaw: unknown = null;
-    let servingModel = attempt.model;
+    let servingModel = input.models[0] ?? "";
 
     for await (const chunk of stream) {
       if (typeof chunk.model === "string" && chunk.model.length > 0) {
@@ -176,8 +148,12 @@ async function* streamToolTurns({
       if (chunk.usage) usageRaw = chunk.usage;
       const delta = chunk.choices[0]?.delta;
       if (delta === undefined) continue;
-      // Only user-facing content; a thinking model's `reasoning_content` is not
-      // surfaced, so the recruiter sees the answer, never the scratchpad.
+      // Reasoning streams apart from the answer and never joins `answerText`, so the
+      // model's scratchpad is shown to the recruiter but not replayed to the model.
+      const reasoning = readReasoningDelta(delta);
+      if (reasoning.length > 0) {
+        yield { kind: ToolCompletionEventKind.ReasoningDelta, text: reasoning };
+      }
       if (typeof delta.content === "string" && delta.content.length > 0) {
         answerText += delta.content;
         yield { kind: ToolCompletionEventKind.Delta, text: delta.content };
@@ -189,7 +165,7 @@ async function* streamToolTurns({
     await recordLlmUsage({
       stage: input.stage,
       modelId: servingModel,
-      providerSlug: attempt.providerSlug,
+      providerSlug: LlmProvider.OpenRouter,
       ...usage,
     });
 
@@ -285,8 +261,8 @@ async function* streamToolTurns({
 // /////////////////////////////////////////////
 
 /**
- * Stream a tool-using chat completion, running tools server-side until the model
- * stops or the budget is spent, on Gemini and falling back to union-alpha if it fails.
+ * Stream a tool-using chat completion on OpenRouter, running tools server-side until
+ * the model stops or the budget is spent; OpenRouter handles model fallback.
  */
 export async function* runToolCompletion(
   input: ToolCompletionInput,
@@ -295,35 +271,15 @@ export async function* runToolCompletion(
     input.tools.map((tool) => [tool.name, tool]),
   );
   const toolParams = toChatCompletionTools(input.tools);
-  const attempts = buildProviderAttempts(input.model);
 
-  for (const [index, attempt] of attempts.entries()) {
-    const isLastAttempt = index === attempts.length - 1;
-    let hasEmitted = false;
-
-    try {
-      for await (const event of streamToolTurns({
-        attempt,
-        input,
-        toolsByName,
-        toolParams,
-      })) {
-        hasEmitted = true;
-        yield event;
-      }
-      return;
-    } catch (error: unknown) {
-      // A caller-side abort is a cancel or a departure, not a failure to report;
-      // the socket handler maps it to a canceled frame.
-      if (error instanceof APIUserAbortError) throw error;
-      const message = describeProviderFailure(attempt, error);
-      console.error(`[assessment-chat] provider attempt failed: ${message}`);
-      // Fall back to the next provider only when this attempt failed before
-      // streaming anything — once the recruiter has seen output, restarting would
-      // duplicate it, so the failure is surfaced instead.
-      if (!hasEmitted && !isLastAttempt) continue;
-      yield { kind: ToolCompletionEventKind.Failed, message };
-      return;
-    }
+  try {
+    yield* streamToolTurns({ input, toolsByName, toolParams });
+  } catch (error: unknown) {
+    // A caller-side abort is a cancel or a departure, not a failure to report;
+    // the socket handler maps it to a canceled frame.
+    if (error instanceof APIUserAbortError) throw error;
+    const message = describeFailure(input.models, error);
+    console.error(`[assessment-chat] tool loop failed: ${message}`);
+    yield { kind: ToolCompletionEventKind.Failed, message };
   }
 }

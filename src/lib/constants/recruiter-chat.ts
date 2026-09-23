@@ -23,10 +23,10 @@ export const RECRUITER_CHAT_RATE_LIMIT = 60;
 export const RECRUITER_CHAT_TIMEOUT_MS = 60_000;
 
 // The client resets this on every server frame, so it fires only when a turn goes
-// wholly silent. Sized above the two-attempt provider budget (primary then fallback)
-// so a slow-but-live turn that emits its own failure frame is never pre-empted.
+// wholly silent. Sized above one request's timeout so a slow-but-live turn that
+// emits its own failure frame is never pre-empted.
 /** Longest a client turn may go without any server frame before it self-fails. */
-export const RECRUITER_CHAT_TURN_WATCHDOG_MS = RECRUITER_CHAT_TIMEOUT_MS * 2 + 30_000;
+export const RECRUITER_CHAT_TURN_WATCHDOG_MS = RECRUITER_CHAT_TIMEOUT_MS + 30_000;
 
 /** Most transcript rows `get_transcript_window` returns in one call. */
 export const RECRUITER_CHAT_TRANSCRIPT_WINDOW_MAX_ROWS = 60;
