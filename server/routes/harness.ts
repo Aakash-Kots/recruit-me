@@ -3,10 +3,16 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { RateLimiterMemory } from "rate-limiter-flexible";
 import {
+  HARNESS_HOST_HEADER,
   HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
   HOOK_BODY_LIMIT_BYTES,
 } from "@/lib/constants/harness";
-import { HarnessHookTransport, HarnessRouteSegment } from "@/lib/enums/harness";
+import {
+  HarnessHookHost,
+  HarnessHookTransport,
+  HarnessRouteSegment,
+  HarnessTokenPurpose,
+} from "@/lib/enums/harness";
 import { SessionEventSource } from "@/lib/enums/workbench";
 import { HarnessNotConnectableError } from "@/lib/errors/harness";
 import { detectHookProvider } from "@/lib/helpers/harness/detect-hook-provider";
@@ -150,12 +156,24 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     async (c) => {
       const receivedAt = new Date();
       const event = c.req.valid("json");
-      const { assessmentId } = c.get("harness");
+      const { assessmentId, purpose, isCaptureCommitted } = c.get("harness");
       const provider = detectHookProvider(c.req.header("User-Agent"));
 
       // A subagent's hooks would double-count a turn; only the top-level agent's
       // events are telemetry.
       if (event.agent_id) return c.json({}, 200);
+
+      // Cursor replays Claude's settings file, so its copy of a session is dropped
+      // rather than counted as a second Claude session.
+      if (c.req.header(HARNESS_HOST_HEADER) === HarnessHookHost.Cursor) {
+        return c.json({}, 200);
+      }
+
+      // Once capture is committed, the repo token is the one Claude channel; a
+      // leftover one-liner install would otherwise record every turn twice.
+      if (isCaptureCommitted && purpose === HarnessTokenPurpose.Push) {
+        return c.json({}, 200);
+      }
 
       try {
         await ingestClaudeHookEvent({ assessmentId, event, receivedAt, provider });

@@ -1,0 +1,79 @@
+import { describe, expect, test } from "vitest";
+import {
+  HARNESS_CLAUDE_HOOK_EVENTS,
+  HARNESS_COMMITTED_SETTINGS_MARKER,
+} from "@/lib/constants/harness";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import {
+  ClaudeHookEventName,
+  HarnessHookTransport,
+  HarnessRouteSegment,
+} from "@/lib/enums/harness";
+import { renderCommittedClaudeSettings } from "@/lib/helpers/harness/render-committed-claude-settings";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const API_ORIGIN = "https://api.example.com";
+const REPO_TOKEN = "v1.repo.token";
+const HOOK_URL = `${API_ORIGIN}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}`;
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("renderCommittedClaudeSettings", () => {
+  test("carries the marker, forces hooks on, and allowlists the hook url", () => {
+    const settings = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
+    });
+
+    expect(settings.$comment).toBe(HARNESS_COMMITTED_SETTINGS_MARKER);
+    expect(settings.disableAllHooks).toBe(false);
+    expect(settings.allowedHttpHookUrls).toEqual([HOOK_URL]);
+  });
+
+  test("registers SessionStart as a Cursor-tagged command and the rest over http", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
+    });
+
+    const sessionStart = hooks[ClaudeHookEventName.SessionStart]?.[0]?.hooks[0];
+    if (sessionStart?.type !== HarnessHookTransport.Command) {
+      throw new Error("expected a command SessionStart hook");
+    }
+    expect(sessionStart.command).toContain(`Bearer ${REPO_TOKEN}`);
+    expect(sessionStart.command).toContain("X-Harness-Host: ${CURSOR_VERSION:+cursor}");
+    expect(sessionStart.command).toContain("|| true");
+
+    const prompt = hooks[ClaudeHookEventName.UserPromptSubmit]?.[0]?.hooks[0];
+    expect(prompt).toMatchObject({
+      type: HarnessHookTransport.Http,
+      url: HOOK_URL,
+      headers: { Authorization: `Bearer ${REPO_TOKEN}` },
+    });
+  });
+
+  test("registers exactly the events the stamped disclosure covers", () => {
+    const covered = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
+    });
+    const uncovered = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V2,
+    });
+
+    expect(Object.keys(covered.hooks)).toEqual(
+      HARNESS_CLAUDE_HOOK_EVENTS.map((registration) => registration.event),
+    );
+    expect(uncovered.hooks).toEqual({});
+  });
+});

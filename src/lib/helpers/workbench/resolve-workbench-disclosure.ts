@@ -73,6 +73,7 @@ export function resolveWorkbenchDisclosure({
   prompts,
   sessions,
   reasoning,
+  captureConfigChange,
 }: ResolveWorkbenchDisclosureInput): WorkbenchDisclosure {
   if (metrics === null && !hasActivity) {
     return { kind: WorkbenchDisclosureKind.NoActivity };
@@ -89,7 +90,10 @@ export function resolveWorkbenchDisclosure({
   return {
     kind: WorkbenchDisclosureKind.Available,
     metrics: toWorkbenchMetricsView(resolved),
-    coverage: { workbenchCommitShare: resolved.workbenchCommitShare },
+    coverage: {
+      workbenchCommitShare: resolved.workbenchCommitShare,
+      captureConfigChange,
+    },
     prompts,
     sessions,
     reasoning,

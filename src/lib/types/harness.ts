@@ -1,3 +1,9 @@
+import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import type {
+  ClaudeHookEventName,
+  HarnessHookTransport,
+  HarnessTokenPurpose,
+} from "@/lib/enums/harness";
 import type {
   AgentTranscriptEntryInput,
   SessionEventInput,
@@ -47,6 +53,15 @@ export type StoredPromptText = {
 /** The assessment a verified push token authorizes a harness to push telemetry for. */
 export type AuthenticatedHarness = {
   assessmentId: string;
+  /** Which channel the token came through: a candidate-minted push token, or the committed settings file. */
+  purpose: HarnessTokenPurpose.Push | HarnessTokenPurpose.Repo;
+  /** True once provisioning committed capture settings into the assessment repository. */
+  isCaptureCommitted: boolean;
+};
+
+/** The assessment a verified setup token lets the install one-liner connect. */
+export type VerifiedHarnessSetup = {
+  assessmentId: string;
 };
 
 /** Everything a candidate's machine needs to start pushing: tokens and the ingest origin. */
@@ -63,4 +78,52 @@ export type HarnessActivity = {
   eventCount: number;
   /** When the first harness event landed, or null before any has. */
   firstActivityAt: Date | null;
+  /** The commit that added capture settings to the repository, or null when capture is not committed. */
+  captureSettingsSha: string | null;
+  /** The latest post-baseline commit that touched the capture configuration, if any. */
+  captureConfigChange: CaptureConfigChange | null;
+};
+
+/** The latest post-baseline commit that touched the committed capture configuration. */
+export type CaptureConfigChange = {
+  sha: string;
+  modifiedAt: Date;
+};
+
+/** One row of the Claude hook table both the setup script and the committed settings render from. */
+export type ClaudeHookRegistration = {
+  event: ClaudeHookEventName;
+  timeoutSeconds: number;
+  /** True for events Claude Code runs only as command hooks, whichever transport the rest use. */
+  commandOnly: boolean;
+  /** The first disclosure version whose copy covers this event. */
+  sinceDisclosureVersion: AssessmentDisclosureVersion;
+};
+
+/** One Claude Code hook handler, as written into a settings file. */
+export type ClaudeHookHandler =
+  | {
+      type: HarnessHookTransport.Http;
+      url: string;
+      headers: Record<string, string>;
+      timeout: number;
+    }
+  | {
+      type: HarnessHookTransport.Command;
+      command: string;
+      timeout: number;
+      async: true;
+    };
+
+/** One matcher group under a Claude Code settings hook event. */
+export type ClaudeHookMatcherGroup = {
+  hooks: ClaudeHookHandler[];
+};
+
+/** The capture keys recruit-me writes into a Claude Code settings file. */
+export type ClaudeCaptureSettings = {
+  $comment?: string;
+  disableAllHooks?: boolean;
+  allowedHttpHookUrls?: string[];
+  hooks: Partial<Record<ClaudeHookEventName, ClaudeHookMatcherGroup[]>>;
 };

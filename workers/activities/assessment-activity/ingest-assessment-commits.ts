@@ -1,16 +1,20 @@
 import { ASSESSMENT_COMMIT_PAGE_LIMIT } from "@/lib/constants/assessments";
 import { markBaselineCommits } from "@/lib/helpers/assessments/mark-baseline-commits";
+import { pickCaptureConfigChange } from "@/lib/helpers/assessments/pick-capture-config-change";
 import { toAssessmentCommit } from "@/lib/helpers/assessments/to-assessment-commit";
 import { toNullableDate } from "@/lib/helpers/common/to-nullable-date";
 import { buildAssessmentCommitsQuery } from "@/lib/helpers/github/build-assessment-commits-query";
+import { buildCaptureConfigHistoryQuery } from "@/lib/helpers/github/build-capture-config-history-query";
 import type { AssessmentActivityContext } from "@/lib/types/assessments";
 import type {
   AssessmentCommitNode,
+  CaptureConfigCommitNode,
   GithubRateLimitStatus,
 } from "@/lib/types/github";
 import { createInstallationToken } from "@/server/github/app-auth";
 import { githubGraphqlRequest } from "@/server/github/graphql-client";
 import { readAssessmentCommitWatermark } from "@/server/services/assessment-activity/read-commit-watermark";
+import { recordCaptureConfigChange } from "@/server/services/assessment-activity/record-capture-config-change";
 import { upsertAssessmentCommits } from "@/server/services/assessment-activity/upsert-commits";
 import { assertRateLimitHeadroom } from "../github/assert-rate-limit-headroom";
 
@@ -38,9 +42,73 @@ type AssessmentCommitsResponse = {
   rateLimit: GithubRateLimitStatus | null;
 };
 
+type CaptureConfigHistory = {
+  nodes: (CaptureConfigCommitNode | null)[];
+};
+
+type CaptureConfigHistoryResponse = {
+  repository: {
+    baseline: { committedDate?: string } | null;
+    ref: {
+      target: Record<string, CaptureConfigHistory | undefined> | null;
+    } | null;
+  } | null;
+  rateLimit: GithubRateLimitStatus | null;
+};
+
+type DetectCaptureConfigChangeInput = {
+  context: AssessmentActivityContext;
+  captureSettingsSha: string;
+  qualifiedRef: string;
+  accessToken: string;
+};
+
 // /////////////////////////////////////////////
-/* Helper */
+/* Helpers */
 // /////////////////////////////////////////////
+
+// Runs on every walk, webhook or reconcile alike, so a push that edits the capture
+// settings is flagged the same way however its commits reached us.
+/** Record the newest post-baseline commit on a ref that touched capture config. */
+async function detectCaptureConfigChange({
+  context,
+  captureSettingsSha,
+  qualifiedRef,
+  accessToken,
+}: DetectCaptureConfigChangeInput): Promise<void> {
+  const { query, variables } = buildCaptureConfigHistoryQuery({
+    ownerLogin: context.ownerLogin,
+    repositoryName: context.repositoryName,
+    qualifiedRef,
+    captureSettingsSha,
+  });
+  const { data, rateLimit } =
+    await githubGraphqlRequest<CaptureConfigHistoryResponse>({
+      query,
+      variables,
+      accessToken,
+    });
+  assertRateLimitHeadroom(rateLimit);
+
+  const target = data.repository?.ref?.target;
+  if (!target) return;
+
+  const change = pickCaptureConfigChange({
+    commits: Object.values(target).flatMap((history) =>
+      (history?.nodes ?? []).filter(
+        (node): node is CaptureConfigCommitNode => node !== null,
+      ),
+    ),
+    captureSettingsSha,
+    baselineCommittedAt: data.repository?.baseline?.committedDate ?? null,
+  });
+  if (change) {
+    await recordCaptureConfigChange({
+      assessmentRepositoryId: context.assessmentRepositoryId,
+      change,
+    });
+  }
+}
 
 // The token is minted here rather than passed in: it must never cross a step
 // boundary, where it would be checkpointed into run state.
@@ -110,15 +178,26 @@ export async function ingestAssessmentCommits({
       commits,
     });
 
-    if (!history.pageInfo.hasNextPage) return stored;
+    if (!history.pageInfo.hasNextPage) break;
     cursor = history.pageInfo.endCursor;
     page += 1;
   }
 
   // A capped walk must never be silent: the metrics it feeds would read low with
   // nothing anywhere saying why.
-  console.warn(
-    `[assessment-activity] Commit walk capped at ${ASSESSMENT_COMMIT_PAGE_LIMIT} pages for ${context.ownerLogin}/${context.repositoryName} on ${qualifiedRef}`,
-  );
+  if (page >= ASSESSMENT_COMMIT_PAGE_LIMIT) {
+    console.warn(
+      `[assessment-activity] Commit walk capped at ${ASSESSMENT_COMMIT_PAGE_LIMIT} pages for ${context.ownerLogin}/${context.repositoryName} on ${qualifiedRef}`,
+    );
+  }
+
+  if (context.captureSettingsSha !== null) {
+    await detectCaptureConfigChange({
+      context,
+      captureSettingsSha: context.captureSettingsSha,
+      qualifiedRef,
+      accessToken,
+    });
+  }
   return stored;
 }

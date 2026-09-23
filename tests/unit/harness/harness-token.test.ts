@@ -16,6 +16,9 @@ vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 const { mintHarnessTokens } = await import(
   "@/server/services/harness/mint-harness-tokens"
 );
+const { mintHarnessRepoToken } = await import(
+  "@/server/services/harness/mint-harness-repo-token"
+);
 const { deriveAssessmentPushSecret } = await import(
   "@/server/services/workbench/helpers"
 );
@@ -26,6 +29,7 @@ const { deriveAssessmentPushSecret } = await import(
 
 const ASSESSMENT_ID = "asm_1";
 const PUSH_SECRET = deriveAssessmentPushSecret(ASSESSMENT_ID);
+const REPO_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -130,6 +134,45 @@ describe("mintHarnessTokens", () => {
     expect(
       await verifyHmacToken({
         token: pushToken,
+        accessSecret: PUSH_SECRET,
+        schema: harnessSetupTokenPayloadSchema,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("mintHarnessRepoToken", () => {
+  // The committed file's token rides the push verifier, tagged so the hooks route
+  // can tell the committed channel from a candidate-minted push token.
+  test("a repo token verifies under the push schema with the repo purpose", async () => {
+    const expiresAt = Date.now() + REPO_TOKEN_TTL_MS;
+    const repoToken = await mintHarnessRepoToken({
+      assessmentId: ASSESSMENT_ID,
+      expiresAt,
+    });
+
+    expect(
+      await verifyHmacToken({
+        token: repoToken,
+        accessSecret: PUSH_SECRET,
+        schema: harnessPushTokenPayloadSchema,
+      }),
+    ).toEqual({
+      assessmentId: ASSESSMENT_ID,
+      purpose: HarnessTokenPurpose.Repo,
+      expiresAt,
+    });
+  });
+
+  test("a repo token is rejected by the setup verifier", async () => {
+    const repoToken = await mintHarnessRepoToken({
+      assessmentId: ASSESSMENT_ID,
+      expiresAt: Date.now() + REPO_TOKEN_TTL_MS,
+    });
+
+    expect(
+      await verifyHmacToken({
+        token: repoToken,
         accessSecret: PUSH_SECRET,
         schema: harnessSetupTokenPayloadSchema,
       }),

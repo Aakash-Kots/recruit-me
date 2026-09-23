@@ -23,6 +23,7 @@ import {
   sessionStartCompactFixture,
   sessionStartResumeFixture,
   sessionStartStartupFixture,
+  stopFailureAuthenticationFixture,
   stopFailureRateLimitFixture,
   stopFixture,
   userPromptSubmitFixture,
@@ -94,6 +95,15 @@ describe("mapClaudeHookEvent", () => {
       provider: AgentProviderKind.ClaudeCode,
       resumed: true,
     });
+  });
+
+  test("a redelivered SessionStart maps to the same client event id", async () => {
+    const [first] = (await map(sessionStartStartupFixture)).sessionEvents;
+    const [second] = (await map(sessionStartStartupFixture)).sessionEvents;
+    const [resume] = (await map(sessionStartResumeFixture)).sessionEvents;
+
+    expect(first?.clientEventId).toBe(second?.clientEventId);
+    expect(resume?.clientEventId).not.toBe(first?.clientEventId);
   });
 
   test("a compact SessionStart records nothing", async () => {
@@ -171,6 +181,28 @@ describe("mapClaudeHookEvent", () => {
       throw new Error("expected a turn result entry");
     }
     expect(turnEntry.outcome).toBe(AgentTurnOutcome.Failed);
+  });
+
+  test("a StopFailure classifies from the error field Claude Code sends", async () => {
+    const [event] = (await map(stopFailureAuthenticationFixture)).sessionEvents;
+
+    expect(event?.payload).toMatchObject({
+      errorKind: AgentTurnErrorKind.CredentialInvalid,
+    });
+  });
+
+  test("a StopFailure prefers error over a conflicting error_type", async () => {
+    const event: ClaudeHookEvent = {
+      hook_event_name: ClaudeHookEventName.StopFailure,
+      session_id: "s",
+      error: "rate_limit",
+      error_type: "billing_error",
+    };
+    const [mapped] = (await map(event)).sessionEvents;
+
+    expect(mapped?.payload).toMatchObject({
+      errorKind: AgentTurnErrorKind.RateLimited,
+    });
   });
 
   test("an unrecognized StopFailure error_type falls through to an execution error", async () => {

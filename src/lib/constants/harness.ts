@@ -1,5 +1,7 @@
-import { HarnessRouteSegment } from "@/lib/enums/harness";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { ClaudeHookEventName, HarnessRouteSegment } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
+import type { ClaudeHookRegistration } from "@/lib/types/harness";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -32,6 +34,90 @@ export const HARNESS_HOOK_TURN_TIMEOUT_SECONDS = 3;
 // mid-turn hook: a slow answer here only delays the shell prompt returning.
 /** Seconds a SessionEnd Claude hook waits on our endpoint before Claude gives up. */
 export const HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS = 2;
+
+// SessionStart has no http transport in Claude Code, so it is always a command
+// hook; the rest follow the writer's transport. Each row names the first
+// disclosure version covering it, so a committed file never registers an event
+// the candidate's stamped version does not disclose.
+/** The Claude hook events both the setup script and the committed settings register. */
+export const HARNESS_CLAUDE_HOOK_EVENTS: readonly ClaudeHookRegistration[] = [
+  {
+    event: ClaudeHookEventName.SessionStart,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: true,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+  {
+    event: ClaudeHookEventName.UserPromptSubmit,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+  {
+    event: ClaudeHookEventName.PostToolUse,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+  {
+    event: ClaudeHookEventName.PostToolUseFailure,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+  {
+    event: ClaudeHookEventName.Stop,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+  {
+    event: ClaudeHookEventName.StopFailure,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+  {
+    event: ClaudeHookEventName.SessionEnd,
+    timeoutSeconds: HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
+  },
+];
+
+// Cursor sets CURSOR_VERSION in hook environments and replays Claude's settings
+// file, so a command hook tags its POST and the route drops Cursor's copy.
+/** The request header a committed command hook uses to name the host running it. */
+export const HARNESS_HOST_HEADER = "X-Harness-Host";
+
+// A committed token must outlive a long assessment but no longer; the ingest
+// gate still kills it 15 minutes after submit or close.
+/** How long past the due date a committed repo token stays valid. */
+export const HARNESS_REPO_TOKEN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Doubles as the idempotency marker: a settings file carrying this comment was
+// written by provisioning, so a replay leaves it alone.
+/** The `$comment` provisioning writes into the committed Claude settings file. */
+export const HARNESS_COMMITTED_SETTINGS_MARKER =
+  "recruit-me assessment capture v1 — start claude at the repository root; see the assessment page for what is collected";
+
+// Bumped by every PR that changes what the committed file registers, so a later
+// reader can tell which repositories carry which hook set.
+/** The version of the capture settings provisioning commits today. */
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 1;
+
+/** Where provisioning commits the shared Claude Code settings file. */
+export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";
+
+// A local settings file is read from the repository root even in subdirectories,
+// and a hooks directory holds scripts a settings file can run, so a change to
+// either is as much a change to capture as editing the shared file.
+/** Repository paths whose post-baseline change flags the capture configuration as modified. */
+export const HARNESS_CAPTURE_CONFIG_PATHS = [
+  HARNESS_COMMITTED_SETTINGS_PATH,
+  ".claude/settings.local.json",
+  ".claude/hooks",
+] as const;
 
 // A single hook body is one tool call's payload; the ceiling is generous because
 // a large Write or Read output is capped downstream, not rejected at the edge.

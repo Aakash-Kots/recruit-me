@@ -1,4 +1,6 @@
 import { ASSESSMENT_PROVISION_RETRIES } from "@/lib/constants/assessments";
+import { HARNESS_COMMITTED_SETTINGS_VERSION } from "@/lib/constants/harness";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { INNGEST_EVENT_ASSESSMENT_PROVISION } from "@/lib/constants/inngest-events";
 import { executeCreateAssessmentRepositoryActivity } from "../../activities/assessments/create-assessment-repository";
 import { executeInviteCandidateCollaboratorActivity } from "../../activities/assessments/invite-candidate-collaborator";
@@ -7,6 +9,7 @@ import { executeMarkAssessmentInProgressActivity } from "../../activities/assess
 import { executeMarkProvisioningErrorActivity } from "../../activities/assessments/mark-provisioning-error";
 import { executeRecordAssessmentRepositoryActivity } from "../../activities/assessments/record-assessment-repository";
 import { executeWriteBriefReadmeActivity } from "../../activities/assessments/write-brief-readme";
+import { executeWriteHarnessSettingsActivity } from "../../activities/assessments/write-harness-settings";
 import { inngest } from "../inngest-client";
 
 // /////////////////////////////////////////////
@@ -54,19 +57,37 @@ export const provisionAssessmentRepositoryFunction = inngest.createFunction(
           }),
         );
 
+    // Before the invite, so the candidate's first clone already carries capture
+    // and the settings commit is the last one before they could push.
+    const settings =
+      context.environment === AssessmentEnvironment.OwnHarness
+        ? await step.run("write-harness-settings", () =>
+            executeWriteHarnessSettingsActivity({
+              context,
+              defaultBranch: repository.defaultBranch,
+            }),
+          )
+        : null;
+
     await step.run("invite-candidate", () =>
       executeInviteCandidateCollaboratorActivity({ context }),
     );
 
-    const baselineSha = repository.wasTemplated
-      ? repository.baselineSha
-      : (readme?.commitSha ?? null);
+    const baselineSha =
+      settings?.commitSha ??
+      (repository.wasTemplated
+        ? repository.baselineSha
+        : (readme?.commitSha ?? null));
 
     await step.run("record-repository", () =>
       executeRecordAssessmentRepositoryActivity({
         context,
         repository,
         baselineSha,
+        captureSettings: settings && {
+          sha: settings.commitSha,
+          version: HARNESS_COMMITTED_SETTINGS_VERSION,
+        },
       }),
     );
 

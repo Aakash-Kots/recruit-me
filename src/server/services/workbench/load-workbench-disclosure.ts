@@ -3,6 +3,7 @@ import type {
   AssessmentStatus,
   DashboardAudience,
 } from "@/lib/enums/assessments";
+import { toCaptureConfigChange } from "@/lib/helpers/harness/to-capture-config-change";
 import { resolveWorkbenchDisclosure } from "@/lib/helpers/workbench/resolve-workbench-disclosure";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import { toWorkbenchPromptView } from "@/lib/helpers/workbench/to-workbench-prompt-view";
@@ -16,6 +17,7 @@ import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentAgentSession,
   assessmentPrompt,
+  assessmentRepository,
   assessmentSessionEvent,
   assessmentWorkbenchMetrics,
   assessmentWorktree,
@@ -46,51 +48,65 @@ export async function loadWorkbenchDisclosure({
   status,
   database = dbRead,
 }: LoadWorkbenchDisclosureInput): Promise<WorkbenchDisclosure> {
-  const [metricsRow, sessionEventRow, promptRows, sessionRows, reasoning] =
-    await Promise.all([
-      database
-        .select()
-        .from(assessmentWorkbenchMetrics)
-        .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
-        .limit(1),
-      // Any stored event means the assessment has begun reporting; an own-harness
-      // assessment never has a sandbox row, so activity is the honest probe.
-      database
-        .select({ id: assessmentSessionEvent.id })
-        .from(assessmentSessionEvent)
-        .where(eq(assessmentSessionEvent.assessmentId, assessmentId))
-        .limit(1),
-      database
-        .select({
-          prompt: assessmentPrompt,
-          payload: assessmentSessionEvent.payload,
-          occurredAt: assessmentSessionEvent.occurredAt,
-        })
-        .from(assessmentPrompt)
-        .innerJoin(
-          assessmentSessionEvent,
-          eq(assessmentSessionEvent.id, assessmentPrompt.sessionEventId),
-        )
-        .where(eq(assessmentPrompt.assessmentId, assessmentId))
-        .orderBy(
-          asc(assessmentSessionEvent.occurredAt),
-          asc(assessmentPrompt.id),
-        ),
-      // Closed sessions included: the viewer reads history, not live state.
-      database
-        .select({
-          session: assessmentAgentSession,
-          worktreeName: assessmentWorktree.name,
-        })
-        .from(assessmentAgentSession)
-        .leftJoin(
-          assessmentWorktree,
-          eq(assessmentWorktree.id, assessmentAgentSession.worktreeId),
-        )
-        .where(eq(assessmentAgentSession.assessmentId, assessmentId))
-        .orderBy(asc(assessmentAgentSession.createdAt)),
-      loadLatestReasoningSnapshot({ assessmentId, database }),
-    ]);
+  const [
+    metricsRow,
+    sessionEventRow,
+    promptRows,
+    sessionRows,
+    reasoning,
+    repositoryRow,
+  ] = await Promise.all([
+    database
+      .select()
+      .from(assessmentWorkbenchMetrics)
+      .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
+      .limit(1),
+    // Any stored event means the assessment has begun reporting; an own-harness
+    // assessment never has a sandbox row, so activity is the honest probe.
+    database
+      .select({ id: assessmentSessionEvent.id })
+      .from(assessmentSessionEvent)
+      .where(eq(assessmentSessionEvent.assessmentId, assessmentId))
+      .limit(1),
+    database
+      .select({
+        prompt: assessmentPrompt,
+        payload: assessmentSessionEvent.payload,
+        occurredAt: assessmentSessionEvent.occurredAt,
+      })
+      .from(assessmentPrompt)
+      .innerJoin(
+        assessmentSessionEvent,
+        eq(assessmentSessionEvent.id, assessmentPrompt.sessionEventId),
+      )
+      .where(eq(assessmentPrompt.assessmentId, assessmentId))
+      .orderBy(
+        asc(assessmentSessionEvent.occurredAt),
+        asc(assessmentPrompt.id),
+      ),
+    // Closed sessions included: the viewer reads history, not live state.
+    database
+      .select({
+        session: assessmentAgentSession,
+        worktreeName: assessmentWorktree.name,
+      })
+      .from(assessmentAgentSession)
+      .leftJoin(
+        assessmentWorktree,
+        eq(assessmentWorktree.id, assessmentAgentSession.worktreeId),
+      )
+      .where(eq(assessmentAgentSession.assessmentId, assessmentId))
+      .orderBy(asc(assessmentAgentSession.createdAt)),
+    loadLatestReasoningSnapshot({ assessmentId, database }),
+    database
+      .select({
+        captureConfigModifiedSha: assessmentRepository.captureConfigModifiedSha,
+        captureConfigModifiedAt: assessmentRepository.captureConfigModifiedAt,
+      })
+      .from(assessmentRepository)
+      .where(eq(assessmentRepository.assessmentId, assessmentId))
+      .limit(1),
+  ]);
 
   const sessions: WorkbenchSessionSummary[] = sessionRows.map(
     ({ session, worktreeName }) => ({
@@ -126,5 +142,8 @@ export async function loadWorkbenchDisclosure({
     ),
     sessions,
     reasoning,
+    captureConfigChange: repositoryRow[0]
+      ? toCaptureConfigChange(repositoryRow[0])
+      : null,
   });
 }

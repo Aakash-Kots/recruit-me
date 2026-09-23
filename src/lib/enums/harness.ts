@@ -2,10 +2,11 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-/** What a harness HMAC token authorizes: pushing telemetry, or exchanging for a push token at setup. */
+/** What a harness HMAC token authorizes: pushing telemetry, exchanging for a push token at setup, or hook delivery from a committed settings file. */
 export enum HarnessTokenPurpose {
   Push = "push",
   Setup = "setup",
+  Repo = "repo",
 }
 
 /** The Claude Code hook events the harness endpoint maps into telemetry. */
@@ -28,7 +29,7 @@ export enum ClaudeSessionStartSource {
   Fork = "fork",
 }
 
-/** The `StopFailure.error_type` values the mapper classifies; unknown values fall through to an execution error. */
+/** The `StopFailure.error` values the mapper classifies; unknown values fall through to an execution error. */
 export enum ClaudeStopFailureKind {
   RateLimit = "rate_limit",
   AuthenticationFailed = "authentication_failed",
@@ -47,4 +48,9 @@ export enum HarnessHookTransport {
 /** The URL path segment a harness's hook and setup routes live under; Copilot shares Claude Code's. */
 export enum HarnessRouteSegment {
   ClaudeCode = "claude-code",
+}
+
+/** A non-Claude host that replays Claude's settings file, named in the X-Harness-Host header. */
+export enum HarnessHookHost {
+  Cursor = "cursor",
 }

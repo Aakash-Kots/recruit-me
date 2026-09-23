@@ -1800,13 +1800,13 @@ export type WorkbenchAccessTokenPayload = z.infer<
   typeof workbenchAccessTokenPayloadSchema
 >;
 
-// Two purposes, two schemas: the push verifier parses against the push schema,
-// so a setup token (a different literal purpose) can never satisfy it, and the
-// reverse holds. Both bind one assessment and carry their own expiry.
-/** What a harness push token asserts: the right to push telemetry for one assessment. */
+// Two schemas: the push verifier accepts a candidate-minted push token or the
+// repo token committed into the settings file, but never a setup token, and the
+// setup verifier accepts only a setup token. All bind one assessment and expire.
+/** What a harness push or repo token asserts: the right to push telemetry for one assessment. */
 export const harnessPushTokenPayloadSchema = z.object({
   assessmentId: z.string().min(1),
-  purpose: z.literal(HarnessTokenPurpose.Push),
+  purpose: z.enum([HarnessTokenPurpose.Push, HarnessTokenPurpose.Repo]),
   /** Epoch milliseconds after which the ingest edge rejects the token. */
   expiresAt: z.number().int().positive(),
 });
@@ -3167,6 +3167,8 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
       // A free string, classified against ClaudeSessionStartSource in the mapper
       // so a source Claude Code adds later still ingests as a fresh session.
       source: z.string().optional(),
+      // Stable across a resume of the same session, so it keys a deterministic id.
+      transcript_path: z.string().optional(),
     })
     .loose(),
   claudeHookBaseSchema
@@ -3205,9 +3207,11 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
   claudeHookBaseSchema
     .extend({
       hook_event_name: z.literal(ClaudeHookEventName.StopFailure),
-      // Classified against ClaudeStopFailureKind in the mapper; a string keeps an
-      // unrecognized error_type ingesting as a generic execution failure.
+      // Claude Code sends `error`; `error_type` is the field doc 02 first assumed and
+      // stays accepted. Classified against ClaudeStopFailureKind, preferring `error`.
+      error: z.string().optional(),
       error_type: z.string().optional(),
+      error_details: z.string().optional(),
     })
     .loose(),
   claudeHookBaseSchema
@@ -3218,6 +3222,18 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
     .loose(),
 ]);
 export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
+
+// Only the keys the capture merge reads are typed; permissions, env and every
+// other key a template sets ride through the merge untouched.
+/** A Claude Code settings file a template repository already carries. */
+export const claudeSettingsFileSchema = z.looseObject({
+  $comment: z.string().optional(),
+  hooks: z.record(z.string(), z.array(z.unknown())).optional(),
+  allowedHttpHookUrls: z.array(z.string()).optional(),
+  disableAllHooks: z.boolean().optional(),
+  allowManagedHooksOnly: z.boolean().optional(),
+});
+export type ClaudeSettingsFile = z.infer<typeof claudeSettingsFileSchema>;
 
 /** The setup token carried in the install one-liner's URL, and the hook transport to render. */
 export const claudeHookSetupQuerySchema = z.object({

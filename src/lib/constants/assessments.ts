@@ -207,6 +207,23 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
         "your Claude account, its billing, or any credential the agent uses",
       ],
     },
+    {
+      version: AssessmentDisclosureVersion.V4,
+      seen: [
+        "capture is built into the assessment repository: any Claude Code session started at its root, in any clone or worktree, reports to us automatically",
+        "the prompts you send your coding agent, and when you send them",
+        "the agent's replies and the tools it ran on your behalf, with secrets removed before we store them",
+        "which agent sessions you started, resumed and ended",
+        "your commits and pushes to the assessment repository, including any change to the capture configuration",
+      ],
+      notSeen: [
+        "anything outside this repository, or in sessions started outside its root",
+        "your keystrokes, screen, browser or other applications",
+        "the model's private reasoning text",
+        "your Claude account, its billing, or any credential the agent uses",
+        "anything after you submit",
+      ],
+    },
   ];
 
 /** The disclosure version a candidate accepting today is shown. */

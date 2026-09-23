@@ -8,6 +8,8 @@ import {
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
 import { buildAssessmentRepositoryName } from "@/lib/helpers/assessments/build-repository-name";
+import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toGithubAccountType } from "@/lib/helpers/github-app/to-account-type";
 import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -99,5 +101,8 @@ export async function loadAssessmentProvisioningContext({
     templateRepositoryFullName: brief.templateRepositoryFullName,
     briefTitle: brief.title,
     briefBody: brief.body,
+    environment: toAssessmentEnvironment(row.environment),
+    dueAt: row.dueAt?.toISOString() ?? null,
+    disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
   };
 }

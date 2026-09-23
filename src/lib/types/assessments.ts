@@ -219,6 +219,17 @@ export type AssessmentProvisioningContext = {
   templateRepositoryFullName: string | null;
   briefTitle: string;
   briefBody: string;
+  environment: AssessmentEnvironment;
+  /** The due date as an ISO string, since the context crosses an Inngest step boundary. */
+  dueAt: string | null;
+  /** The disclosure the candidate accepted, which bounds what committed capture registers. */
+  disclosureVersion: AssessmentDisclosureVersion;
+};
+
+/** The capture settings commit provisioning wrote, and which hook set it carries. */
+export type CommittedCaptureSettings = {
+  sha: string;
+  version: number;
 };
 
 /** What creating the assessment repository returns to the steps that follow. */
@@ -249,6 +260,8 @@ export type AssessmentActivityContext = {
   defaultBranch: string;
   candidateGithubLogin: string;
   baselineSha: string | null;
+  /** The committed capture settings commit, or null when capture is not committed. */
+  captureSettingsSha: string | null;
 };
 
 // What a reconcile needs to know about what is already stored: which refs to
@@ -463,21 +476,14 @@ export type AssessmentDashboardV1 = {
   metrics: AssessmentMetrics;
 };
 
-// V2 keeps every V1 field and adds the workbench mirror the candidate agreed to
-// capture; later workbench PRs append fields to the disclosure's Available branch.
-/** The dashboard an assessment accepted under disclosure V2 renders. */
-export type AssessmentDashboardV2 = {
-  disclosureVersion: AssessmentDisclosureVersion.V2;
-  hasActivity: boolean;
-  metrics: AssessmentMetrics;
-  workbench: WorkbenchDisclosure;
-};
-
-// V3 (own-harness) discloses the same agent signal as V2 and renders the same
-// workbench mirror; the harness pushes those rows instead of a sandbox daemon.
-/** The dashboard an assessment accepted under disclosure V3 renders. */
-export type AssessmentDashboardV3 = {
-  disclosureVersion: AssessmentDisclosureVersion.V3;
+// Every version past V1 keeps V1's fields and adds the workbench mirror the
+// candidate agreed to capture; the sandbox daemon or the harness pushes its rows.
+/** The dashboard an assessment accepted under any behavioral disclosure renders. */
+export type AssessmentDashboardBehavioral = {
+  disclosureVersion: Exclude<
+    AssessmentDisclosureVersion,
+    AssessmentDisclosureVersion.V1
+  >;
   hasActivity: boolean;
   metrics: AssessmentMetrics;
   workbench: WorkbenchDisclosure;
@@ -486,8 +492,7 @@ export type AssessmentDashboardV3 = {
 /** What a dashboard loader returns, tagged by the disclosure it was built under. */
 export type AssessmentDashboard =
   | AssessmentDashboardV1
-  | AssessmentDashboardV2
-  | AssessmentDashboardV3;
+  | AssessmentDashboardBehavioral;
 
 // /////////////////////////////////////////////
 /* Human review read models */

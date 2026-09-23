@@ -1,6 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
-import { HarnessHookTransport, HarnessRouteSegment } from "@/lib/enums/harness";
+import {
+  ClaudeHookEventName,
+  HarnessHookTransport,
+  HarnessRouteSegment,
+} from "@/lib/enums/harness";
 import { renderClaudeSetupScript } from "../../../server/lib/helpers/harness/render-claude-setup-script";
 
 // /////////////////////////////////////////////
@@ -51,9 +55,36 @@ describe("renderClaudeSetupScript", () => {
 
     const parsed = JSON.parse(settings);
     expect(parsed.allowedHttpHookUrls).toEqual([EXPECTED_HOOK_URL]);
-    const hook = parsed.hooks.SessionStart[0].hooks[0];
+    const hook = parsed.hooks[ClaudeHookEventName.UserPromptSubmit][0].hooks[0];
     expect(hook.url).toBe(EXPECTED_HOOK_URL);
     expect(hook.headers.Authorization).toBe(`Bearer ${RUNTIME_PUSH_TOKEN}`);
+  });
+
+  test("writes SessionStart as a command hook even on the http transport", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      transport: HarnessHookTransport.Http,
+    });
+
+    const parsed = JSON.parse(runEmitSettings(script));
+    const hook = parsed.hooks[ClaudeHookEventName.SessionStart][0].hooks[0];
+    expect(hook.type).toBe(HarnessHookTransport.Command);
+    expect(hook.async).toBe(true);
+    expect(hook.command).toContain(`Bearer ${RUNTIME_PUSH_TOKEN}`);
+    expect(hook.command).toContain(EXPECTED_HOOK_URL);
+  });
+
+  test("leaves the Cursor host expansion for the hook's shell, not the installer's", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      transport: HarnessHookTransport.Command,
+    });
+
+    const parsed = JSON.parse(runEmitSettings(script));
+    const hook = parsed.hooks[ClaudeHookEventName.SessionStart][0].hooks[0];
+    expect(hook.command).toContain("${CURSOR_VERSION:+cursor}");
   });
 
   test("expands the runtime vars into the command transport", () => {

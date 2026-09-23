@@ -137,8 +137,7 @@ export function buildAssessmentTools({
         ]);
 
         const workbenchMetrics =
-          (dashboard.disclosureVersion === AssessmentDisclosureVersion.V2 ||
-            dashboard.disclosureVersion === AssessmentDisclosureVersion.V3) &&
+          dashboard.disclosureVersion !== AssessmentDisclosureVersion.V1 &&
           dashboard.workbench.kind === WorkbenchDisclosureKind.Available
             ? dashboard.workbench.metrics
             : null;
