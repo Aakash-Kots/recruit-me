@@ -5,7 +5,7 @@ import {
 } from "@/lib/enums/workbench";
 import { toAgentMessageId } from "@/lib/helpers/workbench/to-agent-message-id";
 import { toOutcomeNote } from "@/lib/helpers/workbench/to-outcome-note";
-import { toSystemNoteViewKind } from "@/lib/helpers/workbench/to-system-note-view-kind";
+import { toSystemNoteView } from "@/lib/helpers/workbench/to-system-note-view";
 import type {
   AgentMessage,
   AgentTranscriptRow,
@@ -106,7 +106,7 @@ function applyTranscriptRow(
           kind: AgentMessageKind.SystemNote,
           id,
           ordinal: row.ordinal,
-          note: { kind: toSystemNoteViewKind(row.entry.note) },
+          note: toSystemNoteView(row.entry),
         },
       ];
   }

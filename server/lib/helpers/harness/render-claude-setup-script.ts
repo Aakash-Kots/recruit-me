@@ -1,4 +1,5 @@
 import { HARNESS_CLAUDE_HOOK_EVENTS } from "@/lib/constants/harness";
+import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
   HarnessHookTransport,
   HarnessRouteSegment,
@@ -16,7 +17,14 @@ type RenderClaudeSetupScriptInput = {
   setupToken: string;
   /** Which hook transport to write: synchronous http, or an async curl command. */
   transport: HarnessHookTransport;
+  /** The disclosure the candidate accepted; only events it covers are registered. */
+  disclosureVersion: AssessmentDisclosureVersion;
 };
+
+type BuildSettingsHeredocBodyInput = Pick<
+  RenderClaudeSetupScriptInput,
+  "transport" | "disclosureVersion"
+>;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -24,9 +32,14 @@ type RenderClaudeSetupScriptInput = {
 
 // `$HOOK_URL` and `$PUSH_TOKEN` are left as shell variables the runtime expands
 // inside the script's heredoc; any `${…}` is escaped so it reaches the hook's shell.
-function buildSettingsHeredocBody(transport: HarnessHookTransport): string {
+function buildSettingsHeredocBody({
+  transport,
+  disclosureVersion,
+}: BuildSettingsHeredocBodyInput): string {
   const settings = buildClaudeCaptureSettings({
-    registrations: HARNESS_CLAUDE_HOOK_EVENTS,
+    registrations: HARNESS_CLAUDE_HOOK_EVENTS.filter(
+      (registration) => registration.sinceDisclosureVersion <= disclosureVersion,
+    ),
     transport,
     hookUrl: "$HOOK_URL",
     bearerToken: "$PUSH_TOKEN",
@@ -45,8 +58,9 @@ export function renderClaudeSetupScript({
   apiOrigin,
   setupToken,
   transport,
+  disclosureVersion,
 }: RenderClaudeSetupScriptInput): string {
-  const settingsJson = buildSettingsHeredocBody(transport);
+  const settingsJson = buildSettingsHeredocBody({ transport, disclosureVersion });
   return `#!/bin/sh
 set -eu
 

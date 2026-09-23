@@ -1,5 +1,9 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import { ClaudeHookEventName, HarnessRouteSegment } from "@/lib/enums/harness";
+import {
+  ClaudeHookEventName,
+  ClaudeNotificationType,
+  HarnessRouteSegment,
+} from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import type { ClaudeHookRegistration } from "@/lib/types/harness";
 
@@ -22,8 +26,27 @@ export const HARNESS_SETUP_TOKEN_TTL_MS = 10 * 60 * 1000;
 /** Harness telemetry requests accepted per assessment per minute. */
 export const HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE = 600;
 
+// Claude Code renamed `Task` to `Agent`; the result it returns names the child's
+// agent id, model and totals, which is how a child session gets them.
+/** The Claude Code tool a parent calls to start a sub-agent. */
+export const HARNESS_CLAUDE_AGENT_TOOL_NAME = "Agent";
+
 /** The most agent sessions one assessment may hold before new ones are rejected. */
 export const HARNESS_MAX_SESSIONS_PER_ASSESSMENT = 50;
+
+// Separate from the top-level cap so a sub-agent fan-out can never lock the
+// candidate out of starting a fresh session of their own.
+/** The most sub-agent sessions one top-level session may hold before new ones are rejected. */
+export const HARNESS_MAX_SUBAGENTS_PER_SESSION = 200;
+
+/** The longest name (a model, mode, command, type or source) a harness event stores. */
+export const HARNESS_EVENT_LABEL_MAX_CHARS = 200;
+
+/** The longest free text (command arguments, a task subject, a denial reason) a harness event stores. */
+export const HARNESS_EVENT_DETAIL_MAX_CHARS = 2_000;
+
+/** The longest compaction summary a transcript note keeps as its detail. */
+export const HARNESS_COMPACT_SUMMARY_MAX_CHARS = 16_000;
 
 // A per-tool-call hook blocks the agent until we answer, so the ceiling trades a
 // dropped event for never stalling the candidate's turn past a few seconds.
@@ -34,6 +57,10 @@ export const HARNESS_HOOK_TURN_TIMEOUT_SECONDS = 3;
 // mid-turn hook: a slow answer here only delays the shell prompt returning.
 /** Seconds a SessionEnd Claude hook waits on our endpoint before Claude gives up. */
 export const HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS = 2;
+
+// Notification also fires for auth and other UI chatter; only these types say
+// something about how the candidate worked with the agent.
+const NOTIFICATION_MATCHER = Object.values(ClaudeNotificationType).join("|");
 
 // SessionStart has no http transport in Claude Code, so it is always a command
 // hook; the rest follow the writer's transport. Each row names the first
@@ -83,6 +110,99 @@ export const HARNESS_CLAUDE_HOOK_EVENTS: readonly ClaudeHookRegistration[] = [
     commandOnly: false,
     sinceDisclosureVersion: AssessmentDisclosureVersion.V3,
   },
+  {
+    event: ClaudeHookEventName.UserPromptExpansion,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.PermissionRequest,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.PermissionDenied,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  // PostToolBatch blocks the next model call until it answers, so it rides the
+  // async command hook to keep a slow endpoint off the candidate's turn.
+  {
+    event: ClaudeHookEventName.PostToolBatch,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: true,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.Notification,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+    matcher: NOTIFICATION_MATCHER,
+  },
+  {
+    event: ClaudeHookEventName.SubagentStart,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.SubagentStop,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.PreCompact,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.PostCompact,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.InstructionsLoaded,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.ConfigChange,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.PostModelSwitch,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.CwdChanged,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.TaskCreated,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
+  {
+    event: ClaudeHookEventName.TaskCompleted,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: false,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
+  },
 ];
 
 // Cursor sets CURSOR_VERSION in hook environments and replays Claude's settings
@@ -104,7 +224,7 @@ export const HARNESS_COMMITTED_SETTINGS_MARKER =
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
 /** The version of the capture settings provisioning commits today. */
-export const HARNESS_COMMITTED_SETTINGS_VERSION = 1;
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 2;
 
 /** Where provisioning commits the shared Claude Code settings file. */
 export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";

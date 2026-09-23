@@ -38,8 +38,8 @@ export type RemoveHookSettingsResult =
 // /////////////////////////////////////////////
 
 // The same split the served script uses: turn-time hooks share one budget and
-// SessionEnd gets a tighter one so exiting the shell is never held open.
-const EVENT_TIMEOUT_SECONDS: Record<ClaudeHookEventName, number> = {
+// SessionEnd gets a tighter one. Only V3-disclosed hooks are registered.
+const EVENT_TIMEOUT_SECONDS: Partial<Record<ClaudeHookEventName, number>> = {
   [ClaudeHookEventName.SessionStart]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
   [ClaudeHookEventName.UserPromptSubmit]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
   [ClaudeHookEventName.PostToolUse]: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,

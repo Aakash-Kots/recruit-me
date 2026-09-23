@@ -1,4 +1,7 @@
-import type { CaptureConfigChange } from "@/lib/types/harness";
+import type {
+  CaptureConfigChange,
+  MidSessionSettingsChange,
+} from "@/lib/types/harness";
 import type { WorkbenchCoverageView } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -11,6 +14,10 @@ type WorkbenchCoverageNoteProps = {
 
 type CaptureConfigChangeLineProps = {
   change: CaptureConfigChange | null;
+};
+
+type MidSessionSettingsChangeLineProps = {
+  change: MidSessionSettingsChange | null;
 };
 
 // /////////////////////////////////////////////
@@ -35,6 +42,27 @@ function CaptureConfigChangeLine({ change }: CaptureConfigChangeLineProps) {
         {change.sha.slice(0, SHORT_SHA_LENGTH)}
       </code>
       .
+    </p>
+  );
+}
+
+// Hooks live in these files, so an edit mid-session can change what was captured
+// from then on; like the commit line, it is stated as a fact both sides see.
+/** One line noting that Claude Code's settings changed while a session ran. */
+function MidSessionSettingsChangeLine({
+  change,
+}: MidSessionSettingsChangeLineProps) {
+  if (change === null) return null;
+  return (
+    <p className="text-muted-foreground text-xs text-pretty">
+      Claude Code settings
+      {change.path === null ? null : (
+        <>
+          {" "}
+          (<code className="text-foreground font-mono">{change.path}</code>)
+        </>
+      )}{" "}
+      were changed during a session.
     </p>
   );
 }
@@ -64,6 +92,7 @@ export function WorkbenchCoverageNote({ coverage }: WorkbenchCoverageNoteProps) 
         </p>
       )}
       <CaptureConfigChangeLine change={coverage.captureConfigChange} />
+      <MidSessionSettingsChangeLine change={coverage.midSessionSettingsChange} />
     </div>
   );
 }

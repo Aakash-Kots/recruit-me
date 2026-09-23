@@ -4,6 +4,7 @@ import {
   PromptScoreStatus,
 } from "@/lib/enums/workbench";
 import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
+import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
 import { toSessionEventSource } from "@/lib/helpers/workbench/to-session-event-source";
 import type {
@@ -45,7 +46,7 @@ export async function recomputeWorkbenchMetrics({
   database = db,
 }: RecomputeWorkbenchMetricsInput): Promise<RecomputeWorkbenchMetricsResult | null> {
   const [assessmentRow] = await database
-    .select({ id: assessment.id })
+    .select({ id: assessment.id, disclosureVersion: assessment.disclosureVersion })
     .from(assessment)
     .where(eq(assessment.id, assessmentId))
     .limit(1);
@@ -75,7 +76,11 @@ export async function recomputeWorkbenchMetrics({
         .where(eq(assessmentSessionEvent.assessmentId, assessmentId))
         .orderBy(asc(assessmentSessionEvent.occurredAt)),
       database
-        .select({ id: assessmentAgentSession.id })
+        .select({
+          id: assessmentAgentSession.id,
+          parentAgentSessionId: assessmentAgentSession.parentAgentSessionId,
+          agentType: assessmentAgentSession.agentType,
+        })
         .from(assessmentAgentSession)
         .where(eq(assessmentAgentSession.assessmentId, assessmentId)),
       // Deleted worktrees included: the count is how many the candidate ever
@@ -127,6 +132,11 @@ export async function recomputeWorkbenchMetrics({
   // The one cast: the column types cannot narrow into the per-kind payload union,
   // but ingest validated every row against that same union on the way in.
   const events = eventRows as unknown as StoredSessionEvent[];
+  const subagentTypeBySessionId = new Map(
+    agentSessionRows
+      .filter((session) => session.parentAgentSessionId !== null)
+      .map((session) => [session.id, session.agentType]),
+  );
 
   const metrics = computeWorkbenchMetrics({
     events,
@@ -134,13 +144,15 @@ export async function recomputeWorkbenchMetrics({
     countedCommitShas: commitRows
       .filter(isCountedCandidateCommit)
       .map((commit) => commit.sha),
-    sessionCount: agentSessionRows.length,
+    sessionCount: agentSessionRows.length - subagentTypeBySessionId.size,
+    subagentTypeBySessionId,
     worktreeCount: worktreeRows.length,
     presentSources: sourceCounts.map((sourceCount) => sourceCount.source),
     heartbeatSources: heartbeatSourceRows.flatMap((row) => {
       const source = toSessionEventSource(row.source);
       return source === null ? [] : [source];
     }),
+    disclosureVersion: resolveDisclosureVersion(assessmentRow.disclosureVersion),
   });
 
   await upsertWorkbenchMetrics({ assessmentId, metrics, database });

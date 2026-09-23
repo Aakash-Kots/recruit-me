@@ -89,6 +89,7 @@ export async function loadHarnessIdentity({
     .flatMap((row) => {
       const { payload } = row;
       return "toolKind" in payload &&
+        "path" in payload &&
         AGENT_WRITE_TOOL_KINDS.includes(payload.toolKind) &&
         payload.path !== null
         ? [{ path: payload.path, at: row.occurredAt.toISOString() }]

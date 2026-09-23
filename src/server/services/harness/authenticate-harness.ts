@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { HarnessNotAuthenticatedError } from "@/lib/errors/harness";
+import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import {
@@ -86,5 +87,6 @@ export async function authenticateHarness({
     assessmentId: row.id,
     purpose: verified.purpose,
     isCaptureCommitted: captureSettingsSha !== null,
+    disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
   };
 }

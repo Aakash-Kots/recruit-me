@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
+import { HARNESS_CLAUDE_HOOK_EVENTS } from "@/lib/constants/harness";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
   ClaudeHookEventName,
   HarnessHookTransport,
@@ -46,6 +48,7 @@ describe("renderClaudeSetupScript", () => {
     const script = renderClaudeSetupScript({
       apiOrigin: API_ORIGIN,
       setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
       transport: HarnessHookTransport.Http,
     });
 
@@ -64,6 +67,7 @@ describe("renderClaudeSetupScript", () => {
     const script = renderClaudeSetupScript({
       apiOrigin: API_ORIGIN,
       setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
       transport: HarnessHookTransport.Http,
     });
 
@@ -79,6 +83,7 @@ describe("renderClaudeSetupScript", () => {
     const script = renderClaudeSetupScript({
       apiOrigin: API_ORIGIN,
       setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
       transport: HarnessHookTransport.Command,
     });
 
@@ -91,6 +96,7 @@ describe("renderClaudeSetupScript", () => {
     const script = renderClaudeSetupScript({
       apiOrigin: API_ORIGIN,
       setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
       transport: HarnessHookTransport.Command,
     });
 
@@ -104,10 +110,42 @@ describe("renderClaudeSetupScript", () => {
     expect(hook.command).toContain(EXPECTED_HOOK_URL);
   });
 
+  test("registers only the hooks the assessment's disclosure version promised", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
+      transport: HarnessHookTransport.Http,
+    });
+
+    const parsed = JSON.parse(runEmitSettings(script));
+    const promised = HARNESS_CLAUDE_HOOK_EVENTS.filter(
+      (registration) =>
+        registration.sinceDisclosureVersion <= AssessmentDisclosureVersion.V4,
+    ).map((registration) => registration.event);
+    expect(Object.keys(parsed.hooks).toSorted()).toEqual(promised.toSorted());
+    expect(parsed.hooks[ClaudeHookEventName.SubagentStop]).toBeUndefined();
+  });
+
+  test("registers the full hook set from disclosure V5", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V5,
+      transport: HarnessHookTransport.Http,
+    });
+
+    const parsed = JSON.parse(runEmitSettings(script));
+    expect(Object.keys(parsed.hooks)).toHaveLength(
+      HARNESS_CLAUDE_HOOK_EVENTS.length,
+    );
+  });
+
   test("never emits the push token in the served script text", () => {
     const script = renderClaudeSetupScript({
       apiOrigin: API_ORIGIN,
       setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V4,
       transport: HarnessHookTransport.Http,
     });
 

@@ -1,4 +1,5 @@
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
+import type { SubagentTypeCounts } from "@/lib/schemas";
 import type { WorkbenchMetricsView } from "@/lib/types/workbench";
 import { ListBox } from "@/shared-components/list-box";
 import { MetricTile } from "@/shared-components/metric-tile";
@@ -11,6 +12,12 @@ import { MetricTileGrid } from "@/shared-components/metric-tile-grid";
 type WorkbenchMetricsPanelProps = {
   metrics: WorkbenchMetricsView;
 };
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const SUBAGENT_TYPE_HINT_LIMIT = 2;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -26,6 +33,18 @@ function toTileValue(value: number | null): string {
 /** Format a nullable millisecond duration, dashed when there is nothing to time. */
 function toDurationValue(ms: number | null): string {
   return ms === null ? "—" : formatDurationMs(ms);
+}
+
+/** The most-started sub-agent types, as a short "3 Explore · 1 Plan" hint. */
+function toSubagentTypeHint(counts: SubagentTypeCounts | null): string {
+  if (counts === null) return "started by the agent";
+  const entries = Object.entries(counts);
+  if (entries.length === 0) return "none started";
+  return entries
+    .toSorted(([, left], [, right]) => right - left)
+    .slice(0, SUBAGENT_TYPE_HINT_LIMIT)
+    .map(([agentType, count]) => `${count} ${agentType}`)
+    .join(" · ");
 }
 
 /** Format a nullable [0, 1] rate as a whole percentage, dashed when undefined. */
@@ -104,6 +123,31 @@ export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
             label="Sessions"
             value={String(metrics.sessionCount)}
             detail="agent conversations"
+          />
+          <MetricTile
+            label="Sub-agents"
+            value={toTileValue(metrics.subagentCount)}
+            detail={toSubagentTypeHint(metrics.subagentTypeCounts)}
+          />
+          <MetricTile
+            label="Sub-agent tool uses"
+            value={toTileValue(metrics.subagentToolCallCount)}
+            detail="by sub-agents"
+          />
+          <MetricTile
+            label="Permission prompts"
+            value={toTileValue(metrics.permissionPromptCount)}
+            detail="asked of the candidate"
+          />
+          <MetricTile
+            label="Compactions"
+            value={toTileValue(metrics.compactionCount)}
+            detail="context summarized"
+          />
+          <MetricTile
+            label="Plan-mode prompts"
+            value={toTileValue(metrics.planModePromptCount)}
+            detail="sent in plan mode"
           />
         </MetricTileGrid>
       </ListBox>

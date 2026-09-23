@@ -1,4 +1,5 @@
 import { WORKBENCH_TELEMETRY_MAX_DURATION_MS } from "@/lib/constants/workbench";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
@@ -171,6 +172,9 @@ export async function buildHookSpool({
     worktreeId: providerSessionId,
     sessionTurnCount: current.turnCount,
     stopMetrics,
+    compactionDurationMs: null,
+    // The CLI registers only the turn-lifecycle hooks a V3 disclosure covers.
+    disclosureVersion: AssessmentDisclosureVersion.V3,
     // The CLI captures Claude Code locally; the shared route detects Copilot from
     // the request User-Agent, a signal the on-device CLI never sees.
     provider: AgentProviderKind.ClaudeCode,
@@ -213,8 +217,8 @@ export async function runHook(assessmentId: string): Promise<void> {
   if (!parsed.success) return;
   const event = parsed.data;
 
-  // A subagent's hooks would double-count a turn; only the top-level agent's are
-  // telemetry, matching the http hook endpoint's own drop.
+  // A subagent's hooks would double-count a turn; the CLI keeps no child
+  // sessions, so only the top-level agent's are telemetry.
   if (event.agent_id) return;
 
   const connection = await readConnection(assessmentId);

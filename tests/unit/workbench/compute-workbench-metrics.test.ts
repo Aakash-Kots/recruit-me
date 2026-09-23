@@ -3,9 +3,12 @@ import {
   WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS,
   WORKBENCH_REVIEW_MIN_DWELL_MS,
 } from "@/lib/constants/workbench";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { ClaudePermissionMode } from "@/lib/enums/harness";
 import {
   AgentTurnErrorKind,
   AssessmentSessionEventKind,
+  ContextCompactionPhase,
   DiffRefreshReason,
   SessionEventSource,
   WorkbenchToolKind,
@@ -22,6 +25,13 @@ import type {
 
 const BASE_MS = Date.parse("2026-09-12T10:00:00.000Z");
 const WORKTREE_ID = "worktree-main";
+
+// An own-harness run under the V5 disclosure, the only input the full-hook-set fields count for.
+const FULL_HOOK_SET: Partial<ComputeWorkbenchMetricsInput> = {
+  presentSources: [SessionEventSource.Harness],
+  heartbeatSources: [],
+  disclosureVersion: AssessmentDisclosureVersion.V5,
+};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -89,6 +99,78 @@ function turnCompleted(atMs: number): StoredSessionEvent {
   });
 }
 
+function toolUsed(input: {
+  atMs: number;
+  agentSessionId: string;
+}): StoredSessionEvent {
+  return event({
+    kind: AssessmentSessionEventKind.AgentToolUsed,
+    atMs: input.atMs,
+    agentSessionId: input.agentSessionId,
+    payload: {
+      toolName: "Read",
+      toolKind: WorkbenchToolKind.FileRead,
+      path: null,
+      durationMs: 10,
+      isError: false,
+    },
+  });
+}
+
+function childTurnCompleted(input: {
+  atMs: number;
+  agentSessionId: string;
+}): StoredSessionEvent {
+  return event({
+    kind: AssessmentSessionEventKind.AgentTurnCompleted,
+    atMs: input.atMs,
+    agentSessionId: input.agentSessionId,
+    payload: {
+      durationMs: 1_000,
+      msToFirstToken: null,
+      inputTokens: 0,
+      outputTokens: 0,
+      reportedCostNanoUsd: null,
+      toolUseCount: 2,
+    },
+  });
+}
+
+function planModePrompt(atMs: number): StoredSessionEvent {
+  return event({
+    kind: AssessmentSessionEventKind.PromptSubmitted,
+    atMs,
+    agentSessionId: "session-a",
+    payload: {
+      text: "plan it",
+      textTruncated: false,
+      charCount: 7,
+      wordCount: 2,
+      composeMs: 0,
+      pastedCharCount: 0,
+      permissionMode: ClaudePermissionMode.Plan,
+    },
+  });
+}
+
+function compaction(input: {
+  atMs: number;
+  phase: ContextCompactionPhase;
+}): StoredSessionEvent {
+  return event({
+    kind: AssessmentSessionEventKind.ContextCompacted,
+    atMs: input.atMs,
+    agentSessionId: "session-a",
+    payload: {
+      phase: input.phase,
+      trigger: "manual",
+      durationMs: null,
+      summaryChars: null,
+      hadCustomInstructions: null,
+    },
+  });
+}
+
 function dwell(input: {
   atMs: number;
   ms: number;
@@ -113,9 +195,11 @@ function inputOf(
     prompts: [],
     countedCommitShas: [],
     sessionCount: 0,
+    subagentTypeBySessionId: new Map(),
     worktreeCount: 0,
     presentSources: [SessionEventSource.Browser, SessionEventSource.Daemon],
     heartbeatSources: [SessionEventSource.Browser],
+    disclosureVersion: AssessmentDisclosureVersion.V4,
     ...overrides,
   };
 }
@@ -505,5 +589,111 @@ describe("computeWorkbenchMetrics provenance", () => {
     expect(metrics.idleMs).toBeNull();
     expect(metrics.diffReviewMs).toBeNull();
     expect(metrics.reviewAfterTurnRate).toBeNull();
+  });
+
+  test("a sub-agent's turns and tools are kept out of the candidate's counts", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(
+        [
+          prompt({ atMs: 0, agentSessionId: "session-a", charCount: 10 }),
+          toolUsed({ atMs: 1_000, agentSessionId: "session-a" }),
+          toolUsed({ atMs: 2_000, agentSessionId: "child-1" }),
+          toolUsed({ atMs: 2_500, agentSessionId: "child-1" }),
+          toolUsed({ atMs: 3_000, agentSessionId: "child-2" }),
+          childTurnCompleted({ atMs: 3_500, agentSessionId: "child-1" }),
+          turnCompleted(4_000),
+        ],
+        {
+          ...FULL_HOOK_SET,
+          sessionCount: 1,
+          subagentTypeBySessionId: new Map([
+            ["child-1", "Explore"],
+            ["child-2", "Explore"],
+          ]),
+        },
+      ),
+    );
+
+    expect(metrics.promptCount).toBe(1);
+    expect(metrics.toolUseCount).toBe(1);
+    expect(metrics.agentTurnCount).toBe(1);
+    expect(metrics.sessionCount).toBe(1);
+    expect(metrics.subagentCount).toBe(2);
+    expect(metrics.subagentToolCallCount).toBe(3);
+    expect(metrics.subagentTypeCounts).toEqual({ Explore: 2 });
+  });
+
+  test("an untyped sub-agent counts toward the total but no type", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf([], {
+        ...FULL_HOOK_SET,
+        subagentTypeBySessionId: new Map([
+          ["child-1", "Plan"],
+          ["child-2", null],
+        ]),
+      }),
+    );
+
+    expect(metrics.subagentCount).toBe(2);
+    expect(metrics.subagentTypeCounts).toEqual({ Plan: 1 });
+  });
+
+  test("permission prompts, completed compactions and plan-mode prompts are counted", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf(
+        [
+          prompt({ atMs: 0, agentSessionId: "session-a", charCount: 10 }),
+          planModePrompt(1_000),
+          event({
+            kind: AssessmentSessionEventKind.AgentPermissionRequested,
+            atMs: 2_000,
+            agentSessionId: "session-a",
+            payload: { toolName: "Bash", toolKind: WorkbenchToolKind.Bash },
+          }),
+          compaction({ atMs: 3_000, phase: ContextCompactionPhase.Started }),
+          compaction({ atMs: 9_000, phase: ContextCompactionPhase.Completed }),
+        ],
+        FULL_HOOK_SET,
+      ),
+    );
+
+    expect(metrics.promptCount).toBe(2);
+    expect(metrics.planModePromptCount).toBe(1);
+    expect(metrics.permissionPromptCount).toBe(1);
+    expect(metrics.compactionCount).toBe(1);
+  });
+
+  test("the full-hook-set fields are null below disclosure V5", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf([planModePrompt(0)], {
+        presentSources: [SessionEventSource.Harness],
+        heartbeatSources: [],
+        disclosureVersion: AssessmentDisclosureVersion.V4,
+      }),
+    );
+
+    expect(metrics.subagentCount).toBeNull();
+    expect(metrics.subagentToolCallCount).toBeNull();
+    expect(metrics.subagentTypeCounts).toBeNull();
+    expect(metrics.permissionPromptCount).toBeNull();
+    expect(metrics.compactionCount).toBeNull();
+    expect(metrics.planModePromptCount).toBeNull();
+  });
+
+  test("the full-hook-set fields are null when the harness never reported", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf([], { disclosureVersion: AssessmentDisclosureVersion.V5 }),
+    );
+
+    expect(metrics.subagentCount).toBeNull();
+    expect(metrics.planModePromptCount).toBeNull();
+  });
+
+  test("a V5 harness run with no sub-agents reports zeros, not nulls", () => {
+    const metrics = computeWorkbenchMetrics(inputOf([], FULL_HOOK_SET));
+
+    expect(metrics.subagentCount).toBe(0);
+    expect(metrics.subagentTypeCounts).toEqual({});
+    expect(metrics.compactionCount).toBe(0);
   });
 });

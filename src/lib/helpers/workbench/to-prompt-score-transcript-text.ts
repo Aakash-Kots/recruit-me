@@ -1,4 +1,5 @@
 import {
+  AgentSystemNoteKind,
   AgentTranscriptEntryKind,
   AgentTurnOutcome,
 } from "@/lib/enums/workbench";
@@ -28,6 +29,13 @@ export function toPromptScoreTranscriptText(
         ? null
         : `[turn ${entry.outcome}]`;
     case AgentTranscriptEntryKind.SystemNote:
-      return "[sandbox recreated]";
+      switch (entry.note) {
+        case AgentSystemNoteKind.SandboxRecreated:
+          return "[sandbox recreated]";
+        case AgentSystemNoteKind.RedactedOnDevice:
+          return "[redacted on device]";
+        case AgentSystemNoteKind.ContextCompacted:
+          return "[context compacted]";
+      }
   }
 }

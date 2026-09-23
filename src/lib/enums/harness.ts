@@ -18,6 +18,21 @@ export enum ClaudeHookEventName {
   Stop = "Stop",
   StopFailure = "StopFailure",
   SessionEnd = "SessionEnd",
+  UserPromptExpansion = "UserPromptExpansion",
+  PermissionRequest = "PermissionRequest",
+  PermissionDenied = "PermissionDenied",
+  PostToolBatch = "PostToolBatch",
+  Notification = "Notification",
+  SubagentStart = "SubagentStart",
+  SubagentStop = "SubagentStop",
+  PreCompact = "PreCompact",
+  PostCompact = "PostCompact",
+  InstructionsLoaded = "InstructionsLoaded",
+  ConfigChange = "ConfigChange",
+  PostModelSwitch = "PostModelSwitch",
+  CwdChanged = "CwdChanged",
+  TaskCreated = "TaskCreated",
+  TaskCompleted = "TaskCompleted",
 }
 
 /** How a Claude Code session came to exist, from the `SessionStart.source` field. */
@@ -37,6 +52,32 @@ export enum ClaudeStopFailureKind {
   AccountOnHold = "account_on_hold",
   BillingError = "billing_error",
   CloudCredentialError = "cloud_credential_error",
+}
+
+/** The `permission_mode` values the rollup branches on; others are stored as sent. */
+export enum ClaudePermissionMode {
+  Default = "default",
+  Plan = "plan",
+}
+
+/** The `Agent` tool result `status` values; a background agent returns before its totals exist. */
+export enum ClaudeAgentToolStatus {
+  Completed = "completed",
+  AsyncLaunched = "async_launched",
+}
+
+/** The `ConfigChange.source` values that name a settings file inside the repository. */
+export enum ClaudeConfigChangeSource {
+  ProjectSettings = "project_settings",
+  LocalSettings = "local_settings",
+}
+
+/** The `Notification.notification_type` values the committed matcher registers, all meaning the agent waited on the human. */
+export enum ClaudeNotificationType {
+  PermissionPrompt = "permission_prompt",
+  IdlePrompt = "idle_prompt",
+  ElicitationDialog = "elicitation_dialog",
+  AgentNeedsInput = "agent_needs_input",
 }
 
 /** Which transport the setup script writes hooks for: a synchronous http POST, or a `curl` command hook. */

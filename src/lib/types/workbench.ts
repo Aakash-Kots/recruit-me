@@ -1,6 +1,7 @@
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 import type {
+  AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentStatus,
   DashboardAudience,
@@ -65,6 +66,7 @@ import type {
   ReasoningOpenThread,
   SessionEventInput,
   SessionEventPayload,
+  SubagentTypeCounts,
   ToolUseDetail,
   TruncatedText,
   WorkbenchClientFrame,
@@ -74,7 +76,10 @@ import type {
   WorktreeSafety,
 } from "@/lib/schemas";
 import type { AssessmentRepositoryView } from "@/lib/types/assessments";
-import type { CaptureConfigChange } from "@/lib/types/harness";
+import type {
+  CaptureConfigChange,
+  MidSessionSettingsChange,
+} from "@/lib/types/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -421,7 +426,8 @@ export type AgentSystemNoteView =
   | { kind: AgentSystemNoteViewKind.TurnInterrupted }
   | { kind: AgentSystemNoteViewKind.TurnFailed; errorKind: AgentTurnErrorKind }
   | { kind: AgentSystemNoteViewKind.SandboxRecreated }
-  | { kind: AgentSystemNoteViewKind.RedactedOnDevice };
+  | { kind: AgentSystemNoteViewKind.RedactedOnDevice }
+  | { kind: AgentSystemNoteViewKind.ContextCompacted; summary: string | null };
 
 // Every arm carries the ordinal it was reserved at, which is what makes a
 // replayed frame replace its message instead of appending a second one.
@@ -1360,6 +1366,12 @@ export type TerminalCommandExecutedPayload = Extract<
   { kind: AssessmentSessionEventKind.TerminalCommandExecuted }
 >["payload"];
 
+/** The payload of an agent_config_changed event. */
+export type AgentConfigChangedPayload = Extract<
+  SessionEventInput,
+  { kind: AssessmentSessionEventKind.AgentConfigChanged }
+>["payload"];
+
 /** The four advisory dimensions the prompt judge scores, 1..5 each. */
 export type PromptQualityDimensions = {
   specificity: number;
@@ -1510,6 +1522,10 @@ export type WorkbenchSessionSummary = {
   worktreeName: string | null;
   title: string;
   status: AgentSessionStatus;
+  /** The session that started this one as a sub-agent, or null for a top-level session. */
+  parentAgentSessionId: string | null;
+  agentType: string | null;
+  model: string | null;
   turnCount: number;
   inputTokens: number;
   outputTokens: number;
@@ -1543,13 +1559,18 @@ export type ComputeWorkbenchMetricsInput = {
   prompts: readonly ScoredPromptInput[];
   /** The candidate's counted commit SHAs, for the workbench-pushed share. */
   countedCommitShas: readonly string[];
+  /** Top-level sessions only; sub-agent sessions are counted apart. */
   sessionCount: number;
+  /** Each sub-agent session's agent type, keyed by session id, so its activity is counted apart. */
+  subagentTypeBySessionId: ReadonlyMap<string, string | null>;
   /** Every worktree the assessment ever held, deleted ones included. */
   worktreeCount: number;
   /** Which sources reported, so browser- and daemon-derived fields null out when absent. */
   presentSources: readonly SessionEventSource[];
   /** Which sources emitted a heartbeat, so the presence and diff-review group nulls out when none did. */
   heartbeatSources: readonly SessionEventSource[];
+  /** The promise the candidate accepted, so full-hook-set fields null out before V5. */
+  disclosureVersion: AssessmentDisclosureVersion;
 };
 
 /** What a recompute wrote and how many events it folded in, for the step's log. */
@@ -1580,6 +1601,13 @@ export type WorkbenchMetrics = {
   reviewAfterTurnRate: number | null;
   worktreeCount: number;
   sessionCount: number;
+  // Full-hook-set fields: null (not zero) unless the harness reported under disclosure V5+.
+  subagentCount: number | null;
+  subagentToolCallCount: number | null;
+  subagentTypeCounts: SubagentTypeCounts | null;
+  permissionPromptCount: number | null;
+  compactionCount: number | null;
+  planModePromptCount: number | null;
   workbenchCommitShare: number | null;
   /** Null until 09b scores prompts. */
   promptQualityMean: number | null;
@@ -1609,6 +1637,12 @@ export type WorkbenchMetricsView = {
   terminalCommandCount: number;
   worktreeCount: number;
   sessionCount: number;
+  subagentCount: number | null;
+  subagentToolCallCount: number | null;
+  subagentTypeCounts: SubagentTypeCounts | null;
+  permissionPromptCount: number | null;
+  compactionCount: number | null;
+  planModePromptCount: number | null;
   firstActivityAt: Date | null;
   lastActivityAt: Date | null;
 };
@@ -1619,6 +1653,7 @@ export type WorkbenchCoverageView = {
   workbenchCommitShare: number | null;
   /** The latest commit that changed the committed capture configuration, or null. */
   captureConfigChange: CaptureConfigChange | null;
+  midSessionSettingsChange: MidSessionSettingsChange | null;
 };
 
 /** What resolving a workbench disclosure reads: the stored rollup and who is asking. */
@@ -1634,6 +1669,7 @@ export type ResolveWorkbenchDisclosureInput = {
   /** The latest completed reasoning snapshot, or null when none has completed. */
   reasoning: ReasoningGraphView | null;
   captureConfigChange: CaptureConfigChange | null;
+  midSessionSettingsChange: MidSessionSettingsChange | null;
 };
 
 // A version-tagged union, not one optional-laden shape: a candidate mid-assessment

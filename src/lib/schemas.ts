@@ -40,7 +40,12 @@ import {
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
 } from "@/lib/constants/assessments";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
-import { HARNESS_RECENT_AGENT_WRITES_LIMIT } from "@/lib/constants/harness";
+import {
+  HARNESS_COMPACT_SUMMARY_MAX_CHARS,
+  HARNESS_EVENT_DETAIL_MAX_CHARS,
+  HARNESS_EVENT_LABEL_MAX_CHARS,
+  HARNESS_RECENT_AGENT_WRITES_LIMIT,
+} from "@/lib/constants/harness";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
   PIPELINE_DESCRIPTION_MAX_CHARACTERS,
@@ -109,6 +114,7 @@ import {
   AgentTurnErrorKind,
   AgentTurnOutcome,
   AssessmentSessionEventKind,
+  ContextCompactionPhase,
   ControlClientFrameKind,
   ControlServerFrameKind,
   DaemonIpcEventKind,
@@ -2705,6 +2711,14 @@ const telemetryDurationMsSchema = z
 
 const telemetryCountSchema = z.number().int().nonnegative();
 
+const harnessEventLabelSchema = sessionEventTextSchema.max(
+  HARNESS_EVENT_LABEL_MAX_CHARS,
+);
+
+const harnessEventDetailSchema = sessionEventTextSchema.max(
+  HARNESS_EVENT_DETAIL_MAX_CHARS,
+);
+
 const gitShaSchema = z.string().regex(GIT_SHA_PATTERN);
 
 const sessionEventEnvelopeSchema = z.object({
@@ -2759,6 +2773,8 @@ export const agentTranscriptEntrySchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(AgentTranscriptEntryKind.SystemNote),
     note: z.enum(AgentSystemNoteKind),
+    // Only a compaction carries one: the agent's own redacted summary of the work.
+    detail: z.string().max(HARNESS_COMPACT_SUMMARY_MAX_CHARS).optional(),
   }),
 ]);
 export type AgentTranscriptEntry = z.infer<typeof agentTranscriptEntrySchema>;
@@ -2852,9 +2868,16 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
     kind: z.literal(AssessmentSessionEventKind.AgentSessionStarted),
     worktreeId: requiredEventReferenceSchema,
     agentSessionId: requiredEventReferenceSchema,
+    // Everything past `resumed` is harness-only and absent on a sandbox session.
     payload: z.object({
       provider: z.enum(AgentProviderKind),
       resumed: z.boolean(),
+      source: harnessEventLabelSchema.optional(),
+      model: harnessEventLabelSchema.optional(),
+      isSubagent: z.boolean().optional(),
+      agentType: harnessEventLabelSchema.optional(),
+      secondsSinceLastResponse: telemetryCountSchema.optional(),
+      contextTokens: telemetryCountSchema.optional(),
     }),
   }),
   sessionEventEnvelopeSchema.extend({
@@ -2874,6 +2897,8 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
       wordCount: telemetryCountSchema,
       composeMs: telemetryDurationMsSchema,
       pastedCharCount: telemetryCountSchema,
+      permissionMode: harnessEventLabelSchema.optional(),
+      effort: harnessEventLabelSchema.optional(),
     }),
   }),
   sessionEventEnvelopeSchema.extend({
@@ -2887,6 +2912,8 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
       outputTokens: telemetryCountSchema,
       reportedCostNanoUsd: telemetryCountSchema.nullable(),
       toolUseCount: telemetryCountSchema,
+      backgroundTaskCount: telemetryCountSchema.optional(),
+      sessionCronCount: telemetryCountSchema.optional(),
     }),
   }),
   sessionEventEnvelopeSchema.extend({
@@ -2914,6 +2941,122 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
       path: worktreeRelativePathSchema.nullable(),
       durationMs: telemetryDurationMsSchema,
       isError: z.boolean(),
+      // Harness-only: the candidate cancelled the tool rather than it failing.
+      isInterrupt: z.boolean().optional(),
+    }),
+  }),
+  // A compaction is recorded at both edges so its duration survives an unordered
+  // delivery; only the completed edge carries the duration and summary size.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.ContextCompacted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      phase: z.enum(ContextCompactionPhase),
+      trigger: harnessEventLabelSchema,
+      durationMs: telemetryDurationMsSchema.nullable(),
+      summaryChars: telemetryCountSchema.nullable(),
+      // Only the started edge knows whether `/compact` was given instructions.
+      hadCustomInstructions: z.boolean().nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentCommandExpanded),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      expansionType: harnessEventLabelSchema,
+      commandName: harnessEventLabelSchema,
+      commandSource: harnessEventLabelSchema.nullable(),
+      commandArgs: harnessEventDetailSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentPermissionRequested),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      toolName: harnessEventLabelSchema.min(1),
+      toolKind: z.enum(WorkbenchToolKind),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentPermissionDenied),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      toolName: harnessEventLabelSchema.min(1),
+      toolKind: z.enum(WorkbenchToolKind),
+      reason: harnessEventDetailSchema.nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentToolBatchCompleted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({ size: telemetryCountSchema }),
+  }),
+  // The notification's message is never stored: it can quote the tool input.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentNotification),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({ notificationType: harnessEventLabelSchema }),
+  }),
+  // Null path for a file outside the repository, so no home-directory path lands.
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentInstructionsLoaded),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      memoryType: harnessEventLabelSchema,
+      loadReason: harnessEventLabelSchema,
+      path: worktreeRelativePathSchema.nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentConfigChanged),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      source: harnessEventLabelSchema,
+      path: worktreeRelativePathSchema.nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentModelSwitched),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      fromModel: harnessEventLabelSchema.nullable(),
+      toModel: harnessEventLabelSchema,
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentCwdChanged),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    // The new directory relative to the one it left; null when it climbed out.
+    payload: z.object({ path: worktreeRelativePathSchema.nullable() }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentTaskCreated),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      taskId: harnessEventLabelSchema.min(1),
+      subject: harnessEventDetailSchema,
+      teammateName: harnessEventLabelSchema.nullable(),
+    }),
+  }),
+  sessionEventEnvelopeSchema.extend({
+    kind: z.literal(AssessmentSessionEventKind.AgentTaskCompleted),
+    worktreeId: requiredEventReferenceSchema,
+    agentSessionId: requiredEventReferenceSchema,
+    payload: z.object({
+      taskId: harnessEventLabelSchema.min(1),
+      subject: harnessEventDetailSchema,
+      teammateName: harnessEventLabelSchema.nullable(),
     }),
   }),
   sessionEventEnvelopeSchema.extend({
@@ -3100,6 +3243,10 @@ export const harnessSessionInputSchema = z.object({
   // The capture CLI redacts on-device before pushing; the server records the fact
   // once per session so a recruiter knows the text was scrubbed before it left.
   redactedOnDevice: z.boolean().optional(),
+  // Set for a sub-agent: the child session nests under the one named by
+  // providerSessionId and inherits its worktree.
+  agentId: z.string().min(1).optional(),
+  agentType: z.string().min(1).max(HARNESS_EVENT_LABEL_MAX_CHARS).optional(),
 });
 export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
 
@@ -3155,8 +3302,18 @@ const claudeHookBaseSchema = z.object({
   // Present only within a turn; the setup one-liner never sets it. Used to pair a
   // Stop back to its prompt and to key events for idempotent redelivery.
   prompt_id: z.string().optional(),
-  // Set when the hook fired inside a subagent; such events are dropped upstream.
+  // Set when the hook fired inside a sub-agent, which lands on its own child
+  // session; an empty `agent_type` marks an internal agent (compaction, `/btw`).
   agent_id: z.string().optional(),
+  agent_type: z.string().optional(),
+  // Free strings: Claude Code adds modes and effort levels between releases.
+  permission_mode: z.string().optional(),
+  effort: z.looseObject({ level: z.string().optional() }).optional(),
+});
+
+const claudeToolCallSchema = z.looseObject({
+  tool_name: z.string(),
+  tool_use_id: z.string().optional(),
 });
 
 /** One Claude Code hook payload, discriminated by its `hook_event_name`. */
@@ -3169,6 +3326,10 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
       source: z.string().optional(),
       // Stable across a resume of the same session, so it keys a deterministic id.
       transcript_path: z.string().optional(),
+      // Only a compact start names the model; a resume or fork carries the gap.
+      model: z.string().optional(),
+      seconds_since_last_response: z.number().optional(),
+      context_tokens: z.number().optional(),
     })
     .loose(),
   claudeHookBaseSchema
@@ -3187,6 +3348,7 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
       // Either may be absent, so both are optional and the mapper falls back.
       tool_output: z.unknown().optional(),
       tool_response: z.unknown().optional(),
+      duration_ms: z.number().optional(),
     })
     .loose(),
   claudeHookBaseSchema
@@ -3196,12 +3358,16 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
       tool_input: z.unknown(),
       tool_use_id: z.string().optional(),
       error: z.string().optional(),
+      is_interrupt: z.boolean().optional(),
+      duration_ms: z.number().optional(),
     })
     .loose(),
   claudeHookBaseSchema
     .extend({
       hook_event_name: z.literal(ClaudeHookEventName.Stop),
       last_assistant_message: z.string().optional(),
+      background_tasks: z.array(z.unknown()).optional(),
+      session_crons: z.array(z.unknown()).optional(),
     })
     .loose(),
   claudeHookBaseSchema
@@ -3220,8 +3386,145 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
       reason: z.string().optional(),
     })
     .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.UserPromptExpansion),
+      expansion_type: z.string(),
+      command_name: z.string(),
+      command_args: z.string().optional(),
+      command_source: z.string().optional(),
+    })
+    .loose(),
+  // Neither permission hook carries a tool_use_id, so each is keyed randomly.
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PermissionRequest),
+      tool_name: z.string(),
+      tool_input: z.unknown(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PermissionDenied),
+      tool_name: z.string(),
+      tool_input: z.unknown(),
+      reason: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostToolBatch),
+      tool_calls: z.array(claudeToolCallSchema),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.Notification),
+      notification_type: z.string(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SubagentStart),
+      agent_id: z.string().min(1),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SubagentStop),
+      agent_id: z.string().min(1),
+      last_assistant_message: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PreCompact),
+      trigger: z.string(),
+      custom_instructions: z.string().nullish(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostCompact),
+      trigger: z.string(),
+      compact_summary: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.InstructionsLoaded),
+      file_path: z.string(),
+      memory_type: z.string(),
+      load_reason: z.string(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.ConfigChange),
+      source: z.string(),
+      file_path: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostModelSwitch),
+      from_model: z.string().optional(),
+      to_model: z.string(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.CwdChanged),
+      old_cwd: z.string().optional(),
+      new_cwd: z.string(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.TaskCreated),
+      task_id: z.string().min(1),
+      task_subject: z.string(),
+      teammate_name: z.string().optional(),
+    })
+    .loose(),
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.TaskCompleted),
+      task_id: z.string().min(1),
+      task_subject: z.string(),
+      teammate_name: z.string().optional(),
+    })
+    .loose(),
 ]);
 export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
+
+// A foreground agent reports its totals; a background one returns `async_launched`
+// with only its id and model, so every total is optional.
+/** The parent's `Agent` tool response, read to fill the child session's model and totals. */
+export const claudeAgentToolResponseSchema = z.looseObject({
+  agentId: z.string().min(1),
+  status: z.string().optional(),
+  resolvedModel: z.string().optional(),
+  totalDurationMs: z.number().int().nonnegative().optional(),
+  usage: z
+    .looseObject({
+      input_tokens: z.number().int().nonnegative().optional(),
+      output_tokens: z.number().int().nonnegative().optional(),
+      cache_creation_input_tokens: z.number().int().nonnegative().optional(),
+      cache_read_input_tokens: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+});
+export type ClaudeAgentToolResponse = z.infer<
+  typeof claudeAgentToolResponseSchema
+>;
+
+/** How many sub-agents of each `agent_type` an assessment's sessions started. */
+export const subagentTypeCountsSchema = z.record(
+  z.string(),
+  z.number().int().nonnegative(),
+);
+export type SubagentTypeCounts = z.infer<typeof subagentTypeCountsSchema>;
 
 // Only the keys the capture merge reads are typed; permissions, env and every
 // other key a template sets ride through the merge untouched.

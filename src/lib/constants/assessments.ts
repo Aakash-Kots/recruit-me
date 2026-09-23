@@ -224,6 +224,26 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
         "anything after you submit",
       ],
     },
+    {
+      version: AssessmentDisclosureVersion.V5,
+      seen: [
+        "capture is built into the assessment repository: any Claude Code session started at its root, in any clone or worktree, reports to us automatically",
+        "the prompts you send your coding agent, and when you send them",
+        "the agent's replies and the tools it ran on your behalf, with secrets removed before we store them",
+        "the slash commands and skills you use",
+        "the sub-agents your coding agent started, with their model and token totals",
+        "the model and mode you used, context compaction, permission prompts, instruction files the agent loaded, and the task list it kept",
+        "which agent sessions you started, resumed and ended",
+        "your commits and pushes to the assessment repository, including any change to the capture configuration",
+      ],
+      notSeen: [
+        "anything outside this repository, or in sessions started outside its root",
+        "your keystrokes, screen, browser or other applications",
+        "the model's private reasoning text",
+        "your Claude account, its billing, or any credential the agent uses",
+        "anything after you submit",
+      ],
+    },
   ];
 
 /** The disclosure version a candidate accepting today is shown. */

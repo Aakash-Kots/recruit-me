@@ -19,6 +19,6 @@ export function resolveEnvironmentDisclosureVersion(
     case AssessmentEnvironment.Workbench:
       return AssessmentDisclosureVersion.V2;
     case AssessmentEnvironment.OwnHarness:
-      return AssessmentDisclosureVersion.V4;
+      return AssessmentDisclosureVersion.V5;
   }
 }
