@@ -33,7 +33,6 @@ import type {
   ReasoningOpenThread,
   ResumeRevisionDraft,
   SessionEventPayload,
-  SubagentTypeCounts,
 } from "@/lib/schemas";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
@@ -150,6 +149,18 @@ export const githubImportItemStatusEnum = pgEnum("github_import_item_status", [
 ]);
 
 export const pipelineStatusEnum = pgEnum("pipeline_status", ["open", "closed"]);
+
+export const pipelineRoleEnum = pgEnum("pipeline_role", [
+  "engineering",
+  "design",
+  "product",
+  "data",
+  "sales",
+  "marketing",
+  "operations",
+  "people",
+  "general",
+]);
 
 export const pipelineStageKindEnum = pgEnum("pipeline_stage_kind", [
   "sourced",
@@ -308,18 +319,6 @@ export const assessmentSessionEventKindEnum = pgEnum(
     "file_saved",
     "preview_port_opened",
     "preview_port_closed",
-    "context_compacted",
-    "agent_command_expanded",
-    "agent_permission_requested",
-    "agent_permission_denied",
-    "agent_tool_batch_completed",
-    "agent_notification",
-    "agent_instructions_loaded",
-    "agent_config_changed",
-    "agent_model_switched",
-    "agent_cwd_changed",
-    "agent_task_created",
-    "agent_task_completed",
     "workbench_opened",
     "workbench_heartbeat",
     "visibility_changed",
@@ -682,6 +681,8 @@ export const pipeline = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     status: pipelineStatusEnum("status").notNull().default("open"),
+    // Null only on rows that predate the column, until the role backfill runs.
+    role: pipelineRoleEnum("role"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -1465,20 +1466,6 @@ export const assessmentAgentSession = pgTable(
       .references(() => assessmentWorktree.id, { onDelete: "cascade" }),
     provider: agentProviderEnum("provider").notNull(),
     providerSessionId: text("provider_session_id"),
-    // A harness sub-agent shares its parent's provider session id and is told
-    // apart by agent_id; top-level sessions leave all four null.
-    agentId: text("agent_id"),
-    agentType: text("agent_type"),
-    parentAgentSessionId: text("parent_agent_session_id").references(
-      (): AnyPgColumn => assessmentAgentSession.id,
-      { onDelete: "set null" },
-    ),
-    parentToolUseId: text("parent_tool_use_id"),
-    // Free text rather than enums: Claude Code adds models, modes and effort
-    // levels faster than a migration could follow.
-    model: text("model"),
-    permissionMode: text("permission_mode"),
-    effortLevel: text("effort_level"),
     title: text("title").notNull(),
     status: agentSessionStatusEnum("status").notNull().default("idle"),
     turnCount: integer("turn_count").notNull().default(0),
@@ -1492,10 +1479,6 @@ export const assessmentAgentSession = pgTable(
     reportedCostNanoUsd: bigint("reported_cost_nano_usd", { mode: "number" })
       .notNull()
       .default(0),
-    // Only a sub-agent's Agent tool result reports these, so they stay null elsewhere.
-    cacheReadTokens: bigint("cache_read_tokens", { mode: "number" }),
-    cacheCreationTokens: bigint("cache_creation_tokens", { mode: "number" }),
-    totalDurationMs: bigint("total_duration_ms", { mode: "number" }),
     lastMessageAt: timestamp("last_message_at"),
     closedAt: timestamp("closed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1510,16 +1493,11 @@ export const assessmentAgentSession = pgTable(
       table.status,
     ),
     index("assessment_agent_session_worktree_idx").on(table.worktreeId),
-    // Harness sessions upsert by provider session id plus agent id, coalesced so
-    // the top-level session (null agent id) is unique too; workbench rows are null.
+    // Harness sessions upsert by their provider session id; workbench sessions
+    // leave it null and are excluded by the partial predicate.
     uniqueIndex("assessment_agent_session_provider_session_idx")
-      .on(
-        table.assessmentId,
-        table.providerSessionId,
-        sql`coalesce(${table.agentId}, '')`,
-      )
+      .on(table.assessmentId, table.providerSessionId)
       .where(sql`provider_session_id is not null`),
-    index("assessment_agent_session_parent_idx").on(table.parentAgentSessionId),
   ],
 );
 
@@ -1587,14 +1565,6 @@ export const assessmentWorkbenchMetrics = pgTable(
     }),
     worktreeCount: integer("worktree_count").notNull().default(0),
     sessionCount: integer("session_count").notNull().default(0),
-    // Nullable: harness-derived and only disclosed from V5, so null (not zero)
-    // when no harness reported or the candidate accepted an earlier disclosure.
-    subagentCount: integer("subagent_count"),
-    subagentToolCallCount: integer("subagent_tool_call_count"),
-    subagentTypeCounts: jsonb("subagent_type_counts").$type<SubagentTypeCounts>(),
-    permissionPromptCount: integer("permission_prompt_count"),
-    compactionCount: integer("compaction_count"),
-    planModePromptCount: integer("plan_mode_prompt_count"),
     workbenchCommitShare: numeric("workbench_commit_share", {
       precision: 5,
       scale: 4,

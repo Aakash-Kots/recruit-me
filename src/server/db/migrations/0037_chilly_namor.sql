@@ -1,0 +1,2 @@
+CREATE TYPE "public"."pipeline_role" AS ENUM('engineering', 'design', 'product', 'data', 'sales', 'marketing', 'operations', 'people', 'general');--> statement-breakpoint
+ALTER TABLE "pipeline" ADD COLUMN "role" "pipeline_role";
