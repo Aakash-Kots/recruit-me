@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BriefEditorPanel } from "@/app/org/[orgSlug]/briefs/[briefId]/components/brief-editor-panel";
+import { BriefEditorPanel } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-panel";
 
 // /////////////////////////////////////////////
 /* Types */

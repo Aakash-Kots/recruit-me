@@ -1,5 +1,9 @@
 import type { AssessmentView } from "@/lib/enums/assessments";
-import { OrgSection, type OrgSettingsTab } from "@/lib/enums/organizations";
+import {
+  OrgAssessmentsTab,
+  OrgSection,
+  type OrgSettingsTab,
+} from "@/lib/enums/organizations";
 import type { PipelineView } from "@/lib/enums/pipelines";
 import { AppRoute } from "@/lib/enums/routes";
 
@@ -13,12 +17,22 @@ type BuildOrgRouteInput = {
   section?: OrgSection;
 };
 
-// A union so each section only accepts its own tabs as more sections gain them.
-type BuildOrgTabRouteInput = {
+type BuildOrgSettingsTabRouteInput = {
   slug: string;
   section: OrgSection.Settings;
   tab: OrgSettingsTab;
 };
+
+type BuildOrgAssessmentsTabRouteInput = {
+  slug: string;
+  section: OrgSection.Assessments;
+  tab: OrgAssessmentsTab;
+};
+
+// A union so each section only accepts its own tabs.
+type BuildOrgTabRouteInput =
+  | BuildOrgSettingsTabRouteInput
+  | BuildOrgAssessmentsTabRouteInput;
 
 type BuildOrgPipelineRouteInput = {
   slug: string;
@@ -91,12 +105,17 @@ export function buildOrgLeadRoute({
   return `${buildOrgRoute({ slug, section: OrgSection.Leads })}/${encodeURIComponent(leadId)}`;
 }
 
-/** The path of one assessment brief's editor. */
+/** The path of one assessment brief's editor, under the Assessments section's Briefs tab. */
 export function buildOrgBriefRoute({
   slug,
   briefId,
 }: BuildOrgBriefRouteInput): string {
-  return `${buildOrgRoute({ slug, section: OrgSection.Briefs })}/${encodeURIComponent(briefId)}`;
+  const briefsRoute = buildOrgTabRoute({
+    slug,
+    section: OrgSection.Assessments,
+    tab: OrgAssessmentsTab.Briefs,
+  });
+  return `${briefsRoute}/${encodeURIComponent(briefId)}`;
 }
 
 /** The path of one assessment's business detail page, or one of its nested views. */

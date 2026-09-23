@@ -72,6 +72,23 @@ export type AssessmentBriefSummary = {
   updatedAt: Date;
 };
 
+/** How many assessments a brief has been sent as, and how many of those are still live. */
+export type AssessmentBriefIssueCounts = {
+  issuedCount: number;
+  /** Not yet in a terminal status, matching the Live tab of the issued list. */
+  liveCount: number;
+};
+
+/** One brief as the workspace brief list renders it. */
+export type AssessmentBriefListItem = AssessmentBriefSummary &
+  AssessmentBriefIssueCounts;
+
+/** The counts shown on the Assessments section's Issued and Briefs tabs. */
+export type AssessmentTabCounts = {
+  issuedCount: number;
+  briefCount: number;
+};
+
 /** Everything the brief editor and the candidate preview read. */
 export type AssessmentBriefDetail = {
   brief: AssessmentBriefSummary;

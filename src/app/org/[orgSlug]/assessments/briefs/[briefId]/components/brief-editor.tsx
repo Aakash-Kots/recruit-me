@@ -4,8 +4,8 @@ import { Info, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveWorkspaceBrief } from "@/app/org/[orgSlug]/actions";
-import { StackTagField } from "@/app/org/[orgSlug]/briefs/[briefId]/components/stack-tag-field";
-import { TemplateRepositoryField } from "@/app/org/[orgSlug]/briefs/[briefId]/components/template-repository-field";
+import { StackTagField } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/stack-tag-field";
+import { TemplateRepositoryField } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/template-repository-field";
 import {
   ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS,
   ASSESSMENT_BRIEF_EDITOR_NOTES,

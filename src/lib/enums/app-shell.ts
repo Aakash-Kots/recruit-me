@@ -25,6 +25,5 @@ export enum AppNavIcon {
   Calls = "calls",
   Search = "search",
   Pipelines = "pipelines",
-  Briefs = "briefs",
   Settings = "settings",
 }

@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
+import {
+  OrgAssessmentsTab,
+  OrgSection,
+  OrgSettingsTab,
+} from "@/lib/enums/organizations";
 import { PipelineView } from "@/lib/enums/pipelines";
 import {
+  buildOrgBriefRoute,
   buildOrgInvitationRoute,
   buildOrgJoinRoute,
   buildOrgLeadRoute,
@@ -35,6 +40,30 @@ describe("buildOrgTabRoute", () => {
         tab: OrgSettingsTab.Members,
       }),
     ).toBe("/org/acme/settings/members");
+  });
+
+  test("keeps each section's tabs under that section", () => {
+    expect(
+      buildOrgTabRoute({
+        slug: "acme",
+        section: OrgSection.Assessments,
+        tab: OrgAssessmentsTab.Briefs,
+      }),
+    ).toBe("/org/acme/assessments/briefs");
+  });
+});
+
+describe("buildOrgBriefRoute", () => {
+  test("nests the brief under the Assessments section's Briefs tab", () => {
+    expect(buildOrgBriefRoute({ slug: "acme", briefId: "br-1" })).toBe(
+      "/org/acme/assessments/briefs/br-1",
+    );
+  });
+
+  test("escapes the brief id so it survives as one segment", () => {
+    expect(buildOrgBriefRoute({ slug: "acme", briefId: "a/b" })).toBe(
+      "/org/acme/assessments/briefs/a%2Fb",
+    );
   });
 });
 

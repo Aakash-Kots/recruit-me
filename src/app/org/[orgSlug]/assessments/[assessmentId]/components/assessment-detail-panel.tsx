@@ -21,6 +21,7 @@ import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrume
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import {
   buildOrgAssessmentRoute,
+  buildOrgBriefRoute,
   buildOrgLeadRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type {
@@ -274,7 +275,17 @@ export async function AssessmentDetailPanel({
           />
         </div>
         <span className="text-muted-foreground text-sm">
-          {detail.briefTitle} · brief v{detail.briefVersion}
+          {isManager ? (
+            <Link
+              href={buildOrgBriefRoute({ slug: orgSlug, briefId: detail.briefId })}
+              className="text-primary cursor-pointer hover:underline"
+            >
+              {detail.briefTitle}
+            </Link>
+          ) : (
+            detail.briefTitle
+          )}{" "}
+          · brief v{detail.briefVersion}
         </span>
         <Link
           href={buildOrgLeadRoute({ slug: orgSlug, leadId: detail.leadId })}

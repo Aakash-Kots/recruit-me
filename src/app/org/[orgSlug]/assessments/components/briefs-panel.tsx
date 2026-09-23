@@ -1,13 +1,12 @@
 import { ClipboardText } from "@phosphor-icons/react/ssr";
-import { BriefList } from "@/app/org/[orgSlug]/briefs/components/brief-list";
-import { CreateBriefForm } from "@/app/org/[orgSlug]/briefs/components/create-brief-form";
+import { BriefList } from "@/app/org/[orgSlug]/assessments/components/brief-list";
+import { CreateBriefForm } from "@/app/org/[orgSlug]/assessments/components/create-brief-form";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { requireWorkspace } from "@/server/organizations";
 import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { EmptyState } from "@/shared-components/empty-state";
 import { ListBox } from "@/shared-components/list-box";
-import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -39,14 +38,12 @@ export async function BriefsPanel({ orgSlug }: BriefsPanelProps) {
   ) : undefined;
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <PageHeader
-        title="Briefs"
-        meta={
-          canEditBriefs ? undefined : "Only owners and admins can edit briefs."
-        }
-        actions={createBriefForm}
-      />
+    <div className="flex w-full flex-col gap-3">
+      {canEditBriefs ? null : (
+        <p className="text-muted-foreground text-sm">
+          Only owners and admins can edit briefs.
+        </p>
+      )}
 
       {briefs.length === 0 ? (
         <ListBox>

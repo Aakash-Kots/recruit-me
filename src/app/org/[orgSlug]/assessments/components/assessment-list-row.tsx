@@ -1,0 +1,62 @@
+import Link from "next/link";
+import { DashboardAudience } from "@/lib/enums/assessments";
+import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
+import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import type { AssessmentSummary } from "@/lib/types/assessments";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
+import { ListBoxRow } from "@/shared-components/list-box";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type AssessmentListRowProps = {
+  orgSlug: string;
+  assessment: AssessmentSummary;
+  /** Off where every row is from the same brief, so the title would only repeat. */
+  hasBriefTitle: boolean;
+};
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** One issued assessment in a list box: the candidate, the brief and due date, and where it stands. */
+export function AssessmentListRow({
+  orgSlug,
+  assessment,
+  hasBriefTitle,
+}: AssessmentListRowProps) {
+  const meta = [
+    hasBriefTitle ? assessment.briefTitle : null,
+    assessment.dueAt === null
+      ? null
+      : `due ${formatCalendarDate(assessment.dueAt)}`,
+  ].filter((part) => part !== null);
+
+  return (
+    <ListBoxRow isInteractive>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <Link
+          href={buildOrgAssessmentRoute({
+            slug: orgSlug,
+            assessmentId: assessment.id,
+          })}
+          className="focus-visible:ring-ring/50 w-fit cursor-pointer rounded-sm font-semibold outline-none hover:underline focus-visible:ring-[3px]"
+        >
+          {assessment.candidateName}
+        </Link>
+        {meta.length === 0 ? null : (
+          <span className="text-muted-foreground truncate font-mono text-xs">
+            {meta.join(" · ")}
+          </span>
+        )}
+      </div>
+      <AssessmentStatusLabel
+        status={assessment.status}
+        isOverdue={assessment.isOverdue}
+        audience={DashboardAudience.Business}
+      />
+    </ListBoxRow>
+  );
+}

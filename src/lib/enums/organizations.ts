@@ -35,7 +35,6 @@ export enum OrgSection {
   Pipelines = "pipelines",
   Leads = "leads",
   Calls = "calls",
-  Briefs = "briefs",
   Assessments = "assessments",
   Settings = "settings",
   Search = "search",
@@ -45,4 +44,9 @@ export enum OrgSection {
 export enum OrgSettingsTab {
   Members = "members",
   Github = "github",
+}
+
+/** Tabs under the workspace Assessments page, as the path segment after `assessments`. */
+export enum OrgAssessmentsTab {
+  Briefs = "briefs",
 }

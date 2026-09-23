@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BriefsPanel } from "@/app/org/[orgSlug]/briefs/components/briefs-panel";
+import { BriefsPanel } from "@/app/org/[orgSlug]/assessments/components/briefs-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -13,7 +13,7 @@ type BriefsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Briefs · recruit-me" };
+export const metadata: Metadata = { title: "Briefs · Assessments · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */

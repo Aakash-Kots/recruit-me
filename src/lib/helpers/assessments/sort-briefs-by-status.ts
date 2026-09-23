@@ -17,9 +17,9 @@ const BRIEF_STATUS_RANK: Record<AssessmentBriefStatus, number> = {
 // /////////////////////////////////////////////
 
 /** A new list of briefs ordered Active, Draft, Archived, keeping the given order within each. */
-export function sortBriefsByStatus(
-  briefs: readonly AssessmentBriefSummary[],
-): AssessmentBriefSummary[] {
+export function sortBriefsByStatus<Brief extends AssessmentBriefSummary>(
+  briefs: readonly Brief[],
+): Brief[] {
   return [...briefs].sort(
     (left, right) =>
       BRIEF_STATUS_RANK[left.status] - BRIEF_STATUS_RANK[right.status],

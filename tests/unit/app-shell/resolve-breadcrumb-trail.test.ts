@@ -64,12 +64,15 @@ describe("resolveBreadcrumbTrail", () => {
   test("a workspace detail page shows the root and its section as links", () => {
     expect(
       resolveBreadcrumbTrail({
-        pathname: "/org/northwind/briefs/brief-1",
+        pathname: "/org/northwind/assessments/briefs/brief-1",
         navGroups: WORKSPACE_NAV_GROUPS,
         root: WORKSPACE_ROOT,
         pageTrail: null,
       }),
-    ).toEqual([WORKSPACE_ROOT, { label: "Briefs", href: "/org/northwind/briefs" }]);
+    ).toEqual([
+      WORKSPACE_ROOT,
+      { label: "Assessments", href: "/org/northwind/assessments" },
+    ]);
   });
 
   test("a page trail replaces everything after the root", () => {

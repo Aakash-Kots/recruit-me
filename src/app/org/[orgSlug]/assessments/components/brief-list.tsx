@@ -20,7 +20,7 @@ import { StatusTone } from "@/lib/enums/status";
 import { describeBriefMeta } from "@/lib/helpers/assessments/describe-brief-meta";
 import { sortBriefsByStatus } from "@/lib/helpers/assessments/sort-briefs-by-status";
 import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import type { AssessmentBriefListItem } from "@/lib/types/assessments";
 import type { ListBoxTabItem } from "@/lib/types/list-box";
 import {
   ListBox,
@@ -37,13 +37,13 @@ import { StatusLabel } from "@/shared-components/status-label";
 
 type BriefListProps = {
   orgSlug: string;
-  briefs: AssessmentBriefSummary[];
+  briefs: AssessmentBriefListItem[];
   canEditBriefs: boolean;
 };
 
 type BriefRowProps = {
   orgSlug: string;
-  brief: AssessmentBriefSummary;
+  brief: AssessmentBriefListItem;
   canEditBriefs: boolean;
 };
 
@@ -90,6 +90,12 @@ function BriefRow({ orgSlug, brief, canEditBriefs }: BriefRowProps) {
 
         <span className="text-muted-foreground font-mono text-xs">
           {describeBriefMeta(brief).join(" · ")}
+        </span>
+
+        <span className="text-muted-foreground font-mono text-xs">
+          {brief.issuedCount === 0
+            ? "not sent yet"
+            : `${brief.issuedCount} sent · ${brief.liveCount} live`}
         </span>
 
         {brief.templateRepositoryFullName === null ? null : (

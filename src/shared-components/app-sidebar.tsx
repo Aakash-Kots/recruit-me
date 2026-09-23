@@ -4,7 +4,6 @@ import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ClipboardText,
   Code,
   EnvelopeSimple,
   FileText,
@@ -87,7 +86,6 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Calls]: VideoCamera,
   [AppNavIcon.Search]: MagnifyingGlass,
   [AppNavIcon.Pipelines]: Kanban,
-  [AppNavIcon.Briefs]: ClipboardText,
   [AppNavIcon.Settings]: Gear,
 };
 

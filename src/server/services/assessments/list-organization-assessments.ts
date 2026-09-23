@@ -15,6 +15,8 @@ type ListOrganizationAssessmentsInput = {
   actorUserId: string;
   /** Narrow to one status, or omit for every assessment in the workspace. */
   status?: AssessmentStatus;
+  /** Narrow to the assessments sent from one brief. */
+  briefId?: string;
   database?: DbOrTransaction;
 };
 
@@ -27,6 +29,7 @@ export async function listOrganizationAssessments({
   organizationId,
   actorUserId,
   status,
+  briefId,
   database = dbRead,
 }: ListOrganizationAssessmentsInput): Promise<AssessmentSummary[]> {
   await assertOrganizationMember({
@@ -39,12 +42,11 @@ export async function listOrganizationAssessments({
     .select()
     .from(assessment)
     .where(
-      status === undefined
-        ? eq(assessment.organizationId, organizationId)
-        : and(
-            eq(assessment.organizationId, organizationId),
-            eq(assessment.status, status),
-          ),
+      and(
+        eq(assessment.organizationId, organizationId),
+        status === undefined ? undefined : eq(assessment.status, status),
+        briefId === undefined ? undefined : eq(assessment.briefId, briefId),
+      ),
     )
     .orderBy(desc(assessment.updatedAt));
 
