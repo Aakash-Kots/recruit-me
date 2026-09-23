@@ -1,32 +1,27 @@
 // Draws the fixed set of pipeline role avatars into `public/avatars/roles/`, one
 // webp per role. Run once and commit the files; re-roll a bad one with
-// `--only=<role> --force`. Costs a few cents on the image model.
+// `--only=<role> --force`. The image model is free.
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import type OpenAI from "openai";
 import sharp from "sharp";
 import { MODEL_PIPELINE_ROLE_AVATAR } from "@/lib/constants/models";
 import { PIPELINE_ROLE_AVATAR_DIRECTORY } from "@/lib/constants/pipelines";
-import { MessageRole } from "@/lib/enums/ai";
 import { PipelineRole } from "@/lib/enums/pipelines";
-import { openRouterImageCompletionSchema } from "@/lib/schemas";
+import { openRouterImageGenerationSchema } from "@/lib/schemas";
 import { openrouter } from "@/server/ai/openrouter";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-// The SDK types `modalities` as text or audio and has no `image_config`; both are
-// OpenRouter extensions for image output, so the request goes through the raw
-// `post` and its response is validated by schema instead of the SDK's types.
-type ImageCompletionBody = Omit<
-  OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
-  "modalities"
-> & {
-  modalities: string[];
-  image_config: { aspect_ratio: string };
+// Image-only models are served on OpenRouter's `/images` route, which the OpenAI
+// SDK has no method for, so the request goes through its raw `post`.
+type ImageGenerationBody = {
+  model: string;
+  prompt: string;
+  output_format: string;
 };
 
 // /////////////////////////////////////////////
@@ -109,25 +104,17 @@ for (const role of roles) {
     continue;
   }
 
-  const body: ImageCompletionBody = {
+  const body: ImageGenerationBody = {
     model: MODEL_PIPELINE_ROLE_AVATAR,
-    messages: [
-      {
-        role: MessageRole.User,
-        content: `${AVATAR_STYLE}\n\nSubject: ${AVATAR_SUBJECTS[role]}`,
-      },
-    ],
-    modalities: ["image", "text"],
-    image_config: { aspect_ratio: "1:1" },
+    prompt: `${AVATAR_STYLE}\n\nSubject: ${AVATAR_SUBJECTS[role]}`,
+    output_format: "png",
   };
 
   try {
-    const completion = openRouterImageCompletionSchema.parse(
-      await openrouter.post("/chat/completions", { body }),
+    const generation = openRouterImageGenerationSchema.parse(
+      await openrouter.post("/images", { body }),
     );
-    const dataUrl =
-      completion.choices[0]?.message.images[0]?.image_url.url ?? "";
-    const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+    const base64 = generation.data[0]?.b64_json ?? "";
 
     await sharp(Buffer.from(base64, "base64"))
       .resize(AVATAR_PIXELS, AVATAR_PIXELS, { fit: "cover" })

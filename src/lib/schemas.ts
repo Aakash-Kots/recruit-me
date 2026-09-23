@@ -3828,24 +3828,14 @@ export type OpenRouterEndpointsResponse = z.infer<
   typeof openRouterEndpointsResponseSchema
 >;
 
-// Image output is an OpenRouter extension the OpenAI SDK's response type does not
-// carry, so the drawn image is read off the message here as a base64 data URL.
-/** A chat completion from an image model, down to the first image it drew. */
-export const openRouterImageCompletionSchema = z.object({
-  choices: z
-    .array(
-      z.object({
-        message: z.object({
-          images: z
-            .array(z.object({ image_url: z.object({ url: z.string() }) }))
-            .min(1),
-        }),
-      }),
-    )
-    .min(1),
+// The OpenAI SDK has no method for OpenRouter's image route, so its response is
+// validated here rather than trusted.
+/** OpenRouter's image generation response, down to the base64 images it drew. */
+export const openRouterImageGenerationSchema = z.object({
+  data: z.array(z.object({ b64_json: z.string() })).min(1),
 });
-export type OpenRouterImageCompletion = z.infer<
-  typeof openRouterImageCompletionSchema
+export type OpenRouterImageGeneration = z.infer<
+  typeof openRouterImageGenerationSchema
 >;
 
 // /////////////////////////////////////////////
