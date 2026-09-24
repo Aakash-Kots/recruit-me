@@ -36,8 +36,6 @@ export const env = createEnv({
     EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
-    /** Google's key; Gemini leads the recruiter chat. Without it the chat runs on the union-alpha fallback alone. */
-    GEMINI_API_KEY: z.string().min(1).optional(),
     E2B_API_KEY: z.string().min(1),
     /** The E2B template alias `sandbox-daemon`'s build script publishes. */
     E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),

@@ -55,6 +55,39 @@ function nextOrdinal(messages: AssessmentChatMessageView[]): number {
   return messages.reduce((max, message) => Math.max(max, message.ordinal), -1) + 1;
 }
 
+// A turn's rounds stream one at a time, so once a later round or a tool call starts,
+// every earlier round's row has stopped streaming even though no frame closed it.
+/** Mark every streaming assistant row but one completed. */
+function settleStreamingSegments(
+  messages: AssessmentChatMessageView[],
+  exceptOrdinal: number | null,
+): AssessmentChatMessageView[] {
+  return messages.map((message) =>
+    message.kind === AssessmentChatMessagePayloadKind.Text &&
+    message.status === AssessmentChatMessageStatus.Streaming &&
+    message.ordinal !== exceptOrdinal
+      ? { ...message, status: AssessmentChatMessageStatus.Completed }
+      : message,
+  );
+}
+
+/** The streaming assistant row at an ordinal, created empty when not seen yet. */
+function streamingSegmentAt(
+  messages: AssessmentChatMessageView[],
+  ordinal: number,
+): AssessmentChatTextMessageView {
+  const existing = findByOrdinal(messages, ordinal);
+  if (existing?.kind === AssessmentChatMessagePayloadKind.Text) return existing;
+  return {
+    kind: AssessmentChatMessagePayloadKind.Text,
+    ordinal,
+    role: AssessmentChatMessageRole.Assistant,
+    status: AssessmentChatMessageStatus.Streaming,
+    text: "",
+    reasoning: "",
+  };
+}
+
 /** Fold a validated server frame into the message list and turn flags. */
 function reduceServerFrame(
   state: AssessmentChatState,
@@ -70,22 +103,27 @@ function reduceServerFrame(
   const withSeq: AssessmentChatState = { ...state, lastSeq: frame.seq };
 
   switch (frame.kind) {
-    case RecruiterChatServerFrameKind.Delta: {
-      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
-      const priorText =
-        existing?.kind === AssessmentChatMessagePayloadKind.Text
-          ? existing.text
-          : "";
-      const row: AssessmentChatTextMessageView = {
-        kind: AssessmentChatMessagePayloadKind.Text,
-        ordinal: frame.ordinal,
-        role: AssessmentChatMessageRole.Assistant,
-        status: AssessmentChatMessageStatus.Streaming,
-        text: priorText + frame.text,
-      };
+    case RecruiterChatServerFrameKind.Delta:
+    case RecruiterChatServerFrameKind.ReasoningDelta: {
+      const current = streamingSegmentAt(withSeq.messages, frame.ordinal);
+      const row: AssessmentChatTextMessageView =
+        frame.kind === RecruiterChatServerFrameKind.Delta
+          ? { ...current, text: current.text + frame.text }
+          : { ...current, reasoning: current.reasoning + frame.text };
       return {
         ...withSeq,
         messages: upsertByOrdinal(withSeq.messages, row),
+        isTurnActive: true,
+      };
+    }
+    case RecruiterChatServerFrameKind.SegmentStarted: {
+      const settled = settleStreamingSegments(withSeq.messages, frame.ordinal);
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(
+          settled,
+          streamingSegmentAt(settled, frame.ordinal),
+        ),
         isTurnActive: true,
       };
     }
@@ -101,7 +139,10 @@ function reduceServerFrame(
       };
       return {
         ...withSeq,
-        messages: upsertByOrdinal(withSeq.messages, row),
+        messages: upsertByOrdinal(
+          settleStreamingSegments(withSeq.messages, null),
+          row,
+        ),
         isTurnActive: true,
       };
     }
@@ -126,21 +167,12 @@ function reduceServerFrame(
       };
       return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
     }
-    case RecruiterChatServerFrameKind.Done: {
-      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
-      if (existing?.kind !== AssessmentChatMessagePayloadKind.Text) {
-        return { ...withSeq, isTurnActive: false };
-      }
-      const row: AssessmentChatTextMessageView = {
-        ...existing,
-        status: AssessmentChatMessageStatus.Completed,
-      };
+    case RecruiterChatServerFrameKind.Done:
       return {
         ...withSeq,
-        messages: upsertByOrdinal(withSeq.messages, row),
+        messages: settleStreamingSegments(withSeq.messages, null),
         isTurnActive: false,
       };
-    }
     case RecruiterChatServerFrameKind.Canceled:
     case RecruiterChatServerFrameKind.Failed: {
       const message =
@@ -155,10 +187,14 @@ function reduceServerFrame(
               role: AssessmentChatMessageRole.Assistant,
               status: AssessmentChatMessageStatus.Failed,
               text: "",
+              reasoning: "",
             };
       return {
         ...withSeq,
-        messages: upsertByOrdinal(withSeq.messages, row),
+        messages: upsertByOrdinal(
+          settleStreamingSegments(withSeq.messages, frame.ordinal),
+          row,
+        ),
         isTurnActive: false,
         error: message,
       };
@@ -205,6 +241,7 @@ export function reduceAssessmentChat(
         role: AssessmentChatMessageRole.User,
         status: AssessmentChatMessageStatus.Completed,
         text: action.text,
+        reasoning: "",
       };
       return {
         ...state,
@@ -230,6 +267,7 @@ export function reduceAssessmentChat(
               role: AssessmentChatMessageRole.Assistant,
               status: AssessmentChatMessageStatus.Failed,
               text: "",
+              reasoning: "",
             };
       return {
         ...state,

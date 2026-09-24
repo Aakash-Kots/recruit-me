@@ -166,7 +166,8 @@ export type ToolCompletionMessage =
 
 /** Everything one streaming tool-using turn needs. */
 export type ToolCompletionInput = {
-  model: string;
+  /** OpenRouter's fallback chain: the first model leads, the rest take over on a 429 or 5xx. */
+  models: readonly string[];
   messages: ToolCompletionMessage[];
   tools: ToolDefinition[];
   stage: LlmCallStage;
@@ -192,10 +193,12 @@ export type ToolCallDeltaFragment =
   OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta.ToolCall;
 
 // Discriminated on `ToolCompletionEventKind`; the socket handler maps each to a
-// wire frame. `Delta` is answer text only — a thinking model's reasoning is dropped.
+// wire frame. `Delta` is answer text only; a thinking model's scratchpad rides `ReasoningDelta`.
 /** One event the streaming tool loop yields. */
 export type ToolCompletionEvent =
   | { kind: ToolCompletionEventKind.Delta; text: string }
+  | { kind: ToolCompletionEventKind.ReasoningDelta; text: string }
+  | { kind: ToolCompletionEventKind.RoundStarted }
   | {
       kind: ToolCompletionEventKind.ToolCall;
       callId: string;

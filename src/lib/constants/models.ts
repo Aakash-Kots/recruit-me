@@ -4,10 +4,10 @@
 // Every production stage routes its primary call to union-alpha; the per-stage
 // MODEL_* constants below are the fallbacks tried when union-alpha errors or its
 // endpoint cannot honour the request's params. The recruiter chat is the one
-// exception — it inverts this (Gemini primary, union-alpha fallback) because
-// union-alpha's tool-calling endpoint is rate-limited too heavily to lead an
-// interactive turn. The open-weight field moves monthly, so model choice is a
-// constant here — re-verify slugs against OpenRouter's API — a wrong one 404s.
+// exception — it runs its own free-model chain, because union-alpha's tool-calling
+// endpoint is rate-limited too heavily to lead an interactive turn. The open-weight
+// field moves monthly, so model choice is a constant here — re-verify slugs against
+// OpenRouter's API — a wrong one 404s.
 
 // A stealth model under evaluation as the single primary across every stage; if it
 // fails or a required param is unsupported, OpenRouter routes to the stage fallback.
@@ -50,12 +50,18 @@ export const MODEL_WORKBENCH_PROMPT_SCORE = "google/gemini-2.5-flash";
 /** The reasoning-graph judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";
 
-// Google's OpenAI-compatible endpoint leads this interactive feature; union-alpha
-// is its fallback, since union-alpha's tool-calling endpoint 429s too often to lead.
-// Verify the slug against Google's model list — a wrong one 404s and the turn
-// silently fails (a live streamed tool call is the only real check).
-/** Primary (Google/Gemini) tool-calling model for the recruiter assessment chat. */
-export const MODEL_RECRUITER_ASSESSMENT_CHAT = "gemini-3.8-flash";
+// Benchmarked on a live streamed tool loop: fastest to first token, narrates before
+// each tool batch, and cites every key; the fallbacks absorb a vanished stealth slug.
+/** Lead tool-calling model for the recruiter assessment chat, via OpenRouter. */
+export const MODEL_RECRUITER_ASSESSMENT_CHAT = "stealth/space-bunny-alpha";
+
+// Ordered by how well each held up under a burst: dots narrates between tools like
+// the lead; nemotron never 429'd but writes no prose until its final answer.
+/** Free models OpenRouter falls through to when the chat's lead model 429s or errors. */
+export const MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACKS = [
+  "dots-studio/dots-3-note-preview:free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+] as const;
 
 // Text-out models cannot draw, so the avatars come from OpenRouter's one free
 // image model; one run renders the whole fixed set, which is committed to `public/`.

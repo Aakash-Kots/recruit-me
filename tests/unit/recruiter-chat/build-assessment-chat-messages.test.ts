@@ -29,12 +29,13 @@ function assistantRow(
   ordinal: number,
   text: string,
   status: AssessmentChatMessageStatus = AssessmentChatMessageStatus.Completed,
+  reasoning?: string,
 ): AssessmentChatHistoryMessage {
   return {
     ordinal,
     role: AssessmentChatMessageRole.Assistant,
     status,
-    payload: { kind: AssessmentChatMessagePayloadKind.Text, text },
+    payload: { kind: AssessmentChatMessagePayloadKind.Text, text, reasoning },
   };
 }
 
@@ -133,6 +134,127 @@ describe("buildAssessmentChatMessages", () => {
     expect(toolResult.content).toContain('[{"sha":"abc"}]');
 
     expect(messages[4]?.content).toBe("They opened with abc [C:abc].");
+  });
+
+  test("rebuilds interleaved rounds as alternating assistant and tool messages", () => {
+    const messages = buildAssessmentChatMessages({
+      history: [
+        userRow(0, "what did they build first?"),
+        assistantRow(1, "Checking commits."),
+        toolRow(2, {
+          callId: "call_a",
+          name: RecruiterChatToolName.ListCommits,
+          args: { cursor: null, limit: 1 },
+          result: '[{"sha":"abc"}]',
+        }),
+        assistantRow(3, "Now the prompts."),
+        toolRow(4, {
+          callId: "call_b",
+          name: RecruiterChatToolName.GetHumanReview,
+          args: {},
+          result: "{}",
+        }),
+        assistantRow(5, "They started with a CLI [C:abc]."),
+      ],
+    });
+
+    expect(roles(messages)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "tool",
+      "assistant",
+      "tool",
+      "assistant",
+    ]);
+
+    const firstRound = messages[2];
+    if (firstRound?.role !== "assistant") {
+      throw new Error("expected an assistant tool_calls turn at index 2");
+    }
+    expect(firstRound.content).toBe("Checking commits.");
+    expect(firstRound.tool_calls?.map((call) => call.id)).toEqual(["call_a"]);
+
+    const secondRound = messages[4];
+    if (secondRound?.role !== "assistant") {
+      throw new Error("expected an assistant tool_calls turn at index 4");
+    }
+    expect(secondRound.content).toBe("Now the prompts.");
+    expect(secondRound.tool_calls?.map((call) => call.id)).toEqual(["call_b"]);
+
+    expect(messages[6]?.content).toBe("They started with a CLI [C:abc].");
+  });
+
+  test("skips empty segments and never replays reasoning to the model", () => {
+    const messages = buildAssessmentChatMessages({
+      history: [
+        userRow(0, "show the first commit"),
+        assistantRow(
+          1,
+          "",
+          AssessmentChatMessageStatus.Completed,
+          "SECRET SCRATCHPAD",
+        ),
+        toolRow(2, {
+          callId: "call_a",
+          name: RecruiterChatToolName.ListCommits,
+          args: { cursor: null, limit: 1 },
+          result: "[]",
+        }),
+        assistantRow(3, "No commits.", AssessmentChatMessageStatus.Completed, "more"),
+      ],
+    });
+
+    expect(roles(messages)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "tool",
+      "assistant",
+    ]);
+    expect(messages[2]?.content).toBeNull();
+    expect(JSON.stringify(messages)).not.toContain("SECRET SCRATCHPAD");
+  });
+
+  test("keeps a legacy turn with its answer row before the tools valid", () => {
+    const messages = buildAssessmentChatMessages({
+      history: [
+        userRow(0, "show the first commit"),
+        assistantRow(1, "They opened with abc."),
+        toolRow(2, {
+          callId: "call_a",
+          name: RecruiterChatToolName.ListCommits,
+          args: { cursor: null, limit: 1 },
+          result: "[]",
+        }),
+      ],
+    });
+
+    expect(roles(messages)).toEqual(["system", "user", "assistant", "tool"]);
+    const answer = messages[2];
+    if (answer?.role !== "assistant") {
+      throw new Error("expected an assistant turn at index 2");
+    }
+    expect(answer.tool_calls?.map((call) => call.id)).toEqual(["call_a"]);
+  });
+
+  test("joins a failed turn's segment prose into one partial answer", () => {
+    const messages = buildAssessmentChatMessages({
+      history: [
+        userRow(0, "did it pass?"),
+        assistantRow(1, "Checking the review."),
+        toolRow(2, {
+          callId: "call_x",
+          name: RecruiterChatToolName.GetHumanReview,
+          args: {},
+          result: "partial",
+        }),
+        assistantRow(3, "It", AssessmentChatMessageStatus.Failed),
+      ],
+    });
+
+    expect(roles(messages)).toEqual(["system", "user", "assistant"]);
+    expect(messages[2]?.content).toBe("Checking the review.\n\nIt");
   });
 
   test("drops a failed turn's tool rows and notes the gap so no tool_call is unpaired", () => {

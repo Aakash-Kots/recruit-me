@@ -64,6 +64,8 @@ export enum RecruiterChatClientFrameKind {
 /** Frames the server sends down the chat socket, each stamped with a monotonic seq. */
 export enum RecruiterChatServerFrameKind {
   Delta = "delta",
+  ReasoningDelta = "reasoning_delta",
+  SegmentStarted = "segment_started",
   ToolCall = "tool_call",
   ToolResult = "tool_result",
   Done = "done",

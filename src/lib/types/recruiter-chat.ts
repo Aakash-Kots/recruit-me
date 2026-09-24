@@ -88,6 +88,8 @@ export type AssessmentChatTextMessageView = {
   role: AssessmentChatMessageRole.User | AssessmentChatMessageRole.Assistant;
   status: AssessmentChatMessageStatus;
   text: string;
+  /** The model round's thinking; empty on user rows and non-reasoning rounds. */
+  reasoning: string;
 };
 
 /** A rendered tool row: one call and its truncated result, shown as a card. */

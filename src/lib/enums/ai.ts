@@ -71,7 +71,6 @@ export enum LlmCallStage {
 /** Which OpenAI-compatible endpoint a structured completion is sent to. */
 export enum LlmProvider {
   OpenRouter = "openrouter",
-  Gemini = "gemini",
 }
 
 // Only the pick-one kind is asked today; the API's other kinds join as a caller needs them.
@@ -84,6 +83,10 @@ export enum DecisionQuestionType {
 export enum ToolCompletionEventKind {
   /** A fragment of the model's user-facing answer text. */
   Delta = "delta",
+  /** A fragment of a thinking model's reasoning, shown apart from the answer. */
+  ReasoningDelta = "reasoning_delta",
+  /** A follow-up model request began after the previous round's tools ran. */
+  RoundStarted = "round_started",
   /** The model asked to call a tool, with validated arguments. */
   ToolCall = "tool_call",
   /** A tool ran and produced a (possibly truncated) result. */

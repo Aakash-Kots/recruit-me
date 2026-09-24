@@ -4023,13 +4023,14 @@ export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
 /* Recruiter assessment chat — persistence */
 // /////////////////////////////////////////////
 
-// Text rows hold user prompts and assistant answers; tool rows hold the call and
-// its truncated result so a thread replays from the DB without re-running a tool.
+// Text rows hold user prompts and one assistant row per model round; tool rows hold
+// the call and its truncated result so a thread replays without re-running a tool.
 /** The stored `payload` of one persisted chat message. */
 export const assessmentChatMessagePayloadSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(AssessmentChatMessagePayloadKind.Text),
     text: z.string(),
+    reasoning: z.string().optional(),
   }),
   z.object({
     kind: z.literal(AssessmentChatMessagePayloadKind.Tool),
@@ -4081,6 +4082,21 @@ export const assessmentChatServerFrameSchema = z.discriminatedUnion("kind", [
     kind: z.literal(RecruiterChatServerFrameKind.Delta),
     ordinal: z.number().int().nonnegative(),
     text: z.string(),
+  }),
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.ReasoningDelta),
+    ordinal: z.number().int().nonnegative(),
+    text: z.string(),
+  }),
+  // A follow-up model round opened a fresh assistant row after its tool rows, so
+  // the next round's prose renders below the tools it follows, not above them.
+  z.object({
+    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(RecruiterChatServerFrameKind.SegmentStarted),
+    ordinal: z.number().int().nonnegative(),
   }),
   z.object({
     v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
