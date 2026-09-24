@@ -13,6 +13,7 @@ export enum HarnessTokenPurpose {
 export enum ClaudeHookEventName {
   SessionStart = "SessionStart",
   UserPromptSubmit = "UserPromptSubmit",
+  PreToolUse = "PreToolUse",
   PostToolUse = "PostToolUse",
   PostToolUseFailure = "PostToolUseFailure",
   Stop = "Stop",
@@ -80,6 +81,19 @@ export enum ClaudeNotificationType {
   AgentNeedsInput = "agent_needs_input",
 }
 
+/** The Claude Code tools that change a file, whose calls the edit ledger records. */
+export enum ClaudeEditToolName {
+  Edit = "Edit",
+  Write = "Write",
+  NotebookEdit = "NotebookEdit",
+}
+
+/** The `Write` tool result `type` values: whether the file was new or overwritten. */
+export enum ClaudeWriteResultType {
+  Create = "create",
+  Update = "update",
+}
+
 /** Which transport the setup script writes hooks for: a synchronous http POST, or a `curl` command hook. */
 export enum HarnessHookTransport {
   Http = "http",
@@ -94,4 +108,21 @@ export enum HarnessRouteSegment {
 /** A non-Claude host that replays Claude's settings file, named in the X-Harness-Host header. */
 export enum HarnessHookHost {
   Cursor = "cursor",
+}
+
+// Mirrors the `code_edit_origin` pgEnum in schema.ts.
+/** What made a recorded file edit: today only an agent's own edit tool. */
+export enum CodeEditOrigin {
+  AgentTool = "agent_tool",
+}
+
+// Mirrors the `code_edit_status` pgEnum in schema.ts. Proposed is the only
+// non-terminal state; a turn ending with an edit still proposed marks it rejected.
+/** Where one agent file edit stands between the agent proposing it and the file changing. */
+export enum CodeEditStatus {
+  Proposed = "proposed",
+  Applied = "applied",
+  Modified = "modified",
+  Rejected = "rejected",
+  Failed = "failed",
 }

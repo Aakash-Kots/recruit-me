@@ -25,6 +25,7 @@ const METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   worktreeCount: 1,
   presentSources: [SessionEventSource.Harness],
   heartbeatSources: [],
+  codeEditStatusCounts: [],
   disclosureVersion: AssessmentDisclosureVersion.V5,
 });
 

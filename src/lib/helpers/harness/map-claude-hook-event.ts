@@ -2,7 +2,6 @@ import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
   HARNESS_EVENT_DETAIL_MAX_CHARS,
   HARNESS_EVENT_LABEL_MAX_CHARS,
-  HARNESS_SENSITIVE_FILE_PATTERNS,
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
@@ -24,6 +23,7 @@ import {
 import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { classifyClaudeTool } from "@/lib/helpers/workbench/classify-claude-tool";
 import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
+import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text";
 import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
@@ -91,24 +91,6 @@ function toToolOutput(raw: unknown): TruncatedText {
   if (raw === undefined || raw === null) return EMPTY_OUTPUT;
   const text = typeof raw === "string" ? raw : JSON.stringify(raw);
   return truncateToolOutput(redactSecrets(text));
-}
-
-// A basename glob (`.env*`, `*.pem`) becomes an anchored regex, so a Read of a
-// credential file is matched and its contents withheld from the transcript.
-function matchesSensitivePattern(basename: string): boolean {
-  return HARNESS_SENSITIVE_FILE_PATTERNS.some((pattern) => {
-    const source = pattern
-      .split("*")
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join(".*");
-    return new RegExp(`^${source}$`).test(basename);
-  });
-}
-
-function isSensitiveReadPath(path: string | null): boolean {
-  if (path === null) return false;
-  const basename = path.split("/").at(-1) ?? path;
-  return matchesSensitivePattern(basename);
 }
 
 // classifyClaudeTool caps every string; this redacts them too, since a tool's
@@ -342,6 +324,11 @@ export async function mapClaudeHookEvent({
       };
     }
 
+    // The edit ledger records the proposal; the tool's own PostToolUse is the
+    // session event, so the proposal adds nothing to the stream or transcript.
+    case ClaudeHookEventName.PreToolUse:
+      return empty;
+
     case ClaudeHookEventName.PostToolUse:
     case ClaudeHookEventName.PostToolUseFailure: {
       const isError =
@@ -368,7 +355,7 @@ export async function mapClaudeHookEvent({
       const output =
         !isError &&
         detail.toolKind === WorkbenchToolKind.FileRead &&
-        isSensitiveReadPath(absolutePath)
+        isSensitiveFilePath(absolutePath)
           ? EMPTY_OUTPUT
           : toToolOutput(rawOutput);
 

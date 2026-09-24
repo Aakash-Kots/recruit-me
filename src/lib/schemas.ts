@@ -3365,6 +3365,15 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
       prompt: z.string(),
     })
     .loose(),
+  // Registered only for the edit tools; the edit ledger reads its `tool_input`.
+  claudeHookBaseSchema
+    .extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PreToolUse),
+      tool_name: z.string(),
+      tool_input: z.unknown(),
+      tool_use_id: z.string().optional(),
+    })
+    .loose(),
   claudeHookBaseSchema
     .extend({
       hook_event_name: z.literal(ClaudeHookEventName.PostToolUse),
@@ -3524,6 +3533,54 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
     .loose(),
 ]);
 export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
+
+// The edit tools' inputs and results, parsed out of a hook's raw `tool_input` and
+// `tool_response` with safeParse, so a shape change degrades to the input-only diff.
+/** An `Edit` tool call's input: one string replacement in one file. */
+export const claudeEditToolInputSchema = z.looseObject({
+  file_path: z.string(),
+  old_string: z.string(),
+  new_string: z.string(),
+});
+
+/** A `Write` tool call's input: a whole file's new content. */
+export const claudeWriteToolInputSchema = z.looseObject({
+  file_path: z.string(),
+  content: z.string(),
+});
+
+/** A `NotebookEdit` tool call's input: one cell's new source. */
+export const claudeNotebookEditToolInputSchema = z.looseObject({
+  notebook_path: z.string(),
+  new_source: z.string(),
+});
+
+/** One hunk of the unified diff Claude Code reports for a file it changed. */
+export const claudeStructuredPatchHunkSchema = z.looseObject({
+  oldStart: z.number(),
+  oldLines: z.number(),
+  newStart: z.number(),
+  newLines: z.number(),
+  lines: z.array(z.string()),
+});
+
+// Edit and Write share it: `originalFile` is null for a new or too-large file, and
+// a Write `create` reports no hunks since there was nothing to diff against.
+/** What an `Edit` or `Write` tool result says about the file before and after. */
+export const claudeFileEditToolResponseSchema = z.looseObject({
+  originalFile: z.string().nullable(),
+  structuredPatch: z.array(claudeStructuredPatchHunkSchema),
+  userModified: z.boolean().optional(),
+  // Write only: whether it created the file, and the content it wrote.
+  type: z.string().optional(),
+  content: z.string().optional(),
+});
+
+/** What a `NotebookEdit` tool result says about the notebook file before and after. */
+export const claudeNotebookEditToolResponseSchema = z.looseObject({
+  original_file: z.string(),
+  updated_file: z.string(),
+});
 
 // A foreground agent reports its totals; a background one returns `async_launched`
 // with only its id and model, so every total is optional.

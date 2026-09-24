@@ -3,7 +3,7 @@ import {
   WORKBENCH_REVIEW_MIN_DWELL_MS,
 } from "@/lib/constants/workbench";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import { ClaudePermissionMode } from "@/lib/enums/harness";
+import { ClaudePermissionMode, CodeEditStatus } from "@/lib/enums/harness";
 import {
   AssessmentSessionEventKind,
   ContextCompactionPhase,
@@ -113,6 +113,7 @@ export function computeWorkbenchMetrics({
   worktreeCount,
   presentSources,
   heartbeatSources,
+  codeEditStatusCounts,
   disclosureVersion,
 }: ComputeWorkbenchMetricsInput): WorkbenchMetrics {
   const promptCharCounts: number[] = [];
@@ -235,9 +236,14 @@ export function computeWorkbenchMetrics({
   // editor extension on an own-harness run), not the browser specifically.
   const hasPresenceSignal = heartbeatSources.length > 0;
   const hasDaemon = presentSources.includes(SessionEventSource.Daemon);
+  const hasHarness = presentSources.includes(SessionEventSource.Harness);
   const hasFullHookSet =
-    presentSources.includes(SessionEventSource.Harness) &&
-    disclosureVersion >= AssessmentDisclosureVersion.V5;
+    hasHarness && disclosureVersion >= AssessmentDisclosureVersion.V5;
+  const hasEditLedger =
+    hasHarness && disclosureVersion >= AssessmentDisclosureVersion.V6;
+  const codeEditCountByStatus = new Map(
+    codeEditStatusCounts.map((row) => [row.status, row.count]),
+  );
 
   return {
     promptCount,
@@ -268,6 +274,12 @@ export function computeWorkbenchMetrics({
     permissionPromptCount: hasFullHookSet ? permissionPromptCount : null,
     compactionCount: hasFullHookSet ? compactionCount : null,
     planModePromptCount: hasFullHookSet ? planModePromptCount : null,
+    rejectedEditCount: hasEditLedger
+      ? (codeEditCountByStatus.get(CodeEditStatus.Rejected) ?? 0)
+      : null,
+    modifiedEditCount: hasEditLedger
+      ? (codeEditCountByStatus.get(CodeEditStatus.Modified) ?? 0)
+      : null,
     workbenchCommitShare:
       !hasDaemon || distinctCountedShas.size === 0
         ? null

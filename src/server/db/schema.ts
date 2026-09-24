@@ -360,6 +360,16 @@ export const agentProviderEnum = pgEnum("agent_provider", [
   "copilot",
 ]);
 
+export const codeEditOriginEnum = pgEnum("code_edit_origin", ["agent_tool"]);
+
+export const codeEditStatusEnum = pgEnum("code_edit_status", [
+  "proposed",
+  "applied",
+  "modified",
+  "rejected",
+  "failed",
+]);
+
 export const agentCredentialStatusEnum = pgEnum("agent_credential_status", [
   "active",
   "revoked",
@@ -1562,6 +1572,67 @@ export const assessmentAgentMessage = pgTable(
   ],
 );
 
+// One row per file an agent edit touched, updated in place as the edit moves from
+// proposed to its outcome and never deleted, since commit attribution cites rows by id.
+export const assessmentCodeEdit = pgTable(
+  "assessment_code_edit",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    worktreeId: text("worktree_id")
+      .notNull()
+      .references(() => assessmentWorktree.id, { onDelete: "cascade" }),
+    // Null for a human or shell edit no single agent session produced.
+    agentSessionId: text("agent_session_id").references(
+      () => assessmentAgentSession.id,
+      { onDelete: "set null" },
+    ),
+    provider: agentProviderEnum("provider"),
+    origin: codeEditOriginEnum("origin").notNull(),
+    status: codeEditStatusEnum("status").notNull(),
+    // Derived from the session and tool use, so a redelivered hook finds its row.
+    clientEditId: text("client_edit_id").notNull(),
+    toolUseId: text("tool_use_id"),
+    promptId: text("prompt_id"),
+    toolName: text("tool_name"),
+    // Relative to the session's working directory, which is the repository root.
+    path: text("path").notNull(),
+    proposedAt: timestamp("proposed_at"),
+    resolvedAt: timestamp("resolved_at"),
+    // Null when the file was new, withheld as sensitive, or its content unreported.
+    beforeSha256: text("before_sha256"),
+    afterSha256: text("after_sha256"),
+    // What landed on disk; on a modified row, proposed_patch keeps what the agent
+    // asked for before the candidate changed it.
+    patch: text("patch").notNull().default(""),
+    proposedPatch: text("proposed_patch"),
+    patchTruncated: boolean("patch_truncated").notNull().default(false),
+    linesAdded: integer("lines_added").notNull().default(0),
+    linesRemoved: integer("lines_removed").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_code_edit_client_idx").on(
+      table.assessmentId,
+      table.clientEditId,
+    ),
+    index("assessment_code_edit_path_idx").on(table.assessmentId, table.path),
+    // Serves the turn-end sweep of a session's still-proposed edits.
+    index("assessment_code_edit_session_status_idx").on(
+      table.agentSessionId,
+      table.status,
+    ),
+  ],
+);
+
 // One row per assessment, fully recomputed on every rollup rather than
 // incremented. Rates and means are nullable: an empty denominator is "no data",
 // not "did it badly" — the same rule compute-assessment-metrics follows.
@@ -1609,6 +1680,9 @@ export const assessmentWorkbenchMetrics = pgTable(
     permissionPromptCount: integer("permission_prompt_count"),
     compactionCount: integer("compaction_count"),
     planModePromptCount: integer("plan_mode_prompt_count"),
+    // Nullable like the V5 counts above, but only disclosed from V6.
+    rejectedEditCount: integer("rejected_edit_count"),
+    modifiedEditCount: integer("modified_edit_count"),
     workbenchCommitShare: numeric("workbench_commit_share", {
       precision: 5,
       scale: 4,

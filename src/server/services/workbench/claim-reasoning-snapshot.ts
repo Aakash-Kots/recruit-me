@@ -138,6 +138,8 @@ export async function claimReasoningSnapshot({
       permissionPromptCount: assessmentWorkbenchMetrics.permissionPromptCount,
       compactionCount: assessmentWorkbenchMetrics.compactionCount,
       planModePromptCount: assessmentWorkbenchMetrics.planModePromptCount,
+      rejectedEditCount: assessmentWorkbenchMetrics.rejectedEditCount,
+      modifiedEditCount: assessmentWorkbenchMetrics.modifiedEditCount,
       workbenchCommitShare: assessmentWorkbenchMetrics.workbenchCommitShare,
       promptQualityMean: assessmentWorkbenchMetrics.promptQualityMean,
       firstActivityAt: assessmentWorkbenchMetrics.firstActivityAt,

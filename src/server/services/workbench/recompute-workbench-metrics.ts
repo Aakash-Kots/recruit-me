@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import {
   AssessmentSessionEventKind,
   PromptScoreStatus,
@@ -6,6 +6,7 @@ import {
 import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
+import { toCodeEditStatus } from "@/lib/helpers/harness/to-code-edit-status";
 import { toSessionEventSource } from "@/lib/helpers/workbench/to-session-event-source";
 import type {
   RecomputeWorkbenchMetricsResult,
@@ -15,6 +16,7 @@ import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   assessmentAgentSession,
+  assessmentCodeEdit,
   assessmentCommit,
   assessmentPrompt,
   assessmentRepository,
@@ -62,6 +64,7 @@ export async function recomputeWorkbenchMetrics({
     promptRows,
     sourceCounts,
     heartbeatSourceRows,
+    codeEditStatusRows,
   ] = await Promise.all([
       database
         .select({
@@ -127,6 +130,12 @@ export async function recomputeWorkbenchMetrics({
             ),
           ),
         ),
+      // Sub-agent sessions' edits included: the candidate reviewed those too.
+      database
+        .select({ status: assessmentCodeEdit.status, count: count() })
+        .from(assessmentCodeEdit)
+        .where(eq(assessmentCodeEdit.assessmentId, assessmentId))
+        .groupBy(assessmentCodeEdit.status),
     ]);
 
   // The one cast: the column types cannot narrow into the per-kind payload union,
@@ -152,6 +161,10 @@ export async function recomputeWorkbenchMetrics({
       const source = toSessionEventSource(row.source);
       return source === null ? [] : [source];
     }),
+    codeEditStatusCounts: codeEditStatusRows.map((row) => ({
+      status: toCodeEditStatus(row.status),
+      count: row.count,
+    })),
     disclosureVersion: resolveDisclosureVersion(assessmentRow.disclosureVersion),
   });
 

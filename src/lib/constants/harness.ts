@@ -1,5 +1,6 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
+  ClaudeEditToolName,
   ClaudeHookEventName,
   ClaudeNotificationType,
   HarnessRouteSegment,
@@ -61,6 +62,8 @@ export const HARNESS_HOOK_SESSION_END_TIMEOUT_SECONDS = 2;
 // Notification also fires for auth and other UI chatter; only these types say
 // something about how the candidate worked with the agent.
 const NOTIFICATION_MATCHER = Object.values(ClaudeNotificationType).join("|");
+
+const EDIT_TOOL_MATCHER = Object.values(ClaudeEditToolName).join("|");
 
 // SessionStart has no http transport in Claude Code, so it is always a command
 // hook; the rest follow the writer's transport. Each row names the first
@@ -203,6 +206,15 @@ export const HARNESS_CLAUDE_HOOK_EVENTS: readonly ClaudeHookRegistration[] = [
     commandOnly: false,
     sinceDisclosureVersion: AssessmentDisclosureVersion.V5,
   },
+  // PreToolUse blocks the tool until it answers, so it rides the async command
+  // hook; its proposal may then land after the tool's own PostToolUse.
+  {
+    event: ClaudeHookEventName.PreToolUse,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: true,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V6,
+    matcher: EDIT_TOOL_MATCHER,
+  },
 ];
 
 // Cursor sets CURSOR_VERSION in hook environments and replays Claude's settings
@@ -224,7 +236,7 @@ export const HARNESS_COMMITTED_SETTINGS_MARKER =
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
 /** The version of the capture settings provisioning commits today. */
-export const HARNESS_COMMITTED_SETTINGS_VERSION = 2;
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 3;
 
 /** Where provisioning commits the shared Claude Code settings file. */
 export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";
@@ -249,6 +261,16 @@ export const HOOK_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
 /** The uuidv5 namespace that turns a hook's natural key into a stable client event id. */
 export const HARNESS_EVENT_NAMESPACE = "a7c1e6d2-9b34-4f88-8e21-0c5d3a9f7b62";
 
+// Large enough for any hand-reviewable edit; a generated or vendored rewrite is
+// cut at a line boundary and flagged truncated rather than stored whole.
+/** The longest unified diff one edit-ledger row stores, per patch column. */
+export const HARNESS_CODE_EDIT_PATCH_MAX_CHARS = 262_144;
+
+// A fixed namespace, distinct from the event one, so an edit's id can never
+// collide with a session event id derived from the same tool use.
+/** The uuidv5 namespace that turns an edit's tool use into a stable client edit id. */
+export const HARNESS_CODE_EDIT_NAMESPACE = "3e0b6f58-71c2-4d9a-b4e3-5a8c2f1d6e90";
+
 // Copilot posts through Claude Code's shared hook route, so it can only be told
 // apart by the request User-Agent, matched lowercased. PLACEHOLDER: verify these
 // against a captured Copilot User-Agent before trusting the provenance.
@@ -266,9 +288,9 @@ export const HARNESS_PROVIDER_ROUTE_SEGMENTS: Record<
   [AgentProviderKind.Copilot]: HarnessRouteSegment.ClaudeCode,
 };
 
-// Matched against the basename of a Read path; a hit drops the tool output so a
-// secret file's contents never enter the transcript, while the read still shows.
-/** Basename globs whose file contents are withheld from a captured Read tool result. */
+// Matched against the basename of a Read or edit path; a hit drops the contents
+// so a secret file never enters the transcript or edit ledger, while the call still shows.
+/** Basename globs whose file contents are withheld from a captured Read tool result or edit diff. */
 export const HARNESS_SENSITIVE_FILE_PATTERNS = [
   ".env*",
   "*.pem",

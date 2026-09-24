@@ -5,6 +5,7 @@ import {
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
+  ClaudeEditToolName,
   ClaudeHookEventName,
   ClaudeNotificationType,
   HarnessHookTransport,
@@ -71,6 +72,11 @@ describe("renderCommittedClaudeSettings", () => {
       repoToken: REPO_TOKEN,
       disclosureVersion: AssessmentDisclosureVersion.V5,
     });
+    const editLedger = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V6,
+    });
     const uncovered = renderCommittedClaudeSettings({
       apiOrigin: API_ORIGIN,
       repoToken: REPO_TOKEN,
@@ -85,6 +91,13 @@ describe("renderCommittedClaudeSettings", () => {
     );
     expect(ownHarness.hooks[ClaudeHookEventName.SubagentStop]).toBeUndefined();
     expect(Object.keys(fullHookSet.hooks)).toEqual(
+      HARNESS_CLAUDE_HOOK_EVENTS.filter(
+        (registration) =>
+          registration.sinceDisclosureVersion <= AssessmentDisclosureVersion.V5,
+      ).map((registration) => registration.event),
+    );
+    expect(fullHookSet.hooks[ClaudeHookEventName.PreToolUse]).toBeUndefined();
+    expect(Object.keys(editLedger.hooks)).toEqual(
       HARNESS_CLAUDE_HOOK_EVENTS.map((registration) => registration.event),
     );
     expect(uncovered.hooks).toEqual({});
@@ -101,5 +114,20 @@ describe("renderCommittedClaudeSettings", () => {
       Object.values(ClaudeNotificationType).join("|"),
     );
     expect(hooks[ClaudeHookEventName.Stop]?.[0]?.matcher).toBeUndefined();
+  });
+
+  test("registers PreToolUse from V6 as an async command on the edit tools only", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V6,
+    });
+
+    const [preToolUse] = hooks[ClaudeHookEventName.PreToolUse] ?? [];
+    expect(preToolUse?.matcher).toBe(Object.values(ClaudeEditToolName).join("|"));
+    expect(preToolUse?.hooks[0]).toMatchObject({
+      type: HarnessHookTransport.Command,
+      async: true,
+    });
   });
 });
