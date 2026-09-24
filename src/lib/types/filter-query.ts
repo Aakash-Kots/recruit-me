@@ -27,3 +27,13 @@ export type ToggleFilterQueryValueInput<TKey extends string> = {
   key: TKey;
   value: string;
 };
+
+/** Props of a filter menu that ticks qualifier values in and out of a filter box query. */
+export type FilterValueMenuProps = {
+  label: string;
+  emptyLabel: string;
+  options: string[];
+  /** Ticked values, already reduced with toFilterToken. */
+  selectedTokens: string[];
+  onToggle: (option: string) => void;
+};

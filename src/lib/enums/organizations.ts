@@ -32,12 +32,33 @@ export enum InvitationPageState {
 
 /** Pages nested under a workspace, as the last path segment of each. */
 export enum OrgSection {
-  Pipelines = "pipelines",
+  Candidates = "candidates",
+  Roles = "roles",
   Leads = "leads",
-  Members = "members",
   Calls = "calls",
-  Briefs = "briefs",
   Assessments = "assessments",
   Settings = "settings",
+}
+
+/** Tabs under the workspace Settings page, as the path segment after `settings`. */
+export enum OrgSettingsTab {
+  Members = "members",
+  Github = "github",
+}
+
+/** Tabs under the workspace Assessments page, as the path segment after `assessments`. */
+export enum OrgAssessmentsTab {
+  Briefs = "briefs",
+}
+
+/** Tabs under the workspace Candidates page, as the path segment after `candidates`. */
+export enum OrgCandidatesTab {
   Search = "search",
+}
+
+/** Why an item sits in the workspace overview's "Needs your attention" list. */
+export enum OverviewAttentionKind {
+  AssessmentSubmitted = "assessment_submitted",
+  AssessmentOverdue = "assessment_overdue",
+  CallAwaitingOutcome = "call_awaiting_outcome",
 }

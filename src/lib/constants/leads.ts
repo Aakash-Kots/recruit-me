@@ -22,7 +22,7 @@ export const LEAD_STATUS_TONES: Record<LeadStatus, StatePillTone> = {
   [LeadStatus.Withdrawn]: StatusTone.Gray,
 };
 
-/** Display copy for how a lead entered the pipeline. */
+/** Display copy for how a lead entered the role. */
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   [LeadSource.Search]: "Search",
   [LeadSource.Manual]: "Manual",
@@ -30,7 +30,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
 
 // A lead in any of these has left the board; it is listed under Closed and
 // cannot be moved until it is reopened.
-/** The statuses that end a lead's run through a pipeline. */
+/** The statuses that end a lead's run through a role. */
 export const LEAD_TERMINAL_STATUSES: readonly LeadStatus[] = [
   LeadStatus.Hired,
   LeadStatus.Rejected,

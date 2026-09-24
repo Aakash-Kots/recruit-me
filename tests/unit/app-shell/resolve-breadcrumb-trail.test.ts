@@ -64,17 +64,20 @@ describe("resolveBreadcrumbTrail", () => {
   test("a workspace detail page shows the root and its section as links", () => {
     expect(
       resolveBreadcrumbTrail({
-        pathname: "/org/northwind/briefs/brief-1",
+        pathname: "/org/northwind/assessments/briefs/brief-1",
         navGroups: WORKSPACE_NAV_GROUPS,
         root: WORKSPACE_ROOT,
         pageTrail: null,
       }),
-    ).toEqual([WORKSPACE_ROOT, { label: "Briefs", href: "/org/northwind/briefs" }]);
+    ).toEqual([
+      WORKSPACE_ROOT,
+      { label: "Assessments", href: "/org/northwind/assessments" },
+    ]);
   });
 
   test("a page trail replaces everything after the root", () => {
     const pageTrail: BreadcrumbItem[] = [
-      { label: "Pipelines", href: "/org/northwind/pipelines" },
+      { label: "Roles", href: "/org/northwind/roles" },
       { label: "Ada Chen", href: null },
     ];
     expect(
@@ -87,10 +90,21 @@ describe("resolveBreadcrumbTrail", () => {
     ).toEqual([WORKSPACE_ROOT, ...pageTrail]);
   });
 
-  test("a pathname no nav item owns leaves only the root", () => {
+  test("the workspace overview shows the root then Overview", () => {
     expect(
       resolveBreadcrumbTrail({
         pathname: "/org/northwind",
+        navGroups: WORKSPACE_NAV_GROUPS,
+        root: WORKSPACE_ROOT,
+        pageTrail: null,
+      }),
+    ).toEqual([WORKSPACE_ROOT, { label: "Overview", href: null }]);
+  });
+
+  test("a pathname no nav item owns leaves only the root", () => {
+    expect(
+      resolveBreadcrumbTrail({
+        pathname: "/org/northwind/unknown",
         navGroups: WORKSPACE_NAV_GROUPS,
         root: WORKSPACE_ROOT,
         pageTrail: null,

@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentClockState } from "@/lib/enums/assessments";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -263,12 +264,14 @@ export async function readAssessmentSummaries({
   ];
 
   const briefRows = await database
-    .select({ id: assessmentBrief.id, title: assessmentBrief.title })
+    .select({
+      id: assessmentBrief.id,
+      title: assessmentBrief.title,
+      expectedHours: assessmentBrief.expectedHours,
+    })
     .from(assessmentBrief)
     .where(inArray(assessmentBrief.id, briefIds));
-  const briefTitleById = new Map(
-    briefRows.map((row) => [row.id, row.title] as const),
-  );
+  const briefById = new Map(briefRows.map((row) => [row.id, row] as const));
 
   const candidateRows = await database
     .select({ id: candidateProfile.id, name: user.name })
@@ -295,12 +298,16 @@ export async function readAssessmentSummaries({
   return rows.map((row) => {
     const status = toAssessmentStatus(row.status);
     const invitation = invitationByAssessmentId.get(row.id) ?? null;
+    const brief = briefById.get(row.briefId);
     return {
       id: row.id,
+      leadId: row.leadId,
       status,
       briefId: row.briefId,
-      briefTitle: briefTitleById.get(row.briefId) ?? "",
+      briefTitle: brief?.title ?? "",
+      expectedHours: brief?.expectedHours ?? 0,
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
+      environment: toAssessmentEnvironment(row.environment),
       dueAt: row.dueAt,
       isOverdue:
         resolveAssessmentClock({

@@ -1,16 +1,16 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { LEAD_TERMINAL_STATUSES } from "@/lib/constants/leads";
-import { PipelineNotFoundError } from "@/lib/errors/pipelines";
+import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import type { ClosedLead, LeadCandidateSummary } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead, pipelineStage } from "@/server/db/schema";
+import { lead, roleStage } from "@/server/db/schema";
 import {
   findLatestTransitionsByLeadId,
   readLeadCandidateSummaries,
 } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
-import { findPipelineForOrganization } from "@/server/services/pipelines/helpers";
+import { findRoleForOrganization } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,7 +19,7 @@ import { findPipelineForOrganization } from "@/server/services/pipelines/helpers
 type LoadClosedLeadsInput = {
   organizationId: string;
   actorUserId: string;
-  pipelineId: string;
+  roleId: string;
   database?: DbOrTransaction;
 };
 
@@ -27,11 +27,11 @@ type LoadClosedLeadsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** The leads of one pipeline that reached an outcome, most recent first. */
+/** The leads of one role that reached an outcome, most recent first. */
 export async function loadClosedLeads({
   organizationId,
   actorUserId,
-  pipelineId,
+  roleId,
   database = dbRead,
 }: LoadClosedLeadsInput): Promise<ClosedLead[]> {
   await assertOrganizationMember({
@@ -40,26 +40,26 @@ export async function loadClosedLeads({
     database,
   });
 
-  const row = await findPipelineForOrganization({
+  const row = await findRoleForOrganization({
     organizationId,
-    pipelineId,
+    roleId,
     database,
   });
-  if (!row) throw new PipelineNotFoundError();
+  if (!row) throw new RoleNotFoundError();
 
   const rows = await database
     .select({
       leadId: lead.id,
       candidateProfileId: lead.candidateProfileId,
       status: lead.status,
-      stageName: pipelineStage.name,
+      stageName: roleStage.name,
       createdAt: lead.createdAt,
     })
     .from(lead)
-    .leftJoin(pipelineStage, eq(pipelineStage.id, lead.currentStageId))
+    .leftJoin(roleStage, eq(roleStage.id, lead.currentStageId))
     .where(
       and(
-        eq(lead.pipelineId, pipelineId),
+        eq(lead.roleId, roleId),
         inArray(lead.status, [...LEAD_TERMINAL_STATUSES]),
       ),
     )

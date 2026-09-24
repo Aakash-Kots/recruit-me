@@ -19,13 +19,11 @@ export enum AppNavMatch {
 /** The icon a sidebar nav item shows. */
 export enum AppNavIcon {
   Overview = "overview",
+  Candidates = "candidates",
   Github = "github",
   Resume = "resume",
   Assessments = "assessments",
   Calls = "calls",
-  Search = "search",
-  Pipelines = "pipelines",
-  Briefs = "briefs",
-  Members = "members",
+  Roles = "roles",
   Settings = "settings",
 }

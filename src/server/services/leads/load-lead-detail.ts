@@ -5,9 +5,7 @@ import { buildLeadTimeline } from "@/lib/helpers/leads/build-lead-timeline";
 import { computeDaysInStage } from "@/lib/helpers/leads/compute-days-in-stage";
 import { toLeadSource } from "@/lib/helpers/leads/to-lead-source";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
-import { toPipelineStageKind } from "@/lib/helpers/pipelines/to-pipeline-stage-kind";
-import { toSearchTerminalRepository } from "@/lib/helpers/search/to-search-terminal-repository";
-import { toSearchTerminalVerdict } from "@/lib/helpers/search/to-search-terminal-verdict";
+import { toRoleStageKind } from "@/lib/helpers/roles/to-role-stage-kind";
 import type {
   LeadDetail,
   LeadNoteView,
@@ -18,8 +16,8 @@ import {
   lead,
   leadNote,
   leadStageTransition,
-  pipeline,
-  pipelineStage,
+  role,
+  roleStage,
   user,
 } from "@/server/db/schema";
 import { readLeadCallViews } from "@/server/services/calls/helpers";
@@ -30,11 +28,8 @@ import {
 } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
-import { listPipelineStageSummaries } from "@/server/services/pipelines/helpers";
-import { readAdjudicatedClaimVerdicts } from "@/server/services/search/helpers";
-import { loadCandidateActivity } from "@/server/services/search/load-candidate-activity";
-import { loadCandidateRepositories } from "@/server/services/search/load-candidate-repositories";
-import { resolveCitedEvidence } from "@/server/services/search/resolve-cited-evidence";
+import { listRoleStageSummaries } from "@/server/services/roles/helpers";
+import { loadCandidateEvidence } from "@/server/services/search/load-candidate-evidence";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -65,8 +60,8 @@ async function readLeadTransitions({
   leadId,
   database,
 }: ReadLeadHistoryInput): Promise<LeadTransitionRow[]> {
-  const fromStage = alias(pipelineStage, "from_stage");
-  const toStage = alias(pipelineStage, "to_stage");
+  const fromStage = alias(roleStage, "from_stage");
+  const toStage = alias(roleStage, "to_stage");
 
   const rows = await database
     .select({
@@ -113,9 +108,6 @@ async function readLeadNotes({
 /* Service */
 // /////////////////////////////////////////////
 
-// Everything here is read back rather than recomputed: the verdicts and
-// repositories are the ones search already produced, so opening a lead costs
-// no model call and no reranker.
 /** One lead with its candidate, its evidence, its history and its notes. */
 export async function loadLeadDetail({
   organizationId,
@@ -135,20 +127,20 @@ export async function loadLeadDetail({
       leadId: lead.id,
       organizationId: lead.organizationId,
       candidateProfileId: lead.candidateProfileId,
-      pipelineId: lead.pipelineId,
-      pipelineName: pipeline.name,
+      roleId: lead.roleId,
+      roleName: role.name,
       status: lead.status,
       source: lead.source,
-      stageId: pipelineStage.id,
-      stageName: pipelineStage.name,
-      stageKind: pipelineStage.kind,
-      stagePosition: pipelineStage.position,
+      stageId: roleStage.id,
+      stageName: roleStage.name,
+      stageKind: roleStage.kind,
+      stagePosition: roleStage.position,
       ownerName: user.name,
       createdAt: lead.createdAt,
     })
     .from(lead)
-    .innerJoin(pipeline, eq(pipeline.id, lead.pipelineId))
-    .innerJoin(pipelineStage, eq(pipelineStage.id, lead.currentStageId))
+    .innerJoin(role, eq(role.id, lead.roleId))
+    .innerJoin(roleStage, eq(roleStage.id, lead.currentStageId))
     .leftJoin(user, eq(user.id, lead.ownerUserId))
     .where(eq(lead.id, leadId))
     .limit(1);
@@ -156,12 +148,10 @@ export async function loadLeadDetail({
     throw new LeadNotFoundError();
   }
 
-  const candidateProfileIds = [row.candidateProfileId];
   const [
     candidates,
     stages,
-    verdicts,
-    activity,
+    evidence,
     transitions,
     notes,
     movedAt,
@@ -169,10 +159,15 @@ export async function loadLeadDetail({
     callLinks,
     members,
   ] = await Promise.all([
-    readLeadCandidateSummaries({ candidateProfileIds, database }),
-    listPipelineStageSummaries({ pipelineId: row.pipelineId, database }),
-    readAdjudicatedClaimVerdicts({ candidateProfileIds, database }),
-    loadCandidateActivity({ candidateProfileIds }),
+    readLeadCandidateSummaries({
+      candidateProfileIds: [row.candidateProfileId],
+      database,
+    }),
+    listRoleStageSummaries({ roleId: row.roleId, database }),
+    loadCandidateEvidence({
+      candidateProfileId: row.candidateProfileId,
+      database,
+    }),
     readLeadTransitions({ leadId, database }),
     readLeadNotes({ leadId, database }),
     findLatestTransitionsByLeadId({ leadIds: [leadId], database }),
@@ -184,35 +179,17 @@ export async function loadLeadDetail({
   const candidate = candidates[0];
   if (!candidate) throw new LeadNotFoundError();
 
-  const [citedEvidence, repositories] = await Promise.all([
-    resolveCitedEvidence({
-      githubRepositoryIds: verdicts.flatMap(
-        (verdict) => verdict.citedRepositoryIds,
-      ),
-      githubCommitIds: verdicts.flatMap((verdict) => verdict.citedCommitIds),
-    }),
-    loadCandidateRepositories({
-      candidateProfileIds,
-      githubRepositoryIds: [
-        ...new Set(activity.map((window) => window.githubRepositoryId)),
-      ],
-      // Nothing on a lead page was matched by a query, so the card renders the
-      // candidate's repositories plainly rather than query-first.
-      matchedGithubRepositoryIds: [],
-    }),
-  ]);
-
   return {
     lead: {
       leadId: row.leadId,
-      pipelineId: row.pipelineId,
-      pipelineName: row.pipelineName,
+      roleId: row.roleId,
+      roleName: row.roleName,
       status: toLeadStatus(row.status),
       source: toLeadSource(row.source),
       currentStage: {
         id: row.stageId,
         name: row.stageName,
-        kind: toPipelineStageKind(row.stageKind),
+        kind: toRoleStageKind(row.stageKind),
         position: row.stagePosition,
       },
       ownerName: row.ownerName,
@@ -224,9 +201,7 @@ export async function loadLeadDetail({
     },
     candidate,
     stages,
-    verdicts: verdicts.map(toSearchTerminalVerdict),
-    repositories: repositories.map(toSearchTerminalRepository),
-    citedEvidence: [...citedEvidence.values()],
+    ...evidence,
     timeline: buildLeadTimeline({ transitions, calls, now }),
     notes,
     callLinks,

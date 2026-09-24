@@ -4,7 +4,7 @@ import {
   AssessmentBriefStatus,
   AssessmentInvitationResolution,
 } from "@/lib/enums/assessments";
-import { PipelineStatus } from "@/lib/enums/pipelines";
+import { RoleStatus } from "@/lib/enums/roles";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import {
   AssessmentAlreadyOpenError,
@@ -13,9 +13,9 @@ import {
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
 import {
-  PipelineClosedError,
-  PipelineNotFoundError,
-} from "@/lib/errors/pipelines";
+  RoleClosedError,
+  RoleNotFoundError,
+} from "@/lib/errors/roles";
 import { normalizeEmailAddress } from "@/lib/helpers/auth/normalize-email-address";
 import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-invitation-deadlines";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -32,7 +32,7 @@ import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { isUniqueViolation } from "@/server/services/organizations/helpers";
-import { findPipelineForOrganization } from "@/server/services/pipelines/helpers";
+import { findRoleForOrganization } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -97,14 +97,14 @@ export async function issueAssessment({
       });
       if (!leadRow) throw new LeadNotFoundError();
 
-      const pipelineRow = await findPipelineForOrganization({
+      const roleRow = await findRoleForOrganization({
         organizationId,
-        pipelineId: leadRow.pipelineId,
+        roleId: leadRow.roleId,
         database: transaction,
       });
-      if (!pipelineRow) throw new PipelineNotFoundError();
-      if (pipelineRow.status !== PipelineStatus.Open) {
-        throw new PipelineClosedError();
+      if (!roleRow) throw new RoleNotFoundError();
+      if (roleRow.status !== RoleStatus.Open) {
+        throw new RoleClosedError();
       }
 
       const brief = await lockBriefForOrganization({

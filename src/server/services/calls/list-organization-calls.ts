@@ -6,7 +6,7 @@ import {
   call,
   candidateProfile,
   lead,
-  pipeline,
+  role,
   user,
 } from "@/server/db/schema";
 import { attachCallParticipants } from "@/server/services/calls/helpers";
@@ -26,8 +26,8 @@ type ListOrganizationCallsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Read off the call's own organizationId rather than through the pipeline, so
-// the list spans every pipeline the workspace runs in one predicate.
+// Read off the call's own organizationId rather than through the role, so
+// the list spans every role the workspace runs in one predicate.
 /** Every call the workspace has on the books, oldest first. */
 export async function listOrganizationCalls({
   organizationId,
@@ -55,11 +55,11 @@ export async function listOrganizationCalls({
       summary: call.summary,
       scheduledByName: schedulerUser.name,
       candidateName: candidateUser.name,
-      pipelineName: pipeline.name,
+      roleName: role.name,
     })
     .from(call)
     .innerJoin(lead, eq(lead.id, call.leadId))
-    .innerJoin(pipeline, eq(pipeline.id, lead.pipelineId))
+    .innerJoin(role, eq(role.id, lead.roleId))
     .innerJoin(
       candidateProfile,
       eq(candidateProfile.id, lead.candidateProfileId),
@@ -94,7 +94,7 @@ export async function listOrganizationCalls({
           {
             call: view,
             candidateName: row.candidateName,
-            pipelineName: row.pipelineName,
+            roleName: row.roleName,
           },
         ];
   });

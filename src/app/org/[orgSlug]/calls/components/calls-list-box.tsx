@@ -99,7 +99,7 @@ function CallMetaLine({ row }: CallMetaLineProps) {
 
   return (
     <p className="text-muted-foreground font-mono text-xs">
-      {row.pipelineName} · <LocalDateTime value={call.scheduledAt} /> ·{" "}
+      {row.roleName} · <LocalDateTime value={call.scheduledAt} /> ·{" "}
       {pluralize(call.durationMinutes, "minute")}
       {call.participants.length === 0
         ? null

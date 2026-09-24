@@ -212,7 +212,7 @@ async function* runSearchStream({
     }
 
     // One read for the whole page rather than one per card, so a result frame
-    // already knows which pipelines this person is in.
+    // already knows which roles this person is in.
     const leads = await listCandidateLeads({
       organizationId,
       actorUserId,

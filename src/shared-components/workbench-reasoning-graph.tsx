@@ -16,6 +16,7 @@ import {
   RocketLaunch,
 } from "@phosphor-icons/react";
 import { useState } from "react";
+import { REASONING_EDGE_KIND_LABELS } from "@/lib/constants/workbench";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import {
@@ -101,17 +102,6 @@ const STEP_ICONS: Record<ReasoningStepKind, Icon> = {
   [ReasoningStepKind.Refactor]: Broom,
   [ReasoningStepKind.Ship]: RocketLaunch,
   [ReasoningStepKind.Stall]: Pause,
-};
-
-/** How each non-`next` edge reads as a connector beneath its source node. */
-const EDGE_LABELS: Record<ReasoningEdgeKind, string> = {
-  [ReasoningEdgeKind.Next]: "then",
-  [ReasoningEdgeKind.Branch]: "branched to",
-  [ReasoningEdgeKind.Pivot]: "pivoted to",
-  [ReasoningEdgeKind.ReturnsTo]: "returned to",
-  [ReasoningEdgeKind.Verifies]: "verified",
-  [ReasoningEdgeKind.Fixes]: "fixed",
-  [ReasoningEdgeKind.Revises]: "revised",
 };
 
 const EVIDENCE_CHIP_CLASSES =
@@ -242,7 +232,7 @@ function ReasoningNodeItem({ node, relations }: ReasoningNodeItemProps) {
             key={`${relation.kind}-${index}`}
             className="text-muted-foreground text-xs"
           >
-            <span className="font-medium">{EDGE_LABELS[relation.kind]}</span>{" "}
+            <span className="font-medium">{REASONING_EDGE_KIND_LABELS[relation.kind]}</span>{" "}
             {relation.targetTitle}
             {relation.note === null ? null : ` — ${relation.note}`}
           </p>

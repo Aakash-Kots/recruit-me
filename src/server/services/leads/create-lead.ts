@@ -1,27 +1,27 @@
 import { asc, eq } from "drizzle-orm";
 import { LeadSource, LeadStatus } from "@/lib/enums/leads";
-import { PipelineStatus } from "@/lib/enums/pipelines";
+import { RoleStatus } from "@/lib/enums/roles";
 import {
-  LeadAlreadyInPipelineError,
+  LeadAlreadyInRoleError,
   LeadCandidateNotSearchableError,
   LeadWriteError,
 } from "@/lib/errors/leads";
 import {
-  PipelineClosedError,
-  PipelineNotFoundError,
-  PipelineStageRequiredError,
-} from "@/lib/errors/pipelines";
+  RoleClosedError,
+  RoleNotFoundError,
+  RoleStageRequiredError,
+} from "@/lib/errors/roles";
 import type { CandidateLeadSummary } from "@/lib/types/leads";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   candidateProfile,
   lead,
   leadStageTransition,
-  pipelineStage,
+  roleStage,
 } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { isUniqueViolation } from "@/server/services/organizations/helpers";
-import { findPipelineForOrganization } from "@/server/services/pipelines/helpers";
+import { findRoleForOrganization } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -30,7 +30,7 @@ import { findPipelineForOrganization } from "@/server/services/pipelines/helpers
 type CreateLeadInput = {
   organizationId: string;
   actorUserId: string;
-  pipelineId: string;
+  roleId: string;
   candidateProfileId: string;
   source: LeadSource;
   database?: DbOrTransaction;
@@ -40,11 +40,11 @@ type CreateLeadInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Put a candidate into a pipeline's first stage as a new lead. */
+/** Put a candidate into a role's first stage as a new lead. */
 export async function createLead({
   organizationId,
   actorUserId,
-  pipelineId,
+  roleId,
   candidateProfileId,
   source,
   database = db,
@@ -57,21 +57,21 @@ export async function createLead({
 
   try {
     return await database.transaction(async (transaction) => {
-      const row = await findPipelineForOrganization({
+      const row = await findRoleForOrganization({
         organizationId,
-        pipelineId,
+        roleId,
         database: transaction,
       });
-      if (!row) throw new PipelineNotFoundError();
-      if (row.status !== PipelineStatus.Open) throw new PipelineClosedError();
+      if (!row) throw new RoleNotFoundError();
+      if (row.status !== RoleStatus.Open) throw new RoleClosedError();
 
       const [firstStage] = await transaction
-        .select({ id: pipelineStage.id, name: pipelineStage.name })
-        .from(pipelineStage)
-        .where(eq(pipelineStage.pipelineId, pipelineId))
-        .orderBy(asc(pipelineStage.position))
+        .select({ id: roleStage.id, name: roleStage.name })
+        .from(roleStage)
+        .where(eq(roleStage.roleId, roleId))
+        .orderBy(asc(roleStage.position))
         .limit(1);
-      if (!firstStage) throw new PipelineStageRequiredError();
+      if (!firstStage) throw new RoleStageRequiredError();
 
       const [candidate] = await transaction
         .select({ isSearchable: candidateProfile.isSearchable })
@@ -88,7 +88,7 @@ export async function createLead({
         .insert(lead)
         .values({
           organizationId,
-          pipelineId,
+          roleId,
           candidateProfileId,
           currentStageId: firstStage.id,
           source,
@@ -109,14 +109,14 @@ export async function createLead({
       return {
         leadId: created.id,
         candidateProfileId,
-        pipelineId,
-        pipelineName: row.name,
+        roleId,
+        roleName: row.name,
         stageName: firstStage.name,
         status: LeadStatus.Active,
       };
     });
   } catch (error) {
-    if (isUniqueViolation(error)) throw new LeadAlreadyInPipelineError();
+    if (isUniqueViolation(error)) throw new LeadAlreadyInRoleError();
     throw error;
   }
 }

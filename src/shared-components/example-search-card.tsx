@@ -1,4 +1,4 @@
-import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/search/components/candidate-verdict-badge";
+import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-verdict-badge";
 import {
   EXAMPLE_CARD_SECTION_LABELS,
   EXAMPLE_PIPELINE_BAR_LABEL,

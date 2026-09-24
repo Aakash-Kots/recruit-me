@@ -41,7 +41,7 @@ type FindLatestTransitionsByLeadIdInput = {
 // /////////////////////////////////////////////
 
 // Filtered on the lead's own denormalized organizationId rather than through
-// its pipeline, so every workspace-scoped read is one predicate on one table.
+// its role, so every workspace-scoped read is one predicate on one table.
 /** One lead of a workspace, or null when the workspace has no such row. */
 export async function findLeadForOrganization({
   organizationId,

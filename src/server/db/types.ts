@@ -37,8 +37,8 @@ import type {
   organization,
   organizationCallLink,
   organizationJoinLink,
-  pipeline,
-  pipelineStage,
+  role,
+  roleStage,
   profileChunk,
   profileClaim,
   resume,
@@ -175,9 +175,9 @@ export type ClaimEvidence = InferSelectModel<typeof claimEvidence>;
 
 export type ProfileChunk = InferSelectModel<typeof profileChunk>;
 
-export type Pipeline = InferSelectModel<typeof pipeline>;
+export type Role = InferSelectModel<typeof role>;
 
-export type PipelineStage = InferSelectModel<typeof pipelineStage>;
+export type RoleStage = InferSelectModel<typeof roleStage>;
 
 export type Lead = InferSelectModel<typeof lead>;
 

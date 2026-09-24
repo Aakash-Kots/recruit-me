@@ -56,3 +56,12 @@ export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";
 // silently fails (a live streamed tool call is the only real check).
 /** Primary (Google/Gemini) tool-calling model for the recruiter assessment chat. */
 export const MODEL_RECRUITER_ASSESSMENT_CHAT = "gemini-3.8-flash";
+
+// Text-out models cannot draw, so the avatars come from OpenRouter's one free
+// image model; one run renders the whole fixed set, which is committed to `public/`.
+/** Image model that draws the role category avatars; verify the slug against OpenRouter's catalogue. */
+export const MODEL_ROLE_AVATAR = "inclusionai/ming-image-0.1-design";
+
+// A free endpoint may log prompts, so the backfill sends it role names only.
+/** Classifies roles the keyword guess could not place; verify the slug against OpenRouter's catalogue. */
+export const MODEL_ROLE_CATEGORY_BACKFILL = "thinkingmachines/inkling:free";

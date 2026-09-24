@@ -10,7 +10,7 @@ import {
   CALL_SUMMARY_MAX_CHARACTERS,
 } from "@/lib/constants/calls";
 import { CallStatus } from "@/lib/enums/calls";
-import type { PipelineStageSummary } from "@/lib/types/pipelines";
+import type { RoleStageSummary } from "@/lib/types/roles";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Label } from "@/shadcn-components/label";
@@ -31,7 +31,7 @@ import { Textarea } from "@/shadcn-components/textarea";
 type CompleteCallFormProps = {
   organizationId: string;
   callId: string;
-  stages: PipelineStageSummary[];
+  stages: RoleStageSummary[];
   onClose: () => void;
 };
 

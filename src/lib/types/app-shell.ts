@@ -39,3 +39,10 @@ export type ResolveBreadcrumbTrailInput = {
   /** Crumbs a page supplied, replacing everything after the root. */
   pageTrail: readonly BreadcrumbItem[] | null;
 };
+
+/** One tab in a section's route tab strip; `count` is null when the tab shows none. */
+export type SectionTabItem = {
+  label: string;
+  href: string;
+  count: number | null;
+};

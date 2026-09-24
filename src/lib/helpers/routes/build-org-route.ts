@@ -1,6 +1,12 @@
 import type { AssessmentView } from "@/lib/enums/assessments";
-import { OrgSection } from "@/lib/enums/organizations";
-import type { PipelineView } from "@/lib/enums/pipelines";
+import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
+import {
+  OrgAssessmentsTab,
+  type OrgCandidatesTab,
+  OrgSection,
+  type OrgSettingsTab,
+} from "@/lib/enums/organizations";
+import type { RoleView } from "@/lib/enums/roles";
 import { AppRoute } from "@/lib/enums/routes";
 
 // /////////////////////////////////////////////
@@ -13,16 +19,47 @@ type BuildOrgRouteInput = {
   section?: OrgSection;
 };
 
-type BuildOrgPipelineRouteInput = {
+type BuildOrgSettingsTabRouteInput = {
   slug: string;
-  pipelineId: string;
-  /** Omitted for the board, which is the pipeline's own page. */
-  view?: PipelineView;
+  section: OrgSection.Settings;
+  tab: OrgSettingsTab;
+};
+
+type BuildOrgAssessmentsTabRouteInput = {
+  slug: string;
+  section: OrgSection.Assessments;
+  tab: OrgAssessmentsTab;
+};
+
+type BuildOrgCandidatesTabRouteInput = {
+  slug: string;
+  section: OrgSection.Candidates;
+  tab: OrgCandidatesTab;
+};
+
+// A union so each section only accepts its own tabs.
+type BuildOrgTabRouteInput =
+  | BuildOrgSettingsTabRouteInput
+  | BuildOrgAssessmentsTabRouteInput
+  | BuildOrgCandidatesTabRouteInput;
+
+type BuildOrgRoleRouteInput = {
+  slug: string;
+  roleId: string;
+  /** Omitted for the board, which is the role's own page. */
+  view?: RoleView;
 };
 
 type BuildOrgLeadRouteInput = {
   slug: string;
   leadId: string;
+};
+
+type BuildOrgCandidateRouteInput = {
+  slug: string;
+  candidateProfileId: string;
+  /** Omitted to open whichever assessment the page picks first. */
+  assessmentId?: string;
 };
 
 type BuildOrgBriefRouteInput = {
@@ -55,18 +92,27 @@ export function buildOrgRoute({ slug, section }: BuildOrgRouteInput): string {
   return section === undefined ? root : `${root}/${section}`;
 }
 
-/** The path of one pipeline's board, or one of its nested views. */
-export function buildOrgPipelineRoute({
+/** The path of one tab of a tabbed workspace section; the section's own path is its first tab. */
+export function buildOrgTabRoute({
   slug,
-  pipelineId,
+  section,
+  tab,
+}: BuildOrgTabRouteInput): string {
+  return `${buildOrgRoute({ slug, section })}/${tab}`;
+}
+
+/** The path of one role's board, or one of its nested views. */
+export function buildOrgRoleRoute({
+  slug,
+  roleId,
   view,
-}: BuildOrgPipelineRouteInput): string {
-  const board = `${buildOrgRoute({ slug, section: OrgSection.Pipelines })}/${encodeURIComponent(pipelineId)}`;
+}: BuildOrgRoleRouteInput): string {
+  const board = `${buildOrgRoute({ slug, section: OrgSection.Roles })}/${encodeURIComponent(roleId)}`;
   return view === undefined ? board : `${board}/${view}`;
 }
 
-// Leads sit beside pipelines rather than under one, so a lead keeps its URL
-// when its pipeline's stages are rewritten around it.
+// Leads sit beside roles rather than under one, so a lead keeps its URL
+// when its role's stages are rewritten around it.
 /** The path of one lead's page. */
 export function buildOrgLeadRoute({
   slug,
@@ -75,12 +121,31 @@ export function buildOrgLeadRoute({
   return `${buildOrgRoute({ slug, section: OrgSection.Leads })}/${encodeURIComponent(leadId)}`;
 }
 
-/** The path of one assessment brief's editor. */
+/** The path of one tracked candidate's page, optionally opened on one of their assessments. */
+export function buildOrgCandidateRoute({
+  slug,
+  candidateProfileId,
+  assessmentId,
+}: BuildOrgCandidateRouteInput): string {
+  const person = `${buildOrgRoute({ slug, section: OrgSection.Candidates })}/${encodeURIComponent(candidateProfileId)}`;
+  if (assessmentId === undefined) return person;
+  const params = new URLSearchParams({
+    [CandidatePersonSearchParam.Assessment]: assessmentId,
+  });
+  return `${person}?${params.toString()}`;
+}
+
+/** The path of one assessment brief's editor, under the Assessments section's Briefs tab. */
 export function buildOrgBriefRoute({
   slug,
   briefId,
 }: BuildOrgBriefRouteInput): string {
-  return `${buildOrgRoute({ slug, section: OrgSection.Briefs })}/${encodeURIComponent(briefId)}`;
+  const briefsRoute = buildOrgTabRoute({
+    slug,
+    section: OrgSection.Assessments,
+    tab: OrgAssessmentsTab.Briefs,
+  });
+  return `${briefsRoute}/${encodeURIComponent(briefId)}`;
 }
 
 /** The path of one assessment's business detail page, or one of its nested views. */

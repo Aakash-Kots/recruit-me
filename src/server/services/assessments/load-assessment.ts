@@ -17,6 +17,7 @@ import {
   githubAccount,
   lead,
   organization,
+  role,
   user,
 } from "@/server/db/schema";
 import {
@@ -28,7 +29,7 @@ import {
   toAssessmentRepositoryView,
 } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
-import { listPipelineStageSummaries } from "@/server/services/pipelines/helpers";
+import { listRoleStageSummaries } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -74,28 +75,36 @@ export async function loadBusinessAssessment({
   if (!row) throw new AssessmentNotFoundError();
 
   const [brief] = await database
-    .select({ title: assessmentBrief.title })
+    .select({
+      title: assessmentBrief.title,
+      expectedHours: assessmentBrief.expectedHours,
+    })
     .from(assessmentBrief)
     .where(eq(assessmentBrief.id, row.briefId))
     .limit(1);
 
   const [candidate] = await database
-    .select({ name: user.name })
+    .select({ name: user.name, image: user.image })
     .from(candidateProfile)
     .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(eq(candidateProfile.id, row.candidateProfileId))
     .limit(1);
 
-  // The lead's pipeline, so the complete form can offer the stages it may move
-  // them to without a page reaching into the pipelines service folder itself.
+  // The lead's role and stage, so the complete form can offer the stages it may
+  // move them to without a page reaching into the roles service folder itself.
   const [leadRow] = await database
-    .select({ pipelineId: lead.pipelineId })
+    .select({
+      roleId: lead.roleId,
+      roleName: role.name,
+      currentStageId: lead.currentStageId,
+    })
     .from(lead)
+    .innerJoin(role, eq(role.id, lead.roleId))
     .where(eq(lead.id, row.leadId))
     .limit(1);
   const stages = leadRow
-    ? await listPipelineStageSummaries({
-        pipelineId: leadRow.pipelineId,
+    ? await listRoleStageSummaries({
+        roleId: leadRow.roleId,
         database,
       })
     : [];
@@ -111,11 +120,14 @@ export async function loadBusinessAssessment({
   return {
     id: row.id,
     leadId: row.leadId,
+    candidateProfileId: row.candidateProfileId,
     status,
     briefId: row.briefId,
     briefTitle: brief?.title ?? "",
     briefVersion: row.briefVersion,
+    expectedHours: brief?.expectedHours ?? null,
     candidateName: candidate?.name ?? "",
+    candidateImage: candidate?.image ?? null,
     disclosureVersion: row.disclosureVersion,
     environment: toAssessmentEnvironment(row.environment),
     dueAt: row.dueAt,
@@ -129,7 +141,9 @@ export async function loadBusinessAssessment({
         ? null
         : { expiresAt: invitation.expiresAt, timeZone: invitation.timeZone },
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
-    pipelineId: leadRow?.pipelineId ?? "",
+    roleId: leadRow?.roleId ?? "",
+    roleName: leadRow?.roleName ?? "",
+    currentStageId: leadRow?.currentStageId ?? null,
     stages,
   };
 }

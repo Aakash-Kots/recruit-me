@@ -4,7 +4,6 @@ import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ClipboardText,
   Code,
   EnvelopeSimple,
   FileText,
@@ -12,9 +11,8 @@ import {
   GithubLogo,
   House,
   Kanban,
-  MagnifyingGlass,
   Plus,
-  Users,
+  UsersThree,
   VideoCamera,
 } from "@phosphor-icons/react";
 import { AppNavIcon, AppShellContext } from "@/lib/enums/app-shell";
@@ -82,14 +80,12 @@ type CandidateWorkspacesGroupProps = {
 
 const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Overview]: House,
+  [AppNavIcon.Candidates]: UsersThree,
   [AppNavIcon.Github]: GithubLogo,
   [AppNavIcon.Resume]: FileText,
   [AppNavIcon.Assessments]: Code,
   [AppNavIcon.Calls]: VideoCamera,
-  [AppNavIcon.Search]: MagnifyingGlass,
-  [AppNavIcon.Pipelines]: Kanban,
-  [AppNavIcon.Briefs]: ClipboardText,
-  [AppNavIcon.Members]: Users,
+  [AppNavIcon.Roles]: Kanban,
   [AppNavIcon.Settings]: Gear,
 };
 

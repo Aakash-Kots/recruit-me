@@ -1,9 +1,14 @@
 import {
   AgentProviderKind,
   AssessmentSessionEventKind,
+  ReasoningEdgeKind,
+  ReasoningStepFamily,
+  ReasoningStepKind,
   SessionEventSource,
   WorkbenchSandboxStatus,
+  WorkingHabitKind,
 } from "@/lib/enums/workbench";
+import type { PromptQualityDimensionKey } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -560,6 +565,11 @@ export const WORKBENCH_DWELL_TICK_INTERVAL_MS = 5_000;
 /** How long the rollup waits for a candidate's telemetry to settle before recomputing. */
 export const WORKBENCH_METRICS_ROLLUP_DEBOUNCE = "60s";
 
+// A busy agent sends a telemetry batch every minute, so each one restarts the
+// debounce and, uncapped, the rollup never runs until the candidate stops working.
+/** The longest the rollup debounce can be extended before it recomputes anyway. */
+export const WORKBENCH_METRICS_ROLLUP_MAX_WAIT = "3m";
+
 /** Retries for the metrics rollup function. */
 export const WORKBENCH_METRICS_ROLLUP_RETRIES = 3;
 
@@ -601,6 +611,18 @@ export const WORKBENCH_PROMPT_SCORE_MIN = 1;
 
 /** The highest score on every prompt-quality dimension. */
 export const WORKBENCH_PROMPT_SCORE_MAX = 5;
+
+/** The id prefix of each prompt row in the prompt timeline, followed by its session event id. */
+export const WORKBENCH_PROMPT_ANCHOR_PREFIX = "prompt-";
+
+// Rendered in rubric order so a reader learns the four questions by repetition.
+/** Display copy for each prompt-quality dimension, in the order they are listed. */
+export const PROMPT_QUALITY_DIMENSION_LABELS: Record<PromptQualityDimensionKey, string> = {
+  specificity: "Specificity",
+  context: "Context",
+  decomposition: "Decomposition",
+  verification: "Verification",
+};
 
 // /////////////////////////////////////////////
 /* Reasoning graph */
@@ -668,3 +690,78 @@ export const WORKBENCH_REASONING_PROMPT_VERSION = 1;
 
 /** The per-call timeout for the reasoning judge. */
 export const WORKBENCH_REASONING_TIMEOUT_MS = 120_000;
+
+// Pivot is drawn as the work it turned into, with a marker on top, so it
+// never reads as a phase of its own.
+/** The coarse phase each reasoning step kind is drawn as on the approach strip. */
+export const REASONING_STEP_FAMILY_BY_KIND: Record<ReasoningStepKind, ReasoningStepFamily> = {
+  [ReasoningStepKind.Explore]: ReasoningStepFamily.Understand,
+  [ReasoningStepKind.Plan]: ReasoningStepFamily.Understand,
+  [ReasoningStepKind.Decide]: ReasoningStepFamily.Understand,
+  [ReasoningStepKind.Implement]: ReasoningStepFamily.Build,
+  [ReasoningStepKind.Refactor]: ReasoningStepFamily.Build,
+  [ReasoningStepKind.Ship]: ReasoningStepFamily.Build,
+  [ReasoningStepKind.Pivot]: ReasoningStepFamily.Build,
+  [ReasoningStepKind.Verify]: ReasoningStepFamily.Check,
+  [ReasoningStepKind.Debug]: ReasoningStepFamily.Check,
+  [ReasoningStepKind.Stall]: ReasoningStepFamily.Stalled,
+};
+
+/** Display copy for each reasoning step family. */
+export const REASONING_STEP_FAMILY_LABELS: Record<ReasoningStepFamily, string> = {
+  [ReasoningStepFamily.Understand]: "Understand",
+  [ReasoningStepFamily.Build]: "Build",
+  [ReasoningStepFamily.Check]: "Check",
+  [ReasoningStepFamily.Stalled]: "Stalled",
+};
+
+// An ordinal step of the chart ramp, validated light and dark; stalled time is
+// neutral gray so it never reads as a phase of work.
+/** The fill each reasoning step family is drawn in. */
+export const REASONING_STEP_FAMILY_FILLS: Record<ReasoningStepFamily, string> = {
+  [ReasoningStepFamily.Understand]: "bg-chart-2",
+  [ReasoningStepFamily.Build]: "bg-chart-3",
+  [ReasoningStepFamily.Check]: "bg-chart-4",
+  [ReasoningStepFamily.Stalled]: "bg-muted-foreground/40",
+};
+
+/** Display copy for each reasoning step kind, as the approach step list names it. */
+export const REASONING_STEP_KIND_LABELS: Record<ReasoningStepKind, string> = {
+  [ReasoningStepKind.Explore]: "Explore",
+  [ReasoningStepKind.Plan]: "Plan",
+  [ReasoningStepKind.Decide]: "Decide",
+  [ReasoningStepKind.Implement]: "Implement",
+  [ReasoningStepKind.Verify]: "Verify",
+  [ReasoningStepKind.Debug]: "Debug",
+  [ReasoningStepKind.Pivot]: "Pivot",
+  [ReasoningStepKind.Refactor]: "Refactor",
+  [ReasoningStepKind.Ship]: "Ship",
+  [ReasoningStepKind.Stall]: "Stall",
+};
+
+/** How each non-`next` reasoning edge reads, as a connector from its source step. */
+export const REASONING_EDGE_KIND_LABELS: Record<ReasoningEdgeKind, string> = {
+  [ReasoningEdgeKind.Next]: "then",
+  [ReasoningEdgeKind.Branch]: "branched to",
+  [ReasoningEdgeKind.Pivot]: "pivoted to",
+  [ReasoningEdgeKind.ReturnsTo]: "returned to",
+  [ReasoningEdgeKind.Verifies]: "verified",
+  [ReasoningEdgeKind.Fixes]: "fixed",
+  [ReasoningEdgeKind.Revises]: "revised",
+};
+
+/** Display copy for each working habit. */
+export const WORKING_HABIT_LABELS: Record<WorkingHabitKind, string> = {
+  [WorkingHabitKind.Steering]: "Steering",
+  [WorkingHabitKind.Checking]: "Checking",
+  [WorkingHabitKind.HandsOn]: "Hands-on",
+  [WorkingHabitKind.Delegating]: "Delegating",
+};
+
+/** What each working habit measures, for the info tooltip on its card. */
+export const WORKING_HABIT_DESCRIPTIONS: Record<WorkingHabitKind, string> = {
+  [WorkingHabitKind.Steering]: "How they directed the agent: how often they prompted, planned first, or stopped it mid-turn.",
+  [WorkingHabitKind.Checking]: "How they verified the agent's work: reading its diffs and running commands themselves.",
+  [WorkingHabitKind.HandsOn]: "The changes they made themselves rather than through the agent.",
+  [WorkingHabitKind.Delegating]: "How much work they handed to the agent, and how often a turn failed.",
+};

@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { GITHUB_CONNECT_PARAM } from "@/lib/constants/github-app";
 import type { GithubConnectOutcome } from "@/lib/enums/github-app";
-import { OrgSection } from "@/lib/enums/organizations";
+import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
 import { AppRoute } from "@/lib/enums/routes";
-import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireUser } from "@/server/auth";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
 
@@ -37,9 +37,10 @@ export async function WorkspaceEntryRedirect({
     return redirect(buildOrgRoute({ slug: firstWorkspace.slug }));
   }
 
-  const settings = buildOrgRoute({
+  const githubSettings = buildOrgTabRoute({
     slug: firstWorkspace.slug,
     section: OrgSection.Settings,
+    tab: OrgSettingsTab.Github,
   });
-  return redirect(`${settings}?${GITHUB_CONNECT_PARAM}=${connectOutcome}`);
+  return redirect(`${githubSettings}?${GITHUB_CONNECT_PARAM}=${connectOutcome}`);
 }

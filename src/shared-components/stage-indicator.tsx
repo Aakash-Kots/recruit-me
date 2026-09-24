@@ -7,9 +7,9 @@ import { cn } from "@/lib/helpers/common/cn";
 type StageIndicatorProps = {
   stageName: string;
   /**
-   * The stage's 1-based ordinal within its own pipeline's stage order.
+   * The stage's 1-based ordinal within its own role's stage order.
    * Not the DB `position` column, which is gapped (1000, 2000, …) — callers
-   * must compute this from the pipeline's ordered stage list.
+   * must compute this from the role's ordered stage list.
    */
   stageIndex: number;
   stageCount: number;
@@ -19,7 +19,7 @@ type StageIndicatorProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** A pip row plus name showing where one stage sits in its pipeline's order. */
+/** A pip row plus name showing where one stage sits in its role's order. */
 export function StageIndicator({
   stageName,
   stageIndex,

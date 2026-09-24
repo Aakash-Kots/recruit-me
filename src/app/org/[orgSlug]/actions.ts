@@ -7,6 +7,7 @@ import {
   GITHUB_INSTALL_STATE_TTL_SECONDS,
 } from "@/lib/constants/github-app";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { RESUME_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/resume";
 import { LeadSource } from "@/lib/enums/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
@@ -16,11 +17,12 @@ import {
   callIdSchema,
   callLinkIdSchema,
   cancelAssessmentSchema,
+  candidateResumeUrlSchema,
   completeAssessmentSchema,
   completeCallSchema,
   createBriefSchema,
   createJoinLinkSchema,
-  createPipelineSchema,
+  createRoleSchema,
   invitationIdSchema,
   inviteMemberSchema,
   issueAssessmentSchema,
@@ -44,14 +46,15 @@ import {
   updateLeadNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
-  updatePipelineSchema,
-  updatePipelineStagesSchema,
+  updateRoleSchema,
+  updateRoleStagesSchema,
   updateRubricSchema,
   upsertCallLinkSchema,
   validateTemplateRepositorySchema,
 } from "@/lib/schemas";
 import type { GithubInstallStart } from "@/lib/types/github-app";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
+import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
@@ -87,14 +90,16 @@ import { removeMember } from "@/server/services/organizations/remove-member";
 import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link";
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
-import { createPipeline } from "@/server/services/pipelines/create-pipeline";
+import { createRole } from "@/server/services/roles/create-role";
 import { listAssessmentChatThreads } from "@/server/services/recruiter-chat/list-assessment-chat-threads";
 import { loadAssessmentChatThread } from "@/server/services/recruiter-chat/load-assessment-chat-thread";
 import { mintAssessmentChatAccess } from "@/server/services/recruiter-chat/mint-assessment-chat-access";
-import { updatePipeline } from "@/server/services/pipelines/update-pipeline";
-import { updatePipelineStages } from "@/server/services/pipelines/update-pipeline-stages";
+import { updateRole } from "@/server/services/roles/update-role";
+import { updateRoleStages } from "@/server/services/roles/update-role-stages";
+import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
+import { createSignedUrl } from "@/server/storage";
 
 // /////////////////////////////////////////////
 /* Actions */
@@ -222,59 +227,78 @@ export const revokeWorkspaceJoinLink = createAuthenticatedAction({
     }),
 });
 
-/** Open a new pipeline, already carrying the default stages. */
-export const createWorkspacePipeline = createAuthenticatedAction({
-  schema: createPipelineSchema,
+/** Open a new role, already carrying the default stages. */
+export const createWorkspaceRole = createAuthenticatedAction({
+  schema: createRoleSchema,
   handler: ({ input, user }) =>
-    createPipeline({
+    createRole({
       organizationId: input.organizationId,
       actorUserId: user.id,
       name: input.name,
       description: input.description,
+      category: input.category,
     }),
 });
 
-/** Rename a pipeline, rewrite its description, or open and close it. */
-export const updateWorkspacePipeline = createAuthenticatedAction({
-  schema: updatePipelineSchema,
+/** Rename a role, rewrite its description, change its category, or open and close it. */
+export const updateWorkspaceRole = createAuthenticatedAction({
+  schema: updateRoleSchema,
   handler: ({ input, user }) =>
-    updatePipeline({
+    updateRole({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      pipelineId: input.pipelineId,
+      roleId: input.roleId,
       name: input.name,
       description: input.description,
       status: input.status,
+      category: input.category,
     }),
 });
 
-/** Save a pipeline's whole stage list: adds, renames, reorders and deletes. */
-export const saveWorkspacePipelineStages = createAuthenticatedAction({
-  schema: updatePipelineStagesSchema,
+/** Save a role's whole stage list: adds, renames, reorders and deletes. */
+export const saveWorkspaceRoleStages = createAuthenticatedAction({
+  schema: updateRoleStagesSchema,
   handler: ({ input, user }) =>
-    updatePipelineStages({
+    updateRoleStages({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      pipelineId: input.pipelineId,
+      roleId: input.roleId,
       stages: input.stages,
       reassignments: input.reassignments,
     }),
 });
 
-/** Put a candidate found in search into a pipeline as a new lead. */
+/** Put a candidate found in search into a role as a new lead. */
 export const shortlistCandidate = createAuthenticatedAction({
   schema: shortlistCandidateSchema,
   handler: ({ input, user }) =>
     createLead({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      pipelineId: input.pipelineId,
+      roleId: input.roleId,
       candidateProfileId: input.candidateProfileId,
       source: LeadSource.Search,
     }),
 });
 
-/** Move a lead to another stage of its own pipeline. */
+// Minted on open rather than on page load, so the short-lived URL starts its
+// clock when someone actually looks; the viewer calls back when it lapses.
+/** Sign a short-lived URL for a tracked candidate's active resume. */
+export const signCandidateResumeUrl = createAuthenticatedAction({
+  schema: candidateResumeUrlSchema,
+  handler: async ({ input, user }): Promise<ResumeDocumentUrlResult> => {
+    const storageKey = await findCandidateResumeForOrganization({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      candidateProfileId: input.candidateProfileId,
+    });
+    return {
+      signedUrl: await createSignedUrl(storageKey, RESUME_SIGNED_URL_TTL_SECONDS),
+    };
+  },
+});
+
+/** Move a lead to another stage of its own role. */
 export const moveWorkspaceLead = createAuthenticatedAction({
   schema: moveLeadSchema,
   handler: ({ input, user }) =>

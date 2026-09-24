@@ -1,8 +1,11 @@
 import {
   AssessmentBriefStatus,
+  AssessmentDetailSection,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentEvidenceTab,
   AssessmentStatus,
+  AssessmentTimeWindowKind,
   CheckRunConclusion,
   DashboardAudience,
   PullRequestCiVerdict,
@@ -260,6 +263,15 @@ export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Cancelled,
 ];
 
+// Submitted is left out: the candidate is done and the business is next, so the
+// overview counts it as awaiting review instead of as live.
+/** The statuses at which an assessment is still with the candidate. */
+export const ASSESSMENT_LIVE_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Invited,
+  AssessmentStatus.Accepted,
+  AssessmentStatus.InProgress,
+];
+
 // Before work starts there is nothing in the repository to read back, and after
 // completion the numbers are what the decision was made on.
 /** The statuses at which a candidate is shown the metrics the business sees. */
@@ -489,8 +501,61 @@ export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string
   [AssessmentEnvironment.OwnHarness]: "Their own machine, instrumented",
 };
 
+/** The environment in a word or two, for a caption. */
+export const ASSESSMENT_ENVIRONMENT_SHORT_LABELS: Record<AssessmentEnvironment, string> = {
+  [AssessmentEnvironment.Local]: "Own machine",
+  [AssessmentEnvironment.Workbench]: "Workbench",
+  [AssessmentEnvironment.OwnHarness]: "Own harness",
+};
+
 // The array twin of `isInstrumentedEnvironment`, for `inArray` in SQL where a
 // helper call cannot go. Both must list the same environments.
 /** Environments whose behavioral telemetry flows through the workbench pipeline. */
 export const INSTRUMENTED_ASSESSMENT_ENVIRONMENTS: readonly AssessmentEnvironment[] =
   [AssessmentEnvironment.Workbench, AssessmentEnvironment.OwnHarness];
+
+/** Display copy for each section of the business assessment detail page. */
+export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, string> = {
+  [AssessmentDetailSection.Delivered]: "Delivered",
+  [AssessmentDetailSection.Approach]: "Approach",
+  [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
+  [AssessmentDetailSection.Review]: "Review",
+};
+
+/** The search param holding the open evidence tab; absent means the first one. */
+export const ASSESSMENT_EVIDENCE_TAB_PARAM = "tab";
+
+/** The search param holding the overview section open in the side sheet; absent means none. */
+export const ASSESSMENT_DETAIL_SECTION_PARAM = "section";
+
+/** How long each answer card waits after the one before it as the overview loads. */
+export const ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS = 0.07;
+
+/** The id of the evidence section below the answer cards, so a link can land on it. */
+export const ASSESSMENT_EVIDENCE_SECTION_ID = "evidence";
+
+/** How many frames a link into the evidence waits for its target row to render before giving up. */
+export const ASSESSMENT_EVIDENCE_ANCHOR_WAIT_FRAMES = 30;
+
+/** Display copy for each tab of the raw-evidence box. */
+export const ASSESSMENT_EVIDENCE_TAB_LABELS: Record<AssessmentEvidenceTab, string> = {
+  [AssessmentEvidenceTab.Transcripts]: "Transcripts",
+  [AssessmentEvidenceTab.Prompts]: "Prompts",
+  [AssessmentEvidenceTab.Terminal]: "Terminal",
+  [AssessmentEvidenceTab.Brief]: "Brief",
+  [AssessmentEvidenceTab.Signals]: "All signals",
+};
+
+/** What the start of each kind of time bar is labelled. */
+export const ASSESSMENT_TIME_WINDOW_START_LABELS: Record<AssessmentTimeWindowKind, string> = {
+  [AssessmentTimeWindowKind.Invitation]: "Invited",
+  [AssessmentTimeWindowKind.Working]: "Accepted",
+  [AssessmentTimeWindowKind.Delivered]: "Accepted",
+};
+
+/** What the end of each kind of time bar is labelled. */
+export const ASSESSMENT_TIME_WINDOW_END_LABELS: Record<AssessmentTimeWindowKind, string> = {
+  [AssessmentTimeWindowKind.Invitation]: "Expires",
+  [AssessmentTimeWindowKind.Working]: "Due",
+  [AssessmentTimeWindowKind.Delivered]: "Due",
+};

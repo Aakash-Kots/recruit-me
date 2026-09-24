@@ -1,3 +1,6 @@
+import type { StatusTone } from "@/lib/enums/status";
+import { MetricReadout } from "@/shared-components/metric-readout";
+
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
@@ -6,6 +9,8 @@ type MetricTileProps = {
   label: string;
   value: string;
   detail: string | null;
+  /** Colours the value when the number itself is the warning; omitted, it reads neutral. */
+  tone?: StatusTone;
 };
 
 // /////////////////////////////////////////////
@@ -14,15 +19,11 @@ type MetricTileProps = {
 
 // Shared by the code-shape tiles and the workbench mirror so both read identically;
 // nothing here is clickable, since these report rather than navigate.
-/** One labelled headline number with an optional line of context beneath it. */
-export function MetricTile({ label, value, detail }: MetricTileProps) {
+/** One divided cell of a MetricTileGrid, holding a single labelled metric. */
+export function MetricTile(props: MetricTileProps) {
   return (
-    <div className="border-border flex flex-col gap-1 border-r border-b px-3.5 py-3">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <span className="text-xl font-semibold tabular-nums">{value}</span>
-      {detail === null ? null : (
-        <span className="text-muted-foreground text-xs">{detail}</span>
-      )}
+    <div className="border-border border-r border-b px-3.5 py-3">
+      <MetricReadout {...props} />
     </div>
   );
 }

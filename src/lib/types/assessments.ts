@@ -4,6 +4,7 @@ import type {
   AssessmentEnvironment,
   AssessmentRepositoryStatus,
   AssessmentStatus,
+  AssessmentTimeWindowKind,
   CheckRunConclusion,
   CheckRunStatus,
   PullRequestCiVerdict,
@@ -12,8 +13,12 @@ import type {
   PullRequestState,
 } from "@/lib/enums/assessments";
 import type { GithubAccountType } from "@/lib/enums/github-app";
-import type { PipelineStageSummary } from "@/lib/types/pipelines";
-import type { WorkbenchDisclosure } from "@/lib/types/workbench";
+import type { StatusTone } from "@/lib/enums/status";
+import type { RoleStageSummary } from "@/lib/types/roles";
+import type {
+  AvailableWorkbenchDisclosure,
+  WorkbenchDisclosure,
+} from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -72,6 +77,23 @@ export type AssessmentBriefSummary = {
   updatedAt: Date;
 };
 
+/** How many assessments a brief has been sent as, and how many of those are still live. */
+export type AssessmentBriefIssueCounts = {
+  issuedCount: number;
+  /** Not yet in a terminal status, matching the Live tab of the issued list. */
+  liveCount: number;
+};
+
+/** One brief as the workspace brief list renders it. */
+export type AssessmentBriefListItem = AssessmentBriefSummary &
+  AssessmentBriefIssueCounts;
+
+/** The counts shown on the Assessments section's Issued and Briefs tabs. */
+export type AssessmentTabCounts = {
+  issuedCount: number;
+  briefCount: number;
+};
+
 /** Everything the brief editor and the candidate preview read. */
 export type AssessmentBriefDetail = {
   brief: AssessmentBriefSummary;
@@ -102,10 +124,14 @@ export type AssessmentRepositoryView = {
 /** One assessment as the business list and lead timeline render it. */
 export type AssessmentSummary = {
   id: string;
+  leadId: string;
   status: AssessmentStatus;
   briefId: string;
   briefTitle: string;
+  /** The brief's time budget, so active time can be read against it. */
+  expectedHours: number;
   candidateName: string;
+  environment: AssessmentEnvironment;
   dueAt: Date | null;
   isOverdue: boolean;
   /** Null for a legacy assessment issued before invitations had an expiry. */
@@ -120,11 +146,15 @@ export type AssessmentSummary = {
 export type AssessmentBusinessDetail = {
   id: string;
   leadId: string;
+  candidateProfileId: string;
   status: AssessmentStatus;
   briefId: string;
   briefTitle: string;
   briefVersion: number;
+  /** The brief's time budget, or null when the brief row is gone. */
+  expectedHours: number | null;
   candidateName: string;
+  candidateImage: string | null;
   disclosureVersion: number | null;
   environment: AssessmentEnvironment;
   dueAt: Date | null;
@@ -137,9 +167,67 @@ export type AssessmentBusinessDetail = {
   invitation: AssessmentInvitationView | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** The pipeline the lead sits in, so completion can offer its stages. */
-  pipelineId: string;
-  stages: PipelineStageSummary[];
+  /** The role the lead sits in, so completion can offer its stages. */
+  roleId: string;
+  roleName: string;
+  /** The lead's stage right now, which completing the assessment may have moved. */
+  currentStageId: string | null;
+  stages: RoleStageSummary[];
+};
+
+/** Input to lay an assessment's current deadline out as a time bar. */
+export type BuildAssessmentTimeWindowInput = {
+  assessment: Pick<
+    AssessmentSummary,
+    "status" | "milestones" | "dueAt" | "invitationExpiresAt"
+  >;
+  /** When each counted pull request was opened, in any order. */
+  pullRequestOpenedAts: readonly Date[];
+  now: Date;
+};
+
+/** An assessment's deadline window, with a marker for now or for the submission. */
+export type AssessmentTimeWindow = {
+  kind: AssessmentTimeWindowKind;
+  startAt: Date;
+  endAt: Date;
+  /** Now while the window runs, the submission once it is delivered. */
+  markerAt: Date;
+  /** How far along the window the marker sits, clamped to 0–1. */
+  elapsedFraction: number;
+  /** Whether the marker is past the end: overdue, or delivered late. */
+  isOverrun: boolean;
+  /** Where each pull request was opened along the window, clamped to 0–1, ascending. */
+  pullRequestFractions: number[];
+  /** The day of the window the marker falls on, counting from 1. */
+  dayNumber: number;
+  dayCount: number;
+};
+
+/** What decides which sections of the assessment detail page render. */
+export type ListAssessmentDetailSectionsInput = {
+  status: AssessmentStatus;
+  workbench: AvailableWorkbenchDisclosure | null;
+};
+
+/** What describing an assessment's delivery reads. */
+export type DescribeDeliveryInput = {
+  status: AssessmentStatus;
+  timeWindow: AssessmentTimeWindow | null;
+  /** The pull request the candidate submitted, or null before submission or before it syncs. */
+  submittedPullRequest: AssessmentPullRequestView | null;
+};
+
+/** The short status an answer card shows in its corner. */
+export type AssessmentSectionPill = {
+  tone: StatusTone;
+  label: string;
+};
+
+/** An assessment's delivery as the delivered card's pill and its opening sentence. */
+export type DeliveryReading = {
+  headline: string;
+  pill: AssessmentSectionPill;
 };
 
 /** One assessment as the candidate list renders it. */
@@ -526,6 +614,15 @@ export type AssessmentHumanReviewBoard = {
   overallWeightedMean: number | null;
   /** Whether some single reviewer covered every criterion, which gates completion. */
   hasCompleteScoreSet: boolean;
+};
+
+/** One rubric criterion's mean score across every reviewer who scored it. */
+export type RubricCriterionMean = {
+  criterionId: string;
+  title: string;
+  /** Null when nobody has scored the criterion yet. */
+  mean: number | null;
+  scoredCount: number;
 };
 
 // /////////////////////////////////////////////

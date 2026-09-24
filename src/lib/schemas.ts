@@ -48,11 +48,11 @@ import {
 } from "@/lib/constants/harness";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
-  PIPELINE_DESCRIPTION_MAX_CHARACTERS,
-  PIPELINE_NAME_MAX_CHARACTERS,
-  PIPELINE_STAGE_MAX_COUNT,
-  PIPELINE_STAGE_NAME_MAX_CHARACTERS,
-} from "@/lib/constants/pipelines";
+  ROLE_DESCRIPTION_MAX_CHARACTERS,
+  ROLE_NAME_MAX_CHARACTERS,
+  ROLE_STAGE_MAX_COUNT,
+  ROLE_STAGE_NAME_MAX_CHARACTERS,
+} from "@/lib/constants/roles";
 import {
   ORGANIZATION_JOIN_LINK_MAX_TTL_SECONDS,
   ORGANIZATION_JOIN_LINK_ROLES,
@@ -159,7 +159,11 @@ import {
 } from "@/lib/constants/recruiter-chat";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { PipelineStageKind, PipelineStatus } from "@/lib/enums/pipelines";
+import {
+  RoleCategory,
+  RoleStageKind,
+  RoleStatus,
+} from "@/lib/enums/roles";
 import {
   SearchIntentFacet,
   SearchStage,
@@ -812,8 +816,8 @@ export type SearchTerminalResult = z.infer<typeof searchTerminalResultSchema>;
 export const searchTerminalLeadSchema = z.object({
   leadId: z.string(),
   candidateProfileId: z.string(),
-  pipelineId: z.string(),
-  pipelineName: z.string(),
+  roleId: z.string(),
+  roleName: z.string(),
   stageName: z.string(),
   status: z.enum(LeadStatus),
 }) satisfies z.ZodType<CandidateLeadSummary>;
@@ -969,56 +973,72 @@ export const joinLinkTokenSchema = z.object({
 export type JoinLinkTokenInput = z.infer<typeof joinLinkTokenSchema>;
 
 // /////////////////////////////////////////////
-/* Pipelines */
+/* Roles */
 // /////////////////////////////////////////////
 
-/** A pipeline being created inside a workspace. */
-export const createPipelineSchema = z.object({
+/** A role being created inside a workspace. */
+export const createRoleSchema = z.object({
   organizationId: z.string().min(1),
   name: z
     .string()
     .trim()
-    .min(1, "Enter a pipeline name")
-    .max(PIPELINE_NAME_MAX_CHARACTERS),
+    .min(1, "Enter a role name")
+    .max(ROLE_NAME_MAX_CHARACTERS),
   description: z
     .string()
     .trim()
-    .max(PIPELINE_DESCRIPTION_MAX_CHARACTERS)
+    .max(ROLE_DESCRIPTION_MAX_CHARACTERS)
     .nullable(),
+  category: z.enum(RoleCategory),
 });
-export type CreatePipelineInput = z.infer<typeof createPipelineSchema>;
+export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 
-/** The fields of a pipeline its settings page changes. */
-export const updatePipelineSchema = z.object({
+/** The fields of a role its settings page changes. */
+export const updateRoleSchema = z.object({
   organizationId: z.string().min(1),
-  pipelineId: z.string().min(1),
+  roleId: z.string().min(1),
   name: z
     .string()
     .trim()
-    .min(1, "Enter a pipeline name")
-    .max(PIPELINE_NAME_MAX_CHARACTERS),
+    .min(1, "Enter a role name")
+    .max(ROLE_NAME_MAX_CHARACTERS),
   description: z
     .string()
     .trim()
-    .max(PIPELINE_DESCRIPTION_MAX_CHARACTERS)
+    .max(ROLE_DESCRIPTION_MAX_CHARACTERS)
     .nullable(),
-  status: z.enum(PipelineStatus),
+  status: z.enum(RoleStatus),
+  category: z.enum(RoleCategory),
 });
-export type UpdatePipelineInput = z.infer<typeof updatePipelineSchema>;
+export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
+
+// Sparse by design: a role the model skipped keeps the general category.
+/** The category backfill model's answer: a category for each role name it was shown. */
+export const roleCategoryClassificationSchema = z.object({
+  classifications: z.array(
+    z.object({
+      roleId: z.string(),
+      category: z.enum(RoleCategory),
+    }),
+  ),
+});
+export type RoleCategoryClassification = z.infer<
+  typeof roleCategoryClassificationSchema
+>;
 
 // A null id is a stage that does not exist yet, which is what lets the editor
 // submit added, renamed and reordered stages as one list.
 /** One stage as the editor submits it. */
-export const pipelineStageEditSchema = z.object({
+export const roleStageEditSchema = z.object({
   id: z.string().min(1).nullable(),
   name: z
     .string()
     .trim()
     .min(1, "Enter a stage name")
-    .max(PIPELINE_STAGE_NAME_MAX_CHARACTERS),
-  kind: z.enum(PipelineStageKind),
+    .max(ROLE_STAGE_NAME_MAX_CHARACTERS),
+  kind: z.enum(RoleStageKind),
 });
-export type PipelineStageEdit = z.infer<typeof pipelineStageEditSchema>;
+export type RoleStageEdit = z.infer<typeof roleStageEditSchema>;
 
 /** Where the leads of a stage being deleted should go instead. */
 export const stageReassignmentSchema = z.object({
@@ -1027,33 +1047,40 @@ export const stageReassignmentSchema = z.object({
 });
 export type StageReassignment = z.infer<typeof stageReassignmentSchema>;
 
-/** The whole stage list of one pipeline, submitted as a single edit. */
-export const updatePipelineStagesSchema = z.object({
+/** The whole stage list of one role, submitted as a single edit. */
+export const updateRoleStagesSchema = z.object({
   organizationId: z.string().min(1),
-  pipelineId: z.string().min(1),
+  roleId: z.string().min(1),
   stages: z
-    .array(pipelineStageEditSchema)
-    .min(1, "A pipeline needs at least one stage")
-    .max(PIPELINE_STAGE_MAX_COUNT),
+    .array(roleStageEditSchema)
+    .min(1, "A role needs at least one stage")
+    .max(ROLE_STAGE_MAX_COUNT),
   reassignments: z.array(stageReassignmentSchema),
 });
-export type UpdatePipelineStagesInput = z.infer<
-  typeof updatePipelineStagesSchema
+export type UpdateRoleStagesInput = z.infer<
+  typeof updateRoleStagesSchema
 >;
 
 // /////////////////////////////////////////////
 /* Leads */
 // /////////////////////////////////////////////
 
-/** A candidate being put into a pipeline from the search page. */
+/** A candidate being put into a role from the search page. */
 export const shortlistCandidateSchema = z.object({
   organizationId: z.string().min(1),
-  pipelineId: z.string().min(1),
+  roleId: z.string().min(1),
   candidateProfileId: z.string().min(1),
 });
 export type ShortlistCandidateInput = z.infer<typeof shortlistCandidateSchema>;
 
-/** A lead being moved to another stage of its own pipeline. */
+/** A tracked candidate whose resume a workspace member is opening. */
+export const candidateResumeUrlSchema = z.object({
+  organizationId: z.string().min(1),
+  candidateProfileId: z.string().min(1),
+});
+export type CandidateResumeUrlInput = z.infer<typeof candidateResumeUrlSchema>;
+
+/** A lead being moved to another stage of its own role. */
 export const moveLeadSchema = z.object({
   organizationId: z.string().min(1),
   leadId: z.string().min(1),
@@ -3806,6 +3833,16 @@ export const openRouterEndpointsResponseSchema = z.object({
 });
 export type OpenRouterEndpointsResponse = z.infer<
   typeof openRouterEndpointsResponseSchema
+>;
+
+// The OpenAI SDK has no method for OpenRouter's image route, so its response is
+// validated here rather than trusted.
+/** OpenRouter's image generation response, down to the base64 images it drew. */
+export const openRouterImageGenerationSchema = z.object({
+  data: z.array(z.object({ b64_json: z.string() })).min(1),
+});
+export type OpenRouterImageGeneration = z.infer<
+  typeof openRouterImageGenerationSchema
 >;
 
 // /////////////////////////////////////////////

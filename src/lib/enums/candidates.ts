@@ -1,0 +1,28 @@
+// /////////////////////////////////////////////
+/* Enums */
+// /////////////////////////////////////////////
+
+/** Qualifier keys the tracked candidates filter box understands. */
+export enum CandidatesFilterKey {
+  Role = "role",
+  Stage = "stage",
+}
+
+/** Which of a candidate's leads the tracked list counts: only active ones, or every one. */
+export enum CandidateLeadScope {
+  Active = "active",
+  All = "all",
+}
+
+/** Search params that hold the tracked candidates list's scope and filters. */
+export enum CandidatesSearchParam {
+  Scope = "scope",
+  Role = "role",
+  Stage = "stage",
+  Query = "q",
+}
+
+/** Search params a tracked candidate's own page reads. */
+export enum CandidatePersonSearchParam {
+  Assessment = "assessment",
+}

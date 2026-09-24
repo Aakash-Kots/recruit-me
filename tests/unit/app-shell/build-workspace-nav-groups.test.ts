@@ -30,22 +30,35 @@ function labelsOf(role: OrganizationRole): string[][] {
 // /////////////////////////////////////////////
 
 describe("buildWorkspaceNavGroups", () => {
-  test("members see the sections in storyboard order without Settings", () => {
-    expect(labelsOf(OrganizationRole.Member)).toEqual([
-      ["Search", "Pipelines", "Briefs", "Assessments", "Calls"],
-      ["Members"],
+  test.each([
+    OrganizationRole.Owner,
+    OrganizationRole.Admin,
+    OrganizationRole.Member,
+  ])("%s sees the sections, then Settings under Workspace", (role) => {
+    expect(labelsOf(role)).toEqual([
+      ["Overview", "Candidates", "Roles", "Assessments", "Calls"],
+      ["Settings"],
     ]);
   });
 
-  test.each([OrganizationRole.Owner, OrganizationRole.Admin])(
-    "%s also sees Settings under Workspace",
-    (role) => {
-      expect(labelsOf(role)).toEqual([
-        ["Search", "Pipelines", "Briefs", "Assessments", "Calls"],
-        ["Members", "Settings"],
-      ]);
-    },
-  );
+  test("a member's Settings link opens the Members tab, the only one they can see", () => {
+    const settings = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .find((item) => item.label === "Settings");
+    expect(settings?.href).toBe("/org/northwind/settings/members");
+  });
+
+  test.each([
+    "/org/northwind/settings",
+    "/org/northwind/settings/members",
+    "/org/northwind/settings/github",
+  ])("%s keeps Settings active", (pathname) => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive(pathname, item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Settings"]);
+  });
 
   test("the second group is headed Workspace and the first has no heading", () => {
     const groups = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member));
@@ -57,22 +70,52 @@ describe("buildWorkspaceNavGroups", () => {
       .flatMap((group) => group.items)
       .map((item) => item.href);
     expect(hrefs).toEqual([
-      "/org/northwind/search",
-      "/org/northwind/pipelines",
-      "/org/northwind/briefs",
+      "/org/northwind",
+      "/org/northwind/candidates",
+      "/org/northwind/roles",
       "/org/northwind/assessments",
       "/org/northwind/calls",
-      "/org/northwind/members",
       "/org/northwind/settings",
     ]);
   });
 
-  test("a lead page keeps Pipelines active and no other item", () => {
+  test.each([
+    "/org/northwind/assessments",
+    "/org/northwind/assessments/briefs",
+    "/org/northwind/assessments/briefs/brief-1",
+  ])("%s keeps Assessments active", (pathname) => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Owner))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive(pathname, item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Assessments"]);
+  });
+
+  test.each([
+    "/org/northwind/candidates",
+    "/org/northwind/candidates/search",
+  ])("%s keeps Candidates active", (pathname) => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive(pathname, item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Candidates"]);
+  });
+
+  test("the workspace root keeps only Overview active", () => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive("/org/northwind", item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Overview"]);
+  });
+
+  test("a lead page keeps Roles active and no other item", () => {
     const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Owner))
       .flatMap((group) => group.items)
       .filter((item) => isNavItemActive("/org/northwind/leads/lead-1", item))
       .map((item) => item.label);
-    expect(activeLabels).toEqual(["Pipelines"]);
+    expect(activeLabels).toEqual(["Roles"]);
   });
 
   test("an assessment events page keeps Assessments active", () => {

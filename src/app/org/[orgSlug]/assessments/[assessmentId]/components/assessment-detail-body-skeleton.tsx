@@ -1,0 +1,27 @@
+import { Skeleton } from "@/shadcn-components/skeleton";
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** The answer board's four cards and the evidence box as placeholders while their reads resolve. */
+export function AssessmentDetailBodySkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-10">
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[0, 1, 2, 3].map((card) => (
+          <div key={card} className="flex flex-col gap-4 rounded-xl border p-4">
+            <Skeleton className="h-4 w-1/3 motion-reduce:animate-none" />
+            <Skeleton className="h-5 w-4/5 motion-reduce:animate-none" />
+            <Skeleton className="h-10 w-full rounded-md motion-reduce:animate-none" />
+            <Skeleton className="ml-auto h-4 w-16 motion-reduce:animate-none" />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-5 w-24 motion-reduce:animate-none" />
+        <Skeleton className="h-72 w-full rounded-xl motion-reduce:animate-none" />
+      </div>
+    </div>
+  );
+}

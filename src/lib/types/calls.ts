@@ -35,11 +35,11 @@ export type CallView = {
   scheduledByName: string | null;
 };
 
-/** One row of the workspace-wide calls list, which spans pipelines. */
+/** One row of the workspace-wide calls list, which spans roles. */
 export type WorkspaceCallRow = {
   call: CallView;
   candidateName: string;
-  pipelineName: string;
+  roleName: string;
 };
 
 // Built by its own service with an allowlisted column set: everything absent

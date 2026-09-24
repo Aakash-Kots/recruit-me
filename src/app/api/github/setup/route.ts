@@ -8,9 +8,9 @@ import {
   GithubConnectOutcome,
   GithubSetupAction,
 } from "@/lib/enums/github-app";
-import { OrgSection } from "@/lib/enums/organizations";
+import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
 import { AppRoute } from "@/lib/enums/routes";
-import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
 import { githubInstallationCallbackSchema } from "@/lib/schemas";
 import { getUser } from "@/server/auth";
 import { verifyGithubInstallState } from "@/server/github/install-state";
@@ -100,7 +100,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     return toOutcomeUrl(
       request,
-      buildOrgRoute({ slug: organizationSlug, section: OrgSection.Settings }),
+      buildOrgTabRoute({
+        slug: organizationSlug,
+        section: OrgSection.Settings,
+        tab: OrgSettingsTab.Github,
+      }),
       GithubConnectOutcome.Connected,
     );
   } catch {
