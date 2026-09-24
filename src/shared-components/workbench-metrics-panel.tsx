@@ -149,6 +149,16 @@ export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
             value={toTileValue(metrics.planModePromptCount)}
             detail="sent in plan mode"
           />
+          <MetricTile
+            label="Rejected edits"
+            value={toTileValue(metrics.rejectedEditCount)}
+            detail="agent edits turned down"
+          />
+          <MetricTile
+            label="Modified edits"
+            value={toTileValue(metrics.modifiedEditCount)}
+            detail="changed before accepting"
+          />
         </MetricTileGrid>
       </ListBox>
       <p className="text-muted-foreground text-xs">

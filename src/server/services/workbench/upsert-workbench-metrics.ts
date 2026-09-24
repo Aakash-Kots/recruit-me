@@ -50,6 +50,8 @@ export async function upsertWorkbenchMetrics({
     permissionPromptCount: metrics.permissionPromptCount,
     compactionCount: metrics.compactionCount,
     planModePromptCount: metrics.planModePromptCount,
+    rejectedEditCount: metrics.rejectedEditCount,
+    modifiedEditCount: metrics.modifiedEditCount,
     workbenchCommitShare: metrics.workbenchCommitShare,
     promptQualityMean: metrics.promptQualityMean,
     firstActivityAt: metrics.firstActivityAt,

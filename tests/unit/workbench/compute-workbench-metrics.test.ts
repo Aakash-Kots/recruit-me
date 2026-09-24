@@ -4,7 +4,7 @@ import {
   WORKBENCH_REVIEW_MIN_DWELL_MS,
 } from "@/lib/constants/workbench";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import { ClaudePermissionMode } from "@/lib/enums/harness";
+import { ClaudePermissionMode, CodeEditStatus } from "@/lib/enums/harness";
 import {
   AgentTurnErrorKind,
   AssessmentSessionEventKind,
@@ -31,6 +31,17 @@ const FULL_HOOK_SET: Partial<ComputeWorkbenchMetricsInput> = {
   presentSources: [SessionEventSource.Harness],
   heartbeatSources: [],
   disclosureVersion: AssessmentDisclosureVersion.V5,
+};
+
+// The same run under V6, the first disclosure that promises the edit ledger.
+const EDIT_LEDGER: Partial<ComputeWorkbenchMetricsInput> = {
+  ...FULL_HOOK_SET,
+  disclosureVersion: AssessmentDisclosureVersion.V6,
+  codeEditStatusCounts: [
+    { status: CodeEditStatus.Applied, count: 5 },
+    { status: CodeEditStatus.Rejected, count: 2 },
+    { status: CodeEditStatus.Modified, count: 1 },
+  ],
 };
 
 // /////////////////////////////////////////////
@@ -199,6 +210,7 @@ function inputOf(
     worktreeCount: 0,
     presentSources: [SessionEventSource.Browser, SessionEventSource.Daemon],
     heartbeatSources: [SessionEventSource.Browser],
+    codeEditStatusCounts: [],
     disclosureVersion: AssessmentDisclosureVersion.V4,
     ...overrides,
   };
@@ -695,5 +707,38 @@ describe("computeWorkbenchMetrics provenance", () => {
     expect(metrics.subagentCount).toBe(0);
     expect(metrics.subagentTypeCounts).toEqual({});
     expect(metrics.compactionCount).toBe(0);
+  });
+
+  test("rejected and modified edits are counted from the ledger under V6", () => {
+    const metrics = computeWorkbenchMetrics(inputOf([], EDIT_LEDGER));
+
+    expect(metrics.rejectedEditCount).toBe(2);
+    expect(metrics.modifiedEditCount).toBe(1);
+  });
+
+  test("the edit-ledger fields are null below disclosure V6", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf([], { ...EDIT_LEDGER, disclosureVersion: AssessmentDisclosureVersion.V5 }),
+    );
+
+    expect(metrics.rejectedEditCount).toBeNull();
+    expect(metrics.modifiedEditCount).toBeNull();
+  });
+
+  test("the edit-ledger fields are null when the harness never reported", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf([], { ...EDIT_LEDGER, presentSources: [SessionEventSource.Browser] }),
+    );
+
+    expect(metrics.rejectedEditCount).toBeNull();
+  });
+
+  test("a V6 harness run with an empty ledger reports zeros, not nulls", () => {
+    const metrics = computeWorkbenchMetrics(
+      inputOf([], { ...EDIT_LEDGER, codeEditStatusCounts: [] }),
+    );
+
+    expect(metrics.rejectedEditCount).toBe(0);
+    expect(metrics.modifiedEditCount).toBe(0);
   });
 });

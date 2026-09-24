@@ -377,3 +377,176 @@ export const taskCompletedFixture: ClaudeHookEvent = {
   task_subject: "write multiply",
   task_description: "Write multiply function",
 };
+
+// The edit-ledger fixtures below were captured from the same Claude Code build;
+// the result lives under `tool_response`, and a PreToolUse shares its PostToolUse's tool_use_id.
+const EDIT_TOOL_USE_ID = "toolu_019uygypTx9RufUcTUg2RD75";
+const GREET_ORIGINAL =
+  'export function greet(name: string) {\n  return "hello " + name;\n}\n\nexport const LABEL = "hello";\nexport const OTHER = "hello";\n';
+const GREET_EDIT_INPUT = {
+  file_path: `${CWD}/src/greet.ts`,
+  old_string: '  return "hello " + name;',
+  new_string: '  return "hi " + name;',
+  replace_all: false,
+};
+
+/** The agent proposing an Edit, before the permission check or the write. */
+export const preToolUseEditFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PreToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  permission_mode: "acceptEdits",
+  tool_name: "Edit",
+  tool_input: GREET_EDIT_INPUT,
+  tool_use_id: EDIT_TOOL_USE_ID,
+};
+
+/** The same Edit applied, with the prior file text and Claude Code's own hunks. */
+export const postToolUseEditAppliedFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PostToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  permission_mode: "acceptEdits",
+  tool_name: "Edit",
+  tool_input: GREET_EDIT_INPUT,
+  tool_response: {
+    filePath: `${CWD}/src/greet.ts`,
+    oldString: GREET_EDIT_INPUT.old_string,
+    newString: GREET_EDIT_INPUT.new_string,
+    originalFile: GREET_ORIGINAL,
+    structuredPatch: [
+      {
+        oldStart: 1,
+        oldLines: 5,
+        newStart: 1,
+        newLines: 5,
+        lines: [
+          " export function greet(name: string) {",
+          '-  return "hello " + name;',
+          '+  return "hi " + name;',
+          " }",
+          " ",
+          ' export const LABEL = "hello";',
+        ],
+      },
+    ],
+    userModified: false,
+    replaceAll: false,
+  },
+  tool_use_id: EDIT_TOOL_USE_ID,
+  duration_ms: 4,
+};
+
+/** A Write creating a new file: no prior text and no hunks. */
+export const postToolUseWriteCreateFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PostToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  tool_name: "Write",
+  tool_input: { file_path: `${CWD}/src/created.txt`, content: "alpha\nbeta\n" },
+  tool_response: {
+    type: "create",
+    filePath: `${CWD}/src/created.txt`,
+    content: "alpha\nbeta\n",
+    structuredPatch: [],
+    originalFile: null,
+    userModified: false,
+  },
+  tool_use_id: "toolu_01FwdVWaJNK7FktBsof9asfe",
+  duration_ms: 6,
+};
+
+/** A Write overwriting an existing file, reported with its hunks. */
+export const postToolUseWriteUpdateFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PostToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  tool_name: "Write",
+  tool_input: { file_path: `${CWD}/src/overwrite.txt`, content: "new contents\n" },
+  tool_response: {
+    type: "update",
+    filePath: `${CWD}/src/overwrite.txt`,
+    content: "new contents\n",
+    structuredPatch: [
+      {
+        oldStart: 1,
+        oldLines: 1,
+        newStart: 1,
+        newLines: 1,
+        lines: ["-old contents", "+new contents"],
+      },
+    ],
+    originalFile: "old contents\n",
+    userModified: false,
+  },
+  tool_use_id: "toolu_01FNKdVVCHpZnA9s3EBp51sM",
+  duration_ms: 4,
+};
+
+/** A NotebookEdit, which names its target `notebook_path` and reports whole-file JSON. */
+export const postToolUseNotebookEditFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PostToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  tool_name: "NotebookEdit",
+  tool_input: { notebook_path: `${CWD}/src/nb.ipynb`, cell_id: "c1", new_source: "x = 2" },
+  tool_response: {
+    new_source: "x = 2",
+    old_source: "x = 1\n",
+    cell_type: "code",
+    language: "python",
+    edit_mode: "replace",
+    cell_id: "c1",
+    error: "",
+    notebook_path: `${CWD}/src/nb.ipynb`,
+    original_file:
+      '{"cells":[{"cell_type":"code","execution_count":null,"id":"c1","metadata":{},"outputs":[],"source":["x = 1\\n"]}],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}\n',
+    updated_file:
+      '{\n "cells": [\n  {\n   "cell_type": "code",\n   "execution_count": null,\n   "id": "c1",\n   "metadata": {},\n   "outputs": [],\n   "source": "x = 2"\n  }\n ],\n "metadata": {\n  "language_info": {\n   "name": "python"\n  }\n },\n "nbformat": 4,\n "nbformat_minor": 5\n}',
+  },
+  tool_use_id: "toolu_01C8K3BWk4MZya3MyM6YUBSd",
+  duration_ms: 4,
+};
+
+/** An Edit that failed on disk (a read-only directory); a validation failure fires no hook at all. */
+export const postToolUseFailureEditFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PostToolUseFailure,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  tool_name: "Edit",
+  tool_input: {
+    file_path: `${CWD}/src/ro/locked.txt`,
+    old_string: "locked",
+    new_string: "unlocked",
+    replace_all: false,
+  },
+  tool_use_id: "toolu_01UR4SUKZL4W4m1JRNJmjryL",
+  error: `EACCES: permission denied, open '${CWD}/src/ro/locked.txt.tmp.37376.5e8f1eb09054'`,
+  is_interrupt: false,
+  duration_ms: 3,
+};
+
+/** A sub-agent proposing an Edit, tagged with its agent_id and the parent's prompt_id. */
+export const preToolUseSubagentEditFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PreToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  permission_mode: "acceptEdits",
+  agent_id: BACKGROUND_AGENT_ID,
+  agent_type: "general-purpose",
+  tool_name: "Edit",
+  tool_input: {
+    file_path: `${CWD}/src/overwrite.txt`,
+    old_string: "new contents",
+    new_string: "subagent contents",
+    replace_all: false,
+  },
+  tool_use_id: "toolu_01LHTULhrt3UJ8TzYPzh9FDD",
+};

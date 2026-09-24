@@ -27,6 +27,7 @@ const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
   worktreeCount: 0,
   presentSources: [],
   heartbeatSources: [],
+  codeEditStatusCounts: [],
   disclosureVersion: AssessmentDisclosureVersion.V1,
 });
 
@@ -63,6 +64,8 @@ function toWorkbenchMetricsView(
     permissionPromptCount: metrics.permissionPromptCount,
     compactionCount: metrics.compactionCount,
     planModePromptCount: metrics.planModePromptCount,
+    rejectedEditCount: metrics.rejectedEditCount,
+    modifiedEditCount: metrics.modifiedEditCount,
     firstActivityAt: metrics.firstActivityAt,
     lastActivityAt: metrics.lastActivityAt,
   };

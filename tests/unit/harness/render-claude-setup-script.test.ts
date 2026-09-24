@@ -127,11 +127,26 @@ describe("renderClaudeSetupScript", () => {
     expect(parsed.hooks[ClaudeHookEventName.SubagentStop]).toBeUndefined();
   });
 
-  test("registers the full hook set from disclosure V5", () => {
+  test("registers the full hook set from disclosure V5, without the edit ledger", () => {
     const script = renderClaudeSetupScript({
       apiOrigin: API_ORIGIN,
       setupToken: SETUP_TOKEN,
       disclosureVersion: AssessmentDisclosureVersion.V5,
+      transport: HarnessHookTransport.Http,
+    });
+
+    const parsed = JSON.parse(runEmitSettings(script));
+    expect(Object.keys(parsed.hooks)).toHaveLength(
+      HARNESS_CLAUDE_HOOK_EVENTS.length - 1,
+    );
+    expect(parsed.hooks[ClaudeHookEventName.PreToolUse]).toBeUndefined();
+  });
+
+  test("registers every hook from disclosure V6", () => {
+    const script = renderClaudeSetupScript({
+      apiOrigin: API_ORIGIN,
+      setupToken: SETUP_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V6,
       transport: HarnessHookTransport.Http,
     });
 

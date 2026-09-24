@@ -30,6 +30,7 @@ import {
   postToolUseEditFixture,
   postToolUseFailureFixture,
   preCompactFixture,
+  preToolUseEditFixture,
   sessionEndFixture,
   sessionStartCompactFixture,
   sessionStartResumeContextFixture,
@@ -155,6 +156,15 @@ describe("mapClaudeHookEvent", () => {
     expect(result.sessionEvents).toEqual([]);
     expect(result.transcriptEntries).toEqual([]);
     expect(result.closesSession).toBe(false);
+  });
+
+  test("a PreToolUse records nothing here, since only the edit ledger reads it", async () => {
+    const result = await map(preToolUseEditFixture, {
+      disclosureVersion: AssessmentDisclosureVersion.V6,
+    });
+
+    expect(result.sessionEvents).toEqual([]);
+    expect(result.transcriptEntries).toEqual([]);
   });
 
   test("a UserPromptSubmit emits a prompt event and a user transcript row", async () => {

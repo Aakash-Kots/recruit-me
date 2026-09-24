@@ -4,6 +4,7 @@ import { shouldIngestClaudeHookEvent } from "@/lib/helpers/harness/should-ingest
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import {
   postToolUseEditFixture,
+  preToolUseEditFixture,
   subagentStartFixture,
 } from "./claude-hook-fixtures";
 
@@ -44,6 +45,21 @@ describe("shouldIngestClaudeHookEvent", () => {
         disclosureVersion: AssessmentDisclosureVersion.V2,
       }),
     ).toBe(false);
+  });
+
+  test("keeps an edit proposal only once the edit ledger is disclosed", () => {
+    expect(
+      shouldIngestClaudeHookEvent({
+        event: preToolUseEditFixture,
+        disclosureVersion: AssessmentDisclosureVersion.V5,
+      }),
+    ).toBe(false);
+    expect(
+      shouldIngestClaudeHookEvent({
+        event: preToolUseEditFixture,
+        disclosureVersion: AssessmentDisclosureVersion.V6,
+      }),
+    ).toBe(true);
   });
 
   test("drops a full-hook-set event the candidate was never told about", () => {

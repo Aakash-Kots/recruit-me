@@ -34,6 +34,8 @@ const NULL_HEAVY_METRICS: WorkbenchMetricsView = {
   permissionPromptCount: null,
   compactionCount: null,
   planModePromptCount: null,
+  rejectedEditCount: null,
+  modifiedEditCount: null,
   firstActivityAt: null,
   lastActivityAt: null,
 };

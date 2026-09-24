@@ -14,6 +14,7 @@ import {
   SessionEventSource,
 } from "@/lib/enums/workbench";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
+import { mapClaudeEditHook } from "@/lib/helpers/harness/map-claude-edit-hook";
 import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event";
 import { shouldIngestClaudeHookEvent } from "@/lib/helpers/harness/should-ingest-claude-hook-event";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
@@ -30,6 +31,10 @@ import {
 } from "@/server/db/schema";
 import type { AssessmentAgentSession } from "@/server/db/types";
 import { ensureHarnessAgentSession } from "@/server/services/harness/ensure-harness-agent-session";
+import {
+  recordCodeEdit,
+  rejectPendingCodeEdits,
+} from "@/server/services/harness/record-code-edits";
 import { recordAgentTranscript } from "@/server/services/workbench/record-agent-transcript";
 import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
 import { recordWorkbenchPrompts } from "@/server/services/workbench/record-workbench-prompts";
@@ -94,6 +99,13 @@ const NOTHING_INGESTED: SessionEventIngestResult = {
 const STOP_HOOK_EVENTS = [
   ClaudeHookEventName.Stop,
   ClaudeHookEventName.StopFailure,
+];
+
+// Every way a session's turn ends; an edit still proposed by then was never applied.
+const TURN_END_HOOK_EVENTS = [
+  ...STOP_HOOK_EVENTS,
+  ClaudeHookEventName.SubagentStop,
+  ClaudeHookEventName.SessionEnd,
 ];
 
 // /////////////////////////////////////////////
@@ -325,6 +337,7 @@ export async function ingestClaudeHookEvent({
     return NOTHING_INGESTED;
   }
   const isFullHookSet = disclosureVersion >= AssessmentDisclosureVersion.V5;
+  const hasEditLedger = disclosureVersion >= AssessmentDisclosureVersion.V6;
 
   const result = await db.transaction(async (tx) => {
     const session = await ensureHarnessAgentSession({
@@ -342,6 +355,20 @@ export async function ingestClaudeHookEvent({
 
     if (isFullHookSet) {
       await updateSessionSettings({ event, session, database: tx });
+    }
+
+    // Not gated on the event inserting: a proposal records no session event, and
+    // the ledger merge already makes a redelivered edit a no-op.
+    const edit = await mapClaudeEditHook({ event, receivedAt, disclosureVersion });
+    if (edit) {
+      await recordCodeEdit({
+        assessmentId,
+        agentSessionId: session.id,
+        worktreeId: session.worktreeId,
+        provider,
+        edit,
+        database: tx,
+      });
     }
 
     const stopMetrics = await computeStopMetrics({
@@ -409,6 +436,18 @@ export async function ingestClaudeHookEvent({
 
     if (isFullHookSet && ingest.acceptedCount > 0) {
       await patchSubagentSession({ event, assessmentId, provider, database: tx });
+    }
+
+    if (
+      hasEditLedger &&
+      ingest.acceptedCount > 0 &&
+      TURN_END_HOOK_EVENTS.includes(event.hook_event_name)
+    ) {
+      await rejectPendingCodeEdits({
+        agentSessionId: session.id,
+        resolvedAt: receivedAt,
+        database: tx,
+      });
     }
 
     await recordWorkbenchPrompts({ assessmentId, database: tx });

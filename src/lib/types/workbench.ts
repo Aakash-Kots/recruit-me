@@ -6,6 +6,7 @@ import type {
   AssessmentStatus,
   DashboardAudience,
 } from "@/lib/enums/assessments";
+import type { CodeEditStatus } from "@/lib/enums/harness";
 import type {
   AgentCredentialStatus,
   AgentHistoryStatus,
@@ -1355,6 +1356,12 @@ export type ScoredPromptInput = {
   qualityScore: number | null;
 };
 
+/** How many ledger edits across the assessment ended in one status. */
+export type CodeEditStatusCount = {
+  status: CodeEditStatus;
+  count: number;
+};
+
 // The stored payload column is the whole union; a query filtered by kind narrows
 // it once at the boundary with these instead of re-deriving the member per file.
 /** The payload of a prompt_submitted event. */
@@ -1595,6 +1602,8 @@ export type ComputeWorkbenchMetricsInput = {
   presentSources: readonly SessionEventSource[];
   /** Which sources emitted a heartbeat, so the presence and diff-review group nulls out when none did. */
   heartbeatSources: readonly SessionEventSource[];
+  /** Edit ledger rows grouped by status, for the rejected and modified edit counts. */
+  codeEditStatusCounts: readonly CodeEditStatusCount[];
   /** The promise the candidate accepted, so full-hook-set fields null out before V5. */
   disclosureVersion: AssessmentDisclosureVersion;
 };
@@ -1634,6 +1643,9 @@ export type WorkbenchMetrics = {
   permissionPromptCount: number | null;
   compactionCount: number | null;
   planModePromptCount: number | null;
+  // Edit-ledger fields: null (not zero) unless the harness reported under disclosure V6+.
+  rejectedEditCount: number | null;
+  modifiedEditCount: number | null;
   workbenchCommitShare: number | null;
   /** Null until 09b scores prompts. */
   promptQualityMean: number | null;
@@ -1669,6 +1681,8 @@ export type WorkbenchMetricsView = {
   permissionPromptCount: number | null;
   compactionCount: number | null;
   planModePromptCount: number | null;
+  rejectedEditCount: number | null;
+  modifiedEditCount: number | null;
   firstActivityAt: Date | null;
   lastActivityAt: Date | null;
 };

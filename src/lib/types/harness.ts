@@ -1,6 +1,8 @@
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import type {
   ClaudeHookEventName,
+  CodeEditOrigin,
+  CodeEditStatus,
   HarnessHookTransport,
   HarnessTokenPurpose,
 } from "@/lib/enums/harness";
@@ -153,3 +155,37 @@ export type ClaudeCaptureSettings = {
   allowedHttpHookUrls?: string[];
   hooks: Partial<Record<ClaudeHookEventName, ClaudeHookMatcherGroup[]>>;
 };
+
+// Harness-neutral, so any agent's mapper can describe an edit the same way; the
+// ledger service owns the ids the row hangs off (assessment, worktree, session).
+/** One agent file edit as a hook reports it, ready to insert or merge onto its ledger row. */
+export type CodeEditUpsert = {
+  clientEditId: string;
+  origin: CodeEditOrigin;
+  status: CodeEditStatus;
+  toolUseId: string;
+  promptId: string | null;
+  toolName: string;
+  /** Relative to the hook's working directory. */
+  path: string;
+  proposedAt: Date | null;
+  resolvedAt: Date | null;
+  beforeSha256: string | null;
+  afterSha256: string | null;
+  /** Redacted unified diff: the proposal while proposed, what landed once resolved. */
+  patch: string;
+  /** The agent's own proposal, kept only when the candidate modified it. */
+  proposedPatch: string | null;
+  patchTruncated: boolean;
+  linesAdded: number;
+  linesRemoved: number;
+};
+
+/** The ledger columns the merge reads off an existing row to decide what an incoming edit changes. */
+export type CodeEditState = Pick<
+  CodeEditUpsert,
+  "status" | "proposedAt" | "patch" | "proposedPatch"
+>;
+
+/** The columns a merge writes onto an existing edit-ledger row. */
+export type CodeEditChanges = Partial<CodeEditUpsert>;
