@@ -360,7 +360,11 @@ export const agentProviderEnum = pgEnum("agent_provider", [
   "copilot",
 ]);
 
-export const codeEditOriginEnum = pgEnum("code_edit_origin", ["agent_tool"]);
+export const codeEditOriginEnum = pgEnum("code_edit_origin", [
+  "agent_tool",
+  "agent_shell",
+  "human",
+]);
 
 export const codeEditStatusEnum = pgEnum("code_edit_status", [
   "proposed",
@@ -1408,6 +1412,15 @@ export const assessmentWorktree = pgTable(
     status: worktreeStatusEnum("status").notNull().default("active"),
     // The commit the branch was cut from; null until the repository has a baseline.
     createdFromSha: text("created_from_sha"),
+    // Only a harness worktree reports these, from the candidate's own git.
+    baseBranchName: text("base_branch_name"),
+    mergeBaseSha: text("merge_base_sha"),
+    headSha: text("head_sha"),
+    // sha256(git-common-dir | toplevel), hashed on device; null for workbench rows
+    // and for a harness row no working-tree snapshot has named yet.
+    gitWorktreeKey: text("git_worktree_key"),
+    // Server clock; a snapshot window credits the agent edits resolved after it.
+    lastSnapshotAt: timestamp("last_snapshot_at"),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
@@ -1422,6 +1435,11 @@ export const assessmentWorktree = pgTable(
       table.assessmentId,
       table.slug,
     ),
+    // Two shells in one clone share a key and collapse to one row; a linked
+    // worktree or a second clone does not.
+    uniqueIndex("assessment_worktree_git_key_idx")
+      .on(table.assessmentId, table.gitWorktreeKey)
+      .where(sql`git_worktree_key is not null`),
   ],
 );
 
