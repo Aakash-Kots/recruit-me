@@ -19,12 +19,12 @@ import type {
 /** The tracked candidates list's scope and filter box query, read from its raw search params. */
 export function readCandidatesUrlState({
   scope,
-  pipeline,
+  role,
   stage,
   query,
 }: CandidatesRawSearchParams): CandidatesUrlState {
   const rawQuery = [
-    pipeline === undefined ? "" : `${CandidatesFilterKey.Pipeline}=${pipeline}`,
+    role === undefined ? "" : `${CandidatesFilterKey.Role}=${role}`,
     stage === undefined ? "" : `${CandidatesFilterKey.Stage}=${stage}`,
     query ?? "",
   ].join(" ");

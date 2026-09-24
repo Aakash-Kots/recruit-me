@@ -6,7 +6,7 @@ import {
   LEAD_TERMINAL_STATUSES,
 } from "@/lib/constants/leads";
 import { LeadStatus, MoveLeadMenuTriggerKind } from "@/lib/enums/leads";
-import type { PipelineStageSummary } from "@/lib/types/pipelines";
+import type { RoleStageSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
@@ -30,7 +30,7 @@ type MoveLeadMenuTrigger =
 type MoveLeadMenuProps = {
   trigger: MoveLeadMenuTrigger;
   currentStageId: string;
-  stages: PipelineStageSummary[];
+  stages: RoleStageSummary[];
   status: LeadStatus;
   isBusy: boolean;
   onMove: (toStageId: string) => void;

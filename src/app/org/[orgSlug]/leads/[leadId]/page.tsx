@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Lead · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** One person in one pipeline: who they are, what happened, what was said. */
+/** One person in one role: who they are, what happened, what was said. */
 export default async function LeadPage({ params }: LeadPageProps) {
   const { orgSlug, leadId } = await params;
 

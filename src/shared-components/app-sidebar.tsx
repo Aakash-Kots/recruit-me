@@ -85,7 +85,7 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Resume]: FileText,
   [AppNavIcon.Assessments]: Code,
   [AppNavIcon.Calls]: VideoCamera,
-  [AppNavIcon.Pipelines]: Kanban,
+  [AppNavIcon.Roles]: Kanban,
   [AppNavIcon.Settings]: Gear,
 };
 

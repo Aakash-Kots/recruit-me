@@ -3,7 +3,7 @@
 // /////////////////////////////////////////////
 
 // Mirrors the `lead_status` pgEnum in schema.ts. An outcome is a status rather
-// than a final column, so "hired" does not have to be a stage every pipeline
+// than a final column, so "hired" does not have to be a stage every role
 // carries and a rejected lead keeps the stage it was rejected from.
 /** Where a lead stands, independently of which stage it sits in. */
 export enum LeadStatus {
@@ -14,7 +14,7 @@ export enum LeadStatus {
 }
 
 // Mirrors the `lead_source` pgEnum in schema.ts.
-/** How a lead entered the pipeline. */
+/** How a lead entered the role. */
 export enum LeadSource {
   Search = "search",
   Manual = "manual",

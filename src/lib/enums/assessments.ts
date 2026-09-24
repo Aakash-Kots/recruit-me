@@ -139,3 +139,42 @@ export enum AssessmentListState {
   Open = "open",
   Closed = "closed",
 }
+
+// TS-only: derived from an assessment's status, never stored.
+/** Which deadline an assessment's time bar measures, and whether it is still running. */
+export enum AssessmentTimeWindowKind {
+  /** Invited, counting down to the invitation's expiry. */
+  Invitation = "invitation",
+  /** Accepted or in progress, counting down to the due date. */
+  Working = "working",
+  /** Submitted, frozen at the moment the work came in. */
+  Delivered = "delivered",
+}
+
+// TS-only: the values double as the side sheet's search-param values.
+/** One section of the business assessment detail page. */
+export enum AssessmentDetailSection {
+  Delivered = "delivered",
+  Approach = "approach",
+  WorkingWithAi = "working-with-ai",
+  Review = "review",
+}
+
+// TS-only: whether an answer card draws its answer or a single waiting line.
+/** How one answer card on the assessment detail page's overview renders. */
+export enum AssessmentAnswerCardVariant {
+  /** Has something to show: an answer line, a pill, a visual, and details. */
+  Content = "content",
+  /** Nothing yet: one line saying when it will fill. */
+  Pending = "pending",
+}
+
+// TS-only: client-side tab state, never stored.
+/** One tab of the raw-evidence box on the business assessment detail page. */
+export enum AssessmentEvidenceTab {
+  Transcripts = "transcripts",
+  Prompts = "prompts",
+  Terminal = "terminal",
+  Brief = "brief",
+  Signals = "signals",
+}

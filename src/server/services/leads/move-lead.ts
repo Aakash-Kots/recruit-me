@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { LeadStatus } from "@/lib/enums/leads";
 import { LeadNotActiveError, LeadNotFoundError } from "@/lib/errors/leads";
-import { PipelineStageNotFoundError } from "@/lib/errors/pipelines";
+import { RoleStageNotFoundError } from "@/lib/errors/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { lead, leadStageTransition, pipelineStage } from "@/server/db/schema";
+import { lead, leadStageTransition, roleStage } from "@/server/db/schema";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -23,7 +23,7 @@ type MoveLeadServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Move an active lead to another stage of its own pipeline, recording the hop. */
+/** Move an active lead to another stage of its own role, recording the hop. */
 export async function moveLead({
   organizationId,
   actorUserId,
@@ -48,16 +48,16 @@ export async function moveLead({
     if (row.currentStageId === toStageId) return;
 
     const [target] = await transaction
-      .select({ id: pipelineStage.id })
-      .from(pipelineStage)
+      .select({ id: roleStage.id })
+      .from(roleStage)
       .where(
         and(
-          eq(pipelineStage.id, toStageId),
-          eq(pipelineStage.pipelineId, row.pipelineId),
+          eq(roleStage.id, toStageId),
+          eq(roleStage.roleId, row.roleId),
         ),
       )
       .limit(1);
-    if (!target) throw new PipelineStageNotFoundError();
+    if (!target) throw new RoleStageNotFoundError();
 
     await transaction
       .update(lead)

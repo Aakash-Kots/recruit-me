@@ -16,18 +16,18 @@ const CANDIDATES = [
     id: "ada",
     name: "Ada Lovelace",
     leads: [
-      buildLead({ leadId: "ada-1", pipelineName: "Platform", stageName: "Take-home" }),
-      buildLead({ leadId: "ada-2", pipelineName: "Backend", stageName: "Intro call" }),
+      buildLead({ leadId: "ada-1", roleName: "Platform", stageName: "Take-home" }),
+      buildLead({ leadId: "ada-2", roleName: "Backend", stageName: "Intro call" }),
     ],
   }),
   buildWorkspaceCandidate({
     id: "grace",
     name: "Grace Hopper",
     leads: [
-      buildLead({ leadId: "grace-1", pipelineName: "Backend", stageName: "Intro call" }),
+      buildLead({ leadId: "grace-1", roleName: "Backend", stageName: "Intro call" }),
       buildLead({
         leadId: "grace-2",
-        pipelineName: "Design",
+        roleName: "Design",
         stageName: "Offer",
         status: LeadStatus.Rejected,
       }),
@@ -40,35 +40,35 @@ const CANDIDATES = [
 // /////////////////////////////////////////////
 
 describe("listCandidateFilterOptions", () => {
-  test("lists each pipeline and stage in scope once, sorted by name", () => {
+  test("lists each role and stage in scope once, sorted by name", () => {
     expect(
       listCandidateFilterOptions({
         candidates: CANDIDATES,
         scope: CandidateLeadScope.Active,
-        selectedPipelineTokens: [],
+        selectedRoleTokens: [],
       }),
     ).toEqual({
-      pipelineNames: ["Backend", "Platform"],
+      roleNames: ["Backend", "Platform"],
       stageNames: ["Intro call", "Take-home"],
     });
   });
 
-  test("the all scope offers pipelines and stages that only closed leads sit in", () => {
+  test("the all scope offers roles and stages that only closed leads sit in", () => {
     const options = listCandidateFilterOptions({
       candidates: CANDIDATES,
       scope: CandidateLeadScope.All,
-      selectedPipelineTokens: [],
+      selectedRoleTokens: [],
     });
-    expect(options.pipelineNames).toContain("Design");
+    expect(options.roleNames).toContain("Design");
     expect(options.stageNames).toContain("Offer");
   });
 
-  test("stages narrow to the ticked pipelines", () => {
+  test("stages narrow to the ticked roles", () => {
     expect(
       listCandidateFilterOptions({
         candidates: CANDIDATES,
         scope: CandidateLeadScope.Active,
-        selectedPipelineTokens: ["platform"],
+        selectedRoleTokens: ["platform"],
       }).stageNames,
     ).toEqual(["Take-home"]);
   });

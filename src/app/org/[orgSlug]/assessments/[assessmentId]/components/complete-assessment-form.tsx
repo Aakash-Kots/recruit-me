@@ -4,7 +4,7 @@ import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { completeWorkspaceAssessment } from "@/app/org/[orgSlug]/actions";
-import type { PipelineStageSummary } from "@/lib/types/pipelines";
+import type { RoleStageSummary } from "@/lib/types/roles";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Label } from "@/shadcn-components/label";
@@ -24,7 +24,7 @@ import { Switch } from "@/shadcn-components/switch";
 type CompleteAssessmentFormProps = {
   organizationId: string;
   assessmentId: string;
-  stages: PipelineStageSummary[];
+  stages: RoleStageSummary[];
   hasCompleteScoreSet: boolean;
 };
 

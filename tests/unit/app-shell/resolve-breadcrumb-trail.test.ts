@@ -77,7 +77,7 @@ describe("resolveBreadcrumbTrail", () => {
 
   test("a page trail replaces everything after the root", () => {
     const pageTrail: BreadcrumbItem[] = [
-      { label: "Pipelines", href: "/org/northwind/pipelines" },
+      { label: "Roles", href: "/org/northwind/roles" },
       { label: "Ada Chen", href: null },
     ];
     expect(

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
+import { IssueAssessmentForm } from "@/app/org/[orgSlug]/components/issue-assessment-form";
 import { AssessmentCard } from "@/app/org/[orgSlug]/leads/[leadId]/components/assessment-card";
 import { CallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-form";
-import { IssueAssessmentForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/issue-assessment-form";
 import { LeadHeader } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-header";
 import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-notes";
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
@@ -112,7 +112,9 @@ export async function LeadDetailPanel({
               {isManager ? (
                 <IssueAssessmentForm
                   organizationId={workspace.organizationId}
-                  leadId={leadId}
+                  leads={[
+                    { leadId, roleName: detail.lead.roleName },
+                  ]}
                   briefs={activeBriefs}
                 />
               ) : null}

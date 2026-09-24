@@ -40,6 +40,11 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
+  /* Frosted metric cards: a translucent fill, a softer edge, and a top sheen. */
+  --color-glass: var(--glass);
+  --color-glass-border: var(--glass-border);
+  --color-glass-highlight: var(--glass-highlight);
+
   /* GitHub contribution-graph ramp; drives bg-contrib-0 … bg-contrib-4. */
   --color-contrib-0: var(--contrib-0);
   --color-contrib-1: var(--contrib-1);
@@ -103,6 +108,12 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.552 0.145 148.215); /* #1f883d */
+
+  /* A white page has nothing to blur, so the light fill carries a faint grey
+     frost of its own; the sheen is what reads as a glass edge. */
+  --glass: oklch(0.985 0 0 / 70%);
+  --glass-border: oklch(0.922 0 0 / 80%);
+  --glass-highlight: oklch(1 0 0 / 90%);
 
   --chart-1: oklch(0.867 0.118 148.74); /* #9be9a8 */
   --chart-2: oklch(0.727 0.178 148.543); /* #40c463 */
@@ -209,6 +220,10 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.695 0.181 145.621); /* #3fb950 */
+
+  --glass: oklch(0.205 0 0 / 55%);
+  --glass-border: oklch(1 0 0 / 8%);
+  --glass-highlight: oklch(1 0 0 / 12%);
 
   --chart-1: oklch(0.344 0.073 156.73); /* #0e4429 */
   --chart-2: oklch(0.4678 0.1263 150.862); /* #006d32 */

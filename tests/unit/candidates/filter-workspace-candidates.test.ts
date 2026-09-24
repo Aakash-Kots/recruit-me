@@ -23,8 +23,8 @@ const ADA = buildWorkspaceCandidate({
   headline: "Backend engineer",
   location: "London",
   leads: [
-    buildLead({ leadId: "ada-1", pipelineName: "Backend", stageName: "Take-home" }),
-    buildLead({ leadId: "ada-2", pipelineName: "Platform", stageName: "Intro call" }),
+    buildLead({ leadId: "ada-1", roleName: "Backend", stageName: "Take-home" }),
+    buildLead({ leadId: "ada-2", roleName: "Platform", stageName: "Intro call" }),
   ],
 });
 
@@ -34,7 +34,7 @@ const GRACE = buildWorkspaceCandidate({
   leads: [
     buildLead({
       leadId: "grace-1",
-      pipelineName: "Backend",
+      roleName: "Backend",
       stageName: "Offer",
       status: LeadStatus.Hired,
     }),
@@ -67,11 +67,11 @@ describe("filterWorkspaceCandidates", () => {
     ]);
   });
 
-  test("a pipeline qualifier narrows each candidate to the lead lines that match", () => {
+  test("a role qualifier narrows each candidate to the lead lines that match", () => {
     const [ada] = filterWorkspaceCandidates({
       candidates: [ADA],
       scope: CandidateLeadScope.Active,
-      filter: { qualifiers: { [CandidatesFilterKey.Pipeline]: ["platform"] }, text: "" },
+      filter: { qualifiers: { [CandidatesFilterKey.Role]: ["platform"] }, text: "" },
     });
     expect(ada?.leads.map((lead) => lead.leadId)).toEqual(["ada-2"]);
   });
@@ -88,13 +88,13 @@ describe("filterWorkspaceCandidates", () => {
     expect(ada?.leads.map((lead) => lead.leadId)).toEqual(["ada-1", "ada-2"]);
   });
 
-  test("keys AND, so a pipeline and a stage from different leads match nothing", () => {
+  test("keys AND, so a role and a stage from different leads match nothing", () => {
     const result = filterWorkspaceCandidates({
       candidates: [ADA],
       scope: CandidateLeadScope.Active,
       filter: {
         qualifiers: {
-          [CandidatesFilterKey.Pipeline]: ["backend"],
+          [CandidatesFilterKey.Role]: ["backend"],
           [CandidatesFilterKey.Stage]: ["intro-call"],
         },
         text: "",

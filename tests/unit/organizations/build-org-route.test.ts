@@ -5,13 +5,14 @@ import {
   OrgSection,
   OrgSettingsTab,
 } from "@/lib/enums/organizations";
-import { PipelineView } from "@/lib/enums/pipelines";
+import { RoleView } from "@/lib/enums/roles";
 import {
   buildOrgBriefRoute,
+  buildOrgCandidateRoute,
   buildOrgInvitationRoute,
   buildOrgJoinRoute,
   buildOrgLeadRoute,
-  buildOrgPipelineRoute,
+  buildOrgRoleRoute,
   buildOrgRoute,
   buildOrgTabRoute,
 } from "@/lib/helpers/routes/build-org-route";
@@ -75,26 +76,26 @@ describe("buildOrgBriefRoute", () => {
   });
 });
 
-describe("buildOrgPipelineRoute", () => {
+describe("buildOrgRoleRoute", () => {
   test("points at the board when no view is asked for", () => {
-    expect(buildOrgPipelineRoute({ slug: "acme", pipelineId: "pl-1" })).toBe(
-      "/org/acme/pipelines/pl-1",
+    expect(buildOrgRoleRoute({ slug: "acme", roleId: "pl-1" })).toBe(
+      "/org/acme/roles/pl-1",
     );
   });
 
-  test("appends the view after the pipeline id", () => {
+  test("appends the view after the role id", () => {
     expect(
-      buildOrgPipelineRoute({
+      buildOrgRoleRoute({
         slug: "acme",
-        pipelineId: "pl-1",
-        view: PipelineView.Settings,
+        roleId: "pl-1",
+        view: RoleView.Settings,
       }),
-    ).toBe("/org/acme/pipelines/pl-1/settings");
+    ).toBe("/org/acme/roles/pl-1/settings");
   });
 
-  test("escapes the pipeline id so it survives as one segment", () => {
-    expect(buildOrgPipelineRoute({ slug: "acme", pipelineId: "a/b" })).toBe(
-      "/org/acme/pipelines/a%2Fb",
+  test("escapes the role id so it survives as one segment", () => {
+    expect(buildOrgRoleRoute({ slug: "acme", roleId: "a/b" })).toBe(
+      "/org/acme/roles/a%2Fb",
     );
   });
 });
@@ -110,6 +111,30 @@ describe("buildOrgLeadRoute", () => {
     expect(buildOrgLeadRoute({ slug: "acme", leadId: "a/b" })).toBe(
       "/org/acme/leads/a%2Fb",
     );
+  });
+});
+
+describe("buildOrgCandidateRoute", () => {
+  test("nests the profile id under the workspace candidates prefix", () => {
+    expect(
+      buildOrgCandidateRoute({ slug: "acme", candidateProfileId: "cp-1" }),
+    ).toBe("/org/acme/candidates/cp-1");
+  });
+
+  test("carries the chosen assessment as a search param", () => {
+    expect(
+      buildOrgCandidateRoute({
+        slug: "acme",
+        candidateProfileId: "cp-1",
+        assessmentId: "as-1",
+      }),
+    ).toBe("/org/acme/candidates/cp-1?assessment=as-1");
+  });
+
+  test("escapes the profile id so it survives as one segment", () => {
+    expect(
+      buildOrgCandidateRoute({ slug: "acme", candidateProfileId: "a/b" }),
+    ).toBe("/org/acme/candidates/a%2Fb");
   });
 });
 

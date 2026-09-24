@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Calls · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** Every conversation this workspace has booked, across all its pipelines. */
+/** Every conversation this workspace has booked, across all its roles. */
 export default async function CallsPage({ params }: CallsPageProps) {
   const { orgSlug } = await params;
 

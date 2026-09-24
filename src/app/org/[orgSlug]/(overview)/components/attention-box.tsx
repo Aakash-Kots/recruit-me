@@ -70,7 +70,7 @@ function toAttentionRowCopy(
     return {
       candidateName: item.call.candidateName,
       href: buildOrgLeadRoute({ slug: orgSlug, leadId: item.call.call.leadId }),
-      detail: `${CALL_KIND_LABELS[item.call.call.kind]} in ${item.call.pipelineName} has no outcome recorded`,
+      detail: `${CALL_KIND_LABELS[item.call.call.kind]} in ${item.call.roleName} has no outcome recorded`,
     };
   }
 

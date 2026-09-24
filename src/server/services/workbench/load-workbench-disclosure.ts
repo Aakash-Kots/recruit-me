@@ -6,6 +6,7 @@ import type {
 import { ClaudeConfigChangeSource } from "@/lib/enums/harness";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import { toCaptureConfigChange } from "@/lib/helpers/harness/to-capture-config-change";
+import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { resolveWorkbenchDisclosure } from "@/lib/helpers/workbench/resolve-workbench-disclosure";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import { toWorkbenchPromptView } from "@/lib/helpers/workbench/to-workbench-prompt-view";
@@ -143,6 +144,7 @@ export async function loadWorkbenchDisclosure({
       parentAgentSessionId: session.parentAgentSessionId,
       agentType: session.agentType,
       model: session.model,
+      provider: toAgentProviderKind(session.provider),
       turnCount: session.turnCount,
       inputTokens: session.inputTokens,
       outputTokens: session.outputTokens,

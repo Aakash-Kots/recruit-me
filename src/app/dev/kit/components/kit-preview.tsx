@@ -9,6 +9,7 @@ import { KitAlertBannerSection } from "@/app/dev/kit/components/kit-feedback-pre
 import { KitFilterBarSection } from "@/app/dev/kit/components/kit-filter-bar-preview";
 import {
   KitEmptyStateSection,
+  KitGlassmorphicCardSection,
   KitListBoxSection,
   KitMetricTileGridSection,
   KitSkeletonRowsSection,
@@ -100,6 +101,10 @@ export function KitPreview() {
 
       <KitSection filePath="src/shared-components/metric-tile-grid.tsx" title="Metric tile grid">
         <KitMetricTileGridSection />
+      </KitSection>
+
+      <KitSection filePath="src/shared-components/glassmorphic-card.tsx" title="Glassmorphic card">
+        <KitGlassmorphicCardSection />
       </KitSection>
 
       <KitSection filePath="src/shared-components/user-avatar.tsx" title="Avatars">

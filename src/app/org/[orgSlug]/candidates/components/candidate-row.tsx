@@ -7,6 +7,7 @@ import { AvatarSize } from "@/lib/enums/avatar";
 import { LeadStatus } from "@/lib/enums/leads";
 import {
   buildOrgAssessmentRoute,
+  buildOrgCandidateRoute,
   buildOrgLeadRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -57,7 +58,7 @@ function CandidateLeadLine({ orgSlug, lead }: CandidateLeadLineProps) {
         className="hover:bg-muted focus-visible:ring-ring/50 flex min-w-0 cursor-pointer items-center gap-3 rounded-sm px-1.5 py-0.5 outline-none focus-visible:ring-[3px]"
       >
         <span className="text-muted-foreground w-36 shrink-0 truncate font-mono text-xs">
-          {lead.pipelineName}
+          {lead.roleName}
         </span>
         <span className="min-w-0 flex-1">
           <StageIndicator
@@ -107,12 +108,9 @@ function CandidateNextCall({ call }: CandidateNextCallProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// The name opens the most recently touched lead: the workspace has no page for
-// a person apart from their leads.
 /** One tracked person: who they are, their latest assessment and next call, and a line per lead. */
 export function CandidateRow({ orgSlug, entry }: CandidateRowProps) {
   const { candidate, leads, latestAssessment, nextCall } = entry;
-  const [primaryLead] = leads;
   const facts = [candidate.headline, candidate.location].filter(
     (fact): fact is string => fact !== null && fact.length > 0,
   );
@@ -126,16 +124,15 @@ export function CandidateRow({ orgSlug, entry }: CandidateRowProps) {
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            {primaryLead === undefined ? (
-              <span className="truncate text-sm font-semibold">{candidate.name}</span>
-            ) : (
-              <Link
-                href={buildOrgLeadRoute({ slug: orgSlug, leadId: primaryLead.leadId })}
-                className="hover:text-primary focus-visible:ring-ring/50 w-fit min-w-0 cursor-pointer truncate rounded-sm text-sm font-semibold outline-none focus-visible:ring-[3px]"
-              >
-                {candidate.name}
-              </Link>
-            )}
+            <Link
+              href={buildOrgCandidateRoute({
+                slug: orgSlug,
+                candidateProfileId: candidate.candidateProfileId,
+              })}
+              className="hover:text-primary focus-visible:ring-ring/50 w-fit min-w-0 cursor-pointer truncate rounded-sm text-sm font-semibold outline-none focus-visible:ring-[3px]"
+            >
+              {candidate.name}
+            </Link>
             {facts.length === 0 ? null : (
               <p className="text-muted-foreground truncate text-xs">{facts.join(" · ")}</p>
             )}

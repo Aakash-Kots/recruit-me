@@ -1,6 +1,6 @@
 import { AttentionBox } from "@/app/org/[orgSlug]/(overview)/components/attention-box";
 import { MembersList } from "@/app/org/[orgSlug]/(overview)/components/members-list";
-import { OpenPipelinesBox } from "@/app/org/[orgSlug]/(overview)/components/open-pipelines-box";
+import { OpenRolesBox } from "@/app/org/[orgSlug]/(overview)/components/open-roles-box";
 import { OverviewHeader } from "@/app/org/[orgSlug]/(overview)/components/overview-header";
 import { OverviewStats } from "@/app/org/[orgSlug]/(overview)/components/overview-stats";
 import { buildOverviewAttentionItems } from "@/lib/helpers/organizations/build-overview-attention-items";
@@ -10,7 +10,7 @@ import { listOrganizationAssessments } from "@/server/services/assessments/list-
 import { listOrganizationCalls } from "@/server/services/calls/list-organization-calls";
 import { countActiveCandidates } from "@/server/services/candidates/count-active-candidates";
 import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
-import { listPipelines } from "@/server/services/pipelines/list-pipelines";
+import { listRoles } from "@/server/services/roles/list-roles";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -24,16 +24,16 @@ type OrgOverviewPanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The workspace overview: headline numbers, what is waiting on the team, open pipelines and who is in it. */
+/** The workspace overview: headline numbers, what is waiting on the team, open roles and who is in it. */
 export async function OrgOverviewPanel({ orgSlug }: OrgOverviewPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
   const scope = {
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
   };
-  const [pipelines, assessments, calls, members, activeCandidateCount] =
+  const [roles, assessments, calls, members, activeCandidateCount] =
     await Promise.all([
-      listPipelines(scope),
+      listRoles(scope),
       listOrganizationAssessments(scope),
       listOrganizationCalls(scope),
       listOrganizationMembers(scope),
@@ -58,10 +58,10 @@ export async function OrgOverviewPanel({ orgSlug }: OrgOverviewPanelProps) {
             orgSlug={orgSlug}
             items={buildOverviewAttentionItems({ assessments, calls, now })}
           />
-          <OpenPipelinesBox
+          <OpenRolesBox
             organizationId={workspace.organizationId}
             orgSlug={orgSlug}
-            pipelines={pipelines}
+            roles={roles}
           />
         </div>
         <MembersList orgSlug={orgSlug} members={members} />

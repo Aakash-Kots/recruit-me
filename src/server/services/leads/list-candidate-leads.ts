@@ -2,7 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import type { CandidateLeadSummary } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead, pipeline, pipelineStage } from "@/server/db/schema";
+import { lead, role, roleStage } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
 // /////////////////////////////////////////////
@@ -22,7 +22,7 @@ type ListCandidateLeadsInput = {
 
 // One query for the whole page of results rather than one per card: the search
 // stream asks this once and hands each frame its own slice.
-/** Which of a workspace's pipelines these candidates are already leads in. */
+/** Which of a workspace's roles these candidates are already leads in. */
 export async function listCandidateLeads({
   organizationId,
   actorUserId,
@@ -40,14 +40,14 @@ export async function listCandidateLeads({
     .select({
       leadId: lead.id,
       candidateProfileId: lead.candidateProfileId,
-      pipelineId: lead.pipelineId,
-      pipelineName: pipeline.name,
-      stageName: pipelineStage.name,
+      roleId: lead.roleId,
+      roleName: role.name,
+      stageName: roleStage.name,
       status: lead.status,
     })
     .from(lead)
-    .innerJoin(pipeline, eq(pipeline.id, lead.pipelineId))
-    .innerJoin(pipelineStage, eq(pipelineStage.id, lead.currentStageId))
+    .innerJoin(role, eq(role.id, lead.roleId))
+    .innerJoin(roleStage, eq(roleStage.id, lead.currentStageId))
     .where(
       and(
         eq(lead.organizationId, organizationId),

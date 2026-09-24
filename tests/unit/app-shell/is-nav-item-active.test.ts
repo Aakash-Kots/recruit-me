@@ -14,13 +14,13 @@ const OVERVIEW_ITEM: AppNavItem = {
   match: { type: AppNavMatch.Exact },
 };
 
-const PIPELINES_ITEM: AppNavItem = {
-  label: "Pipelines",
-  href: "/org/northwind/pipelines",
-  icon: AppNavIcon.Pipelines,
+const ROLES_ITEM: AppNavItem = {
+  label: "Roles",
+  href: "/org/northwind/roles",
+  icon: AppNavIcon.Roles,
   match: {
     type: AppNavMatch.Prefix,
-    prefixes: ["/org/northwind/pipelines", "/org/northwind/leads"],
+    prefixes: ["/org/northwind/roles", "/org/northwind/leads"],
   },
 };
 
@@ -35,14 +35,14 @@ describe("isNavItemActive", () => {
   });
 
   test.each([
-    ["/org/northwind/pipelines", true],
-    ["/org/northwind/pipelines/p1/settings", true],
+    ["/org/northwind/roles", true],
+    ["/org/northwind/roles/p1/settings", true],
     ["/org/northwind/leads/l1", true],
     ["/org/northwind/leads", true],
-    ["/org/northwind/pipelinesx", false],
+    ["/org/northwind/rolesx", false],
     ["/org/northwind/briefs", false],
     ["/org/northwind", false],
   ])("a prefix item on %s is active: %s", (pathname, expected) => {
-    expect(isNavItemActive(pathname, PIPELINES_ITEM)).toBe(expected);
+    expect(isNavItemActive(pathname, ROLES_ITEM)).toBe(expected);
   });
 });

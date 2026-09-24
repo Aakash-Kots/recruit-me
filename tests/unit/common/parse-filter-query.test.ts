@@ -5,7 +5,7 @@ import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 /* Enums */
 // /////////////////////////////////////////////
 
-enum PipelineFilterKey {
+enum RoleFilterKey {
   Stage = "stage",
   Lang = "lang",
 }
@@ -14,7 +14,7 @@ enum PipelineFilterKey {
 /* Constants */
 // /////////////////////////////////////////////
 
-const QUALIFIER_KEYS = [PipelineFilterKey.Stage, PipelineFilterKey.Lang];
+const QUALIFIER_KEYS = [RoleFilterKey.Stage, RoleFilterKey.Lang];
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -29,8 +29,8 @@ describe("parseFilterQuery", () => {
       }),
     ).toEqual({
       qualifiers: {
-        [PipelineFilterKey.Stage]: ["call", "offer"],
-        [PipelineFilterKey.Lang]: ["go"],
+        [RoleFilterKey.Stage]: ["call", "offer"],
+        [RoleFilterKey.Lang]: ["go"],
       },
       text: "queue",
     });
@@ -46,7 +46,7 @@ describe("parseFilterQuery", () => {
     expect(
       parseFilterQuery({ query: "loc=berlin stage=call", qualifierKeys: QUALIFIER_KEYS }),
     ).toEqual({
-      qualifiers: { [PipelineFilterKey.Stage]: ["call"] },
+      qualifiers: { [RoleFilterKey.Stage]: ["call"] },
       text: "loc=berlin",
     });
   });
@@ -65,8 +65,8 @@ describe("parseFilterQuery", () => {
       }),
     ).toEqual({
       qualifiers: {
-        [PipelineFilterKey.Lang]: ["go", "rust"],
-        [PipelineFilterKey.Stage]: ["call"],
+        [RoleFilterKey.Lang]: ["go", "rust"],
+        [RoleFilterKey.Stage]: ["call"],
       },
       text: "",
     });
@@ -76,7 +76,7 @@ describe("parseFilterQuery", () => {
     expect(
       parseFilterQuery({ query: "lang=,go,, stage=", qualifierKeys: QUALIFIER_KEYS }),
     ).toEqual({
-      qualifiers: { [PipelineFilterKey.Lang]: ["go"] },
+      qualifiers: { [RoleFilterKey.Lang]: ["go"] },
       text: "",
     });
   });

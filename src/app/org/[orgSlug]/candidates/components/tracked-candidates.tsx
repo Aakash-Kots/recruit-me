@@ -71,11 +71,11 @@ function TrackedCandidatesBoxHeader({
   onScopeChange,
   onToggleQualifier,
 }: TrackedCandidatesBoxHeaderProps) {
-  const pipelineTokens = (filter.qualifiers[CandidatesFilterKey.Pipeline] ?? []).map(toFilterToken);
+  const roleTokens = (filter.qualifiers[CandidatesFilterKey.Role] ?? []).map(toFilterToken);
   const options = listCandidateFilterOptions({
     candidates,
     scope: urlState.scope,
-    selectedPipelineTokens: pipelineTokens,
+    selectedRoleTokens: roleTokens,
   });
 
   return (
@@ -102,11 +102,11 @@ function TrackedCandidatesBoxHeader({
       />
       <div className="flex flex-wrap items-center justify-end gap-0.5">
         <FilterValueMenu
-          label="Pipeline"
-          emptyLabel="No pipelines"
-          options={options.pipelineNames}
-          selectedTokens={pipelineTokens}
-          onToggle={(option) => onToggleQualifier(CandidatesFilterKey.Pipeline, option)}
+          label="Role"
+          emptyLabel="No roles"
+          options={options.roleNames}
+          selectedTokens={roleTokens}
+          onToggle={(option) => onToggleQualifier(CandidatesFilterKey.Role, option)}
         />
         <FilterValueMenu
           label="Stage"
@@ -161,7 +161,7 @@ export function TrackedCandidates({
         <EmptyState
           icon={UsersThree}
           title="No tracked candidates"
-          description="Shortlist people from search into a pipeline and they show up here, one row per person."
+          description="Shortlist people from search into a role and they show up here, one row per person."
           action={
             <Button asChild size="sm" className="cursor-pointer">
               <Link href={searchHref}>
@@ -221,7 +221,7 @@ export function TrackedCandidates({
       <FilterBar
         query={urlState.query}
         onQueryChange={(query) => updateUrlState({ ...urlState, query })}
-        placeholder="Filter candidates, e.g. pipeline=backend stage=take-home"
+        placeholder="Filter candidates, e.g. role=backend stage=take-home"
         qualifierKeys={CANDIDATES_FILTER_KEYS}
       />
 

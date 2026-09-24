@@ -19,7 +19,7 @@ import {
   GITHUB_INSTALLATION_STATUS_TONES,
 } from "@/lib/constants/github-app";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
-import { PIPELINE_STATUS_LABELS, PIPELINE_STATUS_TONES } from "@/lib/constants/pipelines";
+import { ROLE_STATUS_LABELS, ROLE_STATUS_TONES } from "@/lib/constants/roles";
 import { RESUME_PARSE_STATUS_LABELS, RESUME_PARSE_STATUS_TONES } from "@/lib/constants/resume";
 import {
   RESUME_SUGGESTION_SEVERITY_LABELS,
@@ -38,7 +38,7 @@ import { ClaimVerdict } from "@/lib/enums/claims";
 import { GithubInstallationStatus } from "@/lib/enums/github-app";
 import { GithubSyncStatus } from "@/lib/enums/github";
 import { LeadStatus } from "@/lib/enums/leads";
-import { PipelineStatus } from "@/lib/enums/pipelines";
+import { RoleStatus } from "@/lib/enums/roles";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { ResumeSuggestionSeverity } from "@/lib/enums/resume-revision";
 import { StatusTone } from "@/lib/enums/status";
@@ -168,10 +168,10 @@ export function KitStatusLabelsSection() {
         labels={LEAD_STATUS_LABELS}
       />
       <StatusDomainRow
-        domainName="Pipeline"
-        values={Object.values(PipelineStatus)}
-        tones={PIPELINE_STATUS_TONES}
-        labels={PIPELINE_STATUS_LABELS}
+        domainName="Role"
+        values={Object.values(RoleStatus)}
+        tones={ROLE_STATUS_TONES}
+        labels={ROLE_STATUS_LABELS}
       />
       <StatusDomainRow
         domainName="Call"
@@ -252,7 +252,7 @@ export function KitStatePillsSection() {
   );
 }
 
-/** StageIndicator at the first, middle and last position of a pipeline, plus a custom stage name. */
+/** StageIndicator at the first, middle and last position of a role, plus a custom stage name. */
 export function KitStageIndicatorSection() {
   return (
     <div className="flex flex-col gap-2">

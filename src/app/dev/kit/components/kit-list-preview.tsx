@@ -4,10 +4,12 @@ import { useState } from "react";
 import { CheckCircle, Circle, UsersThree } from "@phosphor-icons/react";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { GlassmorphicCardVariant } from "@/lib/enums/glassmorphic-card";
 import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { Button } from "@/shadcn-components/button";
 import { EmptyState } from "@/shared-components/empty-state";
+import { GlassmorphicCard, GlassmorphicCardGrid } from "@/shared-components/glassmorphic-card";
 import {
   ListBox,
   ListBoxFooter,
@@ -157,7 +159,7 @@ export function KitEmptyStateSection() {
         <EmptyState
           icon={UsersThree}
           title="No leads yet"
-          description="Shortlist a candidate from search to start a pipeline."
+          description="Shortlist a candidate from search to add them to a role."
           action={<Button size="sm">Search candidates</Button>}
           placement={EmptyStatePlacement.InBox}
         />
@@ -165,7 +167,7 @@ export function KitEmptyStateSection() {
       <EmptyState
         icon={UsersThree}
         title="No leads yet"
-        description="Shortlist a candidate from search to start a pipeline."
+        description="Shortlist a candidate from search to add them to a role."
         action={<Button size="sm">Search candidates</Button>}
         placement={EmptyStatePlacement.Standalone}
       />
@@ -205,6 +207,63 @@ export function KitMetricTileGridSection() {
           <MetricTile label="Score" value="—" detail={null} />
         </MetricTileGrid>
       </ListBox>
+    </div>
+  );
+}
+
+/** GlassmorphicCards as a 4-up metric grid with a toned value, and as 2-up custom habit cards. */
+export function KitGlassmorphicCardSection() {
+  return (
+    <div className="flex flex-col gap-4">
+      <GlassmorphicCardGrid columns={4}>
+        <GlassmorphicCard
+          variant={GlassmorphicCardVariant.Metric}
+          label="Delivery"
+          value="Due in 6 days"
+          detail="Take-home"
+        />
+        <GlassmorphicCard
+          variant={GlassmorphicCardVariant.Metric}
+          label="Effort"
+          value="3h 12m"
+          detail="of ~4h budgeted"
+        />
+        <GlassmorphicCard
+          variant={GlassmorphicCardVariant.Metric}
+          label="Prompt quality"
+          value="—"
+          detail="No prompts scored yet"
+        />
+        <GlassmorphicCard
+          variant={GlassmorphicCardVariant.Metric}
+          label="Capture"
+          value="62%"
+          detail="of commits · capture settings changed"
+          tone={StatusTone.Amber}
+        />
+      </GlassmorphicCardGrid>
+      <GlassmorphicCardGrid columns={2}>
+        <GlassmorphicCard variant={GlassmorphicCardVariant.Custom}>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs">Steering</h3>
+            <ul className="flex flex-col gap-1 text-sm tabular-nums">
+              <li>4 prompts</li>
+              <li>31.4 s median gap</li>
+              <li>0 interrupts</li>
+            </ul>
+          </div>
+        </GlassmorphicCard>
+        <GlassmorphicCard variant={GlassmorphicCardVariant.Custom}>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs">Delegating</h3>
+            <ul className="flex flex-col gap-1 text-sm tabular-nums">
+              <li>3 agent turns</li>
+              <li>6 tool calls</li>
+              <li>0 failed turns</li>
+            </ul>
+          </div>
+        </GlassmorphicCard>
+      </GlassmorphicCardGrid>
     </div>
   );
 }

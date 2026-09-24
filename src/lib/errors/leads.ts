@@ -11,10 +11,10 @@ export class LeadNotFoundError extends AppError {
   }
 }
 
-/** This candidate is already a lead in the chosen pipeline. */
-export class LeadAlreadyInPipelineError extends AppError {
-  constructor(message = "Already a lead in that pipeline") {
-    super("LEAD_ALREADY_IN_PIPELINE", message);
+/** This candidate is already a lead in the chosen role. */
+export class LeadAlreadyInRoleError extends AppError {
+  constructor(message = "Already a lead in that role") {
+    super("LEAD_ALREADY_IN_ROLE", message);
   }
 }
 

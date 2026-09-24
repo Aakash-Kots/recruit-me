@@ -1,11 +1,12 @@
 import type { AssessmentView } from "@/lib/enums/assessments";
+import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
 import {
   OrgAssessmentsTab,
   type OrgCandidatesTab,
   OrgSection,
   type OrgSettingsTab,
 } from "@/lib/enums/organizations";
-import type { PipelineView } from "@/lib/enums/pipelines";
+import type { RoleView } from "@/lib/enums/roles";
 import { AppRoute } from "@/lib/enums/routes";
 
 // /////////////////////////////////////////////
@@ -42,16 +43,23 @@ type BuildOrgTabRouteInput =
   | BuildOrgAssessmentsTabRouteInput
   | BuildOrgCandidatesTabRouteInput;
 
-type BuildOrgPipelineRouteInput = {
+type BuildOrgRoleRouteInput = {
   slug: string;
-  pipelineId: string;
-  /** Omitted for the board, which is the pipeline's own page. */
-  view?: PipelineView;
+  roleId: string;
+  /** Omitted for the board, which is the role's own page. */
+  view?: RoleView;
 };
 
 type BuildOrgLeadRouteInput = {
   slug: string;
   leadId: string;
+};
+
+type BuildOrgCandidateRouteInput = {
+  slug: string;
+  candidateProfileId: string;
+  /** Omitted to open whichever assessment the page picks first. */
+  assessmentId?: string;
 };
 
 type BuildOrgBriefRouteInput = {
@@ -93,24 +101,38 @@ export function buildOrgTabRoute({
   return `${buildOrgRoute({ slug, section })}/${tab}`;
 }
 
-/** The path of one pipeline's board, or one of its nested views. */
-export function buildOrgPipelineRoute({
+/** The path of one role's board, or one of its nested views. */
+export function buildOrgRoleRoute({
   slug,
-  pipelineId,
+  roleId,
   view,
-}: BuildOrgPipelineRouteInput): string {
-  const board = `${buildOrgRoute({ slug, section: OrgSection.Pipelines })}/${encodeURIComponent(pipelineId)}`;
+}: BuildOrgRoleRouteInput): string {
+  const board = `${buildOrgRoute({ slug, section: OrgSection.Roles })}/${encodeURIComponent(roleId)}`;
   return view === undefined ? board : `${board}/${view}`;
 }
 
-// Leads sit beside pipelines rather than under one, so a lead keeps its URL
-// when its pipeline's stages are rewritten around it.
+// Leads sit beside roles rather than under one, so a lead keeps its URL
+// when its role's stages are rewritten around it.
 /** The path of one lead's page. */
 export function buildOrgLeadRoute({
   slug,
   leadId,
 }: BuildOrgLeadRouteInput): string {
   return `${buildOrgRoute({ slug, section: OrgSection.Leads })}/${encodeURIComponent(leadId)}`;
+}
+
+/** The path of one tracked candidate's page, optionally opened on one of their assessments. */
+export function buildOrgCandidateRoute({
+  slug,
+  candidateProfileId,
+  assessmentId,
+}: BuildOrgCandidateRouteInput): string {
+  const person = `${buildOrgRoute({ slug, section: OrgSection.Candidates })}/${encodeURIComponent(candidateProfileId)}`;
+  if (assessmentId === undefined) return person;
+  const params = new URLSearchParams({
+    [CandidatePersonSearchParam.Assessment]: assessmentId,
+  });
+  return `${person}?${params.toString()}`;
 }
 
 /** The path of one assessment brief's editor, under the Assessments section's Briefs tab. */

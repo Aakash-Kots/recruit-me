@@ -5,7 +5,7 @@ import { toggleFilterQueryValue } from "@/lib/helpers/common/toggle-filter-query
 /* Enums */
 // /////////////////////////////////////////////
 
-enum PipelineFilterKey {
+enum RoleFilterKey {
   Stage = "stage",
   Lang = "lang",
 }
@@ -14,7 +14,7 @@ enum PipelineFilterKey {
 /* Constants */
 // /////////////////////////////////////////////
 
-const QUALIFIER_KEYS = [PipelineFilterKey.Stage, PipelineFilterKey.Lang];
+const QUALIFIER_KEYS = [RoleFilterKey.Stage, RoleFilterKey.Lang];
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -26,7 +26,7 @@ describe("toggleFilterQueryValue", () => {
       toggleFilterQueryValue({
         query: "",
         qualifierKeys: QUALIFIER_KEYS,
-        key: PipelineFilterKey.Stage,
+        key: RoleFilterKey.Stage,
         value: "Intro call",
       }),
     ).toBe("stage=intro-call");
@@ -37,7 +37,7 @@ describe("toggleFilterQueryValue", () => {
       toggleFilterQueryValue({
         query: "stage=Take-home lang=go",
         qualifierKeys: QUALIFIER_KEYS,
-        key: PipelineFilterKey.Stage,
+        key: RoleFilterKey.Stage,
         value: "take-home",
       }),
     ).toBe("lang=go");
@@ -48,7 +48,7 @@ describe("toggleFilterQueryValue", () => {
       toggleFilterQueryValue({
         query: "stage=call queue",
         qualifierKeys: QUALIFIER_KEYS,
-        key: PipelineFilterKey.Stage,
+        key: RoleFilterKey.Stage,
         value: "call",
       }),
     ).toBe("queue");
@@ -59,7 +59,7 @@ describe("toggleFilterQueryValue", () => {
       toggleFilterQueryValue({
         query: "stage=call",
         qualifierKeys: QUALIFIER_KEYS,
-        key: PipelineFilterKey.Stage,
+        key: RoleFilterKey.Stage,
         value: "call",
       }),
     ).toBe("");

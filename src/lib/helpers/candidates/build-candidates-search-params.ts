@@ -22,15 +22,15 @@ export function buildCandidatesSearchParams({
     query,
     qualifierKeys: CANDIDATES_FILTER_KEYS,
   });
-  const pipelineValues = parsed.qualifiers[CandidatesFilterKey.Pipeline] ?? [];
+  const roleValues = parsed.qualifiers[CandidatesFilterKey.Role] ?? [];
   const stageValues = parsed.qualifiers[CandidatesFilterKey.Stage] ?? [];
 
   const params = new URLSearchParams();
   if (scope !== CandidateLeadScope.Active) {
     params.set(CandidatesSearchParam.Scope, scope);
   }
-  if (pipelineValues.length > 0) {
-    params.set(CandidatesSearchParam.Pipeline, pipelineValues.join(","));
+  if (roleValues.length > 0) {
+    params.set(CandidatesSearchParam.Role, roleValues.join(","));
   }
   if (stageValues.length > 0) {
     params.set(CandidatesSearchParam.Stage, stageValues.join(","));

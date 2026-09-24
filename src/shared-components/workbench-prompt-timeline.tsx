@@ -2,7 +2,11 @@
 
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import { useState } from "react";
-import { WORKBENCH_PROMPT_SCORE_MAX } from "@/lib/constants/workbench";
+import {
+  PROMPT_QUALITY_DIMENSION_LABELS,
+  WORKBENCH_PROMPT_ANCHOR_PREFIX,
+  WORKBENCH_PROMPT_SCORE_MAX,
+} from "@/lib/constants/workbench";
 import { StatusTone } from "@/lib/enums/status";
 import { PromptScoreStatus } from "@/lib/enums/workbench";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
@@ -48,28 +52,16 @@ type DimensionRow = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Rendered in rubric order so a reader learns the four questions by repetition.
-const DIMENSION_LABELS: Record<keyof PromptQualityDimensions, string> = {
-  specificity: "Specificity",
-  context: "Context",
-  decomposition: "Decomposition",
-  verification: "Verification",
-};
-
-// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 /** The four dimensions as labelled rows, in rubric order. */
 function toDimensionRows(dimensions: PromptQualityDimensions): DimensionRow[] {
   return [
-    { label: DIMENSION_LABELS.specificity, value: dimensions.specificity },
-    { label: DIMENSION_LABELS.context, value: dimensions.context },
-    { label: DIMENSION_LABELS.decomposition, value: dimensions.decomposition },
-    { label: DIMENSION_LABELS.verification, value: dimensions.verification },
+    { label: PROMPT_QUALITY_DIMENSION_LABELS.specificity, value: dimensions.specificity },
+    { label: PROMPT_QUALITY_DIMENSION_LABELS.context, value: dimensions.context },
+    { label: PROMPT_QUALITY_DIMENSION_LABELS.decomposition, value: dimensions.decomposition },
+    { label: PROMPT_QUALITY_DIMENSION_LABELS.verification, value: dimensions.verification },
   ];
 }
 
@@ -136,7 +128,7 @@ function PromptTimelineItem({ prompt }: PromptTimelineItemProps) {
   // stretching the log out to the longest unbroken prompt line.
   return (
     <li
-      id={`prompt-${prompt.sessionEventId}`}
+      id={`${WORKBENCH_PROMPT_ANCHOR_PREFIX}${prompt.sessionEventId}`}
       className="border-border/60 flex w-0 min-w-full scroll-mt-16 flex-col border-b py-1.5 last:border-b-0"
     >
       <div className="flex flex-wrap items-center gap-x-3">

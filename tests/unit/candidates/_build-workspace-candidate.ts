@@ -10,7 +10,7 @@ import type {
 
 type BuildLeadInput = {
   leadId: string;
-  pipelineName: string;
+  roleName: string;
   stageName: string;
   status?: LeadStatus;
 };
@@ -30,14 +30,14 @@ type BuildWorkspaceCandidateInput = {
 /** A tracked candidate's lead with test defaults. */
 export function buildLead({
   leadId,
-  pipelineName,
+  roleName,
   stageName,
   status = LeadStatus.Active,
 }: BuildLeadInput): WorkspaceCandidateLead {
   return {
     leadId,
-    pipelineId: `pl-${pipelineName}`,
-    pipelineName,
+    roleId: `pl-${roleName}`,
+    roleName,
     stageName,
     stageIndex: 1,
     stageCount: 3,

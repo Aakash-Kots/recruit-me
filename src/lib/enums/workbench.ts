@@ -721,3 +721,40 @@ export enum ReasoningConfidence {
   Medium = "medium",
   High = "high",
 }
+
+// TS-only: a display grouping of `ReasoningStepKind`, never stored.
+/** The coarse phase a reasoning step falls in, for the approach strip. */
+export enum ReasoningStepFamily {
+  Understand = "understand",
+  Build = "build",
+  Check = "check",
+  Stalled = "stalled",
+}
+
+// TS-only: a display grouping of workbench metrics, never stored.
+/** One way of working with the agent the detail page reads the metrics as. */
+export enum WorkingHabitKind {
+  Steering = "steering",
+  Checking = "checking",
+  HandsOn = "hands_on",
+  Delegating = "delegating",
+}
+
+// TS-only: one row of a working-habit card, never stored.
+/** One counted behavior inside a working habit. */
+export enum WorkingHabitStatKind {
+  Prompts = "prompts",
+  PlanModePrompts = "plan_mode_prompts",
+  MedianPromptGap = "median_prompt_gap",
+  Interrupts = "interrupts",
+  DiffReviewRate = "diff_review_rate",
+  DiffReviewTime = "diff_review_time",
+  TerminalCommands = "terminal_commands",
+  HandEditedLines = "hand_edited_lines",
+  ManualSaves = "manual_saves",
+  Worktrees = "worktrees",
+  AgentTurns = "agent_turns",
+  ToolCalls = "tool_calls",
+  Subagents = "subagents",
+  FailedTurns = "failed_turns",
+}

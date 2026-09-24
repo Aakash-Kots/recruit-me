@@ -41,14 +41,14 @@ const BREADCRUMB_ONE_ITEM: BreadcrumbItem[] = [{ label: "Assessments", href: nul
 
 const BREADCRUMB_THREE_ITEMS: BreadcrumbItem[] = [
   { label: "northwind", href: "/org/northwind" },
-  { label: "Pipelines", href: "/org/northwind/pipelines" },
+  { label: "Roles", href: "/org/northwind/roles" },
   { label: "Ada Lovelace", href: null },
 ];
 
 const BREADCRUMB_FIVE_ITEMS: BreadcrumbItem[] = [
   { label: "northwind", href: "/org/northwind" },
-  { label: "Pipelines", href: "/org/northwind/pipelines" },
-  { label: "Backend Engineers", href: "/org/northwind/pipelines/backend" },
+  { label: "Roles", href: "/org/northwind/roles" },
+  { label: "Backend Engineers", href: "/org/northwind/roles/backend" },
   { label: "Ada Lovelace", href: "/org/northwind/leads/ada" },
   { label: "Assessment", href: null },
 ];
@@ -128,7 +128,7 @@ export function KitTimelineSection() {
         </TimelineComment>
       </Timeline>
       <MetadataSidebar>
-        <MetadataSection title="Pipeline">
+        <MetadataSection title="Role">
           <StageIndicator stageName="Final call" stageIndex={3} stageCount={4} />
         </MetadataSection>
         <MetadataSection

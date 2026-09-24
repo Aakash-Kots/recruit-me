@@ -59,9 +59,9 @@ export const MODEL_RECRUITER_ASSESSMENT_CHAT = "gemini-3.8-flash";
 
 // Text-out models cannot draw, so the avatars come from OpenRouter's one free
 // image model; one run renders the whole fixed set, which is committed to `public/`.
-/** Image model that draws the pipeline role avatars; verify the slug against OpenRouter's catalogue. */
-export const MODEL_PIPELINE_ROLE_AVATAR = "inclusionai/ming-image-0.1-design";
+/** Image model that draws the role category avatars; verify the slug against OpenRouter's catalogue. */
+export const MODEL_ROLE_AVATAR = "inclusionai/ming-image-0.1-design";
 
-// A free endpoint may log prompts, so the backfill sends it pipeline names only.
-/** Classifies pipelines the keyword guess could not place; verify the slug against OpenRouter's catalogue. */
-export const MODEL_PIPELINE_ROLE_BACKFILL = "thinkingmachines/inkling:free";
+// A free endpoint may log prompts, so the backfill sends it role names only.
+/** Classifies roles the keyword guess could not place; verify the slug against OpenRouter's catalogue. */
+export const MODEL_ROLE_CATEGORY_BACKFILL = "thinkingmachines/inkling:free";

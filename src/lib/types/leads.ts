@@ -2,7 +2,7 @@ import type { LeadSource, LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/
 import type { SearchTerminalEvidence, SearchTerminalRepository, SearchTerminalVerdict } from "@/lib/schemas";
 import type { CallLinkSummary, CallView } from "@/lib/types/calls";
 import type { WorkspaceMemberRow } from "@/lib/types/organizations";
-import type { PipelineStageSummary } from "@/lib/types/pipelines";
+import type { RoleStageSummary } from "@/lib/types/roles";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,8 +46,8 @@ export type ClosedLead = {
 export type CandidateLeadSummary = {
   leadId: string;
   candidateProfileId: string;
-  pipelineId: string;
-  pipelineName: string;
+  roleId: string;
+  roleName: string;
   stageName: string;
   status: LeadStatus;
 };
@@ -69,7 +69,7 @@ type LeadTimelineEntryBase = {
   actorName: string | null;
 };
 
-/** The lead entering its pipeline for the first time. */
+/** The lead entering its role for the first time. */
 export type LeadCreatedEntry = LeadTimelineEntryBase & {
   kind: LeadTimelineEntryKind.Created;
   stageName: string | null;
@@ -122,11 +122,11 @@ export type LeadNoteView = {
 /** The lead itself, as its page header renders it. */
 export type LeadHeaderSummary = {
   leadId: string;
-  pipelineId: string;
-  pipelineName: string;
+  roleId: string;
+  roleName: string;
   status: LeadStatus;
   source: LeadSource;
-  currentStage: PipelineStageSummary;
+  currentStage: RoleStageSummary;
   ownerName: string | null;
   daysInStage: number;
   createdAt: Date;
@@ -141,7 +141,7 @@ export type LeadHeaderSummary = {
 /** What a call card needs to act on the call it renders. */
 export type LeadCallControls = {
   organizationId: string;
-  stages: PipelineStageSummary[];
+  stages: RoleStageSummary[];
   callLinks: CallLinkSummary[];
   members: WorkspaceMemberRow[];
 };
@@ -149,8 +149,8 @@ export type LeadCallControls = {
 export type LeadDetail = {
   lead: LeadHeaderSummary;
   candidate: LeadCandidateSummary;
-  /** Every stage of the lead's pipeline, so the move menu can be built. */
-  stages: PipelineStageSummary[];
+  /** Every stage of the lead's role, so the move menu can be built. */
+  stages: RoleStageSummary[];
   verdicts: SearchTerminalVerdict[];
   repositories: SearchTerminalRepository[];
   citedEvidence: SearchTerminalEvidence[];

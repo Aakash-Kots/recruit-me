@@ -22,7 +22,7 @@ export const ORGANIZATION_RESERVED_SLUGS: readonly string[] = [
   "settings",
   "members",
   "search",
-  "pipelines",
+  "roles",
   "leads",
   "calls",
   "briefs",
@@ -68,8 +68,8 @@ export const WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE =
 /** Most items the overview's "Needs your attention" box lists before summarising the rest. */
 export const OVERVIEW_ATTENTION_LIMIT = 8;
 
-/** Most open pipelines the overview lists before pointing at the full page. */
-export const OVERVIEW_OPEN_PIPELINES_LIMIT = 5;
+/** Most open roles the overview lists before pointing at the full page. */
+export const OVERVIEW_OPEN_ROLES_LIMIT = 5;
 
 /** Most members the overview's aside lists before pointing at Settings. */
 export const OVERVIEW_MEMBERS_LIMIT = 6;

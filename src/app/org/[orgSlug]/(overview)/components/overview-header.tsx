@@ -1,6 +1,6 @@
 import { UserPlus } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { CreatePipelineForm } from "@/app/org/[orgSlug]/pipelines/components/create-pipeline-form";
+import { CreateRoleForm } from "@/app/org/[orgSlug]/roles/components/create-role-form";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
@@ -49,7 +49,7 @@ export function OverviewHeader({ workspace, memberCount }: OverviewHeaderProps) 
               </Link>
             </Button>
           ) : null}
-          <CreatePipelineForm
+          <CreateRoleForm
             organizationId={workspace.organizationId}
             orgSlug={slug}
           />

@@ -31,6 +31,7 @@ import type {
   PreviewPortTransitionKind,
   PromptScoreStatus,
   ReasoningSnapshotTrigger,
+  ReasoningStepFamily,
   SessionEventSource,
   TelemetrySurface,
   WorkbenchDiffDispatchKind,
@@ -50,6 +51,8 @@ import type {
   WorkbenchTabKind,
   WorkbenchTabsDispatchKind,
   WorkbenchToolKind,
+  WorkingHabitKind,
+  WorkingHabitStatKind,
   WorktreeLifecycle,
   WorktreeStatus,
 } from "@/lib/enums/workbench";
@@ -1380,6 +1383,16 @@ export type PromptQualityDimensions = {
   verification: number;
 };
 
+/** One of the four prompt-quality dimensions, named by its key. */
+export type PromptQualityDimensionKey = keyof PromptQualityDimensions;
+
+/** Each dimension's mean over an assessment's scored prompts, and the lowest of them. */
+export type PromptQualityDimensionMeans = {
+  means: PromptQualityDimensions;
+  weakest: PromptQualityDimensionKey;
+  scoredCount: number;
+};
+
 /** The events a prompt's timing gaps are measured against, all in one agent session. */
 export type ComputePromptGapsInput = {
   promptOccurredAt: Date;
@@ -1526,12 +1539,25 @@ export type WorkbenchSessionSummary = {
   parentAgentSessionId: string | null;
   agentType: string | null;
   model: string | null;
+  provider: AgentProviderKind;
   turnCount: number;
   inputTokens: number;
   outputTokens: number;
   reportedCostNanoUsd: number;
   createdAt: Date;
   lastMessageAt: Date | null;
+};
+
+/** Input to name the harness a candidate leaned on during one assessment. */
+export type DescribePreferredHarnessInput = {
+  environment: AssessmentEnvironment;
+  sessions: readonly WorkbenchSessionSummary[];
+};
+
+/** The preferred harness as a KPI tile reads it. */
+export type PreferredHarnessReading = {
+  value: string;
+  detail: string;
 };
 
 /** One terminal command as the command log renders it, secret-redacted at the daemon. */
@@ -1687,6 +1713,12 @@ export type WorkbenchDisclosure =
   | { kind: WorkbenchDisclosureKind.PendingSubmission }
   | { kind: WorkbenchDisclosureKind.NoActivity };
 
+/** The workbench mirror once it has something to show. */
+export type AvailableWorkbenchDisclosure = Extract<
+  WorkbenchDisclosure,
+  { kind: WorkbenchDisclosureKind.Available }
+>;
+
 // /////////////////////////////////////////////
 /* Reasoning graph */
 // /////////////////////////////////////////////
@@ -1837,4 +1869,65 @@ export type MergeReasoningGraphDeltaResult = {
   addedNodeCount: number;
   /** New nodes the budget refused, lowest-confidence first. */
   droppedNodeCount: number;
+};
+
+// /////////////////////////////////////////////
+/* Assessment detail readings */
+// /////////////////////////////////////////////
+
+/** One reasoning step laid along the approach strip, placed as fractions of the whole span. */
+export type ReasoningStripSegment = {
+  nodeId: string;
+  family: ReasoningStepFamily;
+  title: string;
+  /** The time drawn for this step, after overlap with the step before is clipped. */
+  durationMs: number;
+  startFraction: number;
+  widthFraction: number;
+};
+
+/** How much of the drawn time one step family took. */
+export type ReasoningFamilyShare = {
+  family: ReasoningStepFamily;
+  durationMs: number;
+  /** A fraction of the drawn time in [0, 1]; idle gaps are not counted. */
+  share: number;
+};
+
+/** The reasoning graph flattened onto one time strip: segments, pivot markers, and family shares. */
+export type ReasoningStrip = {
+  totalMs: number;
+  segments: ReasoningStripSegment[];
+  /** Where each pivot landed along the strip, ascending. */
+  pivotFractions: number[];
+  familyShares: ReasoningFamilyShare[];
+};
+
+/** The highest- and lowest-scored prompts of an assessment. */
+export type PromptExtremes = {
+  strongest: WorkbenchPromptView;
+  weakest: WorkbenchPromptView;
+};
+
+/** One working habit and the facts behind it. */
+export type WorkingHabit = {
+  kind: WorkingHabitKind;
+  /** One plain-English sentence reading the stats below it. */
+  summary: string;
+  /** Measured stats only, non-zero first. */
+  stats: WorkingHabitStat[];
+};
+
+/** One counted behavior inside a working habit, split so the number can lead. */
+export type WorkingHabitStat = {
+  kind: WorkingHabitStatKind;
+  value: string;
+  label: string;
+  isZero: boolean;
+};
+
+/** A narrative split into its opening paragraph and whatever follows it. */
+export type NarrativeLead = {
+  lead: string;
+  rest: string | null;
 };

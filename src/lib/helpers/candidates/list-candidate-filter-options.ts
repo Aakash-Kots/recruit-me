@@ -9,26 +9,26 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Stages are narrowed to the ticked pipelines because stage names repeat across
-// pipelines, and a flat list of every pipeline's stages reads as noise.
-/** The pipeline and stage names the tracked list's filter menus offer for the leads in scope. */
+// Stages are narrowed to the ticked roles because stage names repeat across
+// roles, and a flat list of every role's stages reads as noise.
+/** The role and stage names the tracked list's filter menus offer for the leads in scope. */
 export function listCandidateFilterOptions({
   candidates,
   scope,
-  selectedPipelineTokens,
+  selectedRoleTokens,
 }: ListCandidateFilterOptionsInput): CandidateFilterOptions {
   const scopedLeads = candidates
     .flatMap((entry) => entry.leads)
     .filter((lead) => isLeadInScope(lead.status, scope));
   const stageLeads =
-    selectedPipelineTokens.length === 0
+    selectedRoleTokens.length === 0
       ? scopedLeads
       : scopedLeads.filter((lead) =>
-          selectedPipelineTokens.includes(toFilterToken(lead.pipelineName)),
+          selectedRoleTokens.includes(toFilterToken(lead.roleName)),
         );
 
   return {
-    pipelineNames: [...new Set(scopedLeads.map((lead) => lead.pipelineName))].sort(
+    roleNames: [...new Set(scopedLeads.map((lead) => lead.roleName))].sort(
       (left, right) => left.localeCompare(right),
     ),
     stageNames: [...new Set(stageLeads.map((lead) => lead.stageName))].sort(

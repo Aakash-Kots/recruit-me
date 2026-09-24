@@ -4,7 +4,7 @@
 
 /** Qualifier keys the tracked candidates filter box understands. */
 export enum CandidatesFilterKey {
-  Pipeline = "pipeline",
+  Role = "role",
   Stage = "stage",
 }
 
@@ -17,7 +17,12 @@ export enum CandidateLeadScope {
 /** Search params that hold the tracked candidates list's scope and filters. */
 export enum CandidatesSearchParam {
   Scope = "scope",
-  Pipeline = "pipeline",
+  Role = "role",
   Stage = "stage",
   Query = "q",
+}
+
+/** Search params a tracked candidate's own page reads. */
+export enum CandidatePersonSearchParam {
+  Assessment = "assessment",
 }

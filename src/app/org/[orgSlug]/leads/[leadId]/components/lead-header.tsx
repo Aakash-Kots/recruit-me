@@ -12,9 +12,12 @@ import { MoveLeadMenu } from "@/app/org/[orgSlug]/components/move-lead-menu";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import { LeadStatus, MoveLeadMenuTriggerKind } from "@/lib/enums/leads";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { buildOrgPipelineRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgCandidateRoute,
+  buildOrgRoleRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import type { LeadCandidateSummary, LeadHeaderSummary } from "@/lib/types/leads";
-import type { PipelineStageSummary } from "@/lib/types/pipelines";
+import type { RoleStageSummary } from "@/lib/types/roles";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Badge } from "@/shadcn-components/badge";
 
@@ -27,12 +30,12 @@ type LeadHeaderProps = {
   orgSlug: string;
   lead: LeadHeaderSummary;
   candidate: LeadCandidateSummary;
-  stages: PipelineStageSummary[];
+  stages: RoleStageSummary[];
 };
 
 /** Everything a move rewrites at once, so a failure can put all of it back. */
 type LeadPosition = {
-  stage: PipelineStageSummary;
+  stage: RoleStageSummary;
   status: LeadStatus;
   daysInStage: number;
 };
@@ -108,21 +111,29 @@ export function LeadHeader({
   return (
     <div className="flex flex-col gap-3">
       <Link
-        href={buildOrgPipelineRoute({
+        href={buildOrgRoleRoute({
           slug: orgSlug,
-          pipelineId: lead.pipelineId,
+          roleId: lead.roleId,
         })}
         className="text-muted-foreground hover:text-foreground flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
       >
         <ArrowLeft aria-hidden className="size-3.5" />
-        {lead.pipelineName}
+        {lead.roleName}
       </Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {candidate.name}
+              <Link
+                href={buildOrgCandidateRoute({
+                  slug: orgSlug,
+                  candidateProfileId: candidate.candidateProfileId,
+                })}
+                className="hover:text-primary cursor-pointer transition-colors"
+              >
+                {candidate.name}
+              </Link>
             </h1>
             <Badge
               variant={
