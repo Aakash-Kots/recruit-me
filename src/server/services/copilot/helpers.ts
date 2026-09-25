@@ -1,9 +1,38 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  max,
+  or,
+  type SQL,
+} from "drizzle-orm";
+import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
   AgentTranscriptEntryKind,
   ReasoningEvidenceKind,
 } from "@/lib/enums/workbench";
-import { RecruiterChatSearchHitKind } from "@/lib/enums/recruiter-chat";
+import {
+  CopilotEntityKind,
+  CopilotSearchHitKind,
+  CopilotThreadAccess,
+} from "@/lib/enums/copilot";
+import {
+  CopilotEntityNotFoundError,
+  CopilotThreadNotFoundError,
+  CopilotToolUnavailableError,
+} from "@/lib/errors/copilot";
+import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
+import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import { escapeLikePattern } from "@/lib/helpers/common/escape-like-pattern";
+import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
 import {
   parseReasoningEvidenceKey,
@@ -11,32 +40,72 @@ import {
 } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
 import type { AgentTranscriptEntry, ReasoningNode } from "@/lib/schemas";
 import type {
-  AssessmentChatCommitPage,
-  AssessmentChatEvidenceResolution,
-  AssessmentChatSearchHit,
-  AssessmentChatSearchResults,
-  AssessmentChatTranscriptRow,
-  AssessmentChatTranscriptWindow,
-} from "@/lib/types/recruiter-chat";
+  CopilotAssessmentScope,
+  CopilotCommitPage,
+  CopilotEntityMatch,
+  CopilotEvidenceResolution,
+  CopilotSearchHit,
+  CopilotSearchResults,
+  CopilotTranscriptRow,
+  CopilotTranscriptWindow,
+} from "@/lib/types/copilot";
 import type {
   WorkbenchPromptView,
   WorkbenchTerminalCommandView,
 } from "@/lib/types/workbench";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
+  assessment,
   assessmentAgentMessage,
   assessmentAgentSession,
+  assessmentBrief,
   assessmentCommit,
   assessmentRepository,
   assessmentSessionEvent,
+  candidateProfile,
+  copilotThread,
+  lead,
+  role,
+  user,
 } from "@/server/db/schema";
+import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
+import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type ListAssessmentCommitPageInput = {
+type RequireCopilotAssessmentInput = {
+  organizationId: string;
   assessmentId: string;
+  database: DbOrTransaction;
+};
+
+type ResolveCopilotThreadAccessInput = {
+  organizationId: string;
+  userId: string;
+  threadId: string;
+  database: DbOrTransaction;
+};
+
+// Search matches by name and focus resolution matches by id; both run the same
+// org-scoped query per kind so a record is labeled identically either way.
+type CopilotEntityFilter =
+  | { ids: readonly string[] }
+  | { query: string };
+
+type FindCopilotEntitiesInput = {
+  organizationId: string;
+  kind: CopilotEntityKind;
+  filter: CopilotEntityFilter;
+  limit: number;
+  database: DbOrTransaction;
+};
+
+type FindCopilotEntitiesOfKindInput = Omit<FindCopilotEntitiesInput, "kind">;
+
+type ListAssessmentCommitPageInput = {
+  scope: CopilotAssessmentScope;
   /** An opaque offset cursor; null starts at the newest commit. */
   cursor: string | null;
   limit: number;
@@ -44,7 +113,7 @@ type ListAssessmentCommitPageInput = {
 };
 
 type LoadAssessmentTranscriptWindowInput = {
-  assessmentId: string;
+  scope: CopilotAssessmentScope;
   agentSessionId: string;
   fromOrdinal: number;
   toOrdinal: number;
@@ -53,13 +122,13 @@ type LoadAssessmentTranscriptWindowInput = {
 };
 
 type ResolveAssessmentEvidenceInput = {
-  assessmentId: string;
+  scope: CopilotAssessmentScope;
   keys: string[];
   database: DbOrTransaction;
 };
 
 type SearchAssessmentActivityInput = {
-  assessmentId: string;
+  scope: CopilotAssessmentScope;
   query: string;
   limit: number;
   /** The disclosed prompts, already loaded so their text never re-reads jsonb here. */
@@ -82,6 +151,116 @@ const SNIPPET_MAX_CHARS = 240;
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+/** The `ilike` pattern matching a user query anywhere in a column, taken literally. */
+function toContainsPattern(query: string): string {
+  return `%${escapeLikePattern(query.trim())}%`;
+}
+
+// An assessment is named after its candidate and brief, so it matches on either;
+// candidates without an account are excluded, as they are on every lead surface.
+/** A workspace's assessments matching a filter, most recently updated first. */
+async function findCopilotAssessments({
+  organizationId,
+  filter,
+  limit,
+  database,
+}: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
+  const match: SQL | undefined =
+    "ids" in filter
+      ? inArray(assessment.id, [...filter.ids])
+      : or(
+          ilike(user.name, toContainsPattern(filter.query)),
+          ilike(assessmentBrief.title, toContainsPattern(filter.query)),
+        );
+  const rows = await database
+    .select({
+      id: assessment.id,
+      candidateName: user.name,
+      briefTitle: assessmentBrief.title,
+      updatedAt: assessment.updatedAt,
+    })
+    .from(assessment)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, assessment.candidateProfileId))
+    .innerJoin(user, eq(user.id, candidateProfile.userId))
+    .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+    .where(and(eq(assessment.organizationId, organizationId), match))
+    .orderBy(desc(assessment.updatedAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    kind: CopilotEntityKind.Assessment,
+    id: row.id,
+    label: row.candidateName,
+    sublabel: row.briefTitle,
+    updatedAt: row.updatedAt,
+  }));
+}
+
+// Candidate profiles are platform-wide; a workspace only owns the ones it holds a
+// lead on, so the lead is the join that scopes them, deduped across roles.
+/** A workspace's candidates matching a filter, most recently touched lead first. */
+async function findCopilotCandidates({
+  organizationId,
+  filter,
+  limit,
+  database,
+}: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
+  const match: SQL =
+    "ids" in filter
+      ? inArray(candidateProfile.id, [...filter.ids])
+      : ilike(user.name, toContainsPattern(filter.query));
+  const lastTouchedAt = max(lead.updatedAt);
+  const rows = await database
+    .select({
+      id: candidateProfile.id,
+      name: user.name,
+      headline: candidateProfile.headline,
+      lastTouchedAt,
+    })
+    .from(lead)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
+    .innerJoin(user, eq(user.id, candidateProfile.userId))
+    .where(and(eq(lead.organizationId, organizationId), match))
+    .groupBy(candidateProfile.id, user.name, candidateProfile.headline)
+    .orderBy(desc(lastTouchedAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    kind: CopilotEntityKind.Candidate,
+    id: row.id,
+    label: row.name,
+    sublabel: row.headline,
+    updatedAt: row.lastTouchedAt ?? new Date(0),
+  }));
+}
+
+/** A workspace's roles matching a filter, most recently updated first. */
+async function findCopilotRoles({
+  organizationId,
+  filter,
+  limit,
+  database,
+}: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
+  const match: SQL =
+    "ids" in filter
+      ? inArray(role.id, [...filter.ids])
+      : ilike(role.name, toContainsPattern(filter.query));
+  const rows = await database
+    .select({ id: role.id, name: role.name, updatedAt: role.updatedAt })
+    .from(role)
+    .where(and(eq(role.organizationId, organizationId), match))
+    .orderBy(desc(role.updatedAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    kind: CopilotEntityKind.Role,
+    id: row.id,
+    label: row.name,
+    sublabel: null,
+    updatedAt: row.updatedAt,
+  }));
+}
 
 /** Clip a string to a bounded snippet, marking where text was dropped. */
 function clip(text: string): string {
@@ -124,6 +303,96 @@ function matches(haystack: string, lowerQuery: string): boolean {
 }
 
 // /////////////////////////////////////////////
+/* Service — scope guards */
+// /////////////////////////////////////////////
+
+// Every assessment tool runs this before touching evidence: the id came from the
+// model, so it is proven to be this workspace's on each call, whatever its environment.
+/** The assessment's scope, or a model-readable error when the workspace has no such id. */
+export async function requireCopilotAssessment({
+  organizationId,
+  assessmentId,
+  database,
+}: RequireCopilotAssessmentInput): Promise<CopilotAssessmentScope> {
+  const row = await findAssessmentForOrganization({
+    organizationId,
+    assessmentId,
+    database,
+  });
+  if (row === null) {
+    throw new CopilotEntityNotFoundError(
+      "No assessment with that id exists in this workspace. Use search_workspace to find the right id.",
+    );
+  }
+  return {
+    assessmentId: row.id,
+    organizationId: row.organizationId,
+    environment: toAssessmentEnvironment(row.environment),
+    status: toAssessmentStatus(row.status),
+    disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
+  };
+}
+
+/** Refuse a behavioral tool on an assessment taken without behavioral disclosure. */
+export function requireBehavioralScope(scope: CopilotAssessmentScope): void {
+  if (hasBehavioralDisclosure(scope.disclosureVersion)) return;
+  throw new CopilotToolUnavailableError(
+    "This assessment was taken without behavioral disclosure (V1), so its prompts, agent sessions, transcripts and reasoning are not available.",
+  );
+}
+
+// Owners and Admins may read any member's thread but never write to it; everyone
+// else sees only their own, and a thread they cannot read reads as missing.
+/** The member's access to a copilot thread, or not-found when they have none. */
+export async function resolveCopilotThreadAccess({
+  organizationId,
+  userId,
+  threadId,
+  database,
+}: ResolveCopilotThreadAccessInput): Promise<CopilotThreadAccess> {
+  const membership = await assertOrganizationMember({
+    organizationId,
+    userId,
+    database,
+  });
+  const [thread] = await database
+    .select({ createdByUserId: copilotThread.createdByUserId })
+    .from(copilotThread)
+    .where(
+      and(
+        eq(copilotThread.id, threadId),
+        eq(copilotThread.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+  if (thread === undefined) throw new CopilotThreadNotFoundError();
+  if (thread.createdByUserId === userId) return CopilotThreadAccess.Author;
+  if (ORGANIZATION_MANAGER_ROLES.includes(toOrganizationRole(membership.role))) {
+    return CopilotThreadAccess.Reader;
+  }
+  throw new CopilotThreadNotFoundError();
+}
+
+// /////////////////////////////////////////////
+/* Service — entities */
+// /////////////////////////////////////////////
+
+/** A workspace's records of one kind matching a name query or an id list. */
+export async function findCopilotEntities({
+  kind,
+  ...input
+}: FindCopilotEntitiesInput): Promise<CopilotEntityMatch[]> {
+  switch (kind) {
+    case CopilotEntityKind.Assessment:
+      return findCopilotAssessments(input);
+    case CopilotEntityKind.Candidate:
+      return findCopilotCandidates(input);
+    case CopilotEntityKind.Role:
+      return findCopilotRoles(input);
+  }
+}
+
+// /////////////////////////////////////////////
 /* Service — list commits */
 // /////////////////////////////////////////////
 
@@ -132,11 +401,11 @@ function matches(haystack: string, lowerQuery: string): boolean {
 // per-commit flags rather than a derived "pushed from workbench" the schema lacks.
 /** One cursor-paged page of an assessment's commits, newest first. */
 export async function listAssessmentCommitPage({
-  assessmentId,
+  scope: { assessmentId },
   cursor,
   limit,
   database,
-}: ListAssessmentCommitPageInput): Promise<AssessmentChatCommitPage> {
+}: ListAssessmentCommitPageInput): Promise<CopilotCommitPage> {
   const [repository] = await database
     .select({ id: assessmentRepository.id })
     .from(assessmentRepository)
@@ -198,13 +467,13 @@ export async function listAssessmentCommitPage({
 // assessment before any row is read: a window can never span another assessment.
 /** A bounded, compacted window of one agent session's transcript. */
 export async function loadAssessmentTranscriptWindow({
-  assessmentId,
+  scope: { assessmentId },
   agentSessionId,
   fromOrdinal,
   toOrdinal,
   maxRows,
   database,
-}: LoadAssessmentTranscriptWindowInput): Promise<AssessmentChatTranscriptWindow> {
+}: LoadAssessmentTranscriptWindowInput): Promise<CopilotTranscriptWindow> {
   const [session] = await database
     .select({ id: assessmentAgentSession.id })
     .from(assessmentAgentSession)
@@ -242,7 +511,7 @@ export async function loadAssessmentTranscriptWindow({
   const clampedToLimit = rows.length > maxRows;
   const kept = clampedToLimit ? rows.slice(0, maxRows) : rows;
 
-  const windowRows: AssessmentChatTranscriptRow[] = kept.map((row) => ({
+  const windowRows: CopilotTranscriptRow[] = kept.map((row) => ({
     key: toReasoningEvidenceKey({
       kind: ReasoningEvidenceKind.AgentMessage,
       agentSessionId,
@@ -263,10 +532,10 @@ export async function loadAssessmentTranscriptWindow({
 
 /** Resolve a batch of evidence keys to compact one-line summaries. */
 export async function resolveAssessmentEvidence({
-  assessmentId,
+  scope: { assessmentId },
   keys,
   database,
-}: ResolveAssessmentEvidenceInput): Promise<AssessmentChatEvidenceResolution[]> {
+}: ResolveAssessmentEvidenceInput): Promise<CopilotEvidenceResolution[]> {
   const parsed = keys.map((key) => ({
     key,
     ref: parseReasoningEvidenceKey(key),
@@ -432,46 +701,46 @@ async function resolveMessageSummaries({
 // are handed in already loaded, so this never runs a query over jsonb.
 /** Case-insensitive search across an assessment's commits, prompts, commands, and reasoning. */
 export async function searchAssessmentActivity({
-  assessmentId,
+  scope: { assessmentId },
   query,
   limit,
   prompts,
   reasoningNodes,
   terminalCommands,
   database,
-}: SearchAssessmentActivityInput): Promise<AssessmentChatSearchResults> {
+}: SearchAssessmentActivityInput): Promise<CopilotSearchResults> {
   const lowerQuery = query.toLowerCase();
 
-  const promptHits: AssessmentChatSearchHit[] = prompts
+  const promptHits: CopilotSearchHit[] = prompts
     .filter((prompt) => matches(prompt.text, lowerQuery))
     .map((prompt) => ({
       key: toReasoningEvidenceKey({
         kind: ReasoningEvidenceKind.SessionEvent,
         eventId: prompt.sessionEventId,
       }),
-      kind: RecruiterChatSearchHitKind.Prompt,
+      kind: CopilotSearchHitKind.Prompt,
       snippet: clip(prompt.text),
     }));
 
-  const reasoningHits: AssessmentChatSearchHit[] = reasoningNodes
+  const reasoningHits: CopilotSearchHit[] = reasoningNodes
     .filter(
       (node) =>
         matches(node.title, lowerQuery) || matches(node.summary, lowerQuery),
     )
     .map((node) => ({
       key: node.id,
-      kind: RecruiterChatSearchHitKind.ReasoningNode,
+      kind: CopilotSearchHitKind.ReasoningNode,
       snippet: clip(`${node.title} — ${node.summary}`),
     }));
 
-  const commandHits: AssessmentChatSearchHit[] = terminalCommands
+  const commandHits: CopilotSearchHit[] = terminalCommands
     .filter((command) => matches(command.command, lowerQuery))
     .map((command) => ({
       key: toReasoningEvidenceKey({
         kind: ReasoningEvidenceKind.SessionEvent,
         eventId: command.id,
       }),
-      kind: RecruiterChatSearchHitKind.TerminalCommand,
+      kind: CopilotSearchHitKind.TerminalCommand,
       snippet: clip(command.command),
     }));
 
@@ -504,7 +773,7 @@ async function searchCommitMessages({
   lowerQuery,
   limit,
   database,
-}: SearchCommitMessagesInput): Promise<AssessmentChatSearchHit[]> {
+}: SearchCommitMessagesInput): Promise<CopilotSearchHit[]> {
   const rows = await database
     .select({
       sha: assessmentCommit.sha,
@@ -529,7 +798,7 @@ async function searchCommitMessages({
       kind: ReasoningEvidenceKind.Commit,
       sha: row.sha,
     }),
-    kind: RecruiterChatSearchHitKind.Commit,
+    kind: CopilotSearchHitKind.Commit,
     snippet: firstLine(row.message),
   }));
 }

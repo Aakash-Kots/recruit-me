@@ -1,33 +1,35 @@
 import { and, asc, eq, gt, max } from "drizzle-orm";
 import { APIUserAbortError } from "openai";
 import {
-  MODEL_RECRUITER_ASSESSMENT_CHAT,
-  MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACKS,
+  MODEL_COPILOT,
+  MODEL_COPILOT_FALLBACKS,
 } from "@/lib/constants/models";
 import {
-  RECRUITER_CHAT_MAX_TOOL_TURNS,
-  RECRUITER_CHAT_PROTOCOL_VERSION,
-  RECRUITER_CHAT_TIMEOUT_MS,
-  RECRUITER_CHAT_TOOL_RESULT_MAX_CHARS,
-} from "@/lib/constants/recruiter-chat";
+  COPILOT_MAX_TOOL_TURNS,
+  COPILOT_PROTOCOL_VERSION,
+  COPILOT_TIMEOUT_MS,
+  COPILOT_TOOL_RESULT_MAX_CHARS,
+} from "@/lib/constants/copilot";
 import { LlmCallStage, ToolCompletionEventKind } from "@/lib/enums/ai";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageRole,
   CopilotMessageStatus,
+  CopilotServerFrameKind,
+  CopilotThreadAccess,
 } from "@/lib/enums/copilot";
-import { RecruiterChatServerFrameKind } from "@/lib/enums/recruiter-chat";
-import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
-import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
-import { buildAssessmentChatMessages } from "@/lib/helpers/recruiter-chat/build-assessment-chat-messages";
+import { CopilotReadOnlyError } from "@/lib/errors/copilot";
+import { OrganizationMembershipRequiredError } from "@/lib/errors/organizations";
+import { buildCopilotMessages } from "@/lib/helpers/copilot/build-copilot-messages";
 import { deriveSessionTitle } from "@/lib/helpers/workbench/derive-session-title";
-import type { AssessmentChatServerFrame } from "@/lib/schemas";
-import type { AssessmentChatHistoryMessage } from "@/lib/types/recruiter-chat";
+import type { CopilotEntityRef, CopilotServerFrame } from "@/lib/schemas";
+import type { CopilotHistoryMessage } from "@/lib/types/copilot";
 import { runToolCompletion } from "@/server/ai/tool-completion";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { copilotMessage, copilotThread } from "@/server/db/schema";
-import { buildAssessmentTools } from "@/server/services/recruiter-chat/build-assessment-tools";
-import { findWorkbenchAssessmentForOrganization } from "@/server/services/workbench/helpers";
+import { copilotMessage, copilotThread, organization } from "@/server/db/schema";
+import { buildCopilotTools } from "@/server/services/copilot/build-copilot-tools";
+import { resolveCopilotThreadAccess } from "@/server/services/copilot/helpers";
+import { resolveCopilotFocus } from "@/server/services/copilot/resolve-copilot-focus";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -35,12 +37,13 @@ import { findWorkbenchAssessmentForOrganization } from "@/server/services/workbe
 
 // `nextSeq` is the hub's per-thread replay clock: run-turn stamps every frame it
 // yields with it, so the hub only has to ring-buffer and fan out.
-type RunAssessmentChatTurnInput = {
+type RunCopilotTurnInput = {
   organizationId: string;
   actorUserId: string;
-  assessmentId: string;
   threadId: string;
   userText: string;
+  /** The refs the recruiter pinned; resolved and relabeled here before they are stored. */
+  focus: readonly CopilotEntityRef[];
   nextSeq: () => number;
   signal: AbortSignal;
   database?: DbOrTransaction;
@@ -79,16 +82,16 @@ type AbandonTurnInput = {
 
 // A pgEnum column reads back as a plain string; coerce it to the enum so the
 // message builder's role and status comparisons hold, defaulting conservatively.
-/** Read a stored chat role back as the enum, defaulting to assistant. */
-function toChatRole(value: string): CopilotMessageRole {
+/** Read a stored message role back as the enum, defaulting to assistant. */
+function toMessageRole(value: string): CopilotMessageRole {
   return (
     Object.values(CopilotMessageRole).find((entry) => entry === value) ??
     CopilotMessageRole.Assistant
   );
 }
 
-/** Read a stored chat status back as the enum, defaulting to completed. */
-function toChatStatus(value: string): CopilotMessageStatus {
+/** Read a stored message status back as the enum, defaulting to completed. */
+function toMessageStatus(value: string): CopilotMessageStatus {
   return (
     Object.values(CopilotMessageStatus).find((entry) => entry === value) ??
     CopilotMessageStatus.Completed
@@ -155,28 +158,41 @@ async function abandonTurn({
 
 /**
  * Persist the recruiter's message, run the tool loop, and yield the wire frames
- * for one chat turn, writing every row so a reload never re-runs a tool.
+ * for one copilot turn, writing every row so a reload never re-runs a tool.
  */
-export async function* runAssessmentChatTurn({
+export async function* runCopilotTurn({
   organizationId,
   actorUserId,
-  assessmentId,
   threadId,
   userText,
+  focus,
   nextSeq,
   signal,
   database = db,
-}: RunAssessmentChatTurnInput): AsyncGenerator<AssessmentChatServerFrame> {
-  const assessment = await findWorkbenchAssessmentForOrganization({
+}: RunCopilotTurnInput): AsyncGenerator<CopilotServerFrame> {
+  const startedAt = Date.now();
+  // Re-checked per turn rather than trusted from the socket's token, so a member
+  // removed or demoted mid-session stops being able to write straight away.
+  const access = await resolveCopilotThreadAccess({
     organizationId,
-    actorUserId,
-    assessmentId,
+    userId: actorUserId,
+    threadId,
     database,
   });
-  const assessmentStatus = toAssessmentStatus(assessment.status);
-  const disclosureVersion = resolveDisclosureVersion(
-    assessment.disclosureVersion,
-  );
+  if (access !== CopilotThreadAccess.Author) throw new CopilotReadOnlyError();
+
+  const [workspace] = await database
+    .select({ name: organization.name })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .limit(1);
+  if (workspace === undefined) throw new OrganizationMembershipRequiredError();
+
+  const resolvedFocus = await resolveCopilotFocus({
+    organizationId,
+    refs: focus,
+    database,
+  });
 
   // User row at max + 1 and the first round's assistant row at max + 2 (streaming),
   // so a reload mid-turn shows it in flight. Each later round and each tool call
@@ -195,7 +211,11 @@ export async function* runAssessmentChatTurn({
         ordinal: userOrdinal,
         role: CopilotMessageRole.User,
         status: CopilotMessageStatus.Completed,
-        payload: { kind: CopilotMessagePayloadKind.User, text: userText },
+        payload: {
+          kind: CopilotMessagePayloadKind.User,
+          text: userText,
+          focus: resolvedFocus,
+        },
         completedAt: new Date(),
       },
       {
@@ -215,6 +235,15 @@ export async function* runAssessmentChatTurn({
       .where(eq(copilotThread.id, threadId));
   });
 
+  yield {
+    v: COPILOT_PROTOCOL_VERSION,
+    seq: nextSeq(),
+    kind: CopilotServerFrameKind.UserAccepted,
+    ordinal: userOrdinal,
+    text: userText,
+    focus: resolvedFocus,
+  };
+
   const historyRows = await database
     .select({
       ordinal: copilotMessage.ordinal,
@@ -225,21 +254,14 @@ export async function* runAssessmentChatTurn({
     .from(copilotMessage)
     .where(eq(copilotMessage.threadId, threadId))
     .orderBy(asc(copilotMessage.ordinal));
-  const history = historyRows.map<AssessmentChatHistoryMessage>((row) => ({
+  const history = historyRows.map<CopilotHistoryMessage>((row) => ({
     ordinal: row.ordinal,
-    role: toChatRole(row.role),
-    status: toChatStatus(row.status),
+    role: toMessageRole(row.role),
+    status: toMessageStatus(row.status),
     payload: row.payload,
   }));
 
-  const tools = buildAssessmentTools({
-    organizationId,
-    actorUserId,
-    assessmentId,
-    assessmentStatus,
-    disclosureVersion,
-    database,
-  });
+  const tools = buildCopilotTools({ organizationId, actorUserId, database });
 
   const toolCalls = new Map<string, PendingToolCall>();
   let nextOrdinal = assistantOrdinal + 1;
@@ -248,24 +270,27 @@ export async function* runAssessmentChatTurn({
   try {
     for await (const event of runToolCompletion({
       models: [
-        MODEL_RECRUITER_ASSESSMENT_CHAT,
-        ...MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACKS,
+        MODEL_COPILOT,
+        ...MODEL_COPILOT_FALLBACKS,
       ],
-      messages: buildAssessmentChatMessages({ history }),
+      messages: buildCopilotMessages({
+        organizationName: workspace.name,
+        history,
+      }),
       tools,
-      stage: LlmCallStage.RecruiterAssessmentChat,
-      maxToolTurns: RECRUITER_CHAT_MAX_TOOL_TURNS,
-      toolResultMaxChars: RECRUITER_CHAT_TOOL_RESULT_MAX_CHARS,
-      timeoutMs: RECRUITER_CHAT_TIMEOUT_MS,
+      stage: LlmCallStage.Copilot,
+      maxToolTurns: COPILOT_MAX_TOOL_TURNS,
+      toolResultMaxChars: COPILOT_TOOL_RESULT_MAX_CHARS,
+      timeoutMs: COPILOT_TIMEOUT_MS,
       signal,
     })) {
       switch (event.kind) {
         case ToolCompletionEventKind.Delta: {
           segment = { ...segment, text: segment.text + event.text };
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.Delta,
+            kind: CopilotServerFrameKind.Delta,
             ordinal: segment.ordinal,
             text: event.text,
           };
@@ -274,9 +299,9 @@ export async function* runAssessmentChatTurn({
         case ToolCompletionEventKind.ReasoningDelta: {
           segment = { ...segment, reasoning: segment.reasoning + event.text };
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.ReasoningDelta,
+            kind: CopilotServerFrameKind.ReasoningDelta,
             ordinal: segment.ordinal,
             text: event.text,
           };
@@ -303,9 +328,9 @@ export async function* runAssessmentChatTurn({
             },
           });
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.SegmentStarted,
+            kind: CopilotServerFrameKind.SegmentStarted,
             ordinal: segment.ordinal,
           };
           break;
@@ -330,9 +355,9 @@ export async function* runAssessmentChatTurn({
             },
           });
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.ToolCall,
+            kind: CopilotServerFrameKind.ToolCall,
             ordinal,
             callId: event.callId,
             name: event.name,
@@ -368,9 +393,9 @@ export async function* runAssessmentChatTurn({
               ),
             );
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.ToolResult,
+            kind: CopilotServerFrameKind.ToolResult,
             ordinal: pending.ordinal,
             callId: event.callId,
             name: event.name,
@@ -402,26 +427,27 @@ export async function* runAssessmentChatTurn({
               ),
             );
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.Done,
+            kind: CopilotServerFrameKind.Done,
             ordinal: segment.ordinal,
             modelId: event.servingModel,
             promptTokens: event.usage.promptTokens,
             completionTokens: event.usage.completionTokens,
+            durationMs: Date.now() - startedAt,
           };
           return;
         }
         case ToolCompletionEventKind.Failed: {
           console.error(
-            `[assessment-chat] model call failed on thread ${threadId}:`,
+            `[copilot] model call failed on thread ${threadId}:`,
             event.message,
           );
           await abandonTurn({ database, threadId, segment, userOrdinal });
           yield {
-            v: RECRUITER_CHAT_PROTOCOL_VERSION,
+            v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
-            kind: RecruiterChatServerFrameKind.Failed,
+            kind: CopilotServerFrameKind.Failed,
             ordinal: segment.ordinal,
             message: event.message,
           };
@@ -435,9 +461,9 @@ export async function* runAssessmentChatTurn({
     if (!(error instanceof APIUserAbortError)) throw error;
     await abandonTurn({ database, threadId, segment, userOrdinal });
     yield {
-      v: RECRUITER_CHAT_PROTOCOL_VERSION,
+      v: COPILOT_PROTOCOL_VERSION,
       seq: nextSeq(),
-      kind: RecruiterChatServerFrameKind.Canceled,
+      kind: CopilotServerFrameKind.Canceled,
       ordinal: segment.ordinal,
     };
   }

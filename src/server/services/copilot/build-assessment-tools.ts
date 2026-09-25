@@ -1,11 +1,10 @@
 import {
-  RECRUITER_CHAT_LIST_LIMIT_DEFAULT,
-  RECRUITER_CHAT_LIST_LIMIT_MAX,
-  RECRUITER_CHAT_SEARCH_LIMIT_DEFAULT,
-  RECRUITER_CHAT_SEARCH_LIMIT_MAX,
-  RECRUITER_CHAT_TRANSCRIPT_WINDOW_MAX_ROWS,
-} from "@/lib/constants/recruiter-chat";
-import type { AssessmentStatus } from "@/lib/enums/assessments";
+  COPILOT_LIST_LIMIT_DEFAULT,
+  COPILOT_LIST_LIMIT_MAX,
+  COPILOT_SEARCH_LIMIT_DEFAULT,
+  COPILOT_SEARCH_LIMIT_MAX,
+  COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS,
+} from "@/lib/constants/copilot";
 import {
   AssessmentDisclosureVersion,
   DashboardAudience,
@@ -15,26 +14,23 @@ import {
   ReasoningEvidenceKind,
   WorkbenchDisclosureKind,
 } from "@/lib/enums/workbench";
-import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
-import { defineTool } from "@/lib/helpers/recruiter-chat/define-tool";
+import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
 import {
-  getAssessmentOverviewInputSchema,
-  getHumanReviewInputSchema,
-  getPullRequestsInputSchema,
+  copilotAssessmentInputSchema,
+  copilotPageInputSchema,
   getReasoningGraphInputSchema,
   getTranscriptWindowInputSchema,
-  listAgentSessionsInputSchema,
-  recruiterChatPageInputSchema,
   resolveEvidenceInputSchema,
   searchActivityInputSchema,
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
 import type {
-  AssessmentChatOverview,
-  AssessmentChatPromptPage,
-  AssessmentChatReasoningGraph,
-} from "@/lib/types/recruiter-chat";
+  CopilotAssessmentScope,
+  CopilotOverview,
+  CopilotPromptPage,
+  CopilotReasoningGraph,
+} from "@/lib/types/copilot";
 import type { WorkbenchPromptView } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
@@ -44,9 +40,11 @@ import { listAssessmentPullRequestViews } from "@/server/services/assessment-act
 import {
   listAssessmentCommitPage,
   loadAssessmentTranscriptWindow,
+  requireBehavioralScope,
+  requireCopilotAssessment,
   resolveAssessmentEvidence,
   searchAssessmentActivity,
-} from "@/server/services/recruiter-chat/helpers";
+} from "@/server/services/copilot/helpers";
 import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadLatestReasoningSnapshot } from "@/server/services/workbench/load-latest-reasoning-snapshot";
@@ -56,15 +54,11 @@ import { loadWorkbenchDisclosure } from "@/server/services/workbench/load-workbe
 /* Types */
 // /////////////////////////////////////////////
 
-// The closure carries the assessment, org, and actor, so no tool takes an id as
-// input and the model can never address another record. Disclosure gates which
-// tools exist at all: the V2 workbench tools are absent on a V1 assessment.
+// The closure carries only the org and the actor; the assessment is a tool input,
+// proven to be this workspace's on every call before any evidence is read.
 type BuildAssessmentToolsInput = {
   organizationId: string;
   actorUserId: string;
-  assessmentId: string;
-  assessmentStatus: AssessmentStatus;
-  disclosureVersion: AssessmentDisclosureVersion;
   database?: DbOrTransaction;
 };
 
@@ -86,14 +80,13 @@ function clampLimit(
 // reasoning are present only on the Available arm, empty otherwise.
 /** The disclosed prompts for the assessment, or an empty list when none are available. */
 async function loadDisclosedPrompts(
-  assessmentId: string,
-  assessmentStatus: AssessmentStatus,
+  scope: CopilotAssessmentScope,
   database: DbOrTransaction,
 ): Promise<WorkbenchPromptView[]> {
   const disclosure = await loadWorkbenchDisclosure({
-    assessmentId,
+    assessmentId: scope.assessmentId,
     audience: DashboardAudience.Business,
-    status: assessmentStatus,
+    status: scope.status,
     database,
   });
   return disclosure.kind === WorkbenchDisclosureKind.Available
@@ -105,22 +98,32 @@ async function loadDisclosedPrompts(
 /* Service */
 // /////////////////////////////////////////////
 
-/** The read-only tools the chat model may call over one assessment, gated by disclosure. */
+// Every tool is always registered: a behavioral tool on a V1 assessment answers with
+// an error the model can relay, since which assessment is asked about is per call.
+/** The read-only tools the copilot model may call over any of the workspace's assessments. */
 export function buildAssessmentTools({
   organizationId,
   actorUserId,
-  assessmentId,
-  assessmentStatus,
-  disclosureVersion,
   database = dbRead,
 }: BuildAssessmentToolsInput): ToolDefinition<CopilotToolName>[] {
-  const baseTools: ToolDefinition<CopilotToolName>[] = [
+  const requireScope = (assessmentId: string): Promise<CopilotAssessmentScope> =>
+    requireCopilotAssessment({ organizationId, assessmentId, database });
+  const requireBehavioral = async (
+    assessmentId: string,
+  ): Promise<CopilotAssessmentScope> => {
+    const scope = await requireScope(assessmentId);
+    requireBehavioralScope(scope);
+    return scope;
+  };
+
+  return [
     defineTool({
       name: CopilotToolName.GetAssessmentOverview,
       description:
         "Get the assessment's headline facts: brief title and version, status, candidate, due date, milestone timestamps, activity metrics, and counts of commits, pull requests, prompts, and agent sessions. Call this first to orient before drilling in.",
-      inputSchema: getAssessmentOverviewInputSchema,
-      execute: async (): Promise<AssessmentChatOverview> => {
+      inputSchema: copilotAssessmentInputSchema,
+      execute: async (input): Promise<CopilotOverview> => {
+        const { assessmentId } = await requireScope(input.assessmentId);
         const [detail, dashboard] = await Promise.all([
           loadBusinessAssessment({
             organizationId,
@@ -166,15 +169,15 @@ export function buildAssessmentTools({
       name: CopilotToolName.ListCommits,
       description:
         "List the assessment repository's commits, newest first, paged by cursor. Each carries its `C:<sha>` key, one-line summary, additions and deletions, and whether it was candidate-authored or baseline (template) rather than real work.",
-      inputSchema: recruiterChatPageInputSchema,
-      execute: (input) =>
+      inputSchema: copilotPageInputSchema,
+      execute: async (input) =>
         listAssessmentCommitPage({
-          assessmentId,
+          scope: await requireScope(input.assessmentId),
           cursor: input.cursor,
           limit: clampLimit(
             input.limit,
-            RECRUITER_CHAT_LIST_LIMIT_DEFAULT,
-            RECRUITER_CHAT_LIST_LIMIT_MAX,
+            COPILOT_LIST_LIMIT_DEFAULT,
+            COPILOT_LIST_LIMIT_MAX,
           ),
           database,
         }),
@@ -183,48 +186,44 @@ export function buildAssessmentTools({
       name: CopilotToolName.GetPullRequests,
       description:
         "List every pull request on the assessment with its title, state, size, review tallies, and CI verdict. Use this to ground claims about what was submitted and how it fared in review.",
-      inputSchema: getPullRequestsInputSchema,
-      execute: () =>
-        listAssessmentPullRequestViews({
+      inputSchema: copilotAssessmentInputSchema,
+      execute: async (input) => {
+        const { assessmentId } = await requireScope(input.assessmentId);
+        return listAssessmentPullRequestViews({
           organizationId,
           actorUserId,
           assessmentId,
           database,
-        }),
+        });
+      },
     }),
     defineTool({
       name: CopilotToolName.GetHumanReview,
       description:
         "Get the pinned rubric and every reviewer's scores and comments for the assessment, plus the weighted means. Cite this verbatim when asked what the human review says; never invent a score.",
-      inputSchema: getHumanReviewInputSchema,
-      execute: () =>
-        loadAssessmentHumanReview({
+      inputSchema: copilotAssessmentInputSchema,
+      execute: async (input) => {
+        const { assessmentId } = await requireScope(input.assessmentId);
+        return loadAssessmentHumanReview({
           organizationId,
           actorUserId,
           assessmentId,
           database,
-        }),
+        });
+      },
     }),
-  ];
-
-  if (!hasBehavioralDisclosure(disclosureVersion)) return baseTools;
-
-  const workbenchTools: ToolDefinition<CopilotToolName>[] = [
     defineTool({
       name: CopilotToolName.ListPrompts,
       description:
         "List the candidate's prompts to the agent, oldest first, paged by cursor. Each carries its `E:<eventId>` key, timing gaps, and any advisory quality score. Use this to trace how the candidate directed the agent over time.",
-      inputSchema: recruiterChatPageInputSchema,
-      execute: async (input): Promise<AssessmentChatPromptPage> => {
-        const prompts = await loadDisclosedPrompts(
-          assessmentId,
-          assessmentStatus,
-          database,
-        );
+      inputSchema: copilotPageInputSchema,
+      execute: async (input): Promise<CopilotPromptPage> => {
+        const scope = await requireBehavioral(input.assessmentId);
+        const prompts = await loadDisclosedPrompts(scope, database);
         const limit = clampLimit(
           input.limit,
-          RECRUITER_CHAT_LIST_LIMIT_DEFAULT,
-          RECRUITER_CHAT_LIST_LIMIT_MAX,
+          COPILOT_LIST_LIMIT_DEFAULT,
+          COPILOT_LIST_LIMIT_MAX,
         );
         const offset =
           input.cursor === null
@@ -249,21 +248,24 @@ export function buildAssessmentTools({
       name: CopilotToolName.ListAgentSessions,
       description:
         "List the assessment's agent sessions with their titles, turn counts, token totals, and timestamps. Use a session's id to fetch a transcript window with get_transcript_window.",
-      inputSchema: listAgentSessionsInputSchema,
-      execute: () => listAgentSessions({ assessmentId, database }),
+      inputSchema: copilotAssessmentInputSchema,
+      execute: async (input) => {
+        const { assessmentId } = await requireBehavioral(input.assessmentId);
+        return listAgentSessions({ assessmentId, database });
+      },
     }),
     defineTool({
       name: CopilotToolName.GetTranscriptWindow,
       description:
         "Read a bounded, compacted window of one agent session's transcript by ordinal range. Each row carries its `M:<sessionId>#<ordinal>` key; edit bodies and successful tool output are collapsed. Get the session id from list_agent_sessions first.",
       inputSchema: getTranscriptWindowInputSchema,
-      execute: (input) =>
+      execute: async (input) =>
         loadAssessmentTranscriptWindow({
-          assessmentId,
+          scope: await requireBehavioral(input.assessmentId),
           agentSessionId: input.agentSessionId,
           fromOrdinal: input.fromOrdinal,
           toOrdinal: input.toOrdinal,
-          maxRows: RECRUITER_CHAT_TRANSCRIPT_WINDOW_MAX_ROWS,
+          maxRows: COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS,
           database,
         }),
     }),
@@ -271,8 +273,9 @@ export function buildAssessmentTools({
       name: CopilotToolName.ListTerminalCommands,
       description:
         "List the terminal commands the candidate's workbench ran, newest first, paged by cursor. Each carries its `E:<eventId>` key, exit code, and duration. Commands are secret-redacted at capture.",
-      inputSchema: recruiterChatPageInputSchema,
+      inputSchema: copilotPageInputSchema,
       execute: async (input) => {
+        const { assessmentId } = await requireBehavioral(input.assessmentId);
         const requestedPage =
           input.cursor === null
             ? 1
@@ -309,7 +312,8 @@ export function buildAssessmentTools({
       inputSchema: getReasoningGraphInputSchema,
       execute: async (
         input,
-      ): Promise<AssessmentChatReasoningGraph | { message: string }> => {
+      ): Promise<CopilotReasoningGraph | { message: string }> => {
+        const { assessmentId } = await requireBehavioral(input.assessmentId);
         const snapshot = await loadLatestReasoningSnapshot({
           assessmentId,
           database,
@@ -344,9 +348,9 @@ export function buildAssessmentTools({
       description:
         "Resolve a batch of `E:`, `M:`, or `C:` evidence keys to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
       inputSchema: resolveEvidenceInputSchema,
-      execute: (input) =>
+      execute: async (input) =>
         resolveAssessmentEvidence({
-          assessmentId,
+          scope: await requireBehavioral(input.assessmentId),
           keys: input.keys,
           database,
         }),
@@ -357,24 +361,28 @@ export function buildAssessmentTools({
         "Case-insensitively search the assessment's commit messages, prompts, terminal commands, and reasoning nodes for a term. Each hit carries a resolvable key and a snippet. Use this to locate where something happened before reading it in detail.",
       inputSchema: searchActivityInputSchema,
       execute: async (input) => {
+        const scope = await requireBehavioral(input.assessmentId);
         const [prompts, snapshot, terminalPage] = await Promise.all([
-          loadDisclosedPrompts(assessmentId, assessmentStatus, database),
-          loadLatestReasoningSnapshot({ assessmentId, database }),
+          loadDisclosedPrompts(scope, database),
+          loadLatestReasoningSnapshot({
+            assessmentId: scope.assessmentId,
+            database,
+          }),
           listBusinessWorkbenchTerminalCommands({
             organizationId,
             actorUserId,
-            assessmentId,
+            assessmentId: scope.assessmentId,
             page: 1,
             database,
           }),
         ]);
         return searchAssessmentActivity({
-          assessmentId,
+          scope,
           query: input.query,
           limit: clampLimit(
             input.limit,
-            RECRUITER_CHAT_SEARCH_LIMIT_DEFAULT,
-            RECRUITER_CHAT_SEARCH_LIMIT_MAX,
+            COPILOT_SEARCH_LIMIT_DEFAULT,
+            COPILOT_SEARCH_LIMIT_MAX,
           ),
           prompts,
           reasoningNodes: snapshot?.nodes ?? [],
@@ -384,6 +392,4 @@ export function buildAssessmentTools({
       },
     }),
   ];
-
-  return [...baseTools, ...workbenchTools];
 }
