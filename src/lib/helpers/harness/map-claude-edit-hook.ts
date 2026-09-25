@@ -1,13 +1,6 @@
-import {
-  applyPatch,
-  FILE_HEADERS_ONLY,
-  formatPatch,
-  structuredPatch,
-  type StructuredPatch,
-} from "diff";
+import { applyPatch, structuredPatch, type StructuredPatch } from "diff";
 import {
   HARNESS_CODE_EDIT_NAMESPACE,
-  HARNESS_CODE_EDIT_PATCH_MAX_CHARS,
   HARNESS_EVENT_LABEL_MAX_CHARS,
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
@@ -23,7 +16,7 @@ import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { toUuidV5 } from "@/lib/helpers/common/to-uuid-v5";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
-import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
+import { toStoredCodeEditPatch } from "@/lib/helpers/harness/to-stored-code-edit-patch";
 import {
   claudeEditToolInputSchema,
   claudeFileEditToolResponseSchema,
@@ -82,11 +75,6 @@ type ResolvedEdit = {
   beforeSha256: string | null;
   afterSha256: string | null;
   userModified: boolean;
-};
-
-type StoredPatch = {
-  patch: string;
-  truncated: boolean;
 };
 
 type LineCounts = {
@@ -262,19 +250,6 @@ function toLineCounts(diff: StructuredPatch | null): LineCounts {
   };
 }
 
-// Redacted before the cap so a secret is never split past the redaction pattern,
-// and cut at a line boundary so the stored prefix is still a readable diff.
-function toStoredPatch(diff: StructuredPatch | null): StoredPatch {
-  if (!diff || diff.hunks.length === 0) return { patch: "", truncated: false };
-  const redacted = redactSecrets(formatPatch(diff, FILE_HEADERS_ONLY));
-  if (redacted.length <= HARNESS_CODE_EDIT_PATCH_MAX_CHARS) {
-    return { patch: redacted, truncated: false };
-  }
-  const lastNewline = redacted.lastIndexOf("\n", HARNESS_CODE_EDIT_PATCH_MAX_CHARS - 1);
-  const end = lastNewline === -1 ? HARNESS_CODE_EDIT_PATCH_MAX_CHARS : lastNewline + 1;
-  return { patch: redacted.slice(0, end).toWellFormed(), truncated: true };
-}
-
 // /////////////////////////////////////////////
 /* Mapper */
 // /////////////////////////////////////////////
@@ -321,7 +296,7 @@ export async function mapClaudeEditHook({
           ? CodeEditStatus.Modified
           : CodeEditStatus.Applied;
   const diff = resolved?.diff ?? proposed;
-  const stored = toStoredPatch(diff);
+  const stored = toStoredCodeEditPatch(diff);
   // A credential file keeps the fact and size of the edit but never its text.
   const isSensitive = isSensitiveFilePath(path);
 
@@ -343,7 +318,7 @@ export async function mapClaudeEditHook({
     patch: isSensitive ? "" : stored.patch,
     proposedPatch:
       status === CodeEditStatus.Modified && !isSensitive
-        ? toStoredPatch(proposed).patch
+        ? toStoredCodeEditPatch(proposed).patch
         : null,
     patchTruncated: isSensitive ? false : stored.truncated,
     ...toLineCounts(diff),

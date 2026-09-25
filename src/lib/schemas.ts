@@ -44,6 +44,8 @@ import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
   HARNESS_EVENT_DETAIL_MAX_CHARS,
   HARNESS_EVENT_LABEL_MAX_CHARS,
+  HARNESS_GIT_NAME_MAX_CHARS,
+  HARNESS_GIT_WORKTREE_KEY_PATTERN,
   HARNESS_RECENT_AGENT_WRITES_LIMIT,
 } from "@/lib/constants/harness";
 import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
@@ -90,6 +92,7 @@ import {
   ClaudeHookEventName,
   HarnessHookTransport,
   HarnessTokenPurpose,
+  SnapshotBoundary,
 } from "@/lib/enums/harness";
 import {
   ClaimType,
@@ -3260,6 +3263,20 @@ export const daemonTelemetryBatchSchema = z.object({
 });
 export type DaemonTelemetryBatch = z.infer<typeof daemonTelemetryBatchSchema>;
 
+// Every field is read from the candidate's own git by the snapshot script; the
+// root is a basename only, since a full path would leak their home directory.
+/** The real git worktree a harness session runs in, as the snapshot script reports it. */
+export const harnessGitContextSchema = z.object({
+  worktreeKey: z.string().regex(HARNESS_GIT_WORKTREE_KEY_PATTERN),
+  worktreeRootName: z.string().min(1).max(HARNESS_GIT_NAME_MAX_CHARS),
+  // Absent on a detached HEAD, and absent base fields mean no origin/HEAD.
+  branchName: z.string().min(1).max(HARNESS_GIT_NAME_MAX_CHARS).optional(),
+  headSha: gitShaSchema.optional(),
+  baseBranchName: z.string().min(1).max(HARNESS_GIT_NAME_MAX_CHARS).optional(),
+  mergeBaseSha: gitShaSchema.optional(),
+});
+export type HarnessGitContext = z.infer<typeof harnessGitContextSchema>;
+
 /** One harness session the batch references, upserted before its rows land. */
 export const harnessSessionInputSchema = z.object({
   providerSessionId: z.string().min(1),
@@ -3274,6 +3291,8 @@ export const harnessSessionInputSchema = z.object({
   // providerSessionId and inherits its worktree.
   agentId: z.string().min(1).optional(),
   agentType: z.string().min(1).max(HARNESS_EVENT_LABEL_MAX_CHARS).optional(),
+  // Set by a working-tree snapshot, which binds the session to its real worktree.
+  gitContext: harnessGitContextSchema.optional(),
 });
 export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
 
@@ -3533,6 +3552,33 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
     .loose(),
 ]);
 export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
+
+// Multipart string fields, so flags arrive as "1"/"0". The hook payload rides
+// as raw JSON text in `event`, parsed here so a bad one fails like any field.
+/** One working-tree snapshot the committed script uploads at a turn boundary. */
+export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
+  event: z
+    .string()
+    .transform((text, context) => {
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        context.addIssue({ code: "custom", message: "event is not JSON" });
+        return z.NEVER;
+      }
+    })
+    .pipe(claudeHookEventSchema),
+  patch: z.string().default(""),
+  boundary: z.enum([SnapshotBoundary.Prompt, SnapshotBoundary.Stop]),
+  prevBoundary: z.enum(SnapshotBoundary).default(SnapshotBoundary.None),
+  tree: gitShaSchema,
+  prevTree: gitShaSchema.optional(),
+  // The previous tree is no baseline for this one: HEAD was switched, merged,
+  // rebased or reset between the two, or gc pruned it.
+  headMoved: z.stringbool().default(false),
+  patchTruncated: z.stringbool().default(false),
+});
+export type HarnessSnapshotUpload = z.infer<typeof harnessSnapshotUploadSchema>;
 
 // The edit tools' inputs and results, parsed out of a hook's raw `tool_input` and
 // `tool_response` with safeParse, so a shape change degrades to the input-only diff.

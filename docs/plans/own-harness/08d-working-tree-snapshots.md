@@ -25,15 +25,37 @@ What it does **not** ship:
 - **[08b](08b-full-hook-set-and-subagents.md)** (soft): `ensureHarnessAgentSession`'s 07 §5 changes. 08d adds the `gitContext` branch on top. If 08d ships before 08b, it carries that part of 07 §5 itself.
 - **07 §2, §3 and §5:** the `assessment_worktree` deltas, `harnessGitContextSchema` and `ensureHarnessWorktree`.
 
-## Reconciliation with what shipped (read before coding)
+## Reconciliation with what shipped
 
-- **Doc 07 never shipped.**
-  - `src/server/services/harness/ensure-harness-worktree.ts` does not exist, and neither does `harnessGitContextSchema`. This PR creates both.
-  - `assessment_worktree` has none of 07's four columns.
-  - The existing `assessment_worktree_slug_idx` on `(assessment_id, slug)` stays; 07's `w-<key8>` slug keeps it unique.
-- **Two call sites use `ensureDefaultWorktree`** for harness sessions: `ensure-harness-agent-session.ts` and `load-harness-identity.ts`. Only the first gains the `gitContext` branch. `load-harness-identity` (`/me`) has no git context and stays on the default path.
-- **Ordering race.** The snapshot is a command hook. `UserPromptSubmit` also has an http hook, and either can arrive first. A session's first http event therefore usually lands before its git context, on 01's default worktree. The fix: when git context first arrives for a session whose worktree is the assessment's default row and that row has no `git_worktree_key`, the service **adopts** the row by stamping it with the key, branch and lineage. Otherwise it **re-points** the session and its children to the keyed row. This way no empty synthetic worktree is left behind. 07 did not have this problem, because its CLI sent the context on `SessionStart` before any other event.
-- **Multipart in Hono.** No harness route parses `multipart/form-data` yet. Use `c.req.parseBody()` with a size limit enforced before buffering.
+Where this section and the rest of the doc disagree, this section describes the code.
+
+- **Doc 07 never shipped, so this PR creates its pieces.**
+  - `harnessGitContextSchema` and `ensureHarnessWorktree` are new.
+  - `assessment_worktree` gains 07's four columns plus `last_snapshot_at`.
+  - The existing `(assessment_id, slug)` index stays; a second worktree's `w-<key prefix>` slug keeps it unique, lengthening the prefix past 8 characters on a collision.
+- **The worktree binding runs under an advisory lock on `${assessmentId}:worktrees`** (`resolve-worktree-binding.ts`):
+  - a row already carrying the key → use it;
+  - otherwise, no default row, or an unkeyed one → upsert the default through `ensureDefaultWorktree` and **adopt** it by stamping the key and lineage;
+  - otherwise → insert a keyed `w-…` row.
+  - A top-level session bound elsewhere is **re-pointed** with its sub-agents, their session events and their code edits. So the first http hook, which usually lands before the first snapshot, never leaves an empty `main` row behind.
+  - `load-harness-identity` (`/me`) has no git context and stays on `ensureDefaultWorktree`.
+- **The boundary comes from argv**, and the origin and repo token are baked into the rendered script. The command is `sh "$CLAUDE_PROJECT_DIR/.claude/hooks/recruit-me-snapshot.sh" snapshot prompt|stop`. Running it through `sh` means a lost exec bit is harmless, and `snapshot` as the mode leaves room for 08e.
+- **The git work is synchronous, but the upload is a backgrounded `curl`**, so a prompt never waits on the network. Git context rides **every** upload, not only the first, so the branch stays current after a `git switch`.
+- **The chain file is `$gitdir/recruit-me/last`**, holding `<tree> <head|-> <boundary>` and written with an atomic `mv`. The stale-lock break is one minute.
+- **The window kind comes from the (previous, current) boundary pair.**
+  - `human` only for stop-or-none → prompt.
+  - Everything else is `agent_shell`, including an interrupted turn whose `Stop` never fired.
+- **The subtraction set is chosen by worktree and time, not by turn.** It is the `agent_tool` rows on the same worktree that are `applied` or `modified` and resolved after `last_snapshot_at`. That covers background sub-agents and a second session in the same checkout.
+  - Filtering is **per hunk**, using a multiset of changed lines. A hunk goes only when every line in it is explained; a surviving hunk is stored verbatim and counts only its unexplained lines.
+  - Paths match exactly, or by suffix when the hook's cwd sits below the repository root.
+- **A HEAD move resets the chain.**
+  - HEAD moving only through `commit`, `commit (amend)` or `commit (initial)` reflog entries keeps the window.
+  - Anything else (checkout, merge, pull, rebase, reset), or a previous tree `gc` pruned, sends `headMoved=1` with no patch. This stops another branch's work from being counted as `human`.
+- **The sensitive-file excludes apply to `diff-tree` as well as `add`.** The first-run baseline is `HEAD^{tree}`, which would otherwise upload a tracked `.env` as removals. The server re-checks every path with `isSensitiveFilePath`, redacts line by line, and caps each file's patch exactly as it caps an `agent_tool` row's.
+- **The snapshot rows are immutable.** They are inserted with `onConflictDoNothing` on `clientEditId = uuidv5(worktreeKey|prevTree|tree|boundary|session_id|prompt_id|path)`, and never merged through `recordCodeEdit`.
+- **The 08c metrics count only `agent_tool` rows**, since nobody reviewed a shell or hand edit.
+- **The route answers `{}` 200 for everything**, including a Cursor host, a non-`repo` token, a disclosure below V7, a bad body and an ingest fault.
+- **Cursor and Copilot edits land in `human`.** "Human" means outside a Claude Code agent turn, which is why V7's copy says "by hand or with other tools". Doc 09 narrows it.
 
 ---
 
@@ -47,7 +69,7 @@ A private index:
 - The exclude pathspecs mirror `HARNESS_SENSITIVE_FILE_PATTERNS`: `:(exclude,glob)**/.env*`, `**/*.pem`, `**/*.key`, `**/id_*`.
 - `$gitdir` is `git rev-parse --absolute-git-dir`, which is **per worktree**, so each worktree keeps its own snapshot chain. A Conductor workspace, a `git worktree add` and a second clone never interfere.
 
-The script is referenced from the committed settings as `"$CLAUDE_PROJECT_DIR"/.claude/hooks/recruit-me-snapshot.sh`. It is generated by `server/lib/helpers/harness/render-snapshot-script.ts`.
+The script is referenced from the committed settings as `"$CLAUDE_PROJECT_DIR"/.claude/hooks/recruit-me-snapshot.sh`. It is generated by `src/lib/helpers/harness/render-snapshot-script.ts`.
 
 **When it snapshots.** Two synchronous command hooks, on `UserPromptSubmit` and `Stop` (timeout 10 s). They are synchronous so the snapshot reflects the tree *at* the boundary. Each run:
 1. writes the current tree;
@@ -128,9 +150,9 @@ V7 is the previous version plus:
 
 | File | Change |
 |---|---|
-| `server/lib/helpers/harness/render-snapshot-script.ts` | **new**: the committed POSIX script |
+| `src/lib/helpers/harness/render-snapshot-script.ts` | **new**: the committed POSIX script |
 | `workers/activities/assessments/write-harness-settings.ts` | Git Data API; two files, one commit |
-| `server/lib/helpers/harness/render-committed-claude-settings.ts` | snapshot command hooks |
+| `src/lib/helpers/harness/render-committed-claude-settings.ts` | snapshot command hooks |
 | `src/lib/constants/harness.ts` | settings version bump; snapshot size caps |
 | `src/lib/enums/harness.ts`, `src/server/db/schema.ts` | `agent_shell`, `human`; `assessment_worktree` columns and index |
 | `src/lib/schemas.ts` | `harnessGitContextSchema`; snapshot multipart meta |

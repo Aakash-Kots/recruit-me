@@ -89,6 +89,7 @@ export function resolveWorkbenchDisclosure({
   reasoning,
   captureConfigChange,
   midSessionSettingsChange,
+  snapshotsUnavailable,
 }: ResolveWorkbenchDisclosureInput): WorkbenchDisclosure {
   if (metrics === null && !hasActivity) {
     return { kind: WorkbenchDisclosureKind.NoActivity };
@@ -109,6 +110,7 @@ export function resolveWorkbenchDisclosure({
       workbenchCommitShare: resolved.workbenchCommitShare,
       captureConfigChange,
       midSessionSettingsChange,
+      snapshotsUnavailable,
     },
     prompts,
     sessions,

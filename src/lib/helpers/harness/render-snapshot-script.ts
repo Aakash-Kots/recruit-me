@@ -1,0 +1,199 @@
+import {
+  HARNESS_HOST_HEADER,
+  HARNESS_SENSITIVE_FILE_PATTERNS,
+  HARNESS_SNAPSHOT_PATCH_MAX_BYTES,
+} from "@/lib/constants/harness";
+import { HarnessHookHost, HarnessRouteSegment } from "@/lib/enums/harness";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type RenderSnapshotScriptInput = {
+  /** The public origin the script uploads to, from WORKBENCH_API_PUBLIC_URL. */
+  apiOrigin: string;
+  /** The assessment's repo-purpose token, baked into the upload. */
+  repoToken: string;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Matches the http hooks' own cap, so the payload the server re-reads is the same.
+const EVENT_MAX_BYTES = 1_000_000;
+
+// A run killed by the hook timeout skips its trap, so a lock this old is its.
+const STALE_LOCK_MINUTES = 1;
+
+const LOCK_ATTEMPTS = 5;
+
+const UPLOAD_TIMEOUT_SECONDS = 20;
+
+// Only commit entries leave the working tree where it was; anything else in the
+// reflog between two snapshots (checkout, merge, reset, rebase) replaced it.
+const WORKING_TREE_PRESERVING_REFLOG_SUBJECTS = [
+  "commit: ",
+  "commit (amend): ",
+  "commit (initial): ",
+];
+
+const REFLOG_SCAN_LIMIT = 200;
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+function toShellLiteral(value: string): string {
+  return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+// Applied to diff-tree as well as add: a tracked secret file is in the first
+// run's HEAD tree, so a diff without the exclude would upload it as removals.
+function toExcludePathspecs(): string {
+  return HARNESS_SENSITIVE_FILE_PATTERNS.map((pattern) =>
+    toShellLiteral(`:(exclude,glob)**/${pattern}`),
+  ).join(" ");
+}
+
+// /////////////////////////////////////////////
+/* Renderer */
+// /////////////////////////////////////////////
+
+// Git runs in the foreground so the tree is exact at the boundary; the upload is
+// backgrounded so a prompt never waits on the network. Nothing reaches stdout,
+// which a UserPromptSubmit hook injects into the model, and nothing exits 2.
+/** Render the POSIX sh script the committed hooks run to snapshot the working tree. */
+export function renderSnapshotScript({
+  apiOrigin,
+  repoToken,
+}: RenderSnapshotScriptInput): string {
+  const excludes = toExcludePathspecs();
+  const url = `${apiOrigin}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}/snapshot`;
+  const preservingSubjects = WORKING_TREE_PRESERVING_REFLOG_SUBJECTS.map(
+    (subject) => `${toShellLiteral(subject)}*`,
+  ).join("|");
+
+  return `#!/bin/sh
+# recruit-me assessment capture: diffs this repository's working tree when you
+# send a prompt and when the agent finishes. See the assessment page for what is
+# collected. It uses a private git index, so your index, branches and status are
+# never touched.
+
+[ "$1" = snapshot ] || exit 0
+case "$2" in
+  prompt|stop) boundary=$2 ;;
+  *) exit 0 ;;
+esac
+exec >/dev/null 2>&1
+trap 'exit 0' HUP INT TERM
+command -v git || exit 0
+command -v curl || exit 0
+if command -v sha256sum; then hasher=sha256sum
+elif command -v shasum; then hasher='shasum -a 256'
+else exit 0
+fi
+export GIT_OPTIONAL_LOCKS=0
+
+cd "\${CLAUDE_PROJECT_DIR:-.}" || exit 0
+toplevel=$(git rev-parse --show-toplevel) || exit 0
+cd "$toplevel" || exit 0
+toplevel=$(pwd -P) || exit 0
+gitdir=$(git rev-parse --absolute-git-dir) || exit 0
+common=$(git rev-parse --git-common-dir) || exit 0
+common=$(cd "$common" && pwd -P) || exit 0
+state="$gitdir/recruit-me"
+mkdir -p "$state" || exit 0
+
+lock="$state/lock"
+tries=0
+until mkdir "$lock"; do
+  tries=$((tries + 1))
+  [ "$tries" -gt ${LOCK_ATTEMPTS} ] && exit 0
+  if [ -n "$(find "$lock" -maxdepth 0 -mmin +${STALE_LOCK_MINUTES})" ]; then
+    rm -rf "$lock"
+  else
+    sleep 1
+  fi
+done
+tmp=
+trap 'rm -rf "$lock" "$tmp"' EXIT
+tmp=$(mktemp -d "\${TMPDIR:-/tmp}/recruit-me.XXXXXX") || exit 0
+head -c ${EVENT_MAX_BYTES} > "$tmp/event" || exit 0
+
+index="$state/index"
+[ -f "$index" ] || cp "$gitdir/index" "$index" || rm -f "$index"
+GIT_INDEX_FILE="$index" git add -A -- . ${excludes} || exit 0
+tree=$(GIT_INDEX_FILE="$index" git write-tree) || exit 0
+head=$(git rev-parse -q --verify HEAD)
+
+prev_tree=
+prev_head=
+prev_boundary=none
+[ -f "$state/last" ] && read -r prev_tree prev_head prev_boundary < "$state/last"
+[ "$prev_head" = - ] && prev_head=
+head_moved=0
+if [ -z "$prev_tree" ]; then
+  prev_tree=$(git rev-parse -q --verify 'HEAD^{tree}')
+  prev_boundary=none
+elif ! git cat-file -e "$prev_tree^{tree}"; then
+  head_moved=1
+elif [ "$prev_head" != "$head" ]; then
+  head_moved=1
+  git reflog show --format='%H %gs' -n ${REFLOG_SCAN_LIMIT} HEAD > "$tmp/reflog"
+  while read -r sha subject; do
+    if [ "$sha" = "$prev_head" ]; then
+      head_moved=0
+      break
+    fi
+    case "$subject" in
+      ${preservingSubjects}) ;;
+      *) break ;;
+    esac
+  done < "$tmp/reflog"
+fi
+
+: > "$tmp/patch"
+truncated=0
+if [ "$head_moved" = 0 ] && [ -n "$prev_tree" ] && [ "$prev_tree" != "$tree" ]; then
+  git diff-tree -p -M --no-color "$prev_tree" "$tree" -- . ${excludes} | head -c ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} > "$tmp/patch"
+  patch_bytes=$(wc -c < "$tmp/patch")
+  [ $((patch_bytes)) -ge ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} ] && truncated=1
+fi
+
+key=$(printf '%s|%s' "$common" "$toplevel" | $hasher | cut -d ' ' -f 1) || exit 0
+branch=$(git symbolic-ref -q --short HEAD)
+base_ref=$(git symbolic-ref -q --short refs/remotes/origin/HEAD)
+if [ -z "$base_ref" ]; then
+  for candidate in origin/main origin/master; do
+    if git rev-parse -q --verify "refs/remotes/$candidate"; then
+      base_ref=$candidate
+      break
+    fi
+  done
+fi
+merge_base=
+[ -n "$base_ref" ] && [ -n "$head" ] && merge_base=$(git merge-base HEAD "$base_ref")
+
+printf '%s %s %s\\n' "$tree" "\${head:--}" "$boundary" > "$state/last.tmp" || exit 0
+mv -f "$state/last.tmp" "$state/last" || exit 0
+rm -rf "$lock"
+
+set -- --form-string "boundary=$boundary" --form-string "prevBoundary=$prev_boundary" --form-string "tree=$tree" --form-string "headMoved=$head_moved" --form-string "patchTruncated=$truncated" --form-string "worktreeKey=$key" --form-string "worktreeRootName=\${toplevel##*/}"
+[ -n "$prev_tree" ] && set -- "$@" --form-string "prevTree=$prev_tree"
+[ -n "$head" ] && set -- "$@" --form-string "headSha=$head"
+[ -n "$branch" ] && set -- "$@" --form-string "branchName=$branch"
+[ -n "$base_ref" ] && set -- "$@" --form-string "baseBranchName=\${base_ref#origin/}"
+[ -n "$merge_base" ] && set -- "$@" --form-string "mergeBaseSha=$merge_base"
+trap - EXIT
+(
+  curl -sS --max-time ${UPLOAD_TIMEOUT_SECONDS} --retry 2 -o /dev/null \\
+    -H ${toShellLiteral(`Authorization: Bearer ${repoToken}`)} \\
+    -H "${HARNESS_HOST_HEADER}: \${CURSOR_VERSION:+${HarnessHookHost.Cursor}}" \\
+    -F "event=<$tmp/event" -F "patch=<$tmp/patch" "$@" \\
+    ${toShellLiteral(url)}
+  rm -rf "$tmp"
+) </dev/null >/dev/null 2>&1 &
+exit 0
+`;
+}

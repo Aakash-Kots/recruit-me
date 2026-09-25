@@ -1,0 +1,292 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { renderSnapshotScript } from "@/lib/helpers/harness/render-snapshot-script";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type RecordedUpload = {
+  headers: Record<string, string | string[] | undefined>;
+  fields: Record<string, string>;
+};
+
+type RunSnapshotInput = {
+  cwd: string;
+  boundary: string;
+  env?: Record<string, string>;
+};
+
+type RunSnapshotResult = {
+  status: number | null;
+  stdout: string;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const REPO_TOKEN = "v1.repo.token";
+const UPLOAD_WAIT_MS = 5_000;
+
+// Isolated from the developer's own git config, so signing or hooks never run.
+const GIT_ENV = {
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Candidate",
+  GIT_AUTHOR_EMAIL: "candidate@example.com",
+  GIT_COMMITTER_NAME: "Candidate",
+  GIT_COMMITTER_EMAIL: "candidate@example.com",
+};
+
+const HOOK_EVENT = JSON.stringify({
+  session_id: "session-1",
+  hook_event_name: "UserPromptSubmit",
+  prompt: "hello",
+});
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+const uploads: RecordedUpload[] = [];
+let server: Server;
+let scriptPath: string;
+let root: string;
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    env: { ...process.env, ...GIT_ENV },
+    encoding: "utf8",
+  }).trim();
+}
+
+function runSnapshot({
+  cwd,
+  boundary,
+  env = {},
+}: RunSnapshotInput): RunSnapshotResult {
+  const result = spawnSync("/bin/sh", [scriptPath, "snapshot", boundary], {
+    cwd,
+    env: { ...process.env, ...GIT_ENV, CLAUDE_PROJECT_DIR: cwd, ...env },
+    input: HOOK_EVENT,
+    encoding: "utf8",
+  });
+  return { status: result.status, stdout: result.stdout };
+}
+
+async function waitForUploads(expected: number): Promise<RecordedUpload[]> {
+  const deadline = Date.now() + UPLOAD_WAIT_MS;
+  while (uploads.length < expected && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return uploads;
+}
+
+async function snapshot(input: RunSnapshotInput): Promise<RecordedUpload> {
+  const before = uploads.length;
+  const result = runSnapshot(input);
+  expect(result).toEqual({ status: 0, stdout: "" });
+  const recorded = await waitForUploads(before + 1);
+  const upload = recorded[before];
+  if (!upload) throw new Error("no upload arrived");
+  return upload;
+}
+
+// A clone of a bare origin, so origin/HEAD is set as it is in a real checkout.
+function createClone(name: string): string {
+  const origin = join(root, "origin.git");
+  const clone = join(root, name);
+  git(root, "clone", "-q", origin, clone);
+  return clone;
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+beforeAll(async () => {
+  server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", async () => {
+      const form = await new Response(Buffer.concat(chunks), {
+        headers: { "content-type": request.headers["content-type"] ?? "" },
+      }).formData();
+      const fields = Object.fromEntries(
+        [...form.entries()].map(([key, value]) => [key, String(value)]),
+      );
+      uploads.push({ headers: request.headers, fields });
+      response.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  root = mkdtempSync(join(tmpdir(), "recruit-me-snapshot-"));
+  scriptPath = join(root, "recruit-me-snapshot.sh");
+  writeFileSync(
+    scriptPath,
+    renderSnapshotScript({
+      apiOrigin: `http://127.0.0.1:${port}`,
+      repoToken: REPO_TOKEN,
+    }),
+  );
+});
+
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  rmSync(root, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  uploads.length = 0;
+  rmSync(join(root, "origin.git"), { recursive: true, force: true });
+  const seed = mkdtempSync(join(root, "seed-"));
+  git(seed, "init", "-q", "-b", "main");
+  writeFileSync(join(seed, "app.ts"), "export const one = 1;\n");
+  writeFileSync(join(seed, ".env"), "SECRET=committed\n");
+  git(seed, "add", "-A");
+  git(seed, "commit", "-q", "-m", "baseline");
+  git(seed, "switch", "-q", "-c", "other");
+  writeFileSync(join(seed, "app.ts"), "export const other = 2;\n");
+  git(seed, "commit", "-q", "-am", "other branch");
+  git(seed, "switch", "-q", "main");
+  git(root, "clone", "-q", "--bare", seed, join(root, "origin.git"));
+});
+
+describe("renderSnapshotScript", () => {
+  test("uploads a hand edit between turns with its git context", async () => {
+    const clone = createClone("hand-edit");
+    const first = await snapshot({ cwd: clone, boundary: "stop" });
+    expect(first.fields.prevBoundary).toBe("none");
+    expect(first.fields.patch).toBe("");
+
+    writeFileSync(join(clone, "app.ts"), "export const one = 11;\n");
+    const second = await snapshot({ cwd: clone, boundary: "prompt" });
+
+    expect(second.headers.authorization).toBe(`Bearer ${REPO_TOKEN}`);
+    expect(second.headers["x-harness-host"]).toBeUndefined();
+    expect(JSON.parse(second.fields.event ?? "")).toMatchObject({
+      session_id: "session-1",
+    });
+    expect(second.fields).toMatchObject({
+      boundary: "prompt",
+      prevBoundary: "stop",
+      prevTree: first.fields.tree,
+      headMoved: "0",
+      patchTruncated: "0",
+      branchName: "main",
+      baseBranchName: "main",
+      headSha: git(clone, "rev-parse", "HEAD"),
+      mergeBaseSha: git(clone, "rev-parse", "HEAD"),
+      worktreeRootName: "hand-edit",
+    });
+    expect(second.fields.worktreeKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(second.fields.patch).toContain("+export const one = 11;");
+  });
+
+  test("leaves the candidate's index, refs and status untouched", async () => {
+    const clone = createClone("untouched");
+    writeFileSync(join(clone, "app.ts"), "export const one = 3;\n");
+    writeFileSync(join(clone, "new.ts"), "export const created = true;\n");
+    const status = git(clone, "status", "--porcelain");
+    const refs = git(clone, "for-each-ref");
+    const index = readFileSync(join(clone, ".git", "index"));
+
+    await snapshot({ cwd: clone, boundary: "prompt" });
+
+    expect(git(clone, "status", "--porcelain")).toBe(status);
+    expect(git(clone, "for-each-ref")).toBe(refs);
+    expect(readFileSync(join(clone, ".git", "index")).equals(index)).toBe(true);
+  });
+
+  test("exits 0 silently when git is not on the path", () => {
+    const clone = createClone("no-git");
+    expect(
+      runSnapshot({ cwd: clone, boundary: "prompt", env: { PATH: "/nonexistent" } }),
+    ).toEqual({ status: 0, stdout: "" });
+  });
+
+  test("never uploads a secret file, even a tracked one on the first run", async () => {
+    const clone = createClone("secrets");
+    writeFileSync(join(clone, ".env"), "SECRET=changed\n");
+    writeFileSync(join(clone, ".env.local"), "SECRET=untracked\n");
+    mkdirSync(join(clone, "keys"));
+    writeFileSync(join(clone, "keys", "id_rsa"), "PRIVATE KEY\n");
+    writeFileSync(join(clone, "app.ts"), "export const one = 4;\n");
+
+    const upload = await snapshot({ cwd: clone, boundary: "prompt" });
+
+    expect(upload.fields.patch).toContain("app.ts");
+    expect(upload.fields.patch).not.toContain("SECRET");
+    expect(upload.fields.patch).not.toContain("PRIVATE KEY");
+  });
+
+  test("keeps the window across a commit but resets it across a checkout", async () => {
+    const clone = createClone("head-moves");
+    await snapshot({ cwd: clone, boundary: "stop" });
+    writeFileSync(join(clone, "app.ts"), "export const one = 5;\n");
+    git(clone, "commit", "-q", "-am", "candidate commit");
+
+    const afterCommit = await snapshot({ cwd: clone, boundary: "prompt" });
+    expect(afterCommit.fields.headMoved).toBe("0");
+    expect(afterCommit.fields.patch).toContain("+export const one = 5;");
+
+    git(clone, "switch", "-q", "other");
+    const afterCheckout = await snapshot({ cwd: clone, boundary: "stop" });
+    expect(afterCheckout.fields.headMoved).toBe("1");
+    expect(afterCheckout.fields.patch).toBe("");
+    expect(afterCheckout.fields.branchName).toBe("other");
+  });
+
+  test("keeps separate chains for a linked worktree and a second clone", async () => {
+    const clone = createClone("first-clone");
+    const worktree = join(root, "linked");
+    git(clone, "worktree", "add", "-q", "-b", "feature", worktree);
+    const secondClone = createClone("second-clone");
+
+    const cloneFirst = await snapshot({ cwd: clone, boundary: "stop" });
+    const cloneAgain = await snapshot({ cwd: clone, boundary: "prompt" });
+    const linked = await snapshot({ cwd: worktree, boundary: "prompt" });
+    const second = await snapshot({ cwd: secondClone, boundary: "prompt" });
+
+    expect(cloneAgain.fields.worktreeKey).toBe(cloneFirst.fields.worktreeKey);
+    expect(cloneAgain.fields.prevBoundary).toBe("stop");
+    expect(linked.fields.prevBoundary).toBe("none");
+    expect(linked.fields.branchName).toBe("feature");
+    expect(second.fields.prevBoundary).toBe("none");
+    expect(
+      new Set([
+        cloneFirst.fields.worktreeKey,
+        linked.fields.worktreeKey,
+        second.fields.worktreeKey,
+      ]).size,
+    ).toBe(3);
+  });
+
+  test("breaks a lock a killed run left behind", async () => {
+    const clone = createClone("stale-lock");
+    const lock = join(clone, ".git", "recruit-me", "lock");
+    mkdirSync(lock, { recursive: true });
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    utimesSync(lock, twoMinutesAgo, twoMinutesAgo);
+
+    const upload = await snapshot({ cwd: clone, boundary: "prompt" });
+
+    expect(upload.fields.boundary).toBe("prompt");
+  });
+});

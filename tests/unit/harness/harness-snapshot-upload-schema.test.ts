@@ -1,0 +1,59 @@
+import { describe, expect, test } from "vitest";
+import { SnapshotBoundary } from "@/lib/enums/harness";
+import { harnessSnapshotUploadSchema } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const FORM = {
+  event: JSON.stringify({
+    session_id: "session-1",
+    hook_event_name: "UserPromptSubmit",
+    prompt: "hello",
+  }),
+  boundary: "prompt",
+  tree: "a".repeat(40),
+  worktreeKey: "b".repeat(64),
+  worktreeRootName: "repo",
+};
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("harnessSnapshotUploadSchema", () => {
+  test("parses the event JSON and fills the optional flags", () => {
+    const parsed = harnessSnapshotUploadSchema.parse(FORM);
+
+    expect(parsed.event.session_id).toBe("session-1");
+    expect(parsed).toMatchObject({
+      patch: "",
+      prevBoundary: SnapshotBoundary.None,
+      headMoved: false,
+      patchTruncated: false,
+    });
+  });
+
+  test("reads the script's 1/0 flags as booleans", () => {
+    const parsed = harnessSnapshotUploadSchema.parse({
+      ...FORM,
+      headMoved: "1",
+      patchTruncated: "0",
+    });
+
+    expect(parsed).toMatchObject({ headMoved: true, patchTruncated: false });
+  });
+
+  test("rejects an event that is not JSON rather than throwing", () => {
+    expect(
+      harnessSnapshotUploadSchema.safeParse({ ...FORM, event: "{not json" }).success,
+    ).toBe(false);
+  });
+
+  test("rejects none as the boundary a snapshot was taken at", () => {
+    expect(
+      harnessSnapshotUploadSchema.safeParse({ ...FORM, boundary: "none" }).success,
+    ).toBe(false);
+  });
+});

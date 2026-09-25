@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   HARNESS_CLAUDE_HOOK_EVENTS,
   HARNESS_COMMITTED_SETTINGS_MARKER,
+  HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
+  HARNESS_SNAPSHOT_SCRIPT_PATH,
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
@@ -129,5 +131,40 @@ describe("renderCommittedClaudeSettings", () => {
       type: HarnessHookTransport.Command,
       async: true,
     });
+  });
+
+  test("adds a synchronous snapshot after the http hook on prompt and stop from V7", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V7,
+    });
+
+    const [promptHttp, promptSnapshot] =
+      hooks[ClaudeHookEventName.UserPromptSubmit] ?? [];
+    const [stopHttp, stopSnapshot] = hooks[ClaudeHookEventName.Stop] ?? [];
+    expect(promptHttp?.hooks[0]?.type).toBe(HarnessHookTransport.Http);
+    expect(stopHttp?.hooks[0]?.type).toBe(HarnessHookTransport.Http);
+    expect(promptSnapshot?.hooks).toEqual([
+      {
+        type: HarnessHookTransport.Command,
+        command: `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}" snapshot prompt`,
+        timeout: HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
+      },
+    ]);
+    expect(stopSnapshot?.hooks[0]).toMatchObject({
+      command: `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}" snapshot stop`,
+    });
+  });
+
+  test("leaves V6 prompt and stop with their http hook alone", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V6,
+    });
+
+    expect(hooks[ClaudeHookEventName.UserPromptSubmit]).toHaveLength(1);
+    expect(hooks[ClaudeHookEventName.Stop]).toHaveLength(1);
   });
 });

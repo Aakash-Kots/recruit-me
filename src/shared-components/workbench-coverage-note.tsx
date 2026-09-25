@@ -93,6 +93,11 @@ export function WorkbenchCoverageNote({ coverage }: WorkbenchCoverageNoteProps) 
       )}
       <CaptureConfigChangeLine change={coverage.captureConfigChange} />
       <MidSessionSettingsChangeLine change={coverage.midSessionSettingsChange} />
+      {coverage.snapshotsUnavailable ? (
+        <p className="text-muted-foreground text-xs text-pretty">
+          Working-tree snapshots were unavailable.
+        </p>
+      ) : null}
     </div>
   );
 }
