@@ -9,7 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { CopilotMessageStatus, CopilotToolName } from "@/lib/enums/copilot";
 import { cn } from "@/lib/helpers/common/cn";
-import type { AssessmentChatToolMessageView } from "@/lib/types/recruiter-chat";
+import type { CopilotToolMessageView } from "@/lib/types/copilot";
 import {
   Collapsible,
   CollapsibleContent,
@@ -20,8 +20,8 @@ import {
 /* Types */
 // /////////////////////////////////////////////
 
-type AssessmentChatToolCardProps = {
-  message: AssessmentChatToolMessageView;
+type CopilotToolCardProps = {
+  message: CopilotToolMessageView;
 };
 
 // /////////////////////////////////////////////
@@ -30,6 +30,7 @@ type AssessmentChatToolCardProps = {
 
 // The wire enum values are snake_case tool ids; recruiters read a plain label.
 const TOOL_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.SearchWorkspace]: "Search the workspace",
   [CopilotToolName.GetAssessmentOverview]: "Read the assessment overview",
   [CopilotToolName.ListCommits]: "List commits",
   [CopilotToolName.GetPullRequests]: "Read pull requests",
@@ -64,7 +65,7 @@ function toArgsPreview(args: unknown): string {
 // Rendered as data, never Markdown: tool output is untrusted record text the model
 // read, so it is shown verbatim in a monospace block, not interpreted.
 /** One tool call and its truncated result, collapsed by default. */
-export function AssessmentChatToolCard({ message }: AssessmentChatToolCardProps) {
+export function CopilotToolCard({ message }: CopilotToolCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const argsPreview = toArgsPreview(message.args);
   const isRunning = message.status === CopilotMessageStatus.Streaming;

@@ -2,37 +2,39 @@
 
 import { useState } from "react";
 import { Brain, CaretDown, CaretRight } from "@phosphor-icons/react";
+import { CopilotFocusChips } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-chips";
+import { CopilotToolCard } from "@/app/org/[orgSlug]/copilot/components/copilot-tool-card";
 import {
   CopilotMessagePayloadKind,
-  CopilotMessageRole,
   CopilotMessageStatus,
 } from "@/lib/enums/copilot";
+import { cn } from "@/lib/helpers/common/cn";
 import type {
-  AssessmentChatMessageView,
-  AssessmentChatTextMessageView,
-} from "@/lib/types/recruiter-chat";
+  CopilotMessageView,
+  CopilotTextMessageView,
+  CopilotUserMessageView,
+} from "@/lib/types/copilot";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/shadcn-components/collapsible";
 import { MarkdownContent } from "@/shared-components/markdown-content";
-import { AssessmentChatToolCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-chat-tool-card";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type AssessmentChatMessageProps = {
-  message: AssessmentChatMessageView;
+type CopilotMessageProps = {
+  message: CopilotMessageView;
 };
 
 type UserMessageProps = {
-  text: string;
+  message: CopilotUserMessageView;
 };
 
 type AssistantMessageProps = {
-  message: AssessmentChatTextMessageView;
+  message: CopilotTextMessageView;
 };
 
 type ReasoningBlockProps = {
@@ -44,13 +46,24 @@ type ReasoningBlockProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** A recruiter's prompt, right-aligned in a filled bubble. */
-function UserMessage({ text }: UserMessageProps) {
+// Dimmed while optimistic, until `user_accepted` confirms the server stored it.
+/** A recruiter's prompt with its pinned chips, right-aligned in a filled bubble. */
+function UserMessage({ message }: UserMessageProps) {
+  const isPending = message.status === CopilotMessageStatus.Streaming;
+  const isFailed = message.status === CopilotMessageStatus.Failed;
+
   return (
-    <div className="flex justify-end">
-      <p className="max-w-[80%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
-        {text}
+    <div className="flex flex-col items-end gap-1.5">
+      <CopilotFocusChips entities={message.focus} onRemove={null} />
+      <p
+        className={cn(
+          "max-w-[80%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground",
+          isPending && "opacity-70",
+        )}
+      >
+        {message.text}
       </p>
+      {isFailed && <p className="text-xs text-muted-foreground">Not sent.</p>}
     </div>
   );
 }
@@ -113,7 +126,7 @@ function AssistantMessage({ message }: AssistantMessageProps) {
       )}
       {isFailed && text === "" && (
         <p className="text-sm text-muted-foreground">
-          The assistant could not answer. Try asking again.
+          Copilot could not answer. Try asking again.
         </p>
       )}
       {isFailed && text !== "" && (
@@ -127,13 +140,14 @@ function AssistantMessage({ message }: AssistantMessageProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** One rendered chat row, dispatched on payload kind and author. */
-export function AssessmentChatMessage({ message }: AssessmentChatMessageProps) {
-  if (message.kind === CopilotMessagePayloadKind.Tool) {
-    return <AssessmentChatToolCard message={message} />;
+/** One rendered copilot row, dispatched on payload kind. */
+export function CopilotMessage({ message }: CopilotMessageProps) {
+  switch (message.kind) {
+    case CopilotMessagePayloadKind.Tool:
+      return <CopilotToolCard message={message} />;
+    case CopilotMessagePayloadKind.User:
+      return <UserMessage message={message} />;
+    case CopilotMessagePayloadKind.Text:
+      return <AssistantMessage message={message} />;
   }
-  if (message.role === CopilotMessageRole.User) {
-    return <UserMessage text={message.text} />;
-  }
-  return <AssistantMessage message={message} />;
 }

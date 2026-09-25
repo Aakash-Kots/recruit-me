@@ -28,11 +28,10 @@ import {
   issueAssessmentSchema,
   joinLinkIdSchema,
   leadNoteIdSchema,
-  listAssessmentChatThreadsSchema,
   listBusinessWorkbenchTerminalCommandsSchema,
-  loadAssessmentChatThreadSchema,
+  loadCopilotThreadSchema,
   loadBusinessAgentTranscriptPageSchema,
-  mintAssessmentChatAccessSchema,
+  mintCopilotAccessSchema,
   moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
@@ -74,6 +73,8 @@ import { scheduleCall } from "@/server/services/calls/schedule-call";
 import { setDefaultCallLink } from "@/server/services/calls/set-default-call-link";
 import { updateCall } from "@/server/services/calls/update-call";
 import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
+import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
+import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
@@ -91,9 +92,6 @@ import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
-import { listAssessmentChatThreads } from "@/server/services/recruiter-chat/list-assessment-chat-threads";
-import { loadAssessmentChatThread } from "@/server/services/recruiter-chat/load-assessment-chat-thread";
-import { mintAssessmentChatAccess } from "@/server/services/recruiter-chat/mint-assessment-chat-access";
 import { updateRole } from "@/server/services/roles/update-role";
 import { updateRoleStages } from "@/server/services/roles/update-role-stages";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
@@ -644,39 +642,26 @@ export const listWorkspaceWorkbenchTerminalCommands = createAuthenticatedAction(
   },
 );
 
-// `threadId` null opens a fresh thread; the client then opens the socket to the
-// returned `wsUrl` with the minted token, re-minting on every reconnect.
-/** Authorize a member and mint a socket token for one assessment chat thread. */
-export const mintAssessmentChatAccessAction = createAuthenticatedAction({
-  schema: mintAssessmentChatAccessSchema,
+// `threadId` null creates the thread, which the client asks for only on the first
+// send; every reconnect re-mints for the thread it already has.
+/** Authorize a member and mint a socket token for one copilot thread. */
+export const mintCopilotAccessAction = createAuthenticatedAction({
+  schema: mintCopilotAccessSchema,
   handler: ({ input, user }) =>
-    mintAssessmentChatAccess({
+    mintCopilotAccess({
       userId: user.id,
       organizationId: input.organizationId,
-      assessmentId: input.assessmentId,
       threadId: input.threadId,
     }),
 });
 
-/** List an assessment's chat threads for the switcher, newest activity first. */
-export const listAssessmentChatThreadsAction = createAuthenticatedAction({
-  schema: listAssessmentChatThreadsSchema,
+/** Reload one copilot thread's full history after the socket's replay ring ran out. */
+export const loadCopilotThreadAction = createAuthenticatedAction({
+  schema: loadCopilotThreadSchema,
   handler: ({ input, user }) =>
-    listAssessmentChatThreads({
+    loadCopilotThread({
       userId: user.id,
       organizationId: input.organizationId,
-      assessmentId: input.assessmentId,
-    }),
-});
-
-/** Load one chat thread's full message history for the overlay to render. */
-export const loadAssessmentChatThreadAction = createAuthenticatedAction({
-  schema: loadAssessmentChatThreadSchema,
-  handler: ({ input, user }) =>
-    loadAssessmentChatThread({
-      userId: user.id,
-      organizationId: input.organizationId,
-      assessmentId: input.assessmentId,
       threadId: input.threadId,
     }),
 });
