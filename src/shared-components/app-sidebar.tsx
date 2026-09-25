@@ -2,7 +2,8 @@
 
 import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback } from "react";
 import {
   Code,
   EnvelopeSimple,
@@ -12,13 +13,18 @@ import {
   House,
   Kanban,
   Plus,
+  Sparkle,
   UsersThree,
   VideoCamera,
 } from "@phosphor-icons/react";
+import { useCopilotShortcut } from "@/hooks/use-copilot-shortcut";
 import { AppNavIcon, AppShellContext } from "@/lib/enums/app-shell";
 import { AppRoute } from "@/lib/enums/routes";
 import { isNavItemActive } from "@/lib/helpers/app-shell/is-nav-item-active";
-import { buildOrgInvitationRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildCopilotRoute,
+  buildOrgInvitationRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import type { AppNavGroup, AppShellAccount } from "@/lib/types/app-shell";
 import type {
   PendingInvitationSummary,
@@ -39,6 +45,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/shadcn-components/sidebar";
+import { BorderBeam } from "@/shadcn-components/border-beam";
 import { AccountMenu } from "@/shared-components/account-menu";
 import { WorkspaceSwitcher } from "@/shared-components/workspace-switcher";
 
@@ -65,6 +72,12 @@ type AppSidebarProps =
 
 type NavGroupSectionProps = {
   group: AppNavGroup;
+  pathname: string;
+  onNavigate: () => void;
+};
+
+type CopilotSidebarCardProps = {
+  orgSlug: string;
   pathname: string;
   onNavigate: () => void;
 };
@@ -135,6 +148,66 @@ function NavGroupSection({ group, pathname, onNavigate }: NavGroupSectionProps) 
           })}
         </SidebarMenu>
       </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+// Also where Cmd/Ctrl+J lives outside the copilot page: there the composer claims
+// the shortcut to focus itself, so this card only navigates from elsewhere.
+/** The workspace's entry to Copilot: a highlighted card above the nav, with its shortcut. */
+function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCardProps) {
+  const router = useRouter();
+  const copilotHref = buildCopilotRoute({ slug: orgSlug });
+  const isActive =
+    pathname === copilotHref || pathname.startsWith(`${copilotHref}/`);
+
+  useCopilotShortcut(
+    useCallback(() => {
+      if (!isActive) router.push(copilotHref);
+    }, [isActive, router, copilotHref]),
+  );
+
+  return (
+    <SidebarGroup className="py-1">
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            asChild
+            size="lg"
+            isActive={isActive}
+            tooltip="Copilot (⌘J)"
+            className="border-border data-[active=true]:bg-background data-[active=true]:ring-border cursor-pointer border data-[active=true]:font-semibold data-[active=true]:ring-1 data-[active=true]:ring-inset"
+          >
+            <Link
+              href={copilotHref}
+              aria-current={isActive ? "page" : undefined}
+              onClick={onNavigate}
+            >
+              <Sparkle weight="fill" className="text-primary" />
+              <span className="flex-1">Copilot</span>
+              <kbd
+                aria-hidden="true"
+                className="border-border text-muted-foreground shrink-0 rounded-sm border px-1.5 text-xs group-data-[collapsible=icon]:hidden"
+              >
+                ⌘J
+              </kbd>
+            </Link>
+          </SidebarMenuButton>
+          {isActive ? null : (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 rounded-md motion-reduce:hidden"
+            >
+              <BorderBeam
+                size={40}
+                duration={8}
+                colorFrom="var(--primary)"
+                colorTo="var(--accent-foreground)"
+              />
+            </div>
+          )}
+        </SidebarMenuItem>
+      </SidebarMenu>
     </SidebarGroup>
   );
 }
@@ -220,6 +293,13 @@ export function AppSidebar(props: AppSidebarProps) {
       </SidebarHeader>
 
       <SidebarContent>
+        {props.context === AppShellContext.Workspace ? (
+          <CopilotSidebarCard
+            orgSlug={props.activeWorkspace.organizationSlug}
+            pathname={pathname}
+            onNavigate={closeMobileSidebar}
+          />
+        ) : null}
         {props.navGroups.map((group, index) => (
           <NavGroupSection
             key={group.label ?? index}
