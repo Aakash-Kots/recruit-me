@@ -61,8 +61,10 @@ export enum LlmCallStage {
   ModelBakeoff = "model_bakeoff",
   WorkbenchPromptScore = "workbench_prompt_score",
   WorkbenchReasoningGraph = "workbench_reasoning_graph",
-  /** The recruiter's tool-using chat over one assessment's record. */
+  /** Retired single-assessment chat; kept because persisted usage rows carry it. */
   RecruiterAssessmentChat = "recruiter_assessment_chat",
+  /** The workspace copilot's tool-using chat across every record the org owns. */
+  Copilot = "copilot",
   /** The decision-model pre-screen that settles a claim before adjudication. */
   ClaimTriage = "claim_triage",
 }

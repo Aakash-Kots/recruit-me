@@ -2,11 +2,11 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// Closure-scoped: every tool is bound to one assessment at construction, so none
-// takes an assessment, organization or user id as input. The model cannot address
-// another record because no tool has a parameter for one.
+// Every assessment tool takes an `assessmentId` and re-checks it against the
+// workspace on each call; `search_workspace` is how the model turns a name into one.
 /** The read-only tools the copilot model may call. */
 export enum CopilotToolName {
+  SearchWorkspace = "search_workspace",
   GetAssessmentOverview = "get_assessment_overview",
   ListCommits = "list_commits",
   GetPullRequests = "get_pull_requests",
@@ -44,4 +44,85 @@ export enum CopilotMessagePayloadKind {
   User = "user",
   Text = "text",
   Tool = "tool",
+}
+
+// TS-only: no column stores it. It names what a focus ref or a search match points at.
+/** A kind of workspace record the copilot can find and pin. */
+export enum CopilotEntityKind {
+  Assessment = "assessment",
+  Candidate = "candidate",
+  Role = "role",
+}
+
+/** What a member may do on a copilot thread: the author sends, managers only read. */
+export enum CopilotThreadAccess {
+  Author = "author",
+  Reader = "reader",
+}
+
+/** Whether a failed mint or connect is worth retrying. */
+export enum CopilotAccessFailure {
+  Permanent = "permanent",
+  Transient = "transient",
+}
+
+// Names the table a `search_activity` hit came from, so its `key` prefix and the
+// UI's deep-link both know how to resolve it back.
+/** Which kind of record one `search_activity` hit points at. */
+export enum CopilotSearchHitKind {
+  Prompt = "prompt",
+  Commit = "commit",
+  TerminalCommand = "terminal_command",
+  ReasoningNode = "reasoning_node",
+}
+
+/** Frames the client sends up the copilot socket. */
+export enum CopilotClientFrameKind {
+  UserMessage = "user_message",
+  Cancel = "cancel",
+  Attach = "attach",
+}
+
+/** Frames the server sends down the copilot socket, each stamped with a monotonic seq. */
+export enum CopilotServerFrameKind {
+  UserAccepted = "user_accepted",
+  Delta = "delta",
+  ReasoningDelta = "reasoning_delta",
+  SegmentStarted = "segment_started",
+  ToolCall = "tool_call",
+  ToolResult = "tool_result",
+  Done = "done",
+  Canceled = "canceled",
+  Failed = "failed",
+  ReplayGap = "replay_gap",
+}
+
+/** The actions the copilot store's pure reducer folds into state. */
+export enum CopilotDispatchKind {
+  ThreadLoaded = "thread_loaded",
+  ConnectionChanged = "connection_changed",
+  ConnectionClosed = "connection_closed",
+  UserMessageSent = "user_message_sent",
+  ServerFrame = "server_frame",
+  TurnTimedOut = "turn_timed_out",
+}
+
+/** The copilot socket's connection lifecycle, as the client store tracks it. */
+export enum CopilotConnectionStatus {
+  Idle = "idle",
+  Connecting = "connecting",
+  Open = "open",
+  Reconnecting = "reconnecting",
+  Closed = "closed",
+}
+
+// Application close codes in the 4000–4999 range, mirroring the workbench socket.
+/** Why the copilot socket closed, so the client knows whether to retry. */
+export enum CopilotCloseCode {
+  /** Missing/invalid/expired token — client re-mints and retries. */
+  Unauthorized = 4401,
+  /** The member left the workspace or lost access — client does NOT retry. */
+  Forbidden = 4403,
+  /** The thread is gone or not readable by this member — client does NOT retry. */
+  NotFound = 4404,
 }

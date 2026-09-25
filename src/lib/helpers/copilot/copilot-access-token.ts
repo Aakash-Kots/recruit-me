@@ -1,11 +1,14 @@
-import { RECRUITER_CHAT_ACCESS_TOKEN_TTL_MS } from "@/lib/constants/recruiter-chat";
-import { assessmentChatAccessTokenPayloadSchema } from "@/lib/schemas";
-import type { AssessmentChatAccessTokenClaims } from "@/lib/schemas";
+import {
+  COPILOT_ACCESS_TOKEN_AUDIENCE,
+  COPILOT_ACCESS_TOKEN_TTL_MS,
+} from "@/lib/constants/copilot";
+import { copilotAccessTokenPayloadSchema } from "@/lib/schemas";
+import type { CopilotAccessTokenClaims } from "@/lib/schemas";
 import type {
-  MintAssessmentChatAccessTokenInput,
-  MintedAssessmentChatAccessToken,
-  VerifyAssessmentChatAccessTokenInput,
-} from "@/lib/types/recruiter-chat";
+  MintCopilotAccessTokenInput,
+  MintedCopilotAccessToken,
+  VerifyCopilotAccessTokenInput,
+} from "@/lib/types/copilot";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -15,8 +18,10 @@ import type {
 // in the Hono/Bun process without a second implementation.
 const ACCESS_TOKEN_ALGORITHM = { name: "HMAC", hash: "SHA-256" } as const;
 
-/** Bumped when the payload or the signing input changes shape. */
-const ACCESS_TOKEN_VERSION = "v1";
+// Distinct from other sockets' `v1.` tokens, so one is refused here before its
+// signature is even checked. Bumped when the payload or signing input changes shape.
+/** The version prefix every copilot token starts with. */
+const ACCESS_TOKEN_VERSION = "copilot-v1";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -49,16 +54,17 @@ function importAccessKey(accessSecret: string): Promise<CryptoKey> {
 /* Helpers — export */
 // /////////////////////////////////////////////
 
-/** Mint a signed `version.payload.signature` token scoped to one thread. */
-export async function mintAssessmentChatAccessToken(
-  input: MintAssessmentChatAccessTokenInput,
-): Promise<MintedAssessmentChatAccessToken> {
-  const payload: AssessmentChatAccessTokenClaims = {
+/** Mint a signed `copilot-v1.payload.signature` token scoped to one thread. */
+export async function mintCopilotAccessToken(
+  input: MintCopilotAccessTokenInput,
+): Promise<MintedCopilotAccessToken> {
+  const payload: CopilotAccessTokenClaims = {
+    aud: COPILOT_ACCESS_TOKEN_AUDIENCE,
     threadId: input.threadId,
-    assessmentId: input.assessmentId,
     organizationId: input.organizationId,
     userId: input.userId,
-    expiresAt: Date.now() + RECRUITER_CHAT_ACCESS_TOKEN_TTL_MS,
+    access: input.access,
+    expiresAt: Date.now() + COPILOT_ACCESS_TOKEN_TTL_MS,
   };
   const encodedPayload = toBase64Url(
     new TextEncoder().encode(JSON.stringify(payload)),
@@ -76,10 +82,10 @@ export async function mintAssessmentChatAccessToken(
 
 // Returns null rather than throwing on every rejection — a bad token is an
 // expected upgrade outcome the handler maps to a close code, not an error.
-/** Verify a token's signature and expiry, returning its claims or null. */
-export async function verifyAssessmentChatAccessToken(
-  input: VerifyAssessmentChatAccessTokenInput,
-): Promise<AssessmentChatAccessTokenClaims | null> {
+/** Verify a token's prefix, signature, audience and expiry, returning its claims or null. */
+export async function verifyCopilotAccessToken(
+  input: VerifyCopilotAccessTokenInput,
+): Promise<CopilotAccessTokenClaims | null> {
   const [version, encodedPayload, encodedSignature] = input.token.split(".");
   if (
     version !== ACCESS_TOKEN_VERSION ||
@@ -96,7 +102,7 @@ export async function verifyAssessmentChatAccessToken(
       new TextEncoder().encode(`${ACCESS_TOKEN_VERSION}.${encodedPayload}`),
     );
     if (!isSigned) return null;
-    const parsed = assessmentChatAccessTokenPayloadSchema.safeParse(
+    const parsed = copilotAccessTokenPayloadSchema.safeParse(
       JSON.parse(new TextDecoder().decode(fromBase64Url(encodedPayload))),
     );
     if (!parsed.success || parsed.data.expiresAt <= Date.now()) return null;

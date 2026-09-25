@@ -146,19 +146,26 @@ import {
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
-import { CopilotMessagePayloadKind, CopilotToolName } from "@/lib/enums/copilot";
 import {
-  RecruiterChatClientFrameKind,
-  RecruiterChatServerFrameKind,
-} from "@/lib/enums/recruiter-chat";
+  CopilotClientFrameKind,
+  CopilotEntityKind,
+  CopilotMessagePayloadKind,
+  CopilotServerFrameKind,
+  CopilotThreadAccess,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
 import {
-  RECRUITER_CHAT_LIST_LIMIT_MAX,
-  RECRUITER_CHAT_MESSAGE_MAX_CHARS,
-  RECRUITER_CHAT_PROTOCOL_VERSION,
-  RECRUITER_CHAT_RESOLVE_EVIDENCE_MAX_KEYS,
-  RECRUITER_CHAT_SEARCH_LIMIT_MAX,
-  RECRUITER_CHAT_SEARCH_QUERY_MAX_CHARS,
-} from "@/lib/constants/recruiter-chat";
+  COPILOT_ACCESS_TOKEN_AUDIENCE,
+  COPILOT_ENTITY_SEARCH_LIMIT_MAX,
+  COPILOT_ENTITY_SEARCH_QUERY_MAX_CHARS,
+  COPILOT_FOCUS_MAX_REFS,
+  COPILOT_LIST_LIMIT_MAX,
+  COPILOT_MESSAGE_MAX_CHARS,
+  COPILOT_PROTOCOL_VERSION,
+  COPILOT_RESOLVE_EVIDENCE_MAX_KEYS,
+  COPILOT_SEARCH_LIMIT_MAX,
+  COPILOT_SEARCH_QUERY_MAX_CHARS,
+} from "@/lib/constants/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import {
@@ -4053,71 +4060,97 @@ export type WorkbenchReasoningSnapshotEvent = z.infer<
 >;
 
 // /////////////////////////////////////////////
-/* Recruiter assessment chat — tool inputs */
+/* Copilot — entities and focus */
+// /////////////////////////////////////////////
+
+// Bounded rather than `z.uuid()`: ids reach here from the model and from a URL, and
+// the org-scoped lookup is what rejects a wrong one, not its format.
+/** One workspace record id as the copilot's tools and focus refs accept it. */
+export const copilotEntityIdSchema = z.string().min(1).max(64);
+
+/** A pointer at one workspace record, as a deep link or a client frame carries it. */
+export const copilotEntityRefSchema = z.object({
+  kind: z.enum(CopilotEntityKind),
+  id: copilotEntityIdSchema,
+});
+export type CopilotEntityRef = z.infer<typeof copilotEntityRefSchema>;
+
+// The label always comes from the database, never from the client, so a crafted
+// ref cannot smuggle text into the model's prompt.
+/** A workspace record resolved and labeled by the server. */
+export const copilotEntitySchema = copilotEntityRefSchema.extend({
+  label: z.string(),
+  sublabel: z.string().nullable(),
+});
+export type CopilotEntity = z.infer<typeof copilotEntitySchema>;
+
+// /////////////////////////////////////////////
+/* Copilot — tool inputs */
 // /////////////////////////////////////////////
 // Optional inputs are `.nullable()`, not `.optional()`: the strict JSON schema the
 // model receives forces every key required, so the model passes `null` to omit one.
 
-/** No arguments; the overview is fixed to the closure's assessment. */
-export const getAssessmentOverviewInputSchema = z.object({});
-export type GetAssessmentOverviewInput = z.infer<
-  typeof getAssessmentOverviewInputSchema
+/** Resolve a name to workspace records the other tools can take an id of. */
+export const searchWorkspaceInputSchema = z.object({
+  query: z.string().min(1).max(COPILOT_ENTITY_SEARCH_QUERY_MAX_CHARS),
+  kinds: z.array(z.enum(CopilotEntityKind)).min(1).nullable(),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(COPILOT_ENTITY_SEARCH_LIMIT_MAX)
+    .nullable(),
+});
+export type SearchWorkspaceInput = z.infer<typeof searchWorkspaceInputSchema>;
+
+/** The one assessment a tool reads, re-checked against the workspace on every call. */
+export const copilotAssessmentInputSchema = z.object({
+  assessmentId: copilotEntityIdSchema.describe(
+    "The assessment's id, from search_workspace or the pinned context.",
+  ),
+});
+export type CopilotAssessmentInput = z.infer<
+  typeof copilotAssessmentInputSchema
 >;
 
 /** A cursor-paged listing request over one assessment's activity. */
-export const recruiterChatPageInputSchema = z.object({
+export const copilotPageInputSchema = copilotAssessmentInputSchema.extend({
   cursor: z.string().nullable(),
-  limit: z.number().int().min(1).max(RECRUITER_CHAT_LIST_LIMIT_MAX).nullable(),
+  limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
 });
-export type RecruiterChatPageInput = z.infer<
-  typeof recruiterChatPageInputSchema
->;
-
-/** No arguments; the pull requests are fixed to the closure's assessment. */
-export const getPullRequestsInputSchema = z.object({});
-export type GetPullRequestsInput = z.infer<typeof getPullRequestsInputSchema>;
-
-/** No arguments; the human review is fixed to the closure's assessment. */
-export const getHumanReviewInputSchema = z.object({});
-export type GetHumanReviewInput = z.infer<typeof getHumanReviewInputSchema>;
-
-/** No arguments; the sessions are fixed to the closure's assessment. */
-export const listAgentSessionsInputSchema = z.object({});
-export type ListAgentSessionsInput = z.infer<
-  typeof listAgentSessionsInputSchema
->;
+export type CopilotPageInput = z.infer<typeof copilotPageInputSchema>;
 
 /** A bounded window of one agent session's transcript rows. */
-export const getTranscriptWindowInputSchema = z.object({
-  agentSessionId: z.string().min(1),
-  fromOrdinal: z.number().int().nonnegative(),
-  toOrdinal: z.number().int().nonnegative(),
-});
+export const getTranscriptWindowInputSchema =
+  copilotAssessmentInputSchema.extend({
+    agentSessionId: z.string().min(1),
+    fromOrdinal: z.number().int().nonnegative(),
+    toOrdinal: z.number().int().nonnegative(),
+  });
 export type GetTranscriptWindowInput = z.infer<
   typeof getTranscriptWindowInputSchema
 >;
 
 /** Whether to include the narrative alongside the reasoning-graph snapshot. */
-export const getReasoningGraphInputSchema = z.object({
-  includeNarrative: z.boolean().nullable(),
-});
+export const getReasoningGraphInputSchema = copilotAssessmentInputSchema.extend(
+  {
+    includeNarrative: z.boolean().nullable(),
+  },
+);
 export type GetReasoningGraphInput = z.infer<
   typeof getReasoningGraphInputSchema
 >;
 
 /** A batch of evidence keys to resolve back to their underlying items. */
-export const resolveEvidenceInputSchema = z.object({
-  keys: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(RECRUITER_CHAT_RESOLVE_EVIDENCE_MAX_KEYS),
+export const resolveEvidenceInputSchema = copilotAssessmentInputSchema.extend({
+  keys: z.array(z.string().min(1)).min(1).max(COPILOT_RESOLVE_EVIDENCE_MAX_KEYS),
 });
 export type ResolveEvidenceInput = z.infer<typeof resolveEvidenceInputSchema>;
 
 /** A case-insensitive search over one assessment's activity. */
-export const searchActivityInputSchema = z.object({
-  query: z.string().min(1).max(RECRUITER_CHAT_SEARCH_QUERY_MAX_CHARS),
-  limit: z.number().int().min(1).max(RECRUITER_CHAT_SEARCH_LIMIT_MAX).nullable(),
+export const searchActivityInputSchema = copilotAssessmentInputSchema.extend({
+  query: z.string().min(1).max(COPILOT_SEARCH_QUERY_MAX_CHARS),
+  limit: z.number().int().min(1).max(COPILOT_SEARCH_LIMIT_MAX).nullable(),
 });
 export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
 
@@ -4125,13 +4158,16 @@ export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
 /* Copilot — persistence */
 // /////////////////////////////////////////////
 
-// User rows hold prompts, text rows hold one assistant model round each, and tool rows
-// hold the call and its truncated result so a thread replays without re-running a tool.
+// User rows hold prompts and the focus the server resolved for them, text rows hold one
+// assistant model round each, and tool rows hold the call and its truncated result so a
+// thread replays without re-running a tool.
 /** The stored `payload` of one persisted copilot message. */
 export const copilotMessagePayloadSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(CopilotMessagePayloadKind.User),
     text: z.string(),
+    /** Absent on rows written before focus existed. */
+    focus: z.array(copilotEntitySchema).optional(),
   }),
   z.object({
     kind: z.literal(CopilotMessagePayloadKind.Text),
@@ -4154,71 +4190,80 @@ export const copilotMessagePayloadSchema = z.discriminatedUnion("kind", [
 export type CopilotMessagePayload = z.infer<typeof copilotMessagePayloadSchema>;
 
 // /////////////////////////////////////////////
-/* Recruiter assessment chat — wire frames */
+/* Copilot — wire frames */
 // /////////////////////////////////////////////
 
-/** A frame the client sends up the chat socket. */
-export const assessmentChatClientFrameSchema = z.discriminatedUnion("kind", [
+/** A frame the client sends up the copilot socket. */
+export const copilotClientFrameSchema = z.discriminatedUnion("kind", [
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
-    kind: z.literal(RecruiterChatClientFrameKind.UserMessage),
-    text: z.string().min(1).max(RECRUITER_CHAT_MESSAGE_MAX_CHARS),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    kind: z.literal(CopilotClientFrameKind.UserMessage),
+    text: z.string().min(1).max(COPILOT_MESSAGE_MAX_CHARS),
+    focus: z.array(copilotEntityRefSchema).max(COPILOT_FOCUS_MAX_REFS).default([]),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
-    kind: z.literal(RecruiterChatClientFrameKind.Cancel),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    kind: z.literal(CopilotClientFrameKind.Cancel),
   }),
   // The reconnect primitive: a reattaching tab replays server frames past the last
   // `seq` it rendered; `null` means it has rendered none yet.
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
-    kind: z.literal(RecruiterChatClientFrameKind.Attach),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    kind: z.literal(CopilotClientFrameKind.Attach),
     lastSeq: z.number().int().nonnegative().nullable(),
   }),
 ]);
-export type AssessmentChatClientFrame = z.infer<
-  typeof assessmentChatClientFrameSchema
->;
+export type CopilotClientFrame = z.infer<typeof copilotClientFrameSchema>;
 
 // Each frame carries a monotonic `seq` per thread (the replay clock) and the
 // `ordinal` of the persisted row it pertains to, so the client folds by ordinal.
-/** A frame the server sends down the chat socket. */
-export const assessmentChatServerFrameSchema = z.discriminatedUnion("kind", [
+/** A frame the server sends down the copilot socket. */
+export const copilotServerFrameSchema = z.discriminatedUnion("kind", [
+  // The persisted user row with its server-resolved focus, so the sending tab swaps
+  // its optimistic chips for the real ones and other tabs render the question at all.
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.Delta),
+    kind: z.literal(CopilotServerFrameKind.UserAccepted),
+    ordinal: z.number().int().nonnegative(),
+    text: z.string(),
+    focus: z.array(copilotEntitySchema),
+  }),
+  z.object({
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(CopilotServerFrameKind.Delta),
     ordinal: z.number().int().nonnegative(),
     text: z.string(),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.ReasoningDelta),
+    kind: z.literal(CopilotServerFrameKind.ReasoningDelta),
     ordinal: z.number().int().nonnegative(),
     text: z.string(),
   }),
   // A follow-up model round opened a fresh assistant row after its tool rows, so
   // the next round's prose renders below the tools it follows, not above them.
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.SegmentStarted),
+    kind: z.literal(CopilotServerFrameKind.SegmentStarted),
     ordinal: z.number().int().nonnegative(),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.ToolCall),
+    kind: z.literal(CopilotServerFrameKind.ToolCall),
     ordinal: z.number().int().nonnegative(),
     callId: z.string(),
     name: z.enum(CopilotToolName),
     args: z.unknown(),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.ToolResult),
+    kind: z.literal(CopilotServerFrameKind.ToolResult),
     ordinal: z.number().int().nonnegative(),
     callId: z.string(),
     name: z.enum(CopilotToolName),
@@ -4227,85 +4272,71 @@ export const assessmentChatServerFrameSchema = z.discriminatedUnion("kind", [
     isError: z.boolean(),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.Done),
+    kind: z.literal(CopilotServerFrameKind.Done),
     ordinal: z.number().int().nonnegative(),
     modelId: z.string().nullable(),
     promptTokens: z.number().int().nonnegative().nullable(),
     completionTokens: z.number().int().nonnegative().nullable(),
+    /** Wall time from the user row's insert to the final answer. */
+    durationMs: z.number().int().nonnegative(),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.Canceled),
+    kind: z.literal(CopilotServerFrameKind.Canceled),
     ordinal: z.number().int().nonnegative(),
   }),
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.Failed),
+    kind: z.literal(CopilotServerFrameKind.Failed),
     ordinal: z.number().int().nonnegative(),
     message: z.string(),
   }),
   // No `ordinal`: the gap means the client's last `seq` fell out of the ring, so it
   // must reload the whole thread from the DB rather than fold this frame.
   z.object({
-    v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
-    kind: z.literal(RecruiterChatServerFrameKind.ReplayGap),
+    kind: z.literal(CopilotServerFrameKind.ReplayGap),
   }),
 ]);
-export type AssessmentChatServerFrame = z.infer<
-  typeof assessmentChatServerFrameSchema
->;
+export type CopilotServerFrame = z.infer<typeof copilotServerFrameSchema>;
 
 // The signed claims the socket token carries; the WS upgrade re-checks membership
-// and assessment-in-org against the DB rather than trusting these alone.
-/** The payload a minted chat access token carries and the verifier returns. */
-export const assessmentChatAccessTokenPayloadSchema = z.object({
+// and thread access against the DB rather than trusting these alone.
+/** The payload a minted copilot access token carries and the verifier returns. */
+export const copilotAccessTokenPayloadSchema = z.object({
+  aud: z.literal(COPILOT_ACCESS_TOKEN_AUDIENCE),
   threadId: z.string().min(1),
-  assessmentId: z.string().min(1),
   organizationId: z.string().min(1),
   userId: z.string().min(1),
+  access: z.enum(CopilotThreadAccess),
   /** Epoch milliseconds after which the upgrade closes with 4401. */
   expiresAt: z.number().int().positive(),
 });
-export type AssessmentChatAccessTokenClaims = z.infer<
-  typeof assessmentChatAccessTokenPayloadSchema
+export type CopilotAccessTokenClaims = z.infer<
+  typeof copilotAccessTokenPayloadSchema
 >;
 
 // /////////////////////////////////////////////
-/* Recruiter assessment chat — actions */
+/* Copilot — actions */
 // /////////////////////////////////////////////
 
-// `threadId` null asks the service to open a fresh thread and return its id, so the
-// overlay's "New chat" and its first-ever open share one action.
-/** Authorize a member and mint a socket token for one thread on one assessment. */
-export const mintAssessmentChatAccessSchema = z.object({
+// `threadId` null creates the thread; the client asks for that only when it is about
+// to send the first message, so opening the page never leaves an empty thread behind.
+/** Authorize a member and mint a socket token for one copilot thread. */
+export const mintCopilotAccessSchema = z.object({
   organizationId: z.string().min(1),
-  assessmentId: z.string().min(1),
   threadId: z.string().min(1).nullable(),
 });
-export type MintAssessmentChatAccessInput = z.infer<
-  typeof mintAssessmentChatAccessSchema
->;
+export type MintCopilotAccessInput = z.infer<typeof mintCopilotAccessSchema>;
 
-/** List the chat threads on one assessment for the switcher, newest first. */
-export const listAssessmentChatThreadsSchema = z.object({
+/** Load one thread's full message history, as its author or a reading manager. */
+export const loadCopilotThreadSchema = z.object({
   organizationId: z.string().min(1),
-  assessmentId: z.string().min(1),
-});
-export type ListAssessmentChatThreadsInput = z.infer<
-  typeof listAssessmentChatThreadsSchema
->;
-
-/** Load one thread's full message history so the overlay can render it. */
-export const loadAssessmentChatThreadSchema = z.object({
-  organizationId: z.string().min(1),
-  assessmentId: z.string().min(1),
   threadId: z.string().min(1),
 });
-export type LoadAssessmentChatThreadInput = z.infer<
-  typeof loadAssessmentChatThreadSchema
->;
+export type LoadCopilotThreadInput = z.infer<typeof loadCopilotThreadSchema>;

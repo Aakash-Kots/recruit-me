@@ -1,23 +1,27 @@
-import type { AssessmentStatus } from "@/lib/enums/assessments";
 import type {
+  AssessmentDisclosureVersion,
+  AssessmentEnvironment,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import type {
+  CopilotConnectionStatus,
+  CopilotDispatchKind,
   CopilotMessagePayloadKind,
   CopilotMessageRole,
   CopilotMessageStatus,
+  CopilotSearchHitKind,
+  CopilotThreadAccess,
   CopilotToolName,
 } from "@/lib/enums/copilot";
-import type {
-  AssessmentChatConnectionStatus,
-  AssessmentChatDispatchKind,
-  RecruiterChatSearchHitKind,
-} from "@/lib/enums/recruiter-chat";
 import type {
   AgentMessageRole,
   ReasoningConfidence,
   ReasoningStepKind,
 } from "@/lib/enums/workbench";
 import type {
-  AssessmentChatServerFrame,
+  CopilotEntity,
   CopilotMessagePayload,
+  CopilotServerFrame,
   ReasoningEdge,
   ReasoningOpenThread,
 } from "@/lib/schemas";
@@ -35,67 +39,90 @@ import type {
 // /////////////////////////////////////////////
 
 /** The claims to sign plus the secret to sign them with. */
-export type MintAssessmentChatAccessTokenInput = {
+export type MintCopilotAccessTokenInput = {
   threadId: string;
-  assessmentId: string;
   organizationId: string;
   userId: string;
+  access: CopilotThreadAccess;
   /** The HMAC secret, passed in so this bundle-safe module never reads env. */
   accessSecret: string;
 };
 
 /** A minted token and the epoch-ms it expires, so the client can refresh in time. */
-export type MintedAssessmentChatAccessToken = {
+export type MintedCopilotAccessToken = {
   token: string;
   expiresAt: number;
 };
 
 /** A token to verify plus the secret it should have been signed with. */
-export type VerifyAssessmentChatAccessTokenInput = {
+export type VerifyCopilotAccessTokenInput = {
   token: string;
   accessSecret: string;
 };
 
-/** What `mintAssessmentChatAccess` returns to the client to open the socket. */
-export type AssessmentChatAccess = {
+/** What `mintCopilotAccess` returns to the client to open the socket. */
+export type CopilotAccess = {
   threadId: string;
   wsUrl: string;
   token: string;
 };
 
-/** One thread in the switcher, newest-first, with attribution. */
-export type AssessmentChatThreadSummary = {
-  id: string;
-  title: string;
-  /** The creator's name, or null when the account is gone. */
-  createdByName: string | null;
-  /** ISO timestamp of the thread's last message, for ordering and display. */
-  lastMessageAt: string;
+// The org and the actor gate every read; the guard proves the assessment is this
+// workspace's before any evidence helper is handed its id.
+/** An assessment the copilot has confirmed the workspace owns, with its disclosure. */
+export type CopilotAssessmentScope = {
+  assessmentId: string;
+  organizationId: string;
+  environment: AssessmentEnvironment;
+  status: AssessmentStatus;
+  disclosureVersion: AssessmentDisclosureVersion;
+};
+
+// Search merges several kinds into one recency order, so each match keeps the
+// timestamp it sorts by until the merged list is cut to the limit.
+/** A workspace record a copilot query found, with when it last changed. */
+export type CopilotEntityMatch = CopilotEntity & {
+  updatedAt: Date;
+};
+
+/** The results `search_workspace` returns, most recently updated first. */
+export type CopilotEntitySearchResults = {
+  matches: CopilotEntity[];
 };
 
 // A history row as the model-message builder consumes it: the persisted row minus
 // its infrastructure columns, so the pure builder never imports the DB row type.
-/** One persisted chat message reduced to what rebuilding the model transcript needs. */
-export type AssessmentChatHistoryMessage = {
+/** One persisted copilot message reduced to what rebuilding the model transcript needs. */
+export type CopilotHistoryMessage = {
   ordinal: number;
   role: CopilotMessageRole;
   status: CopilotMessageStatus;
   payload: CopilotMessagePayload;
 };
 
-/** A rendered text row: a user prompt or an assistant answer. */
-export type AssessmentChatTextMessageView = {
-  kind: CopilotMessagePayloadKind.Text;
+/** A rendered user prompt with the entities pinned to it. */
+export type CopilotUserMessageView = {
+  kind: CopilotMessagePayloadKind.User;
   ordinal: number;
-  role: CopilotMessageRole.User | CopilotMessageRole.Assistant;
+  /** Streaming while optimistic; `user_accepted` completes it with the server's copy. */
   status: CopilotMessageStatus;
   text: string;
-  /** The model round's thinking; empty on user rows and non-reasoning rounds. */
+  /** The draft's chips while optimistic, then the ones the server resolved. */
+  focus: CopilotEntity[];
+};
+
+/** A rendered assistant answer: one model round's prose and reasoning. */
+export type CopilotTextMessageView = {
+  kind: CopilotMessagePayloadKind.Text;
+  ordinal: number;
+  status: CopilotMessageStatus;
+  text: string;
+  /** The model round's thinking; empty on non-reasoning rounds. */
   reasoning: string;
 };
 
 /** A rendered tool row: one call and its truncated result, shown as a card. */
-export type AssessmentChatToolMessageView = {
+export type CopilotToolMessageView = {
   kind: CopilotMessagePayloadKind.Tool;
   ordinal: number;
   /** Streaming until the result lands; failed when the turn died first. */
@@ -110,75 +137,92 @@ export type AssessmentChatToolMessageView = {
   isError: boolean;
 };
 
-/** One row the chat surface renders, discriminated on payload kind. */
-export type AssessmentChatMessageView =
-  | AssessmentChatTextMessageView
-  | AssessmentChatToolMessageView;
+/** One row the copilot renders, discriminated on payload kind. */
+export type CopilotMessageView =
+  | CopilotUserMessageView
+  | CopilotTextMessageView
+  | CopilotToolMessageView;
 
-/** A loaded thread's identity and its full message history. */
-export type LoadedAssessmentChatThread = {
+/** A loaded thread's identity, the viewer's access, and its full message history. */
+export type LoadedCopilotThread = {
   threadId: string;
   title: string;
-  messages: AssessmentChatMessageView[];
+  access: CopilotThreadAccess;
+  /** The author's name, shown to a reading manager; null when the account is gone. */
+  authorName: string | null;
+  messages: CopilotMessageView[];
 };
 
-/** The chat store's state for the one thread the overlay is showing. */
-export type AssessmentChatState = {
+/** Why the socket stopped for good, and whether a retry could still help. */
+export type CopilotConnectionClosure = {
+  reason: string;
+  /** False when the thread is gone or not the viewer's, so only a new chat helps. */
+  canReconnect: boolean;
+};
+
+/** The copilot reducer's state for the one thread the page is showing. */
+export type CopilotState = {
   threadId: string | null;
   /** Rendered rows, kept sorted by ordinal. */
-  messages: AssessmentChatMessageView[];
+  messages: CopilotMessageView[];
   /** The highest server `seq` folded, replayed from on reconnect; null before any. */
   lastSeq: number | null;
-  connection: AssessmentChatConnectionStatus;
+  connection: CopilotConnectionStatus;
+  /** Set once the socket has given up; cleared by the next load or reset. */
+  closure: CopilotConnectionClosure | null;
   /** True while an assistant turn is streaming, so the composer shows Stop. */
   isTurnActive: boolean;
   /** A turn-level failure message, cleared when the next turn starts. */
   error: string | null;
 };
 
-/** What the chat socket hook needs to authorize and open its stream. */
-export type UseAssessmentChatSocketInput = {
+/** What the copilot socket hook needs to authorize and open its stream. */
+export type UseCopilotSocketInput = {
   organizationId: string;
-  assessmentId: string;
+  orgSlug: string;
+  /** The thread the server page loaded, or null on a fresh `/copilot`. */
+  initialThread: LoadedCopilotThread | null;
 };
 
-// Everything the overlay drives the socket with; the rendered thread state is read
-// from the store, so the handle carries only actions and the switcher's thread list.
-/** The imperative handle the chat socket hook returns to the overlay. */
-export type AssessmentChatSocketHandle = {
-  /** The assessment's threads for the switcher, refreshed as turns complete. */
-  threads: AssessmentChatThreadSummary[];
-  /** Attach to an existing thread, or start a fresh one when null. */
-  openThread: (threadId: string | null) => void;
-  /** Send a prompt, optimistically appending it before the socket persists it. */
-  sendMessage: (text: string) => void;
+/** The thread state the copilot socket hook folds, and the actions that drive it. */
+export type CopilotSocketHandle = {
+  state: CopilotState;
+  /** Send a prompt with its pinned focus, creating the thread on the first send. */
+  sendMessage: (text: string, focus: CopilotEntity[]) => void;
   /** Abort the in-flight turn; the server persists whatever it had streamed. */
   cancel: () => void;
-  /** Reload the switcher's thread list on demand, returning it newest-first. */
-  refreshThreads: () => Promise<AssessmentChatThreadSummary[]>;
+  /** Reload the thread and open a fresh socket after the hook gave up. */
+  reconnect: () => void;
 };
 
-/** One action the chat reducer folds into `AssessmentChatState`. */
-export type AssessmentChatDispatch =
-  | { kind: AssessmentChatDispatchKind.ThreadReset }
+/** One action the copilot reducer folds into `CopilotState`. */
+export type CopilotDispatch =
   | {
-      kind: AssessmentChatDispatchKind.ThreadLoaded;
-      thread: LoadedAssessmentChatThread;
+      kind: CopilotDispatchKind.ThreadLoaded;
+      thread: LoadedCopilotThread;
     }
   | {
-      kind: AssessmentChatDispatchKind.ConnectionChanged;
-      connection: AssessmentChatConnectionStatus;
+      kind: CopilotDispatchKind.ConnectionChanged;
+      connection: CopilotConnectionStatus;
     }
-  // Optimistic: the recruiter sees their prompt before the socket persists it; the
-  // ordinal mirrors the server's `max + 1` so the real row lands in the same slot.
-  | { kind: AssessmentChatDispatchKind.UserMessageSent; text: string }
   | {
-      kind: AssessmentChatDispatchKind.ServerFrame;
-      frame: AssessmentChatServerFrame;
+      kind: CopilotDispatchKind.ConnectionClosed;
+      closure: CopilotConnectionClosure;
+    }
+  // Optimistic: the recruiter sees their prompt and chips before the socket persists
+  // them; `user_accepted` then swaps in the server's row at its real ordinal.
+  | {
+      kind: CopilotDispatchKind.UserMessageSent;
+      text: string;
+      focus: CopilotEntity[];
+    }
+  | {
+      kind: CopilotDispatchKind.ServerFrame;
+      frame: CopilotServerFrame;
     }
   // The client watchdog fired: a turn went silent with no terminal frame, so the
   // streaming row is failed locally and the recruiter is offered a retry.
-  | { kind: AssessmentChatDispatchKind.TurnTimedOut; message: string };
+  | { kind: CopilotDispatchKind.TurnTimedOut; message: string };
 
 // /////////////////////////////////////////////
 /* Types — tool results */
@@ -187,7 +231,7 @@ export type AssessmentChatDispatch =
 // Counts of everything the other tools can page through, so the model can decide
 // whether a listing is worth fetching before it spends a tool turn on one.
 /** How many of each record the assessment holds, for `get_assessment_overview`. */
-export type AssessmentChatOverviewCounts = {
+export type CopilotOverviewCounts = {
   commits: number;
   pullRequests: number;
   prompts: number;
@@ -195,7 +239,7 @@ export type AssessmentChatOverviewCounts = {
 };
 
 /** The curated assessment summary `get_assessment_overview` returns. */
-export type AssessmentChatOverview = {
+export type CopilotOverview = {
   title: string;
   briefVersion: number;
   status: AssessmentStatus;
@@ -207,11 +251,11 @@ export type AssessmentChatOverview = {
   metrics: AssessmentMetrics;
   /** Present only on a V2 assessment whose workbench mirror is available. */
   workbenchMetrics: WorkbenchMetricsView | null;
-  counts: AssessmentChatOverviewCounts;
+  counts: CopilotOverviewCounts;
 };
 
 /** One counted commit as `list_commits` returns it, keyed by its sha. */
-export type AssessmentChatCommit = {
+export type CopilotCommit = {
   /** `C:<sha>`. */
   key: string;
   sha: string;
@@ -225,29 +269,29 @@ export type AssessmentChatCommit = {
 };
 
 /** One cursor-paged page of commits. */
-export type AssessmentChatCommitPage = {
-  commits: AssessmentChatCommit[];
+export type CopilotCommitPage = {
+  commits: CopilotCommit[];
   /** The cursor to pass for the next page, or null at the end. */
   nextCursor: string | null;
   totalCount: number;
 };
 
 /** One prompt as `list_prompts` returns it, keyed by its session event. */
-export type AssessmentChatPromptEntry = {
+export type CopilotPromptEntry = {
   /** `E:<sessionEventId>`. */
   key: string;
   prompt: WorkbenchPromptView;
 };
 
 /** One cursor-paged page of prompts. */
-export type AssessmentChatPromptPage = {
-  prompts: AssessmentChatPromptEntry[];
+export type CopilotPromptPage = {
+  prompts: CopilotPromptEntry[];
   nextCursor: string | null;
   totalCount: number;
 };
 
 /** One terminal command as `list_terminal_commands` returns it, keyed by its event. */
-export type AssessmentChatTerminalCommand = {
+export type CopilotTerminalCommand = {
   /** `E:<sessionEventId>`. */
   key: string;
   command: string;
@@ -258,14 +302,14 @@ export type AssessmentChatTerminalCommand = {
 };
 
 /** One cursor-paged page of terminal commands. */
-export type AssessmentChatTerminalCommandPage = {
-  commands: AssessmentChatTerminalCommand[];
+export type CopilotTerminalCommandPage = {
+  commands: CopilotTerminalCommand[];
   nextCursor: string | null;
   totalCount: number;
 };
 
 /** One compacted transcript row as `get_transcript_window` returns it. */
-export type AssessmentChatTranscriptRow = {
+export type CopilotTranscriptRow = {
   /** `M:<agentSessionId>#<ordinal>`. */
   key: string;
   ordinal: number;
@@ -276,14 +320,14 @@ export type AssessmentChatTranscriptRow = {
 };
 
 /** A bounded window of one agent session's compacted transcript. */
-export type AssessmentChatTranscriptWindow = {
-  rows: AssessmentChatTranscriptRow[];
+export type CopilotTranscriptWindow = {
+  rows: CopilotTranscriptRow[];
   /** True when the requested span was clamped to the row cap. */
   clampedToLimit: boolean;
 };
 
 /** One reasoning node with its evidence rendered as resolvable keys. */
-export type AssessmentChatReasoningNode = {
+export type CopilotReasoningNode = {
   id: string;
   kind: ReasoningStepKind;
   title: string;
@@ -295,8 +339,8 @@ export type AssessmentChatReasoningNode = {
 };
 
 /** The latest reasoning-graph snapshot as `get_reasoning_graph` returns it. */
-export type AssessmentChatReasoningGraph = {
-  nodes: AssessmentChatReasoningNode[];
+export type CopilotReasoningGraph = {
+  nodes: CopilotReasoningNode[];
   edges: ReasoningEdge[];
   /** Null when the caller did not ask for the narrative. */
   narrative: string | null;
@@ -306,7 +350,7 @@ export type AssessmentChatReasoningGraph = {
 };
 
 /** One key `resolve_evidence` was asked about and what it points at. */
-export type AssessmentChatEvidenceResolution = {
+export type CopilotEvidenceResolution = {
   key: string;
   found: boolean;
   /** A compact one-line rendering of the underlying item, or null when not found. */
@@ -314,14 +358,14 @@ export type AssessmentChatEvidenceResolution = {
 };
 
 /** One `search_activity` hit, keyed so the recruiter can resolve or cite it. */
-export type AssessmentChatSearchHit = {
+export type CopilotSearchHit = {
   key: string;
-  kind: RecruiterChatSearchHitKind;
+  kind: CopilotSearchHitKind;
   /** The matched text, clipped to a short span around nothing in particular. */
   snippet: string;
 };
 
 /** The hits `search_activity` returns, newest and most relevant first. */
-export type AssessmentChatSearchResults = {
-  hits: AssessmentChatSearchHit[];
+export type CopilotSearchResults = {
+  hits: CopilotSearchHit[];
 };

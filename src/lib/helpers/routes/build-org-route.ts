@@ -1,6 +1,10 @@
 import type { AssessmentView } from "@/lib/enums/assessments";
 import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
 import {
+  COPILOT_FOCUS_PARAM,
+  COPILOT_FOCUS_PARAM_PREFIX,
+} from "@/lib/constants/copilot";
+import {
   OrgAssessmentsTab,
   type OrgCandidatesTab,
   OrgSection,
@@ -8,6 +12,7 @@ import {
 } from "@/lib/enums/organizations";
 import type { RoleView } from "@/lib/enums/roles";
 import { AppRoute } from "@/lib/enums/routes";
+import type { CopilotEntityRef } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -72,6 +77,17 @@ type BuildOrgAssessmentRouteInput = {
   assessmentId: string;
   /** Omitted for the detail page, which is the assessment's own page. */
   view?: AssessmentView;
+};
+
+type BuildCopilotRouteInput = {
+  slug: string;
+  /** Entities to pin on the composer; omitted or empty for a bare new chat. */
+  focus?: readonly CopilotEntityRef[];
+};
+
+type BuildCopilotThreadRouteInput = {
+  slug: string;
+  threadId: string;
 };
 
 type BuildOrgJoinRouteInput = {
@@ -156,6 +172,29 @@ export function buildOrgAssessmentRoute({
 }: BuildOrgAssessmentRouteInput): string {
   const detail = `${buildOrgRoute({ slug, section: OrgSection.Assessments })}/${encodeURIComponent(assessmentId)}`;
   return view === undefined ? detail : `${detail}/${view}`;
+}
+
+// Built by hand rather than through URLSearchParams so the link stays readable as
+// `?focus=A:<id>,P:<id>`; the ids are encoded, the `:` and `,` separators are not.
+/** The path of a new copilot chat, optionally with entities pinned to its composer. */
+export function buildCopilotRoute({
+  slug,
+  focus = [],
+}: BuildCopilotRouteInput): string {
+  const page = buildOrgRoute({ slug, section: OrgSection.Copilot });
+  if (focus.length === 0) return page;
+  const refs = focus
+    .map((ref) => `${COPILOT_FOCUS_PARAM_PREFIX[ref.kind]}:${encodeURIComponent(ref.id)}`)
+    .join(",");
+  return `${page}?${COPILOT_FOCUS_PARAM}=${refs}`;
+}
+
+/** The path of one saved copilot thread. */
+export function buildCopilotThreadRoute({
+  slug,
+  threadId,
+}: BuildCopilotThreadRouteInput): string {
+  return `${buildOrgRoute({ slug, section: OrgSection.Copilot })}/${encodeURIComponent(threadId)}`;
 }
 
 /** The path an open join link points at. */
