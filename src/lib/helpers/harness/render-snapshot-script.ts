@@ -122,7 +122,8 @@ tmp=$(mktemp -d "\${TMPDIR:-/tmp}/recruit-me.XXXXXX") || exit 0
 head -c ${EVENT_MAX_BYTES} > "$tmp/event" || exit 0
 
 index="$state/index"
-[ -f "$index" ] || cp "$gitdir/index" "$index" || rm -f "$index"
+# -p keeps the index's mtime: a fresh one would hide same-second, same-size edits from git.
+[ -f "$index" ] || cp -p "$gitdir/index" "$index" || rm -f "$index"
 GIT_INDEX_FILE="$index" git add -A -- . ${excludes} || exit 0
 tree=$(GIT_INDEX_FILE="$index" git write-tree) || exit 0
 head=$(git rev-parse -q --verify HEAD)
