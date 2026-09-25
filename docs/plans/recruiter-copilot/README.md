@@ -19,7 +19,7 @@ Browser (/org/[slug]/copilot)                         Hono :4000 (server/)
 ┌──────────────────────────────────────┐  wss, HMAC   ┌───────────────────────────────────────────┐
 │ copilot-panel (server) → props       │  aud=copilot │ /api/copilot/ws                           │
 │ copilot-conversation (client)        │ ───────────► │  authenticate upgrade (member + access)   │
-│  use-copilot-socket ─ copilot-store  │ ◄─────────── │  copilot-hub (seq, replay ring, cancel)   │
+│  use-copilot-socket ─ reduce-copilot │ ◄─────────── │  copilot-hub (seq, replay ring, cancel)   │
 │  composer: focus chips → focus refs  │   frames     │  run-copilot-turn                          │
 └──────────────┬───────────────────────┘              │   └ runToolCompletion (OpenRouter chain)  │
                │ server actions                       │       └ buildCopilotTools(org, actor)     │

@@ -59,7 +59,7 @@ What it does **not** ship, by sibling:
 - **V3 is the newest disclosure**: `AssessmentDisclosureVersion.V3 = 3` in `src/lib/enums/assessments.ts`. Three places branch on it, and each must gain V4:
   - the `switch` in `src/server/services/assessment-activity/load-assessment-dashboard.ts` (around line 97);
   - `AssessmentDashboardV3` in `src/lib/types/assessments.ts` (around line 480) and its union;
-  - the `V3` check in `src/server/services/recruiter-chat/build-assessment-tools.ts` (around line 141).
+  - the `V3` check in `requireBehavioralScope` (`src/server/services/copilot/helpers.ts`), which every behavioral copilot tool calls.
 
   Add a predicate here, `isOwnHarnessDisclosureVersion(version)` in `src/lib/helpers/assessments/`, and switch these sites to use it. Then V5–V9 in the later sub-PRs each change one line, not three sites.
 - **The sensitive-file patterns** already exist as `HARNESS_SENSITIVE_FILE_PATTERNS` in `src/lib/constants/harness.ts`.
@@ -246,7 +246,7 @@ captureConfigModifiedAt: timestamp("capture_config_modified_at"),
 | `src/server/services/assessment-activity/upsert-commits.ts` (and the ingest activities that feed it) | `capture_config_modified_at` on `.claude/` changes |
 | `src/lib/enums/assessments.ts`, `src/lib/constants/assessments.ts`, `src/lib/helpers/assessments/resolve-environment-disclosure-version.ts` | V4 |
 | `src/lib/helpers/assessments/is-own-harness-disclosure-version.ts` | **new**; replaces the three V3 branch sites |
-| `src/server/services/assessment-activity/load-assessment-dashboard.ts`, `src/server/services/recruiter-chat/build-assessment-tools.ts`, `src/lib/types/assessments.ts` | V4 through the predicate |
+| `src/server/services/assessment-activity/load-assessment-dashboard.ts`, `src/server/services/copilot/helpers.ts`, `src/lib/types/assessments.ts` | V4 through the predicate |
 | `src/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section.tsx` | status-only card when committed; root-launch hint; settings SHA |
 | `tests/unit/harness/*` | see Verification |
 

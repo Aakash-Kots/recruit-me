@@ -16,7 +16,7 @@ Constraint 1 from the [README](README.md#1-org-scoped-per-call-never-per-prompt)
 
 ## Depends on
 
-- [02](02-copilot-core.md): `search-copilot-entities.ts`, `CopilotEntityKind`, `resolveCopilotFocus`, `copilot-focus-chips.tsx`, `copilot-store`'s `focusDraft`, `COPILOT_FOCUS_MAX_REFS`, and `copilot-composer.tsx`.
+- [02](02-copilot-core.md): `search-copilot-entities.ts`, `CopilotEntityKind`, `resolveCopilotFocus`, `copilot-focus-chips.tsx`, the `focusDraft` state in `CopilotSession` (`copilot-conversation.tsx`), `COPILOT_FOCUS_MAX_REFS`, and `copilot-composer.tsx`.
 - [04](04-workspace-tools-and-citations.md) is soft: the Lead and Brief kinds in search, and `resolveCopilotCitationHref` for linking chips in the user bubble. Without 04, the picker offers Candidate, Role and Assessment only, and bubble chips are plain.
 - shadcn `command` (cmdk) and `popover` (flat under `src/shadcn-components/`).
 

@@ -40,7 +40,7 @@ Sites that switch to the predicates, because own-harness rows must flow through 
 | `src/server/services/workbench/list-reasoning-snapshot-candidates.ts` | SQL `eq(environment, Workbench)` | `inArray(environment, INSTRUMENTED_ASSESSMENT_ENVIRONMENTS)`; the final-run clock already falls back to `submittedAt`/`closedAt` when there is no sandbox row |
 | `src/server/services/workbench/helpers.ts` `findWorkbenchAssessmentForOrganization` | Workbench only | instrumented; this gates the business events page and transcript viewer |
 | `src/server/services/assessment-activity/load-assessment-dashboard.ts` disclosure switch | V1 / V2 | V3 takes the V2 branch and calls `loadWorkbenchDisclosure` |
-| `src/server/services/recruiter-chat/build-assessment-tools.ts` | workbench tools registered on V2 | `hasBehavioralDisclosure`; without this the recruiter chat silently loses its tools on V3 |
+| `src/server/services/copilot/build-assessment-tools.ts` | workbench tools registered on V2 | `hasBehavioralDisclosure`; without this the recruiter chat silently loses its tools on V3 |
 | `src/lib/types/assessments.ts` `AssessmentDashboard` union | V1 / V2 members | V3 shares the V2 member's shape; the discriminant widens |
 | `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx` | `WorkbenchSection` on V2; "Workbench events" link on Workbench | predicates; wording is doc 06's job |
 | `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress.tsx` | `CandidateWorkbenchSection` on V2; `isWorkbenchOpenable` | predicate for the section; the openable flag stays Workbench-only |
@@ -173,7 +173,7 @@ Twin TS enums in the same change: `AssessmentEnvironment.OwnHarness` in `src/lib
 | `src/server/services/harness/authenticate-harness.ts`, `mint-harness-tokens.ts`, `ensure-harness-agent-session.ts` | **new** |
 | `src/server/services/assessments/submit-assessment.ts` | Prompt-scoring send for instrumented environments |
 | `src/server/services/assessment-activity/load-assessment-dashboard.ts` | V3 branch |
-| `src/server/services/recruiter-chat/build-assessment-tools.ts` | `hasBehavioralDisclosure` gate |
+| `src/server/services/copilot/build-assessment-tools.ts` | `hasBehavioralDisclosure` gate |
 | `workers/workflows/assessments/freeze-repository.ts` | Grace and final rollup for instrumented environments |
 | `server/middleware/harness-auth.ts` | **new** |
 | `server/routes/harness.ts` | **new** — `POST /telemetry` |
