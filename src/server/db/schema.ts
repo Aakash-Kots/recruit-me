@@ -27,7 +27,7 @@ import { PlatformRole } from "@/lib/enums/platform";
 import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
   AgentTranscriptEntry,
-  AssessmentChatMessagePayload,
+  CopilotMessagePayload,
   ParsedResume,
   ReasoningGraph,
   ReasoningOpenThread,
@@ -224,15 +224,17 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "claim_triage",
 ]);
 
-export const assessmentChatMessageRoleEnum = pgEnum(
-  "assessment_chat_message_role",
-  ["user", "assistant", "tool"],
-);
+export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
+  "user",
+  "assistant",
+  "tool",
+]);
 
-export const assessmentChatMessageStatusEnum = pgEnum(
-  "assessment_chat_message_status",
-  ["streaming", "completed", "failed"],
-);
+export const copilotMessageStatusEnum = pgEnum("copilot_message_status", [
+  "streaming",
+  "completed",
+  "failed",
+]);
 
 export const githubAccountTypeEnum = pgEnum("github_account_type", [
   "user",
@@ -1887,10 +1889,10 @@ export const assessmentReasoningSnapshot = pgTable(
   ],
 );
 
-// One thread per recruiter conversation about one assessment. Threads belong to
-// the organization and are visible to every member; the creator is attribution.
-export const assessmentChatThread = pgTable(
-  "assessment_chat_thread",
+// One copilot conversation, owned by the member who started it. `lastMessageAt`
+// stays null until the first send, so an opened-but-unused thread never lists.
+export const copilotThread = pgTable(
+  "copilot_thread",
   {
     id: text("id")
       .primaryKey()
@@ -1898,14 +1900,11 @@ export const assessmentChatThread = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    assessmentId: text("assessment_id")
+    createdByUserId: text("created_by_user_id")
       .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    createdByUserId: text("created_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
+      .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    lastMessageAt: timestamp("last_message_at").notNull().defaultNow(),
+    lastMessageAt: timestamp("last_message_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
       .notNull()
@@ -1913,35 +1912,43 @@ export const assessmentChatThread = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    index("assessment_chat_thread_assessment_idx").on(table.assessmentId),
+    index("copilot_thread_org_author_last_message_idx").on(
+      table.organizationId,
+      table.createdByUserId,
+      table.lastMessageAt,
+    ),
+    index("copilot_thread_org_last_message_idx").on(
+      table.organizationId,
+      table.lastMessageAt,
+    ),
   ],
 );
 
 // Append-only; `ordinal` is the thread's clock, made idempotent by the unique
 // index. Tool rows keep the call and its (truncated) result, so a thread replays
 // from the database without ever re-running a tool.
-export const assessmentChatMessage = pgTable(
-  "assessment_chat_message",
+export const copilotMessage = pgTable(
+  "copilot_message",
   {
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     threadId: text("thread_id")
       .notNull()
-      .references(() => assessmentChatThread.id, { onDelete: "cascade" }),
+      .references(() => copilotThread.id, { onDelete: "cascade" }),
     ordinal: integer("ordinal").notNull(),
-    role: assessmentChatMessageRoleEnum("role").notNull(),
-    status: assessmentChatMessageStatusEnum("status")
-      .notNull()
-      .default("completed"),
-    payload: jsonb("payload").$type<AssessmentChatMessagePayload>().notNull(),
+    role: copilotMessageRoleEnum("role").notNull(),
+    status: copilotMessageStatusEnum("status").notNull().default("completed"),
+    payload: jsonb("payload").$type<CopilotMessagePayload>().notNull(),
     modelId: text("model_id"),
     promptTokens: integer("prompt_tokens"),
     completionTokens: integer("completion_tokens"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+    /** When the row stopped streaming; null while a round or tool is in flight. */
+    completedAt: timestamp("completed_at"),
   },
   (table) => [
-    uniqueIndex("assessment_chat_message_thread_ordinal_idx").on(
+    uniqueIndex("copilot_message_thread_ordinal_idx").on(
       table.threadId,
       table.ordinal,
     ),
