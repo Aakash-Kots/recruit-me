@@ -1,10 +1,12 @@
 # 06 — Talent pool tool
 
+> **Parked — not in v1.** Decided 2026-09-24: talent-pool search stays in the separate Search page, and the v1 copilot reads only the workspace's own record. This doc is kept so the design isn't lost. Revisit after v1 (01–05) has real usage.
+
 ## Context
 
 Every tool so far reads the organization's own record. Recruiters also ask *"Who else out there has shipped a payments ledger in Go?"*, which is the question the Search page answers today. This PR gives the copilot a `search_talent` tool over the same retrieval. It returns **recall only**: no rerank and no score, in keeping with facts-only (README constraint 2). Each match is annotated with whether the person is already in one of the workspace's roles.
 
-This is the most optional PR in the series (README open question 7): it reaches beyond the workspace's pipeline and spends paid calls (a query parse and an embedding).
+It is parked (see the note above) because it reaches beyond the workspace's pipeline and spends paid calls (a query parse and an embedding).
 
 ## Depends on
 
@@ -106,6 +108,5 @@ search_talent { query: string(3..300) }
 
 ## Open questions
 
-- README open question 7: is this PR in v1 at all?
 - **Out-of-workspace people.** What can a recruiter open for a person who is not in their workspace? Is there a stable profile route, or should chips for them be plain text until the recruiter adds them as a lead?
 - **Budget share.** Should the copilot get a separate, smaller slice of the search budget, so a chatty session can't starve the Search page?

@@ -9,9 +9,11 @@ After [02](02-copilot-core.md), the copilot can find an assessment by name and r
 
 This PR adds the workspace tools that answer them, a `compare` tool that lays out facts without a verdict, and the `CopilotRankingPolicy` hook that will let ranking arrive later without a rewrite. It also turns every entity the copilot names into a **citation chip** that links to the page in the app. The citations are indexed on the server, and only internal links are rendered.
 
+Once `get_lead` and `get_candidate` exist, the **context pill** from 02 also goes onto the lead and candidate pages.
+
 ## Depends on
 
-- [02](02-copilot-core.md): `buildCopilotTools`, `requireCopilotAssessment`, `search-copilot-entities.ts`, `copilotMessagePayloadSchema`, the `done` frame.
+- [02](02-copilot-core.md): `buildCopilotTools`, `requireCopilotAssessment`, `search-copilot-entities.ts`, `copilotMessagePayloadSchema`, the `done` frame, `resolveCopilotFocus`, and `CopilotContextPill`.
 - [03](03-focused-canvas-polish.md): turn grouping, `COPILOT_TOOL_ENTITY_ARG`, `COPILOT_POLICY_FOOTNOTE`, and the starter constant this PR updates. This is a soft dependency; if 04 lands first, drop the 03 rows from the file table.
 - Org services, every one of which already takes `{ organizationId, actorUserId, … }` and has no Next.js imports, so the Hono process can call them:
 
@@ -35,8 +37,8 @@ This PR adds the workspace tools that answer them, a `compare` tool that lays ou
 
 - **`MarkdownContent` renders every link as `target="_blank"`** with whatever `href` the Markdown carried. Tool results include text written by candidates: commit messages, transcripts, resumes and lead notes. So a prompt-injected `[click here](https://evil.example)` in the model's answer is a live external link today. The copilot must not render it.
 - **Doc 11's evidence keys (`E:`, `M:`, `C:`) are unqualified.** They were unambiguous with one assessment in scope, but across a workspace `E:123` doesn't say which assessment it belongs to. The key builders are qualified here (below).
-- **The claim verdicts on `CandidatePersonDetail.evidence` and `LeadDetail`** (`searchTerminalVerdictSchema`: `verdict`, `confidence`, `rationale`) are model adjudications of resume claims. They are *verification*, not ranking, but they are still model output. They appear in single-entity reads, labeled as such, and are excluded from `compare` (README open question 5).
-- **`listWorkspaceCandidates` loads the whole tracked list into memory.** The `list_candidates` tool filters and pages in memory for now. README open question 9 tracks a SQL-paged variant.
+- **The claim verdicts on `CandidatePersonDetail.evidence` and `LeadDetail`** (`searchTerminalVerdictSchema`: `verdict`, `confidence`, `rationale`) are model adjudications of resume claims. They are *verification*, not ranking, but they are still model output. They appear in single-entity reads, labeled as such, and are excluded from `compare` (README open question "Are model-derived judgements facts?").
+- **`listWorkspaceCandidates` loads the whole tracked list into memory.** The `list_candidates` tool filters and pages in memory for now. The README open question "Large orgs" tracks a SQL-paged variant.
 
 ## Workspace tools
 
@@ -118,7 +120,7 @@ The three `Record` sites:
 | `COPILOT_POLICY_TOOLS` | `src/lib/constants/copilot.ts`, read by `build-copilot-tools.ts` | every tool except those reserved for ranking policies (none exist yet) |
 | `COPILOT_POLICY_FOOTNOTE` | 03 | "Facts only. Copilot doesn't rank candidates." |
 
-**Resolving the policy.** `run-copilot-turn.ts` sets it once per turn from `COPILOT_DEFAULT_RANKING_POLICY`. When ranking arrives, that single line becomes an org or role setting (README open question 6), and adding e.g. `RankWithRubric` fails `tsc` at all three `Record`s until each decides.
+**Resolving the policy.** `run-copilot-turn.ts` sets it once per turn from `COPILOT_DEFAULT_RANKING_POLICY`. When ranking arrives, that single line becomes an org or role setting (README open question "Where the ranking policy lives"), and adding e.g. `RankWithRubric` fails `tsc` at all three `Record`s until each decides.
 
 **Refusals.** A user asking "who's best?" gets the comparison plus one sentence handing the choice back. This is prompt-driven. There is no refusal classifier.
 
@@ -161,6 +163,20 @@ The three `Record` sites:
   - A fail renders as **plain text with no href**, followed by a muted "(link removed)", and never as an `<a>`.
 - **Streaming.** The chip preprocessing runs on completed segments only. A streaming segment renders keys as plain text until its citations arrive, which avoids chips flickering in and out mid-stream.
 
+## Context pills on lead and candidate pages
+
+02 put the pill on assessment pages only, because before this PR nothing could answer about a lead or a person. Now `get_lead` and `get_candidate` can, so both pages mount 02's `CopilotContextPill`, unchanged.
+
+| Page | Mounted in | `focus` | `subjectLabel` |
+|---|---|---|---|
+| `leads/[leadId]` | `lead-detail-panel.tsx`, after its `loadLeadDetail` read | `[L:<leadId>, P:<candidateProfileId>]` | the candidate's name |
+| `candidates/[candidateProfileId]` | `candidate-person-panel.tsx`, after its `loadCandidatePerson` read | `[P:<candidateProfileId>]` | the person's name |
+
+- **The panels mount it, not the pages.** The panels already hold the loaded record, so the label costs no extra query. On a miss the panels `notFound()` before rendering, so a pill never links to a foreign id. (Even if it did, `resolveCopilotFocus` would drop that id.)
+- **A lead pins both.** "Ask about Priya on Backend" is really about the person *in* that role. Pinning `P:` too lets the model reach `get_candidate` without a lookup. The chips show both, and the recruiter can remove either.
+- **Focus starters.** `COPILOT_FOCUS_STARTERS` (03) fills `Lead` ("Where are they stuck, and since when?", "Summarise the notes on them") and `Candidate` ("Summarise their evidence", "Which roles are they in?"). If 03 hasn't landed, the `Record` lands with this PR.
+- **Placement.** Neither page has any fixed-position UI today, so the bottom-center spot is free.
+
 ## Starters
 
 `COPILOT_STARTER_GROUPS` (03) switches to the wireframe's org-level questions, now that the tools can answer them:
@@ -185,6 +201,8 @@ The three `Record` sites:
 | `src/lib/helpers/copilot/build-copilot-messages.ts` | policy rules from the `Record`; the citation rule |
 | `src/lib/helpers/copilot/reduce-copilot.ts` | attach citations |
 | `src/shared-components/markdown-content.tsx` | optional `components` passthrough |
+| `src/app/org/[orgSlug]/leads/[leadId]/components/lead-detail-panel.tsx` | mounts `CopilotContextPill` (`L:` + `P:`) |
+| `src/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-person-panel.tsx` | mounts `CopilotContextPill` (`P:`) |
 | `src/app/org/[orgSlug]/copilot/components/{copilot-message,copilot-sources}.tsx` | chips, sources row, safe `a` |
 | `tests/unit/copilot/*` | see Verification |
 
@@ -223,9 +241,10 @@ The three `Record` sites:
   - "Which leads have stalled more than 7 days?" returns a list whose names are chips, and clicking one opens the lead.
   - "Compare Priya and Marcus on their take-homes" returns a table in that order with the footnote and no verdict.
   - "Who's better?" returns facts and hands the choice back.
+  - The lead page's "Ask Copilot about {name}" opens `/copilot?focus=L:…,P:…` with two chips. The candidate page's pill opens with one. Each shows its kind's focus starters.
   - Seed a commit message containing `[see docs](https://evil.example)` and ask about it: the answer shows "see docs (link removed)" with no anchor.
 
 ## Open questions
 
-- README questions 5 (model-derived judgements), 6 (where the policy lives) and 9 (SQL paging).
+- README open questions "Are model-derived judgements facts?", "Where the ranking policy lives" and "Large orgs".
 - **Exact-event deep links.** The assessment page opens sections, not individual events. Should the side sheets gain `?event=<id>` highlighting so `E:` chips land on the row?

@@ -1,6 +1,6 @@
 # 11 — Recruiter Assessment Chat: Tool-Using Q&A Over One Assessment's Record
 
-> **Superseded by [`../recruiter-copilot/`](../recruiter-copilot/README.md).** This per-assessment pill is replaced by an org-wide copilot page reached from the workspace sidebar. [02](../recruiter-copilot/02-copilot-core.md) removes the pill and moves this doc's tools, transport and tables to the copilot. The "Deferred: org-wide compare" section below is designed in [04](../recruiter-copilot/04-workspace-tools-and-citations.md).
+> **Superseded by [`../recruiter-copilot/`](../recruiter-copilot/README.md).** This per-assessment chat is replaced by an org-wide copilot page reached from the workspace sidebar. [02](../recruiter-copilot/02-copilot-core.md) turns the pill into a link that opens the copilot with the assessment pinned, removes the dialog, and moves this doc's tools, transport and tables to the copilot. The "Deferred: org-wide compare" section below is designed in [04](../recruiter-copilot/04-workspace-tools-and-citations.md).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 07 — Morning briefing (outline)
 
-> **Outline only.** This is Draft C from the design review. The user chose to do it as a follow-on after v1 (01–06), not now. Flesh it out into a full plan once the copilot has real usage, so the digest's contents come from what recruiters actually ask.
+> **Outline only.** This is Draft C from the design review. The user chose to do it as a follow-on after v1 (01–05), not now. Flesh it out into a full plan once the copilot has real usage, so the digest's contents come from what recruiters actually ask.
 
 ## Idea
 

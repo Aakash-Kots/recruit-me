@@ -4,7 +4,7 @@
 
 [02](02-copilot-core.md) ships a working copilot page, but the page is plain: a centered prompt, a message column and a composer. This PR brings it up to the approved **Draft A** ([README](README.md#the-approved-design--draft-a-focused-canvas)):
 - a header with **History** and **+ New chat**;
-- a greeting empty state with **starter cards** grouped by domain;
+- a greeting empty state with **starter cards** grouped by domain, or focus starters when the page opens with an entity pinned;
 - each assistant turn's tool calls **collapsed into one steps summary line**;
 - a **policy footnote** under answers.
 
@@ -12,7 +12,8 @@ It is UI plus one list service. It adds no tools and changes no protocol.
 
 ## Depends on
 
-- [02](02-copilot-core.md): the copilot page, `copilot_thread.lastMessageAt`, `copilot_message.completedAt`, `done.durationMs`, `copilot-store`, and the tool card.
+- [02](02-copilot-core.md): the copilot page, `copilot_thread.lastMessageAt`, `copilot_message.completedAt`, `done.durationMs`, `copilot-store`, the tool card, the seeded focus chips, and `resolveCopilotThreadAccess` with its org-wide `(organization_id, last_message_at desc)` index.
+- `assertOrganizationRole` (`src/server/services/organizations/assert-organization-role.ts`) and `OrganizationRole` (`src/lib/enums/organizations.ts`).
 - shadcn `sheet`, `collapsible`, `scroll-area`, `button`, `card`, `skeleton` (flat under `src/shadcn-components/`).
 - `formatTimeDistance` (`src/lib/helpers/common/format-time-distance.ts`), `requireWorkspace` (`src/server/organizations.ts`).
 - `CopilotRankingPolicy` (02 declares it with the single value `FactsOnly`).
@@ -39,6 +40,7 @@ It is UI plus one list service. It adds no tools and changes no protocol.
 
 ```text
 ┌ History ──────────────────────────── ✕ ┐
+│ [ Mine | All members ]                  │ ← Owners and Admins only
 │ Today                                   │
 │  Compare Priya and Marcus on take…  2h  │ ← current thread: bg-accent
 │  Backend leads stalled this week    5h  │
@@ -53,15 +55,19 @@ It is UI plus one list service. It adds no tools and changes no protocol.
 **Service.** `src/server/services/copilot/list-copilot-threads.ts`:
 
 ```ts
-/** The member's own threads in the workspace, newest activity first, one page at a time. */
+/** Workspace threads the viewer may open, newest activity first, one page at a time. */
 export async function listCopilotThreads(input: ListCopilotThreadsInput): Promise<CopilotThreadPage>
-// ListCopilotThreadsInput = { organizationId, userId, cursor: CopilotThreadCursor | null, limit, database? }
+// ListCopilotThreadsInput = { organizationId, userId, scope: CopilotHistoryScope, cursor: CopilotThreadCursor | null, limit, database? }
 // CopilotThreadPage = { threads: CopilotThreadSummary[]; nextCursor: CopilotThreadCursor | null }
-// CopilotThreadSummary = { id, title, lastMessageAt }
+// CopilotThreadSummary = { id, title, lastMessageAt, author: { userId, name } }
 ```
 
-- It filters `organizationId = ? and createdByUserId = ? and lastMessageAt is not null`, so an empty or never-sent thread never lists (README open question 11).
-- It orders by `(lastMessageAt desc, id desc)` and uses a keyset cursor `{ lastMessageAt, id }`, which matches the 02 index.
+- **Scope.** `CopilotHistoryScope` is `Mine | AllMembers`.
+  - `Mine` filters `createdByUserId = userId`.
+  - `AllMembers` drops that filter, and the service first calls `assertOrganizationRole` with `allowedRoles: [Owner, Admin]`. A Member asking for it gets the same typed error the rest of the codebase uses for role checks. This is how README constraint 5 ("Owners and Admins can read") shows up in the list.
+- Both scopes filter `organizationId = ? and lastMessageAt is not null`, so an empty or never-sent thread never lists (README open question "Empty threads").
+- It orders by `(lastMessageAt desc, id desc)` and uses a keyset cursor `{ lastMessageAt, id }`. That matches 02's per-author index for `Mine` and its org-wide index for `AllMembers`.
+- It joins `user` once for the author name.
 - `COPILOT_HISTORY_PAGE_SIZE = 30`.
 
 **Loading.**
@@ -70,9 +76,11 @@ export async function listCopilotThreads(input: ListCopilotThreadsInput): Promis
 - The sheet's list lives in `copilot-store` as `historyThreads`, so when a first send creates a thread, the hook can prepend it optimistically (title from the message, `lastMessageAt` now) without a refetch.
 - A `done` frame moves the current thread to the top.
 
+**Scope toggle.** For Owners and Admins, the sheet shows a two-option `ToggleGroup` under its title, defaulting to "Mine". The panel passes `canReadAllThreads` (computed on the server from the member's role), and the toggle isn't rendered without it. In "All members", rows by other people show the author's name as a muted second line, and opening one lands on 02's read-only reader view. Switching scope refetches the first page through the action, and the list resets.
+
 **Grouping.** `groupCopilotThreadsByRecency` (`src/lib/helpers/copilot/group-copilot-threads-by-recency.ts`, pure, unit-tested) buckets by the viewer's local calendar day. The buckets are the `CopilotHistoryBucket` enum: `Today | Yesterday | PreviousSevenDays | Older`. The right-hand age uses `formatTimeDistance`.
 
-**Selecting.** Each row is a `Link` to `/copilot/<id>`, which closes the sheet on navigation. The panel is a server page, so switching threads is a real navigation, and 02's owner check applies.
+**Selecting.** Each row is a `Link` to `/copilot/<id>`, which closes the sheet on navigation. The panel is a server page, so switching threads is a real navigation, and 02's access check applies: the author gets the full view, and an Owner or Admin gets the reader view.
 
 Rename and delete are out of scope. Both are writes, but to the user's own data rather than the hiring record, so they don't breach "read-only". They are left out only to keep this PR small (open question below).
 
@@ -100,6 +108,7 @@ Rename and delete are out of scope. Both are writes, but to the user's own data 
   - Each kind maps to a Phosphor icon and a label through `Record<CopilotStarterKind, …>` in the component.
   - The three cards show the first question of each group. On `sm` and above, each card gets a small "More" that expands it to its full list.
   - Clicking a question **sends** it. It doesn't only fill the composer, because a starter is a finished question.
+- **Focus starters.** When the page opens with focus seeded by the context pill (02's `?focus=`), the three domain cards give way to one row of chips from `COPILOT_FOCUS_STARTERS: Record<CopilotEntityKind, readonly string[]>`, keyed by the first pinned entity's kind. For example, for an assessment: "What did they build first?", "How did they use the AI?", "Anything a reviewer should look at?". The greeting's second line becomes "Ask about {label}". Clicking one sends with the pinned focus, like any send. In this PR only the `Assessment` entry is reachable. 04 fills `Candidate` and `Lead` when it adds their pills, and the `Record` keeps them from being forgotten.
 - **Starters must be answerable by the tools that exist when they ship.** In this PR, before 04's workspace tools, the Pipeline and People groups carry assessment-shaped questions ("Which assessments are waiting on a human review?", "Summarise the most recent submission"). 04 swaps in the questions from the wireframe. The constant's JSDoc says so, and 04's file list edits it.
 - Motion: the empty state fades in with `blur-fade.tsx` (already installed), wrapped in `motion-reduce:` so it's skipped under reduced motion.
 
@@ -158,15 +167,15 @@ The composer's helper text from doc 11 ("advisory… never scores, ranks, or com
 |---|---|
 | `src/server/services/copilot/list-copilot-threads.ts` | **new** |
 | `src/server/services/copilot/load-copilot-thread.ts` | turn durations on the loaded view |
-| `src/app/org/[orgSlug]/actions.ts` | `listCopilotThreadsAction` |
+| `src/app/org/[orgSlug]/actions.ts` | `listCopilotThreadsAction` (takes `scope`) |
 | `src/lib/schemas.ts` | `listCopilotThreadsSchema`, `copilotThreadCursorSchema` |
-| `src/lib/enums/copilot.ts` | `CopilotHistoryBucket`, `CopilotDaypart`, `CopilotStarterKind` |
-| `src/lib/constants/copilot.ts` | `COPILOT_HISTORY_PAGE_SIZE`, `COPILOT_GREETING_BY_DAYPART`, `COPILOT_STARTER_GROUPS`, `COPILOT_POLICY_FOOTNOTE`, `COPILOT_TOOL_ENTITY_ARG`, `COPILOT_DEFAULT_RANKING_POLICY` |
+| `src/lib/enums/copilot.ts` | `CopilotHistoryBucket`, `CopilotHistoryScope`, `CopilotDaypart`, `CopilotStarterKind` |
+| `src/lib/constants/copilot.ts` | `COPILOT_HISTORY_PAGE_SIZE`, `COPILOT_GREETING_BY_DAYPART`, `COPILOT_STARTER_GROUPS`, `COPILOT_FOCUS_STARTERS`, `COPILOT_POLICY_FOOTNOTE`, `COPILOT_TOOL_ENTITY_ARG`, `COPILOT_DEFAULT_RANKING_POLICY` |
 | `src/lib/types/copilot.ts` | `CopilotThreadSummary`, `CopilotThreadPage`, `CopilotThreadCursor`, `CopilotTurnView` |
 | `src/lib/helpers/copilot/{group-copilot-threads-by-recency,group-copilot-turns,summarize-copilot-steps}.ts` | **new**, pure |
 | `src/stores/copilot-store.ts` | `historyThreads`, optimistic prepend and move-to-top |
 | `src/hooks/use-copilot-socket.ts` | prepend on first send; move to top on `done` |
-| `src/app/org/[orgSlug]/copilot/components/copilot-panel.tsx` | first history page, `firstName`, policy props |
+| `src/app/org/[orgSlug]/copilot/components/copilot-panel.tsx` | first history page, `firstName`, `canReadAllThreads`, policy props |
 | `src/app/org/[orgSlug]/copilot/components/{copilot-header,copilot-history-sheet,copilot-turn,copilot-steps-summary}.tsx` | **new** |
 | `src/app/org/[orgSlug]/copilot/components/{copilot-conversation,copilot-empty-state,copilot-composer,copilot-message}.tsx` | turn grouping, greeting and starters, footnote, autosize |
 | `tests/unit/copilot/{group-copilot-threads-by-recency,group-copilot-turns,summarize-copilot-steps}.test.ts` | **new** |
@@ -175,6 +184,7 @@ The composer's helper text from doc 11 ("advisory… never scores, ranks, or com
 
 - **Grouping in a pure helper, not in the reducer.** The reducer stays a faithful fold of frames into rows, as in doc 11. Turn grouping is a view concern, and it is recomputed with `useMemo` from the rows.
 - **Starters send.** Draft A shows them as cards, and a card that only pre-fills a box feels broken.
+- **"Mine" by default, even for admins.** Admins mostly want their own threads. Reading others' threads is an explicit act, one toggle away.
 - **Daypart on the client.** The server doesn't know the viewer's timezone, and a wrong "Good morning" is worse than none.
 
 ## Rejected alternatives
@@ -192,6 +202,8 @@ The composer's helper text from doc 11 ("advisory… never scores, ranks, or com
 - By hand:
   - An empty `/copilot` shows the greeting for the local daypart and three starter cards; clicking one sends it.
   - After two chats, History lists both under Today, the current one highlighted; "Load more" appears after 30 threads.
+  - As an Admin, "All members" lists another member's thread with their name, and opening it shows the read-only view. As a Member, the toggle is absent, and a crafted `scope: AllMembers` action call is refused.
+  - Opening from the assessment pill shows the assessment focus starters, not the domain cards.
   - An answer with several tool calls shows one "Read … · N lookups · Xs" line that expands to the cards; a forced tool error opens the line by default.
   - The footnote appears under completed answers only, and not under failed or canceled ones.
 
