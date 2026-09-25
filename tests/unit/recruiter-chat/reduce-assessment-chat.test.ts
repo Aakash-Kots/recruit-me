@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { RECRUITER_CHAT_PROTOCOL_VERSION } from "@/lib/constants/recruiter-chat";
 import {
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
+import {
   AssessmentChatConnectionStatus,
   AssessmentChatDispatchKind,
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
   RecruiterChatServerFrameKind,
-  RecruiterChatToolName,
 } from "@/lib/enums/recruiter-chat";
 import {
   EMPTY_ASSESSMENT_CHAT_STATE,
@@ -36,7 +38,7 @@ function textAt(
   ordinal: number,
 ): AssessmentChatTextMessageView {
   const row = state.messages.find((message) => message.ordinal === ordinal);
-  if (row?.kind !== AssessmentChatMessagePayloadKind.Text) {
+  if (row?.kind !== CopilotMessagePayloadKind.Text) {
     throw new Error(`expected a text row at ordinal ${ordinal}`);
   }
   return row;
@@ -47,7 +49,7 @@ function toolAt(
   ordinal: number,
 ): AssessmentChatToolMessageView {
   const row = state.messages.find((message) => message.ordinal === ordinal);
-  if (row?.kind !== AssessmentChatMessagePayloadKind.Tool) {
+  if (row?.kind !== CopilotMessagePayloadKind.Tool) {
     throw new Error(`expected a tool row at ordinal ${ordinal}`);
   }
   return row;
@@ -67,7 +69,7 @@ describe("reduceAssessmentChat", () => {
     });
 
     const row = textAt(next, 0);
-    expect(row.role).toBe(AssessmentChatMessageRole.User);
+    expect(row.role).toBe(CopilotMessageRole.User);
     expect(row.text).toBe("what did they build first?");
     expect(next.isTurnActive).toBe(true);
   });
@@ -96,7 +98,7 @@ describe("reduceAssessmentChat", () => {
 
     const row = textAt(second, 1);
     expect(row.text).toBe("They started with tests.");
-    expect(row.status).toBe(AssessmentChatMessageStatus.Streaming);
+    expect(row.status).toBe(CopilotMessageStatus.Streaming);
     expect(second.lastSeq).toBe(2);
   });
 
@@ -134,11 +136,12 @@ describe("reduceAssessmentChat", () => {
         kind: RecruiterChatServerFrameKind.ToolCall,
         ordinal: 2,
         callId: "call_a",
-        name: RecruiterChatToolName.ListCommits,
+        name: CopilotToolName.ListCommits,
         args: { cursor: null, limit: null },
       }),
     );
     expect(toolAt(called, 2).result).toBeNull();
+    expect(toolAt(called, 2).status).toBe(CopilotMessageStatus.Streaming);
 
     const resulted = reduceAssessmentChat(
       called,
@@ -148,13 +151,102 @@ describe("reduceAssessmentChat", () => {
         kind: RecruiterChatServerFrameKind.ToolResult,
         ordinal: 2,
         callId: "call_a",
-        name: RecruiterChatToolName.ListCommits,
+        name: CopilotToolName.ListCommits,
         result: "[]",
         truncated: false,
+        isError: false,
       }),
     );
 
     expect(toolAt(resulted, 2).result).toBe("[]");
+    expect(toolAt(resulted, 2).status).toBe(CopilotMessageStatus.Completed);
+    expect(toolAt(resulted, 2).isError).toBe(false);
+  });
+
+  test("folds an error result onto the tool card", () => {
+    const frames: AssessmentChatServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: { cursor: "zzz", limit: null },
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: RecruiterChatServerFrameKind.ToolResult,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        result: '{"error":{"code":"NOT_FOUND","message":"No such cursor"}}',
+        truncated: false,
+        isError: true,
+      },
+    ];
+    const resulted = frames.reduce(
+      (state, frame) => reduceAssessmentChat(state, serverFrame(frame)),
+      EMPTY_ASSESSMENT_CHAT_STATE,
+    );
+
+    const row = toolAt(resulted, 2);
+    expect(row.isError).toBe(true);
+    expect(row.status).toBe(CopilotMessageStatus.Completed);
+    expect(row.args).toEqual({ cursor: "zzz", limit: null });
+  });
+
+  test.each<AssessmentChatServerFrame>([
+    {
+      v: V,
+      seq: 2,
+      kind: RecruiterChatServerFrameKind.Failed,
+      ordinal: 3,
+      message: "overloaded",
+    },
+    { v: V, seq: 2, kind: RecruiterChatServerFrameKind.Canceled, ordinal: 3 },
+  ])("a $kind frame fails a tool card still waiting on its result", (endFrame) => {
+    const called = reduceAssessmentChat(
+      EMPTY_ASSESSMENT_CHAT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: {},
+      }),
+    );
+    const ended = reduceAssessmentChat(called, serverFrame(endFrame));
+
+    expect(toolAt(ended, 2).status).toBe(CopilotMessageStatus.Failed);
+    expect(toolAt(ended, 2).result).toBeNull();
+  });
+
+  test("a turn timeout fails a tool card still waiting on its result", () => {
+    const called = reduceAssessmentChat(
+      reduceAssessmentChat(EMPTY_ASSESSMENT_CHAT_STATE, {
+        kind: AssessmentChatDispatchKind.UserMessageSent,
+        text: "list commits",
+      }),
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: RecruiterChatServerFrameKind.ToolCall,
+        ordinal: 1,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: {},
+      }),
+    );
+    const timedOut = reduceAssessmentChat(called, {
+      kind: AssessmentChatDispatchKind.TurnTimedOut,
+      message: "timed out",
+    });
+
+    expect(toolAt(timedOut, 1).status).toBe(CopilotMessageStatus.Failed);
   });
 
   test("marks the assistant row completed and stands the turn down on done", () => {
@@ -181,7 +273,7 @@ describe("reduceAssessmentChat", () => {
       }),
     );
 
-    expect(textAt(done, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(done, 1).status).toBe(CopilotMessageStatus.Completed);
     expect(done.isTurnActive).toBe(false);
   });
 
@@ -198,7 +290,7 @@ describe("reduceAssessmentChat", () => {
     );
 
     expect(failed.error).toBe("rate limited");
-    expect(textAt(failed, 1).status).toBe(AssessmentChatMessageStatus.Failed);
+    expect(textAt(failed, 1).status).toBe(CopilotMessageStatus.Failed);
     expect(failed.isTurnActive).toBe(false);
   });
 
@@ -237,7 +329,7 @@ describe("reduceAssessmentChat", () => {
     const row = textAt(answered, 1);
     expect(row.reasoning).toBe("Check the commits first.");
     expect(row.text).toBe("Looking at commits.");
-    expect(row.status).toBe(AssessmentChatMessageStatus.Streaming);
+    expect(row.status).toBe(CopilotMessageStatus.Streaming);
   });
 
   test("settles a round's segment once its tool call arrives", () => {
@@ -259,12 +351,12 @@ describe("reduceAssessmentChat", () => {
         kind: RecruiterChatServerFrameKind.ToolCall,
         ordinal: 2,
         callId: "call_a",
-        name: RecruiterChatToolName.ListCommits,
+        name: CopilotToolName.ListCommits,
         args: { cursor: null, limit: null },
       }),
     );
 
-    expect(textAt(called, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(called, 1).status).toBe(CopilotMessageStatus.Completed);
     expect(called.isTurnActive).toBe(true);
   });
 
@@ -283,7 +375,7 @@ describe("reduceAssessmentChat", () => {
         kind: RecruiterChatServerFrameKind.ToolCall,
         ordinal: 2,
         callId: "call_a",
-        name: RecruiterChatToolName.ListCommits,
+        name: CopilotToolName.ListCommits,
         args: { cursor: null, limit: null },
       },
       {
@@ -292,9 +384,10 @@ describe("reduceAssessmentChat", () => {
         kind: RecruiterChatServerFrameKind.ToolResult,
         ordinal: 2,
         callId: "call_a",
-        name: RecruiterChatToolName.ListCommits,
+        name: CopilotToolName.ListCommits,
         result: "[]",
         truncated: false,
+        isError: false,
       },
       {
         v: V,
@@ -316,12 +409,12 @@ describe("reduceAssessmentChat", () => {
     );
 
     expect(streaming.messages.map((message) => message.kind)).toEqual([
-      AssessmentChatMessagePayloadKind.Text,
-      AssessmentChatMessagePayloadKind.Tool,
-      AssessmentChatMessagePayloadKind.Text,
+      CopilotMessagePayloadKind.Text,
+      CopilotMessagePayloadKind.Tool,
+      CopilotMessagePayloadKind.Text,
     ]);
-    expect(textAt(streaming, 1).status).toBe(AssessmentChatMessageStatus.Completed);
-    expect(textAt(streaming, 3).status).toBe(AssessmentChatMessageStatus.Streaming);
+    expect(textAt(streaming, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(textAt(streaming, 3).status).toBe(CopilotMessageStatus.Streaming);
     expect(textAt(streaming, 3).text).toBe("They made no commits.");
 
     const done = reduceAssessmentChat(
@@ -337,7 +430,7 @@ describe("reduceAssessmentChat", () => {
       }),
     );
 
-    expect(textAt(done, 3).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(done, 3).status).toBe(CopilotMessageStatus.Completed);
     expect(done.isTurnActive).toBe(false);
   });
 
@@ -362,10 +455,10 @@ describe("reduceAssessmentChat", () => {
       }),
     );
 
-    expect(textAt(started, 1).status).toBe(AssessmentChatMessageStatus.Completed);
+    expect(textAt(started, 1).status).toBe(CopilotMessageStatus.Completed);
     expect(textAt(started, 1).reasoning).toBe("thinking");
     const opened = textAt(started, 3);
-    expect(opened.status).toBe(AssessmentChatMessageStatus.Streaming);
+    expect(opened.status).toBe(CopilotMessageStatus.Streaming);
     expect(opened.text).toBe("");
     expect(opened.reasoning).toBe("");
   });
@@ -398,8 +491,8 @@ describe("reduceAssessmentChat", () => {
       EMPTY_ASSESSMENT_CHAT_STATE,
     );
 
-    expect(textAt(failed, 1).status).toBe(AssessmentChatMessageStatus.Completed);
-    expect(textAt(failed, 3).status).toBe(AssessmentChatMessageStatus.Failed);
+    expect(textAt(failed, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(textAt(failed, 3).status).toBe(CopilotMessageStatus.Failed);
     expect(failed.isTurnActive).toBe(false);
   });
 
@@ -415,18 +508,18 @@ describe("reduceAssessmentChat", () => {
         title: "First question",
         messages: [
           {
-            kind: AssessmentChatMessagePayloadKind.Text,
+            kind: CopilotMessagePayloadKind.Text,
             ordinal: 1,
-            role: AssessmentChatMessageRole.Assistant,
-            status: AssessmentChatMessageStatus.Completed,
+            role: CopilotMessageRole.Assistant,
+            status: CopilotMessageStatus.Completed,
             text: "answer",
             reasoning: "",
           },
           {
-            kind: AssessmentChatMessagePayloadKind.Text,
+            kind: CopilotMessagePayloadKind.Text,
             ordinal: 0,
-            role: AssessmentChatMessageRole.User,
-            status: AssessmentChatMessageStatus.Completed,
+            role: CopilotMessageRole.User,
+            status: CopilotMessageStatus.Completed,
             text: "question",
             reasoning: "",
           },

@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Brain, CaretDown, CaretRight } from "@phosphor-icons/react";
 import {
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
-} from "@/lib/enums/recruiter-chat";
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+} from "@/lib/enums/copilot";
 import type {
   AssessmentChatMessageView,
   AssessmentChatTextMessageView,
@@ -93,8 +93,8 @@ function ReasoningBlock({ reasoning, isThinking }: ReasoningBlockProps) {
 /** One round's reasoning and Markdown answer, with streaming and failed affordances. */
 function AssistantMessage({ message }: AssistantMessageProps) {
   const { text, reasoning, status } = message;
-  const isStreaming = status === AssessmentChatMessageStatus.Streaming;
-  const isFailed = status === AssessmentChatMessageStatus.Failed;
+  const isStreaming = status === CopilotMessageStatus.Streaming;
+  const isFailed = status === CopilotMessageStatus.Failed;
 
   if (!isStreaming && !isFailed && text === "" && reasoning === "") return null;
 
@@ -129,10 +129,10 @@ function AssistantMessage({ message }: AssistantMessageProps) {
 
 /** One rendered chat row, dispatched on payload kind and author. */
 export function AssessmentChatMessage({ message }: AssessmentChatMessageProps) {
-  if (message.kind === AssessmentChatMessagePayloadKind.Tool) {
+  if (message.kind === CopilotMessagePayloadKind.Tool) {
     return <AssessmentChatToolCard message={message} />;
   }
-  if (message.role === AssessmentChatMessageRole.User) {
+  if (message.role === CopilotMessageRole.User) {
     return <UserMessage text={message.text} />;
   }
   return <AssistantMessage message={message} />;

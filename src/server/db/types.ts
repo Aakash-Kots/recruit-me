@@ -4,8 +4,6 @@ import type {
   assessmentAgentMessage,
   assessmentAgentSession,
   assessmentBrief,
-  assessmentChatMessage,
-  assessmentChatThread,
   assessmentCheckRun,
   assessmentCommit,
   assessmentHumanReview,
@@ -24,6 +22,8 @@ import type {
   candidateAgentCredential,
   candidateProfile,
   claimEvidence,
+  copilotMessage,
+  copilotThread,
   githubAccount,
   githubAppInstallation,
   githubCommit,
@@ -121,13 +121,9 @@ export type AssessmentAgentMessage = InferSelectModel<
   typeof assessmentAgentMessage
 >;
 
-export type AssessmentChatThread = InferSelectModel<
-  typeof assessmentChatThread
->;
+export type CopilotThread = InferSelectModel<typeof copilotThread>;
 
-export type AssessmentChatMessage = InferSelectModel<
-  typeof assessmentChatMessage
->;
+export type CopilotMessage = InferSelectModel<typeof copilotMessage>;
 
 export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
 

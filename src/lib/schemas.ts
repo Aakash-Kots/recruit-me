@@ -146,11 +146,10 @@ import {
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
+import { CopilotMessagePayloadKind, CopilotToolName } from "@/lib/enums/copilot";
 import {
-  AssessmentChatMessagePayloadKind,
   RecruiterChatClientFrameKind,
   RecruiterChatServerFrameKind,
-  RecruiterChatToolName,
 } from "@/lib/enums/recruiter-chat";
 import {
   RECRUITER_CHAT_LIST_LIMIT_MAX,
@@ -4123,30 +4122,36 @@ export const searchActivityInputSchema = z.object({
 export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
 
 // /////////////////////////////////////////////
-/* Recruiter assessment chat — persistence */
+/* Copilot — persistence */
 // /////////////////////////////////////////////
 
-// Text rows hold user prompts and one assistant row per model round; tool rows hold
-// the call and its truncated result so a thread replays without re-running a tool.
-/** The stored `payload` of one persisted chat message. */
-export const assessmentChatMessagePayloadSchema = z.discriminatedUnion("kind", [
+// User rows hold prompts, text rows hold one assistant model round each, and tool rows
+// hold the call and its truncated result so a thread replays without re-running a tool.
+/** The stored `payload` of one persisted copilot message. */
+export const copilotMessagePayloadSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(AssessmentChatMessagePayloadKind.Text),
+    kind: z.literal(CopilotMessagePayloadKind.User),
     text: z.string(),
-    reasoning: z.string().optional(),
   }),
   z.object({
-    kind: z.literal(AssessmentChatMessagePayloadKind.Tool),
+    kind: z.literal(CopilotMessagePayloadKind.Text),
+    text: z.string(),
+    reasoning: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotMessagePayloadKind.Tool),
     callId: z.string(),
-    name: z.enum(RecruiterChatToolName),
+    name: z.enum(CopilotToolName),
+    /** The validated input, or the raw argument text when the model sent unparseable JSON. */
     args: z.unknown(),
-    result: z.string(),
+    /** Null until the tool returns. */
+    result: z.string().nullable(),
     truncated: z.boolean(),
+    /** The result is an error the model was shown, not the tool's data. */
+    isError: z.boolean(),
   }),
 ]);
-export type AssessmentChatMessagePayload = z.infer<
-  typeof assessmentChatMessagePayloadSchema
->;
+export type CopilotMessagePayload = z.infer<typeof copilotMessagePayloadSchema>;
 
 // /////////////////////////////////////////////
 /* Recruiter assessment chat — wire frames */
@@ -4207,7 +4212,7 @@ export const assessmentChatServerFrameSchema = z.discriminatedUnion("kind", [
     kind: z.literal(RecruiterChatServerFrameKind.ToolCall),
     ordinal: z.number().int().nonnegative(),
     callId: z.string(),
-    name: z.enum(RecruiterChatToolName),
+    name: z.enum(CopilotToolName),
     args: z.unknown(),
   }),
   z.object({
@@ -4216,9 +4221,10 @@ export const assessmentChatServerFrameSchema = z.discriminatedUnion("kind", [
     kind: z.literal(RecruiterChatServerFrameKind.ToolResult),
     ordinal: z.number().int().nonnegative(),
     callId: z.string(),
-    name: z.enum(RecruiterChatToolName),
+    name: z.enum(CopilotToolName),
     result: z.string(),
     truncated: z.boolean(),
+    isError: z.boolean(),
   }),
   z.object({
     v: z.literal(RECRUITER_CHAT_PROTOCOL_VERSION),

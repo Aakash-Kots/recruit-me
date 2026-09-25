@@ -1,7 +1,7 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { AssessmentChatThreadSummary } from "@/lib/types/recruiter-chat";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { assessmentChatThread, user } from "@/server/db/schema";
+import { copilotThread, user } from "@/server/db/schema";
 import { findWorkbenchAssessmentForOrganization } from "@/server/services/workbench/helpers";
 
 // /////////////////////////////////////////////
@@ -19,7 +19,8 @@ type ListAssessmentChatThreadsServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Every chat thread on one assessment for the switcher, newest activity first. */
+// A thread opened but never sent to has no `lastMessageAt` and stays out of the list.
+/** The user's own chat threads in the org for the switcher, newest activity first. */
 export async function listAssessmentChatThreads({
   userId,
   organizationId,
@@ -37,20 +38,27 @@ export async function listAssessmentChatThreads({
 
   const rows = await database
     .select({
-      id: assessmentChatThread.id,
-      title: assessmentChatThread.title,
+      id: copilotThread.id,
+      title: copilotThread.title,
       createdByName: user.name,
-      lastMessageAt: assessmentChatThread.lastMessageAt,
+      lastMessageAt: copilotThread.lastMessageAt,
+      createdAt: copilotThread.createdAt,
     })
-    .from(assessmentChatThread)
-    .leftJoin(user, eq(user.id, assessmentChatThread.createdByUserId))
-    .where(eq(assessmentChatThread.assessmentId, assessmentId))
-    .orderBy(desc(assessmentChatThread.lastMessageAt));
+    .from(copilotThread)
+    .leftJoin(user, eq(user.id, copilotThread.createdByUserId))
+    .where(
+      and(
+        eq(copilotThread.organizationId, organizationId),
+        eq(copilotThread.createdByUserId, userId),
+        isNotNull(copilotThread.lastMessageAt),
+      ),
+    )
+    .orderBy(desc(copilotThread.lastMessageAt));
 
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
     createdByName: row.createdByName,
-    lastMessageAt: row.lastMessageAt.toISOString(),
+    lastMessageAt: (row.lastMessageAt ?? row.createdAt).toISOString(),
   }));
 }

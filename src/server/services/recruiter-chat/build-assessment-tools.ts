@@ -10,7 +10,7 @@ import {
   AssessmentDisclosureVersion,
   DashboardAudience,
 } from "@/lib/enums/assessments";
-import { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
+import { CopilotToolName } from "@/lib/enums/copilot";
 import {
   ReasoningEvidenceKind,
   WorkbenchDisclosureKind,
@@ -113,10 +113,10 @@ export function buildAssessmentTools({
   assessmentStatus,
   disclosureVersion,
   database = dbRead,
-}: BuildAssessmentToolsInput): ToolDefinition[] {
-  const baseTools: ToolDefinition[] = [
+}: BuildAssessmentToolsInput): ToolDefinition<CopilotToolName>[] {
+  const baseTools: ToolDefinition<CopilotToolName>[] = [
     defineTool({
-      name: RecruiterChatToolName.GetAssessmentOverview,
+      name: CopilotToolName.GetAssessmentOverview,
       description:
         "Get the assessment's headline facts: brief title and version, status, candidate, due date, milestone timestamps, activity metrics, and counts of commits, pull requests, prompts, and agent sessions. Call this first to orient before drilling in.",
       inputSchema: getAssessmentOverviewInputSchema,
@@ -163,7 +163,7 @@ export function buildAssessmentTools({
       },
     }),
     defineTool({
-      name: RecruiterChatToolName.ListCommits,
+      name: CopilotToolName.ListCommits,
       description:
         "List the assessment repository's commits, newest first, paged by cursor. Each carries its `C:<sha>` key, one-line summary, additions and deletions, and whether it was candidate-authored or baseline (template) rather than real work.",
       inputSchema: recruiterChatPageInputSchema,
@@ -180,7 +180,7 @@ export function buildAssessmentTools({
         }),
     }),
     defineTool({
-      name: RecruiterChatToolName.GetPullRequests,
+      name: CopilotToolName.GetPullRequests,
       description:
         "List every pull request on the assessment with its title, state, size, review tallies, and CI verdict. Use this to ground claims about what was submitted and how it fared in review.",
       inputSchema: getPullRequestsInputSchema,
@@ -193,7 +193,7 @@ export function buildAssessmentTools({
         }),
     }),
     defineTool({
-      name: RecruiterChatToolName.GetHumanReview,
+      name: CopilotToolName.GetHumanReview,
       description:
         "Get the pinned rubric and every reviewer's scores and comments for the assessment, plus the weighted means. Cite this verbatim when asked what the human review says; never invent a score.",
       inputSchema: getHumanReviewInputSchema,
@@ -209,9 +209,9 @@ export function buildAssessmentTools({
 
   if (!hasBehavioralDisclosure(disclosureVersion)) return baseTools;
 
-  const workbenchTools: ToolDefinition[] = [
+  const workbenchTools: ToolDefinition<CopilotToolName>[] = [
     defineTool({
-      name: RecruiterChatToolName.ListPrompts,
+      name: CopilotToolName.ListPrompts,
       description:
         "List the candidate's prompts to the agent, oldest first, paged by cursor. Each carries its `E:<eventId>` key, timing gaps, and any advisory quality score. Use this to trace how the candidate directed the agent over time.",
       inputSchema: recruiterChatPageInputSchema,
@@ -246,14 +246,14 @@ export function buildAssessmentTools({
       },
     }),
     defineTool({
-      name: RecruiterChatToolName.ListAgentSessions,
+      name: CopilotToolName.ListAgentSessions,
       description:
         "List the assessment's agent sessions with their titles, turn counts, token totals, and timestamps. Use a session's id to fetch a transcript window with get_transcript_window.",
       inputSchema: listAgentSessionsInputSchema,
       execute: () => listAgentSessions({ assessmentId, database }),
     }),
     defineTool({
-      name: RecruiterChatToolName.GetTranscriptWindow,
+      name: CopilotToolName.GetTranscriptWindow,
       description:
         "Read a bounded, compacted window of one agent session's transcript by ordinal range. Each row carries its `M:<sessionId>#<ordinal>` key; edit bodies and successful tool output are collapsed. Get the session id from list_agent_sessions first.",
       inputSchema: getTranscriptWindowInputSchema,
@@ -268,7 +268,7 @@ export function buildAssessmentTools({
         }),
     }),
     defineTool({
-      name: RecruiterChatToolName.ListTerminalCommands,
+      name: CopilotToolName.ListTerminalCommands,
       description:
         "List the terminal commands the candidate's workbench ran, newest first, paged by cursor. Each carries its `E:<eventId>` key, exit code, and duration. Commands are secret-redacted at capture.",
       inputSchema: recruiterChatPageInputSchema,
@@ -303,7 +303,7 @@ export function buildAssessmentTools({
       },
     }),
     defineTool({
-      name: RecruiterChatToolName.GetReasoningGraph,
+      name: CopilotToolName.GetReasoningGraph,
       description:
         "Get the latest reasoning-graph snapshot: nodes (each with an intent, confidence, and cited evidence keys), edges, and open threads. Pass includeNarrative to also get the prose summary. Returns a note when no graph has been computed yet.",
       inputSchema: getReasoningGraphInputSchema,
@@ -340,7 +340,7 @@ export function buildAssessmentTools({
       },
     }),
     defineTool({
-      name: RecruiterChatToolName.ResolveEvidence,
+      name: CopilotToolName.ResolveEvidence,
       description:
         "Resolve a batch of `E:`, `M:`, or `C:` evidence keys to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
       inputSchema: resolveEvidenceInputSchema,
@@ -352,7 +352,7 @@ export function buildAssessmentTools({
         }),
     }),
     defineTool({
-      name: RecruiterChatToolName.SearchActivity,
+      name: CopilotToolName.SearchActivity,
       description:
         "Case-insensitively search the assessment's commit messages, prompts, terminal commands, and reasoning nodes for a term. Each hit carries a resolvable key and a snippet. Use this to locate where something happened before reading it in detail.",
       inputSchema: searchActivityInputSchema,

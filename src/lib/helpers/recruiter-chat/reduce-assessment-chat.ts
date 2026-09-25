@@ -1,9 +1,11 @@
 import {
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+} from "@/lib/enums/copilot";
+import {
   AssessmentChatConnectionStatus,
   AssessmentChatDispatchKind,
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
   RecruiterChatServerFrameKind,
 } from "@/lib/enums/recruiter-chat";
 import type { AssessmentChatServerFrame } from "@/lib/schemas";
@@ -63,10 +65,23 @@ function settleStreamingSegments(
   exceptOrdinal: number | null,
 ): AssessmentChatMessageView[] {
   return messages.map((message) =>
-    message.kind === AssessmentChatMessagePayloadKind.Text &&
-    message.status === AssessmentChatMessageStatus.Streaming &&
+    message.kind === CopilotMessagePayloadKind.Text &&
+    message.status === CopilotMessageStatus.Streaming &&
     message.ordinal !== exceptOrdinal
-      ? { ...message, status: AssessmentChatMessageStatus.Completed }
+      ? { ...message, status: CopilotMessageStatus.Completed }
+      : message,
+  );
+}
+
+// A turn that dies mid-call never delivers those results, so the cards stop spinning.
+/** Mark every tool row still waiting on its result failed. */
+function failStreamingTools(
+  messages: AssessmentChatMessageView[],
+): AssessmentChatMessageView[] {
+  return messages.map((message) =>
+    message.kind === CopilotMessagePayloadKind.Tool &&
+    message.status === CopilotMessageStatus.Streaming
+      ? { ...message, status: CopilotMessageStatus.Failed }
       : message,
   );
 }
@@ -77,12 +92,12 @@ function streamingSegmentAt(
   ordinal: number,
 ): AssessmentChatTextMessageView {
   const existing = findByOrdinal(messages, ordinal);
-  if (existing?.kind === AssessmentChatMessagePayloadKind.Text) return existing;
+  if (existing?.kind === CopilotMessagePayloadKind.Text) return existing;
   return {
-    kind: AssessmentChatMessagePayloadKind.Text,
+    kind: CopilotMessagePayloadKind.Text,
     ordinal,
-    role: AssessmentChatMessageRole.Assistant,
-    status: AssessmentChatMessageStatus.Streaming,
+    role: CopilotMessageRole.Assistant,
+    status: CopilotMessageStatus.Streaming,
     text: "",
     reasoning: "",
   };
@@ -129,13 +144,15 @@ function reduceServerFrame(
     }
     case RecruiterChatServerFrameKind.ToolCall: {
       const row: AssessmentChatToolMessageView = {
-        kind: AssessmentChatMessagePayloadKind.Tool,
+        kind: CopilotMessagePayloadKind.Tool,
         ordinal: frame.ordinal,
+        status: CopilotMessageStatus.Streaming,
         callId: frame.callId,
         name: frame.name,
         args: frame.args,
         result: null,
         truncated: false,
+        isError: false,
       };
       return {
         ...withSeq,
@@ -149,21 +166,25 @@ function reduceServerFrame(
     case RecruiterChatServerFrameKind.ToolResult: {
       const existing = findByOrdinal(withSeq.messages, frame.ordinal);
       const base: AssessmentChatToolMessageView =
-        existing?.kind === AssessmentChatMessagePayloadKind.Tool
+        existing?.kind === CopilotMessagePayloadKind.Tool
           ? existing
           : {
-              kind: AssessmentChatMessagePayloadKind.Tool,
+              kind: CopilotMessagePayloadKind.Tool,
               ordinal: frame.ordinal,
+              status: CopilotMessageStatus.Streaming,
               callId: frame.callId,
               name: frame.name,
               args: null,
               result: null,
               truncated: false,
+              isError: false,
             };
       const row: AssessmentChatToolMessageView = {
         ...base,
+        status: CopilotMessageStatus.Completed,
         result: frame.result,
         truncated: frame.truncated,
+        isError: frame.isError,
       };
       return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
     }
@@ -179,20 +200,22 @@ function reduceServerFrame(
         frame.kind === RecruiterChatServerFrameKind.Failed ? frame.message : null;
       const existing = findByOrdinal(withSeq.messages, frame.ordinal);
       const row: AssessmentChatTextMessageView =
-        existing?.kind === AssessmentChatMessagePayloadKind.Text
-          ? { ...existing, status: AssessmentChatMessageStatus.Failed }
+        existing?.kind === CopilotMessagePayloadKind.Text
+          ? { ...existing, status: CopilotMessageStatus.Failed }
           : {
-              kind: AssessmentChatMessagePayloadKind.Text,
+              kind: CopilotMessagePayloadKind.Text,
               ordinal: frame.ordinal,
-              role: AssessmentChatMessageRole.Assistant,
-              status: AssessmentChatMessageStatus.Failed,
+              role: CopilotMessageRole.Assistant,
+              status: CopilotMessageStatus.Failed,
               text: "",
               reasoning: "",
             };
       return {
         ...withSeq,
         messages: upsertByOrdinal(
-          settleStreamingSegments(withSeq.messages, frame.ordinal),
+          failStreamingTools(
+            settleStreamingSegments(withSeq.messages, frame.ordinal),
+          ),
           row,
         ),
         isTurnActive: false,
@@ -227,8 +250,8 @@ export function reduceAssessmentChat(
         lastSeq: null,
         isTurnActive: action.thread.messages.some(
           (message) =>
-            message.kind === AssessmentChatMessagePayloadKind.Text &&
-            message.status === AssessmentChatMessageStatus.Streaming,
+            message.kind === CopilotMessagePayloadKind.Text &&
+            message.status === CopilotMessageStatus.Streaming,
         ),
         error: null,
       };
@@ -236,10 +259,10 @@ export function reduceAssessmentChat(
       return { ...state, connection: action.connection };
     case AssessmentChatDispatchKind.UserMessageSent: {
       const row: AssessmentChatTextMessageView = {
-        kind: AssessmentChatMessagePayloadKind.Text,
+        kind: CopilotMessagePayloadKind.Text,
         ordinal: nextOrdinal(state.messages),
-        role: AssessmentChatMessageRole.User,
-        status: AssessmentChatMessageStatus.Completed,
+        role: CopilotMessageRole.User,
+        status: CopilotMessageStatus.Completed,
         text: action.text,
         reasoning: "",
       };
@@ -258,20 +281,20 @@ export function reduceAssessmentChat(
       if (!state.isTurnActive) return state;
       const last = state.messages.at(-1);
       const row: AssessmentChatTextMessageView =
-        last?.kind === AssessmentChatMessagePayloadKind.Text &&
-        last.role === AssessmentChatMessageRole.Assistant
-          ? { ...last, status: AssessmentChatMessageStatus.Failed }
+        last?.kind === CopilotMessagePayloadKind.Text &&
+        last.role === CopilotMessageRole.Assistant
+          ? { ...last, status: CopilotMessageStatus.Failed }
           : {
-              kind: AssessmentChatMessagePayloadKind.Text,
+              kind: CopilotMessagePayloadKind.Text,
               ordinal: nextOrdinal(state.messages),
-              role: AssessmentChatMessageRole.Assistant,
-              status: AssessmentChatMessageStatus.Failed,
+              role: CopilotMessageRole.Assistant,
+              status: CopilotMessageStatus.Failed,
               text: "",
               reasoning: "",
             };
       return {
         ...state,
-        messages: upsertByOrdinal(state.messages, row),
+        messages: upsertByOrdinal(failStreamingTools(state.messages), row),
         isTurnActive: false,
         error: action.message,
       };

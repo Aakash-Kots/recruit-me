@@ -9,7 +9,6 @@ import type {
   ReasoningEffort,
   ToolCompletionEventKind,
 } from "@/lib/enums/ai";
-import type { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
 import type { DecisionChoiceAnswer } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -143,9 +142,9 @@ export type LlmUsageRecord = OpenRouterUsage & {
 // The array holds heterogeneous tools, so the stored shape is erased; `defineTool`
 // ties each tool's schema to its execute at the definition site. Arguments are
 // validated against `inputSchema` by the loop before `execute` is called.
-/** A read-only tool the chat model may call over one assessment's record. */
-export type ToolDefinition = {
-  name: RecruiterChatToolName;
+/** A read-only tool a chat model may call, named from the caller's own tool enum. */
+export type ToolDefinition<TName extends string = string> = {
+  name: TName;
   description: string;
   inputSchema: z.ZodType;
   /** Runs over arguments the loop has already validated, returning serialisable data. */
@@ -153,8 +152,8 @@ export type ToolDefinition = {
 };
 
 /** The typed definition-site shape `defineTool` erases into a `ToolDefinition`. */
-export type DefineToolInput<TInput> = {
-  name: RecruiterChatToolName;
+export type DefineToolInput<TName extends string, TInput> = {
+  name: TName;
   description: string;
   inputSchema: z.ZodType<TInput>;
   execute: (input: TInput) => Promise<unknown>;
@@ -165,11 +164,11 @@ export type ToolCompletionMessage =
   OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
 /** Everything one streaming tool-using turn needs. */
-export type ToolCompletionInput = {
+export type ToolCompletionInput<TName extends string = string> = {
   /** OpenRouter's fallback chain: the first model leads, the rest take over on a 429 or 5xx. */
   models: readonly string[];
   messages: ToolCompletionMessage[];
-  tools: ToolDefinition[];
+  tools: ToolDefinition<TName>[];
   stage: LlmCallStage;
   /** Hard ceiling on model requests in one turn, so a tool loop cannot run forever. */
   maxToolTurns: number;
@@ -195,23 +194,26 @@ export type ToolCallDeltaFragment =
 // Discriminated on `ToolCompletionEventKind`; the socket handler maps each to a
 // wire frame. `Delta` is answer text only; a thinking model's scratchpad rides `ReasoningDelta`.
 /** One event the streaming tool loop yields. */
-export type ToolCompletionEvent =
+export type ToolCompletionEvent<TName extends string = string> =
   | { kind: ToolCompletionEventKind.Delta; text: string }
   | { kind: ToolCompletionEventKind.ReasoningDelta; text: string }
   | { kind: ToolCompletionEventKind.RoundStarted }
   | {
       kind: ToolCompletionEventKind.ToolCall;
       callId: string;
-      name: RecruiterChatToolName;
+      name: TName;
+      /** The validated input, or the raw argument text when it was not valid JSON. */
       args: unknown;
     }
   | {
       kind: ToolCompletionEventKind.ToolResult;
       callId: string;
-      name: RecruiterChatToolName;
+      name: TName;
       /** The serialised result, already truncated to the caller's cap. */
       result: string;
       truncated: boolean;
+      /** The call failed recoverably and `result` is the error the model was shown. */
+      isError: boolean;
     }
   | {
       kind: ToolCompletionEventKind.Done;

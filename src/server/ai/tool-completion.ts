@@ -2,7 +2,7 @@ import type OpenAI from "openai";
 import { APIUserAbortError } from "openai";
 import { z } from "zod/v4";
 import { LlmProvider, ToolCompletionEventKind } from "@/lib/enums/ai";
-import { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
+import { AppError } from "@/lib/errors/common";
 import { accumulateToolCallDeltas } from "@/lib/helpers/ai/accumulate-tool-call-deltas";
 import { readOpenRouterUsage } from "@/lib/helpers/ai/read-openrouter-usage";
 import { toStrictJsonSchema } from "@/lib/helpers/ai/to-strict-json-schema";
@@ -28,10 +28,23 @@ type ToolArgumentsOutcome =
   | { ok: true; value: unknown }
   | { ok: false; failure: string };
 
-type StreamToolTurnsInput = {
-  input: ToolCompletionInput;
-  toolsByName: Map<RecruiterChatToolName, ToolDefinition>;
+type StreamToolTurnsInput<TName extends string> = {
+  input: ToolCompletionInput<TName>;
+  toolsByName: Map<string, ToolDefinition<TName>>;
   toolParams: OpenAI.Chat.Completions.ChatCompletionTool[];
+};
+
+type ExecuteToolInput = {
+  tool: ToolDefinition;
+  args: unknown;
+  maxChars: number;
+};
+
+// `text` is what the recruiter's card shows and, on success, what the model reads.
+type ToolExecutionOutcome = {
+  text: string;
+  truncated: boolean;
+  isError: boolean;
 };
 
 // `models`, `provider` and `usage` are OpenRouter extensions the OpenAI SDK's param
@@ -93,6 +106,27 @@ function readReasoningDelta(delta: object): string {
   return typeof delta.reasoning === "string" ? delta.reasoning : "";
 }
 
+// Only an `AppError` is an expected failure the model can act on, such as a wrong id;
+// anything else is a bug, so it rethrows and fails the turn loudly.
+/** Run one validated tool call, turning an expected domain error into a result. */
+async function executeTool({
+  tool,
+  args,
+  maxChars,
+}: ExecuteToolInput): Promise<ToolExecutionOutcome> {
+  try {
+    const result = await tool.execute(args);
+    const serialised = JSON.stringify(result) ?? "null";
+    return { ...truncateToolResult(serialised, maxChars), isError: false };
+  } catch (error: unknown) {
+    if (!(error instanceof AppError)) throw error;
+    const text = JSON.stringify({
+      error: { code: error.code, message: error.message },
+    });
+    return { text, truncated: false, isError: true };
+  }
+}
+
 // Names the model chain and HTTP status so a dead slug or an exhausted free tier is
 // obvious in the log and the UI instead of collapsing to "the model call failed".
 /** A diagnosable one-line description of a failed tool loop. */
@@ -106,11 +140,11 @@ function describeFailure(models: readonly string[], error: unknown): string {
 // No try/catch here: a failure throws so the caller reports it once, and a
 // caller-side abort propagates untouched.
 /** Stream the tool loop, running tools server-side until the model settles. */
-async function* streamToolTurns({
+async function* streamToolTurns<TName extends string>({
   input,
   toolsByName,
   toolParams,
-}: StreamToolTurnsInput): AsyncGenerator<ToolCompletionEvent> {
+}: StreamToolTurnsInput<TName>): AsyncGenerator<ToolCompletionEvent<TName>> {
   let messages: ToolCompletionMessage[] = [...input.messages];
 
   for (let turn = 0; turn < input.maxToolTurns; turn += 1) {
@@ -192,7 +226,9 @@ async function* streamToolTurns({
     ];
 
     for (const call of completedCalls) {
-      const tool = toolsByName.get(call.name as RecruiterChatToolName);
+      // An unknown name has no card to render, since events carry only registered
+      // names, so the error goes to the model alone.
+      const tool = toolsByName.get(call.name);
       if (tool === undefined) {
         messages = [
           ...messages,
@@ -202,55 +238,54 @@ async function* streamToolTurns({
       }
 
       const argsOutcome = parseToolArguments(call.arguments);
-      if (!argsOutcome.ok) {
-        messages = [
-          ...messages,
-          toToolErrorMessage(call.id, argsOutcome.failure),
-        ];
-        continue;
-      }
-
-      const parsed = tool.inputSchema.safeParse(argsOutcome.value);
-      if (!parsed.success) {
-        messages = [
-          ...messages,
-          toToolErrorMessage(
-            call.id,
-            `Invalid arguments: ${z.prettifyError(parsed.error)}`,
-          ),
-        ];
-        continue;
-      }
+      const parsed = argsOutcome.ok
+        ? tool.inputSchema.safeParse(argsOutcome.value)
+        : null;
 
       yield {
         kind: ToolCompletionEventKind.ToolCall,
         callId: call.id,
         name: tool.name,
-        args: parsed.data,
+        args: argsOutcome.ok ? (parsed?.data ?? argsOutcome.value) : call.arguments,
       };
 
-      const result = await tool.execute(parsed.data);
-      const serialised = JSON.stringify(result) ?? "null";
-      const { text, truncated } = truncateToolResult(
-        serialised,
-        input.toolResultMaxChars,
-      );
+      // Bad arguments surface as a failed card and replay from history, so the
+      // recruiter sees the mistake and the model does not repeat it.
+      const outcome: ToolExecutionOutcome = !argsOutcome.ok
+        ? { text: argsOutcome.failure, truncated: false, isError: true }
+        : parsed !== null && !parsed.success
+          ? {
+              text: `Invalid arguments: ${z.prettifyError(parsed.error)}`,
+              truncated: false,
+              isError: true,
+            }
+          : await executeTool({
+              tool,
+              args: parsed?.data,
+              maxChars: input.toolResultMaxChars,
+            });
 
       yield {
         kind: ToolCompletionEventKind.ToolResult,
         callId: call.id,
         name: tool.name,
-        result: text,
-        truncated,
+        result: outcome.text,
+        truncated: outcome.truncated,
+        isError: outcome.isError,
       };
 
       messages = [
         ...messages,
-        {
-          role: "tool",
-          tool_call_id: call.id,
-          content: wrapToolResultForModel({ name: tool.name, result: text }),
-        },
+        outcome.isError
+          ? toToolErrorMessage(call.id, outcome.text)
+          : {
+              role: "tool",
+              tool_call_id: call.id,
+              content: wrapToolResultForModel({
+                name: tool.name,
+                result: outcome.text,
+              }),
+            },
       ];
     }
   }
@@ -264,10 +299,10 @@ async function* streamToolTurns({
  * Stream a tool-using chat completion on OpenRouter, running tools server-side until
  * the model stops or the budget is spent; OpenRouter handles model fallback.
  */
-export async function* runToolCompletion(
-  input: ToolCompletionInput,
-): AsyncGenerator<ToolCompletionEvent> {
-  const toolsByName = new Map<RecruiterChatToolName, ToolDefinition>(
+export async function* runToolCompletion<TName extends string>(
+  input: ToolCompletionInput<TName>,
+): AsyncGenerator<ToolCompletionEvent<TName>> {
+  const toolsByName = new Map<string, ToolDefinition<TName>>(
     input.tools.map((tool) => [tool.name, tool]),
   );
   const toolParams = toChatCompletionTools(input.tools);
