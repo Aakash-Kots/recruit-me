@@ -1,12 +1,14 @@
 import type { AssessmentStatus } from "@/lib/enums/assessments";
 import type {
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
+import type {
   AssessmentChatConnectionStatus,
   AssessmentChatDispatchKind,
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
   RecruiterChatSearchHitKind,
-  RecruiterChatToolName,
 } from "@/lib/enums/recruiter-chat";
 import type {
   AgentMessageRole,
@@ -14,8 +16,8 @@ import type {
   ReasoningStepKind,
 } from "@/lib/enums/workbench";
 import type {
-  AssessmentChatMessagePayload,
   AssessmentChatServerFrame,
+  CopilotMessagePayload,
   ReasoningEdge,
   ReasoningOpenThread,
 } from "@/lib/schemas";
@@ -76,17 +78,17 @@ export type AssessmentChatThreadSummary = {
 /** One persisted chat message reduced to what rebuilding the model transcript needs. */
 export type AssessmentChatHistoryMessage = {
   ordinal: number;
-  role: AssessmentChatMessageRole;
-  status: AssessmentChatMessageStatus;
-  payload: AssessmentChatMessagePayload;
+  role: CopilotMessageRole;
+  status: CopilotMessageStatus;
+  payload: CopilotMessagePayload;
 };
 
 /** A rendered text row: a user prompt or an assistant answer. */
 export type AssessmentChatTextMessageView = {
-  kind: AssessmentChatMessagePayloadKind.Text;
+  kind: CopilotMessagePayloadKind.Text;
   ordinal: number;
-  role: AssessmentChatMessageRole.User | AssessmentChatMessageRole.Assistant;
-  status: AssessmentChatMessageStatus;
+  role: CopilotMessageRole.User | CopilotMessageRole.Assistant;
+  status: CopilotMessageStatus;
   text: string;
   /** The model round's thinking; empty on user rows and non-reasoning rounds. */
   reasoning: string;
@@ -94,14 +96,18 @@ export type AssessmentChatTextMessageView = {
 
 /** A rendered tool row: one call and its truncated result, shown as a card. */
 export type AssessmentChatToolMessageView = {
-  kind: AssessmentChatMessagePayloadKind.Tool;
+  kind: CopilotMessagePayloadKind.Tool;
   ordinal: number;
+  /** Streaming until the result lands; failed when the turn died first. */
+  status: CopilotMessageStatus;
   callId: string;
-  name: RecruiterChatToolName;
+  name: CopilotToolName;
   args: unknown;
   /** Null until the `tool_result` frame or the persisted row supplies it. */
   result: string | null;
   truncated: boolean;
+  /** The call failed recoverably and `result` is the error the model was shown. */
+  isError: boolean;
 };
 
 /** One row the chat surface renders, discriminated on payload kind. */

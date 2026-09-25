@@ -7,10 +7,10 @@ import {
   RECRUITER_CHAT_STARTER_QUESTIONS,
 } from "@/lib/constants/recruiter-chat";
 import {
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
-} from "@/lib/enums/recruiter-chat";
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+} from "@/lib/enums/copilot";
 import type { AssessmentChatSocketHandle } from "@/lib/types/recruiter-chat";
 import { Button } from "@/shadcn-components/button";
 import { ScrollArea } from "@/shadcn-components/scroll-area";
@@ -92,19 +92,19 @@ export function AssessmentChatOverlay({ handle }: AssessmentChatOverlayProps) {
   const lastMessage = messages.at(-1);
   const canRetry =
     !isTurnActive &&
-    lastMessage?.kind === AssessmentChatMessagePayloadKind.Text &&
-    lastMessage.role === AssessmentChatMessageRole.Assistant &&
-    lastMessage.status === AssessmentChatMessageStatus.Failed;
+    lastMessage?.kind === CopilotMessagePayloadKind.Text &&
+    lastMessage.role === CopilotMessageRole.Assistant &&
+    lastMessage.status === CopilotMessageStatus.Failed;
 
   function retryLastPrompt(): void {
     const lastUser = [...messages]
       .reverse()
       .find(
         (message) =>
-          message.kind === AssessmentChatMessagePayloadKind.Text &&
-          message.role === AssessmentChatMessageRole.User,
+          message.kind === CopilotMessagePayloadKind.Text &&
+          message.role === CopilotMessageRole.User,
       );
-    if (lastUser?.kind === AssessmentChatMessagePayloadKind.Text) {
+    if (lastUser?.kind === CopilotMessagePayloadKind.Text) {
       handle.sendMessage(lastUser.text);
     }
   }

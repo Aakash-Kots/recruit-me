@@ -5,7 +5,7 @@ import { OrganizationMembershipRequiredError } from "@/lib/errors/organizations"
 import { RecruiterChatCloseCode } from "@/lib/enums/recruiter-chat";
 import { verifyAssessmentChatAccessToken } from "@/lib/helpers/recruiter-chat/assessment-chat-access-token";
 import { db } from "@/server/db/client";
-import { assessmentChatThread } from "@/server/db/schema";
+import { copilotThread } from "@/server/db/schema";
 import { findWorkbenchAssessmentForOrganization } from "@/server/services/workbench/helpers";
 import type { ChatUpgradeAuthResult } from "../../types/recruiter-chat";
 
@@ -13,8 +13,8 @@ import type { ChatUpgradeAuthResult } from "../../types/recruiter-chat";
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The token is signed but replayable within its TTL, so membership, the
-// assessment's org, and the thread are re-checked against the database, not trusted.
+// The token is signed but replayable within its TTL, so membership, the assessment's
+// org, and the thread's author are re-checked against the database, not trusted.
 /** Verify a chat socket token and re-confirm its claims against the database. */
 export async function authenticateChatUpgrade(
   token: string,
@@ -49,13 +49,13 @@ export async function authenticateChatUpgrade(
   }
 
   const [thread] = await db
-    .select({ id: assessmentChatThread.id })
-    .from(assessmentChatThread)
+    .select({ id: copilotThread.id })
+    .from(copilotThread)
     .where(
       and(
-        eq(assessmentChatThread.id, claims.threadId),
-        eq(assessmentChatThread.organizationId, claims.organizationId),
-        eq(assessmentChatThread.assessmentId, claims.assessmentId),
+        eq(copilotThread.id, claims.threadId),
+        eq(copilotThread.organizationId, claims.organizationId),
+        eq(copilotThread.createdByUserId, claims.userId),
       ),
     )
     .limit(1);

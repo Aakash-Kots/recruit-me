@@ -140,7 +140,7 @@ Expanded                         Collapsed rail
 | Assessment pill | Kept as a **context pill** on assessment, lead and candidate pages. It is a link to `/copilot?focus=…` with that entity pinned; the dialog chat behind it is removed in 02 | Removing it entirely; keeping the in-page dialog | The user's revised decision (2026-09-24). The pill is where recruiters already look when they have a question about a person, and a link keeps one chat surface and one code path |
 | Thread visibility | The author sends; Owners and Admins can read any member's thread; other Members get a 404 | Strictly private; org-visible like doc 11 | The user's decision (2026-09-24, "for now"). Reader access is enforced on the token (`access: Reader`) as well as in the UI |
 | Talent pool | **Not in v1.** Talent search stays on the Candidates section's Search page; [06](06-talent-pool-tool.md) is parked | A `search_talent` tool in v1 | The user's decision (2026-09-24). The copilot stays about the workspace's own record |
-| Thread storage | New `copilot_thread` / `copilot_message`; drop `assessment_chat_*` in 02 | Generalizing `assessment_chat_thread` with a nullable `assessmentId` and a scope enum | The meaning changes from shared-per-assessment to per-author (with Owner/Admin read). Old tool rows replay badly (`args: null`, no `assessmentId` in args). No UI can reach the old threads once the pill's dialog goes. drizzle-kit rename prompts are interactive and error-prone |
+| Thread storage | New `copilot_thread` / `copilot_message`; drop `assessment_chat_*` in 01 (moved from 02 on 2026-09-24: all rows are test data, and the storage shape is the expensive part to change later) | Generalizing `assessment_chat_thread` with a nullable `assessmentId` and a scope enum | The meaning changes from shared-per-assessment to per-author (with Owner/Admin read). Old tool rows replay badly (`args: null`, no `assessmentId` in args). No UI can reach the old threads once the pill's dialog goes. drizzle-kit rename prompts are interactive and error-prone |
 | Scope enforcement | Tools take ids; each call checks org ownership through an org-scoped lookup that returns a typed scope object, which the id-only helpers must then require | A closure per pinned entity; trusting pinned context | The model must choose what to read across the org. Making the guard a required input means `tsc` refuses code that skips it |
 | Tool errors | Expected `AppError`s become `isError` tool results the model can recover from | Failing the turn (today's behavior) | Model-supplied ids will be wrong sometimes, and one bad id must not kill an answer |
 | Compare | A `compare` tool returning aligned, enum-listed factual fields in input order; no scores | Letting the model compare free-form from several reads; ranking now | Facts only for now. A typed comparison is also the payload the 08 canvas reuses |
@@ -158,8 +158,8 @@ Doc 11 called ZDR "not negotiable", but PR #96's free chain dropped it. `src/ser
 
 | PR | Tables | Enums |
 |---|---|---|
-| 01 | — | — |
-| 02 | new `copilot_thread`, `copilot_message` (the user payload carries `focus`); drop `assessment_chat_thread`, `assessment_chat_message` | new `copilot_message_role`, `copilot_message_status`; drop `assessment_chat_message_role`, `assessment_chat_message_status`; `llm_call_stage` + `copilot` (keeps `recruiter_assessment_chat` for historical `llm_usage` rows) |
+| 01 | new `copilot_thread`, `copilot_message`; drop `assessment_chat_thread`, `assessment_chat_message` | new `copilot_message_role`, `copilot_message_status`; drop `assessment_chat_message_role`, `assessment_chat_message_status` |
+| 02 | — (the jsonb user payload gains `focus`) | `llm_call_stage` + `copilot` (keeps `recruiter_assessment_chat` for historical `llm_usage` rows) |
 | 03 | — | — |
 | 04 | — (jsonb payload gains `citations`) | — |
 | 05 | — | — |
@@ -171,8 +171,8 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 
 | # | Doc | Goal | Depends on |
 |---|---|---|---|
-| 01 | [01-tool-loop-hardening.md](01-tool-loop-hardening.md) | Generic tool types; tool errors become results; persisted tool args; invalid-args events | — |
-| 02 | [02-copilot-core.md](02-copilot-core.md) | Copilot tables, transport, assessment tools taking ids, `search_workspace`, the page, sidebar card + ⌘J, Owner/Admin read access, focus refs + `?focus=` deep link, assessment pill turned into a context pill; dialog chat and old tables removed | 01 |
+| 01 | [01-tool-loop-hardening.md](01-tool-loop-hardening.md) | Generic tool types; tool errors become results; persisted tool args; invalid-args events; `copilot_*` tables, enums and payload replace `assessment_chat_*` (author-owned threads) | — |
+| 02 | [02-copilot-core.md](02-copilot-core.md) | Transport, assessment tools taking ids, `search_workspace`, the page, sidebar card + ⌘J, Owner/Admin read access, focus refs + `?focus=` deep link, assessment pill turned into a context pill; dialog chat removed | 01 |
 | 03 | [03-focused-canvas-polish.md](03-focused-canvas-polish.md) | History sheet (with "All members" for Owners/Admins), greeting and starter cards, focus starters, steps summary, policy footnote | 02 |
 | 04 | [04-workspace-tools-and-citations.md](04-workspace-tools-and-citations.md) | Roles/leads/candidates/briefs/calls tools, facts-only `compare`, `CopilotRankingPolicy`, citation index and chips, safe links, context pill on lead and candidate pages | 02 |
 | 05 | [05-mentions-and-focus.md](05-mentions-and-focus.md) | `@` picker and "Add context" on top of 02's focus plumbing | 02 (04 soft) |
@@ -199,7 +199,7 @@ The spine is 01 then 02. After 02 the copilot page exists, and the assessment pi
 
 ## Open questions
 
-- **Old thread data.** Drop `assessment_chat_*` rows in 02 (recommended; beta volume, unreachable once the dialog goes) or export them first with a one-off script?
+- **Old thread data.** Decided (2026-09-24): `assessment_chat_*` rows are dropped in 01 without export; they were all test data.
 - **ZDR model choice and budget** before any customer workspace is enabled (see the gate above).
 - **Rate limits.** 40 turns per user per hour and 200 per org per hour are proposed. Should they count model requests rather than messages, as doc 11 intended?
 - **Are model-derived judgements "facts"?** Prompt scores and workbench metric tiers are model outputs. They are excluded from `compare` in v1 but allowed in single-assessment overviews.

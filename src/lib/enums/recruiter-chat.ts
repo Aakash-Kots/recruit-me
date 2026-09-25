@@ -2,24 +2,6 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// Closure-scoped: every tool is bound to one assessment at construction, so none
-// takes an assessment, organization or user id as input. The model cannot address
-// another record because no tool has a parameter for one.
-/** The read-only tools the recruiter chat model may call over one assessment. */
-export enum RecruiterChatToolName {
-  GetAssessmentOverview = "get_assessment_overview",
-  ListCommits = "list_commits",
-  GetPullRequests = "get_pull_requests",
-  GetHumanReview = "get_human_review",
-  ListPrompts = "list_prompts",
-  ListAgentSessions = "list_agent_sessions",
-  GetTranscriptWindow = "get_transcript_window",
-  ListTerminalCommands = "list_terminal_commands",
-  GetReasoningGraph = "get_reasoning_graph",
-  ResolveEvidence = "resolve_evidence",
-  SearchActivity = "search_activity",
-}
-
 // Names the table a `search_activity` hit came from, so its `key` prefix and the
 // UI's deep-link both know how to resolve it back.
 /** Which kind of record one `search_activity` hit points at. */
@@ -28,30 +10,6 @@ export enum RecruiterChatSearchHitKind {
   Commit = "commit",
   TerminalCommand = "terminal_command",
   ReasoningNode = "reasoning_node",
-}
-
-// DB-backed: mirror of the `assessment_chat_message_role` pgEnum in schema.ts.
-/** Who authored a persisted chat message. */
-export enum AssessmentChatMessageRole {
-  User = "user",
-  Assistant = "assistant",
-  Tool = "tool",
-}
-
-// Discriminates the stored `payload` jsonb: text rows carry prose, tool rows
-// carry the call and its truncated result so a thread replays without re-running.
-/** The shape of a persisted chat message's payload. */
-export enum AssessmentChatMessagePayloadKind {
-  Text = "text",
-  Tool = "tool",
-}
-
-// DB-backed: mirror of the `assessment_chat_message_status` pgEnum in schema.ts.
-/** The lifecycle of a persisted chat message. */
-export enum AssessmentChatMessageStatus {
-  Streaming = "streaming",
-  Completed = "completed",
-  Failed = "failed",
 }
 
 /** Frames the client sends up the chat socket. */

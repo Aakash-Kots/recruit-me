@@ -1,10 +1,10 @@
 import {
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
-} from "@/lib/enums/recruiter-chat";
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+} from "@/lib/enums/copilot";
 import { wrapToolResultForModel } from "@/lib/helpers/recruiter-chat/format-tool-result";
-import type { AssessmentChatMessagePayload } from "@/lib/schemas";
+import type { CopilotMessagePayload } from "@/lib/schemas";
 import type { ToolCompletionMessage } from "@/lib/types/ai";
 import type { AssessmentChatHistoryMessage } from "@/lib/types/recruiter-chat";
 
@@ -16,15 +16,15 @@ type BuildAssessmentChatMessagesInput = {
   history: AssessmentChatHistoryMessage[];
 };
 
-type AssessmentChatToolPayload = Extract<
-  AssessmentChatMessagePayload,
-  { kind: AssessmentChatMessagePayloadKind.Tool }
+type CopilotToolPayload = Extract<
+  CopilotMessagePayload,
+  { kind: CopilotMessagePayloadKind.Tool }
 >;
 
 // One model round being rebuilt: its prose, then the tools it called.
 type PendingRound = {
   text: string;
-  tools: AssessmentChatToolPayload[];
+  tools: CopilotToolPayload[];
 };
 
 // /////////////////////////////////////////////
@@ -55,7 +55,7 @@ function toTurns(
 ): AssessmentChatHistoryMessage[][] {
   const ordered = [...history].sort((a, b) => a.ordinal - b.ordinal);
   return ordered.reduce<AssessmentChatHistoryMessage[][]>((turns, row) => {
-    const startsTurn = row.role === AssessmentChatMessageRole.User;
+    const startsTurn = row.role === CopilotMessageRole.User;
     if (startsTurn || turns.length === 0) return [...turns, [row]];
     const prior = turns.slice(0, -1);
     const current = turns[turns.length - 1] ?? [];
@@ -63,11 +63,21 @@ function toTurns(
   }, []);
 }
 
-/** The prose a text row carries, or empty for a tool row. */
+/** The prose a user or text row carries, or empty for a tool row. */
 function textOf(row: AssessmentChatHistoryMessage): string {
-  return row.payload.kind === AssessmentChatMessagePayloadKind.Text
-    ? row.payload.text
-    : "";
+  return row.payload.kind === CopilotMessagePayloadKind.Tool
+    ? ""
+    : row.payload.text;
+}
+
+// Error results are server-authored, so they replay unfenced exactly as the live
+// loop sent them; only real tool output is untrusted data.
+/** The tool message content a stored tool row replays with. */
+function toReplayedResult(payload: CopilotToolPayload): string {
+  const result = payload.result ?? "";
+  return payload.isError
+    ? result
+    : wrapToolResultForModel({ name: payload.name, result });
 }
 
 // A round's prose precedes the tools it called, so each prose-then-tools run becomes
@@ -78,7 +88,7 @@ function roundsToMessages(
 ): ToolCompletionMessage[] {
   const rounds = rows.reduce<PendingRound[]>((acc, row) => {
     const current = acc[acc.length - 1];
-    if (row.payload.kind === AssessmentChatMessagePayloadKind.Tool) {
+    if (row.payload.kind === CopilotMessagePayloadKind.Tool) {
       if (current === undefined) return [{ text: "", tools: [row.payload] }];
       return [
         ...acc.slice(0, -1),
@@ -103,17 +113,19 @@ function roundsToMessages(
           type: "function",
           function: {
             name: payload.name,
-            arguments: JSON.stringify(payload.args ?? {}),
+            // Unparseable arguments were stored as the raw string, so they replay as
+            // the model sent them rather than re-encoded as a JSON string literal.
+            arguments:
+              typeof payload.args === "string"
+                ? payload.args
+                : JSON.stringify(payload.args ?? {}),
           },
         })),
       },
       ...round.tools.map<ToolCompletionMessage>((payload) => ({
         role: "tool",
         tool_call_id: payload.callId,
-        content: wrapToolResultForModel({
-          name: payload.name,
-          result: payload.result,
-        }),
+        content: toReplayedResult(payload),
       })),
     ];
   });
@@ -124,22 +136,22 @@ function turnToMessages(
   turn: AssessmentChatHistoryMessage[],
 ): ToolCompletionMessage[] {
   const userRow = turn.find(
-    (row) => row.role === AssessmentChatMessageRole.User,
+    (row) => row.role === CopilotMessageRole.User,
   );
   const userMessage: ToolCompletionMessage = {
     role: "user",
     content: userRow === undefined ? "" : textOf(userRow),
   };
-  const rest = turn.filter((row) => row.role !== AssessmentChatMessageRole.User);
+  const rest = turn.filter((row) => row.role !== CopilotMessageRole.User);
   const assistantRows = rest.filter(
-    (row) => row.role === AssessmentChatMessageRole.Assistant,
+    (row) => row.role === CopilotMessageRole.Assistant,
   );
 
   // The trailing, still-streaming turn: emit only the question so the model answers
   // it rather than seeing an empty answer already in the transcript.
   if (
     assistantRows.some(
-      (row) => row.status === AssessmentChatMessageStatus.Streaming,
+      (row) => row.status === CopilotMessageStatus.Streaming,
     )
   ) {
     return [userMessage];
@@ -148,7 +160,7 @@ function turnToMessages(
   // A failed turn's tool rows may be unpaired; drop them and note the gap so the
   // transcript never carries an assistant tool_call without its matching result.
   if (
-    assistantRows.some((row) => row.status === AssessmentChatMessageStatus.Failed)
+    assistantRows.some((row) => row.status === CopilotMessageStatus.Failed)
   ) {
     const partialText = assistantRows
       .map(textOf)

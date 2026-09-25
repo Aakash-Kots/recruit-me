@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CaretDown, CaretRight, Wrench } from "@phosphor-icons/react";
-import { RecruiterChatToolName } from "@/lib/enums/recruiter-chat";
+import {
+  CaretDown,
+  CaretRight,
+  WarningCircle,
+  Wrench,
+} from "@phosphor-icons/react";
+import { CopilotMessageStatus, CopilotToolName } from "@/lib/enums/copilot";
+import { cn } from "@/lib/helpers/common/cn";
 import type { AssessmentChatToolMessageView } from "@/lib/types/recruiter-chat";
 import {
   Collapsible,
@@ -23,18 +29,18 @@ type AssessmentChatToolCardProps = {
 // /////////////////////////////////////////////
 
 // The wire enum values are snake_case tool ids; recruiters read a plain label.
-const TOOL_LABELS: Record<RecruiterChatToolName, string> = {
-  [RecruiterChatToolName.GetAssessmentOverview]: "Read the assessment overview",
-  [RecruiterChatToolName.ListCommits]: "List commits",
-  [RecruiterChatToolName.GetPullRequests]: "Read pull requests",
-  [RecruiterChatToolName.GetHumanReview]: "Read the human review",
-  [RecruiterChatToolName.ListPrompts]: "List prompts",
-  [RecruiterChatToolName.ListAgentSessions]: "List agent sessions",
-  [RecruiterChatToolName.GetTranscriptWindow]: "Read a transcript window",
-  [RecruiterChatToolName.ListTerminalCommands]: "List terminal commands",
-  [RecruiterChatToolName.GetReasoningGraph]: "Read the reasoning graph",
-  [RecruiterChatToolName.ResolveEvidence]: "Resolve evidence",
-  [RecruiterChatToolName.SearchActivity]: "Search activity",
+const TOOL_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.GetAssessmentOverview]: "Read the assessment overview",
+  [CopilotToolName.ListCommits]: "List commits",
+  [CopilotToolName.GetPullRequests]: "Read pull requests",
+  [CopilotToolName.GetHumanReview]: "Read the human review",
+  [CopilotToolName.ListPrompts]: "List prompts",
+  [CopilotToolName.ListAgentSessions]: "List agent sessions",
+  [CopilotToolName.GetTranscriptWindow]: "Read a transcript window",
+  [CopilotToolName.ListTerminalCommands]: "List terminal commands",
+  [CopilotToolName.GetReasoningGraph]: "Read the reasoning graph",
+  [CopilotToolName.ResolveEvidence]: "Resolve evidence",
+  [CopilotToolName.SearchActivity]: "Search activity",
 };
 
 // /////////////////////////////////////////////
@@ -61,6 +67,10 @@ function toArgsPreview(args: unknown): string {
 export function AssessmentChatToolCard({ message }: AssessmentChatToolCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const argsPreview = toArgsPreview(message.args);
+  const isRunning = message.status === CopilotMessageStatus.Streaming;
+  // The turn died before this call returned, so no result will ever arrive.
+  const isInterrupted =
+    message.status === CopilotMessageStatus.Failed && message.result === null;
 
   return (
     <Collapsible
@@ -70,10 +80,18 @@ export function AssessmentChatToolCard({ message }: AssessmentChatToolCardProps)
     >
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-xs font-medium text-muted-foreground">
         {isOpen ? <CaretDown /> : <CaretRight />}
-        <Wrench className="text-primary" />
+        {message.isError ? (
+          <WarningCircle className="text-destructive" />
+        ) : (
+          <Wrench className="text-primary" />
+        )}
         <span className="text-foreground">{TOOL_LABELS[message.name]}</span>
-        {message.result === null && (
+        {message.isError && <span className="ml-auto text-destructive">failed</span>}
+        {isRunning && (
           <span className="ml-auto text-muted-foreground">running…</span>
+        )}
+        {isInterrupted && (
+          <span className="ml-auto text-muted-foreground">interrupted</span>
         )}
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-2 px-3 pb-3">
@@ -83,7 +101,12 @@ export function AssessmentChatToolCard({ message }: AssessmentChatToolCardProps)
           </pre>
         )}
         {message.result !== null && (
-          <pre className="max-h-64 overflow-auto rounded bg-background p-2 font-mono text-xs text-foreground">
+          <pre
+            className={cn(
+              "max-h-64 overflow-auto rounded bg-background p-2 font-mono text-xs",
+              message.isError ? "text-destructive" : "text-foreground",
+            )}
+          >
             {message.result}
           </pre>
         )}

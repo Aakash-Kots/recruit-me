@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
-  AssessmentChatMessagePayloadKind,
-  AssessmentChatMessageRole,
-  AssessmentChatMessageStatus,
-  RecruiterChatToolName,
-} from "@/lib/enums/recruiter-chat";
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
 import { buildAssessmentChatMessages } from "@/lib/helpers/recruiter-chat/build-assessment-chat-messages";
 import type { ToolCompletionMessage } from "@/lib/types/ai";
 import type { AssessmentChatHistoryMessage } from "@/lib/types/recruiter-chat";
@@ -19,23 +19,23 @@ function userRow(
 ): AssessmentChatHistoryMessage {
   return {
     ordinal,
-    role: AssessmentChatMessageRole.User,
-    status: AssessmentChatMessageStatus.Completed,
-    payload: { kind: AssessmentChatMessagePayloadKind.Text, text },
+    role: CopilotMessageRole.User,
+    status: CopilotMessageStatus.Completed,
+    payload: { kind: CopilotMessagePayloadKind.User, text },
   };
 }
 
 function assistantRow(
   ordinal: number,
   text: string,
-  status: AssessmentChatMessageStatus = AssessmentChatMessageStatus.Completed,
-  reasoning?: string,
+  status: CopilotMessageStatus = CopilotMessageStatus.Completed,
+  reasoning = "",
 ): AssessmentChatHistoryMessage {
   return {
     ordinal,
-    role: AssessmentChatMessageRole.Assistant,
+    role: CopilotMessageRole.Assistant,
     status,
-    payload: { kind: AssessmentChatMessagePayloadKind.Text, text, reasoning },
+    payload: { kind: CopilotMessagePayloadKind.Text, text, reasoning },
   };
 }
 
@@ -43,22 +43,24 @@ function toolRow(
   ordinal: number,
   parts: {
     callId: string;
-    name: RecruiterChatToolName;
+    name: CopilotToolName;
     args: unknown;
     result: string;
+    isError?: boolean;
   },
 ): AssessmentChatHistoryMessage {
   return {
     ordinal,
-    role: AssessmentChatMessageRole.Tool,
-    status: AssessmentChatMessageStatus.Completed,
+    role: CopilotMessageRole.Tool,
+    status: CopilotMessageStatus.Completed,
     payload: {
-      kind: AssessmentChatMessagePayloadKind.Tool,
+      kind: CopilotMessagePayloadKind.Tool,
       callId: parts.callId,
       name: parts.name,
       args: parts.args,
       result: parts.result,
       truncated: false,
+      isError: parts.isError ?? false,
     },
   };
 }
@@ -94,7 +96,7 @@ describe("buildAssessmentChatMessages", () => {
         userRow(0, "show the first commit"),
         toolRow(1, {
           callId: "call_a",
-          name: RecruiterChatToolName.ListCommits,
+          name: CopilotToolName.ListCommits,
           args: { cursor: null, limit: 1 },
           result: '[{"sha":"abc"}]',
         }),
@@ -120,7 +122,7 @@ describe("buildAssessmentChatMessages", () => {
       throw new Error("expected a function tool call");
     }
     expect(call.id).toBe("call_a");
-    expect(call.function.name).toBe(RecruiterChatToolName.ListCommits);
+    expect(call.function.name).toBe(CopilotToolName.ListCommits);
     expect(call.function.arguments).toBe(
       JSON.stringify({ cursor: null, limit: 1 }),
     );
@@ -143,14 +145,14 @@ describe("buildAssessmentChatMessages", () => {
         assistantRow(1, "Checking commits."),
         toolRow(2, {
           callId: "call_a",
-          name: RecruiterChatToolName.ListCommits,
+          name: CopilotToolName.ListCommits,
           args: { cursor: null, limit: 1 },
           result: '[{"sha":"abc"}]',
         }),
         assistantRow(3, "Now the prompts."),
         toolRow(4, {
           callId: "call_b",
-          name: RecruiterChatToolName.GetHumanReview,
+          name: CopilotToolName.GetHumanReview,
           args: {},
           result: "{}",
         }),
@@ -192,16 +194,16 @@ describe("buildAssessmentChatMessages", () => {
         assistantRow(
           1,
           "",
-          AssessmentChatMessageStatus.Completed,
+          CopilotMessageStatus.Completed,
           "SECRET SCRATCHPAD",
         ),
         toolRow(2, {
           callId: "call_a",
-          name: RecruiterChatToolName.ListCommits,
+          name: CopilotToolName.ListCommits,
           args: { cursor: null, limit: 1 },
           result: "[]",
         }),
-        assistantRow(3, "No commits.", AssessmentChatMessageStatus.Completed, "more"),
+        assistantRow(3, "No commits.", CopilotMessageStatus.Completed, "more"),
       ],
     });
 
@@ -223,7 +225,7 @@ describe("buildAssessmentChatMessages", () => {
         assistantRow(1, "They opened with abc."),
         toolRow(2, {
           callId: "call_a",
-          name: RecruiterChatToolName.ListCommits,
+          name: CopilotToolName.ListCommits,
           args: { cursor: null, limit: 1 },
           result: "[]",
         }),
@@ -238,6 +240,55 @@ describe("buildAssessmentChatMessages", () => {
     expect(answer.tool_calls?.map((call) => call.id)).toEqual(["call_a"]);
   });
 
+  test("replays an error result unfenced, exactly as the live loop sent it", () => {
+    const error = '{"error":{"code":"NOT_FOUND","message":"No such commit"}}';
+    const messages = buildAssessmentChatMessages({
+      history: [
+        userRow(0, "show commit zzz"),
+        toolRow(1, {
+          callId: "call_a",
+          name: CopilotToolName.ListCommits,
+          args: { cursor: null, limit: 1 },
+          result: error,
+          isError: true,
+        }),
+        assistantRow(2, "That commit is not in the record."),
+      ],
+    });
+
+    const toolResult = messages[3];
+    if (toolResult?.role !== "tool") {
+      throw new Error("expected a tool result turn at index 3");
+    }
+    expect(toolResult.content).toBe(error);
+  });
+
+  test("replays unparseable arguments verbatim rather than re-encoding them", () => {
+    const messages = buildAssessmentChatMessages({
+      history: [
+        userRow(0, "show the first commit"),
+        toolRow(1, {
+          callId: "call_a",
+          name: CopilotToolName.ListCommits,
+          args: '{"limit": 1',
+          result: "Arguments were not valid JSON",
+          isError: true,
+        }),
+        assistantRow(2, "Retrying."),
+      ],
+    });
+
+    const toolCall = messages[2];
+    if (toolCall?.role !== "assistant") {
+      throw new Error("expected an assistant tool_calls turn at index 2");
+    }
+    const call = toolCall.tool_calls?.[0];
+    if (call?.type !== "function") {
+      throw new Error("expected a function tool call");
+    }
+    expect(call.function.arguments).toBe('{"limit": 1');
+  });
+
   test("joins a failed turn's segment prose into one partial answer", () => {
     const messages = buildAssessmentChatMessages({
       history: [
@@ -245,11 +296,11 @@ describe("buildAssessmentChatMessages", () => {
         assistantRow(1, "Checking the review."),
         toolRow(2, {
           callId: "call_x",
-          name: RecruiterChatToolName.GetHumanReview,
+          name: CopilotToolName.GetHumanReview,
           args: {},
           result: "partial",
         }),
-        assistantRow(3, "It", AssessmentChatMessageStatus.Failed),
+        assistantRow(3, "It", CopilotMessageStatus.Failed),
       ],
     });
 
@@ -263,11 +314,11 @@ describe("buildAssessmentChatMessages", () => {
         userRow(0, "did it pass?"),
         toolRow(1, {
           callId: "call_x",
-          name: RecruiterChatToolName.GetHumanReview,
+          name: CopilotToolName.GetHumanReview,
           args: {},
           result: "partial",
         }),
-        assistantRow(2, "", AssessmentChatMessageStatus.Failed),
+        assistantRow(2, "", CopilotMessageStatus.Failed),
       ],
     });
 
@@ -282,7 +333,7 @@ describe("buildAssessmentChatMessages", () => {
         userRow(0, "first answered"),
         assistantRow(1, "here it is."),
         userRow(2, "second in flight"),
-        assistantRow(3, "", AssessmentChatMessageStatus.Streaming),
+        assistantRow(3, "", CopilotMessageStatus.Streaming),
       ],
     });
 

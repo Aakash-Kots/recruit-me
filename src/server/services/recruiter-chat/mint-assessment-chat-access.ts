@@ -7,7 +7,7 @@ import { AssessmentChatThreadNotFoundError } from "@/lib/errors/recruiter-chat";
 import { mintAssessmentChatAccessToken } from "@/lib/helpers/recruiter-chat/assessment-chat-access-token";
 import type { AssessmentChatAccess } from "@/lib/types/recruiter-chat";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentChatThread } from "@/server/db/schema";
+import { copilotThread } from "@/server/db/schema";
 import { findWorkbenchAssessmentForOrganization } from "@/server/services/workbench/helpers";
 import { env } from "@/env";
 
@@ -60,11 +60,11 @@ export async function mintAssessmentChatAccess({
 
   const resolvedThreadId =
     threadId === null
-      ? await openThread({ organizationId, assessmentId, userId, database })
-      : await assertThreadInAssessment({
+      ? await openThread({ organizationId, userId, database })
+      : await assertThreadOwnedByAuthor({
           threadId,
           organizationId,
-          assessmentId,
+          userId,
           database,
         });
 
@@ -89,7 +89,6 @@ export async function mintAssessmentChatAccess({
 
 type OpenThreadInput = {
   organizationId: string;
-  assessmentId: string;
   userId: string;
   database: DbOrTransaction;
 };
@@ -97,47 +96,45 @@ type OpenThreadInput = {
 /** Create an empty thread the first `user_message` will rename, returning its id. */
 async function openThread({
   organizationId,
-  assessmentId,
   userId,
   database,
 }: OpenThreadInput): Promise<string> {
   const [row] = await database
-    .insert(assessmentChatThread)
+    .insert(copilotThread)
     .values({
       organizationId,
-      assessmentId,
       createdByUserId: userId,
       title: RECRUITER_CHAT_DEFAULT_THREAD_TITLE,
     })
-    .returning({ id: assessmentChatThread.id });
+    .returning({ id: copilotThread.id });
   if (row === undefined) throw new AssessmentChatThreadNotFoundError();
   return row.id;
 }
 
-type AssertThreadInAssessmentInput = {
+type AssertThreadOwnedByAuthorInput = {
   threadId: string;
   organizationId: string;
-  assessmentId: string;
+  userId: string;
   database: DbOrTransaction;
 };
 
-// The token is scoped to the thread; a thread from another assessment or org must
-// never mint one, so membership is re-checked against the row, not the claim.
-/** Confirm a thread belongs to this assessment and org, returning its id. */
-async function assertThreadInAssessment({
+// The token is scoped to the thread; a thread from another org or author must never
+// mint one, so ownership is re-checked against the row, not the claim.
+/** Confirm a thread belongs to this org and was started by this user, returning its id. */
+async function assertThreadOwnedByAuthor({
   threadId,
   organizationId,
-  assessmentId,
+  userId,
   database,
-}: AssertThreadInAssessmentInput): Promise<string> {
+}: AssertThreadOwnedByAuthorInput): Promise<string> {
   const [row] = await database
-    .select({ id: assessmentChatThread.id })
-    .from(assessmentChatThread)
+    .select({ id: copilotThread.id })
+    .from(copilotThread)
     .where(
       and(
-        eq(assessmentChatThread.id, threadId),
-        eq(assessmentChatThread.organizationId, organizationId),
-        eq(assessmentChatThread.assessmentId, assessmentId),
+        eq(copilotThread.id, threadId),
+        eq(copilotThread.organizationId, organizationId),
+        eq(copilotThread.createdByUserId, userId),
       ),
     )
     .limit(1);
