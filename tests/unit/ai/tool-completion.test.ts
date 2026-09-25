@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod/v4";
 import { LlmCallStage, ToolCompletionEventKind } from "@/lib/enums/ai";
 import { NotFoundError } from "@/lib/errors/common";
-import { defineTool } from "@/lib/helpers/recruiter-chat/define-tool";
+import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import type { ToolCompletionEvent, ToolCompletionInput } from "@/lib/types/ai";
 
 const { create, recordLlmUsage } = vi.hoisted(() => ({
@@ -94,7 +94,7 @@ function buildInput(
         execute,
       }),
     ],
-    stage: LlmCallStage.RecruiterAssessmentChat,
+    stage: LlmCallStage.Copilot,
     maxToolTurns: 3,
     toolResultMaxChars: 10_000,
     timeoutMs: 1_000,
