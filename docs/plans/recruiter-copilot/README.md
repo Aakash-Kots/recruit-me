@@ -1,0 +1,195 @@
+# Recruiter Copilot — plan series
+
+This series replaces the per-assessment recruiter chat ([`../workbench/11-recruiter-assessment-chat.md`](../workbench/11-recruiter-assessment-chat.md), shipped in PR #76 and reworked in PR #96) with an **org-wide copilot page**. Today the chat is a floating pill and dialog mounted only by `src/app/org/[orgSlug]/assessments/[assessmentId]/layout.tsx`. A recruiter can only find it on one assessment page, it knows only that assessment, and it works only when the assessment is Workbench or OwnHarness. The copilot is reached from a card at the top of the workspace sidebar ("✦ Ask Copilot ⌘J"). It opens on its own page, `/org/[orgSlug]/copilot`, and answers questions across every role, candidate, lead, assessment, brief and call in the workspace.
+
+These are design documents; no application code ships with them. Each numbered doc is one independently shippable PR, and each one names by path the files it reuses so the implementer starts from existing code.
+
+## The core idea
+
+> Doc 11 answered "what happened in this assessment?". The copilot answers "what is happening in my hiring?", and it still cites every fact it states.
+
+Recruiters' real questions cross boundaries: *"Which Backend leads have stalled for a week?"*, *"Who submitted this week and hasn't been reviewed?"*, *"Put Priya and Marcus's take-homes side by side."*, *"Prep me for my 11:00 call."* The machinery to answer them already exists: a streaming tool loop (`src/server/ai/tool-completion.ts`), a WebSocket hub with replay and cancel (`server/services/recruiter-chat/assessment-chat-hub.ts`), persisted threads, a pure reducer and a Zustand store. What changes is **scope** and **surface**:
+- Scope moves from one assessment bound in a closure to one organization. Each tool call checks that the entity it names belongs to the org.
+- The surface moves from a 36rem dialog to a full-height page.
+
+## Topology
+
+```text
+Browser (/org/[slug]/copilot)                         Hono :4000 (server/)
+┌──────────────────────────────────────┐  wss, HMAC   ┌───────────────────────────────────────────┐
+│ copilot-panel (server) → props       │  aud=copilot │ /api/copilot/ws                           │
+│ copilot-conversation (client)        │ ───────────► │  authenticate upgrade (member + owner)    │
+│  use-copilot-socket ─ copilot-store  │ ◄─────────── │  copilot-hub (seq, replay ring, cancel)   │
+│  composer: @mentions → focus refs    │   frames     │  run-copilot-turn                          │
+└──────────────┬───────────────────────┘              │   └ runToolCompletion (OpenRouter chain)  │
+               │ server actions                       │       └ buildCopilotTools(org, actor)     │
+               ▼                                      │           ├ assessment tools (per-call    │
+  mintCopilotAccessAction                             │           │  org + disclosure guard)      │
+  loadCopilotThreadAction                             │           └ workspace tools (roles, leads,│
+  listCopilotThreadsAction (03)                       │              candidates, calls, compare)  │
+  searchCopilotMentionsAction (05)                    └───────────────────────────────────────────┘
+```
+
+The WebSocket stays the one documented exception to "the web app never calls Hono". Doc 11 explains why: an App Router route handler cannot upgrade a socket. Every other read runs as a Next server action.
+
+## Product-defining constraints
+
+### 1. Org-scoped per call, never per prompt
+
+Doc 11's tools took no ids; the closure supplied the assessment. The copilot's tools must take ids (`assessmentId`, `candidateProfileId`, `roleId`, …), because the model has to choose what to read. Each call re-checks that the id belongs to the token's organization before touching data. A pinned `@mention` is a hint to the model and grants no access. A wrong or foreign id comes back to the model as a tool error and never fails the whole turn.
+
+### 2. Facts side by side, never a verdict (for now)
+
+v1 compares candidates by laying aligned facts side by side, in the order the recruiter gave them. It never ranks, scores or recommends; this is the "nothing here ranks a lead" constraint from the business-platform README. The user intends to allow ranking later, so the rule is a **`CopilotRankingPolicy`** value that drives the system-prompt rule, tool registration and the UI footnote through `Record<CopilotRankingPolicy, …>` maps ([04](04-workspace-tools-and-citations.md)). Adding ranking will mean a new enum value and a new tool, not a rewrite.
+
+### 3. Read-only
+
+No tool writes. Moving a lead's stage, sending an invite or drafting an email come later, and each will need its own confirm-before-run design.
+
+### 4. Cite, or don't link
+
+Every entity the answer names carries a citation key (`[P:…]`, `[A:…]`, `[R:…]`, …). The server builds the set of valid keys from tool results, so a key the model invents renders as plain text. The only links the copilot renders are internal `/org/<slug>/…` routes.
+
+### 5. Threads are private to their author
+
+Doc 11 threads were visible to the whole org, per assessment. Copilot threads belong to the user who started them, because a recruiter's exploratory questions across the pipeline are more candid than a shared review. Admin audit is an open question.
+
+## The approved design — Draft A, "Focused canvas"
+
+The user chose this layout from four drafts on 2026-09-24. The other two, the morning briefing and chat with canvas, are outlined as follow-ons [07](07-morning-briefing.md) and [08](08-chat-canvas.md).
+
+**Sidebar entry** ([02](02-copilot-core.md)). A raised card above the nav groups, workspace context only:
+
+```text
+Expanded                         Collapsed rail
+┌────────────────────────────┐   ┌──────┐
+│ ▣ Acme Inc            ⌄    │   │  ▣   │
+│ ╭────────────────────────╮ │   │ ╭──╮ │
+│ │ ✦  Ask Copilot     ⌘J  │ │   │ │✦ │ │  ← primary glow ring
+│ ╰────────────────────────╯ │   │ ╰──╯ │
+│ ⌂   Overview               │   │  ⌂   │
+│ ⚇   Candidates             │   │  ⚇   │
+│ ▦   Roles                  │   │  ▦   │
+│ ⟨⟩  Assessments            │   │  ⟨⟩  │
+│ ▶   Calls                  │   │  ▶   │
+│ WORKSPACE                  │   │      │
+│ ⚙   Settings               │   │  ⚙   │
+└────────────────────────────┘   └──────┘
+```
+
+**Empty state** ([02](02-copilot-core.md) basic, [03](03-focused-canvas-polish.md) complete):
+
+```text
+┌─sidebar─┬──────────────────────────────────────────────────────────────────────────┐
+│         │ ✦ Copilot                                  [⟲ History]  [+ New chat]     │
+│         ├──────────────────────────────────────────────────────────────────────────┤
+│         │                                  ✦                                       │
+│         │                     Good afternoon, {name}                               │
+│         │        Ask anything about your roles, candidates and assessments.       │
+│         │    ╭──────────────────────────────────────────────────────────────╮      │
+│         │    │ Ask Copilot…   type @ to focus a candidate, role or assessment│      │
+│         │    │ [@ Add context]                                       [ ➤ ]  │      │
+│         │    ╰──────────────────────────────────────────────────────────────╯      │
+│         │    ┌ ▦ Pipeline ──────────┐ ┌ ⟨⟩ Assessments ─────┐ ┌ ⚇ People ─────────┐ │
+│         │    │ Which Backend leads  │ │ Who submitted this  │ │ Summarise Priya's │ │
+│         │    │ have stalled 7+ days?│ │ week, not reviewed? │ │ evidence for Staff│ │
+│         │    └──────────────────────┘ └─────────────────────┘ └───────────────────┘ │
+└─────────┴──────────────────────────────────────────────────────────────────────────┘
+```
+
+**Mid-conversation** ([03](03-focused-canvas-polish.md) steps summary, [04](04-workspace-tools-and-citations.md) citations, [05](05-mentions-and-focus.md) chips):
+
+```text
+│    ┌─────────────────────────────────────────────── you ─┐
+│    │ @Priya S. @Marcus L. compare them on the take-home   │
+│    └──────────────────────────────────────────────────────┘
+│    ✦ Copilot
+│    ▸ Read 2 assessments · 6 lookups · 4.2s                  (expands to tool cards)
+│    Here's how they approached it, side by side:
+│    ┌──────────────────┬───────────────────┬───────────────────┐
+│    │                  │ Priya S.          │ Marcus L.         │
+│    │ Commits          │ 23                │ 9                 │
+│    │ PR review        │ 3 threads [1]     │ none              │
+│    └──────────────────┴───────────────────┴───────────────────┘
+│    Sources  (1 Priya · PR #4)  (2 Priya · transcript 14:02)  (3 Marcus · a1b2c)
+│    ─ Facts only. Copilot doesn't rank candidates.
+│    ╭──────────────────────────────────────────────────────────────╮
+│    │ Ask a follow-up…                    [@Priya S. ×][@Marcus ×] │  [ ■ Stop ]
+│    ╰──────────────────────────────────────────────────────────────╯
+```
+
+## Decision log
+
+| Decision | Chosen | Rejected | Why |
+|---|---|---|---|
+| Where the copilot lives | Its own page `/org/[slug]/copilot` (+ `/copilot/[threadId]`), entered from a sidebar card and ⌘J | A global floating panel; keeping the assessment pill | The user asked for a page. A full-height page has room for tables, sources and history, and needs no mount-anywhere socket lifecycle |
+| Assessment pill | Removed entirely in 02 | Deep-link replacement; keeping both | The user's decision. One entry point, one code path |
+| Thread storage | New `copilot_thread` / `copilot_message`; drop `assessment_chat_*` in 02 | Generalizing `assessment_chat_thread` with a nullable `assessmentId` and a scope enum | The meaning changes from shared-per-assessment to private-per-user. Old tool rows replay badly (`args: null`, no `assessmentId` in args). No UI can reach the old threads once the pill goes. drizzle-kit rename prompts are interactive and error-prone |
+| Scope enforcement | Tools take ids; each call checks org ownership through an org-scoped lookup that returns a typed scope object, which the id-only helpers must then require | A closure per pinned entity; trusting pinned context | The model must choose what to read across the org. Making the guard a required input means `tsc` refuses code that skips it |
+| Tool errors | Expected `AppError`s become `isError` tool results the model can recover from | Failing the turn (today's behavior) | Model-supplied ids will be wrong sometimes, and one bad id must not kill an answer |
+| Compare | A `compare` tool returning aligned, enum-listed factual fields in input order; no scores | Letting the model compare free-form from several reads; ranking now | Facts only for now. A typed comparison is also the payload the 08 canvas reuses |
+| Ranking later | `CopilotRankingPolicy` driving prompt rule, tool set and footnote through `Record` maps | A boolean in the prompt | The change becomes additive and exhaustive: a new enum value makes `tsc` list each site that must decide |
+| Focus context | Refs on each `user_message`, resolved and relabeled on the server, stored on the user payload | A thread-level focus table | The history records what was pinned for each question, a message and its context commit atomically, and no extra table is needed |
+| Citations | The server indexes keys from tool results; the client renders only indexed keys, as internal links | Trusting keys or links in the model's text | Prompt injection through tool results (commit messages, transcripts, resumes) cannot plant links |
+| Models | Keep the free OpenRouter chain (`MODEL_RECRUITER_ASSESSMENT_CHAT*` → `MODEL_COPILOT*`) | Switching to paid ZDR models now | The user's decision for development. See the pre-launch gate below |
+| Transport | Reuse doc 11's WebSocket protocol, renamed, with an `aud` claim and an owner check | SSE; a new protocol | Cancel, attach/replay and multi-tab already work. SSE cannot carry cancel or follow-ups |
+
+## Pre-launch gate: zero data retention
+
+Doc 11 called ZDR "not negotiable", but PR #96's free chain dropped it. `src/server/ai/tool-completion.ts` sends only `provider: { require_parameters: true }`, not `OPENROUTER_PROVIDER_PREFERENCES` (`src/lib/constants/openrouter.ts`: `data_collection: "deny"`, `zdr: true`). The copilot widens what reaches the model to resumes, candidate names, emails, call notes and transcripts across the whole org. **The copilot must not be enabled for a real customer workspace until the chat sends the ZDR provider block and the model chain is re-chosen from ZDR-eligible, tool-capable models.** The free chain will almost certainly have no eligible provider under ZDR. For now it stays, by the user's decision, for development only.
+
+## Schema overview
+
+| PR | Tables | Enums |
+|---|---|---|
+| 01 | — | — |
+| 02 | new `copilot_thread`, `copilot_message`; drop `assessment_chat_thread`, `assessment_chat_message` | new `copilot_message_role`, `copilot_message_status`; drop `assessment_chat_message_role`, `assessment_chat_message_status`; `llm_call_stage` + `copilot` (keeps `recruiter_assessment_chat` for historical `llm_usage` rows) |
+| 03 | — | — |
+| 04 | — (jsonb payload gains `citations`) | — |
+| 05 | — (jsonb user payload gains `focus`) | — |
+| 06 | — | — |
+
+Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src/lib/enums/copilot.ts` in the same change. Migrations are generated by the user (`bun run db:generate`, `bun run db:migrate`) and never written by hand.
+
+## PR index
+
+| # | Doc | Goal | Depends on |
+|---|---|---|---|
+| 01 | [01-tool-loop-hardening.md](01-tool-loop-hardening.md) | Generic tool types; tool errors become results; persisted tool args; invalid-args events | — |
+| 02 | [02-copilot-core.md](02-copilot-core.md) | Copilot tables, transport, assessment tools taking ids, `search_workspace`, the page, sidebar card + ⌘J; pill and old tables removed | 01 |
+| 03 | [03-focused-canvas-polish.md](03-focused-canvas-polish.md) | History sheet, greeting and starter cards, steps summary, policy footnote | 02 |
+| 04 | [04-workspace-tools-and-citations.md](04-workspace-tools-and-citations.md) | Roles/leads/candidates/briefs/calls tools, facts-only `compare`, `CopilotRankingPolicy`, citation index and chips, safe links | 02 |
+| 05 | [05-mentions-and-focus.md](05-mentions-and-focus.md) | `@` picker and "Add context", focus refs on the wire, server-side focus resolution | 02 (04 soft) |
+| 06 | [06-talent-pool-tool.md](06-talent-pool-tool.md) | Hono-safe talent-pool search service without rerank/score; `search_talent` tool | 04 |
+| 07 | [07-morning-briefing.md](07-morning-briefing.md) | **Outline.** Draft C: deterministic "needs your attention" digest on the empty state | 03, 05 |
+| 08 | [08-chat-canvas.md](08-chat-canvas.md) | **Outline.** Draft D: pinned artifacts in a resizable canvas | 04 |
+
+The spine is 01 then 02. After 02 the pill is gone and the copilot page exists: a recruiter can press ⌘J, ask about any assessment by name, and get the same evidence-backed answers doc 11 gave, on Local assessments too. 03 makes it Draft A. 04 makes it org-wide in substance (pipeline, people, compare) and makes every answer navigable. 05 lets the recruiter steer it. 06 reaches outside the pipeline into the talent pool. 07 and 08 are the two drafts the user wants next, designed after v1 is in use.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Copilot | The org-wide recruiter assistant this series ships; the successor to doc 11's assessment chat |
+| Thread | One `copilot_thread`: a private conversation owned by one member of one organization |
+| Turn | One user message and everything the server streams in reply: segments, tool calls and results, then `done` / `canceled` / `failed` |
+| Segment | One model round's assistant text row; a turn with tool calls has several (PR #96) |
+| Focus ref | `{ kind, id }` pinned by the recruiter through `@` or "Add context", sent on `user_message` |
+| Focus entity | A focus ref after server resolution: `{ kind, id, label }`, label read from the database |
+| Scope guard | An org-scoped lookup (`requireCopilotAssessment`, …) returning a typed scope that data helpers require as input |
+| Citation key | A bracketed token in answer text (`[P:<id>]`, `[A:<id>/E:<key>]`) that the client renders as a source chip if the server indexed it |
+| Ranking policy | `CopilotRankingPolicy`; `FactsOnly` in v1 |
+
+## Open questions
+
+- **Old thread data.** Drop `assessment_chat_*` rows in 02 (recommended; beta volume, unreachable once the pill goes) or export them first with a one-off script?
+- **ZDR model choice and budget** before any customer workspace is enabled (see the gate above).
+- **Private threads vs admin audit.** Should Owners/Admins be able to read members' copilot threads?
+- **Rate limits.** 40 turns per user per hour and 200 per org per hour are proposed. Should they count model requests rather than messages, as doc 11 intended?
+- **Are model-derived judgements "facts"?** Prompt scores and workbench metric tiers are model outputs. They are excluded from `compare` in v1 but allowed in single-assessment overviews.
+- **Where the ranking policy lives** when ranking arrives: an org setting, a per-role setting, or a flag.
+- **Talent pool (06).** Is it in v1, and may it name people outside the org's pipeline?
+- **⌘J vs Ctrl+J.** Chrome and Firefox on Windows bind Ctrl+J to Downloads, and `preventDefault` coverage varies by browser.
+- **Large orgs.** `listWorkspaceCandidates` loads everything into memory. Does it need a SQL-paged variant before launch?
+- **Single-instance hub.** The live-turn hub is in-process, so all sockets for a thread must reach one Hono instance. This is carried over from doc 11.
+- **Empty threads.** A thread whose first send fails still exists. Is a cleanup job worth it?

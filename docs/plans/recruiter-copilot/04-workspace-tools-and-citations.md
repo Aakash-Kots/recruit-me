@@ -1,0 +1,231 @@
+# 04 — Workspace tools, facts-only compare, and citations
+
+## Context
+
+After [02](02-copilot-core.md), the copilot can find an assessment by name and read deep into it. It cannot yet answer the questions that make it org-wide:
+- *"Which Backend leads have stalled for a week?"*
+- *"Who's on my calendar tomorrow?"*
+- *"Put Priya and Marcus side by side."*
+
+This PR adds the workspace tools that answer them, a `compare` tool that lays out facts without a verdict, and the `CopilotRankingPolicy` hook that will let ranking arrive later without a rewrite. It also turns every entity the copilot names into a **citation chip** that links to the page in the app. The citations are indexed on the server, and only internal links are rendered.
+
+## Depends on
+
+- [02](02-copilot-core.md): `buildCopilotTools`, `requireCopilotAssessment`, `search-copilot-entities.ts`, `copilotMessagePayloadSchema`, the `done` frame.
+- [03](03-focused-canvas-polish.md): turn grouping, `COPILOT_TOOL_ENTITY_ARG`, `COPILOT_POLICY_FOOTNOTE`, and the starter constant this PR updates. This is a soft dependency; if 04 lands first, drop the 03 rows from the file table.
+- Org services, every one of which already takes `{ organizationId, actorUserId, … }` and has no Next.js imports, so the Hono process can call them:
+
+| Service | Path |
+|---|---|
+| `listRoles` | `src/server/services/roles/list-roles.ts` |
+| `loadRoleBoard` | `src/server/services/roles/load-role-board.ts` |
+| `listWorkspaceCandidates` | `src/server/services/candidates/list-workspace-candidates.ts` |
+| `loadCandidatePerson` | `src/server/services/candidates/load-candidate-person.ts` |
+| `loadLeadDetail` | `src/server/services/leads/load-lead-detail.ts` |
+| `listCandidateLeads` | `src/server/services/leads/list-candidate-leads.ts` |
+| `listOrganizationAssessments` | `src/server/services/assessments/list-organization-assessments.ts` |
+| `listBriefs`, `loadBrief` | `src/server/services/assessment-briefs/` |
+| `listOrganizationCalls` | `src/server/services/calls/list-organization-calls.ts` |
+
+- The route builders in `src/lib/helpers/routes/build-org-route.ts`: `buildOrgCandidateRoute`, `buildOrgAssessmentRoute`, `buildOrgRoleRoute`, `buildOrgLeadRoute`, `buildOrgBriefRoute`.
+- `ASSESSMENT_DETAIL_SECTION_PARAM` (`src/lib/constants/assessments.ts`) and `AssessmentDetailSection` (`src/lib/enums/assessments.ts`).
+- `MarkdownContent` (`src/shared-components/markdown-content.tsx`).
+
+## Reconciliation with what shipped
+
+- **`MarkdownContent` renders every link as `target="_blank"`** with whatever `href` the Markdown carried. Tool results include text written by candidates: commit messages, transcripts, resumes and lead notes. So a prompt-injected `[click here](https://evil.example)` in the model's answer is a live external link today. The copilot must not render it.
+- **Doc 11's evidence keys (`E:`, `M:`, `C:`) are unqualified.** They were unambiguous with one assessment in scope, but across a workspace `E:123` doesn't say which assessment it belongs to. The key builders are qualified here (below).
+- **The claim verdicts on `CandidatePersonDetail.evidence` and `LeadDetail`** (`searchTerminalVerdictSchema`: `verdict`, `confidence`, `rationale`) are model adjudications of resume claims. They are *verification*, not ranking, but they are still model output. They appear in single-entity reads, labeled as such, and are excluded from `compare` (README open question 5).
+- **`listWorkspaceCandidates` loads the whole tracked list into memory.** The `list_candidates` tool filters and pages in memory for now. README open question 9 tracks a SQL-paged variant.
+
+## Workspace tools
+
+All of them live in `src/server/services/copilot/build-workspace-tools.ts`.
+- **What each tool adds.** It calls one org service and then **projects** the result to a compact, model-facing row type in `src/lib/types/copilot.ts`. Fields the model has no use for are dropped (`callLinks`, `members`, the stage-move menu), long text is trimmed, and each row gets its citation key.
+- **Why this isn't a pass-through wrapper.** The projection is the policy: it bounds tokens and decides what the model may see, which exempts these tools from the "no simple wrapper" rule.
+- **Foreign ids.** An id outside the org makes the service throw its domain `NotFoundError`, which [01](01-tool-loop-hardening.md) turns into an `isError` result.
+
+| Tool | Input | Service | Returns (projection) |
+|---|---|---|---|
+| `list_roles` | `{ }` | `listRoles` | `CopilotRoleRow[]`: id, name, category, open lead count per stage |
+| `get_role_pipeline` | `{ roleId, stalledForDays: int \| null }` | `loadRoleBoard` | stages in board order; each lead with name, stage, `daysInStage`, latest assessment status and next call. `stalledForDays` keeps only leads whose `daysInStage` ≥ N, computed in the tool from the board's stage-entry timestamps |
+| `list_candidates` | `{ query: string \| null, roleId: uuid \| null, cursor: int \| null, limit: int \| null }` | `listWorkspaceCandidates` | `CopilotCandidateRow[]`: candidateProfileId, name, headline, each lead as role + stage + status, latest assessment status, next call; in-memory name `query` filter and offset paging |
+| `get_candidate` | `{ candidateProfileId }` | `loadCandidatePerson` | leads, assessments (summary), next call, resume summary and experience trimmed to `COPILOT_RESUME_MAX_CHARS`, verified claims as `{ statement, verdict }` under a `claimVerification` key (no confidence or rationale) |
+| `get_lead` | `{ leadId }` | `loadLeadDetail` | header, candidate, timeline (stage moves with dates), notes (author, date, body trimmed); no `callLinks`, `members` or `stages` menu |
+| `list_assessments` | `{ status: AssessmentStatus \| null, briefId: uuid \| null, updatedSince: iso \| null, needsHumanReview: bool \| null }` | `listOrganizationAssessments` | `CopilotAssessmentRow[]`: id, candidate, brief, status, environment, due/overdue, submitted at, and whether a human review exists |
+| `list_briefs` | `{ }` | `listBriefs` | id, title, expected hours, issued count |
+| `get_brief` | `{ briefId }` | `loadBrief` | title, expected hours, brief body trimmed, rubric headings |
+| `list_calls` | `{ from: iso \| null, to: iso \| null }` | `listOrganizationCalls` | calls in range (default: today through 7 days), with candidate, role, time and attendees |
+
+Notes:
+- **Every input schema is strict**, with `.nullable()` for optional fields, in `src/lib/schemas.ts` beside 02's tool inputs.
+- **`now` for services that need it** (`loadRoleBoard`, `loadCandidatePerson`, `loadLeadDetail`) comes from the turn context, so every tool in one turn agrees on "today".
+- **`needsHumanReview`** is `status = submitted` with no human-review row. Today that needs a second query per page; add it to `listOrganizationAssessments` as an optional filter rather than filtering in the tool.
+- **Call times** are shown in the call's own `displayTimeZone`, with the zone named, so "11:00" means what the recruiter scheduled.
+- **Lead notes are member-written, but untrusted all the same.** They arrive through the same `wrapToolResultForModel` fence as every other result.
+
+`search_workspace` gains `CopilotEntityKind.Lead` (label "Candidate · Role") and `CopilotEntityKind.Brief`.
+
+## `compare`: facts side by side
+
+```ts
+compare {
+  kind: CopilotCompareKind,            // Assessment | Candidate
+  ids: string[],                       // 2..COPILOT_COMPARE_MAX_SUBJECTS (4), deduplicated, order kept
+  fields: CopilotCompareField[] | null // null → the kind's default set
+}
+→ CopilotComparison = {
+    kind,
+    subjects: { id, label, citationKey }[],               // input order, never sorted
+    rows: { field, label, cells: CopilotCompareCell[] }[] // one cell per subject, same order
+  }
+// CopilotCompareCell = { value: string | number | null, unit: CopilotCompareUnit | null, citationKey: string | null, note: string | null }
+```
+
+**Fields.** `COPILOT_COMPARE_FIELDS: Record<CopilotCompareKind, readonly CopilotCompareField[]>` lists every field a kind allows. They are all counts, dates, statuses or durations read from the record:
+
+| Kind | Fields |
+|---|---|
+| Assessment | status, environment, submitted at, active hours vs expected hours, commit count, pull request count, review thread count, human review present, agent session count\*, prompt count\*, terminal command count\* |
+| Candidate | roles and stages, days in current stage, assessments issued / submitted, latest assessment status, next call, last activity |
+
+\* Behavioral fields need behavioral disclosure. Without it the cell is `null` with a `note` ("not captured: Local assessment"). The comparison never fails because one subject lacks data.
+
+**Excluded by construction:** prompt quality scores, metric tiers, claim verdicts, and anything else a model produced. There is no `CopilotCompareField` for them, so the tool can't return them, whatever the prompt says. That is enforced by types, not by the prompt.
+
+**Guards and computation.**
+- Every id goes through the kind's scope guard: `requireCopilotAssessment` for assessments, and for candidates `loadCandidatePerson`, which only resolves people with a lead in this org.
+- A foreign id fails the whole call with `isError`, naming the bad id. A comparison with a hole in it would mislead.
+- The service is `src/server/services/copilot/compare-copilot-subjects.ts`. It computes cells with the same counting helpers the single-entity tools use, so a number in a comparison always matches the number in the overview.
+
+**Rendering.**
+- The model is told to render the comparison as a Markdown table in subject order, with the subjects' citation keys in the header and cell keys where given.
+- The raw `CopilotComparison` stays on the tool row. [08](08-chat-canvas.md) renders it natively in the canvas, and this PR does not.
+
+## `CopilotRankingPolicy`
+
+```ts
+// src/lib/enums/copilot.ts
+/** What the copilot may conclude when it puts candidates side by side. */
+export enum CopilotRankingPolicy { FactsOnly = "facts_only" }
+```
+
+The three `Record` sites:
+
+| Constant | Where | FactsOnly value |
+|---|---|---|
+| `COPILOT_POLICY_PROMPT_RULES` | `src/lib/constants/copilot.ts`, read by `build-copilot-messages.ts` | "Never rank, score, shortlist, recommend or say who is stronger. When asked, present facts side by side with `compare` in the order the user gave, then say the choice is theirs." |
+| `COPILOT_POLICY_TOOLS` | `src/lib/constants/copilot.ts`, read by `build-copilot-tools.ts` | every tool except those reserved for ranking policies (none exist yet) |
+| `COPILOT_POLICY_FOOTNOTE` | 03 | "Facts only. Copilot doesn't rank candidates." |
+
+**Resolving the policy.** `run-copilot-turn.ts` sets it once per turn from `COPILOT_DEFAULT_RANKING_POLICY`. When ranking arrives, that single line becomes an org or role setting (README open question 6), and adding e.g. `RankWithRubric` fails `tsc` at all three `Record`s until each decides.
+
+**Refusals.** A user asking "who's best?" gets the comparison plus one sentence handing the choice back. This is prompt-driven. There is no refusal classifier.
+
+## Citations
+
+### Keys
+
+| Key | Entity | Emitted by |
+|---|---|---|
+| `P:<candidateProfileId>` | person | `get_candidate`, `list_candidates`, `get_lead`, `get_role_pipeline`, `compare` |
+| `A:<assessmentId>` | assessment | overview, `list_assessments`, `compare` |
+| `R:<roleId>` | role | `list_roles`, `get_role_pipeline` |
+| `L:<leadId>` | lead | `get_lead`, `get_role_pipeline`, `list_candidates` |
+| `B:<briefId>` | brief | `list_briefs`, `get_brief` |
+| `A:<assessmentId>/E:<eventId>` · `/M:<metricKey>` · `/C:<sha>` | evidence inside an assessment | the doc 11 assessment tools and `resolve_evidence` |
+
+**Qualifying doc 11's keys.** The evidence-key builders in `src/server/services/copilot/helpers.ts` take the scope and emit fully qualified keys. `resolve_evidence` accepts qualified keys only. The system prompt's citation rule becomes: *"Cite every entity and fact with its key in square brackets, exactly as a tool gave it, e.g. `[P:…]`, `[A:…/E:…]`. Never write URLs. The app turns keys into links."*
+
+### Server-side index
+
+- **Collecting.** `defineCopilotTool<TInput, TResult>` (`src/server/services/copilot/define-copilot-tool.ts`) wraps 01's `defineTool` with a required `cite: (result: TResult) => CopilotCitation[]`. After a successful `execute` it adds the result's citations to the turn's `CopilotCitationCollector`, a `Map<key, CopilotCitation>` created by `run-copilot-turn.ts` and passed into `buildCopilotTools`.
+  - `cite` is required, so a new tool can't forget it.
+  - The collector is orchestration the generic loop doesn't know about, which keeps `tool-completion.ts` free of copilot concepts.
+- **Citation shape.** `CopilotCitation` is a discriminated union on `kind: CopilotCitationKind` (`Person | Assessment | Role | Lead | Brief | Evidence`).
+  - It carries the target ids and a **server-written label** ("Priya S.", "Priya S. · PR #4", "Marcus L. · transcript 14:02").
+  - `Evidence` also carries `assessmentId`, `evidenceKind` (`E | M | C`) and `section: AssessmentDetailSection`, chosen by the tool: `E`/`M` → `WorkingWithAi`, `C` → `Delivered`.
+- **Filtering.** When each segment completes, `extractCopilotCitationKeys(text)` (`src/lib/helpers/copilot/extract-copilot-citation-keys.ts`, pure) finds bracketed keys. The segment row stores `citations`: the collector's entries **for keys that are both in the text and in the collector**, in order of first appearance.
+- **Invented keys.** A key the model made up is not in the collector, so it gets no chip and renders as plain text.
+- **Recovery.** The collector lives only for one turn. A key the model reuses from an earlier turn without re-reading has no entry. That is deliberate: re-cite, or it's plain text.
+- **Wire.** The copilot text payload gains `citations: z.array(copilotCitationSchema).default([])`, which is jsonb with no migration. The segment-completion frame and `done` carry the segment's and turn's citations, and the reducer attaches them to the rows.
+
+### Rendering
+
+- **`MarkdownContent` passthrough.** It gains an optional `components?: Components` prop, merged over its defaults. Every existing caller is unchanged. The copilot passes its own `a`.
+- **Chips.** `copilot-message.tsx` preprocesses the text, replacing each indexed `[KEY]` with `[n](#copilot-cite-n)`. Numbers are per turn, by first appearance. The copilot `a` renderer matches `#copilot-cite-` and renders a superscript chip: a `Badge` inside a `Link` with a `Tooltip` showing the label.
+- **Sources row.** It sits under the turn, listing `(n Label)` chips in order. It is `copilot-sources.tsx`, and clicking a chip navigates in the same tab.
+- **Hrefs.** `resolveCopilotCitationHref({ citation, slug })` (`src/lib/helpers/copilot/resolve-copilot-citation-href.ts`, pure) maps each kind to its route builder. Evidence becomes `buildOrgAssessmentRoute(...)?section=<section>`, the side-sheet deep link the assessment page already honors.
+- **Any other link** in model text goes through `isInternalOrgHref({ href, slug })` (`src/lib/helpers/copilot/is-internal-org-href.ts`, pure). It parses against a dummy origin, requires same-origin, a pathname starting `/org/<slug>/`, and no protocol-relative or backslash tricks.
+  - A pass renders as a Next `Link`, in the same tab.
+  - A fail renders as **plain text with no href**, followed by a muted "(link removed)", and never as an `<a>`.
+- **Streaming.** The chip preprocessing runs on completed segments only. A streaming segment renders keys as plain text until its citations arrive, which avoids chips flickering in and out mid-stream.
+
+## Starters
+
+`COPILOT_STARTER_GROUPS` (03) switches to the wireframe's org-level questions, now that the tools can answer them:
+- **Pipeline:** "Which leads have been stuck in a stage for over a week?", "What's on my calendar this week?"
+- **Assessments:** "Who submitted this week and hasn't been reviewed?", "Which assessments are overdue?"
+- **People:** "Summarise {most recent candidate}'s evidence", filled in server-side from the newest lead, or skipped if there is none. Also "Compare the last two submissions for {role}".
+
+## Files added / changed
+
+| Path | Change |
+|---|---|
+| `src/server/services/copilot/build-workspace-tools.ts` | **new** |
+| `src/server/services/copilot/compare-copilot-subjects.ts` | **new** |
+| `src/server/services/copilot/define-copilot-tool.ts` | **new** |
+| `src/server/services/copilot/{build-copilot-tools,build-assessment-tools,helpers,run-copilot-turn,search-copilot-entities}.ts` | wire workspace tools, collector and policy; qualified evidence keys; `cite` on every assessment tool; Lead and Brief search |
+| `src/server/services/assessments/list-organization-assessments.ts` | optional `updatedSince`, `needsHumanReview` filters |
+| `src/lib/enums/copilot.ts` | `CopilotRankingPolicy`, `CopilotCompareKind`, `CopilotCompareField`, `CopilotCompareUnit`, `CopilotCitationKind`, `CopilotEvidenceKind`; new `CopilotToolName` values |
+| `src/lib/constants/copilot.ts` | `COPILOT_POLICY_PROMPT_RULES`, `COPILOT_POLICY_TOOLS`, `COPILOT_COMPARE_FIELDS`, `COPILOT_COMPARE_MAX_SUBJECTS`, `COPILOT_RESUME_MAX_CHARS`, starters, and `COPILOT_TOOL_ENTITY_ARG` entries for the new tools |
+| `src/lib/types/copilot.ts` | row projections, `CopilotComparison`, `CopilotCitation`, `CopilotCitationCollector` |
+| `src/lib/schemas.ts` | the new tool inputs, `copilotCitationSchema`, `citations` on the text payload and the frames |
+| `src/lib/helpers/copilot/{extract-copilot-citation-keys,resolve-copilot-citation-href,is-internal-org-href}.ts` | **new**, pure |
+| `src/lib/helpers/copilot/build-copilot-messages.ts` | policy rules from the `Record`; the citation rule |
+| `src/lib/helpers/copilot/reduce-copilot.ts` | attach citations |
+| `src/shared-components/markdown-content.tsx` | optional `components` passthrough |
+| `src/app/org/[orgSlug]/copilot/components/{copilot-message,copilot-sources}.tsx` | chips, sources row, safe `a` |
+| `tests/unit/copilot/*` | see Verification |
+
+## Key decisions
+
+- **Projections, not raw service output.** Service types are shaped for pages, with menus, member lists and form data. Sending them to the model wastes tokens and risks leaking fields no one decided to expose.
+- **`compare` is a tool, not a prompt pattern.** A typed field list is the only way "facts only" survives a determined prompt. It also gives 08 a structured payload.
+- **The citation collector is per turn and server-built.** The client never trusts a key the server didn't see come out of a tool in the same turn.
+- **Unsafe links become plain text, not a warning link.** An interstitial is still a click away from a phishing page, and the copilot has no reason to link off-site.
+
+## Rejected alternatives
+
+- **Letting the model assemble comparisons from several reads.** The model can do it, but nothing then stops it adding "Priya is clearly stronger".
+- **A `remark` plugin for chips.** It is cleaner in theory, but it needs a custom mdast node type, and a string preprocess over completed text is simpler and fully tested.
+- **Opening citation links in a new tab.** Recruiters move between the copilot and the record, and History brings them back to the thread. A same-tab link keeps the back button meaningful.
+
+## Verification
+
+- `bun run check` passes.
+- Unit:
+  - `extract-copilot-citation-keys`: all key shapes, nested brackets, keys inside code spans (ignored), duplicates.
+  - `is-internal-org-href` accepts `/org/acme/roles/x`. It rejects:
+    - other orgs' paths;
+    - `https://evil.example`, `//evil.example`, `/\evil.example`;
+    - `javascript:` hrefs;
+    - `/org/acme` followed by an encoded `..`.
+  - `resolve-copilot-citation-href`: every kind, including the evidence `?section=`.
+  - `compare-copilot-subjects` (stubbed database):
+    - input order is kept;
+    - a subject without disclosure gives `null` cells with a note;
+    - a foreign id gives `isError`;
+    - no field outside `COPILOT_COMPARE_FIELDS[kind]` is accepted.
+  - Each workspace tool with a foreign id returns `isError`, not a throw.
+  - Reducer: citations attach to the right segment.
+- By hand:
+  - "Which leads have stalled more than 7 days?" returns a list whose names are chips, and clicking one opens the lead.
+  - "Compare Priya and Marcus on their take-homes" returns a table in that order with the footnote and no verdict.
+  - "Who's better?" returns facts and hands the choice back.
+  - Seed a commit message containing `[see docs](https://evil.example)` and ask about it: the answer shows "see docs (link removed)" with no anchor.
+
+## Open questions
+
+- README questions 5 (model-derived judgements), 6 (where the policy lives) and 9 (SQL paging).
+- **Exact-event deep links.** The assessment page opens sections, not individual events. Should the side sheets gain `?event=<id>` highlighting so `E:` chips land on the row?
