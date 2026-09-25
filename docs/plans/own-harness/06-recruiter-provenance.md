@@ -8,7 +8,7 @@ Recruiters and candidates always know which signals were self-reported by the ca
 
 - 01 (environment value, harness source, provenance-aware nulls, `count-session-events-by-source.ts`, `hasActivity`).
 - Grows with 02 (transcript rows without enrichment), 03 (`redactedOnDevice` and enrichment notes), 04 (editor kinds under the harness source), 05 (provider values).
-- Existing: `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx` (`WorkbenchSection`, the events link), `src/lib/types/workbench.ts` (`WorkbenchDisclosure`, `WorkbenchCoverageView`), `src/server/services/workbench/load-workbench-disclosure.ts`, `resolve-workbench-disclosure.ts`, `src/server/services/recruiter-chat/build-assessment-tools.ts`, `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress.tsx`, `src/app/org/[orgSlug]/assessments/[assessmentId]/events/components/session-events-panel.tsx`.
+- Existing: `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx` (`WorkbenchSection`, the events link), `src/lib/types/workbench.ts` (`WorkbenchDisclosure`, `WorkbenchCoverageView`), `src/server/services/workbench/load-workbench-disclosure.ts`, `resolve-workbench-disclosure.ts`, `src/server/services/copilot/build-assessment-tools.ts`, `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress.tsx`, `src/app/org/[orgSlug]/assessments/[assessmentId]/events/components/session-events-panel.tsx`.
 
 ---
 
@@ -64,7 +64,7 @@ None.
 | `src/lib/helpers/workbench/describe-coverage.ts` | **new** — coverage note and per-metric reasons |
 | `src/lib/constants/workbench.ts` | Reason strings keyed by metric |
 | `src/server/services/workbench/load-workbench-disclosure.ts` | Fills the new coverage fields |
-| `src/server/services/recruiter-chat/build-assessment-tools.ts` | Coverage in tool descriptions and results |
+| `src/server/services/copilot/build-assessment-tools.ts` | Coverage in tool descriptions and results |
 | `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx` | Titles, note, link label, `MetricAbsentReason` |
 | `src/app/org/[orgSlug]/assessments/[assessmentId]/components/metric-absent-reason.tsx` | **new** |
 | Session list and transcript viewer components under the same directory | Provider badge, enrichment marker, redaction banner |

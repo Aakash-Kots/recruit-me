@@ -1,0 +1,371 @@
+import type {
+  AssessmentDisclosureVersion,
+  AssessmentEnvironment,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import type {
+  CopilotConnectionStatus,
+  CopilotDispatchKind,
+  CopilotMessagePayloadKind,
+  CopilotMessageRole,
+  CopilotMessageStatus,
+  CopilotSearchHitKind,
+  CopilotThreadAccess,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
+import type {
+  AgentMessageRole,
+  ReasoningConfidence,
+  ReasoningStepKind,
+} from "@/lib/enums/workbench";
+import type {
+  CopilotEntity,
+  CopilotMessagePayload,
+  CopilotServerFrame,
+  ReasoningEdge,
+  ReasoningOpenThread,
+} from "@/lib/schemas";
+import type {
+  AssessmentMetrics,
+  AssessmentMilestones,
+} from "@/lib/types/assessments";
+import type {
+  WorkbenchMetricsView,
+  WorkbenchPromptView,
+} from "@/lib/types/workbench";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+/** The claims to sign plus the secret to sign them with. */
+export type MintCopilotAccessTokenInput = {
+  threadId: string;
+  organizationId: string;
+  userId: string;
+  access: CopilotThreadAccess;
+  /** The HMAC secret, passed in so this bundle-safe module never reads env. */
+  accessSecret: string;
+};
+
+/** A minted token and the epoch-ms it expires, so the client can refresh in time. */
+export type MintedCopilotAccessToken = {
+  token: string;
+  expiresAt: number;
+};
+
+/** A token to verify plus the secret it should have been signed with. */
+export type VerifyCopilotAccessTokenInput = {
+  token: string;
+  accessSecret: string;
+};
+
+/** What `mintCopilotAccess` returns to the client to open the socket. */
+export type CopilotAccess = {
+  threadId: string;
+  wsUrl: string;
+  token: string;
+};
+
+// The org and the actor gate every read; the guard proves the assessment is this
+// workspace's before any evidence helper is handed its id.
+/** An assessment the copilot has confirmed the workspace owns, with its disclosure. */
+export type CopilotAssessmentScope = {
+  assessmentId: string;
+  organizationId: string;
+  environment: AssessmentEnvironment;
+  status: AssessmentStatus;
+  disclosureVersion: AssessmentDisclosureVersion;
+};
+
+// Search merges several kinds into one recency order, so each match keeps the
+// timestamp it sorts by until the merged list is cut to the limit.
+/** A workspace record a copilot query found, with when it last changed. */
+export type CopilotEntityMatch = CopilotEntity & {
+  updatedAt: Date;
+};
+
+/** The results `search_workspace` returns, most recently updated first. */
+export type CopilotEntitySearchResults = {
+  matches: CopilotEntity[];
+};
+
+// A history row as the model-message builder consumes it: the persisted row minus
+// its infrastructure columns, so the pure builder never imports the DB row type.
+/** One persisted copilot message reduced to what rebuilding the model transcript needs. */
+export type CopilotHistoryMessage = {
+  ordinal: number;
+  role: CopilotMessageRole;
+  status: CopilotMessageStatus;
+  payload: CopilotMessagePayload;
+};
+
+/** A rendered user prompt with the entities pinned to it. */
+export type CopilotUserMessageView = {
+  kind: CopilotMessagePayloadKind.User;
+  ordinal: number;
+  /** Streaming while optimistic; `user_accepted` completes it with the server's copy. */
+  status: CopilotMessageStatus;
+  text: string;
+  /** The draft's chips while optimistic, then the ones the server resolved. */
+  focus: CopilotEntity[];
+};
+
+/** A rendered assistant answer: one model round's prose and reasoning. */
+export type CopilotTextMessageView = {
+  kind: CopilotMessagePayloadKind.Text;
+  ordinal: number;
+  status: CopilotMessageStatus;
+  text: string;
+  /** The model round's thinking; empty on non-reasoning rounds. */
+  reasoning: string;
+};
+
+/** A rendered tool row: one call and its truncated result, shown as a card. */
+export type CopilotToolMessageView = {
+  kind: CopilotMessagePayloadKind.Tool;
+  ordinal: number;
+  /** Streaming until the result lands; failed when the turn died first. */
+  status: CopilotMessageStatus;
+  callId: string;
+  name: CopilotToolName;
+  args: unknown;
+  /** Null until the `tool_result` frame or the persisted row supplies it. */
+  result: string | null;
+  truncated: boolean;
+  /** The call failed recoverably and `result` is the error the model was shown. */
+  isError: boolean;
+};
+
+/** One row the copilot renders, discriminated on payload kind. */
+export type CopilotMessageView =
+  | CopilotUserMessageView
+  | CopilotTextMessageView
+  | CopilotToolMessageView;
+
+/** A loaded thread's identity, the viewer's access, and its full message history. */
+export type LoadedCopilotThread = {
+  threadId: string;
+  title: string;
+  access: CopilotThreadAccess;
+  /** The author's name, shown to a reading manager; null when the account is gone. */
+  authorName: string | null;
+  messages: CopilotMessageView[];
+};
+
+/** Why the socket stopped for good, and whether a retry could still help. */
+export type CopilotConnectionClosure = {
+  reason: string;
+  /** False when the thread is gone or not the viewer's, so only a new chat helps. */
+  canReconnect: boolean;
+};
+
+/** The copilot reducer's state for the one thread the page is showing. */
+export type CopilotState = {
+  threadId: string | null;
+  /** Rendered rows, kept sorted by ordinal. */
+  messages: CopilotMessageView[];
+  /** The highest server `seq` folded, replayed from on reconnect; null before any. */
+  lastSeq: number | null;
+  connection: CopilotConnectionStatus;
+  /** Set once the socket has given up; cleared by the next load or reset. */
+  closure: CopilotConnectionClosure | null;
+  /** True while an assistant turn is streaming, so the composer shows Stop. */
+  isTurnActive: boolean;
+  /** A turn-level failure message, cleared when the next turn starts. */
+  error: string | null;
+};
+
+/** What the copilot socket hook needs to authorize and open its stream. */
+export type UseCopilotSocketInput = {
+  organizationId: string;
+  orgSlug: string;
+  /** The thread the server page loaded, or null on a fresh `/copilot`. */
+  initialThread: LoadedCopilotThread | null;
+};
+
+/** The thread state the copilot socket hook folds, and the actions that drive it. */
+export type CopilotSocketHandle = {
+  state: CopilotState;
+  /** Send a prompt with its pinned focus, creating the thread on the first send. */
+  sendMessage: (text: string, focus: CopilotEntity[]) => void;
+  /** Abort the in-flight turn; the server persists whatever it had streamed. */
+  cancel: () => void;
+  /** Reload the thread and open a fresh socket after the hook gave up. */
+  reconnect: () => void;
+};
+
+/** One action the copilot reducer folds into `CopilotState`. */
+export type CopilotDispatch =
+  | {
+      kind: CopilotDispatchKind.ThreadLoaded;
+      thread: LoadedCopilotThread;
+    }
+  | {
+      kind: CopilotDispatchKind.ConnectionChanged;
+      connection: CopilotConnectionStatus;
+    }
+  | {
+      kind: CopilotDispatchKind.ConnectionClosed;
+      closure: CopilotConnectionClosure;
+    }
+  // Optimistic: the recruiter sees their prompt and chips before the socket persists
+  // them; `user_accepted` then swaps in the server's row at its real ordinal.
+  | {
+      kind: CopilotDispatchKind.UserMessageSent;
+      text: string;
+      focus: CopilotEntity[];
+    }
+  | {
+      kind: CopilotDispatchKind.ServerFrame;
+      frame: CopilotServerFrame;
+    }
+  // The client watchdog fired: a turn went silent with no terminal frame, so the
+  // streaming row is failed locally and the recruiter is offered a retry.
+  | { kind: CopilotDispatchKind.TurnTimedOut; message: string };
+
+// /////////////////////////////////////////////
+/* Types — tool results */
+// /////////////////////////////////////////////
+
+// Counts of everything the other tools can page through, so the model can decide
+// whether a listing is worth fetching before it spends a tool turn on one.
+/** How many of each record the assessment holds, for `get_assessment_overview`. */
+export type CopilotOverviewCounts = {
+  commits: number;
+  pullRequests: number;
+  prompts: number;
+  agentSessions: number;
+};
+
+/** The curated assessment summary `get_assessment_overview` returns. */
+export type CopilotOverview = {
+  title: string;
+  briefVersion: number;
+  status: AssessmentStatus;
+  disclosureVersion: number | null;
+  candidateName: string;
+  dueAt: string | null;
+  isOverdue: boolean;
+  milestones: AssessmentMilestones;
+  metrics: AssessmentMetrics;
+  /** Present only on a V2 assessment whose workbench mirror is available. */
+  workbenchMetrics: WorkbenchMetricsView | null;
+  counts: CopilotOverviewCounts;
+};
+
+/** One counted commit as `list_commits` returns it, keyed by its sha. */
+export type CopilotCommit = {
+  /** `C:<sha>`. */
+  key: string;
+  sha: string;
+  /** The first line of the commit message. */
+  summary: string;
+  authoredAt: string;
+  additions: number;
+  deletions: number;
+  isCandidateAuthored: boolean;
+  isBaseline: boolean;
+};
+
+/** One cursor-paged page of commits. */
+export type CopilotCommitPage = {
+  commits: CopilotCommit[];
+  /** The cursor to pass for the next page, or null at the end. */
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+/** One prompt as `list_prompts` returns it, keyed by its session event. */
+export type CopilotPromptEntry = {
+  /** `E:<sessionEventId>`. */
+  key: string;
+  prompt: WorkbenchPromptView;
+};
+
+/** One cursor-paged page of prompts. */
+export type CopilotPromptPage = {
+  prompts: CopilotPromptEntry[];
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+/** One terminal command as `list_terminal_commands` returns it, keyed by its event. */
+export type CopilotTerminalCommand = {
+  /** `E:<sessionEventId>`. */
+  key: string;
+  command: string;
+  worktreeName: string | null;
+  exitCode: number | null;
+  durationMs: number | null;
+  occurredAt: string;
+};
+
+/** One cursor-paged page of terminal commands. */
+export type CopilotTerminalCommandPage = {
+  commands: CopilotTerminalCommand[];
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+/** One compacted transcript row as `get_transcript_window` returns it. */
+export type CopilotTranscriptRow = {
+  /** `M:<agentSessionId>#<ordinal>`. */
+  key: string;
+  ordinal: number;
+  role: AgentMessageRole;
+  occurredAt: string;
+  /** A single collapsed line; edit bodies and non-error tool output are dropped. */
+  text: string;
+};
+
+/** A bounded window of one agent session's compacted transcript. */
+export type CopilotTranscriptWindow = {
+  rows: CopilotTranscriptRow[];
+  /** True when the requested span was clamped to the row cap. */
+  clampedToLimit: boolean;
+};
+
+/** One reasoning node with its evidence rendered as resolvable keys. */
+export type CopilotReasoningNode = {
+  id: string;
+  kind: ReasoningStepKind;
+  title: string;
+  summary: string;
+  startedAt: string;
+  endedAt: string;
+  confidence: ReasoningConfidence;
+  evidenceKeys: string[];
+};
+
+/** The latest reasoning-graph snapshot as `get_reasoning_graph` returns it. */
+export type CopilotReasoningGraph = {
+  nodes: CopilotReasoningNode[];
+  edges: ReasoningEdge[];
+  /** Null when the caller did not ask for the narrative. */
+  narrative: string | null;
+  openThreads: ReasoningOpenThread[];
+  asOf: string;
+  isFinal: boolean;
+};
+
+/** One key `resolve_evidence` was asked about and what it points at. */
+export type CopilotEvidenceResolution = {
+  key: string;
+  found: boolean;
+  /** A compact one-line rendering of the underlying item, or null when not found. */
+  summary: string | null;
+};
+
+/** One `search_activity` hit, keyed so the recruiter can resolve or cite it. */
+export type CopilotSearchHit = {
+  key: string;
+  kind: CopilotSearchHitKind;
+  /** The matched text, clipped to a short span around nothing in particular. */
+  snippet: string;
+};
+
+/** The hits `search_activity` returns, newest and most relevant first. */
+export type CopilotSearchResults = {
+  hits: CopilotSearchHit[];
+};

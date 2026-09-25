@@ -9,7 +9,7 @@ import { toStrictJsonSchema } from "@/lib/helpers/ai/to-strict-json-schema";
 import {
   truncateToolResult,
   wrapToolResultForModel,
-} from "@/lib/helpers/recruiter-chat/format-tool-result";
+} from "@/lib/helpers/copilot/format-tool-result";
 import type {
   AccumulatedToolCall,
   ToolCompletionEvent,
@@ -314,7 +314,7 @@ export async function* runToolCompletion<TName extends string>(
     // the socket handler maps it to a canceled frame.
     if (error instanceof APIUserAbortError) throw error;
     const message = describeFailure(input.models, error);
-    console.error(`[assessment-chat] tool loop failed: ${message}`);
+    console.error(`[tool-completion] tool loop failed: ${message}`);
     yield { kind: ToolCompletionEventKind.Failed, message };
   }
 }

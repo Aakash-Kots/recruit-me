@@ -75,8 +75,10 @@ export function AppShell(props: AppShellProps) {
       )}
       <SidebarInset className="min-w-0">
         <AppShellHeader navGroups={navGroups} root={root} />
-        <div className="flex-1 px-4 py-6 sm:px-6">
-          <div className="mx-auto w-full max-w-[120rem]">{props.children}</div>
+        <div className="flex-1 px-4 py-6 has-data-[layout=full-bleed]:p-0 sm:px-6">
+          <div className="mx-auto w-full max-w-[120rem] has-data-[layout=full-bleed]:max-w-none">
+            {props.children}
+          </div>
         </div>
       </SidebarInset>
     </SidebarProvider>

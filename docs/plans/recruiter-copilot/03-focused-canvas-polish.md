@@ -12,11 +12,11 @@ It is UI plus one list service. It adds no tools and changes no protocol.
 
 ## Depends on
 
-- [02](02-copilot-core.md): the copilot page, `copilot_thread.lastMessageAt`, `copilot_message.completedAt`, `done.durationMs`, `copilot-store`, the tool card, the seeded focus chips, and `resolveCopilotThreadAccess` with its org-wide `(organization_id, last_message_at desc)` index.
+- [02](02-copilot-core.md): the copilot page, `copilot_thread.lastMessageAt`, `copilot_message.completedAt`, `done.durationMs`, the `reduceCopilot` state behind `use-copilot-socket`, the tool card, the seeded focus chips, and `resolveCopilotThreadAccess` with its org-wide `(organization_id, last_message_at desc)` index.
 - `assertOrganizationRole` (`src/server/services/organizations/assert-organization-role.ts`) and `OrganizationRole` (`src/lib/enums/organizations.ts`).
 - shadcn `sheet`, `collapsible`, `scroll-area`, `button`, `card`, `skeleton` (flat under `src/shadcn-components/`).
 - `formatTimeDistance` (`src/lib/helpers/common/format-time-distance.ts`), `requireWorkspace` (`src/server/organizations.ts`).
-- `CopilotRankingPolicy` (02 declares it with the single value `FactsOnly`).
+- `CopilotRankingPolicy`, with the single value `FactsOnly`. 02 left it out as dead code, so whichever of 03 and [04](04-workspace-tools-and-citations.md) lands first declares it.
 
 ## Reconciliation with what shipped
 
@@ -73,7 +73,7 @@ export async function listCopilotThreads(input: ListCopilotThreadsInput): Promis
 **Loading.**
 - `copilot-panel.tsx` loads the first page on the server alongside the thread and passes it as props; there is no effect fetch.
 - "Load more" calls `listCopilotThreadsAction` (`src/app/org/[orgSlug]/actions.ts`, schema `listCopilotThreadsSchema`) through `useTransition`.
-- The sheet's list lives in `copilot-store` as `historyThreads`, so when a first send creates a thread, the hook can prepend it optimistically (title from the message, `lastMessageAt` now) without a refetch.
+- The sheet's list lives in the `reduceCopilot` state as `historyThreads` (02 has no store; the hook runs a per-mount `useReducer`), so when a first send creates a thread, the hook can prepend it optimistically (title from the message, `lastMessageAt` now) without a refetch.
 - A `done` frame moves the current thread to the top.
 
 **Scope toggle.** For Owners and Admins, the sheet shows a two-option `ToggleGroup` under its title, defaulting to "Mine". The panel passes `canReadAllThreads` (computed on the server from the member's role), and the toggle isn't rendered without it. In "All members", rows by other people show the author's name as a muted second line, and opening one lands on 02's read-only reader view. Switching scope refetches the first page through the action, and the list resets.
@@ -173,7 +173,7 @@ The composer's helper text from doc 11 ("advisory… never scores, ranks, or com
 | `src/lib/constants/copilot.ts` | `COPILOT_HISTORY_PAGE_SIZE`, `COPILOT_GREETING_BY_DAYPART`, `COPILOT_STARTER_GROUPS`, `COPILOT_FOCUS_STARTERS`, `COPILOT_POLICY_FOOTNOTE`, `COPILOT_TOOL_ENTITY_ARG`, `COPILOT_DEFAULT_RANKING_POLICY` |
 | `src/lib/types/copilot.ts` | `CopilotThreadSummary`, `CopilotThreadPage`, `CopilotThreadCursor`, `CopilotTurnView` |
 | `src/lib/helpers/copilot/{group-copilot-threads-by-recency,group-copilot-turns,summarize-copilot-steps}.ts` | **new**, pure |
-| `src/stores/copilot-store.ts` | `historyThreads`, optimistic prepend and move-to-top |
+| `src/lib/helpers/copilot/reduce-copilot.ts` | `historyThreads`, optimistic prepend and move-to-top |
 | `src/hooks/use-copilot-socket.ts` | prepend on first send; move to top on `done` |
 | `src/app/org/[orgSlug]/copilot/components/copilot-panel.tsx` | first history page, `firstName`, `canReadAllThreads`, policy props |
 | `src/app/org/[orgSlug]/copilot/components/{copilot-header,copilot-history-sheet,copilot-turn,copilot-steps-summary}.tsx` | **new** |

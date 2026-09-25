@@ -3,7 +3,7 @@
 // /////////////////////////////////////////////
 // Every production stage routes its primary call to union-alpha; the per-stage
 // MODEL_* constants below are the fallbacks tried when union-alpha errors or its
-// endpoint cannot honour the request's params. The recruiter chat is the one
+// endpoint cannot honour the request's params. The copilot is the one
 // exception — it runs its own free-model chain, because union-alpha's tool-calling
 // endpoint is rate-limited too heavily to lead an interactive turn. The open-weight
 // field moves monthly, so model choice is a constant here — re-verify slugs against
@@ -52,13 +52,13 @@ export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";
 
 // Benchmarked on a live streamed tool loop: fastest to first token, narrates before
 // each tool batch, and cites every key; the fallbacks absorb a vanished stealth slug.
-/** Lead tool-calling model for the recruiter assessment chat, via OpenRouter. */
-export const MODEL_RECRUITER_ASSESSMENT_CHAT = "stealth/space-bunny-alpha";
+/** Lead tool-calling model for the workspace copilot, via OpenRouter. */
+export const MODEL_COPILOT = "stealth/space-bunny-alpha";
 
 // Ordered by how well each held up under a burst: dots narrates between tools like
 // the lead; nemotron never 429'd but writes no prose until its final answer.
-/** Free models OpenRouter falls through to when the chat's lead model 429s or errors. */
-export const MODEL_RECRUITER_ASSESSMENT_CHAT_FALLBACKS = [
+/** Free models OpenRouter falls through to when the copilot's lead model 429s or errors. */
+export const MODEL_COPILOT_FALLBACKS = [
   "dots-studio/dots-3-note-preview:free",
   "nvidia/nemotron-3-super-120b-a12b:free",
 ] as const;

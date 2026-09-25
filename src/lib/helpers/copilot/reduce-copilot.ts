@@ -1,0 +1,323 @@
+import {
+  CopilotConnectionStatus,
+  CopilotDispatchKind,
+  CopilotMessagePayloadKind,
+  CopilotMessageStatus,
+  CopilotServerFrameKind,
+} from "@/lib/enums/copilot";
+import type { CopilotServerFrame } from "@/lib/schemas";
+import type {
+  CopilotDispatch,
+  CopilotMessageView,
+  CopilotState,
+  CopilotTextMessageView,
+  CopilotToolMessageView,
+  CopilotUserMessageView,
+} from "@/lib/types/copilot";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** The reducer's state before any thread is attached. */
+export const EMPTY_COPILOT_STATE: CopilotState = {
+  threadId: null,
+  messages: [],
+  lastSeq: null,
+  connection: CopilotConnectionStatus.Idle,
+  closure: null,
+  isTurnActive: false,
+  error: null,
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Insert or replace the row at an ordinal, keeping the list sorted by ordinal. */
+function upsertByOrdinal(
+  messages: CopilotMessageView[],
+  next: CopilotMessageView,
+): CopilotMessageView[] {
+  const without = messages.filter((message) => message.ordinal !== next.ordinal);
+  return [...without, next].sort((a, b) => a.ordinal - b.ordinal);
+}
+
+/** The row at an ordinal, or undefined when the turn has not created it yet. */
+function findByOrdinal(
+  messages: CopilotMessageView[],
+  ordinal: number,
+): CopilotMessageView | undefined {
+  return messages.find((message) => message.ordinal === ordinal);
+}
+
+/** The next free ordinal, mirroring the server's `max + 1`. */
+function nextOrdinal(messages: CopilotMessageView[]): number {
+  return messages.reduce((max, message) => Math.max(max, message.ordinal), -1) + 1;
+}
+
+// A turn's rounds stream one at a time, so once a later round or a tool call starts,
+// every earlier round's row has stopped streaming even though no frame closed it.
+/** Mark every streaming assistant row but one completed. */
+function settleStreamingSegments(
+  messages: CopilotMessageView[],
+  exceptOrdinal: number | null,
+): CopilotMessageView[] {
+  return messages.map((message) =>
+    message.kind === CopilotMessagePayloadKind.Text &&
+    message.status === CopilotMessageStatus.Streaming &&
+    message.ordinal !== exceptOrdinal
+      ? { ...message, status: CopilotMessageStatus.Completed }
+      : message,
+  );
+}
+
+// A dead turn or a closed socket delivers nothing more, so every row still waiting
+// on the server, including an optimistic prompt it never accepted, stops spinning.
+/** Mark every streaming row failed. */
+function failStreamingRows(
+  messages: CopilotMessageView[],
+): CopilotMessageView[] {
+  return messages.map((message) =>
+    message.status === CopilotMessageStatus.Streaming
+      ? { ...message, status: CopilotMessageStatus.Failed }
+      : message,
+  );
+}
+
+/** The streaming assistant row at an ordinal, created empty when not seen yet. */
+function streamingSegmentAt(
+  messages: CopilotMessageView[],
+  ordinal: number,
+): CopilotTextMessageView {
+  const existing = findByOrdinal(messages, ordinal);
+  if (existing?.kind === CopilotMessagePayloadKind.Text) return existing;
+  return {
+    kind: CopilotMessagePayloadKind.Text,
+    ordinal,
+    status: CopilotMessageStatus.Streaming,
+    text: "",
+    reasoning: "",
+  };
+}
+
+/** Fold a validated server frame into the message list and turn flags. */
+function reduceServerFrame(
+  state: CopilotState,
+  frame: CopilotServerFrame,
+): CopilotState {
+  // A gap means the client's last seq fell out of the ring; the hook reloads the
+  // thread from the DB, so the reducer must not advance seq past the gap here.
+  if (frame.kind === CopilotServerFrameKind.ReplayGap) return state;
+
+  // Frames may be replayed; never fold one already seen, and always track the high
+  // water mark so a reconnecting tab re-attaches from the right place.
+  if (state.lastSeq !== null && frame.seq <= state.lastSeq) return state;
+  const withSeq: CopilotState = { ...state, lastSeq: frame.seq };
+
+  switch (frame.kind) {
+    // The sending tab swaps its optimistic prompt for the server's row; any other
+    // tab or a reading manager sees the prompt for the first time here.
+    case CopilotServerFrameKind.UserAccepted: {
+      const row: CopilotUserMessageView = {
+        kind: CopilotMessagePayloadKind.User,
+        ordinal: frame.ordinal,
+        status: CopilotMessageStatus.Completed,
+        text: frame.text,
+        focus: frame.focus,
+      };
+      const withoutOptimistic = withSeq.messages.filter(
+        (message) =>
+          message.kind !== CopilotMessagePayloadKind.User ||
+          message.status !== CopilotMessageStatus.Streaming,
+      );
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withoutOptimistic, row),
+        isTurnActive: true,
+        error: null,
+      };
+    }
+    case CopilotServerFrameKind.Delta:
+    case CopilotServerFrameKind.ReasoningDelta: {
+      const current = streamingSegmentAt(withSeq.messages, frame.ordinal);
+      const row: CopilotTextMessageView =
+        frame.kind === CopilotServerFrameKind.Delta
+          ? { ...current, text: current.text + frame.text }
+          : { ...current, reasoning: current.reasoning + frame.text };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, row),
+        isTurnActive: true,
+      };
+    }
+    case CopilotServerFrameKind.SegmentStarted: {
+      const settled = settleStreamingSegments(withSeq.messages, frame.ordinal);
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(
+          settled,
+          streamingSegmentAt(settled, frame.ordinal),
+        ),
+        isTurnActive: true,
+      };
+    }
+    case CopilotServerFrameKind.ToolCall: {
+      const row: CopilotToolMessageView = {
+        kind: CopilotMessagePayloadKind.Tool,
+        ordinal: frame.ordinal,
+        status: CopilotMessageStatus.Streaming,
+        callId: frame.callId,
+        name: frame.name,
+        args: frame.args,
+        result: null,
+        truncated: false,
+        isError: false,
+      };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(
+          settleStreamingSegments(withSeq.messages, null),
+          row,
+        ),
+        isTurnActive: true,
+      };
+    }
+    case CopilotServerFrameKind.ToolResult: {
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      const base: CopilotToolMessageView =
+        existing?.kind === CopilotMessagePayloadKind.Tool
+          ? existing
+          : {
+              kind: CopilotMessagePayloadKind.Tool,
+              ordinal: frame.ordinal,
+              status: CopilotMessageStatus.Streaming,
+              callId: frame.callId,
+              name: frame.name,
+              args: null,
+              result: null,
+              truncated: false,
+              isError: false,
+            };
+      const row: CopilotToolMessageView = {
+        ...base,
+        status: CopilotMessageStatus.Completed,
+        result: frame.result,
+        truncated: frame.truncated,
+        isError: frame.isError,
+      };
+      return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
+    }
+    case CopilotServerFrameKind.Done:
+      return {
+        ...withSeq,
+        messages: settleStreamingSegments(withSeq.messages, null),
+        isTurnActive: false,
+      };
+    case CopilotServerFrameKind.Canceled:
+    case CopilotServerFrameKind.Failed: {
+      const message =
+        frame.kind === CopilotServerFrameKind.Failed ? frame.message : null;
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      const row: CopilotTextMessageView =
+        existing?.kind === CopilotMessagePayloadKind.Text
+          ? { ...existing, status: CopilotMessageStatus.Failed }
+          : {
+              kind: CopilotMessagePayloadKind.Text,
+              ordinal: frame.ordinal,
+              status: CopilotMessageStatus.Failed,
+              text: "",
+              reasoning: "",
+            };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(
+          failStreamingRows(
+            settleStreamingSegments(withSeq.messages, frame.ordinal),
+          ),
+          row,
+        ),
+        isTurnActive: false,
+        error: message,
+      };
+    }
+  }
+}
+
+// /////////////////////////////////////////////
+/* Helpers — export */
+// /////////////////////////////////////////////
+
+/** Fold one dispatch into the copilot state; pure, so the socket hook can `useReducer` it. */
+export function reduceCopilot(
+  state: CopilotState,
+  action: CopilotDispatch,
+): CopilotState {
+  switch (action.kind) {
+    case CopilotDispatchKind.ThreadLoaded:
+      return {
+        ...state,
+        threadId: action.thread.threadId,
+        messages: [...action.thread.messages].sort(
+          (a, b) => a.ordinal - b.ordinal,
+        ),
+        lastSeq: null,
+        closure: null,
+        isTurnActive: action.thread.messages.some(
+          (message) =>
+            message.kind === CopilotMessagePayloadKind.Text &&
+            message.status === CopilotMessageStatus.Streaming,
+        ),
+        error: null,
+      };
+    case CopilotDispatchKind.ConnectionChanged:
+      return { ...state, connection: action.connection, closure: null };
+    case CopilotDispatchKind.ConnectionClosed:
+      return {
+        ...state,
+        messages: failStreamingRows(state.messages),
+        connection: CopilotConnectionStatus.Closed,
+        closure: action.closure,
+        isTurnActive: false,
+      };
+    case CopilotDispatchKind.UserMessageSent: {
+      const row: CopilotUserMessageView = {
+        kind: CopilotMessagePayloadKind.User,
+        ordinal: nextOrdinal(state.messages),
+        status: CopilotMessageStatus.Streaming,
+        text: action.text,
+        focus: action.focus,
+      };
+      return {
+        ...state,
+        messages: upsertByOrdinal(state.messages, row),
+        isTurnActive: true,
+        error: null,
+      };
+    }
+    case CopilotDispatchKind.ServerFrame:
+      return reduceServerFrame(state, action.frame);
+    case CopilotDispatchKind.TurnTimedOut: {
+      // A stale timer that fires after the turn already settled must not resurrect
+      // a failure or clobber a completed answer.
+      if (!state.isTurnActive) return state;
+      const last = state.messages.at(-1);
+      const row: CopilotTextMessageView =
+        last?.kind === CopilotMessagePayloadKind.Text
+          ? { ...last, status: CopilotMessageStatus.Failed }
+          : {
+              kind: CopilotMessagePayloadKind.Text,
+              ordinal: nextOrdinal(state.messages),
+              status: CopilotMessageStatus.Failed,
+              text: "",
+              reasoning: "",
+            };
+      return {
+        ...state,
+        messages: upsertByOrdinal(failStreamingRows(state.messages), row),
+        isTurnActive: false,
+        error: action.message,
+      };
+    }
+  }
+}

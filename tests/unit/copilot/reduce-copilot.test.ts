@@ -1,0 +1,661 @@
+import { describe, expect, test } from "vitest";
+import { COPILOT_PROTOCOL_VERSION } from "@/lib/constants/copilot";
+import {
+  CopilotConnectionStatus,
+  CopilotDispatchKind,
+  CopilotEntityKind,
+  CopilotMessagePayloadKind,
+  CopilotMessageStatus,
+  CopilotServerFrameKind,
+  CopilotThreadAccess,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
+import {
+  EMPTY_COPILOT_STATE,
+  reduceCopilot,
+} from "@/lib/helpers/copilot/reduce-copilot";
+import type { CopilotEntity, CopilotServerFrame } from "@/lib/schemas";
+import type {
+  CopilotState,
+  CopilotTextMessageView,
+  CopilotToolMessageView,
+  CopilotUserMessageView,
+} from "@/lib/types/copilot";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const V = COPILOT_PROTOCOL_VERSION;
+
+const PINNED_ASSESSMENT: CopilotEntity = {
+  kind: CopilotEntityKind.Assessment,
+  id: "0b8a3c0e-7d4e-4f7a-9a51-2f1d3c4b5a69",
+  label: "Priya S.",
+  sublabel: "Payments",
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+function serverFrame(frame: CopilotServerFrame): {
+  kind: CopilotDispatchKind.ServerFrame;
+  frame: CopilotServerFrame;
+} {
+  return { kind: CopilotDispatchKind.ServerFrame, frame };
+}
+
+function textAt(
+  state: CopilotState,
+  ordinal: number,
+): CopilotTextMessageView {
+  const row = state.messages.find((message) => message.ordinal === ordinal);
+  if (row?.kind !== CopilotMessagePayloadKind.Text) {
+    throw new Error(`expected a text row at ordinal ${ordinal}`);
+  }
+  return row;
+}
+
+function userAt(
+  state: CopilotState,
+  ordinal: number,
+): CopilotUserMessageView {
+  const row = state.messages.find((message) => message.ordinal === ordinal);
+  if (row?.kind !== CopilotMessagePayloadKind.User) {
+    throw new Error(`expected a user row at ordinal ${ordinal}`);
+  }
+  return row;
+}
+
+function toolAt(
+  state: CopilotState,
+  ordinal: number,
+): CopilotToolMessageView {
+  const row = state.messages.find((message) => message.ordinal === ordinal);
+  if (row?.kind !== CopilotMessagePayloadKind.Tool) {
+    throw new Error(`expected a tool row at ordinal ${ordinal}`);
+  }
+  return row;
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("reduceCopilot", () => {
+  test("appends an optimistic user row at the next ordinal and arms the turn", () => {
+    const next = reduceCopilot(EMPTY_COPILOT_STATE, {
+      kind: CopilotDispatchKind.UserMessageSent,
+      text: "what did they build first?",
+      focus: [PINNED_ASSESSMENT],
+    });
+
+    const row = userAt(next, 0);
+    expect(row.status).toBe(CopilotMessageStatus.Streaming);
+    expect(row.text).toBe("what did they build first?");
+    expect(row.focus).toEqual([PINNED_ASSESSMENT]);
+    expect(next.isTurnActive).toBe(true);
+  });
+
+  test("user_accepted swaps the optimistic row for the server's at its ordinal", () => {
+    const optimistic = reduceCopilot(EMPTY_COPILOT_STATE, {
+      kind: CopilotDispatchKind.UserMessageSent,
+      text: "summarise this",
+      focus: [PINNED_ASSESSMENT, { ...PINNED_ASSESSMENT, id: "foreign" }],
+    });
+    const accepted = reduceCopilot(
+      { ...optimistic, error: "stale" },
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.UserAccepted,
+        ordinal: 4,
+        text: "summarise this",
+        focus: [PINNED_ASSESSMENT],
+      }),
+    );
+
+    expect(accepted.messages).toHaveLength(1);
+    const row = userAt(accepted, 4);
+    expect(row.status).toBe(CopilotMessageStatus.Completed);
+    expect(row.focus).toEqual([PINNED_ASSESSMENT]);
+    expect(accepted.isTurnActive).toBe(true);
+    expect(accepted.error).toBeNull();
+  });
+
+  test("user_accepted inserts the prompt for a tab that never sent it", () => {
+    const answered = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "earlier answer",
+      }),
+    );
+    const accepted = reduceCopilot(
+      answered,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.UserAccepted,
+        ordinal: 2,
+        text: "a second question",
+        focus: [],
+      }),
+    );
+
+    expect(userAt(accepted, 2).text).toBe("a second question");
+    expect(textAt(accepted, 1).text).toBe("earlier answer");
+    expect(accepted.messages).toHaveLength(2);
+  });
+
+  test("accumulates delta text into one streaming assistant row", () => {
+    const first = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "They ",
+      }),
+    );
+    const second = reduceCopilot(
+      first,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "started with tests.",
+      }),
+    );
+
+    const row = textAt(second, 1);
+    expect(row.text).toBe("They started with tests.");
+    expect(row.status).toBe(CopilotMessageStatus.Streaming);
+    expect(second.lastSeq).toBe(2);
+  });
+
+  test("ignores a replayed frame at or below the last folded seq", () => {
+    const first = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 5,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "answer",
+      }),
+    );
+    const replayed = reduceCopilot(
+      first,
+      serverFrame({
+        v: V,
+        seq: 5,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "answer",
+      }),
+    );
+
+    expect(textAt(replayed, 1).text).toBe("answer");
+  });
+
+  test("fills a tool card's result when the tool_result frame arrives", () => {
+    const called = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: { cursor: null, limit: null },
+      }),
+    );
+    expect(toolAt(called, 2).result).toBeNull();
+    expect(toolAt(called, 2).status).toBe(CopilotMessageStatus.Streaming);
+
+    const resulted = reduceCopilot(
+      called,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.ToolResult,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        result: "[]",
+        truncated: false,
+        isError: false,
+      }),
+    );
+
+    expect(toolAt(resulted, 2).result).toBe("[]");
+    expect(toolAt(resulted, 2).status).toBe(CopilotMessageStatus.Completed);
+    expect(toolAt(resulted, 2).isError).toBe(false);
+  });
+
+  test("folds an error result onto the tool card", () => {
+    const frames: CopilotServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: { cursor: "zzz", limit: null },
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.ToolResult,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        result: '{"error":{"code":"NOT_FOUND","message":"No such cursor"}}',
+        truncated: false,
+        isError: true,
+      },
+    ];
+    const resulted = frames.reduce(
+      (state, frame) => reduceCopilot(state, serverFrame(frame)),
+      EMPTY_COPILOT_STATE,
+    );
+
+    const row = toolAt(resulted, 2);
+    expect(row.isError).toBe(true);
+    expect(row.status).toBe(CopilotMessageStatus.Completed);
+    expect(row.args).toEqual({ cursor: "zzz", limit: null });
+  });
+
+  test.each<CopilotServerFrame>([
+    {
+      v: V,
+      seq: 2,
+      kind: CopilotServerFrameKind.Failed,
+      ordinal: 3,
+      message: "overloaded",
+    },
+    { v: V, seq: 2, kind: CopilotServerFrameKind.Canceled, ordinal: 3 },
+  ])("a $kind frame fails a tool card still waiting on its result", (endFrame) => {
+    const called = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: {},
+      }),
+    );
+    const ended = reduceCopilot(called, serverFrame(endFrame));
+
+    expect(toolAt(ended, 2).status).toBe(CopilotMessageStatus.Failed);
+    expect(toolAt(ended, 2).result).toBeNull();
+  });
+
+  test("a turn timeout fails a tool card still waiting on its result", () => {
+    const called = reduceCopilot(
+      reduceCopilot(EMPTY_COPILOT_STATE, {
+        kind: CopilotDispatchKind.UserMessageSent,
+        text: "list commits",
+        focus: [],
+      }),
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 1,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: {},
+      }),
+    );
+    const timedOut = reduceCopilot(called, {
+      kind: CopilotDispatchKind.TurnTimedOut,
+      message: "timed out",
+    });
+
+    expect(toolAt(timedOut, 1).status).toBe(CopilotMessageStatus.Failed);
+  });
+
+  test("marks the assistant row completed and stands the turn down on done", () => {
+    const streaming = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "done answer",
+      }),
+    );
+    const done = reduceCopilot(
+      streaming,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.Done,
+        ordinal: 1,
+        modelId: "moonshotai/kimi-k2-thinking",
+        promptTokens: 10,
+        completionTokens: 20,
+        durationMs: 1200,
+      }),
+    );
+
+    expect(textAt(done, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(done.isTurnActive).toBe(false);
+  });
+
+  test("surfaces the message and fails the row on a failed frame", () => {
+    const failed = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Failed,
+        ordinal: 1,
+        message: "rate limited",
+      }),
+    );
+
+    expect(failed.error).toBe("rate limited");
+    expect(textAt(failed, 1).status).toBe(CopilotMessageStatus.Failed);
+    expect(failed.isTurnActive).toBe(false);
+  });
+
+  test("accumulates reasoning apart from the answer text on the same row", () => {
+    const thought = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "Check the ",
+      }),
+    );
+    const moreThought = reduceCopilot(
+      thought,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "commits first.",
+      }),
+    );
+    const answered = reduceCopilot(
+      moreThought,
+      serverFrame({
+        v: V,
+        seq: 3,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Looking at commits.",
+      }),
+    );
+
+    const row = textAt(answered, 1);
+    expect(row.reasoning).toBe("Check the commits first.");
+    expect(row.text).toBe("Looking at commits.");
+    expect(row.status).toBe(CopilotMessageStatus.Streaming);
+  });
+
+  test("settles a round's segment once its tool call arrives", () => {
+    const narrated = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Checking commits.",
+      }),
+    );
+    const called = reduceCopilot(
+      narrated,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: { cursor: null, limit: null },
+      }),
+    );
+
+    expect(textAt(called, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(called.isTurnActive).toBe(true);
+  });
+
+  test("interleaves prose, tool and prose segments in ordinal order", () => {
+    const frames: CopilotServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Checking commits.",
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: { cursor: null, limit: null },
+      },
+      {
+        v: V,
+        seq: 3,
+        kind: CopilotServerFrameKind.ToolResult,
+        ordinal: 2,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        result: "[]",
+        truncated: false,
+        isError: false,
+      },
+      {
+        v: V,
+        seq: 4,
+        kind: CopilotServerFrameKind.SegmentStarted,
+        ordinal: 3,
+      },
+      {
+        v: V,
+        seq: 5,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 3,
+        text: "They made no commits.",
+      },
+    ];
+    const streaming = frames.reduce(
+      (state, frame) => reduceCopilot(state, serverFrame(frame)),
+      EMPTY_COPILOT_STATE,
+    );
+
+    expect(streaming.messages.map((message) => message.kind)).toEqual([
+      CopilotMessagePayloadKind.Text,
+      CopilotMessagePayloadKind.Tool,
+      CopilotMessagePayloadKind.Text,
+    ]);
+    expect(textAt(streaming, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(textAt(streaming, 3).status).toBe(CopilotMessageStatus.Streaming);
+    expect(textAt(streaming, 3).text).toBe("They made no commits.");
+
+    const done = reduceCopilot(
+      streaming,
+      serverFrame({
+        v: V,
+        seq: 6,
+        kind: CopilotServerFrameKind.Done,
+        ordinal: 3,
+        modelId: "stealth/space-bunny-alpha",
+        promptTokens: 10,
+        completionTokens: 20,
+        durationMs: 1200,
+      }),
+    );
+
+    expect(textAt(done, 3).status).toBe(CopilotMessageStatus.Completed);
+    expect(done.isTurnActive).toBe(false);
+  });
+
+  test("a segment_started frame settles earlier segments and opens an empty row", () => {
+    const first = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "thinking",
+      }),
+    );
+    const started = reduceCopilot(
+      first,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.SegmentStarted,
+        ordinal: 3,
+      }),
+    );
+
+    expect(textAt(started, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(textAt(started, 1).reasoning).toBe("thinking");
+    const opened = textAt(started, 3);
+    expect(opened.status).toBe(CopilotMessageStatus.Streaming);
+    expect(opened.text).toBe("");
+    expect(opened.reasoning).toBe("");
+  });
+
+  test("a failed frame fails only the live segment and keeps earlier prose completed", () => {
+    const frames: CopilotServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Checking commits.",
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.SegmentStarted,
+        ordinal: 3,
+      },
+      {
+        v: V,
+        seq: 3,
+        kind: CopilotServerFrameKind.Failed,
+        ordinal: 3,
+        message: "overloaded",
+      },
+    ];
+    const failed = frames.reduce(
+      (state, frame) => reduceCopilot(state, serverFrame(frame)),
+      EMPTY_COPILOT_STATE,
+    );
+
+    expect(textAt(failed, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(textAt(failed, 3).status).toBe(CopilotMessageStatus.Failed);
+    expect(failed.isTurnActive).toBe(false);
+  });
+
+  test("loads history sorted by ordinal and keeps the connection status", () => {
+    const connected: CopilotState = {
+      ...EMPTY_COPILOT_STATE,
+      connection: CopilotConnectionStatus.Open,
+    };
+    const loaded = reduceCopilot(connected, {
+      kind: CopilotDispatchKind.ThreadLoaded,
+      thread: {
+        threadId: "thread_1",
+        title: "First question",
+        access: CopilotThreadAccess.Author,
+        authorName: "Sam",
+        messages: [
+          {
+            kind: CopilotMessagePayloadKind.Text,
+            ordinal: 1,
+            status: CopilotMessageStatus.Completed,
+            text: "answer",
+            reasoning: "",
+          },
+          {
+            kind: CopilotMessagePayloadKind.User,
+            ordinal: 0,
+            status: CopilotMessageStatus.Completed,
+            text: "question",
+            focus: [],
+          },
+        ],
+      },
+    });
+
+    expect(loaded.threadId).toBe("thread_1");
+    expect(loaded.messages.map((message) => message.ordinal)).toEqual([0, 1]);
+    expect(loaded.connection).toBe(CopilotConnectionStatus.Open);
+    expect(loaded.isTurnActive).toBe(false);
+  });
+
+  test("a closed connection fails the optimistic prompt and records why", () => {
+    const optimistic = reduceCopilot(
+      { ...EMPTY_COPILOT_STATE, connection: CopilotConnectionStatus.Connecting },
+      {
+        kind: CopilotDispatchKind.UserMessageSent,
+        text: "hello",
+        focus: [],
+      },
+    );
+    const closed = reduceCopilot(optimistic, {
+      kind: CopilotDispatchKind.ConnectionClosed,
+      closure: { reason: "gone", canReconnect: false },
+    });
+
+    expect(userAt(closed, 0).status).toBe(CopilotMessageStatus.Failed);
+    expect(closed.connection).toBe(CopilotConnectionStatus.Closed);
+    expect(closed.closure).toEqual({ reason: "gone", canReconnect: false });
+    expect(closed.isTurnActive).toBe(false);
+  });
+
+  test("a new connection or a reload clears the closure", () => {
+    const closed: CopilotState = {
+      ...EMPTY_COPILOT_STATE,
+      connection: CopilotConnectionStatus.Closed,
+      closure: { reason: "lost", canReconnect: true },
+    };
+    const reopened = reduceCopilot(closed, {
+      kind: CopilotDispatchKind.ConnectionChanged,
+      connection: CopilotConnectionStatus.Connecting,
+    });
+    const reloaded = reduceCopilot(closed, {
+      kind: CopilotDispatchKind.ThreadLoaded,
+      thread: {
+        threadId: "thread_1",
+        title: "t",
+        access: CopilotThreadAccess.Reader,
+        authorName: null,
+        messages: [],
+      },
+    });
+
+    expect(reopened.closure).toBeNull();
+    expect(reloaded.closure).toBeNull();
+  });
+});

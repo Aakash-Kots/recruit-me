@@ -3,12 +3,12 @@ import { websocket } from "hono/bun";
 import { cors } from "hono/cors";
 import { serve as serveInngest } from "inngest/hono";
 import {
-  RECRUITER_CHAT_WS_PING_INTERVAL_MS,
-  RECRUITER_CHAT_WS_PONG_TIMEOUT_MS,
-} from "@/lib/constants/recruiter-chat";
+  COPILOT_WS_PING_INTERVAL_MS,
+  COPILOT_WS_PONG_TIMEOUT_MS,
+} from "@/lib/constants/copilot";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
-import { assessmentChatWsRoutes } from "./routes/assessment-chat-ws";
+import { copilotWsRoutes } from "./routes/copilot-ws";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
 import { harnessRoutes } from "./routes/harness";
 import { workbenchDaemonRoutes } from "./routes/workbench-daemon";
@@ -21,9 +21,9 @@ const PORT = Number(process.env.PORT ?? 4000);
 const FRONTEND_URL = process.env.FRONTEND_URL ?? "http://localhost:3000";
 
 // Bun sends its own pings on this cadence and drops a socket that misses a pong,
-// so a chat socket survives a quiet tool turn but a dead tab is reaped.
-const CHAT_SOCKET_IDLE_TIMEOUT_SECONDS = Math.ceil(
-  (RECRUITER_CHAT_WS_PING_INTERVAL_MS + RECRUITER_CHAT_WS_PONG_TIMEOUT_MS) / 1000,
+// so a copilot socket survives a quiet tool turn but a dead tab is reaped.
+const COPILOT_SOCKET_IDLE_TIMEOUT_SECONDS = Math.ceil(
+  (COPILOT_WS_PING_INTERVAL_MS + COPILOT_WS_PONG_TIMEOUT_MS) / 1000,
 );
 
 // /////////////////////////////////////////////
@@ -47,7 +47,7 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/api/webhooks/github", githubWebhookRoutes);
 app.route("/api/workbench/daemon", workbenchDaemonRoutes);
 app.route("/api/harness", harnessRoutes);
-app.route("/api/assessments/chat", assessmentChatWsRoutes);
+app.route("/api/copilot", copilotWsRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.
 app.on(
@@ -75,7 +75,7 @@ const server = {
   port: PORT,
   fetch: app.fetch,
   idleTimeout: 0,
-  websocket: { ...websocket, idleTimeout: CHAT_SOCKET_IDLE_TIMEOUT_SECONDS },
+  websocket: { ...websocket, idleTimeout: COPILOT_SOCKET_IDLE_TIMEOUT_SECONDS },
 };
 
 export default server;
