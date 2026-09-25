@@ -1,0 +1,1 @@
+ALTER TYPE "public"."llm_call_stage" ADD VALUE 'copilot';

@@ -222,6 +222,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "workbench_reasoning_graph",
   "recruiter_assessment_chat",
   "claim_triage",
+  "copilot",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [

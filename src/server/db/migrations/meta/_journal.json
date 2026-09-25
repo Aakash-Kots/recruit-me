@@ -302,6 +302,13 @@
       "when": 1790300494506,
       "tag": "0042_quick_king_cobra",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1790303694540,
+      "tag": "0043_quick_brood",
+      "breakpoints": true
     }
   ]
 }
