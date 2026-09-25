@@ -1,5 +1,7 @@
 # 11 — Recruiter Assessment Chat: Tool-Using Q&A Over One Assessment's Record
 
+> **Superseded by [`../recruiter-copilot/`](../recruiter-copilot/README.md).** This per-assessment chat is replaced by an org-wide copilot page reached from the workspace sidebar. [02](../recruiter-copilot/02-copilot-core.md) turns the pill into a link that opens the copilot with the assessment pinned, removes the dialog, and moves this doc's tools, transport and tables to the copilot. The "Deferred: org-wide compare" section below is designed in [04](../recruiter-copilot/04-workspace-tools-and-citations.md).
+
 ## Context
 
 The follow-on to [`09-metrics-and-insights.md`](./09-metrics-and-insights.md) in its entirety. 09a–09c give a recruiter tiles, a prompt timeline, transcripts, a coverage note and a reasoning graph — a lot to read for the question they actually have, which is usually specific: *"Did they write tests before or after the agent built the endpoint?"*, *"How did they handle the migration ordering problem?"*, *"Show me the moment they abandoned the first approach."* This PR ships a **chat assistant per assessment** that answers those questions by calling read-only tools over the assessment's record — commits, PRs, the human review, prompts, sessions, transcript windows, terminal commands, the reasoning graph, evidence resolution and search — and cites what it found. It is business-only, scoped to exactly one assessment per thread, and it never scores, ranks or compares.
