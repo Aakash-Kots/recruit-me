@@ -1,11 +1,11 @@
 import type { WSContext } from "hono/ws";
 import {
-  RECRUITER_CHAT_PROTOCOL_VERSION,
-  RECRUITER_CHAT_REPLAY_RING_SIZE,
-} from "@/lib/constants/recruiter-chat";
-import { RecruiterChatServerFrameKind } from "@/lib/enums/recruiter-chat";
-import type { AssessmentChatServerFrame } from "@/lib/schemas";
-import { runAssessmentChatTurn } from "@/server/services/recruiter-chat/run-assessment-chat-turn";
+  COPILOT_PROTOCOL_VERSION,
+  COPILOT_REPLAY_RING_SIZE,
+} from "@/lib/constants/copilot";
+import { CopilotServerFrameKind } from "@/lib/enums/copilot";
+import type { CopilotEntityRef, CopilotServerFrame } from "@/lib/schemas";
+import { runCopilotTurn } from "@/server/services/copilot/run-copilot-turn";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -16,17 +16,17 @@ import { runAssessmentChatTurn } from "@/server/services/recruiter-chat/run-asse
 type ThreadHub = {
   seq: number;
   turnStartSeq: number;
-  ring: AssessmentChatServerFrame[];
+  ring: CopilotServerFrame[];
   sockets: Set<WSContext>;
   abort: AbortController | null;
 };
 
-type StartAssessmentChatTurnInput = {
+type StartCopilotTurnInput = {
   organizationId: string;
   actorUserId: string;
-  assessmentId: string;
   threadId: string;
   userText: string;
+  focus: readonly CopilotEntityRef[];
 };
 
 // /////////////////////////////////////////////
@@ -65,8 +65,8 @@ function collectHub(threadId: string, hub: ThreadHub): void {
 }
 
 /** Buffer a frame in the ring and fan it out to every open socket. */
-function publish(hub: ThreadHub, frame: AssessmentChatServerFrame): void {
-  hub.ring = [...hub.ring, frame].slice(-RECRUITER_CHAT_REPLAY_RING_SIZE);
+function publish(hub: ThreadHub, frame: CopilotServerFrame): void {
+  hub.ring = [...hub.ring, frame].slice(-COPILOT_REPLAY_RING_SIZE);
   for (const socket of hub.sockets) {
     if (socket.readyState === 1) socket.send(JSON.stringify(frame));
   }
@@ -77,12 +77,12 @@ function publish(hub: ThreadHub, frame: AssessmentChatServerFrame): void {
 // /////////////////////////////////////////////
 
 /** Register a socket so it receives this thread's live frames. */
-export function attachChatSocket(threadId: string, socket: WSContext): void {
+export function attachCopilotSocket(threadId: string, socket: WSContext): void {
   getOrCreateHub(threadId).sockets.add(socket);
 }
 
 /** Deregister a socket; the hub is dropped once idle. */
-export function detachChatSocket(threadId: string, socket: WSContext): void {
+export function detachCopilotSocket(threadId: string, socket: WSContext): void {
   const hub = hubs.get(threadId);
   if (hub === undefined) return;
   hub.sockets.delete(socket);
@@ -92,7 +92,7 @@ export function detachChatSocket(threadId: string, socket: WSContext): void {
 // Replays only the in-flight turn: completed turns live in the database, which the
 // client reloads on connect, so re-sending their frames would double-count text.
 /** Resume a socket into a live turn by replaying the frames it has not seen. */
-export function replayChatFrames(
+export function replayCopilotFrames(
   threadId: string,
   socket: WSContext,
   lastSeq: number | null,
@@ -105,9 +105,9 @@ export function replayChatFrames(
   if (oldest > from + 1) {
     socket.send(
       JSON.stringify({
-        v: RECRUITER_CHAT_PROTOCOL_VERSION,
+        v: COPILOT_PROTOCOL_VERSION,
         seq: hub.seq,
-        kind: RecruiterChatServerFrameKind.ReplayGap,
+        kind: CopilotServerFrameKind.ReplayGap,
       }),
     );
     return;
@@ -120,20 +120,20 @@ export function replayChatFrames(
 }
 
 /** Whether a turn is already streaming, so a second `user_message` is refused. */
-export function isChatTurnRunning(threadId: string): boolean {
+export function isCopilotTurnRunning(threadId: string): boolean {
   const hub = hubs.get(threadId);
   return hub !== undefined && hub.abort !== null;
 }
 
 /** Abort the thread's in-flight turn; its runner persists the partial answer. */
-export function cancelChatTurn(threadId: string): void {
+export function cancelCopilotTurn(threadId: string): void {
   hubs.get(threadId)?.abort?.abort();
 }
 
 // Sent to one socket, not ringed: a pre-turn refusal is specific to the requester
 // and leaves no row, so a second tab never needs to replay it.
 /** Report a pre-turn failure (rate limit, unexpected error) to one socket. */
-export function sendChatFailure(
+export function sendCopilotFailure(
   threadId: string,
   socket: WSContext,
   message: string,
@@ -143,9 +143,9 @@ export function sendChatFailure(
   if (socket.readyState === 1) {
     socket.send(
       JSON.stringify({
-        v: RECRUITER_CHAT_PROTOCOL_VERSION,
+        v: COPILOT_PROTOCOL_VERSION,
         seq: hub.seq,
-        kind: RecruiterChatServerFrameKind.Failed,
+        kind: CopilotServerFrameKind.Failed,
         ordinal: CONTROL_FAILURE_ORDINAL,
         message,
       }),
@@ -155,8 +155,8 @@ export function sendChatFailure(
 
 // Fire-and-forget: the turn owns its lifecycle and keeps running to persist even
 // if every tab closes, since the database, not the ring, is the source of truth.
-/** Start one chat turn for a thread, fanning its frames out to every socket. */
-export function startChatTurn(input: StartAssessmentChatTurnInput): void {
+/** Start one copilot turn for a thread, fanning its frames out to every socket. */
+export function startCopilotTurn(input: StartCopilotTurnInput): void {
   const hub = getOrCreateHub(input.threadId);
   if (hub.abort !== null) return;
 
@@ -175,15 +175,15 @@ export function startChatTurn(input: StartAssessmentChatTurnInput): void {
 async function runTurn(
   hub: ThreadHub,
   controller: AbortController,
-  input: StartAssessmentChatTurnInput,
+  input: StartCopilotTurnInput,
 ): Promise<void> {
   try {
-    for await (const frame of runAssessmentChatTurn({
+    for await (const frame of runCopilotTurn({
       organizationId: input.organizationId,
       actorUserId: input.actorUserId,
-      assessmentId: input.assessmentId,
       threadId: input.threadId,
       userText: input.userText,
+      focus: input.focus,
       nextSeq: () => {
         hub.seq += 1;
         return hub.seq;
@@ -194,14 +194,14 @@ async function runTurn(
     }
   } catch (error: unknown) {
     console.error(
-      `[assessment-chat] turn failed on thread ${input.threadId}:`,
+      `[copilot] turn failed on thread ${input.threadId}:`,
       error,
     );
     hub.seq += 1;
     publish(hub, {
-      v: RECRUITER_CHAT_PROTOCOL_VERSION,
+      v: COPILOT_PROTOCOL_VERSION,
       seq: hub.seq,
-      kind: RecruiterChatServerFrameKind.Failed,
+      kind: CopilotServerFrameKind.Failed,
       ordinal: CONTROL_FAILURE_ORDINAL,
       message: "The assistant could not answer.",
     });
