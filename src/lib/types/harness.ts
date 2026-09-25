@@ -1,10 +1,13 @@
+import type { StructuredPatchHunk } from "diff";
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import type { GitTreeFileMode } from "@/lib/enums/github";
 import type {
   ClaudeHookEventName,
   CodeEditOrigin,
   CodeEditStatus,
   HarnessHookTransport,
   HarnessTokenPurpose,
+  WorktreeBindingKind,
 } from "@/lib/enums/harness";
 import type {
   AgentTranscriptEntryInput,
@@ -139,7 +142,8 @@ export type ClaudeHookHandler =
       type: HarnessHookTransport.Command;
       command: string;
       timeout: number;
-      async: true;
+      /** Omitted when the hook must finish before Claude Code moves on. */
+      async?: true;
     };
 
 /** One matcher group under a Claude Code settings hook event. */
@@ -189,3 +193,62 @@ export type CodeEditState = Pick<
 
 /** The columns a merge writes onto an existing edit-ledger row. */
 export type CodeEditChanges = Partial<CodeEditUpsert>;
+
+/** The worktree row fields a snapshot's binding decision reads. */
+export type WorktreeBindingCandidate = {
+  id: string;
+  slug: string;
+  gitWorktreeKey: string | null;
+};
+
+/** Which worktree row a snapshot's git worktree key lands on. */
+export type WorktreeBinding =
+  | { kind: WorktreeBindingKind.Keyed; worktreeId: string }
+  | { kind: WorktreeBindingKind.AdoptDefault }
+  | { kind: WorktreeBindingKind.InsertKeyed; slug: string };
+
+/** One file provisioning commits into an own-harness repository in a single tree. */
+export type HarnessCaptureTreeEntry = {
+  path: string;
+  mode: GitTreeFileMode;
+  content: string;
+};
+
+/** A ledger row's diff as stored: redacted, then capped at a line boundary. */
+export type StoredCodeEditPatch = {
+  patch: string;
+  truncated: boolean;
+};
+
+// Paths are relative to the repository root, since git produced the diff; an
+// agent-tool row's are relative to the hook's working directory instead.
+/** One file's changes in a working-tree snapshot, secrets already scrubbed line by line. */
+export type SnapshotFileDiff = {
+  path: string;
+  /** The name before a rename, or null when the file kept its name. */
+  previousPath: string | null;
+  hunks: StructuredPatchHunk[];
+};
+
+/** A snapshot file diff left after the agent's own edits are taken out, counting only what is left. */
+export type UnexplainedFileDiff = SnapshotFileDiff & {
+  linesAdded: number;
+  linesRemoved: number;
+};
+
+/** An agent-tool edit a snapshot window's diff is checked against. */
+export type ExplainingCodeEdit = {
+  path: string;
+  patch: string;
+};
+
+/** One snapshot edit-ledger row, less the ids the service owns. */
+export type SnapshotCodeEdit = {
+  clientEditId: string;
+  origin: CodeEditOrigin;
+  path: string;
+  patch: string;
+  patchTruncated: boolean;
+  linesAdded: number;
+  linesRemoved: number;
+};

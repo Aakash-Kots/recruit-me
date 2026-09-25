@@ -1,10 +1,12 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION } from "@/lib/constants/harness";
 import type {
   AssessmentStatus,
   DashboardAudience,
 } from "@/lib/enums/assessments";
 import { ClaudeConfigChangeSource } from "@/lib/enums/harness";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
+import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toCaptureConfigChange } from "@/lib/helpers/harness/to-capture-config-change";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { resolveWorkbenchDisclosure } from "@/lib/helpers/workbench/resolve-workbench-disclosure";
@@ -20,6 +22,7 @@ import type {
 import { loadLatestReasoningSnapshot } from "@/server/services/workbench/load-latest-reasoning-snapshot";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
+  assessment,
   assessmentAgentSession,
   assessmentPrompt,
   assessmentRepository,
@@ -61,6 +64,8 @@ export async function loadWorkbenchDisclosure({
     reasoning,
     repositoryRow,
     settingsChangeRow,
+    disclosureRow,
+    keyedWorktreeRow,
   ] = await Promise.all([
     database
       .select()
@@ -132,6 +137,23 @@ export async function loadWorkbenchDisclosure({
       )
       .orderBy(asc(assessmentSessionEvent.occurredAt))
       .limit(1),
+    database
+      .select({ disclosureVersion: assessment.disclosureVersion })
+      .from(assessment)
+      .where(eq(assessment.id, assessmentId))
+      .limit(1),
+    // A key is stamped by the first snapshot to land, so a keyless assessment
+    // never heard from the committed script.
+    database
+      .select({ id: assessmentWorktree.id })
+      .from(assessmentWorktree)
+      .where(
+        and(
+          eq(assessmentWorktree.assessmentId, assessmentId),
+          isNotNull(assessmentWorktree.gitWorktreeKey),
+        ),
+      )
+      .limit(1),
   ]);
 
   const sessions: WorkbenchSessionSummary[] = sessionRows.map(
@@ -161,6 +183,12 @@ export async function loadWorkbenchDisclosure({
       ? { path: (settingsChange.payload as AgentConfigChangedPayload).path }
       : null;
 
+  const snapshotsUnavailable =
+    resolveDisclosureVersion(disclosureRow[0]?.disclosureVersion ?? null) >=
+      HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION &&
+    sessions.some((session) => session.parentAgentSessionId === null) &&
+    keyedWorktreeRow.length === 0;
+
   return resolveWorkbenchDisclosure({
     audience,
     status,
@@ -183,5 +211,6 @@ export async function loadWorkbenchDisclosure({
       ? toCaptureConfigChange(repositoryRow[0])
       : null,
     midSessionSettingsChange,
+    snapshotsUnavailable,
   });
 }

@@ -34,3 +34,16 @@ export enum GithubCommitExclusionReason {
   /** More commits in one day than a person plausibly authors. */
   ImplausibleCadence = "implausible_cadence",
 }
+
+// TS-only: the git file modes the Git Data API accepts for a tree blob entry.
+/** The file mode a blob committed through the Git Data API carries. */
+export enum GitTreeFileMode {
+  File = "100644",
+  Executable = "100755",
+}
+
+// TS-only: the Git Data API's name for the object a tree entry points at.
+/** The kind of object one Git Data API tree entry holds. */
+export enum GitTreeEntryType {
+  Blob = "blob",
+}

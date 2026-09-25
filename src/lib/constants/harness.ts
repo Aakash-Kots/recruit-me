@@ -236,7 +236,7 @@ export const HARNESS_COMMITTED_SETTINGS_MARKER =
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
 /** The version of the capture settings provisioning commits today. */
-export const HARNESS_COMMITTED_SETTINGS_VERSION = 3;
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 4;
 
 /** Where provisioning commits the shared Claude Code settings file. */
 export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";
@@ -297,6 +297,45 @@ export const HARNESS_SENSITIVE_FILE_PATTERNS = [
   "id_*",
   "*.key",
 ] as const;
+
+// sha256 of the git common dir and toplevel, hashed on device so the server
+// tells clones and worktrees apart without ever seeing a local path.
+/** The shape of the on-device key naming one real git worktree. */
+export const HARNESS_GIT_WORKTREE_KEY_PATTERN = /^[0-9a-f]{64}$/;
+
+/** The longest branch or directory name a snapshot's git context may carry. */
+export const HARNESS_GIT_NAME_MAX_CHARS = 255;
+
+/** The slug prefix of a harness worktree row after the first, followed by its key's head. */
+export const HARNESS_WORKTREE_SLUG_PREFIX = "w-";
+
+/** The branch a harness worktree row records while its HEAD is detached. */
+export const HARNESS_DETACHED_BRANCH_NAME = "(detached)";
+
+/** The first disclosure whose committed hooks snapshot the working tree at each turn edge. */
+export const HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION =
+  AssessmentDisclosureVersion.V7;
+
+/** Where provisioning commits the working-tree snapshot script the Claude hooks run. */
+export const HARNESS_SNAPSHOT_SCRIPT_PATH = ".claude/hooks/recruit-me-snapshot.sh";
+
+// The hook is synchronous so the snapshot is exact at the turn boundary; the
+// upload is backgrounded, so this only bounds the local git work.
+/** How long Claude Code waits on the snapshot hook before killing it, in seconds. */
+export const HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS = 10;
+
+// The script cuts its patch at this many bytes before uploading, so a vendored
+// or generated rewrite arrives truncated rather than rejected.
+/** The largest working-tree patch the snapshot script uploads, in bytes. */
+export const HARNESS_SNAPSHOT_PATCH_MAX_BYTES = 2_000_000;
+
+/** Largest snapshot upload the endpoint accepts: the capped patch plus multipart overhead. */
+export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+
+// Distinct from the event and edit namespaces, so a snapshot row's id can never
+// collide with an id derived from a tool use.
+/** The uuidv5 namespace that turns a snapshot window's file into a stable client edit id. */
+export const HARNESS_SNAPSHOT_NAMESPACE = "c4d19a7e-2f68-4b3e-9a51-7e0d8b6c3f24";
 
 // /////////////////////////////////////////////
 /* Editor extension */

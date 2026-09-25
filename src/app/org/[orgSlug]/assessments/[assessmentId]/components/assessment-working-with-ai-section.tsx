@@ -309,6 +309,12 @@ function CaptureFacts({ coverage }: CaptureFactsProps) {
           <dd>mid-session</dd>
         </>
       )}
+      {coverage.snapshotsUnavailable ? (
+        <>
+          <dt className="text-muted-foreground">Working-tree snapshots</dt>
+          <dd>unavailable</dd>
+        </>
+      ) : null}
     </dl>
   );
 }

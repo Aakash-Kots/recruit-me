@@ -4,7 +4,9 @@ import {
   HARNESS_PUSH_TOKEN_TTL_MS,
   HARNESS_REPO_TOKEN_GRACE_MS,
 } from "@/lib/constants/harness";
+import { GitTreeEntryType } from "@/lib/enums/github";
 import { AssessmentProvisioningError } from "@/lib/errors/assessments";
+import { buildHarnessCaptureTreeEntries } from "@/lib/helpers/harness/build-harness-capture-tree-entries";
 import { mergeHarnessSettings } from "@/lib/helpers/harness/merge-harness-settings";
 import { renderCommittedClaudeSettings } from "@/lib/helpers/harness/render-committed-claude-settings";
 import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
@@ -30,8 +32,6 @@ type WriteHarnessSettingsResult = {
 
 type ExistingSettingsFile = {
   text: string;
-  /** The blob sha GitHub needs to update the file in place. */
-  blobSha: string;
 };
 
 type InstallationOctokit = Awaited<
@@ -73,10 +73,7 @@ async function readExistingSettings({
       `The template's ${HARNESS_COMMITTED_SETTINGS_PATH} is not a file`,
     );
   }
-  return {
-    text: Buffer.from(data.content, "base64").toString("utf8"),
-    blobSha: data.sha,
-  };
+  return { text: Buffer.from(data.content, "base64").toString("utf8") };
 }
 
 // A replay finds the file already written, so the baseline is recovered from the
@@ -113,8 +110,9 @@ async function readSettingsCommitSha({
 
 // Own-harness only. The repo token is minted and committed here and never returned
 // from the step. Idempotent on replay: a file already carrying our marker is left
-// as it is, so the baseline does not move under the candidate.
-/** Commit the Claude Code capture settings into an own-harness assessment repository. */
+// as it is, so the baseline does not move under the candidate. The ref only moves
+// fast-forward, so a racing replay fails here and its retry finds the marker.
+/** Commit the Claude Code capture settings and snapshot script into an own-harness repository. */
 export async function executeWriteHarnessSettingsActivity({
   context,
   defaultBranch,
@@ -154,29 +152,50 @@ export async function executeWriteHarnessSettingsActivity({
       ? mergeHarnessSettings({ templateText: existing.text, capture })
       : capture;
 
-    const { data } = await octokit.repos
-      .createOrUpdateFileContents({
-        owner: context.accountLogin,
-        repo: context.repositoryName,
-        path: HARNESS_COMMITTED_SETTINGS_PATH,
-        message: "Add assessment capture settings",
-        content: Buffer.from(
-          `${JSON.stringify(settings, null, 2)}\n`,
-          "utf8",
-        ).toString("base64"),
-        branch: defaultBranch,
-        ...(existing && { sha: existing.blobSha }),
-      })
-      .catch((error: unknown) => {
-        throw toGithubRestError(error);
-      });
-    if (!data.commit.sha) {
-      throw new AssessmentProvisioningError(
-        "GitHub did not return the capture settings commit",
-      );
-    }
+    const entries = buildHarnessCaptureTreeEntries({
+      settings,
+      apiOrigin,
+      repoToken,
+      disclosureVersion: context.disclosureVersion,
+    });
 
-    return { commitSha: data.commit.sha };
+    const repository = {
+      owner: context.accountLogin,
+      repo: context.repositoryName,
+    };
+    const branchRef = `heads/${defaultBranch}`;
+    const commit = await (async () => {
+      const { data: ref } = await octokit.git.getRef({
+        ...repository,
+        ref: branchRef,
+      });
+      const { data: parent } = await octokit.git.getCommit({
+        ...repository,
+        commit_sha: ref.object.sha,
+      });
+      const { data: tree } = await octokit.git.createTree({
+        ...repository,
+        base_tree: parent.tree.sha,
+        tree: entries.map((entry) => ({ ...entry, type: GitTreeEntryType.Blob })),
+      });
+      const { data: created } = await octokit.git.createCommit({
+        ...repository,
+        message: "Add assessment capture settings",
+        tree: tree.sha,
+        parents: [parent.sha],
+      });
+      await octokit.git.updateRef({
+        ...repository,
+        ref: branchRef,
+        sha: created.sha,
+        force: false,
+      });
+      return created;
+    })().catch((error: unknown) => {
+      throw toGithubRestError(error);
+    });
+
+    return { commitSha: commit.sha };
   } catch (error) {
     throw toInngestError(error);
   }

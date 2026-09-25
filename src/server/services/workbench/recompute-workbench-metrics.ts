@@ -1,4 +1,5 @@
 import { and, asc, count, eq } from "drizzle-orm";
+import { CodeEditOrigin } from "@/lib/enums/harness";
 import {
   AssessmentSessionEventKind,
   PromptScoreStatus,
@@ -131,10 +132,16 @@ export async function recomputeWorkbenchMetrics({
           ),
         ),
       // Sub-agent sessions' edits included: the candidate reviewed those too.
+      // Snapshot rows are excluded: nobody reviewed a shell or hand edit.
       database
         .select({ status: assessmentCodeEdit.status, count: count() })
         .from(assessmentCodeEdit)
-        .where(eq(assessmentCodeEdit.assessmentId, assessmentId))
+        .where(
+          and(
+            eq(assessmentCodeEdit.assessmentId, assessmentId),
+            eq(assessmentCodeEdit.origin, CodeEditOrigin.AgentTool),
+          ),
+        )
         .groupBy(assessmentCodeEdit.status),
     ]);
 

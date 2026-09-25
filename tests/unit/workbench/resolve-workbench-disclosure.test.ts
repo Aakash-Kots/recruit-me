@@ -46,6 +46,7 @@ function inputOf(
     reasoning: null,
     captureConfigChange: null,
     midSessionSettingsChange: null,
+    snapshotsUnavailable: false,
     ...overrides,
   };
 }

@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   HARNESS_MAX_SESSIONS_PER_ASSESSMENT,
   HARNESS_MAX_SUBAGENTS_PER_SESSION,
@@ -8,8 +8,13 @@ import { AgentSessionStatus } from "@/lib/enums/workbench";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import type { HarnessSessionInput } from "@/lib/schemas";
 import { type DbOrTransaction } from "@/server/db/client";
-import { assessmentAgentSession } from "@/server/db/schema";
+import {
+  assessmentAgentSession,
+  assessmentCodeEdit,
+  assessmentSessionEvent,
+} from "@/server/db/schema";
 import type { AssessmentAgentSession } from "@/server/db/types";
+import { ensureHarnessWorktree } from "@/server/services/harness/ensure-harness-worktree";
 import { ensureDefaultWorktree } from "@/server/services/workbench/ensure-default-worktree";
 
 // /////////////////////////////////////////////
@@ -31,6 +36,13 @@ type FindHarnessAgentSessionInput = {
 
 type InsertHarnessAgentSessionInput = EnsureHarnessAgentSessionInput & {
   agentId: string | null;
+};
+
+type BindHarnessAgentSessionInput = {
+  assessmentId: string;
+  agentSession: AssessmentAgentSession;
+  session: HarnessSessionInput;
+  database: DbOrTransaction;
 };
 
 // /////////////////////////////////////////////
@@ -118,11 +130,18 @@ async function insertHarnessAgentSession({
     return null;
   }
 
-  const worktree = await ensureDefaultWorktree({
-    assessmentId,
-    path: session.worktreePath,
-    database,
-  });
+  const worktree = session.gitContext
+    ? await ensureHarnessWorktree({
+        assessmentId,
+        gitContext: session.gitContext,
+        worktreePath: session.worktreePath,
+        database,
+      })
+    : await ensureDefaultWorktree({
+        assessmentId,
+        path: session.worktreePath,
+        database,
+      });
 
   const [inserted] = await database
     .insert(assessmentAgentSession)
@@ -137,6 +156,48 @@ async function insertHarnessAgentSession({
     .onConflictDoNothing()
     .returning();
   return inserted ?? null;
+}
+
+// A session's first hooks land before its first snapshot names the real git
+// worktree, so a session that turns out to live elsewhere moves there with its
+// children and everything they recorded.
+async function bindHarnessAgentSession({
+  assessmentId,
+  agentSession,
+  session,
+  database,
+}: BindHarnessAgentSessionInput): Promise<AssessmentAgentSession> {
+  if (!session.gitContext || agentSession.parentAgentSessionId !== null) {
+    return agentSession;
+  }
+  const worktree = await ensureHarnessWorktree({
+    assessmentId,
+    gitContext: session.gitContext,
+    worktreePath: session.worktreePath,
+    database,
+  });
+  if (worktree.id === agentSession.worktreeId) return agentSession;
+
+  const movedSessions = await database
+    .update(assessmentAgentSession)
+    .set({ worktreeId: worktree.id })
+    .where(
+      or(
+        eq(assessmentAgentSession.id, agentSession.id),
+        eq(assessmentAgentSession.parentAgentSessionId, agentSession.id),
+      ),
+    )
+    .returning({ id: assessmentAgentSession.id });
+  const movedSessionIds = movedSessions.map((moved) => moved.id);
+  await database
+    .update(assessmentSessionEvent)
+    .set({ worktreeId: worktree.id })
+    .where(inArray(assessmentSessionEvent.agentSessionId, movedSessionIds));
+  await database
+    .update(assessmentCodeEdit)
+    .set({ worktreeId: worktree.id })
+    .where(inArray(assessmentCodeEdit.agentSessionId, movedSessionIds));
+  return { ...agentSession, worktreeId: worktree.id };
 }
 
 // /////////////////////////////////////////////
@@ -172,14 +233,24 @@ export async function ensureHarnessAgentSession({
   // record-agent-transcript skips rollups for closed sessions, so reopen it first.
   if (existing) {
     if (toAgentSessionStatus(existing.status) !== AgentSessionStatus.Closed) {
-      return existing;
+      return bindHarnessAgentSession({
+        assessmentId,
+        agentSession: existing,
+        session,
+        database,
+      });
     }
     const [reopened] = await database
       .update(assessmentAgentSession)
       .set({ status: AgentSessionStatus.Idle, closedAt: null })
       .where(eq(assessmentAgentSession.id, existing.id))
       .returning();
-    return reopened ?? existing;
+    return bindHarnessAgentSession({
+      assessmentId,
+      agentSession: reopened ?? existing,
+      session,
+      database,
+    });
   }
 
   const inserted = await insertHarnessAgentSession({

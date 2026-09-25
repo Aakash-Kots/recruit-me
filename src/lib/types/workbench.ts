@@ -1694,6 +1694,8 @@ export type WorkbenchCoverageView = {
   /** The latest commit that changed the committed capture configuration, or null. */
   captureConfigChange: CaptureConfigChange | null;
   midSessionSettingsChange: MidSessionSettingsChange | null;
+  /** True when a V7 own-harness session ran but no working-tree snapshot ever arrived. */
+  snapshotsUnavailable: boolean;
 };
 
 /** What resolving a workbench disclosure reads: the stored rollup and who is asking. */
@@ -1710,6 +1712,7 @@ export type ResolveWorkbenchDisclosureInput = {
   reasoning: ReasoningGraphView | null;
   captureConfigChange: CaptureConfigChange | null;
   midSessionSettingsChange: MidSessionSettingsChange | null;
+  snapshotsUnavailable: boolean;
 };
 
 // A version-tagged union, not one optional-laden shape: a candidate mid-assessment

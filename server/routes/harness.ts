@@ -4,6 +4,8 @@ import { bodyLimit } from "hono/body-limit";
 import { RateLimiterMemory } from "rate-limiter-flexible";
 import {
   HARNESS_HOST_HEADER,
+  HARNESS_SNAPSHOT_BODY_LIMIT_BYTES,
+  HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION,
   HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
   HOOK_BODY_LIMIT_BYTES,
 } from "@/lib/constants/harness";
@@ -22,6 +24,7 @@ import {
   claudeHookSetupQuerySchema,
   harnessIdentityQuerySchema,
   harnessSetupExchangeSchema,
+  harnessSnapshotUploadSchema,
   harnessTelemetryBatchSchema,
   type HarnessIdentity,
 } from "@/lib/schemas";
@@ -31,6 +34,7 @@ import { env } from "@/env";
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
 import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
 import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
+import { recordSnapshotWindow } from "@/server/services/harness/record-snapshot-window";
 import { verifyHarnessSetupToken } from "@/server/services/harness/verify-harness-setup-token";
 import { ingestTelemetryBatch } from "@/server/services/workbench/ingest-telemetry-batch";
 import { rateLimitByAssessment } from "../lib/helpers/api/rate-limit-by-assessment";
@@ -183,6 +187,47 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       } catch {
         // A hook blocks the candidate's turn until we answer, so an ingest fault
         // is swallowed to a 200 rather than held open or surfaced as a retry.
+      }
+      return c.json({}, 200);
+    },
+  )
+  .post(
+    `/hooks/${HarnessRouteSegment.ClaudeCode}/snapshot`,
+    harnessAuthMiddleware,
+    bodyLimit({ maxSize: HARNESS_SNAPSHOT_BODY_LIMIT_BYTES }),
+    rateLimitByAssessment({
+      limiter: harnessHookRateLimiter,
+      message: "Too many hook deliveries.",
+    }),
+    // The committed script uploads in the background and discards the reply, so
+    // every outcome is a 200: nothing here can stall or fail the candidate's turn.
+    zValidator("form", harnessSnapshotUploadSchema, (result, c) => {
+      if (!result.success) return c.json({}, 200);
+    }),
+    async (c) => {
+      const receivedAt = new Date();
+      const { assessmentId, purpose, disclosureVersion } = c.get("harness");
+
+      // Only the committed script holds a repo token, and only a V7 candidate was
+      // told their working tree is diffed; Cursor's replay of the hook is dropped.
+      if (
+        c.req.header(HARNESS_HOST_HEADER) === HarnessHookHost.Cursor ||
+        purpose !== HarnessTokenPurpose.Repo ||
+        disclosureVersion < HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION
+      ) {
+        return c.json({}, 200);
+      }
+
+      try {
+        await recordSnapshotWindow({
+          assessmentId,
+          upload: c.req.valid("form"),
+          provider: detectHookProvider(c.req.header("User-Agent")),
+          receivedAt,
+        });
+      } catch {
+        // An ingest fault loses this window's changes; the script has already
+        // moved its chain on, so later windows are unaffected.
       }
       return c.json({}, 200);
     },
