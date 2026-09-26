@@ -4,7 +4,7 @@ import {
   WORKBENCH_READ_FILE_MAX_BYTES,
 } from "@/lib/constants/workbench";
 import { DiffFileStatus } from "@/lib/enums/workbench";
-import { isIgnoredDiffPath } from "@/lib/helpers/workbench/is-ignored-diff-path";
+import { isIgnoredDiffPath } from "@/lib/helpers/diffs/is-ignored-diff-path";
 import type { DiffFileSummary } from "@/lib/schemas";
 import { runGit, runGitRaw } from "../git/run-git.ts";
 import { toSafeWorktreePath } from "./git-safety.ts";

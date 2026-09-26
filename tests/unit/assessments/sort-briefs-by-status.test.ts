@@ -4,6 +4,7 @@ import {
   AssessmentEnvironment,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { sortBriefsByStatus } from "@/lib/helpers/assessments/sort-briefs-by-status";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 
@@ -27,6 +28,7 @@ function buildBrief(
     format: AssessmentFormat.TakeHome,
     timeLimitMinutes: null,
     startWindowHours: null,
+    enabledEvals: [AssessmentEval.CodeQuality],
     version: 1,
     criterionCount: 5,
     firstIssuedAt: null,
