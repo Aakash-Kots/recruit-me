@@ -2,7 +2,11 @@ import { notFound } from "next/navigation";
 import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
-import { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import type { AssessmentDashboard } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
@@ -49,6 +53,15 @@ export async function CandidateAssessmentPanel({
           briefTitle={detail.briefTitle}
           expectedHours={detail.expectedHours}
           deadlineDays={detail.deadlineDays}
+          timedFormat={
+            detail.format === AssessmentFormat.Timed &&
+            detail.timeLimitMinutes !== null
+              ? {
+                  timeLimitMinutes: detail.timeLimitMinutes,
+                  startWindowHours: detail.startWindowHours,
+                }
+              : null
+          }
           invitationExpiresAt={detail.invitationExpiresAt}
           dueAt={detail.dueAt}
           displayTimeZone={detail.displayTimeZone}

@@ -16,8 +16,10 @@ import {
   RoleClosedError,
   RoleNotFoundError,
 } from "@/lib/errors/roles";
+import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 import { normalizeEmailAddress } from "@/lib/helpers/auth/normalize-email-address";
 import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-invitation-deadlines";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -117,6 +119,9 @@ export async function issueAssessment({
         throw new BriefNotActiveError("Only an active brief can be issued");
       }
 
+      const format = toAssessmentFormat(brief.format);
+      assertTimedBriefIssuable({ format, hasDueAt: deadlines.dueAt !== null });
+
       if (brief.firstIssuedAt === null) {
         await transaction
           .update(assessmentBrief)
@@ -141,6 +146,9 @@ export async function issueAssessment({
           briefId,
           briefVersion: brief.version,
           environment: brief.environment,
+          format,
+          timeLimitMinutes: brief.timeLimitMinutes,
+          startWindowHours: brief.startWindowHours,
           dueAt: deadlines.dueAt,
           issuedByUserId: actorUserId,
         })

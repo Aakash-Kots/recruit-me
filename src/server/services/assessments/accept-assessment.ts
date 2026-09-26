@@ -3,12 +3,15 @@ import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { INNGEST_EVENT_ASSESSMENT_PROVISION } from "@/lib/constants/inngest-events";
 import {
   AssessmentClockState,
+  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { resolveAcceptedDueAt } from "@/lib/helpers/assessments/resolve-accepted-due-at";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
+import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import {
   AssessmentDeadlinePassedError,
   AssessmentGithubNotLinkedError,
@@ -19,6 +22,7 @@ import {
 } from "@/lib/errors/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubAccount } from "@/server/db/schema";
+import type { Assessment } from "@/server/db/types";
 import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
 import {
   lockAssessmentForCandidate,
@@ -39,14 +43,69 @@ type AcceptAssessmentInput = {
   database?: DbOrTransaction;
 };
 
+type ResolveTakeHomeDueAtInput = {
+  locked: Assessment;
+  acceptedAt: Date;
+  timeZone: string;
+  database: DbOrTransaction;
+};
+
+// What accept writes beside the status: a take-home's due date, or a timed
+// assessment's start-by with no due date until Start.
+type AcceptedDeadline = {
+  dueAt: Date | null;
+  startBy?: Date;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Reads the brief's current window rather than the version pinned at issue.
+/** A take-home's due date: the pinned date, or the brief's window from acceptance. */
+async function resolveTakeHomeDueAt({
+  locked,
+  acceptedAt,
+  timeZone,
+  database,
+}: ResolveTakeHomeDueAtInput): Promise<Date> {
+  const brief = await findBriefForOrganization({
+    organizationId: locked.organizationId,
+    briefId: locked.briefId,
+    database,
+  });
+  if (!brief) throw new BriefNotFoundError();
+
+  const dueAt = resolveAcceptedDueAt({
+    pinnedDueAt: locked.dueAt,
+    acceptedAt,
+    deadlineDays: brief.deadlineDays,
+    timeZone,
+  });
+
+  // Only a legacy pinned date can already be past here: a new pinned date is
+  // never earlier than the invitation expiry checked by the caller.
+  if (
+    resolveAssessmentClock({
+      assessment: { status: AssessmentStatus.Accepted, dueAt },
+      invitation: null,
+      now: acceptedAt,
+    }) === AssessmentClockState.DeadlinePassed
+  ) {
+    throw new AssessmentDeadlinePassedError();
+  }
+  return dueAt;
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
 // The GitHub check is a gate, not a side effect: without a login to invite there
 // is nobody to provision the repository for, so the assessment stays invited and
-// the candidate is sent to link first. The deadline is fixed at acceptance from
-// the brief's window unless the company pinned an absolute date at issue.
+// the candidate is sent to link first. A take-home's deadline is fixed at
+// acceptance from the brief's window unless the company pinned an absolute date
+// at issue; a timed assessment instead gets the instant it must be started by.
 /** Accept an invitation, then enqueue repository provisioning. */
 export async function acceptAssessment({
   userId,
@@ -81,37 +140,33 @@ export async function acceptAssessment({
       .limit(1);
     if (!linked) throw new AssessmentGithubNotLinkedError();
 
-    const brief = await findBriefForOrganization({
-      organizationId: locked.organizationId,
-      briefId: locked.briefId,
-      database: transaction,
-    });
-    if (!brief) throw new BriefNotFoundError();
-
-    const dueAt = resolveAcceptedDueAt({
-      pinnedDueAt: locked.dueAt,
-      acceptedAt: requestedAt,
-      deadlineDays: brief.deadlineDays,
-      timeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
-    });
-
-    // Only a legacy pinned date can already be past here: a new pinned date is
-    // never earlier than the invitation expiry checked above.
-    if (
-      resolveAssessmentClock({
-        assessment: { status: AssessmentStatus.Accepted, dueAt },
-        invitation: null,
-        now: requestedAt,
-      }) === AssessmentClockState.DeadlinePassed
-    ) {
-      throw new AssessmentDeadlinePassedError();
-    }
+    const timeZone = invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE;
+    // Timed fields are read from the row pinned at issue, never the live brief.
+    const deadline: AcceptedDeadline =
+      toAssessmentFormat(locked.format) === AssessmentFormat.Timed
+        ? {
+            dueAt: null,
+            startBy: resolveStartBy({
+              acceptedAt: requestedAt,
+              startWindowHours: locked.startWindowHours,
+              invitationExpiresAt: invitation?.expiresAt ?? null,
+              timeZone,
+            }),
+          }
+        : {
+            dueAt: await resolveTakeHomeDueAt({
+              locked,
+              acceptedAt: requestedAt,
+              timeZone,
+              database: transaction,
+            }),
+          };
 
     await transitionAssessment({
       assessmentId,
       to: AssessmentStatus.Accepted,
       expectedFrom: AssessmentStatus.Invited,
-      dueAt,
+      ...deadline,
       disclosureVersion: resolveEnvironmentDisclosureVersion(
         toAssessmentEnvironment(locked.environment),
       ),

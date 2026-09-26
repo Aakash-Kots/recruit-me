@@ -2,6 +2,7 @@ import type {
   AssessmentBriefStatus,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import type { CallKind } from "@/lib/enums/calls";
@@ -593,6 +594,9 @@ export type CopilotBriefRow = {
   briefId: string;
   title: string;
   status: AssessmentBriefStatus;
+  format: AssessmentFormat;
+  /** Minutes of working time from Start; null for a take-home. */
+  timeLimitMinutes: number | null;
   expectedHours: number;
   deadlineDays: number;
   issuedCount: number;
@@ -604,6 +608,9 @@ export type CopilotBriefDetail = {
   briefId: string;
   title: string;
   status: AssessmentBriefStatus;
+  format: AssessmentFormat;
+  /** Minutes of working time from Start; null for a take-home. */
+  timeLimitMinutes: number | null;
   expectedHours: number;
   deadlineDays: number;
   body: string;

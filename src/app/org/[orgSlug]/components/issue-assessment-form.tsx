@@ -7,10 +7,13 @@ import { useState } from "react";
 import { issueLeadAssessment } from "@/app/org/[orgSlug]/actions";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import {
+  ASSESSMENT_FORMAT_LABELS,
   ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
 } from "@/lib/constants/assessments";
+import { AssessmentFormat } from "@/lib/enums/assessments";
+import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
@@ -55,6 +58,15 @@ type DeadlinePreviewProps = {
   timeZone: string | null;
 };
 
+type StartByPreviewProps = {
+  timeLimitMinutes: number;
+  startWindowHours: number | null;
+  /** When the dialog opened, standing in for the moment of acceptance. */
+  acceptedAt: Date | null;
+  invitationExpiresAtLocal: string;
+  timeZone: string | null;
+};
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
@@ -75,13 +87,42 @@ function DeadlinePreview({ label, valueLocal, timeZone }: DeadlinePreviewProps) 
   );
 }
 
+// Runs the same start-by rule accept does, so the sender sees what a candidate
+// accepting right now would get.
+function StartByPreview({
+  timeLimitMinutes,
+  startWindowHours,
+  acceptedAt,
+  invitationExpiresAtLocal,
+  timeZone,
+}: StartByPreviewProps) {
+  if (acceptedAt === null || timeZone === null) return null;
+
+  const startBy = resolveStartBy({
+    acceptedAt,
+    startWindowHours,
+    invitationExpiresAt:
+      invitationExpiresAtLocal === "" ? null : new Date(invitationExpiresAtLocal),
+    timeZone,
+  });
+
+  return (
+    <p className="text-muted-foreground text-xs text-pretty">
+      {ASSESSMENT_FORMAT_LABELS[AssessmentFormat.Timed]} · {timeLimitMinutes}{" "}
+      minutes. There&apos;s no due date: the clock starts when they press
+      Start. If they accepted now, they&apos;d have until{" "}
+      {formatDateTime({ value: startBy, timeZone })} to start.
+    </p>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 // The due date is optional here: left blank, provisioning derives it from the
-// chosen brief's deadline at acceptance, which is the common case. The role
-// picker only shows when the candidate is in more than one.
+// chosen brief's deadline at acceptance, which is the common case; a timed brief
+// has none. The role picker only shows when the candidate is in more than one.
 /** Issue an active brief to one of a candidate's leads, opening a dialog to pick which. */
 export function IssueAssessmentForm({
   organizationId,
@@ -97,8 +138,15 @@ export function IssueAssessmentForm({
   const [invitationExpiresAtLocal, setInvitationExpiresAtLocal] = useState("");
   const [invitationMinLocal, setInvitationMinLocal] = useState("");
   const [invitationMaxLocal, setInvitationMaxLocal] = useState("");
+  const [openedAt, setOpenedAt] = useState<Date | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const selectedBrief = briefs.find((brief) => brief.id === briefId);
+  const timedLimitMinutes =
+    selectedBrief?.format === AssessmentFormat.Timed
+      ? selectedBrief.timeLimitMinutes
+      : null;
 
   // Bounds and the default are captured once, at the instant the dialog opens,
   // so every re-render stays pure rather than racing a ticking clock.
@@ -107,6 +155,7 @@ export function IssueAssessmentForm({
     if (!open) return;
 
     const now = new Date();
+    setOpenedAt(now);
     setInvitationExpiresAtLocal(
       toDateTimeLocalValue(
         addDays(now, ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS),
@@ -138,7 +187,10 @@ export function IssueAssessmentForm({
       organizationId,
       leadId,
       briefId,
-      dueAt: dueAtLocal === "" ? null : new Date(dueAtLocal).toISOString(),
+      dueAt:
+        timedLimitMinutes !== null || dueAtLocal === ""
+          ? null
+          : new Date(dueAtLocal).toISOString(),
       invitationExpiresAt: new Date(invitationExpiresAtLocal).toISOString(),
       timeZone,
     });
@@ -249,22 +301,32 @@ export function IssueAssessmentForm({
             />
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-due">Due date (optional)</Label>
-            <Input
-              id="assessment-due"
-              type="datetime-local"
-              value={dueAtLocal}
-              min={invitationExpiresAtLocal}
-              className="cursor-pointer"
-              onChange={(event) => setDueAtLocal(event.target.value)}
-            />
-            <DeadlinePreview
-              label="Due"
-              valueLocal={dueAtLocal}
+          {timedLimitMinutes !== null && selectedBrief ? (
+            <StartByPreview
+              timeLimitMinutes={timedLimitMinutes}
+              startWindowHours={selectedBrief.startWindowHours}
+              acceptedAt={openedAt}
+              invitationExpiresAtLocal={invitationExpiresAtLocal}
               timeZone={timeZone}
             />
-          </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="assessment-due">Due date (optional)</Label>
+              <Input
+                id="assessment-due"
+                type="datetime-local"
+                value={dueAtLocal}
+                min={invitationExpiresAtLocal}
+                className="cursor-pointer"
+                onChange={(event) => setDueAtLocal(event.target.value)}
+              />
+              <DeadlinePreview
+                label="Due"
+                valueLocal={dueAtLocal}
+                timeZone={timeZone}
+              />
+            </div>
+          )}
 
           <span className="text-muted-foreground text-xs">
             {timeZone === null ? null : `Times are in ${timeZone}`}

@@ -15,19 +15,35 @@ import {
   ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
   ASSESSMENT_ENVIRONMENT_LABELS,
+  ASSESSMENT_FORMAT_LABELS,
+  ASSESSMENT_MAX_START_WINDOW_HOURS,
+  ASSESSMENT_MIN_START_WINDOW_HOURS,
+  ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES,
+  ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES,
+  ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
+  ASSESSMENT_TIMED_TIME_LIMIT_PRESETS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { AssessmentEnvironment } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+} from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
-import type { AssessmentBriefDetail } from "@/lib/types/assessments";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toTimedBriefFields } from "@/lib/helpers/assessments/to-timed-brief-fields";
+import type {
+  AssessmentBriefDetail,
+  BriefEditorDraft,
+} from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
 import { Textarea } from "@/shadcn-components/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import {
   ListBox,
@@ -50,6 +66,20 @@ type EnvironmentFieldProps = {
   onChange: (environment: AssessmentEnvironment) => void;
 };
 
+type FormatFieldProps = {
+  value: AssessmentFormat;
+  isBusy: boolean;
+  onChange: (format: AssessmentFormat) => void;
+};
+
+type TimeLimitFieldProps = {
+  timeLimitMinutes: string;
+  startWindowHours: string;
+  isBusy: boolean;
+  onTimeLimitChange: (timeLimitMinutes: string) => void;
+  onStartWindowChange: (startWindowHours: string) => void;
+};
+
 type EnvironmentOption = {
   environment: AssessmentEnvironment;
   description: string;
@@ -66,6 +96,13 @@ type BriefEditorFooterProps = {
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
+
+const FORMAT_DESCRIPTIONS: Record<AssessmentFormat, string> = {
+  [AssessmentFormat.TakeHome]:
+    "Candidates work over several days and submit when they're done.",
+  [AssessmentFormat.Timed]:
+    "The clock starts when the candidate presses Start and can't be paused. Their last pushed commit is collected when time runs out.",
+};
 
 const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
   {
@@ -88,6 +125,104 @@ const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+// Pinned onto each assessment at issue, like the environment below it.
+function FormatField({ value, isBusy, onChange }: FormatFieldProps) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>Format</Label>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        aria-label="Format"
+        value={value}
+        disabled={isBusy}
+        // Radix reports "" when the pressed item is pressed again; one format
+        // is always chosen, so that clears nothing.
+        onValueChange={(selected) => {
+          if (selected !== "") onChange(toAssessmentFormat(selected));
+        }}
+        className="w-fit"
+      >
+        {Object.values(AssessmentFormat).map((format) => (
+          <ToggleGroupItem
+            key={format}
+            value={format}
+            className="cursor-pointer px-4"
+          >
+            {ASSESSMENT_FORMAT_LABELS[format]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <p className="text-muted-foreground text-xs text-pretty">
+        {FORMAT_DESCRIPTIONS[value]}
+      </p>
+    </div>
+  );
+}
+
+function TimeLimitField({
+  timeLimitMinutes,
+  startWindowHours,
+  isBusy,
+  onTimeLimitChange,
+  onStartWindowChange,
+}: TimeLimitFieldProps) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="brief-time-limit">Time limit (minutes)</Label>
+        <div className="flex flex-wrap gap-1.5">
+          {ASSESSMENT_TIMED_TIME_LIMIT_PRESETS.map((preset) => (
+            <Button
+              key={preset}
+              type="button"
+              size="sm"
+              variant={
+                Number(timeLimitMinutes) === preset ? "secondary" : "outline"
+              }
+              disabled={isBusy}
+              className="cursor-pointer"
+              onClick={() => onTimeLimitChange(String(preset))}
+            >
+              {preset} min
+            </Button>
+          ))}
+        </div>
+        <Input
+          id="brief-time-limit"
+          type="number"
+          inputMode="numeric"
+          value={timeLimitMinutes}
+          min={ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES}
+          max={ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES}
+          disabled={isBusy}
+          onChange={(event) => onTimeLimitChange(event.target.value)}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="brief-start-window">
+          Start window (hours, optional)
+        </Label>
+        <p className="text-muted-foreground text-xs text-pretty">
+          How long they have to press Start after accepting. Leave empty to use
+          the invitation&apos;s expiry. Never less than an hour.
+        </p>
+        <Input
+          id="brief-start-window"
+          type="number"
+          inputMode="numeric"
+          value={startWindowHours}
+          min={ASSESSMENT_MIN_START_WINDOW_HOURS}
+          max={ASSESSMENT_MAX_START_WINDOW_HOURS}
+          disabled={isBusy}
+          onChange={(event) => onStartWindowChange(event.target.value)}
+        />
+      </div>
+    </div>
+  );
+}
 
 // The choice is pinned onto each assessment when it is issued, so changing it
 // here only affects assessments sent from now on.
@@ -184,6 +319,17 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
     String(detail.brief.deadlineDays),
   );
   const [environment, setEnvironment] = useState(detail.brief.environment);
+  const [format, setFormat] = useState(detail.brief.format);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState(
+    detail.brief.timeLimitMinutes === null
+      ? ""
+      : String(detail.brief.timeLimitMinutes),
+  );
+  const [startWindowHours, setStartWindowHours] = useState(
+    detail.brief.startWindowHours === null
+      ? ""
+      : String(detail.brief.startWindowHours),
+  );
   const [stackTags, setStackTags] = useState(detail.brief.stackTags);
   const [templateRepositoryFullName, setTemplateRepositoryFullName] = useState(
     detail.brief.templateRepositoryFullName ?? "",
@@ -191,18 +337,27 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const hasUnsavedChanges = hasUnsavedBriefChanges({
-    saved: detail,
-    draft: {
-      title,
-      body,
-      expectedHours,
-      deadlineDays,
-      environment,
-      stackTags,
-      templateRepositoryFullName,
-    },
-  });
+  const draft: BriefEditorDraft = {
+    title,
+    body,
+    expectedHours,
+    deadlineDays,
+    environment,
+    format,
+    timeLimitMinutes,
+    startWindowHours,
+    stackTags,
+    templateRepositoryFullName,
+  };
+  const hasUnsavedChanges = hasUnsavedBriefChanges({ saved: detail, draft });
+  const isTimed = format === AssessmentFormat.Timed;
+
+  function handleFormatChange(next: AssessmentFormat) {
+    setFormat(next);
+    if (next === AssessmentFormat.Timed && timeLimitMinutes.trim() === "") {
+      setTimeLimitMinutes(String(ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES));
+    }
+  }
 
   async function handleSave() {
     setIsBusy(true);
@@ -217,6 +372,8 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
         expectedHours: Number(expectedHours),
         deadlineDays: Number(deadlineDays),
         environment,
+        format,
+        ...toTimedBriefFields(draft),
         stackTags,
         templateRepositoryFullName:
           templateRepositoryFullName.trim() === ""
@@ -270,35 +427,51 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="brief-hours">Expected hours</Label>
-            <Input
-              id="brief-hours"
-              type="number"
-              inputMode="numeric"
-              value={expectedHours}
-              min={ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS}
-              max={ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS}
-              disabled={isBusy}
-              onChange={(event) => setExpectedHours(event.target.value)}
-            />
-          </div>
+        <FormatField
+          value={format}
+          isBusy={isBusy}
+          onChange={handleFormatChange}
+        />
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="brief-days">Days to submit</Label>
-            <Input
-              id="brief-days"
-              type="number"
-              inputMode="numeric"
-              value={deadlineDays}
-              min={ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS}
-              max={ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS}
-              disabled={isBusy}
-              onChange={(event) => setDeadlineDays(event.target.value)}
-            />
+        {isTimed ? (
+          <TimeLimitField
+            timeLimitMinutes={timeLimitMinutes}
+            startWindowHours={startWindowHours}
+            isBusy={isBusy}
+            onTimeLimitChange={setTimeLimitMinutes}
+            onStartWindowChange={setStartWindowHours}
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="brief-hours">Expected hours</Label>
+              <Input
+                id="brief-hours"
+                type="number"
+                inputMode="numeric"
+                value={expectedHours}
+                min={ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS}
+                max={ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS}
+                disabled={isBusy}
+                onChange={(event) => setExpectedHours(event.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="brief-days">Days to submit</Label>
+              <Input
+                id="brief-days"
+                type="number"
+                inputMode="numeric"
+                value={deadlineDays}
+                min={ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS}
+                max={ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS}
+                disabled={isBusy}
+                onChange={(event) => setDeadlineDays(event.target.value)}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <EnvironmentField
           value={environment}

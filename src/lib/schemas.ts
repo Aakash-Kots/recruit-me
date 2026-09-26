@@ -36,10 +36,14 @@ import {
   ASSESSMENT_HUMAN_REVIEW_MIN_SCORE,
   ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
+  ASSESSMENT_MAX_START_WINDOW_HOURS,
+  ASSESSMENT_MIN_START_WINDOW_HOURS,
   ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_MAX_CRITERIA,
   ASSESSMENT_RUBRIC_MAX_WEIGHT,
+  ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES,
+  ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
 } from "@/lib/constants/assessments";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
@@ -88,6 +92,7 @@ import { CallKind, CallLinkKind } from "@/lib/enums/calls";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
+  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
@@ -1394,44 +1399,80 @@ export type CreateBriefInput = z.infer<typeof createBriefSchema>;
 // The body is allowed to be empty here: a draft is written over several
 // sittings, and it is activation that refuses to publish nothing.
 /** A brief's prose and expectations, submitted as one save. */
-export const updateBriefSchema = z.object({
-  organizationId: z.string().min(1),
-  briefId: z.string().min(1),
-  title: z
-    .string()
-    .trim()
-    .min(1, "Enter a brief title")
-    .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
-  body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
-  expectedHours: z
-    .int()
-    .min(
-      ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
-      "Expected hours must be at least 1",
-    )
-    .max(ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS),
-  deadlineDays: z
-    .int()
-    .min(
-      ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS,
-      "Give the candidate at least a day",
-    )
-    .max(ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS),
-  stackTags: z
-    .array(
-      z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS),
-    )
-    .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS),
-  templateRepositoryFullName: z
-    .string()
-    .trim()
-    .regex(
-      GITHUB_REPOSITORY_FULL_NAME_PATTERN,
-      "Enter the repository as owner/name",
-    )
-    .nullable(),
-  environment: z.enum(AssessmentEnvironment),
-});
+export const updateBriefSchema = z
+  .object({
+    organizationId: z.string().min(1),
+    briefId: z.string().min(1),
+    title: z
+      .string()
+      .trim()
+      .min(1, "Enter a brief title")
+      .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
+    body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
+    expectedHours: z
+      .int()
+      .min(
+        ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
+        "Expected hours must be at least 1",
+      )
+      .max(ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS),
+    deadlineDays: z
+      .int()
+      .min(
+        ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS,
+        "Give the candidate at least a day",
+      )
+      .max(ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS),
+    stackTags: z
+      .array(
+        z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS),
+      )
+      .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS),
+    templateRepositoryFullName: z
+      .string()
+      .trim()
+      .regex(
+        GITHUB_REPOSITORY_FULL_NAME_PATTERN,
+        "Enter the repository as owner/name",
+      )
+      .nullable(),
+    environment: z.enum(AssessmentEnvironment),
+    format: z.enum(AssessmentFormat),
+    timeLimitMinutes: z
+      .int()
+      .min(
+        ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
+        `A time limit must be at least ${ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES} minutes`,
+      )
+      .max(
+        ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES,
+        `A time limit can be at most ${ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES} minutes`,
+      )
+      .nullable(),
+    startWindowHours: z
+      .int()
+      .min(
+        ASSESSMENT_MIN_START_WINDOW_HOURS,
+        "Give the candidate at least an hour to start",
+      )
+      .max(
+        ASSESSMENT_MAX_START_WINDOW_HOURS,
+        `A start window can be at most ${ASSESSMENT_MAX_START_WINDOW_HOURS} hours`,
+      )
+      .nullable(),
+  })
+  .superRefine((input, context) => {
+    if (
+      input.format === AssessmentFormat.Timed &&
+      input.timeLimitMinutes === null
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["timeLimitMinutes"],
+        message: "Choose a time limit",
+      });
+    }
+  });
 export type UpdateBriefInput = z.infer<typeof updateBriefSchema>;
 
 // A null id is a criterion that does not exist yet, which is what lets the

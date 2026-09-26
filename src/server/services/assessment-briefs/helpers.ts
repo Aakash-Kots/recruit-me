@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { normalizeRubricWeights } from "@/lib/helpers/assessments/normalize-rubric-weights";
 import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import type {
   AssessmentBriefSummary,
   RubricCriterionView,
@@ -169,6 +170,9 @@ export function toAssessmentBriefSummary({
     stackTags: row.stackTags,
     templateRepositoryFullName: row.templateRepositoryFullName,
     environment: toAssessmentEnvironment(row.environment),
+    format: toAssessmentFormat(row.format),
+    timeLimitMinutes: row.timeLimitMinutes,
+    startWindowHours: row.startWindowHours,
     version: row.version,
     criterionCount,
     firstIssuedAt: row.firstIssuedAt,

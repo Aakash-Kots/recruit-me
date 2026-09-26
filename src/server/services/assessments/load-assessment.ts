@@ -5,6 +5,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type {
   AssessmentBusinessDetail,
@@ -210,6 +211,10 @@ export async function loadCandidateAssessment({
     invitationExpiresAt: invitation?.expiresAt ?? null,
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     environment,
+    format: toAssessmentFormat(row.format),
+    timeLimitMinutes: row.timeLimitMinutes,
+    startWindowHours: row.startWindowHours,
+    startBy: row.startBy,
     // Before acceptance nothing is stamped, so the preview falls back to the
     // version this environment will be accepted under.
     disclosure: resolveVisibilityDisclosure(

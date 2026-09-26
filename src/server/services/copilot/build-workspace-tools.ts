@@ -397,7 +397,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListBriefs,
       description:
-        "List this workspace's assessment briefs with their status, time budget, deadline and how many times each has been issued. Only an active brief can be issued. Pass a status to filter.",
+        "List this workspace's assessment briefs with their status, format (take-home or timed), time budget, deadline and how many times each has been issued. Only an active brief can be issued. Pass a status to filter.",
       inputSchema: listBriefsInputSchema,
       execute: async (input): Promise<CopilotBriefRow[]> => {
         const briefs = await listBriefs({ organizationId, actorUserId, database });
@@ -407,6 +407,8 @@ export function buildWorkspaceTools({
             briefId: entry.id,
             title: entry.title,
             status: entry.status,
+            format: entry.format,
+            timeLimitMinutes: entry.timeLimitMinutes,
             expectedHours: entry.expectedHours,
             deadlineDays: entry.deadlineDays,
             issuedCount: entry.issuedCount,
@@ -417,7 +419,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetBrief,
       description:
-        "Read one assessment brief: its status, time budget, deadline, the start of its body and its rubric headings.",
+        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline, the start of its body and its rubric headings.",
       inputSchema: copilotBriefInputSchema,
       execute: async (input): Promise<CopilotBriefDetail> => {
         const detail = await loadBrief({
@@ -430,6 +432,8 @@ export function buildWorkspaceTools({
           briefId: detail.brief.id,
           title: detail.brief.title,
           status: detail.brief.status,
+          format: detail.brief.format,
+          timeLimitMinutes: detail.brief.timeLimitMinutes,
           expectedHours: detail.brief.expectedHours,
           deadlineDays: detail.brief.deadlineDays,
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),

@@ -13,8 +13,12 @@ import { useState } from "react";
 import {
   ASSESSMENT_BRIEF_STATUS_LABELS,
   ASSESSMENT_BRIEF_STATUS_TONES,
+  ASSESSMENT_FORMAT_LABELS,
 } from "@/lib/constants/assessments";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  AssessmentFormat,
+} from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { describeBriefMeta } from "@/lib/helpers/assessments/describe-brief-meta";
@@ -86,6 +90,12 @@ function BriefRow({ orgSlug, brief, canEditBriefs }: BriefRowProps) {
             tone={ASSESSMENT_BRIEF_STATUS_TONES[brief.status]}
             label={ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]}
           />
+          {brief.format === AssessmentFormat.Timed ? (
+            <StatusLabel
+              tone={StatusTone.Gray}
+              label={ASSESSMENT_FORMAT_LABELS[AssessmentFormat.Timed]}
+            />
+          ) : null}
         </div>
 
         <span className="text-muted-foreground font-mono text-xs">

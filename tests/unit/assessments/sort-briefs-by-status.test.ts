@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
+  AssessmentFormat,
 } from "@/lib/enums/assessments";
 import { sortBriefsByStatus } from "@/lib/helpers/assessments/sort-briefs-by-status";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
@@ -23,6 +24,9 @@ function buildBrief(
     stackTags: [],
     templateRepositoryFullName: null,
     environment: AssessmentEnvironment.Local,
+    format: AssessmentFormat.TakeHome,
+    timeLimitMinutes: null,
+    startWindowHours: null,
     version: 1,
     criterionCount: 5,
     firstIssuedAt: null,
