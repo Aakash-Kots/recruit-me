@@ -1,6 +1,7 @@
 import { decodeUnverifiedHmacPayload } from "@/lib/helpers/common/hmac-token";
 import { harnessPushTokenPayloadSchema } from "@/lib/schemas";
 import { writeConnection } from "../runtime/connection.ts";
+import { resolveApiOrigin } from "../runtime/origins.ts";
 import { writeInstalledAssessment } from "../settings/install-marker.ts";
 import { writeHookSettings } from "../settings/write-hook-settings.ts";
 
@@ -11,7 +12,7 @@ import { writeHookSettings } from "../settings/write-hook-settings.ts";
 type RunConnectInput = {
   /** The push token minted on the assessment page. */
   token: string | undefined;
-  /** The ingest origin the hooks post to, shown alongside the token. */
+  /** The `--api` override; absent means the env var or the baked-in origin. */
   apiOrigin: string | undefined;
 };
 
@@ -27,13 +28,7 @@ export async function runConnect({
   apiOrigin,
 }: RunConnectInput): Promise<number> {
   if (token === undefined) {
-    console.error("Usage: recruit-me-harness connect <push-token> --api <origin>");
-    return 1;
-  }
-  if (apiOrigin === undefined) {
-    console.error(
-      "Missing --api <origin>. Copy the full command from the assessment page.",
-    );
+    console.error("Usage: recruit-me connect <push-token> [--api <origin>]");
     return 1;
   }
 
@@ -46,7 +41,7 @@ export async function runConnect({
     return 1;
   }
 
-  const origin = apiOrigin.replace(/\/+$/, "");
+  const origin = resolveApiOrigin(apiOrigin);
   const cwd = process.cwd();
 
   await writeConnection({
@@ -71,6 +66,6 @@ export async function runConnect({
     "recruit-me: connected. Start `claude` in this directory and your activity " +
       "is captured on-device and pushed here.",
   );
-  console.log("recruit-me: to disconnect, run `bunx @recruit-me/harness disconnect`.");
+  console.log("recruit-me: to disconnect, run `npx @recruit-me/cli disconnect`.");
   return 0;
 }
