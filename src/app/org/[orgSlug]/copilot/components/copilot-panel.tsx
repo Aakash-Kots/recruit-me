@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { CopilotConversation } from "@/app/org/[orgSlug]/copilot/components/copilot-conversation";
+import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { CopilotThreadNotFoundError } from "@/lib/errors/copilot";
 import { parseCopilotFocusParam } from "@/lib/helpers/copilot/parse-copilot-focus-param";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { requireUser } from "@/server/auth";
 import { db } from "@/server/db/client";
 import { requireWorkspace } from "@/server/organizations";
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
@@ -40,7 +42,8 @@ export async function CopilotPanel({
 }: CopilotPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
-  const [initialThread, initialFocus] = await Promise.all([
+  const [user, initialThread, initialFocus] = await Promise.all([
+    requireUser(),
     threadId === null
       ? null
       : loadCopilotThread({
@@ -64,11 +67,16 @@ export async function CopilotPanel({
       className="flex h-[calc(100svh-3.25rem)] flex-col"
     >
       <BreadcrumbTrailSetter items={COPILOT_BREADCRUMBS} />
+      {/* Keyed by thread so opening another from History always starts a clean
+          reducer and socket, whatever the router decides to reuse. */}
       <CopilotConversation
+        key={threadId ?? "new"}
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
         initialThread={initialThread}
         initialFocus={initialFocus}
+        firstName={user.name.trim().split(/\s+/)[0] ?? user.name}
+        canReadAllThreads={ORGANIZATION_MANAGER_ROLES.includes(workspace.role)}
       />
     </div>
   );

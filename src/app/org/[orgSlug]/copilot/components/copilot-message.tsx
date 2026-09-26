@@ -3,14 +3,12 @@
 import { useState } from "react";
 import { Brain, CaretDown, CaretRight } from "@phosphor-icons/react";
 import { CopilotFocusChips } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-chips";
-import { CopilotToolCard } from "@/app/org/[orgSlug]/copilot/components/copilot-tool-card";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
 } from "@/lib/enums/copilot";
 import { cn } from "@/lib/helpers/common/cn";
 import type {
-  CopilotMessageView,
   CopilotTextMessageView,
   CopilotUserMessageView,
 } from "@/lib/types/copilot";
@@ -25,8 +23,9 @@ import { MarkdownContent } from "@/shared-components/markdown-content";
 /* Types */
 // /////////////////////////////////////////////
 
+// Tool rows render folded inside a turn's steps line, never as a message.
 type CopilotMessageProps = {
-  message: CopilotMessageView;
+  message: CopilotUserMessageView | CopilotTextMessageView;
 };
 
 type UserMessageProps = {
@@ -140,11 +139,9 @@ function AssistantMessage({ message }: AssistantMessageProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** One rendered copilot row, dispatched on payload kind. */
+/** One rendered prompt or answer round, dispatched on payload kind. */
 export function CopilotMessage({ message }: CopilotMessageProps) {
   switch (message.kind) {
-    case CopilotMessagePayloadKind.Tool:
-      return <CopilotToolCard message={message} />;
     case CopilotMessagePayloadKind.User:
       return <UserMessage message={message} />;
     case CopilotMessagePayloadKind.Text:

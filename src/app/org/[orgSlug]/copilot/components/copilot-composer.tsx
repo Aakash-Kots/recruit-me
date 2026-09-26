@@ -72,7 +72,7 @@ export function CopilotComposer({
           disabled={isDisabled}
           maxLength={COPILOT_MESSAGE_MAX_CHARS}
           placeholder="Ask about your candidates, assessments, or roles…"
-          className="max-h-40 min-h-11 resize-none border-0 shadow-none focus-visible:ring-0"
+          className="max-h-48 min-h-11 resize-none border-0 shadow-none focus-visible:ring-0"
         />
         {isTurnActive ? (
           <Button
@@ -96,10 +96,6 @@ export function CopilotComposer({
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Copilot reads this workspace&apos;s records only. It never scores, ranks,
-        or compares candidates.
-      </p>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import type {
 import type {
   CopilotConnectionStatus,
   CopilotDispatchKind,
+  CopilotHistoryBucket,
   CopilotMessagePayloadKind,
   CopilotMessageRole,
   CopilotMessageStatus,
@@ -22,6 +23,7 @@ import type {
   CopilotEntity,
   CopilotMessagePayload,
   CopilotServerFrame,
+  CopilotThreadCursor,
   ReasoningEdge,
   ReasoningOpenThread,
 } from "@/lib/schemas";
@@ -119,6 +121,8 @@ export type CopilotTextMessageView = {
   text: string;
   /** The model round's thinking; empty on non-reasoning rounds. */
   reasoning: string;
+  /** Wall time from the turn's prompt to this round completing; null until it has. */
+  durationMs: number | null;
 };
 
 /** A rendered tool row: one call and its truncated result, shown as a card. */
@@ -142,6 +146,53 @@ export type CopilotMessageView =
   | CopilotUserMessageView
   | CopilotTextMessageView
   | CopilotToolMessageView;
+
+/** One question and everything the copilot did to answer it, grouped for rendering. */
+export type CopilotTurnView = {
+  user: CopilotUserMessageView;
+  /** The turn's tool calls, in call order. */
+  steps: CopilotToolMessageView[];
+  /** The turn's prose rounds, in ordinal order. */
+  segments: CopilotTextMessageView[];
+  /** Failed covers a canceled turn too; both leave a failed row behind. */
+  status: CopilotMessageStatus;
+  /** Set only on a completed turn. */
+  durationMs: number | null;
+};
+
+/** What a turn's collapsed steps line says about its tool calls. */
+export type CopilotStepsSummary = {
+  /** e.g. "Read 2 assessments · 6 lookups · 4.2s". */
+  label: string;
+  /** Tool calls that returned an error, shown apart in the destructive tone. */
+  failedCount: number;
+};
+
+/** The author of a listed copilot thread. */
+export type CopilotThreadAuthor = {
+  userId: string;
+  name: string;
+};
+
+/** One row of the History sheet. */
+export type CopilotThreadSummary = {
+  id: string;
+  title: string;
+  lastMessageAt: Date;
+  author: CopilotThreadAuthor;
+};
+
+/** One page of History, and where the next one starts when there is more. */
+export type CopilotThreadPage = {
+  threads: CopilotThreadSummary[];
+  nextCursor: CopilotThreadCursor | null;
+};
+
+/** History threads that fall in one recency bucket. */
+export type CopilotThreadGroup = {
+  bucket: CopilotHistoryBucket;
+  threads: CopilotThreadSummary[];
+};
 
 /** A loaded thread's identity, the viewer's access, and its full message history. */
 export type LoadedCopilotThread = {

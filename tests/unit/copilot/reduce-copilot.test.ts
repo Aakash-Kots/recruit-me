@@ -354,7 +354,42 @@ describe("reduceCopilot", () => {
     );
 
     expect(textAt(done, 1).status).toBe(CopilotMessageStatus.Completed);
+    expect(textAt(done, 1).durationMs).toBe(1200);
     expect(done.isTurnActive).toBe(false);
+  });
+
+  test("done stamps its duration on a final round that streamed no text", () => {
+    const called = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 1,
+        callId: "call_a",
+        name: CopilotToolName.ListCommits,
+        args: { cursor: null, limit: null },
+      }),
+    );
+    const done = reduceCopilot(
+      called,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.Done,
+        ordinal: 2,
+        modelId: "moonshotai/kimi-k2-thinking",
+        promptTokens: 10,
+        completionTokens: 20,
+        durationMs: 4200,
+      }),
+    );
+
+    expect(textAt(done, 2)).toMatchObject({
+      status: CopilotMessageStatus.Completed,
+      text: "",
+      durationMs: 4200,
+    });
   });
 
   test("surfaces the message and fails the row on a failed frame", () => {
@@ -596,6 +631,7 @@ describe("reduceCopilot", () => {
             status: CopilotMessageStatus.Completed,
             text: "answer",
             reasoning: "",
+            durationMs: null,
           },
           {
             kind: CopilotMessagePayloadKind.User,
