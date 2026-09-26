@@ -1,5 +1,6 @@
 import { mkdir, open, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { assessmentPaths } from "../runtime/paths.ts";
 
 // /////////////////////////////////////////////
@@ -61,7 +62,7 @@ export async function withSpoolLock<T>(
       throw new Error("Timed out acquiring the harness spool lock.");
     }
     await stealIfStale(lockFile);
-    await Bun.sleep(RETRY_INTERVAL_MS);
+    await sleep(RETRY_INTERVAL_MS);
   }
 
   try {

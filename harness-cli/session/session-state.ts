@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { assessmentPaths } from "../runtime/paths.ts";
+import { readTextFile } from "../runtime/read-text-file.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -47,10 +48,10 @@ export async function readSessions(
   assessmentId: string,
 ): Promise<AssessmentSessions> {
   const { sessionsFile } = assessmentPaths(assessmentId);
-  const file = Bun.file(sessionsFile);
-  if (!(await file.exists())) return {};
   try {
-    const parsed: unknown = JSON.parse(await file.text());
+    const text = await readTextFile(sessionsFile);
+    if (text === null) return {};
+    const parsed: unknown = JSON.parse(text);
     return typeof parsed === "object" && parsed !== null
       ? (parsed as AssessmentSessions)
       : {};

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { assessmentPaths } from "./paths.ts";
+import { readTextFile } from "./read-text-file.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -27,16 +28,16 @@ export async function readStatus(
   assessmentId: string,
 ): Promise<FlushStatusRecord> {
   const { statusFile } = assessmentPaths(assessmentId);
-  const file = Bun.file(statusFile);
   const empty: FlushStatusRecord = {
     lastFlushAt: null,
     lastStatus: null,
     lastDropReason: null,
     lastFlushedCount: 0,
   };
-  if (!(await file.exists())) return empty;
   try {
-    return { ...empty, ...(JSON.parse(await file.text()) as object) };
+    const text = await readTextFile(statusFile);
+    if (text === null) return empty;
+    return { ...empty, ...(JSON.parse(text) as object) };
   } catch {
     return empty;
   }

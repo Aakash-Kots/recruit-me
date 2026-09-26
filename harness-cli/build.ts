@@ -6,15 +6,23 @@ import packageJson from "./package.json" with { type: "json" };
 // /////////////////////////////////////////////
 
 const CLI_ROOT = import.meta.dir;
-const OUT_FILE = join(CLI_ROOT, "dist/harness.js");
+const OUT_FILE = join(CLI_ROOT, "dist/recruit-me.js");
+const LOCAL_API_ORIGIN = "http://localhost:4000";
 
 // /////////////////////////////////////////////
 /* Script */
 // /////////////////////////////////////////////
 
+// A CI build is a release candidate, so a missing origin fails loudly rather than
+// publishing a CLI that points candidates at localhost.
+const bakedApiOrigin = process.env.RECRUIT_ME_BUILD_API_ORIGIN;
+if (!bakedApiOrigin && process.env.CI === "true") {
+  throw new Error("RECRUIT_ME_BUILD_API_ORIGIN is required for a CI build.");
+}
+
 // One self-contained file with no `external`: `@/lib` and every dependency it
 // pulls (zod, the mapper, redaction) inline, so the published package has no
-// `../src` at runtime and `bunx @recruit-me/harness` resolves this bundle alone.
+// `../src` at runtime and `npx @recruit-me/cli` resolves this bundle alone.
 const revision = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], {
   cwd: CLI_ROOT,
 });
@@ -25,21 +33,25 @@ const shortSha = revision.success
 const result = await Bun.build({
   entrypoints: [join(CLI_ROOT, "main.ts")],
   outdir: join(CLI_ROOT, "dist"),
-  naming: "harness.js",
-  target: "bun",
-  // The published file is a bin, so it needs a shebang to run directly under bunx.
-  banner: "#!/usr/bin/env bun",
-  // Inlined so the CLI reports its build without reading any file at runtime.
+  naming: "recruit-me.js",
+  target: "node",
+  // The published file is a bin, so it needs a shebang to run directly under npx.
+  banner: "#!/usr/bin/env node",
+  // Inlined so the CLI reports its build and reaches its API without reading any
+  // file at runtime.
   define: {
-    "process.env.HARNESS_CLI_VERSION": JSON.stringify(
+    "process.env.RECRUIT_ME_CLI_VERSION": JSON.stringify(
       `${packageJson.version}+${shortSha}`,
+    ),
+    "process.env.RECRUIT_ME_API_ORIGIN": JSON.stringify(
+      bakedApiOrigin || LOCAL_API_ORIGIN,
     ),
   },
 });
 
 if (!result.success) {
   for (const log of result.logs) console.error(log);
-  throw new Error("The harness CLI bundle failed to build.");
+  throw new Error("The recruit-me CLI bundle failed to build.");
 }
 
 const size = Bun.file(OUT_FILE).size;

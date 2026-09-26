@@ -16,7 +16,7 @@
     "lint": "eslint --cache --cache-location .eslintcache",
     "typecheck": "bunx tsc --noEmit",
     "daemon:check": "cd sandbox-daemon && bun install --frozen-lockfile && bunx tsc --noEmit && bun test && bun run e2b/build-daemon.ts",
-    "harness:check": "cd harness-cli && bun install --frozen-lockfile && bunx tsc --noEmit && bun test && bun run build.ts",
+    "harness:check": "cd harness-cli && bun install --frozen-lockfile && bun run typecheck && bun test && bun run build.ts && node dist/recruit-me.js --version",
     "ext:check": "cd vscode-extension && bun install --frozen-lockfile && bunx tsc --noEmit && bun test && bun run build.ts",
     "test": "vitest run",
     "test:watch": "vitest",

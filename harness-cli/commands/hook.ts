@@ -7,6 +7,7 @@ import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event"
 import { claudeHookEventSchema, type ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics, MappedClaudeHookEvent } from "@/lib/types/harness";
 import { readConnection } from "../runtime/connection.ts";
+import { readStdin } from "../runtime/read-stdin.ts";
 import { flushSpool } from "../spool/flush-spool.ts";
 import { withSpoolLock } from "../spool/lock-spool.ts";
 import {
@@ -212,7 +213,7 @@ export async function buildHookSpool({
 // It never throws and always resolves: a hook that fails must not stall the turn.
 /** Handle one Claude Code hook: map it, spool it, and flush what it can. */
 export async function runHook(assessmentId: string): Promise<void> {
-  const raw: unknown = JSON.parse(await Bun.stdin.text());
+  const raw: unknown = JSON.parse(await readStdin());
   const parsed = claudeHookEventSchema.safeParse(raw);
   if (!parsed.success) return;
   const event = parsed.data;

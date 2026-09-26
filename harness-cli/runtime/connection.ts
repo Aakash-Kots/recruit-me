@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { assessmentPaths } from "./paths.ts";
+import { readTextFile } from "./read-text-file.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -52,10 +53,10 @@ export async function readConnection(
   assessmentId: string,
 ): Promise<HarnessConnectionRecord | null> {
   const { connectionFile } = assessmentPaths(assessmentId);
-  const file = Bun.file(connectionFile);
-  if (!(await file.exists())) return null;
   try {
-    const parsed: unknown = JSON.parse(await file.text());
+    const text = await readTextFile(connectionFile);
+    if (text === null) return null;
+    const parsed: unknown = JSON.parse(text);
     return isConnectionRecord(parsed) ? parsed : null;
   } catch {
     return null;

@@ -1,3 +1,5 @@
+import { readTextFile } from "../runtime/read-text-file.ts";
+
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
@@ -93,11 +95,11 @@ export async function readTurnEnrichment(
 ): Promise<TurnEnrichment | null> {
   if (transcriptPath === undefined || transcriptPath === "") return null;
   try {
-    const file = Bun.file(transcriptPath);
-    if (!(await file.exists())) return null;
+    const transcript = await readTextFile(transcriptPath);
+    if (transcript === null) return null;
 
     const entries: Record<string, unknown>[] = [];
-    for (const raw of (await file.text()).split("\n")) {
+    for (const raw of transcript.split("\n")) {
       if (raw.trim() === "") continue;
       // A concurrent writer can leave a half-written trailing line; skip it
       // rather than discard an otherwise good turn's usage.

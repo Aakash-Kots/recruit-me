@@ -1,21 +1,33 @@
 {
-  "name": "@recruit-me/harness",
+  "name": "@recruit-me/cli",
   "version": "0.1.0",
+  "description": "Capture and submit recruit-me assessments from your terminal.",
   "type": "module",
   "bin": {
-    "recruit-me-harness": "./dist/harness.js"
+    "recruit-me": "./dist/recruit-me.js"
   },
-  "files": ["dist"],
+  "files": ["dist", "README.md"],
+  "engines": {
+    "node": ">=20"
+  },
   "publishConfig": {
-    "access": "restricted"
+    "access": "public"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aakash-Kots/recruit-me.git",
+    "directory": "harness-cli"
+  },
+  "license": "UNLICENSED",
   "scripts": {
     "start": "bun run main.ts",
     "test": "bun test",
-    "typecheck": "bunx tsc --noEmit",
-    "build": "bun run build.ts"
+    "typecheck": "bunx tsc --noEmit && bunx tsc --noEmit -p tsconfig.bun.json",
+    "build": "bun run build.ts",
+    "prepublishOnly": "bun run build.ts"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.23"
+    "@types/bun": "^1.2.23",
+    "@types/node": "^20"
   }
 }

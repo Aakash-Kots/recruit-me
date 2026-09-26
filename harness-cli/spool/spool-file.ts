@@ -5,6 +5,7 @@ import type {
   SessionEventInput,
 } from "@/lib/schemas";
 import { assessmentPaths } from "../runtime/paths.ts";
+import { readTextFile } from "../runtime/read-text-file.ts";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -70,9 +71,8 @@ export async function appendSpoolLines(
 /** Read every spooled line, skipping any the file was truncated mid-write. */
 export async function readSpoolLines(assessmentId: string): Promise<SpoolLine[]> {
   const { spoolFile } = assessmentPaths(assessmentId);
-  const file = Bun.file(spoolFile);
-  if (!(await file.exists())) return [];
-  const text = await file.text();
+  const text = await readTextFile(spoolFile);
+  if (text === null) return [];
   const lines: SpoolLine[] = [];
   for (const raw of text.split("\n")) {
     if (raw.trim() === "") continue;

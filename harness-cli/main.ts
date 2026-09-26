@@ -67,6 +67,11 @@ async function main(): Promise<number> {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const [command, ...rest] = positionals;
 
+  if (flags.version !== undefined || command === "-v") {
+    console.log(process.env.RECRUIT_ME_CLI_VERSION ?? "dev");
+    return 0;
+  }
+
   switch (command) {
     case HarnessCommand.Connect:
       return runConnect({ token: rest[0], apiOrigin: flags.api });
@@ -81,7 +86,7 @@ async function main(): Promise<number> {
       return runDisconnect({ assessmentId: flags.assessment || undefined });
     default:
       console.error(
-        "Usage: recruit-me-harness <connect|status|disconnect> [--assessment <id>] [--api <origin>]",
+        "Usage: recruit-me <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
       );
       return 1;
   }
