@@ -4,17 +4,19 @@ import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { submitAssessmentWork } from "@/app/dashboard/actions";
-import type { AssessmentPullRequestOption } from "@/lib/types/assessments";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
-import { Button } from "@/shadcn-components/button";
-import { Label } from "@/shadcn-components/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shadcn-components/select";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/shadcn-components/alert-dialog";
+import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,46 +24,26 @@ import {
 
 type SubmitAssessmentFormProps = {
   assessmentId: string;
-  /** Open and merged pull requests, newest first. */
-  pullRequests: AssessmentPullRequestOption[];
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Submitting freezes the repository, so the candidate picks the pull request
-// that is their final answer rather than the platform guessing at it.
-/** Pick a pull request and submit it as the assessment's final work. */
+// Submitting freezes the repository and cannot be undone, so it sits behind an
+// explicit confirmation.
+/** Confirm and submit the assessment as the candidate's final work. */
 export function SubmitAssessmentForm({
   assessmentId,
-  pullRequests,
 }: SubmitAssessmentFormProps) {
   const router = useRouter();
-  const firstPullRequest = pullRequests[0];
-  const [selectedNumber, setSelectedNumber] = useState(
-    firstPullRequest ? String(firstPullRequest.number) : "",
-  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  if (pullRequests.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm text-pretty">
-        Open a pull request in your repository, then refresh this page to submit
-        it.
-      </p>
-    );
-  }
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleConfirm() {
     setIsSubmitting(true);
     setErrorMessage(null);
-    const result = await submitAssessmentWork({
-      assessmentId,
-      pullRequestNumber: Number(selectedNumber),
-    });
+    const result = await submitAssessmentWork({ assessmentId });
     if (!result.ok) {
       setIsSubmitting(false);
       setErrorMessage(result.error.message);
@@ -71,27 +53,11 @@ export function SubmitAssessmentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="submission-pull-request">Pull request</Label>
-        <Select value={selectedNumber} onValueChange={setSelectedNumber}>
-          <SelectTrigger id="submission-pull-request" className="cursor-pointer">
-            <SelectValue placeholder="Choose a pull request" />
-          </SelectTrigger>
-          <SelectContent>
-            {pullRequests.map((pullRequest) => (
-              <SelectItem
-                key={pullRequest.number}
-                value={String(pullRequest.number)}
-                className="cursor-pointer"
-              >
-                #{pullRequest.number} {pullRequest.title}
-                {pullRequest.isMerged ? " (merged)" : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    <div className="flex flex-col gap-4">
+      <p className="text-muted-foreground text-sm text-pretty">
+        Push your work to the default branch first. Submitting records its
+        latest commit as your final work.
+      </p>
 
       {errorMessage === null ? null : (
         <Alert variant="destructive">
@@ -100,13 +66,30 @@ export function SubmitAssessmentForm({
         </Alert>
       )}
 
-      <Button
-        type="submit"
-        className="w-fit cursor-pointer"
-        disabled={isSubmitting || selectedNumber === ""}
-      >
-        {isSubmitting ? "Submitting…" : "Submit work"}
-      </Button>
-    </form>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button className="w-fit cursor-pointer" disabled={isSubmitting}>
+            {isSubmitting ? "Submitting…" : "Submit assessment"}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit your assessment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your repository becomes read-only and the time window closes. You
+              can&apos;t undo this.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="cursor-pointer">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction className="cursor-pointer" onClick={handleConfirm}>
+              Submit
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

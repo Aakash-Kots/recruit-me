@@ -159,7 +159,8 @@ export type AssessmentBusinessDetail = {
   environment: AssessmentEnvironment;
   dueAt: Date | null;
   isOverdue: boolean;
-  submissionPullRequestNumber: number | null;
+  /** The default branch's head at submit, or null before submission. */
+  submissionHeadSha: string | null;
   provisioningError: string | null;
   milestones: AssessmentMilestones;
   repository: AssessmentRepositoryView | null;
@@ -214,8 +215,20 @@ export type ListAssessmentDetailSectionsInput = {
 export type DescribeDeliveryInput = {
   status: AssessmentStatus;
   timeWindow: AssessmentTimeWindow | null;
-  /** The pull request the candidate submitted, or null before submission or before it syncs. */
-  submittedPullRequest: AssessmentPullRequestView | null;
+  /** The commit the candidate submitted, or null before submission. */
+  submittedCommit: AssessmentSubmittedCommitView | null;
+};
+
+/** The final commit an assessment was submitted at, linked to GitHub. */
+export type AssessmentSubmittedCommitView = {
+  sha: string;
+  htmlUrl: string;
+};
+
+/** What a submission recorded, so a caller can echo it without a second read. */
+export type SubmittedAssessment = {
+  submittedAt: Date;
+  submissionHeadSha: string;
 };
 
 /** The short status an answer card shows in its corner. */
@@ -264,16 +277,9 @@ export type AssessmentCandidateDetail = {
   disclosure: AssessmentVisibilityDisclosure;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
-  submissionPullRequestNumber: number | null;
+  /** The default branch's head at submit, or null before submission. */
+  submissionHeadSha: string | null;
   repository: AssessmentRepositoryView | null;
-};
-
-/** One open or merged pull request offered in the submission picker. */
-export type AssessmentPullRequestOption = {
-  number: number;
-  title: string;
-  isMerged: boolean;
-  updatedAt: Date;
 };
 
 /** A proposed move between two assessment statuses. */

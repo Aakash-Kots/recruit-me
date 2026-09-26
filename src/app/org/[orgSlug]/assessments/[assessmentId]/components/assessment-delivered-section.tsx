@@ -8,9 +8,8 @@ import {
 } from "@phosphor-icons/react/ssr";
 import { AssessmentAnswerCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-answer-card";
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
-import { PullRequestChecks } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/pull-request-checks";
 import { PullRequestTable } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/pull-request-table";
-import { PULL_REQUEST_STATE_LABELS } from "@/lib/constants/assessments";
+import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
@@ -22,6 +21,7 @@ import type {
   AssessmentBusinessDetail,
   AssessmentMetrics,
   AssessmentPullRequestView,
+  AssessmentSubmittedCommitView,
   AssessmentTimeWindow,
   DeliveryReading,
 } from "@/lib/types/assessments";
@@ -46,7 +46,7 @@ type AssessmentDeliveredCardProps = {
 
 type AssessmentDeliveredDetailProps = {
   detail: AssessmentBusinessDetail;
-  submittedPullRequest: AssessmentPullRequestView | null;
+  submittedCommit: AssessmentSubmittedCommitView | null;
   pullRequests: AssessmentPullRequestView[];
   metrics: AssessmentMetrics;
 };
@@ -61,8 +61,8 @@ type MilestoneRow = {
   at: Date;
 };
 
-type SubmittedPullRequestRowProps = {
-  pullRequest: AssessmentPullRequestView;
+type SubmittedCommitRowProps = {
+  commit: AssessmentSubmittedCommitView;
 };
 
 type DeliveryFactsProps = {
@@ -126,38 +126,21 @@ function MilestoneList({ detail }: MilestoneListProps) {
   );
 }
 
-function SubmittedPullRequestRow({
-  pullRequest,
-}: SubmittedPullRequestRowProps) {
+function SubmittedCommitRow({ commit }: SubmittedCommitRowProps) {
   return (
     <ListBoxRow>
-      <GitPullRequest
-        aria-hidden
-        className="text-muted-foreground size-4 shrink-0"
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <a
-          href={pullRequest.htmlUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="hover:text-primary flex min-w-0 cursor-pointer items-baseline gap-2 text-sm font-medium transition-colors"
-        >
-          <span className="text-muted-foreground font-mono">
-            #{pullRequest.number}
-          </span>
-          <span className="truncate">{pullRequest.title}</span>
-        </a>
-        <span className="text-muted-foreground font-mono text-xs tabular-nums">
-          +{pullRequest.additions} −{pullRequest.deletions} ·{" "}
-          {pluralize(pullRequest.changedFileCount, "file")} ·{" "}
-          {pluralize(pullRequest.commitCount, "commit")} ·{" "}
-          {PULL_REQUEST_STATE_LABELS[pullRequest.state]}
+      <GitCommit aria-hidden className="text-muted-foreground size-4 shrink-0" />
+      <a
+        href={commit.htmlUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="hover:text-primary flex min-w-0 cursor-pointer items-baseline gap-2 text-sm font-medium transition-colors"
+      >
+        Final commit
+        <span className="text-muted-foreground font-mono">
+          {commit.sha.slice(0, SHORT_SHA_LENGTH)}
         </span>
-      </div>
-      <PullRequestChecks
-        verdict={pullRequest.ciVerdict}
-        checkRuns={pullRequest.checkRuns}
-      />
+      </a>
     </ListBoxRow>
   );
 }
@@ -232,7 +215,7 @@ export function AssessmentDeliveredCard({
 /** The delivered sheet: the submission, the repository totals, every dated milestone, and all pull requests. */
 export function AssessmentDeliveredDetail({
   detail,
-  submittedPullRequest,
+  submittedCommit,
   pullRequests,
   metrics,
 }: AssessmentDeliveredDetailProps) {
@@ -244,18 +227,18 @@ export function AssessmentDeliveredDetail({
         <AssessmentDetailBlock title="Submission">
           <ListBox>
             <ListBoxRows>
-              {submittedPullRequest === null ? (
+              {submittedCommit === null ? (
                 <ListBoxRow>
-                  <GitPullRequest
+                  <GitCommit
                     aria-hidden
                     className="text-muted-foreground size-4 shrink-0"
                   />
                   <span className="text-muted-foreground text-sm">
-                    No pull request submitted
+                    Nothing submitted yet
                   </span>
                 </ListBoxRow>
               ) : (
-                <SubmittedPullRequestRow pullRequest={submittedPullRequest} />
+                <SubmittedCommitRow commit={submittedCommit} />
               )}
             </ListBoxRows>
             {hasFacts ? <DeliveryFacts metrics={metrics} /> : null}

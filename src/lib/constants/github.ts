@@ -8,6 +8,9 @@ import { StatusTone } from "@/lib/enums/status";
 /** Root of every GitHub link we compose; no table stores a URL. */
 export const GITHUB_BASE_URL = "https://github.com";
 
+/** How many leading characters of a commit SHA name it in the UI. */
+export const SHORT_SHA_LENGTH = 7;
+
 // Owner logins are alphanumeric with hyphens and at most 39 characters;
 // repository names also allow dots and underscores, so `foo.github.io` is legal.
 /** Shape of an `owner/name` repository reference, checked before any request. */

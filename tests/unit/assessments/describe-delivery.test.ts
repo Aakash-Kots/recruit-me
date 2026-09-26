@@ -2,13 +2,11 @@ import { describe, expect, test } from "vitest";
 import {
   AssessmentStatus,
   AssessmentTimeWindowKind,
-  PullRequestCiVerdict,
-  PullRequestState,
 } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
 import { describeDelivery } from "@/lib/helpers/assessments/describe-delivery";
 import type {
-  AssessmentPullRequestView,
+  AssessmentSubmittedCommitView,
   AssessmentTimeWindow,
 } from "@/lib/types/assessments";
 
@@ -19,22 +17,10 @@ import type {
 const ACCEPTED_AT = new Date("2026-09-15T10:00:00Z");
 const DUE_AT = new Date("2026-09-22T10:00:00Z");
 
-const SUBMITTED_PULL_REQUEST: AssessmentPullRequestView = {
-  number: 12,
-  title: "Add rate-limited ingest endpoint",
-  htmlUrl: "https://github.com/acme/backend-api/pull/12",
-  state: PullRequestState.Open,
-  isDraft: false,
-  additions: 412,
-  deletions: 88,
-  changedFileCount: 9,
-  commitCount: 11,
-  reviewCount: 0,
-  changesRequestedCount: 0,
-  ciVerdict: PullRequestCiVerdict.Passing,
-  checkRuns: [],
-  openedAt: new Date("2026-09-20T09:00:00Z"),
-  mergedAt: null,
+const SUBMITTED_COMMIT: AssessmentSubmittedCommitView = {
+  sha: "abc1234def5678abc1234def5678abc1234def56",
+  htmlUrl:
+    "https://github.com/acme/backend-api/commit/abc1234def5678abc1234def5678abc1234def56",
 };
 
 // /////////////////////////////////////////////
@@ -63,7 +49,7 @@ function buildWindow(
 // /////////////////////////////////////////////
 
 describe("describeDelivery", () => {
-  test("an early submission reads on time, naming the PR and its checks", () => {
+  test("an early submission reads on time, naming the short commit", () => {
     expect(
       describeDelivery({
         status: AssessmentStatus.Submitted,
@@ -71,15 +57,15 @@ describe("describeDelivery", () => {
           AssessmentTimeWindowKind.Delivered,
           new Date("2026-09-21T20:00:00Z"),
         ),
-        submittedPullRequest: SUBMITTED_PULL_REQUEST,
+        submittedCommit: SUBMITTED_COMMIT,
       }),
     ).toEqual({
-      headline: "Submitted PR #12 with passing checks, 14 hours early.",
+      headline: "Submitted at commit abc1234, 14 hours early.",
       pill: { tone: StatusTone.Green, label: "On time" },
     });
   });
 
-  test("a late submission is flagged, and an unsynced PR is not named", () => {
+  test("a late submission is flagged, and a missing commit is not named", () => {
     expect(
       describeDelivery({
         status: AssessmentStatus.Completed,
@@ -87,7 +73,7 @@ describe("describeDelivery", () => {
           AssessmentTimeWindowKind.Delivered,
           new Date("2026-09-24T10:00:00Z"),
         ),
-        submittedPullRequest: null,
+        submittedCommit: null,
       }),
     ).toEqual({
       headline: "Submitted, 2 days late.",
@@ -103,7 +89,7 @@ describe("describeDelivery", () => {
           AssessmentTimeWindowKind.Working,
           new Date("2026-09-17T10:00:00Z"),
         ),
-        submittedPullRequest: null,
+        submittedCommit: null,
       }),
     ).toEqual({
       headline: "On day 3 of 7, due in 5 days.",
@@ -119,7 +105,7 @@ describe("describeDelivery", () => {
           AssessmentTimeWindowKind.Working,
           new Date("2026-09-22T13:00:00Z"),
         ),
-        submittedPullRequest: null,
+        submittedCommit: null,
       }),
     ).toEqual({
       headline: "Overdue by 3 hours, with nothing submitted.",
@@ -132,7 +118,7 @@ describe("describeDelivery", () => {
       describeDelivery({
         status: AssessmentStatus.Cancelled,
         timeWindow: null,
-        submittedPullRequest: null,
+        submittedCommit: null,
       }),
     ).toMatchObject({
       headline: "Nothing was delivered.",
@@ -142,10 +128,10 @@ describe("describeDelivery", () => {
       describeDelivery({
         status: AssessmentStatus.Submitted,
         timeWindow: null,
-        submittedPullRequest: SUBMITTED_PULL_REQUEST,
+        submittedCommit: SUBMITTED_COMMIT,
       }),
     ).toMatchObject({
-      headline: "Submitted PR #12 with passing checks.",
+      headline: "Submitted at commit abc1234.",
     });
   });
 });

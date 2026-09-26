@@ -40,6 +40,7 @@ import type {
   AssessmentDashboard,
   AssessmentHumanReviewBoard,
   AssessmentPullRequestView,
+  AssessmentSubmittedCommitView,
 } from "@/lib/types/assessments";
 import type { AvailableWorkbenchDisclosure } from "@/lib/types/workbench";
 import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
@@ -251,11 +252,13 @@ export async function AssessmentDetailBody({
       .map((pullRequest) => pullRequest.openedAt),
     now,
   });
-  const submittedPullRequest =
-    pullRequests.find(
-      (pullRequest) =>
-        pullRequest.number === detail.submissionPullRequestNumber,
-    ) ?? null;
+  const submittedCommit: AssessmentSubmittedCommitView | null =
+    detail.repository === null || detail.submissionHeadSha === null
+      ? null
+      : {
+          sha: detail.submissionHeadSha,
+          htmlUrl: `${detail.repository.htmlUrl}/commit/${detail.submissionHeadSha}`,
+        };
   const isStillWorking = ASSESSMENT_LIVE_STATUSES.includes(detail.status);
   const agentWorkbench = sections.includes(
     AssessmentDetailSection.WorkingWithAi,
@@ -275,7 +278,7 @@ export async function AssessmentDetailBody({
           delivery={describeDelivery({
             status: detail.status,
             timeWindow,
-            submittedPullRequest,
+            submittedCommit,
           })}
           timeWindow={timeWindow}
           displayTimeZone={detail.displayTimeZone}
@@ -284,7 +287,7 @@ export async function AssessmentDetailBody({
       detail: (
         <AssessmentDeliveredDetail
           detail={detail}
-          submittedPullRequest={submittedPullRequest}
+          submittedCommit={submittedCommit}
           pullRequests={pullRequests}
           metrics={dashboard.metrics}
         />

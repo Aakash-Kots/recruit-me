@@ -1,8 +1,9 @@
-import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react/ssr";
+import { GitCommit, GithubLogo } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { OwnHarnessSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section";
 import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
 import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
+import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
@@ -16,7 +17,6 @@ import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route"
 import type {
   AssessmentCandidateDetail,
   AssessmentDashboard,
-  AssessmentPullRequestOption,
 } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
 import { Alert, AlertDescription, AlertTitle } from "@/shadcn-components/alert";
@@ -39,7 +39,6 @@ import { WorkbenchTranscriptViewer } from "@/shared-components/workbench-transcr
 
 type AssessmentProgressProps = {
   detail: AssessmentCandidateDetail;
-  pullRequests: AssessmentPullRequestOption[];
   /** Null before any work could have been read from the repository. */
   dashboard: AssessmentDashboard | null;
   /** Non-null only for an own-harness assessment the candidate can connect to. */
@@ -119,7 +118,6 @@ function CandidateWorkbenchSection({
 /** The working screen for an assessment past its invitation. */
 export function AssessmentProgress({
   detail,
-  pullRequests,
   dashboard,
   harnessActivity,
 }: AssessmentProgressProps) {
@@ -220,27 +218,26 @@ export function AssessmentProgress({
         <Card>
           <CardContent className="flex flex-col gap-3">
             <h2 className="text-sm font-medium">Submit your work</h2>
-            <SubmitAssessmentForm
-              assessmentId={detail.id}
-              pullRequests={pullRequests}
-            />
+            <SubmitAssessmentForm assessmentId={detail.id} />
           </CardContent>
         </Card>
       ) : null}
 
-      {detail.repository !== null &&
-      detail.submissionPullRequestNumber !== null ? (
+      {detail.repository !== null && detail.submissionHeadSha !== null ? (
         <Card>
           <CardContent className="flex flex-col gap-3">
             <h2 className="text-sm font-medium">Submitted work</h2>
             <Button variant="outline" asChild className="w-fit cursor-pointer">
               <a
-                href={`${detail.repository.htmlUrl}/pull/${detail.submissionPullRequestNumber}`}
+                href={`${detail.repository.htmlUrl}/commit/${detail.submissionHeadSha}`}
                 target="_blank"
                 rel="noreferrer"
               >
-                <ArrowSquareOut aria-hidden />
-                Pull request #{detail.submissionPullRequestNumber}
+                <GitCommit aria-hidden />
+                Commit{" "}
+                <span className="font-mono">
+                  {detail.submissionHeadSha.slice(0, SHORT_SHA_LENGTH)}
+                </span>
               </a>
             </Button>
           </CardContent>

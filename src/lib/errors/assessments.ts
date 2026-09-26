@@ -75,13 +75,6 @@ export class AssessmentGithubNotLinkedError extends AppError {
   }
 }
 
-/** Submission needs at least one open or merged pull request on the repository. */
-export class AssessmentNoPullRequestError extends AppError {
-  constructor(message = "Open a pull request before submitting") {
-    super("ASSESSMENT_NO_PULL_REQUEST", message);
-  }
-}
-
 /** The assessment repository could not be provisioned on GitHub. */
 export class AssessmentProvisioningError extends AppError {
   constructor(message = "Could not provision the assessment repository") {
