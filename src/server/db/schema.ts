@@ -307,6 +307,11 @@ export const assessmentEnvironmentEnum = pgEnum("assessment_environment", [
   "own_harness",
 ]);
 
+export const assessmentFormatEnum = pgEnum("assessment_format", [
+  "take_home",
+  "timed",
+]);
+
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
 
 export const workbenchSandboxStatusEnum = pgEnum("workbench_sandbox_status", [
@@ -1191,6 +1196,14 @@ export const assessmentBrief = pgTable(
     environment: assessmentEnvironmentEnum("environment")
       .notNull()
       .default("local"),
+    // Take-home or timed. A timed brief's `expectedHours` is derived from its
+    // time limit and its `deadlineDays` is never read.
+    format: assessmentFormatEnum("format").notNull().default("take_home"),
+    // Working minutes from Start; required when timed, null for a take-home.
+    timeLimitMinutes: integer("time_limit_minutes"),
+    // Hours after accepting by which a timed assessment must be started; null
+    // means the invitation expiry is the limit.
+    startWindowHours: integer("start_window_hours"),
     // Bumped on any edit after the first issue; criteria and assessments pin it.
     version: integer("version").notNull().default(1),
     // Stamped when a brief is first issued. Non-null is the whole versioning
@@ -1209,6 +1222,10 @@ export const assessmentBrief = pgTable(
     index("assessment_brief_org_status_idx").on(
       table.organizationId,
       table.status,
+    ),
+    check(
+      "assessment_brief_timed_time_limit_check",
+      sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
     ),
   ],
 );
@@ -1273,8 +1290,15 @@ export const assessment = pgTable(
     environment: assessmentEnvironmentEnum("environment")
       .notNull()
       .default("local"),
+    // Pinned from the brief at issue, with the time limit and start window.
+    format: assessmentFormatEnum("format").notNull().default("take_home"),
+    timeLimitMinutes: integer("time_limit_minutes"),
+    startWindowHours: integer("start_window_hours"),
     disclosureVersion: integer("disclosure_version"),
+    // A timed assessment has none until the candidate presses Start.
     dueAt: timestamp("due_at"),
+    // Stamped when a timed assessment is accepted: the last moment to press Start.
+    startBy: timestamp("start_by"),
     invitedAt: timestamp("invited_at").notNull().defaultNow(),
     acceptedAt: timestamp("accepted_at"),
     startedAt: timestamp("started_at"),
@@ -1306,9 +1330,21 @@ export const assessment = pgTable(
       .where(
         sql`status in ('invited', 'accepted', 'in_progress', 'submitted') and invited_at >= timestamp '2026-09-15 00:00:00'`,
       ),
+    // Never names a status added in a later migration: drizzle applies every
+    // pending migration in one transaction, and Postgres refuses a new enum
+    // value used in the transaction that adds it. An accepted timed row has no
+    // due date until Start, and any other status (a later `ready`) is admitted.
     check(
       "assessment_open_due_at_check",
-      sql`${table.status} not in ('accepted', 'in_progress') or ${table.dueAt} is not null`,
+      sql`(${table.status} <> 'in_progress' or ${table.dueAt} is not null) and (${table.status} <> 'accepted' or ${table.format} = 'timed' or ${table.dueAt} is not null)`,
+    ),
+    check(
+      "assessment_timed_time_limit_check",
+      sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
+    ),
+    check(
+      "assessment_timed_start_by_check",
+      sql`${table.format} <> 'timed' or ${table.acceptedAt} is null or ${table.startBy} is not null`,
     ),
   ],
 );
