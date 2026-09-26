@@ -224,8 +224,10 @@ async function executeCopilotAction({
       return {
         kind: input.kind,
         assessmentId: issued.id,
-        invitationExpiresAt: (
-          issued.invitationExpiresAt ?? addDays(zonedNow, input.expiresInDays)
+        // A zoned date serializes with its offset, which the outcome's `Z`-only
+        // datetime schema rejects, so the fallback is made a plain Date first.
+        invitationExpiresAt: new Date(
+          issued.invitationExpiresAt ?? addDays(zonedNow, input.expiresInDays),
         ).toISOString(),
         dueAt: issued.dueAt?.toISOString() ?? null,
         timeZone,

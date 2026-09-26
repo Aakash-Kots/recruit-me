@@ -48,6 +48,8 @@ export type FakeCopilotDatabase = {
   updates: RecordedCopilotUpdate[];
   /** How many transactions were opened. */
   transactions: number;
+  /** How many transactions ended by throwing, which a real database would roll back. */
+  failedTransactions: number;
 };
 
 /** The SQL text and bound params of a recorded `where`, for asserting on scoping. */
@@ -89,6 +91,7 @@ export function fakeCopilotDatabase(
     inserts,
     updates,
     transactions: 0,
+    failedTransactions: 0,
   };
 
   function select(): QueryBuilder {
@@ -173,7 +176,12 @@ export function fakeCopilotDatabase(
     run: (database: DbOrTransaction) => Promise<T>,
   ): Promise<T> {
     fake.transactions += 1;
-    return run(fake.database);
+    try {
+      return await run(fake.database);
+    } catch (error: unknown) {
+      fake.failedTransactions += 1;
+      throw error;
+    }
   }
 
   fake.database = {
