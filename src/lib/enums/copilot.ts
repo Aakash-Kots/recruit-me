@@ -126,3 +126,30 @@ export enum CopilotCloseCode {
   /** The thread is gone or not readable by this member — client does NOT retry. */
   NotFound = 4404,
 }
+
+/** Whose threads the History sheet lists: the viewer's own, or every member's. */
+export enum CopilotHistoryScope {
+  Mine = "mine",
+  AllMembers = "all_members",
+}
+
+/** The local-calendar recency groups the History sheet sorts threads into. */
+export enum CopilotHistoryBucket {
+  Today = "today",
+  Yesterday = "yesterday",
+  PreviousSevenDays = "previous_seven_days",
+  Older = "older",
+}
+
+/** The part of the viewer's local day the empty-state greeting names. */
+export enum CopilotDaypart {
+  Morning = "morning",
+  Afternoon = "afternoon",
+  Evening = "evening",
+}
+
+// TS-only: a new value (ranking) must make every Record keyed by it decide what to do.
+/** What the copilot may conclude about candidates. */
+export enum CopilotRankingPolicy {
+  FactsOnly = "facts_only",
+}

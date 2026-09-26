@@ -7,7 +7,8 @@ import {
   WarningCircle,
   Wrench,
 } from "@phosphor-icons/react";
-import { CopilotMessageStatus, CopilotToolName } from "@/lib/enums/copilot";
+import { COPILOT_TOOL_LABELS } from "@/lib/constants/copilot";
+import { CopilotMessageStatus } from "@/lib/enums/copilot";
 import { cn } from "@/lib/helpers/common/cn";
 import type { CopilotToolMessageView } from "@/lib/types/copilot";
 import {
@@ -22,26 +23,6 @@ import {
 
 type CopilotToolCardProps = {
   message: CopilotToolMessageView;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// The wire enum values are snake_case tool ids; recruiters read a plain label.
-const TOOL_LABELS: Record<CopilotToolName, string> = {
-  [CopilotToolName.SearchWorkspace]: "Search the workspace",
-  [CopilotToolName.GetAssessmentOverview]: "Read the assessment overview",
-  [CopilotToolName.ListCommits]: "List commits",
-  [CopilotToolName.GetPullRequests]: "Read pull requests",
-  [CopilotToolName.GetHumanReview]: "Read the human review",
-  [CopilotToolName.ListPrompts]: "List prompts",
-  [CopilotToolName.ListAgentSessions]: "List agent sessions",
-  [CopilotToolName.GetTranscriptWindow]: "Read a transcript window",
-  [CopilotToolName.ListTerminalCommands]: "List terminal commands",
-  [CopilotToolName.GetReasoningGraph]: "Read the reasoning graph",
-  [CopilotToolName.ResolveEvidence]: "Resolve evidence",
-  [CopilotToolName.SearchActivity]: "Search activity",
 };
 
 // /////////////////////////////////////////////
@@ -86,7 +67,7 @@ export function CopilotToolCard({ message }: CopilotToolCardProps) {
         ) : (
           <Wrench className="text-primary" />
         )}
-        <span className="text-foreground">{TOOL_LABELS[message.name]}</span>
+        <span className="text-foreground">{COPILOT_TOOL_LABELS[message.name]}</span>
         {message.isError && <span className="ml-auto text-destructive">failed</span>}
         {isRunning && (
           <span className="ml-auto text-muted-foreground">running…</span>

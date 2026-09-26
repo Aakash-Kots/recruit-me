@@ -1,4 +1,12 @@
-import { CopilotEntityKind } from "@/lib/enums/copilot";
+import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import {
+  CopilotDaypart,
+  CopilotEntityKind,
+  CopilotHistoryScope,
+  CopilotRankingPolicy,
+  CopilotToolName,
+} from "@/lib/enums/copilot";
+import { OrganizationRole } from "@/lib/enums/organizations";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -121,3 +129,92 @@ export const COPILOT_PERMANENT_FAILURE_CODES: ReadonlySet<string> = new Set([
 // this only shows while that first turn's row is being written.
 /** The placeholder title a thread carries until its first message names it. */
 export const COPILOT_DEFAULT_THREAD_TITLE = "New chat";
+
+/** Threads the History sheet loads per page. */
+export const COPILOT_HISTORY_PAGE_SIZE = 30;
+
+// Everyone lists their own threads; reading other members' is a manager's act.
+/** The workspace roles allowed to list each History scope. */
+export const COPILOT_HISTORY_SCOPE_ROLES: Record<
+  CopilotHistoryScope,
+  readonly OrganizationRole[]
+> = {
+  [CopilotHistoryScope.Mine]: Object.values(OrganizationRole),
+  [CopilotHistoryScope.AllMembers]: ORGANIZATION_MANAGER_ROLES,
+};
+
+/** The empty-state greeting for each part of the viewer's local day. */
+export const COPILOT_GREETING_BY_DAYPART: Record<CopilotDaypart, string> = {
+  [CopilotDaypart.Morning]: "Good morning",
+  [CopilotDaypart.Afternoon]: "Good afternoon",
+  [CopilotDaypart.Evening]: "Good evening",
+};
+
+// Only assessment focus is answerable by today's assessment tools; the candidate
+// and role entries fill in once their tools and context pills exist.
+/** Finished questions offered when the page opens with an entity pinned. */
+export const COPILOT_FOCUS_STARTERS: Record<
+  CopilotEntityKind,
+  readonly string[]
+> = {
+  [CopilotEntityKind.Assessment]: [
+    "What did they build first?",
+    "How did they use the AI?",
+    "Anything a reviewer should look at?",
+  ],
+  [CopilotEntityKind.Candidate]: [],
+  [CopilotEntityKind.Role]: [],
+};
+
+/** The ranking policy every workspace runs under in v1. */
+export const COPILOT_DEFAULT_RANKING_POLICY = CopilotRankingPolicy.FactsOnly;
+
+/** The line under each completed answer stating what the copilot will not conclude. */
+export const COPILOT_POLICY_FOOTNOTE: Record<CopilotRankingPolicy, string> = {
+  [CopilotRankingPolicy.FactsOnly]: "Facts only. Copilot doesn't rank candidates.",
+};
+
+// The wire enum values are snake_case tool ids; recruiters read a plain label.
+/** The recruiter-facing label for each copilot tool. */
+export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.SearchWorkspace]: "Search the workspace",
+  [CopilotToolName.GetAssessmentOverview]: "Read the assessment overview",
+  [CopilotToolName.ListCommits]: "List commits",
+  [CopilotToolName.GetPullRequests]: "Read pull requests",
+  [CopilotToolName.GetHumanReview]: "Read the human review",
+  [CopilotToolName.ListPrompts]: "List prompts",
+  [CopilotToolName.ListAgentSessions]: "List agent sessions",
+  [CopilotToolName.GetTranscriptWindow]: "Read a transcript window",
+  [CopilotToolName.ListTerminalCommands]: "List terminal commands",
+  [CopilotToolName.GetReasoningGraph]: "Read the reasoning graph",
+  [CopilotToolName.ResolveEvidence]: "Resolve evidence",
+  [CopilotToolName.SearchActivity]: "Search activity",
+};
+
+// Exhaustive so every new tool must say which record it reads, keeping the steps
+// summary's "Read 2 assessments" count honest.
+/** The entity kind whose id each tool takes as an argument, or null for none. */
+export const COPILOT_TOOL_ENTITY_ARG: Record<
+  CopilotToolName,
+  CopilotEntityKind | null
+> = {
+  [CopilotToolName.SearchWorkspace]: null,
+  [CopilotToolName.GetAssessmentOverview]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListCommits]: CopilotEntityKind.Assessment,
+  [CopilotToolName.GetPullRequests]: CopilotEntityKind.Assessment,
+  [CopilotToolName.GetHumanReview]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListPrompts]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListAgentSessions]: CopilotEntityKind.Assessment,
+  [CopilotToolName.GetTranscriptWindow]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListTerminalCommands]: CopilotEntityKind.Assessment,
+  [CopilotToolName.GetReasoningGraph]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ResolveEvidence]: CopilotEntityKind.Assessment,
+  [CopilotToolName.SearchActivity]: CopilotEntityKind.Assessment,
+};
+
+/** The tool argument that carries each entity kind's id. */
+export const COPILOT_ENTITY_ARG_KEY: Record<CopilotEntityKind, string> = {
+  [CopilotEntityKind.Assessment]: "assessmentId",
+  [CopilotEntityKind.Candidate]: "candidateProfileId",
+  [CopilotEntityKind.Role]: "roleId",
+};

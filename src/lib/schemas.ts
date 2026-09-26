@@ -149,6 +149,7 @@ import { GithubSetupAction } from "@/lib/enums/github-app";
 import {
   CopilotClientFrameKind,
   CopilotEntityKind,
+  CopilotHistoryScope,
   CopilotMessagePayloadKind,
   CopilotServerFrameKind,
   CopilotThreadAccess,
@@ -4340,3 +4341,20 @@ export const loadCopilotThreadSchema = z.object({
   threadId: z.string().min(1),
 });
 export type LoadCopilotThreadInput = z.infer<typeof loadCopilotThreadSchema>;
+
+// `lastMessageAt` is written with a JS Date, so millisecond precision is exact and
+// the (lastMessageAt, id) pair never skips a row across pages.
+/** Where the next History page starts: the last listed thread's sort key. */
+export const copilotThreadCursorSchema = z.object({
+  lastMessageAt: z.date(),
+  id: z.string().min(1),
+});
+export type CopilotThreadCursor = z.infer<typeof copilotThreadCursorSchema>;
+
+/** List one page of the threads the viewer may open, newest activity first. */
+export const listCopilotThreadsSchema = z.object({
+  organizationId: z.string().min(1),
+  scope: z.enum(CopilotHistoryScope),
+  cursor: copilotThreadCursorSchema.nullable(),
+});
+export type ListCopilotThreadsInput = z.infer<typeof listCopilotThreadsSchema>;

@@ -63,7 +63,7 @@ z.discriminatedUnion("kind", [
   }),
 ])
 ```
-User prompts get their own kind, so 02 can add `focus` to them without touching assistant rows. 04 adds `citations` to `text`.
+User prompts get their own kind, so 02 can add `focus` to them without touching assistant rows. 05 adds `citations` to `text`.
 
 **Tool-row lifecycle.** A tool row is inserted `Streaming` with `result: null`. At its result it becomes `Completed` with `completedAt` set. `isError` is the outcome; `status` is the lifecycle. When a turn fails or is canceled, every row of that turn still `Streaming` is marked `Failed`, so a reload never shows a tool "running…" forever. The reducer applies the same rule live on `failed`, `canceled` and the client-side turn timeout.
 

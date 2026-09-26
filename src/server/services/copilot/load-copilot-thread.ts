@@ -73,12 +73,14 @@ export async function loadCopilotThread({
       ordinal: copilotMessage.ordinal,
       status: copilotMessage.status,
       payload: copilotMessage.payload,
+      createdAt: copilotMessage.createdAt,
+      completedAt: copilotMessage.completedAt,
     })
     .from(copilotMessage)
     .where(eq(copilotMessage.threadId, threadId))
     .orderBy(asc(copilotMessage.ordinal));
 
-  const messages = rows.map<CopilotMessageView>((row) => {
+  const messages = rows.map<CopilotMessageView>((row, index) => {
     const status = toMessageStatus(row.status);
     switch (row.payload.kind) {
       case CopilotMessagePayloadKind.User:
@@ -89,14 +91,27 @@ export async function loadCopilotThread({
           text: row.payload.text,
           focus: row.payload.focus ?? [],
         };
-      case CopilotMessagePayloadKind.Text:
+      case CopilotMessagePayloadKind.Text: {
+        // A turn's clock starts at its prompt, the nearest user row before this one.
+        const promptedAt = rows
+          .slice(0, index)
+          .findLast(
+            (earlier) => earlier.payload.kind === CopilotMessagePayloadKind.User,
+          )?.createdAt;
         return {
           kind: CopilotMessagePayloadKind.Text,
           ordinal: row.ordinal,
           status,
           text: row.payload.text,
           reasoning: row.payload.reasoning,
+          durationMs:
+            status === CopilotMessageStatus.Completed &&
+            row.completedAt !== null &&
+            promptedAt !== undefined
+              ? row.completedAt.getTime() - promptedAt.getTime()
+              : null,
         };
+      }
       case CopilotMessagePayloadKind.Tool:
         return {
           kind: CopilotMessagePayloadKind.Tool,

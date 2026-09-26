@@ -6,6 +6,7 @@ import {
   GITHUB_INSTALL_STATE_COOKIE,
   GITHUB_INSTALL_STATE_TTL_SECONDS,
 } from "@/lib/constants/github-app";
+import { COPILOT_HISTORY_PAGE_SIZE } from "@/lib/constants/copilot";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RESUME_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/resume";
 import { LeadSource } from "@/lib/enums/leads";
@@ -29,6 +30,7 @@ import {
   joinLinkIdSchema,
   leadNoteIdSchema,
   listBusinessWorkbenchTerminalCommandsSchema,
+  listCopilotThreadsSchema,
   loadCopilotThreadSchema,
   loadBusinessAgentTranscriptPageSchema,
   mintCopilotAccessSchema,
@@ -73,6 +75,7 @@ import { scheduleCall } from "@/server/services/calls/schedule-call";
 import { setDefaultCallLink } from "@/server/services/calls/set-default-call-link";
 import { updateCall } from "@/server/services/calls/update-call";
 import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
+import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threads";
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
 import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
@@ -663,5 +666,18 @@ export const loadCopilotThreadAction = createAuthenticatedAction({
       userId: user.id,
       organizationId: input.organizationId,
       threadId: input.threadId,
+    }),
+});
+
+/** One page of the History sheet: the viewer's threads, or every member's for a manager. */
+export const listCopilotThreadsAction = createAuthenticatedAction({
+  schema: listCopilotThreadsSchema,
+  handler: ({ input, user }) =>
+    listCopilotThreads({
+      organizationId: input.organizationId,
+      userId: user.id,
+      scope: input.scope,
+      cursor: input.cursor,
+      limit: COPILOT_HISTORY_PAGE_SIZE,
     }),
 });

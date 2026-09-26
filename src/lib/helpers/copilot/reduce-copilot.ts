@@ -98,6 +98,7 @@ function streamingSegmentAt(
     status: CopilotMessageStatus.Streaming,
     text: "",
     reasoning: "",
+    durationMs: null,
   };
 }
 
@@ -208,12 +209,20 @@ function reduceServerFrame(
       };
       return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
     }
-    case CopilotServerFrameKind.Done:
+    // The final round carries the turn's wall time, which the steps line shows.
+    case CopilotServerFrameKind.Done: {
+      const settled = settleStreamingSegments(withSeq.messages, null);
+      const row: CopilotTextMessageView = {
+        ...streamingSegmentAt(settled, frame.ordinal),
+        status: CopilotMessageStatus.Completed,
+        durationMs: frame.durationMs,
+      };
       return {
         ...withSeq,
-        messages: settleStreamingSegments(withSeq.messages, null),
+        messages: upsertByOrdinal(settled, row),
         isTurnActive: false,
       };
+    }
     case CopilotServerFrameKind.Canceled:
     case CopilotServerFrameKind.Failed: {
       const message =
@@ -228,6 +237,7 @@ function reduceServerFrame(
               status: CopilotMessageStatus.Failed,
               text: "",
               reasoning: "",
+              durationMs: null,
             };
       return {
         ...withSeq,
@@ -311,6 +321,7 @@ export function reduceCopilot(
               status: CopilotMessageStatus.Failed,
               text: "",
               reasoning: "",
+              durationMs: null,
             };
       return {
         ...state,
