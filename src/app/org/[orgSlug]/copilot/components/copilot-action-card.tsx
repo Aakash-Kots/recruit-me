@@ -6,12 +6,16 @@ import {
   ArrowsLeftRight,
   CheckCircle,
   CircleNotch,
+  Columns,
   Flag,
   HourglassSimple,
   type Icon,
   Kanban,
   NotePencil,
   PaperPlaneTilt,
+  PencilSimple,
+  Prohibit,
+  SealCheck,
   UserPlus,
   Warning,
   XCircle,
@@ -19,12 +23,17 @@ import {
 import Link from "next/link";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import { useNow } from "@/hooks/use-now";
+import { ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import {
   LEAD_SOURCE_LABELS,
   LEAD_STATUS_LABELS,
   LEAD_TERMINAL_STATUSES,
 } from "@/lib/constants/leads";
-import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
+import {
+  ROLE_CATEGORY_LABELS,
+  ROLE_STATUS_LABELS,
+} from "@/lib/constants/roles";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import {
   CopilotActionDecision,
   CopilotActionDisplayStatus,
@@ -99,7 +108,8 @@ type ActionCardFooterProps = {
   action: CopilotActionView;
   displayStatus: CopilotActionDisplayStatus;
   viewer: CopilotActionViewer;
-  isHiringDecision: boolean;
+  /** A hiring decision or a cancellation, whose Confirm reads as destructive. */
+  isDestructive: boolean;
   /** Null before mount, when no relative time is shown. */
   now: Date | null;
   timeZone: string | null;
@@ -108,7 +118,7 @@ type ActionCardFooterProps = {
 type PendingControlsProps = {
   action: CopilotActionView;
   viewer: Extract<CopilotActionViewer, { access: CopilotThreadAccess.Author }>;
-  isHiringDecision: boolean;
+  isDestructive: boolean;
 };
 
 type AskAgainButtonProps = {
@@ -127,6 +137,10 @@ const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
   [CopilotActionKind.CreateRole]: Kanban,
   [CopilotActionKind.ShortlistCandidate]: UserPlus,
   [CopilotActionKind.IssueAssessment]: PaperPlaneTilt,
+  [CopilotActionKind.UpdateRole]: PencilSimple,
+  [CopilotActionKind.EditRoleStages]: Columns,
+  [CopilotActionKind.CancelAssessment]: Prohibit,
+  [CopilotActionKind.CompleteAssessment]: SealCheck,
 };
 
 const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
@@ -136,6 +150,10 @@ const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
   [CopilotActionKind.CreateRole]: "Create role",
   [CopilotActionKind.ShortlistCandidate]: "Shortlist",
   [CopilotActionKind.IssueAssessment]: "Issue assessment",
+  [CopilotActionKind.UpdateRole]: "Edit role",
+  [CopilotActionKind.EditRoleStages]: "Edit stages",
+  [CopilotActionKind.CancelAssessment]: "Cancel assessment",
+  [CopilotActionKind.CompleteAssessment]: "Complete assessment",
 };
 
 // The button names the change it makes, so a Reject never reads as a bland
@@ -152,6 +170,16 @@ const CONFIRM_LABELS: Record<
     busy: "Shortlisting…",
   },
   [CopilotActionKind.IssueAssessment]: { idle: "Issue", busy: "Issuing…" },
+  [CopilotActionKind.UpdateRole]: { idle: "Save", busy: "Saving…" },
+  [CopilotActionKind.EditRoleStages]: { idle: "Save stages", busy: "Saving…" },
+  [CopilotActionKind.CancelAssessment]: {
+    idle: "Cancel assessment",
+    busy: "Cancelling…",
+  },
+  [CopilotActionKind.CompleteAssessment]: {
+    idle: "Complete",
+    busy: "Completing…",
+  },
 };
 
 const LEAD_STATUS_CONFIRM_LABELS: Record<LeadStatus, ConfirmLabel> = {
@@ -177,10 +205,15 @@ function toTargetLine(preview: CopilotActionPreview): string {
       return preview.name;
     case CopilotActionKind.ShortlistCandidate:
       return `${preview.candidateName} → ${preview.roleName}`;
+    case CopilotActionKind.UpdateRole:
+    case CopilotActionKind.EditRoleStages:
+      return preview.roleName;
     case CopilotActionKind.MoveLeadStage:
     case CopilotActionKind.SetLeadStatus:
     case CopilotActionKind.AddLeadNote:
     case CopilotActionKind.IssueAssessment:
+    case CopilotActionKind.CancelAssessment:
+    case CopilotActionKind.CompleteAssessment:
       return `${preview.candidateName} · ${preview.roleName}`;
   }
 }
@@ -192,11 +225,15 @@ function toOutcomeLink(
 ): OutcomeLink {
   switch (outcome.kind) {
     case CopilotActionKind.CreateRole:
+    case CopilotActionKind.UpdateRole:
+    case CopilotActionKind.EditRoleStages:
       return {
         href: buildOrgRoleRoute({ slug: orgSlug, roleId: outcome.roleId }),
         label: "Open role",
       };
     case CopilotActionKind.IssueAssessment:
+    case CopilotActionKind.CancelAssessment:
+    case CopilotActionKind.CompleteAssessment:
       return {
         href: buildOrgAssessmentRoute({
           slug: orgSlug,
@@ -415,6 +452,124 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
         </>
       );
     }
+    case CopilotActionKind.UpdateRole:
+      return (
+        <>
+          {preview.name !== null && (
+            <ActionFieldRow label="Name">
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {preview.name.from}
+                <ArrowRight className="text-muted-foreground" />
+                {preview.name.to}
+              </span>
+            </ActionFieldRow>
+          )}
+          {preview.description !== null && (
+            <ActionFieldRow label="Description">
+              {preview.description.to === null ? (
+                <span className="text-muted-foreground">Cleared</span>
+              ) : (
+                <span className="line-clamp-2">{preview.description.to}</span>
+              )}
+            </ActionFieldRow>
+          )}
+          {preview.category !== null && (
+            <ActionFieldRow label="Category">
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {ROLE_CATEGORY_LABELS[preview.category.from]}
+                <ArrowRight className="text-muted-foreground" />
+                {ROLE_CATEGORY_LABELS[preview.category.to]}
+              </span>
+            </ActionFieldRow>
+          )}
+          {preview.status !== null && (
+            <ActionFieldRow label="Status">
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {ROLE_STATUS_LABELS[preview.status.from]}
+                <ArrowRight className="text-muted-foreground" />
+                {ROLE_STATUS_LABELS[preview.status.to]}
+              </span>
+            </ActionFieldRow>
+          )}
+        </>
+      );
+    case CopilotActionKind.EditRoleStages:
+      return (
+        <>
+          <ActionFieldRow label="Before">
+            {preview.before.map((stage) => stage.name).join(" → ")}
+          </ActionFieldRow>
+          <ActionFieldRow label="After">
+            {preview.after.map((stage, index) => (
+              <span key={stage.id ?? `new-${index}`}>
+                {index > 0 && " → "}
+                {stage.name}
+                {stage.id === null && (
+                  <span className="text-muted-foreground"> (new)</span>
+                )}
+              </span>
+            ))}
+          </ActionFieldRow>
+          {preview.removals.length > 0 && (
+            <ActionFieldRow label="Removes">
+              <ul className="flex flex-col">
+                {preview.removals.map((removal) => (
+                  <li key={removal.stage.id}>
+                    {removal.stage.name}
+                    <span className="text-muted-foreground">
+                      {removal.leadCount === 0 || removal.movesTo === null
+                        ? " · empty"
+                        : ` · ${pluralize(removal.leadCount, "lead")} move to ${removal.movesTo.name}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </ActionFieldRow>
+          )}
+        </>
+      );
+    case CopilotActionKind.CancelAssessment:
+      return (
+        <>
+          <ActionFieldRow label="Brief">{preview.briefTitle}</ActionFieldRow>
+          <ActionFieldRow label="Status">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {ASSESSMENT_STATUS_LABELS[preview.fromStatus]}
+              <ArrowRight className="text-muted-foreground" />
+              {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Cancelled]}
+            </span>
+          </ActionFieldRow>
+          {preview.freezesRepository && (
+            <ActionFieldRow label="Repository">
+              Frozen, so the candidate can no longer push
+            </ActionFieldRow>
+          )}
+        </>
+      );
+    case CopilotActionKind.CompleteAssessment:
+      return (
+        <>
+          <ActionFieldRow label="Brief">{preview.briefTitle}</ActionFieldRow>
+          <ActionFieldRow label="Status">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Submitted]}
+              <ArrowRight className="text-muted-foreground" />
+              {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Completed]}
+            </span>
+          </ActionFieldRow>
+          <ActionFieldRow label="Stage">
+            {preview.toStage === null ? (
+              `Stays in ${preview.fromStage.name}`
+            ) : (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {preview.fromStage.name}
+                <ArrowRight className="text-muted-foreground" />
+                {preview.toStage.name}
+              </span>
+            )}
+          </ActionFieldRow>
+        </>
+      );
   }
 }
 
@@ -422,7 +577,7 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
 function PendingControls({
   action,
   viewer,
-  isHiringDecision,
+  isDestructive,
 }: PendingControlsProps) {
   const decision = viewer.actionDecisions[action.id];
   const isDeciding = decision !== undefined;
@@ -446,7 +601,7 @@ function PendingControls({
         {decision === CopilotActionDecision.Dismiss ? "Dismissing…" : "Dismiss"}
       </Button>
       <Button
-        variant={isHiringDecision ? "destructive" : "default"}
+        variant={isDestructive ? "destructive" : "default"}
         size="sm"
         className="cursor-pointer"
         disabled={isDeciding}
@@ -483,7 +638,7 @@ function ActionCardFooter({
   action,
   displayStatus,
   viewer,
-  isHiringDecision,
+  isDestructive,
   now,
   timeZone,
 }: ActionCardFooterProps) {
@@ -514,7 +669,7 @@ function ActionCardFooter({
           <PendingControls
             action={action}
             viewer={viewer}
-            isHiringDecision={isHiringDecision}
+            isDestructive={isDestructive}
           />
         </div>
       );
@@ -598,7 +753,9 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
     LEAD_TERMINAL_STATUSES.includes(preview.toStatus)
       ? preview.candidateName
       : null;
-  const isHiringDecision = hiringDecisionCandidate !== null;
+  const isDestructive =
+    hiringDecisionCandidate !== null ||
+    preview.kind === CopilotActionKind.CancelAssessment;
   const isSettledUnchanged =
     displayStatus === CopilotActionDisplayStatus.Dismissed ||
     displayStatus === CopilotActionDisplayStatus.Expired;
@@ -631,7 +788,7 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
           action={action}
           displayStatus={displayStatus}
           viewer={viewer}
-          isHiringDecision={isHiringDecision}
+          isDestructive={isDestructive}
           now={now}
           timeZone={timeZone}
         />

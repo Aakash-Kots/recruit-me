@@ -24,12 +24,21 @@ export enum CopilotToolName {
   GetLead = "get_lead",
   ListBriefs = "list_briefs",
   GetBrief = "get_brief",
+  ListCandidates = "list_candidates",
+  GetCandidate = "get_candidate",
+  GetCandidateResume = "get_candidate_resume",
+  ListAssessments = "list_assessments",
+  Compare = "compare",
   MoveLeadStage = "move_lead_stage",
   SetLeadStatus = "set_lead_status",
   AddLeadNote = "add_lead_note",
   CreateRole = "create_role",
   ShortlistCandidate = "shortlist_candidate",
   IssueAssessment = "issue_assessment",
+  UpdateRole = "update_role",
+  EditRoleStages = "edit_role_stages",
+  CancelAssessment = "cancel_assessment",
+  CompleteAssessment = "complete_assessment",
 }
 
 // TS-only: a new tool must say whether it only reads or proposes a change, since a
@@ -49,6 +58,10 @@ export enum CopilotActionKind {
   CreateRole = "create_role",
   ShortlistCandidate = "shortlist_candidate",
   IssueAssessment = "issue_assessment",
+  UpdateRole = "update_role",
+  EditRoleStages = "edit_role_stages",
+  CancelAssessment = "cancel_assessment",
+  CompleteAssessment = "complete_assessment",
 }
 
 // DB-backed: mirror of the `copilot_action_status` pgEnum in schema.ts. Expiry is
@@ -209,6 +222,36 @@ export enum CopilotHistoryBucket {
 export enum CopilotTabKind {
   Thread = "thread",
   Draft = "draft",
+}
+
+/** What `compare` lays side by side. */
+export enum CopilotCompareKind {
+  Assessment = "assessment",
+  Candidate = "candidate",
+}
+
+// TS-only: a closed list of facts, so a model-made judgement (a prompt score, a
+// claim verdict) has no field to be asked for by and cannot land in a comparison.
+/** One fact `compare` can put in a row. */
+export enum CopilotCompareField {
+  Status = "status",
+  Environment = "environment",
+  SubmittedAt = "submitted_at",
+  ActiveHours = "active_hours",
+  ExpectedHours = "expected_hours",
+  CommitCount = "commit_count",
+  PullRequestCount = "pull_request_count",
+  ReviewCount = "review_count",
+  HasHumanReview = "has_human_review",
+  AgentSessionCount = "agent_session_count",
+  PromptCount = "prompt_count",
+  TerminalCommandCount = "terminal_command_count",
+  Roles = "roles",
+  AssessmentsIssued = "assessments_issued",
+  AssessmentsSubmitted = "assessments_submitted",
+  LatestAssessmentStatus = "latest_assessment_status",
+  NextCall = "next_call",
+  LastActivity = "last_activity",
 }
 
 /** The part of the viewer's local day the empty-state greeting names. */

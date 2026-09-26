@@ -9,6 +9,7 @@ import { CandidatePersonRail } from "@/app/org/[orgSlug]/candidates/[candidatePr
 import { CandidateWorkingSummary } from "@/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-working-summary";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AssessmentBriefStatus, AssessmentStatus } from "@/lib/enums/assessments";
+import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { OrgSection } from "@/lib/enums/organizations";
 import { CandidateNotFoundError } from "@/lib/errors/candidates";
@@ -24,6 +25,7 @@ import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-ac
 import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
 import { loadCandidatePerson } from "@/server/services/candidates/load-candidate-person";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { EmptyState } from "@/shared-components/empty-state";
 import { ListBox } from "@/shared-components/list-box";
 
@@ -208,6 +210,12 @@ export async function CandidatePersonPanel({
 
         <CandidatePersonRail orgSlug={orgSlug} person={person} now={now} />
       </div>
+
+      <CopilotContextPill
+        orgSlug={orgSlug}
+        focus={[{ kind: CopilotEntityKind.Candidate, id: candidateProfileId }]}
+        subjectLabel={person.candidate.name}
+      />
     </div>
   );
 }

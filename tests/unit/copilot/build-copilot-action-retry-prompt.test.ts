@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
-import { RoleCategory } from "@/lib/enums/roles";
+import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 
 // /////////////////////////////////////////////
@@ -106,6 +107,75 @@ describe("buildCopilotActionRetryPrompt", () => {
       }),
     ).toBe(
       "Send Priya Shah the Rate limiter assessment for Backend Engineer",
+    );
+  });
+
+  test("a role edit lists each change it makes", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.UpdateRole,
+        roleName: "Designer",
+        name: { from: "Designer", to: "Product Designer" },
+        description: { from: "Owns the design system", to: null },
+        category: { from: RoleCategory.Design, to: RoleCategory.Product },
+        status: { from: RoleStatus.Open, to: RoleStatus.Closed },
+      }),
+    ).toBe(
+      "On the Designer role: rename it Product Designer, clear its description, file it under Product, close it",
+    );
+  });
+
+  test("a stage edit lists the new order and where removed stages' leads go", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.EditRoleStages,
+        roleName: ROLE_NAME,
+        before: [
+          { id: "stage_1", name: "Screen", kind: RoleStageKind.Screening },
+          { id: "stage_2", name: "Intro call", kind: RoleStageKind.Call },
+        ],
+        after: [
+          { id: "stage_1", name: "Screen", kind: RoleStageKind.Screening },
+          { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
+        ],
+        removals: [
+          {
+            stage: { id: "stage_2", name: "Intro call" },
+            leadCount: 2,
+            movesTo: { id: "stage_1", name: "Screen" },
+          },
+        ],
+      }),
+    ).toBe(
+      "Set the Backend Engineer role's stages to Screen → Take-home, and move the leads in Intro call to Screen",
+    );
+  });
+
+  test("a cancel names the candidate, brief and role", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.CancelAssessment,
+        candidateName: CANDIDATE_NAME,
+        roleName: ROLE_NAME,
+        briefTitle: "Rate limiter",
+        fromStatus: AssessmentStatus.InProgress,
+        freezesRepository: true,
+      }),
+    ).toBe("Cancel Priya Shah's Rate limiter assessment for Backend Engineer");
+  });
+
+  test("a completion names the stage the lead moves to", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.CompleteAssessment,
+        candidateName: CANDIDATE_NAME,
+        roleName: ROLE_NAME,
+        briefTitle: "Rate limiter",
+        fromStage: { id: "stage_1", name: "Take-home" },
+        toStage: { id: "stage_2", name: "Onsite" },
+      }),
+    ).toBe(
+      "Mark Priya Shah's Rate limiter assessment for Backend Engineer complete and move them to Onsite",
     );
   });
 });

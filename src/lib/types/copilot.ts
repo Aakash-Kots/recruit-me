@@ -4,9 +4,13 @@ import type {
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import type { CallKind } from "@/lib/enums/calls";
+import type { ClaimVerdict } from "@/lib/enums/claims";
 import type {
   CopilotActionDecision,
   CopilotActionStatus,
+  CopilotCompareField,
+  CopilotCompareKind,
   CopilotConnectionStatus,
   CopilotDispatchKind,
   CopilotHistoryBucket,
@@ -605,6 +609,203 @@ export type CopilotBriefDetail = {
   body: string;
   bodyTruncated: boolean;
   rubricHeadings: string[];
+};
+
+/** Where a candidate stands in one role, as the candidate tools list it. */
+export type CopilotCandidateLead = {
+  leadId: string;
+  roleId: string;
+  roleName: string;
+  stageName: string;
+  /** The stage's 1-based place in its role, read against `stageCount`. */
+  stageIndex: number;
+  stageCount: number;
+  status: LeadStatus;
+  updatedAt: string;
+};
+
+/** An assessment as the candidate tools summarise it. */
+export type CopilotCandidateAssessment = {
+  assessmentId: string;
+  leadId: string;
+  briefTitle: string;
+  status: AssessmentStatus;
+  dueAt: string | null;
+  isOverdue: boolean;
+  submittedAt: string | null;
+};
+
+/** The next booked call with a candidate. */
+export type CopilotCandidateCall = {
+  leadId: string;
+  kind: CallKind;
+  scheduledAt: string;
+};
+
+/** One tracked candidate as `list_candidates` returns it. */
+export type CopilotCandidateRow = {
+  candidateProfileId: string;
+  name: string;
+  headline: string | null;
+  location: string | null;
+  leads: CopilotCandidateLead[];
+  latestAssessment: CopilotCandidateAssessment | null;
+  nextCall: CopilotCandidateCall | null;
+};
+
+/** One page of tracked candidates, most recently active first. */
+export type CopilotCandidatePage = {
+  candidates: CopilotCandidateRow[];
+  /** The cursor to pass for the next page, or null at the end. */
+  nextCursor: string | null;
+  /** Candidates matching the filters, across every page. */
+  totalCount: number;
+};
+
+/** The newest note on a lead, its body clipped. */
+export type CopilotCandidateLeadNote = {
+  createdAt: string;
+  body: string;
+};
+
+/** One lead as `get_candidate` returns it, with its owner and newest note. */
+export type CopilotCandidateLeadDetail = CopilotCandidateLead & {
+  ownerName: string | null;
+  daysInStage: number;
+  noteCount: number;
+  latestNote: CopilotCandidateLeadNote | null;
+};
+
+/** One resume claim and the model's verdict on it, without the reasoning behind it. */
+export type CopilotClaimVerification = {
+  statement: string;
+  verdict: ClaimVerdict;
+};
+
+// Verdicts are a model's reading of the candidate's GitHub, so they travel with a
+// note saying so; confidence and rationale are left out so none reads as a score.
+/** The claim verdicts search reached about a candidate, labelled as model output. */
+export type CopilotClaimVerificationSummary = {
+  note: string;
+  claims: CopilotClaimVerification[];
+};
+
+/** One tracked candidate as `get_candidate` returns it. */
+export type CopilotCandidateDetail = {
+  candidateProfileId: string;
+  name: string;
+  headline: string | null;
+  location: string | null;
+  yearsExperience: number | null;
+  githubLogin: string | null;
+  leads: CopilotCandidateLeadDetail[];
+  assessments: CopilotCandidateAssessment[];
+  nextCall: CopilotCandidateCall | null;
+  /** Null when they have no active resume; read it with `get_candidate_resume`. */
+  resumeFilename: string | null;
+  claimVerification: CopilotClaimVerificationSummary;
+};
+
+/** One job on a resume, its description clipped. */
+export type CopilotResumeExperience = {
+  title: string;
+  company: string;
+  startedOn: string | null;
+  endedOn: string | null;
+  isCurrent: boolean;
+  description: string | null;
+};
+
+/** One education entry on a resume. */
+export type CopilotResumeEducation = {
+  institution: string;
+  credential: string | null;
+  fieldOfStudy: string | null;
+  startedOn: string | null;
+  endedOn: string | null;
+};
+
+/** One project on a resume, its description clipped. */
+export type CopilotResumeProject = {
+  name: string;
+  description: string | null;
+  url: string | null;
+};
+
+/** One certification on a resume. */
+export type CopilotResumeCertification = {
+  name: string;
+  issuer: string | null;
+  issuedOn: string | null;
+};
+
+/** One link on a resume. */
+export type CopilotResumeLink = {
+  label: string;
+  url: string;
+};
+
+/** A candidate's parsed resume as `get_candidate_resume` returns it. */
+export type CopilotCandidateResume = {
+  filename: string;
+  summary: string | null;
+  experiences: CopilotResumeExperience[];
+  education: CopilotResumeEducation[];
+  skills: string[];
+  projects: CopilotResumeProject[];
+  certifications: CopilotResumeCertification[];
+  links: CopilotResumeLink[];
+  /** True when trailing entries were dropped to keep the result bounded. */
+  truncated: boolean;
+};
+
+/** One assessment as `list_assessments` returns it. */
+export type CopilotAssessmentRow = {
+  assessmentId: string;
+  leadId: string;
+  candidateName: string;
+  briefTitle: string;
+  status: AssessmentStatus;
+  environment: AssessmentEnvironment;
+  dueAt: string | null;
+  isOverdue: boolean;
+  submittedAt: string | null;
+  /** Whether any reviewer has scored it yet. */
+  hasHumanReview: boolean;
+  updatedAt: string;
+};
+
+/** The assessments `list_assessments` returns, newest activity first. */
+export type CopilotAssessmentList = {
+  assessments: CopilotAssessmentRow[];
+  /** Assessments matching the filters, before the limit. */
+  totalCount: number;
+};
+
+/** One subject of a comparison, named so the columns can be read. */
+export type CopilotCompareSubject = {
+  id: string;
+  label: string;
+};
+
+/** One subject's value for one field; null with a note when the record cannot say. */
+export type CopilotCompareCell = {
+  value: string | number | boolean | null;
+  note: string | null;
+};
+
+/** One fact across every subject, the cells in subject order. */
+export type CopilotCompareRow = {
+  field: CopilotCompareField;
+  label: string;
+  cells: CopilotCompareCell[];
+};
+
+/** What `compare` returns: the same facts laid side by side, never ranked. */
+export type CopilotComparison = {
+  kind: CopilotCompareKind;
+  subjects: CopilotCompareSubject[];
+  rows: CopilotCompareRow[];
 };
 
 // What the model reads back from a proposal tool: never the change itself, only

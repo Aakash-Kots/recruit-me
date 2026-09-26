@@ -1,5 +1,7 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
+  CopilotCompareField,
+  CopilotCompareKind,
   CopilotDaypart,
   CopilotEntityKind,
   CopilotHistoryScope,
@@ -67,6 +69,75 @@ export const COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS = 500;
 
 /** Longest a brief body gets in `get_brief` before it is clipped. */
 export const COPILOT_BRIEF_BODY_MAX_CHARS = 4_000;
+
+// Enough for a full career history; a resume past it is clipped with a note.
+/** Longest serialised resume `get_candidate_resume` returns before it is clipped. */
+export const COPILOT_RESUME_MAX_CHARS = 8_000;
+
+/** Longest one experience or project description gets in `get_candidate_resume`. */
+export const COPILOT_RESUME_DESCRIPTION_MAX_CHARS = 800;
+
+/** Longest name query `list_candidates` accepts. */
+export const COPILOT_CANDIDATE_QUERY_MAX_CHARS = 100;
+
+/** Fewest subjects one `compare` call lays side by side. */
+export const COPILOT_COMPARE_MIN_SUBJECTS = 2;
+
+/** Most subjects one `compare` call lays side by side. */
+export const COPILOT_COMPARE_MAX_SUBJECTS = 4;
+
+// Only facts a dashboard already shows: a model-made judgement has no field here,
+// so asking `compare` for one is a validation error, not a quiet omission.
+/** The facts `compare` offers for each kind of subject, in row order. */
+export const COPILOT_COMPARE_FIELDS: Record<
+  CopilotCompareKind,
+  readonly CopilotCompareField[]
+> = {
+  [CopilotCompareKind.Assessment]: [
+    CopilotCompareField.Status,
+    CopilotCompareField.Environment,
+    CopilotCompareField.SubmittedAt,
+    CopilotCompareField.ActiveHours,
+    CopilotCompareField.ExpectedHours,
+    CopilotCompareField.CommitCount,
+    CopilotCompareField.PullRequestCount,
+    CopilotCompareField.ReviewCount,
+    CopilotCompareField.HasHumanReview,
+    CopilotCompareField.AgentSessionCount,
+    CopilotCompareField.PromptCount,
+    CopilotCompareField.TerminalCommandCount,
+  ],
+  [CopilotCompareKind.Candidate]: [
+    CopilotCompareField.Roles,
+    CopilotCompareField.AssessmentsIssued,
+    CopilotCompareField.AssessmentsSubmitted,
+    CopilotCompareField.LatestAssessmentStatus,
+    CopilotCompareField.NextCall,
+    CopilotCompareField.LastActivity,
+  ],
+};
+
+/** The row label each `compare` field carries. */
+export const COPILOT_COMPARE_FIELD_LABELS: Record<CopilotCompareField, string> = {
+  [CopilotCompareField.Status]: "Status",
+  [CopilotCompareField.Environment]: "Environment",
+  [CopilotCompareField.SubmittedAt]: "Submitted at",
+  [CopilotCompareField.ActiveHours]: "Active hours",
+  [CopilotCompareField.ExpectedHours]: "Expected hours",
+  [CopilotCompareField.CommitCount]: "Commits",
+  [CopilotCompareField.PullRequestCount]: "Pull requests",
+  [CopilotCompareField.ReviewCount]: "Pull request reviews",
+  [CopilotCompareField.HasHumanReview]: "Human review recorded",
+  [CopilotCompareField.AgentSessionCount]: "Agent sessions",
+  [CopilotCompareField.PromptCount]: "Prompts",
+  [CopilotCompareField.TerminalCommandCount]: "Terminal commands",
+  [CopilotCompareField.Roles]: "Roles and stages",
+  [CopilotCompareField.AssessmentsIssued]: "Assessments issued",
+  [CopilotCompareField.AssessmentsSubmitted]: "Assessments submitted",
+  [CopilotCompareField.LatestAssessmentStatus]: "Latest assessment status",
+  [CopilotCompareField.NextCall]: "Next call",
+  [CopilotCompareField.LastActivity]: "Last activity",
+};
 
 /** Longest search query `search_activity` accepts. */
 export const COPILOT_SEARCH_QUERY_MAX_CHARS = 200;
@@ -170,8 +241,7 @@ export const COPILOT_GREETING_BY_DAYPART: Record<CopilotDaypart, string> = {
   [CopilotDaypart.Evening]: "Good evening",
 };
 
-// Only assessment focus is answerable by today's assessment tools; the candidate
-// and role entries fill in once their tools and context pills exist.
+// Role and brief pages carry no context pill yet, so their entries stay empty.
 /** Finished questions offered when the page opens with an entity pinned. */
 export const COPILOT_FOCUS_STARTERS: Record<
   CopilotEntityKind,
@@ -182,9 +252,15 @@ export const COPILOT_FOCUS_STARTERS: Record<
     "How did they use the AI?",
     "Anything a reviewer should look at?",
   ],
-  [CopilotEntityKind.Candidate]: [],
+  [CopilotEntityKind.Candidate]: [
+    "Summarise their evidence",
+    "Which roles are they in?",
+  ],
   [CopilotEntityKind.Role]: [],
-  [CopilotEntityKind.Lead]: [],
+  [CopilotEntityKind.Lead]: [
+    "Where are they stuck, and since when?",
+    "Summarise the notes on them",
+  ],
   [CopilotEntityKind.Brief]: [],
 };
 
@@ -216,12 +292,21 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.GetLead]: "Read a lead",
   [CopilotToolName.ListBriefs]: "List briefs",
   [CopilotToolName.GetBrief]: "Read a brief",
+  [CopilotToolName.ListCandidates]: "List candidates",
+  [CopilotToolName.GetCandidate]: "Read a candidate",
+  [CopilotToolName.GetCandidateResume]: "Read a resume",
+  [CopilotToolName.ListAssessments]: "List assessments",
+  [CopilotToolName.Compare]: "Compare side by side",
   [CopilotToolName.MoveLeadStage]: "Propose a stage move",
   [CopilotToolName.SetLeadStatus]: "Propose a status change",
   [CopilotToolName.AddLeadNote]: "Propose a note",
   [CopilotToolName.CreateRole]: "Propose a role",
   [CopilotToolName.ShortlistCandidate]: "Propose a shortlist",
   [CopilotToolName.IssueAssessment]: "Propose an assessment",
+  [CopilotToolName.UpdateRole]: "Propose a role edit",
+  [CopilotToolName.EditRoleStages]: "Propose stage changes",
+  [CopilotToolName.CancelAssessment]: "Propose a cancellation",
+  [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -245,12 +330,21 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.GetLead]: CopilotToolEffect.Read,
   [CopilotToolName.ListBriefs]: CopilotToolEffect.Read,
   [CopilotToolName.GetBrief]: CopilotToolEffect.Read,
+  [CopilotToolName.ListCandidates]: CopilotToolEffect.Read,
+  [CopilotToolName.GetCandidate]: CopilotToolEffect.Read,
+  [CopilotToolName.GetCandidateResume]: CopilotToolEffect.Read,
+  [CopilotToolName.ListAssessments]: CopilotToolEffect.Read,
+  [CopilotToolName.Compare]: CopilotToolEffect.Read,
   [CopilotToolName.MoveLeadStage]: CopilotToolEffect.Propose,
   [CopilotToolName.SetLeadStatus]: CopilotToolEffect.Propose,
   [CopilotToolName.AddLeadNote]: CopilotToolEffect.Propose,
   [CopilotToolName.CreateRole]: CopilotToolEffect.Propose,
   [CopilotToolName.ShortlistCandidate]: CopilotToolEffect.Propose,
   [CopilotToolName.IssueAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.UpdateRole]: CopilotToolEffect.Propose,
+  [CopilotToolName.EditRoleStages]: CopilotToolEffect.Propose,
+  [CopilotToolName.CancelAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.CompleteAssessment]: CopilotToolEffect.Propose,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -277,12 +371,21 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.GetLead]: CopilotEntityKind.Lead,
   [CopilotToolName.ListBriefs]: null,
   [CopilotToolName.GetBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.ListCandidates]: null,
+  [CopilotToolName.GetCandidate]: CopilotEntityKind.Candidate,
+  [CopilotToolName.GetCandidateResume]: CopilotEntityKind.Candidate,
+  [CopilotToolName.ListAssessments]: null,
+  [CopilotToolName.Compare]: null,
   [CopilotToolName.MoveLeadStage]: CopilotEntityKind.Lead,
   [CopilotToolName.SetLeadStatus]: CopilotEntityKind.Lead,
   [CopilotToolName.AddLeadNote]: CopilotEntityKind.Lead,
   [CopilotToolName.CreateRole]: null,
   [CopilotToolName.ShortlistCandidate]: CopilotEntityKind.Role,
   [CopilotToolName.IssueAssessment]: CopilotEntityKind.Lead,
+  [CopilotToolName.UpdateRole]: CopilotEntityKind.Role,
+  [CopilotToolName.EditRoleStages]: CopilotEntityKind.Role,
+  [CopilotToolName.CancelAssessment]: CopilotEntityKind.Assessment,
+  [CopilotToolName.CompleteAssessment]: CopilotEntityKind.Assessment,
 };
 
 /** The tool argument that carries each entity kind's id. */

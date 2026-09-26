@@ -16,6 +16,7 @@ import type { DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   assessmentBrief,
+  assessmentHumanReview,
   assessmentInvitation,
   assessmentRepository,
   candidateProfile,
@@ -63,6 +64,11 @@ type AssessmentClockReading = {
 
 type ReadAssessmentSummariesInput = {
   rows: Assessment[];
+  database: DbOrTransaction;
+};
+
+type FindHumanReviewedAssessmentIdsInput = {
+  assessmentIds: string[];
   database: DbOrTransaction;
 };
 
@@ -321,4 +327,18 @@ export async function readAssessmentSummaries({
       updatedAt: row.updatedAt,
     };
   });
+}
+
+// Any score counts, complete or not: the question is whether a person has looked yet.
+/** The ids among these assessments that at least one reviewer has scored. */
+export async function findHumanReviewedAssessmentIds({
+  assessmentIds,
+  database,
+}: FindHumanReviewedAssessmentIdsInput): Promise<Set<string>> {
+  if (assessmentIds.length === 0) return new Set();
+  const rows = await database
+    .selectDistinct({ assessmentId: assessmentHumanReview.assessmentId })
+    .from(assessmentHumanReview)
+    .where(inArray(assessmentHumanReview.assessmentId, assessmentIds));
+  return new Set(rows.map((row) => row.assessmentId));
 }

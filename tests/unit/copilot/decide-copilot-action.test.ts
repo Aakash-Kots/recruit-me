@@ -4,15 +4,18 @@ import {
   CopilotActionKind,
   CopilotActionStatus,
 } from "@/lib/enums/copilot";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import { LeadSource, LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { RoleCategory } from "@/lib/enums/roles";
+import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
 import {
   CopilotActionNotFoundError,
   CopilotActionStaleError,
   CopilotReadOnlyError,
 } from "@/lib/errors/copilot";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { LeadNotActiveError, LeadNotFoundError } from "@/lib/errors/leads";
+import { RoleNotFoundError } from "@/lib/errors/roles";
 import type {
   CopilotActionInput,
   CopilotActionPreview,
@@ -20,12 +23,21 @@ import type {
 } from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
+  assessment,
   copilotAction,
   copilotThread,
   lead,
   member,
+  role,
+  roleStage,
 } from "@/server/db/schema";
-import type { CopilotAction, Lead } from "@/server/db/types";
+import type {
+  Assessment,
+  CopilotAction,
+  Lead,
+  Role,
+  RoleStage,
+} from "@/server/db/types";
 import { decideCopilotAction } from "@/server/services/copilot/decide-copilot-action";
 import {
   fakeCopilotDatabase,
@@ -40,6 +52,10 @@ const {
   createRoleMock,
   createLeadMock,
   issueAssessmentMock,
+  updateRoleMock,
+  updateRoleStagesMock,
+  cancelAssessmentMock,
+  completeAssessmentMock,
 } = vi.hoisted(() => ({
   moveLeadMock: vi.fn(),
   setLeadStatusMock: vi.fn(),
@@ -47,6 +63,10 @@ const {
   createRoleMock: vi.fn(),
   createLeadMock: vi.fn(),
   issueAssessmentMock: vi.fn(),
+  updateRoleMock: vi.fn(),
+  updateRoleStagesMock: vi.fn(),
+  cancelAssessmentMock: vi.fn(),
+  completeAssessmentMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -68,6 +88,18 @@ vi.mock("@/server/services/leads/create-lead", () => ({
 vi.mock("@/server/services/assessments/issue-assessment", () => ({
   issueAssessment: issueAssessmentMock,
 }));
+vi.mock("@/server/services/roles/update-role", () => ({
+  updateRole: updateRoleMock,
+}));
+vi.mock("@/server/services/roles/update-role-stages", () => ({
+  updateRoleStages: updateRoleStagesMock,
+}));
+vi.mock("@/server/services/assessments/cancel-assessment", () => ({
+  cancelAssessment: cancelAssessmentMock,
+}));
+vi.mock("@/server/services/assessments/complete-assessment", () => ({
+  completeAssessment: completeAssessmentMock,
+}));
 
 // /////////////////////////////////////////////
 /* Types */
@@ -78,6 +110,18 @@ type LeadRow = Pick<
   "id" | "organizationId" | "roleId" | "currentStageId" | "status"
 >;
 
+type RoleRow = Pick<
+  Role,
+  "id" | "organizationId" | "name" | "description" | "category" | "status"
+>;
+
+type RoleStageRow = Pick<RoleStage, "id" | "name" | "kind" | "position">;
+
+type AssessmentRow = Pick<
+  Assessment,
+  "id" | "organizationId" | "leadId" | "status"
+>;
+
 // What the database answers for one decision; the claim and any later update
 // answer from `updateResults` in call order.
 type DecisionScenario = {
@@ -85,6 +129,9 @@ type DecisionScenario = {
   threadAuthorId?: string;
   storedActions?: CopilotAction[];
   leads?: LeadRow[];
+  roles?: RoleRow[];
+  roleStages?: RoleStageRow[];
+  assessments?: AssessmentRow[];
   updateResults: unknown[][];
 };
 
@@ -113,6 +160,9 @@ const OTHER_USER_ID = "usr_other";
 const LEAD_ID = "lead_1";
 const SOURCED_STAGE_ID = "stage_sourced";
 const INTRO_STAGE_ID = "stage_intro";
+const ONSITE_STAGE_ID = "stage_onsite";
+const ROLE_ID = "role_1";
+const ASSESSMENT_ID = "asmt_1";
 
 const NOW = new Date("2026-09-26T12:00:00.000Z");
 const PROPOSED_AT = new Date("2026-09-26T11:00:00.000Z");
@@ -135,9 +185,115 @@ const MOVE_PREVIEW: CopilotActionPreview = {
 const ACTIVE_LEAD: LeadRow = {
   id: LEAD_ID,
   organizationId: ORGANIZATION_ID,
-  roleId: "role_1",
+  roleId: ROLE_ID,
   currentStageId: SOURCED_STAGE_ID,
   status: LeadStatus.Active,
+};
+
+const DESIGNER_ROLE: RoleRow = {
+  id: ROLE_ID,
+  organizationId: ORGANIZATION_ID,
+  name: "Designer",
+  description: "Owns the design system",
+  category: RoleCategory.Design,
+  status: RoleStatus.Open,
+};
+
+const CLOSE_ROLE_INPUT: CopilotActionInput = {
+  kind: CopilotActionKind.UpdateRole,
+  roleId: ROLE_ID,
+  status: RoleStatus.Closed,
+};
+
+const CLOSE_ROLE_PREVIEW: CopilotActionPreview = {
+  kind: CopilotActionKind.UpdateRole,
+  roleName: "Designer",
+  name: null,
+  description: null,
+  category: null,
+  status: { from: RoleStatus.Open, to: RoleStatus.Closed },
+};
+
+const SOURCED_STAGE: RoleStageRow = {
+  id: SOURCED_STAGE_ID,
+  name: "Sourced",
+  kind: RoleStageKind.Sourced,
+  position: 0,
+};
+
+const INTRO_STAGE: RoleStageRow = {
+  id: INTRO_STAGE_ID,
+  name: "Intro call",
+  kind: RoleStageKind.Call,
+  position: 1,
+};
+
+const CURRENT_STAGES: RoleStageRow[] = [SOURCED_STAGE, INTRO_STAGE];
+
+const EDIT_STAGES_INPUT: CopilotActionInput = {
+  kind: CopilotActionKind.EditRoleStages,
+  roleId: ROLE_ID,
+  stages: [
+    { id: SOURCED_STAGE_ID, name: "Sourced", kind: RoleStageKind.Sourced },
+    { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
+  ],
+  reassignments: [{ fromStageId: INTRO_STAGE_ID, toStageId: SOURCED_STAGE_ID }],
+};
+
+const EDIT_STAGES_PREVIEW: CopilotActionPreview = {
+  kind: CopilotActionKind.EditRoleStages,
+  roleName: "Designer",
+  before: [
+    { id: SOURCED_STAGE_ID, name: "Sourced", kind: RoleStageKind.Sourced },
+    { id: INTRO_STAGE_ID, name: "Intro call", kind: RoleStageKind.Call },
+  ],
+  after: [
+    { id: SOURCED_STAGE_ID, name: "Sourced", kind: RoleStageKind.Sourced },
+    { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
+  ],
+  removals: [
+    {
+      stage: { id: INTRO_STAGE_ID, name: "Intro call" },
+      leadCount: 1,
+      movesTo: { id: SOURCED_STAGE_ID, name: "Sourced" },
+    },
+  ],
+};
+
+const IN_PROGRESS_ASSESSMENT: AssessmentRow = {
+  id: ASSESSMENT_ID,
+  organizationId: ORGANIZATION_ID,
+  leadId: LEAD_ID,
+  status: AssessmentStatus.InProgress,
+};
+
+const CANCEL_INPUT: CopilotActionInput = {
+  kind: CopilotActionKind.CancelAssessment,
+  assessmentId: ASSESSMENT_ID,
+};
+
+const CANCEL_PREVIEW: CopilotActionPreview = {
+  kind: CopilotActionKind.CancelAssessment,
+  candidateName: "Priya Shah",
+  roleName: "Backend Engineer",
+  briefTitle: "Rate limiter",
+  fromStatus: AssessmentStatus.InProgress,
+  freezesRepository: true,
+};
+
+const COMPLETE_INPUT: CopilotActionInput = {
+  kind: CopilotActionKind.CompleteAssessment,
+  assessmentId: ASSESSMENT_ID,
+  toStageId: ONSITE_STAGE_ID,
+};
+
+const COMPLETE_PREVIEW: CopilotActionPreview = {
+  kind: CopilotActionKind.CompleteAssessment,
+  candidateName: "Priya Shah",
+  roleName: "Backend Engineer",
+  briefTitle: "Rate limiter",
+  fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
+  toStage: { id: ONSITE_STAGE_ID, name: "Onsite" },
 };
 
 // /////////////////////////////////////////////
@@ -195,6 +351,9 @@ function stageDecision({
   threadAuthorId = ACTOR_ID,
   storedActions = [],
   leads = [ACTIVE_LEAD],
+  roles = [],
+  roleStages = [],
+  assessments = [],
   updateResults,
 }: DecisionScenario): StagedDecision {
   const fake = fakeCopilotDatabase({
@@ -206,6 +365,9 @@ function stageDecision({
       [copilotThread, [{ createdByUserId: threadAuthorId }]],
       [copilotAction, storedActions],
       [lead, leads],
+      [role, roles],
+      [roleStage, roleStages],
+      [assessment, assessments],
     ]),
     updateResults,
   });
@@ -239,6 +401,10 @@ function expectNoExecutorRan(): void {
     createRoleMock,
     createLeadMock,
     issueAssessmentMock,
+    updateRoleMock,
+    updateRoleStagesMock,
+    cancelAssessmentMock,
+    completeAssessmentMock,
   ]) {
     expect(executor).not.toHaveBeenCalled();
   }
@@ -258,6 +424,10 @@ describe("decideCopilotAction", () => {
     createRoleMock.mockReset().mockResolvedValue({ id: "role_new" });
     createLeadMock.mockReset().mockResolvedValue({ leadId: "lead_new" });
     issueAssessmentMock.mockReset();
+    updateRoleMock.mockReset().mockResolvedValue(undefined);
+    updateRoleStagesMock.mockReset().mockResolvedValue(undefined);
+    cancelAssessmentMock.mockReset().mockResolvedValue(undefined);
+    completeAssessmentMock.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -783,6 +953,350 @@ describe("decideCopilotAction", () => {
       expect(staged.fake.updates[1]?.set).toMatchObject({
         status: CopilotActionStatus.Failed,
         errorCode: new LeadNotFoundError().code,
+      });
+    });
+  });
+
+  describe("role and assessment actions", () => {
+    test("closes a role, keeping the fields the edit leaves alone as they stand", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.UpdateRole,
+        input: CLOSE_ROLE_INPUT,
+        preview: CLOSE_ROLE_PREVIEW,
+      });
+      const staged = stageDecision({
+        roles: [{ ...DESIGNER_ROLE, name: "Product Designer" }],
+        updateResults: [[claimed], []],
+      });
+
+      const view = await decide({
+        staged,
+        decision: CopilotActionDecision.Confirm,
+      });
+
+      expect(updateRoleMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        actorUserId: ACTOR_ID,
+        roleId: ROLE_ID,
+        name: "Product Designer",
+        description: "Owns the design system",
+        category: RoleCategory.Design,
+        status: RoleStatus.Closed,
+        database: staged.fake.database,
+      });
+      expect(view.outcome).toEqual({
+        kind: CopilotActionKind.UpdateRole,
+        roleId: ROLE_ID,
+      });
+    });
+
+    test("a role edit that clears the description passes null through", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.UpdateRole,
+        input: {
+          kind: CopilotActionKind.UpdateRole,
+          roleId: ROLE_ID,
+          description: null,
+        },
+        preview: {
+          kind: CopilotActionKind.UpdateRole,
+          roleName: "Designer",
+          name: null,
+          description: { from: "Owns the design system", to: null },
+          category: null,
+          status: null,
+        },
+      });
+      const staged = stageDecision({
+        roles: [DESIGNER_ROLE],
+        updateResults: [[claimed], []],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleMock.mock.calls[0]?.[0]).toMatchObject({
+        name: "Designer",
+        description: null,
+        status: RoleStatus.Open,
+      });
+    });
+
+    test("replaces a role's stages with the reassignments the card showed", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.EditRoleStages,
+        input: EDIT_STAGES_INPUT,
+        preview: EDIT_STAGES_PREVIEW,
+      });
+      const staged = stageDecision({
+        roles: [DESIGNER_ROLE],
+        roleStages: CURRENT_STAGES,
+        updateResults: [[claimed], []],
+      });
+
+      const view = await decide({
+        staged,
+        decision: CopilotActionDecision.Confirm,
+      });
+
+      expect(updateRoleStagesMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        actorUserId: ACTOR_ID,
+        roleId: ROLE_ID,
+        stages: [
+          { id: SOURCED_STAGE_ID, name: "Sourced", kind: RoleStageKind.Sourced },
+          { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
+        ],
+        reassignments: [
+          { fromStageId: INTRO_STAGE_ID, toStageId: SOURCED_STAGE_ID },
+        ],
+        database: staged.fake.database,
+      });
+      expect(view.outcome).toEqual({
+        kind: CopilotActionKind.EditRoleStages,
+        roleId: ROLE_ID,
+      });
+    });
+
+    test("cancels an assessment as the decider", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CancelAssessment,
+        input: CANCEL_INPUT,
+        preview: CANCEL_PREVIEW,
+      });
+      const staged = stageDecision({
+        assessments: [IN_PROGRESS_ASSESSMENT],
+        updateResults: [[claimed], []],
+      });
+
+      const view = await decide({
+        staged,
+        decision: CopilotActionDecision.Confirm,
+      });
+
+      expect(cancelAssessmentMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        actorUserId: ACTOR_ID,
+        assessmentId: ASSESSMENT_ID,
+        database: staged.fake.database,
+      });
+      expect(view.outcome).toEqual({
+        kind: CopilotActionKind.CancelAssessment,
+        assessmentId: ASSESSMENT_ID,
+      });
+    });
+
+    test("completes a submitted assessment, moves the lead and records both ids", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CompleteAssessment,
+        input: COMPLETE_INPUT,
+        preview: COMPLETE_PREVIEW,
+      });
+      const staged = stageDecision({
+        assessments: [
+          { ...IN_PROGRESS_ASSESSMENT, status: AssessmentStatus.Submitted },
+        ],
+        updateResults: [[claimed], []],
+      });
+
+      const view = await decide({
+        staged,
+        decision: CopilotActionDecision.Confirm,
+      });
+
+      expect(completeAssessmentMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        actorUserId: ACTOR_ID,
+        assessmentId: ASSESSMENT_ID,
+        toStageId: ONSITE_STAGE_ID,
+        database: staged.fake.database,
+      });
+      expect(view.outcome).toEqual({
+        kind: CopilotActionKind.CompleteAssessment,
+        assessmentId: ASSESSMENT_ID,
+        leadId: LEAD_ID,
+      });
+    });
+
+    test("a completion that leaves the lead in place does not check where it stands", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CompleteAssessment,
+        input: { ...COMPLETE_INPUT, toStageId: null },
+        preview: { ...COMPLETE_PREVIEW, toStage: null },
+      });
+      const staged = stageDecision({
+        leads: [{ ...ACTIVE_LEAD, currentStageId: "stage_offer" }],
+        assessments: [
+          { ...IN_PROGRESS_ASSESSMENT, status: AssessmentStatus.Submitted },
+        ],
+        updateResults: [[claimed], []],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(completeAssessmentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ toStageId: null }),
+      );
+    });
+
+    test("a role whose edited field changed since the proposal fails the action as stale", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.UpdateRole,
+        input: CLOSE_ROLE_INPUT,
+        preview: CLOSE_ROLE_PREVIEW,
+      });
+      const staged = stageDecision({
+        roles: [{ ...DESIGNER_ROLE, status: RoleStatus.Closed }],
+        updateResults: [[claimed]],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new CopilotActionStaleError("").code,
+        errorMessage: "Designer has been edited since this was proposed",
+      });
+    });
+
+    test.each<[string, RoleStageRow[]]>([
+      [
+        "a stage was renamed",
+        [SOURCED_STAGE, { ...INTRO_STAGE, name: "Phone screen" }],
+      ],
+      [
+        "a stage was added",
+        [
+          ...CURRENT_STAGES,
+          { id: ONSITE_STAGE_ID, name: "Onsite", kind: RoleStageKind.Call, position: 2 },
+        ],
+      ],
+    ])(
+      "a stage edit whose list changed since the proposal fails as stale when %s",
+      async (_label, roleStages) => {
+        const claimed = claimedRow({
+          kind: CopilotActionKind.EditRoleStages,
+          input: EDIT_STAGES_INPUT,
+          preview: EDIT_STAGES_PREVIEW,
+        });
+        const staged = stageDecision({
+          roles: [DESIGNER_ROLE],
+          roleStages,
+          updateResults: [[claimed]],
+        });
+
+        await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+        expect(updateRoleStagesMock).not.toHaveBeenCalled();
+        expect(staged.fake.updates[1]?.set).toMatchObject({
+          status: CopilotActionStatus.Failed,
+          errorCode: new CopilotActionStaleError("").code,
+          errorMessage: "Designer's stages have changed since this was proposed",
+        });
+      },
+    );
+
+    test("a role that is gone fails the action as not found", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.UpdateRole,
+        input: CLOSE_ROLE_INPUT,
+        preview: CLOSE_ROLE_PREVIEW,
+      });
+      const staged = stageDecision({ updateResults: [[claimed]] });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new RoleNotFoundError().code,
+      });
+    });
+
+    test("a cancel whose assessment moved on since the proposal fails as stale", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CancelAssessment,
+        input: CANCEL_INPUT,
+        preview: CANCEL_PREVIEW,
+      });
+      const staged = stageDecision({
+        assessments: [
+          { ...IN_PROGRESS_ASSESSMENT, status: AssessmentStatus.Submitted },
+        ],
+        updateResults: [[claimed]],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(cancelAssessmentMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new CopilotActionStaleError("").code,
+        errorMessage: "Priya Shah's assessment is now submitted",
+      });
+    });
+
+    test("a completion of an assessment that is no longer submitted fails as stale", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CompleteAssessment,
+        input: COMPLETE_INPUT,
+        preview: COMPLETE_PREVIEW,
+      });
+      const staged = stageDecision({
+        assessments: [
+          { ...IN_PROGRESS_ASSESSMENT, status: AssessmentStatus.Completed },
+        ],
+        updateResults: [[claimed]],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(completeAssessmentMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new CopilotActionStaleError("").code,
+        errorMessage: "Priya Shah's assessment is now completed",
+      });
+    });
+
+    test("a completing move whose lead moved since the proposal fails as stale", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CompleteAssessment,
+        input: COMPLETE_INPUT,
+        preview: COMPLETE_PREVIEW,
+      });
+      const staged = stageDecision({
+        leads: [{ ...ACTIVE_LEAD, currentStageId: INTRO_STAGE_ID }],
+        assessments: [
+          { ...IN_PROGRESS_ASSESSMENT, status: AssessmentStatus.Submitted },
+        ],
+        updateResults: [[claimed]],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(completeAssessmentMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new CopilotActionStaleError("").code,
+        errorMessage: "Priya Shah has moved since this was proposed",
+      });
+    });
+
+    test("an assessment that is gone fails the action as not found", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.CancelAssessment,
+        input: CANCEL_INPUT,
+        preview: CANCEL_PREVIEW,
+      });
+      const staged = stageDecision({ updateResults: [[claimed]] });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(cancelAssessmentMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new AssessmentNotFoundError().code,
       });
     });
   });
