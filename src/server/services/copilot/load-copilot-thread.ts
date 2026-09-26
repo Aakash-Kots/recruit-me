@@ -59,7 +59,11 @@ export async function loadCopilotThread({
   });
 
   const [thread] = await database
-    .select({ title: copilotThread.title, authorName: user.name })
+    .select({
+      title: copilotThread.title,
+      createdAt: copilotThread.createdAt,
+      authorName: user.name,
+    })
     .from(copilotThread)
     .leftJoin(user, eq(user.id, copilotThread.createdByUserId))
     .where(
@@ -139,6 +143,7 @@ export async function loadCopilotThread({
   return {
     threadId,
     title: thread.title,
+    createdAt: thread.createdAt,
     access,
     authorName: thread.authorName,
     messages,

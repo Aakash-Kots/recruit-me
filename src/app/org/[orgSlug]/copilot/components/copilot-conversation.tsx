@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ArrowClockwise, Plus } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { CopilotComposer } from "@/app/org/[orgSlug]/copilot/components/copilot-composer";
@@ -9,24 +9,34 @@ import { CopilotHeader } from "@/app/org/[orgSlug]/copilot/components/copilot-he
 import { CopilotReaderBanner } from "@/app/org/[orgSlug]/copilot/components/copilot-reader-banner";
 import { CopilotTurn } from "@/app/org/[orgSlug]/copilot/components/copilot-turn";
 import { useCopilotSocket } from "@/hooks/use-copilot-socket";
+import { COPILOT_TAB_LIMIT } from "@/lib/constants/copilot";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
+  CopilotTabKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
+import { cn } from "@/lib/helpers/common/cn";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
+import { buildCopilotTabs } from "@/lib/helpers/copilot/build-copilot-tabs";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
-import { buildCopilotRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildCopilotRoute,
+  buildCopilotThreadRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import { deriveSessionTitle } from "@/lib/helpers/workbench/derive-session-title";
 import type { CopilotActionPreview, CopilotEntity } from "@/lib/schemas";
 import type {
   CopilotActionViewer,
   CopilotConnectionClosure,
+  CopilotCurrentTab,
+  CopilotThreadSummary,
   CopilotTurnView,
   CopilotUserMessageView,
   LoadedCopilotThread,
 } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
+import { Skeleton } from "@/shadcn-components/skeleton";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -39,6 +49,8 @@ type CopilotConversationProps = {
   initialThread: LoadedCopilotThread | null;
   /** Chips resolved from a `?focus=` deep link, pinned to the first message. */
   initialFocus: CopilotEntity[];
+  /** The viewer's most recently active threads, shown as header tabs. */
+  recentThreads: CopilotThreadSummary[];
   /** The viewer's first name, for the new chat's greeting. */
   firstName: string;
   /** Managers may list every member's threads in History. */
@@ -57,6 +69,12 @@ type CopilotMessageListProps = {
   viewer: CopilotActionViewer;
 };
 
+/** One placeholder exchange: the question bubble's width and each answer line's. */
+type SkeletonTurn = {
+  questionWidth: string;
+  answerWidths: readonly string[];
+};
+
 type CopilotClosedNoticeProps = {
   closure: CopilotConnectionClosure;
   onReconnect: () => void;
@@ -70,6 +88,11 @@ type CopilotClosedNoticeProps = {
 // A reader scrolled further up than this is reading history, so a streaming
 // answer must not yank them back down.
 const PIN_TO_BOTTOM_THRESHOLD_PX = 80;
+
+const SKELETON_TURNS: readonly SkeletonTurn[] = [
+  { questionWidth: "w-2/5", answerWidths: ["w-full", "w-11/12", "w-3/5"] },
+  { questionWidth: "w-1/3", answerWidths: ["w-full", "w-4/5"] },
+];
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -124,6 +147,37 @@ function CopilotMessageList({
   );
 }
 
+/** Stand-in messages and composer while a switched-to thread's page loads. */
+function CopilotThreadSkeleton() {
+  return (
+    <>
+      <div
+        aria-busy="true"
+        aria-label="Loading chat"
+        className="min-h-0 flex-1 overflow-hidden"
+      >
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 sm:px-6">
+          {SKELETON_TURNS.map((turn, turnIndex) => (
+            <div key={turnIndex} className="flex flex-col gap-4">
+              <Skeleton
+                className={cn("h-9 self-end rounded-lg", turn.questionWidth)}
+              />
+              <div className="flex flex-col gap-2">
+                {turn.answerWidths.map((width, lineIndex) => (
+                  <Skeleton key={lineIndex} className={cn("h-4", width)} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mx-auto w-full max-w-3xl px-4 pb-4 sm:px-6">
+        <Skeleton className="h-17.5 w-full rounded-xl" />
+      </div>
+    </>
+  );
+}
+
 /** Why the socket stopped for good, with the one action that can still help. */
 function CopilotClosedNotice({
   closure,
@@ -161,16 +215,24 @@ function CopilotClosedNotice({
 // One mounted session is one thread: starting a new chat remounts it, so the
 // reducer, the socket and the pinned draft all start clean together. Until the
 // first send, the composer sits centred under the greeting rather than docked.
+// Switching threads shows the target as open at once; the page that lands
+// remounts the panel, which ends the switch.
 /** A single thread's live view: header, messages, and the composer or reader banner. */
 function CopilotSession({
   organizationId,
   orgSlug,
   initialThread,
   initialFocus,
+  recentThreads,
   firstName,
   canReadAllThreads,
   onNewChat,
 }: CopilotSessionProps) {
+  const router = useRouter();
+  const [switchTargetThreadId, setSwitchTargetThreadId] = useState<
+    string | null
+  >(null);
+  const [isSwitching, startSwitching] = useTransition();
   const { state, sendMessage, cancel, reconnect, decideAction } =
     useCopilotSocket({
       organizationId,
@@ -197,6 +259,23 @@ function CopilotSession({
     (firstUserMessage === undefined
       ? null
       : deriveSessionTitle(firstUserMessage.text));
+  const currentTab: CopilotCurrentTab =
+    threadId === null || title === null
+      ? { kind: CopilotTabKind.Draft, title }
+      : {
+          kind: CopilotTabKind.Thread,
+          threadId,
+          title,
+          createdAt: initialThread?.createdAt ?? null,
+          isReader,
+        };
+  const switchingToThreadId = isSwitching ? switchTargetThreadId : null;
+  const tabs = buildCopilotTabs({
+    recentThreads,
+    current: currentTab,
+    limit: COPILOT_TAB_LIMIT,
+    switchingToThreadId,
+  });
   const canRetry =
     !isReader &&
     !isTurnActive &&
@@ -215,6 +294,16 @@ function CopilotSession({
         onDecide: decideAction,
         onAskAgain: handleAskAgain,
       };
+
+  function handleOpenThread(nextThreadId: string): void {
+    if (nextThreadId === threadId) return;
+    setSwitchTargetThreadId(nextThreadId);
+    startSwitching(() => {
+      router.push(
+        buildCopilotThreadRoute({ slug: orgSlug, threadId: nextThreadId }),
+      );
+    });
+  }
 
   function handleSend(text: string): void {
     sendMessage(text, focusDraft);
@@ -271,13 +360,16 @@ function CopilotSession({
       <CopilotHeader
         organizationId={organizationId}
         orgSlug={orgSlug}
-        title={title}
+        tabs={tabs}
         currentThreadId={threadId}
         canReadAllThreads={canReadAllThreads}
         canStartNewChat={messages.length > 0}
         onNewChat={onNewChat}
+        onOpenThread={handleOpenThread}
       />
-      {isEmpty ? (
+      {switchingToThreadId !== null ? (
+        <CopilotThreadSkeleton />
+      ) : isEmpty ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-6 sm:px-6">
           <div className="w-full max-w-3xl">
             <CopilotEmptyState
@@ -331,6 +423,7 @@ export function CopilotConversation(props: CopilotConversationProps) {
       orgSlug={props.orgSlug}
       initialThread={isFirstSession ? props.initialThread : null}
       initialFocus={isFirstSession ? props.initialFocus : []}
+      recentThreads={props.recentThreads}
       firstName={props.firstName}
       canReadAllThreads={props.canReadAllThreads}
       onNewChat={handleNewChat}

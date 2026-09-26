@@ -34,6 +34,7 @@ function threadRow(id: string, lastMessageAt: Date) {
     id,
     title: `Thread ${id}`,
     lastMessageAt,
+    createdAt: lastMessageAt,
     authorUserId: VIEWER_ID,
     authorName: "Sam Viewer",
   };

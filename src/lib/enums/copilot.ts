@@ -191,18 +191,24 @@ export enum CopilotCloseCode {
   NotFound = 4404,
 }
 
-/** Whose threads the History sheet lists: the viewer's own, or every member's. */
+/** Whose threads the History popover lists: the viewer's own, or every member's. */
 export enum CopilotHistoryScope {
   Mine = "mine",
   AllMembers = "all_members",
 }
 
-/** The local-calendar recency groups the History sheet sorts threads into. */
+/** The local-calendar recency groups the History popover sorts threads into. */
 export enum CopilotHistoryBucket {
   Today = "today",
   Yesterday = "yesterday",
   PreviousSevenDays = "previous_seven_days",
   Older = "older",
+}
+
+/** A copilot header tab: a saved thread, or a new chat that has no thread yet. */
+export enum CopilotTabKind {
+  Thread = "thread",
+  Draft = "draft",
 }
 
 /** The part of the viewer's local day the empty-state greeting names. */

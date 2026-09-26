@@ -14,6 +14,7 @@ import type {
   CopilotMessageRole,
   CopilotMessageStatus,
   CopilotSearchHitKind,
+  CopilotTabKind,
   CopilotThreadAccess,
   CopilotToolName,
 } from "@/lib/enums/copilot";
@@ -191,13 +192,47 @@ export type CopilotThreadAuthor = {
   name: string;
 };
 
-/** One row of the History sheet. */
+/** One row of the History popover, or one of the header's recent tabs. */
 export type CopilotThreadSummary = {
   id: string;
   title: string;
   lastMessageAt: Date;
+  createdAt: Date;
   author: CopilotThreadAuthor;
 };
+
+/** A header tab for a saved thread, linking to it. */
+export type CopilotThreadTab = {
+  kind: CopilotTabKind.Thread;
+  threadId: string;
+  title: string;
+  isActive: boolean;
+  /** A manager reading a colleague's thread, opened from History. */
+  isReader: boolean;
+};
+
+/** The header tab for a new chat whose thread the first send has not created yet. */
+export type CopilotDraftTab = {
+  kind: CopilotTabKind.Draft;
+  /** The first message's derived title once sent; null before. */
+  title: string | null;
+};
+
+/** One pill in the copilot header's tab strip. */
+export type CopilotTab = CopilotThreadTab | CopilotDraftTab;
+
+/** The open thread, which always gets a tab even when it is not among the recent ones. */
+export type CopilotCurrentThread = {
+  kind: CopilotTabKind.Thread;
+  threadId: string;
+  title: string;
+  /** Null for a new chat whose thread the first send just created. */
+  createdAt: Date | null;
+  isReader: boolean;
+};
+
+/** What the open session contributes to the tab strip. */
+export type CopilotCurrentTab = CopilotCurrentThread | CopilotDraftTab;
 
 /** One page of History, and where the next one starts when there is more. */
 export type CopilotThreadPage = {
@@ -215,6 +250,7 @@ export type CopilotThreadGroup = {
 export type LoadedCopilotThread = {
   threadId: string;
   title: string;
+  createdAt: Date;
   access: CopilotThreadAccess;
   /** The author's name, shown to a reading manager; null when the account is gone. */
   authorName: string | null;

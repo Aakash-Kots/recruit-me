@@ -669,7 +669,7 @@ export const loadCopilotThreadAction = createAuthenticatedAction({
     }),
 });
 
-/** One page of the History sheet: the viewer's threads, or every member's for a manager. */
+/** One page of the History popover: the viewer's threads, or every member's for a manager. */
 export const listCopilotThreadsAction = createAuthenticatedAction({
   schema: listCopilotThreadsSchema,
   handler: ({ input, user }) =>

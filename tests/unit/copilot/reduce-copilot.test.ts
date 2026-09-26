@@ -700,6 +700,7 @@ describe("reduceCopilot", () => {
       thread: {
         threadId: "thread_1",
         title: "First question",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
         access: CopilotThreadAccess.Author,
         authorName: "Sam",
         messages: [
@@ -763,6 +764,7 @@ describe("reduceCopilot", () => {
       thread: {
         threadId: "thread_1",
         title: "t",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
         access: CopilotThreadAccess.Reader,
         authorName: null,
         messages: [],
@@ -827,6 +829,7 @@ describe("reduceCopilot", () => {
       thread: {
         threadId: "thread_1",
         title: "t",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
         access: CopilotThreadAccess.Author,
         authorName: "Sam",
         messages: [],

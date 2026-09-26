@@ -19,6 +19,7 @@ function thread(id: string, lastMessageAt: Date): CopilotThreadSummary {
     id,
     title: id,
     lastMessageAt,
+    createdAt: lastMessageAt,
     author: { userId: "usr_1", name: "Sam" },
   };
 }

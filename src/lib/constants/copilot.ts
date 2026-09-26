@@ -147,7 +147,10 @@ export const COPILOT_PERMANENT_FAILURE_CODES: ReadonlySet<string> = new Set([
 /** The placeholder title a thread carries until its first message names it. */
 export const COPILOT_DEFAULT_THREAD_TITLE = "New chat";
 
-/** Threads the History sheet loads per page. */
+/** Threads the header shows as tabs, the open one included. */
+export const COPILOT_TAB_LIMIT = 5;
+
+/** Threads the History popover loads per page. */
 export const COPILOT_HISTORY_PAGE_SIZE = 30;
 
 // Everyone lists their own threads; reading other members' is a manager's act.

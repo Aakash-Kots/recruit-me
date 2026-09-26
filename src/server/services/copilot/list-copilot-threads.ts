@@ -51,6 +51,7 @@ export async function listCopilotThreads({
       id: copilotThread.id,
       title: copilotThread.title,
       lastMessageAt: copilotThread.lastMessageAt,
+      createdAt: copilotThread.createdAt,
       authorUserId: copilotThread.createdByUserId,
       authorName: user.name,
     })
@@ -87,6 +88,7 @@ export async function listCopilotThreads({
               id: row.id,
               title: row.title,
               lastMessageAt: row.lastMessageAt,
+              createdAt: row.createdAt,
               author: { userId: row.authorUserId, name: row.authorName },
             },
           ],

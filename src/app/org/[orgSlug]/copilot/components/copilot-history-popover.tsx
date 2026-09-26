@@ -20,27 +20,33 @@ import type {
 } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/shadcn-components/sheet";
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/shadcn-components/popover";
 import { Skeleton } from "@/shadcn-components/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/shadcn-components/tooltip";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type CopilotHistorySheetProps = {
+type CopilotHistoryPopoverProps = {
   organizationId: string;
   orgSlug: string;
   /** The open thread, highlighted in the list; null on a new chat. */
   currentThreadId: string | null;
   /** Managers may switch the list to every member's threads. */
   canReadAllThreads: boolean;
+  /** Switches to a listed thread, showing it as open before its page lands. */
+  onOpenThread: (threadId: string) => void;
 };
 
 /** The pages loaded so far, and the instant ages are measured from. */
@@ -64,6 +70,7 @@ type HistoryGroupProps = {
   currentThreadId: string | null;
   fetchedAt: Date;
   showsAuthor: boolean;
+  onOpenThread: (threadId: string) => void;
 };
 
 type HistoryRowProps = {
@@ -72,6 +79,7 @@ type HistoryRowProps = {
   isCurrent: boolean;
   fetchedAt: Date;
   showsAuthor: boolean;
+  onOpenThread: (threadId: string) => void;
 };
 
 type HistoryErrorProps = {
@@ -132,30 +140,33 @@ function HistoryRow({
   isCurrent,
   fetchedAt,
   showsAuthor,
+  onOpenThread,
 }: HistoryRowProps) {
   return (
-    <SheetClose asChild>
-      <Link
-        href={buildCopilotThreadRoute({ slug: orgSlug, threadId: thread.id })}
-        aria-current={isCurrent ? "page" : undefined}
-        className={cn(
-          "flex cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
-          isCurrent && "bg-accent",
-        )}
-      >
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="truncate">{thread.title}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {formatTimeDistance({ from: thread.lastMessageAt, to: fetchedAt })}
-          </span>
+    <Link
+      href={buildCopilotThreadRoute({ slug: orgSlug, threadId: thread.id })}
+      aria-current={isCurrent ? "page" : undefined}
+      onNavigate={(event) => {
+        event.preventDefault();
+        onOpenThread(thread.id);
+      }}
+      className={cn(
+        "flex cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+        isCurrent && "bg-accent",
+      )}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="truncate">{thread.title}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatTimeDistance({ from: thread.lastMessageAt, to: fetchedAt })}
         </span>
-        {showsAuthor && (
-          <span className="truncate text-xs text-muted-foreground">
-            {thread.author.name}
-          </span>
-        )}
-      </Link>
-    </SheetClose>
+      </span>
+      {showsAuthor && (
+        <span className="truncate text-xs text-muted-foreground">
+          {thread.author.name}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -166,6 +177,7 @@ function HistoryGroup({
   currentThreadId,
   fetchedAt,
   showsAuthor,
+  onOpenThread,
 }: HistoryGroupProps) {
   return (
     <section className="flex flex-col gap-1">
@@ -180,6 +192,7 @@ function HistoryGroup({
           isCurrent={thread.id === currentThreadId}
           fetchedAt={fetchedAt}
           showsAuthor={showsAuthor}
+          onOpenThread={onOpenThread}
         />
       ))}
     </section>
@@ -219,14 +232,16 @@ function HistoryError({ message, onRetry }: HistoryErrorProps) {
 // /////////////////////////////////////////////
 
 // Fetched fresh on every open rather than kept live from the socket, so the list
-// needs no state outside the sheet. Ages are measured from the fetch, not a ticking clock.
-/** The History button and the sheet of past threads it opens, newest first. */
-export function CopilotHistorySheet({
+// needs no state outside the popover. Ages are measured from the fetch, not a ticking clock.
+/** The History icon button and the popover of past threads it opens, newest first. */
+export function CopilotHistoryPopover({
   organizationId,
   orgSlug,
   currentThreadId,
   canReadAllThreads,
-}: CopilotHistorySheetProps) {
+  onOpenThread,
+}: CopilotHistoryPopoverProps) {
+  const [isOpen, setIsOpen] = useState(false);
   const [scope, setScope] = useState(CopilotHistoryScope.Mine);
   const [history, setHistory] = useState<LoadedHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -261,8 +276,14 @@ export function CopilotHistorySheet({
     });
   }
 
-  function handleOpenChange(isOpen: boolean): void {
-    if (isOpen) loadHistoryPage({ scope, cursor: null });
+  function handleOpenChange(nextIsOpen: boolean): void {
+    setIsOpen(nextIsOpen);
+    if (nextIsOpen) loadHistoryPage({ scope, cursor: null });
+  }
+
+  function handleOpenThread(threadId: string): void {
+    setIsOpen(false);
+    onOpenThread(threadId);
   }
 
   function handleScopeChange(nextScope: CopilotHistoryScope): void {
@@ -281,25 +302,30 @@ export function CopilotHistorySheet({
   const nextCursor = history?.nextCursor ?? null;
 
   return (
-    <Sheet onOpenChange={handleOpenChange}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="sm" className="cursor-pointer">
-          <ClockCounterClockwise />
-          History
-        </Button>
-      </SheetTrigger>
-      <SheetContent
-        side="right"
-        aria-describedby={undefined}
-        className="w-full gap-0 sm:max-w-sm"
-      >
-        <SheetHeader className="gap-3 border-b px-4 py-4">
-          <SheetTitle>History</SheetTitle>
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="History"
+              className="cursor-pointer"
+            >
+              <ClockCounterClockwise />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>History</TooltipContent>
+      </Tooltip>
+      <PopoverContent align="end" className="flex w-80 flex-col p-0">
+        <PopoverHeader className="gap-3 border-b px-4 py-3">
+          <PopoverTitle>History</PopoverTitle>
           {canReadAllThreads && (
             <HistoryScopeToggle scope={scope} onScopeChange={handleScopeChange} />
           )}
-        </SheetHeader>
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-4">
+        </PopoverHeader>
+        <div className="flex max-h-[min(28rem,70svh)] flex-col gap-4 overflow-y-auto px-2 py-3">
           {error !== null && (
             <HistoryError
               message={error}
@@ -319,6 +345,7 @@ export function CopilotHistorySheet({
                 currentThreadId={currentThreadId}
                 fetchedAt={history.fetchedAt}
                 showsAuthor={scope === CopilotHistoryScope.AllMembers}
+                onOpenThread={handleOpenThread}
               />
             ))}
           {nextCursor !== null && (
@@ -333,7 +360,7 @@ export function CopilotHistorySheet({
             </Button>
           )}
         </div>
-      </SheetContent>
-    </Sheet>
+      </PopoverContent>
+    </Popover>
   );
 }
