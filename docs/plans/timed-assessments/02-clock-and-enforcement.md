@@ -61,8 +61,6 @@ Consequences to state plainly in the editor and on the candidate start screen:
 - The candidate can clone and read the starter code before pressing Start, because the clock covers *writing*, not reading. A brief whose starter code must stay secret until Start would need the "invite at Start, clock from `member added`" variant. That is out of scope for now.
 - If the permission upgrade fails (a GitHub outage or rate limit), Start must fail as a whole: no `startedAt`, and the candidate can retry. Order the steps as upgrade, then transition, so a failed upgrade never starts the clock.
 
-Workbench is unaffected. The sandbox clones with the installation token either way, and its write path follows the assessment's status.
-
 ### 5. Late work
 
 - Freeze removes write access, so the window for late pushes is the grace period plus freeze latency.
@@ -71,9 +69,8 @@ Workbench is unaffected. The sandbox clones with the installation token either w
 
 ### 6. Environments
 
-**Decided (2026-09-26):** timed assessments are allowed in every environment. With committed hooks (own-harness 08a), even candidates working locally with their own tools report telemetry. A pure `local` assessment still has at least commits and the collected HEAD.
+**Decided (2026-09-26):** the timed MVP supports `local` and `own_harness`. With committed hooks (own-harness 08a), even candidates working locally with their own tools report telemetry. A pure `local` assessment still has at least commits and the collected HEAD. The workbench environment is out of scope for timed in the MVP.
 
-- **Workbench:** the freeze workflow already terminates the sandbox. Additions: the workbench shows the countdown, and the sandbox can pre-warm in `ready` so Start is instant. `openWorkbench` rejects when the assessment isn't `in_progress`.
 - **Own-harness:** the repo token baked into the committed settings already expires relative to the due date. For timed assessments it should key off the new `dueAt` set at Start, not at accept. Telemetry after `dueAt` is still accepted for the late-telemetry grace, as today.
 
 ### 7. Candidate surfaces

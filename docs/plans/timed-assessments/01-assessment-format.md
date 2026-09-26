@@ -39,7 +39,7 @@ A brief states its **format**, either `take_home` (today's behaviour) or `timed`
 
 ### Environment compatibility
 
-**Decided (2026-09-26):** every environment is allowed with `timed`, so format and environment are independent and need no pair validator.
+**Decided (2026-09-26):** format and environment are independent and need no pair validator. The timed MVP supports `local` and `own_harness`; the workbench environment is out of scope for timed in the MVP, with no code guard.
 
 ### Authoring UI
 
