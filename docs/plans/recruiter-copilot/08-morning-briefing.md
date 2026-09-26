@@ -1,6 +1,6 @@
-# 07 — Morning briefing (outline)
+# 08 — Morning briefing (outline)
 
-> **Outline only.** This is Draft C from the design review. The user chose to do it as a follow-on after v1 (01–05), not now. Flesh it out into a full plan once the copilot has real usage, so the digest's contents come from what recruiters actually ask.
+> **Outline only.** This is Draft C from the design review. The user chose to do it as a follow-on after v1 (01–06), not now. Flesh it out into a full plan once the copilot has real usage, so the digest's contents come from what recruiters actually ask.
 
 ## Idea
 
@@ -21,14 +21,14 @@ Today the copilot's empty state waits for a question. The briefing turns it into
 
 ## Shape
 
-- **Deterministic, not generated.** Each card is a SQL read through the same org services 04's tools use, so the page loads with no model call, costs nothing, shows the same thing for the same state, and never hallucinates. The copilot is involved only when the recruiter clicks.
+- **Deterministic, not generated.** Each card is a SQL read through the same org services 04's and 05's tools use, so the page loads with no model call, costs nothing, shows the same thing for the same state, and never hallucinates. The copilot is involved only when the recruiter clicks.
 - **Cards** are `BriefingCardKind` values, each a `Record` entry with a loader, a title template and a starter prompt:
   - stalled leads (`loadRoleBoard` stage ages; threshold `BRIEFING_STALLED_DAYS`);
-  - submissions awaiting human review (`listOrganizationAssessments` with 04's `needsHumanReview`);
+  - submissions awaiting human review (`listOrganizationAssessments` with 05's `needsHumanReview`);
   - calls today (`listOrganizationCalls`);
   - overdue assessments;
   - invitations expiring within 48h.
-- **"Ask Copilot →"** sends the card's starter with its entities pre-pinned as focus refs ([05](05-mentions-and-focus.md)): "These leads have been in stage 7+ days. What's the last thing that happened with each?"
+- **"Ask Copilot →"** sends the card's starter with its entities pre-pinned as focus refs ([06](06-mentions-and-focus.md)): "These leads have been in stage 7+ days. What's the last thing that happened with each?"
 - **"Prep me →"** on a call sends "Prep me for my call with {candidate}", with the candidate and lead pinned.
 - **Where it renders.** The empty state of `/copilot`, above the starters from 03. Empty cards are omitted. When nothing needs attention it reads "Nothing needs you right now", and the starters show as today.
 - **Facts only.** Cards list, never order by merit. Stalled leads sort by days in stage and submissions by age, both factual.
@@ -42,4 +42,4 @@ Today the copilot's empty state waits for a question. The briefing turns it into
 
 ## Depends on
 
-[03](03-focused-canvas-polish.md) (empty state, starters), [04](04-workspace-tools-and-citations.md) (the `needsHumanReview` filter, stage-age computation), [05](05-mentions-and-focus.md) (focus refs for "Ask Copilot →").
+[03](03-focused-canvas-polish.md) (empty state, starters), [04](04-copilot-actions.md) (stage-age computation), [05](05-workspace-tools-and-citations.md) (the `needsHumanReview` filter), [06](06-mentions-and-focus.md) (focus refs for "Ask Copilot →").

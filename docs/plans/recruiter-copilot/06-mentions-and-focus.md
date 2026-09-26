@@ -1,4 +1,4 @@
-# 05 — Mentions and focus
+# 06 — Mentions and focus
 
 ## Context
 
@@ -17,7 +17,8 @@ Constraint 1 from the [README](README.md#1-org-scoped-per-call-never-per-prompt)
 ## Depends on
 
 - [02](02-copilot-core.md): `search-copilot-entities.ts`, `CopilotEntityKind`, `resolveCopilotFocus`, `copilot-focus-chips.tsx`, the `focusDraft` state in `CopilotSession` (`copilot-conversation.tsx`), `COPILOT_FOCUS_MAX_REFS`, and `copilot-composer.tsx`.
-- [04](04-workspace-tools-and-citations.md) is soft: the Lead and Brief kinds in search, and `resolveCopilotCitationHref` for linking chips in the user bubble. Without 04, the picker offers Candidate, Role and Assessment only, and bubble chips are plain.
+- [04](04-copilot-actions.md): the Lead and Brief kinds in search and focus.
+- [05](05-workspace-tools-and-citations.md) is soft: `resolveCopilotCitationHref` for linking chips in the user bubble. Without 05, bubble chips are plain.
 - shadcn `command` (cmdk) and `popover` (flat under `src/shadcn-components/`).
 
 ## Reconciliation with what shipped

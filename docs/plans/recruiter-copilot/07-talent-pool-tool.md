@@ -1,6 +1,6 @@
-# 06 — Talent pool tool
+# 07 — Talent pool tool
 
-> **Parked — not in v1.** Decided 2026-09-24: talent-pool search stays in the separate Search page, and the v1 copilot reads only the workspace's own record. This doc is kept so the design isn't lost. Revisit after v1 (01–05) has real usage.
+> **Parked — not in v1.** Decided 2026-09-24: talent-pool search stays in the separate Search page, and the v1 copilot reads only the workspace's own record. This doc is kept so the design isn't lost. Revisit after v1 (01–06) has real usage.
 
 ## Context
 
@@ -10,7 +10,7 @@ It is parked (see the note above) because it reaches beyond the workspace's pipe
 
 ## Depends on
 
-- [04](04-workspace-tools-and-citations.md): `defineCopilotTool` with `cite`, the `P:` citation key, and the ranking-policy tool set.
+- [05](05-workspace-tools-and-citations.md): `defineCopilotTool` with `cite`, the `P:` citation key, and the ranking-policy tool set.
 - Search services in `src/server/services/search/`: `understandQuery` (`understand-query.ts`), `retrieveCandidates` (`retrieve-candidates.ts`), `loadCandidateEvidence` (`load-candidate-evidence.ts`).
 - Caches: `src/server/cache/search-intent-cache.ts` and `query-embedding-cache.ts`. `embedQuery` (`src/server/ai/voyage.ts`).
 - `listCandidateLeads` (`src/server/services/leads/list-candidate-leads.ts`).
