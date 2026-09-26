@@ -8,7 +8,15 @@ This series adds three things:
 2. **Connected source repositories.** The company connects any repository they own. We copy a clean snapshot of it into a fresh private repository for each candidate, and hide anything marked grader-only, such as reference solutions and hidden tests.
 3. **Requirements and auto-reviewers.** The company states requirements the candidate can see, keeps a grading rubric the candidate can't, and attaches automated reviewers. We ship a baseline LLM reviewer that is on by default. Companies can add their own LLM reviewers and test runners.
 
-These are design documents organised **by area, not by pull request**. The PR split is decided separately. No application code ships with them.
+These are design documents organised **by area, not by pull request**. No application code ships with them.
+
+**MVP (decided 2026-09-26):**
+- **In scope:**
+  - timed assessments (01, 02);
+  - a fixed, platform-standard set of **evals** run on the collected commit (06), which replaces 05's reviewer model;
+  - eval analytics (`analytics/`).
+- **Post-MVP:** source repositories (03), requirements (04), and company-configured reviewers and test runners (05).
+- The PR split is in [07-mvp-pr-split.md](07-mvp-pr-split.md).
 
 ## The core idea
 
@@ -43,11 +51,14 @@ These are design documents organised **by area, not by pull request**. The PR sp
 
 | # | Doc | Covers |
 |---|---|---|
-| 01 | [01-assessment-format.md](01-assessment-format.md) | The `format` dimension on the brief and assessment, timed-only brief fields, versioning, the issue form |
-| 02 | [02-clock-and-enforcement.md](02-clock-and-enforcement.md) | Start vs accept, how `dueAt` is derived per format, deadline jobs, auto-collect, late work, the GitHub invite problem under a timer, the candidate's countdown |
-| 03 | [03-source-repositories.md](03-source-repositories.md) | Connecting a repository, snapshot copy, pinning the source commit, grader-only paths and assets |
-| 04 | [04-requirements.md](04-requirements.md) | Candidate-visible requirements vs a hidden rubric, and judged vs checked items |
-| 05 | [05-auto-reviewers.md](05-auto-reviewers.md) | Reviewer config, the baseline reviewer, custom LLM and test-runner reviewers, the review run pipeline, storage, results UI, calibration |
+| 01 | [01-assessment-format.md](01-assessment-format.md) | **MVP.** The `format` dimension on the brief and assessment, timed-only brief fields, versioning, the issue form |
+| 02 | [02-clock-and-enforcement.md](02-clock-and-enforcement.md) | **MVP, timed only.** Start vs accept, how `dueAt` is derived per format, deadline jobs, auto-collect, late work, the GitHub invite problem under a timer, the candidate's countdown |
+| 03 | [03-source-repositories.md](03-source-repositories.md) | **Post-MVP.** Connecting a repository, snapshot copy, pinning the source commit, grader-only paths and assets |
+| 04 | [04-requirements.md](04-requirements.md) | **Post-MVP.** Candidate-visible requirements vs a hidden rubric, and judged vs checked items |
+| 05 | [05-auto-reviewers.md](05-auto-reviewers.md) | Reviewer config, the baseline reviewer, custom LLM and test-runner reviewers, the review run pipeline, storage, results UI, calibration. **Superseded by 06 for the MVP.** Its test-runner and custom-reviewer parts are post-MVP |
+| 06 | [06-evals.md](06-evals.md) | **MVP.** Platform-standard evals (code quality, AI collaboration, engineering process, runnability). Each has its own Inngest pipeline, and only runnability uses an E2B sandbox, running a Claude Agent SDK agent behind a model proxy. Also covers citation verification, storage and per-brief toggles |
+| 07 | [07-mvp-pr-split.md](07-mvp-pr-split.md) | **MVP.** PR split in three tracks: T (clock), R (evals), A (analytics). Covers scope, dependencies, migrations owed and verification per PR |
+| — | [analytics/README.md](analytics/README.md) | **MVP.** Eval results on the answer board, brief cohort insights and role comparison. A stub; each PR gets its own doc |
 
 ## How the pieces connect
 
@@ -108,11 +119,12 @@ Format, time limit, source commit, grader-only paths, requirements and reviewers
 
 | Area | Tables | Enums |
 |---|---|---|
-| 01 | `assessment_brief`: `format`, `time_limit_minutes`, `start_window_hours`. `assessment`: `format`, `time_limit_minutes` (pinned) | new `assessment_format` (`take_home`, `timed`) |
+| 01 | `assessment_brief`: `format`, `time_limit_minutes`, `start_window_hours`. `assessment`: `format`, `time_limit_minutes`, `start_window_hours` (pinned), `start_by` (stamped at accept) | new `assessment_format` (`take_home`, `timed`) |
 | 02 | `assessment`: `collection_reason` (reuses `submission_head_sha`); `assessment_commit`: `after_deadline` | new `assessment_collection_reason` (`submitted`, `time_expired`); `assessment_status` gains `ready` |
 | 03 | `assessment_brief`: `source_repository_full_name`, `source_ref`, `source_commit_sha`, `grader_only_paths[]`. `assessment_repository`: `source_commit_sha` | — |
 | 04 | `assessment_rubric_criterion`: `visibility`, `kind`, `check_config` | new `rubric_criterion_visibility`, `rubric_criterion_kind` |
-| 05 | new `assessment_reviewer` (brief-versioned), `assessment_review_run`, `assessment_review_score` | new `assessment_reviewer_kind`, `assessment_review_run_status`; `llm_call_stage` gains `assessment_review` |
+| 05 (post-MVP) | new `assessment_reviewer` (brief-versioned), `assessment_review_run`, `assessment_review_score` | new `assessment_reviewer_kind`, `assessment_review_run_status`; `llm_call_stage` gains `assessment_review` |
+| 06 | new `assessment_eval_run`. `assessment_brief`: `enabled_evals`. `assessment`: `evals` (pinned) | new `assessment_eval`, `assessment_eval_run_status` (TS mirrors in `src/lib/enums/assessment-evals.ts`); `llm_call_stage` gains `assessment_eval` |
 
 Every pgEnum gets a matching TS enum in `src/lib/enums/assessments.ts` with identical values. Migrations are generated by the user (`bun run db:generate`, `bun run db:migrate`) and never written by hand.
 
@@ -122,9 +134,13 @@ Every pgEnum gets a matching TS enum in `src/lib/enums/assessments.ts` with iden
 |---|---|
 | Who starts the clock | **The candidate**, by pressing Start. They accept a read-only (`pull`) invite beforehand. Start upgrades them to `push`, so they can push immediately. Freeze downgrades them back to `pull`. See 02 §4 |
 | What counts when time runs out | **The last pushed commit** (default branch HEAD) is the submission, collected automatically. The same rule applies to take-homes at their deadline |
-| Hidden tests | Live in the **company's connected source repository** under grader-only paths. At review time a sandbox is spun up with the candidate's repository plus those tests. See 03 §3, 05 §3 |
+| Hidden tests | **Post-MVP.** They will live in the **company's connected source repository** under grader-only paths. At review time a sandbox is spun up with the candidate's repository plus those tests. See 03 §3, 05 §3. The MVP has no hidden tests and no company tests |
 | What candidates see afterwards | **Only that the submission succeeded.** No automated results, test results or scores |
 | Reviewer model | **Companies choose it, post-MVP.** The MVP uses one platform model |
+| What gets reviewed (MVP) | **Platform-standard evals**, not company reviewers. Each eval is a question about the person, with a pipeline we configure in code, and evals run independently. See 06 |
+| Where evals run (MVP) | **Multi-step Inngest pipelines** on the server for code quality, AI collaboration and engineering process. **Only runnability uses an E2B sandbox**, where a Claude Agent SDK agent reaches the model through a proxy, so the credential never enters the sandbox. See 06 §4, §5 |
+| Company configuration (MVP) | **Toggles only.** Evals can be switched on or off per brief. There are no custom reviewers, model choice or tests |
+| Deadline enforcement (MVP) | **Timed only.** Take-home auto-collect at the deadline comes later |
 | Pausing | **None.** A timed assessment can't be paused after Start |
 | Environments | **All** (`local`, `workbench`, `own_harness`) allow timed assessments, now that committed hooks exist |
 | Nothing pushed at time-up | Still **submitted**, recording the baseline commit. The company sees "no changes"; reviewers are skipped |
