@@ -132,7 +132,7 @@ export async function loadBusinessAssessment({
     environment: toAssessmentEnvironment(row.environment),
     dueAt: row.dueAt,
     isOverdue: clock === AssessmentClockState.DeadlinePassed,
-    submissionPullRequestNumber: row.submissionPullRequestNumber,
+    submissionHeadSha: row.submissionHeadSha,
     provisioningError: row.provisioningError,
     milestones: toAssessmentMilestones(row),
     repository: repository ? toAssessmentRepositoryView(repository) : null,
@@ -216,7 +216,7 @@ export async function loadCandidateAssessment({
       row.disclosureVersion ?? resolveEnvironmentDisclosureVersion(environment),
     ),
     hasLinkedGithub: linked !== undefined,
-    submissionPullRequestNumber: row.submissionPullRequestNumber,
+    submissionHeadSha: row.submissionHeadSha,
     repository: repository ? toAssessmentRepositoryView(repository) : null,
   };
 }

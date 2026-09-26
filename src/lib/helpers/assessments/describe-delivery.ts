@@ -1,7 +1,7 @@
+import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
   AssessmentStatus,
   AssessmentTimeWindowKind,
-  PullRequestCiVerdict,
 } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
@@ -9,17 +9,6 @@ import type {
   DeliveryReading,
   DescribeDeliveryInput,
 } from "@/lib/types/assessments";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const CHECKS_PHRASES: Record<PullRequestCiVerdict, string> = {
-  [PullRequestCiVerdict.Passing]: " with passing checks",
-  [PullRequestCiVerdict.Failing]: " with failing checks",
-  [PullRequestCiVerdict.Running]: " with checks still running",
-  [PullRequestCiVerdict.NoRuns]: "",
-};
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -31,12 +20,12 @@ const CHECKS_PHRASES: Record<PullRequestCiVerdict, string> = {
 export function describeDelivery({
   status,
   timeWindow,
-  submittedPullRequest,
+  submittedCommit,
 }: DescribeDeliveryInput): DeliveryReading {
   const submission =
-    submittedPullRequest === null
+    submittedCommit === null
       ? "Submitted"
-      : `Submitted PR #${submittedPullRequest.number}${CHECKS_PHRASES[submittedPullRequest.ciVerdict]}`;
+      : `Submitted at commit ${submittedCommit.sha.slice(0, SHORT_SHA_LENGTH)}`;
 
   if (timeWindow === null) {
     switch (status) {

@@ -1519,10 +1519,9 @@ export const declineAssessmentSchema = z.object({
 });
 export type DeclineAssessmentInput = z.infer<typeof declineAssessmentSchema>;
 
-/** A candidate submitting, naming the pull request that is their work. */
+/** A candidate submitting their assessment as done. */
 export const submitAssessmentSchema = z.object({
   assessmentId: z.string().min(1),
-  pullRequestNumber: z.int().positive(),
 });
 export type SubmitAssessmentInput = z.infer<typeof submitAssessmentSchema>;
 

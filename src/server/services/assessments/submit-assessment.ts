@@ -6,13 +6,13 @@ import {
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import {
   AssessmentInvalidTransitionError,
-  AssessmentNoPullRequestError,
   AssessmentNotFoundError,
   AssessmentProvisioningError,
 } from "@/lib/errors/assessments";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
+import type { SubmittedAssessment } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
@@ -30,63 +30,21 @@ import { inngest } from "@/server/inngest";
 type SubmitAssessmentInput = {
   userId: string;
   assessmentId: string;
-  pullRequestNumber: number;
   database?: DbOrTransaction;
 };
-
-type ReadChosenPullRequestInput = {
-  octokit: Awaited<ReturnType<typeof createInstallationOctokit>>;
-  ownerLogin: string;
-  repositoryName: string;
-  pullRequestNumber: number;
-};
-
-type ChosenPullRequest = {
-  state: string;
-  mergedAt: string | null;
-};
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// A 404 means the number does not exist on the repository, which for submission
-// is the same as an unsubmittable pull request rather than an error to surface.
-/** The chosen pull request's state, or null when GitHub has no such number. */
-async function readChosenPullRequest({
-  octokit,
-  ownerLogin,
-  repositoryName,
-  pullRequestNumber,
-}: ReadChosenPullRequestInput): Promise<ChosenPullRequest | null> {
-  try {
-    const { data } = await octokit.pulls.get({
-      owner: ownerLogin,
-      repo: repositoryName,
-      pull_number: pullRequestNumber,
-    });
-    return { state: data.state, mergedAt: data.merged_at };
-  } catch (error) {
-    if (Reflect.get(error as object, "status") === 404) return null;
-    throw toGithubRestError(error);
-  }
-}
 
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
-// The pull request is verified live rather than trusted from the client: the
-// candidate could pass any number. It must be open or merged on the actual
-// repository. The transition is a guarded update keyed on in_progress, so a
-// race with a cancel or expiry cannot double-submit; freeze runs on success.
-/** Submit a chosen pull request, closing the working window and freezing it. */
+// The head is read from GitHub before the transition, never trusted from the
+// client, so a failed read leaves the assessment in progress to retry.
+/** Submit the assessment as done, recording its final commit and freezing it. */
 export async function submitAssessment({
   userId,
   assessmentId,
-  pullRequestNumber,
   database = db,
-}: SubmitAssessmentInput): Promise<void> {
+}: SubmitAssessmentInput): Promise<SubmittedAssessment> {
   const found = await findAssessmentForCandidate({
     userId,
     assessmentId,
@@ -113,21 +71,24 @@ export async function submitAssessment({
     repositoryNames: [repositoryName],
   });
 
-  const chosen = await readChosenPullRequest({
-    octokit,
-    ownerLogin,
-    repositoryName,
-    pullRequestNumber,
-  });
-  const isSubmittable =
-    chosen !== null && (chosen.state === "open" || chosen.mergedAt !== null);
-  if (!isSubmittable) throw new AssessmentNoPullRequestError();
+  const submissionHeadSha = await octokit.repos
+    .getBranch({
+      owner: ownerLogin,
+      repo: repositoryName,
+      branch: context.repository.defaultBranch,
+    })
+    .then(({ data }) => data.commit.sha)
+    .catch((error: unknown) => {
+      throw toGithubRestError(error);
+    });
 
+  const submittedAt = new Date();
   await transitionAssessment({
     assessmentId,
     to: AssessmentStatus.Submitted,
     expectedFrom: AssessmentStatus.InProgress,
-    submissionPullRequestNumber: pullRequestNumber,
+    submissionHeadSha,
+    milestoneAt: submittedAt,
     database,
   });
 
@@ -156,4 +117,6 @@ export async function submitAssessment({
         ]
       : []),
   ]);
+
+  return { submittedAt, submissionHeadSha };
 }

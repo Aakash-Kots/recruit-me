@@ -439,15 +439,11 @@ export const declineAssessmentInvitation = createAuthenticatedAction({
     }),
 });
 
-/** Submit the chosen pull request as the candidate's assessment work. */
+/** Submit the candidate's assessment as done, freezing the repository. */
 export const submitAssessmentWork = createAuthenticatedAction({
   schema: submitAssessmentSchema,
   handler: ({ input, user }) =>
-    submitAssessment({
-      userId: user.id,
-      assessmentId: input.assessmentId,
-      pullRequestNumber: input.pullRequestNumber,
-    }),
+    submitAssessment({ userId: user.id, assessmentId: input.assessmentId }),
 });
 
 // Returns the sandbox's status rather than waiting for it: a box that is still
