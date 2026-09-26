@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CopilotActionCard } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card";
 import { CopilotMessage } from "@/app/org/[orgSlug]/copilot/components/copilot-message";
 import { CopilotStepsSummary } from "@/app/org/[orgSlug]/copilot/components/copilot-steps-summary";
+import { CopilotThinkingIndicator } from "@/app/org/[orgSlug]/copilot/components/copilot-thinking-indicator";
 import {
   COPILOT_DEFAULT_RANKING_POLICY,
   COPILOT_POLICY_FOOTNOTE,
@@ -30,6 +31,8 @@ type CopilotTurnProps = {
   turn: CopilotTurnView;
   /** Set only on the thread's last turn, when it failed and the author may resend. */
   retry: CopilotTurnRetry | null;
+  /** Set only on the thread's last turn while the copilot is still answering it. */
+  isLive: boolean;
   viewer: CopilotActionViewer;
 };
 
@@ -102,8 +105,11 @@ function RetryNotice({ retry }: RetryNoticeProps) {
 // The steps line sits once above all of the turn's prose even though rounds
 // interleave text and tools, so the narration reads as one answer; the action
 // cards follow the prose in call order, so the answer explains them first.
+// A live turn reads from the socket, not its rows: until the first frame lands
+// (minting, connecting, the model's first token) it has no rows at all, and
+// between rounds every row is settled though the answer is not done.
 /** One question and its answer: the prompt, the folded steps, the prose, its cards and footer. */
-export function CopilotTurn({ turn, retry, viewer }: CopilotTurnProps) {
+export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
   const { user, steps, actions, segments, status, durationMs } = turn;
   const hasAnswer =
     steps.length > 0 || actions.length > 0 || segments.length > 0;
@@ -115,17 +121,18 @@ export function CopilotTurn({ turn, retry, viewer }: CopilotTurnProps) {
   return (
     <div className="flex flex-col gap-4">
       <CopilotMessage message={user} />
-      {hasAnswer && (
+      {(hasAnswer || isLive) && (
         <div className="group flex flex-col gap-2">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Sparkle weight="fill" className="text-primary" />
             Copilot
           </p>
+          {!hasAnswer && <CopilotThinkingIndicator />}
           {steps.length > 0 && (
             <CopilotStepsSummary
               steps={steps}
               durationMs={durationMs}
-              isStreaming={status === CopilotMessageStatus.Streaming}
+              isStreaming={isLive}
             />
           )}
           {segments.map((segment) => (
@@ -141,7 +148,7 @@ export function CopilotTurn({ turn, retry, viewer }: CopilotTurnProps) {
                 />
               ),
           )}
-          {status === CopilotMessageStatus.Completed && (
+          {!isLive && status === CopilotMessageStatus.Completed && (
             <AnswerFooter answerText={answerText} />
           )}
         </div>
