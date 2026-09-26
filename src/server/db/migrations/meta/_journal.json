@@ -330,6 +330,13 @@
       "when": 1790452925641,
       "tag": "0046_fearless_darkstar",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1790455510034,
+      "tag": "0047_optimal_abomination",
+      "breakpoints": true
     }
   ]
 }
