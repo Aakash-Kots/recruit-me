@@ -10,6 +10,8 @@ This doc **supersedes 05 for the MVP** (decided 2026-09-26). It keeps 05's postu
 - humans decide;
 - candidates see nothing.
 
+**Names in this doc are the design sketch.** The per-PR docs in [mvp/](mvp/) (R1–R4b) and [analytics/](analytics/) (A1–A3) were checked against the code and fix the final names, payloads and columns. Where they differ from this doc, they win.
+
 It replaces 05's per-brief configurable reviewers with a **fixed, platform-standard eval catalog**. Companies can only switch evals on or off. Hidden tests, test-runner reviewers, custom reviewers and model choice stay in 03, 04 and 05 as post-MVP work.
 
 ## The structure
@@ -77,13 +79,14 @@ These cases are decided by a pure, tested helper, `resolve-eval-eligibility.ts`.
 ## 3. Orchestration
 
 ```text
-collect path (02 §3) ── ASSESSMENT_EVALS_REQUESTED { assessmentId, headSha }   id: evals-${assessmentId}-${headSha}
+collect path (02 §3) ── ASSESSMENT_EVALS_REQUESTED "assessment/evals.requested" { assessmentId, headSha }   id: evals-${assessmentId}-${headSha}
         │
         ▼
 workers/workflows/assessment-evals/run-evals.ts                       id: "assessment-evals-run"
   step "load-context"  → pinned evals, environment, sha pair, capture presence
   step "create-runs"   → one assessment_eval_run per pinned eval, status from §2 (idempotent on the unique key)
-  step.sendEvent       → ASSESSMENT_EVAL_RUN_REQUESTED { runId, eval } for each pending run
+  step.sendEvent       → ASSESSMENT_EVAL_RUN_REQUESTED "assessment/eval-run.requested" { runId, eval, organizationId, attempt }
+                         for each pending run, id eval-run-${runId}-${attempt}
         │
         ├──► evaluate-code-quality.ts          id: "assessment-evals-code-quality"
         ├──► evaluate-ai-collaboration.ts      id: "assessment-evals-ai-collaboration"
@@ -235,11 +238,11 @@ assessment_eval_run
   status            pgEnum assessment_eval_run_status:
                     pending | running | completed | citation_failed | failed | skipped | not_assessable
   attempt, promptVersion, modelId, providerSlug      (what served, as on claim_evidence)
-  level             smallint 1–5, null unless completed
+  level             smallint 1–5, null unless completed (citation_failed stores no level or dimensions)
   summary, dimensions jsonb, strengths jsonb, concerns jsonb
   wasTruncated, unreviewedPaths text[]               (code_quality)
   report jsonb                                       (runnability: steps, tests)
-  tokenHash, costNanoUsd                             (runnability proxy)
+  tokenHash, costNanoUsd, providerSandboxId          (runnability proxy and sandbox cleanup)
   error, createdAt, startedAt, completedAt
   unique (assessmentId, eval, headSha)
   index (assessmentId), index (eval, status)

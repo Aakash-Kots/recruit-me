@@ -2,6 +2,8 @@
 
 The area docs (01–06) describe the moving pieces. This file says which PRs build the MVP, in what order, and what each one owns. The area docs stay the source of truth for behaviour. Where this file narrows them for the MVP, it says so.
 
+**Each PR has its own doc**, in [mvp/](mvp/) for tracks T and R and in [analytics/](analytics/) for track A. The sections below are summaries. Where a PR doc and this file disagree, the PR doc wins: each one was checked against the code and lists its deviations from this file under "Reconciliation".
+
 ## MVP scope
 
 | In | Out (post-MVP) |
@@ -17,28 +19,27 @@ The area docs (01–06) describe the moving pieces. This file says which PRs bui
 
 ```text
 Track T (clock)      T1 ──► T2 ──► T3 ──► T4
-Track R (evals)      R1 ──┬──► R2   AI collaboration
-                          ├──► R3   engineering process
+Track R (evals)      R1 ──┬──► R3 ──► R2   engineering process, then AI collaboration
                           └──► R4a ──► R4b   runnability
 Track A (analytics)  R1 ──► A1 ──► A2 ──► A3          (A2 also needs T3)
 ```
 
 | PR | Title | Depends on | Schema / migration |
 |---|---|---|---|
-| T1 | `feat(assessments): timed format on briefs and assessments` | — | yes |
-| T2 | `feat(assessments): ready state and candidate Start` | T1 | yes |
-| T3 | `feat(assessments): deadline jobs and shared collect path` | T2 | yes |
-| T4 | `feat(assessments): candidate countdown and time-up states` | T3 | no |
-| R1 | `feat(evals): eval pipeline, storage and code-quality eval` | — | yes |
-| R2 | `feat(evals): AI-collaboration eval` | R1 | no |
-| R3 | `feat(evals): engineering-process eval` | R1 | no |
-| R4a | `feat(evals): runnability sandbox, runner and model proxy` | R1 | yes |
-| R4b | `feat(evals): runnability eval` | R4a | no |
-| A1 | `feat(assessments): eval results on the answer board` | R1 | no |
-| A2 | `feat(assessments): brief cohort insights` | A1, T3 | no |
-| A3 | `feat(roles): candidate comparison by eval` | A1 | no |
+| [T1](mvp/t1-timed-format.md) | `feat(assessments): timed format on briefs and assessments` | — | yes |
+| [T2](mvp/t2-ready-and-start.md) | `feat(assessments): ready state and candidate Start` | T1 | yes |
+| [T3](mvp/t3-deadline-and-collect.md) | `feat(assessments): deadline jobs and shared collect path` | T2 | yes |
+| [T4](mvp/t4-candidate-countdown.md) | `feat(assessments): candidate countdown and time-up states` | T3 | no |
+| [R1](mvp/r1-eval-pipeline-code-quality.md) | `feat(evals): eval pipeline, storage and code-quality eval` | — | yes |
+| [R2](mvp/r2-ai-collaboration-eval.md) | `feat(evals): AI-collaboration eval` | R1, R3 | no |
+| [R3](mvp/r3-engineering-process-eval.md) | `feat(evals): engineering-process eval` | R1 | no |
+| [R4a](mvp/r4a-runnability-sandbox-and-proxy.md) | `feat(evals): runnability sandbox, runner and model proxy` | R1 | yes |
+| [R4b](mvp/r4b-runnability-eval.md) | `feat(evals): runnability eval` | R4a | no |
+| [A1](analytics/a1-answer-board-evals.md) | `feat(assessments): eval results on the answer board` | R1 | no |
+| [A2](analytics/a2-brief-cohort-insights.md) | `feat(assessments): brief cohort insights` | A1, T3 | no |
+| [A3](analytics/a3-role-comparison.md) | `feat(roles): candidate comparison by eval` | A1 | no |
 
-The analytics PRs are detailed in [analytics/README.md](analytics/README.md). Each gets its own doc before it is built.
+R2 depends on R3 because it reuses R3's evidence-key citation helpers (`toEvalEvidenceKey`, `resolveEvalEvidenceKeys`, `verifyEvidenceKeyCitations`). The analytics rules shared by A1–A3 are in [analytics/README.md](analytics/README.md).
 
 ### Suggested order
 
@@ -64,7 +65,7 @@ The analytics PRs are detailed in [analytics/README.md](analytics/README.md). Ea
 
 ## T1 — Timed format on briefs and assessments
 
-Implements [01](01-assessment-format.md), narrowed for the MVP.
+Implements [01](01-assessment-format.md), narrowed for the MVP. Detailed in [mvp/t1-timed-format.md](mvp/t1-timed-format.md).
 
 **Schema**
 - New pgEnum `assessment_format` (`take_home`, `timed`), plus TS `AssessmentFormat` in `src/lib/enums/assessments.ts`.
@@ -77,8 +78,8 @@ Implements [01](01-assessment-format.md), narrowed for the MVP.
   - `time_limit_minutes`;
   - `start_window_hours` (pinned at issue);
   - `start_by` (timestamp, stamped at accept).
-- CHECK on both tables: `format <> 'timed' or time_limit_minutes is not null`.
-- **Relax `assessment_open_due_at_check`** so a timed `accepted` row may have a null `due_at`. `ready` joins it in T2, and `in_progress` stays strict. Check existing rows before generating.
+- Three new CHECKs: a timed row needs `time_limit_minutes` (on both tables), and a timed accepted row needs `start_by`.
+- **Rewrite `assessment_open_due_at_check`** so it names only `in_progress` and `accepted` and never `ready`. It admits a timed `accepted` or `ready` row with a null `due_at`, and `in_progress` stays strict. Postgres refuses a new enum value in the same transaction that adds it, so no CHECK or index predicate may name `ready` in T2's migration.
 
 **Start-by rule (narrows 01).**
 - `start_by = acceptedAt + start_window_hours` when the brief has a window. Otherwise it is the invitation's `expiresAt`.
@@ -107,24 +108,25 @@ Implements [01](01-assessment-format.md), narrowed for the MVP.
 - `issue-assessment-form.tsx`: a timed brief hides "Due date" and previews the start-by rule.
 - `assessment-acceptance.tsx`: timed copy replaces "~N hours · N days to submit".
 
-**Until T2 lands**, a timed assessment provisions and goes to `in_progress` like a take-home with no due date. Keep T1 and T2 close together, or hide the format control behind the brief editor until T2 merges.
+**Until T2 lands**, issuing a timed brief throws `AssessmentTimedFormatUnavailableError`, because provisioning's `mark-in-progress` would fail the CHECK on a null `due_at`. Briefs can be authored as timed; T2 deletes the guard.
 
 **Verification**
 - Unit: `resolve-start-by`, schema refinements.
 - Run `bun run check`.
 - By hand: author a timed brief, issue it, accept it, and confirm `start_by` is stamped and `due_at` is null.
 
-**Migration owed:** yes (enum, 7 columns, 2 CHECKs, a relaxed CHECK).
+**Migration owed:** yes (enum, 7 columns, 3 CHECKs, a rewritten CHECK).
 
 ---
 
 ## T2 — Ready state and candidate Start
 
-Implements [02](02-clock-and-enforcement.md) §1, §2 and §4.
+Implements [02](02-clock-and-enforcement.md) §1, §2 and §4. Detailed in [mvp/t2-ready-and-start.md](mvp/t2-ready-and-start.md).
 
 **Schema**
 - `assessment_status` gains `ready` (pgEnum + TS).
-- `assessment_open_due_at_check` also allows a null `due_at` for `ready`.
+- No CHECK change: T1's rewrite already admits `ready`.
+- `assessment_open_brief_candidate_idx`'s partial predicate is rewritten so it doesn't list statuses by name (a `ready` row must still count as open).
 
 **Transitions** (`resolve-assessment-transition.ts`): add `accepted → ready`, `ready → in_progress` and `ready → cancelled`. The `expired` edges come in T3.
 
@@ -144,10 +146,10 @@ Implements [02](02-clock-and-enforcement.md) §1, §2 and §4.
    - `now < start_by`;
    - the repository status is `collaborator_accepted` (set today by `apply-member-webhook.ts`).
 2. Outside any transaction, call `repos.addCollaborator(permission: push)`. For an existing collaborator this changes the permission immediately, with no new invite. If it fails, throw, and the clock hasn't started.
-3. `transitionAssessment(ready → in_progress)` with `milestoneAt = now` (so `startedAt`) and `dueAt = now + time_limit_minutes`. The guarded update makes a double-press safe: the second one gets an invalid-transition error, which is mapped to "already started".
-4. After commit, send the deadline event (T3). T2 only defines the send site.
+3. `transitionAssessment(ready → in_progress)` with `milestoneAt = now` (so `startedAt`) and `dueAt = now + time_limit_minutes`. If the guarded update loses a race, Start re-reads the row: `in_progress` is an idempotent success, and `expired` or `cancelled` re-freezes the permission and throws.
+4. After commit, send `INNGEST_EVENT_ASSESSMENT_STARTED` (`"assessment/clock.started"`, `{ assessmentId, dueAt }`). T2 defines and sends it; T3 adds the consumer.
 
-The candidate action `startAssessment` in `src/app/dashboard/actions.ts` takes `startAssessmentSchema` (`{ assessmentId }`).
+The candidate action `startTimedAssessment` in `src/app/dashboard/actions.ts` takes `startAssessmentSchema` (`{ assessmentId }`) and calls the `startAssessment` service.
 
 **Cancel.** `cancel-assessment.ts` sends freeze from `ready` as well as from `in_progress`. Today it freezes only from `in_progress`.
 
@@ -163,7 +165,7 @@ The candidate action `startAssessment` in `src/app/dashboard/actions.ts` takes `
 **Company surfaces**
 - `ASSESSMENT_STATUS_LABELS_BY_AUDIENCE` / `ASSESSMENT_STATUS_TONES`: "Ready to start".
 - The list row shows "start by …" instead of "due …".
-- `assessment-list.tsx` counts `ready` as live.
+- `ASSESSMENT_LIVE_STATUSES` gains `ready`, which the list, overview stats and detail sections read.
 
 **Verification**
 - Unit: transition table, the start-eligibility helper (`resolve-start-eligibility.ts`, pure: status, clock, repo status).
@@ -173,13 +175,13 @@ The candidate action `startAssessment` in `src/app/dashboard/actions.ts` takes `
   3. Start is disabled until you accept on github.com.
   4. Start upgrades to write, and a push succeeds.
 
-**Migration owed:** yes (enum value, relaxed CHECK).
+**Migration owed:** yes (enum value, rewritten index predicate).
 
 ---
 
 ## T3 — Deadline jobs and shared collect path
 
-Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments only.
+Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments only. Detailed in [mvp/t3-deadline-and-collect.md](mvp/t3-deadline-and-collect.md).
 
 **Schema**
 - New pgEnum `assessment_collection_reason` (`submitted`, `time_expired`), plus TS.
@@ -193,7 +195,7 @@ Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments o
 2. `transitionAssessment(in_progress → submitted)` with `submissionHeadSha`, `collection_reason` and `milestoneAt = now`. The guarded update settles a race between a candidate's submit and the deadline job. The loser sees an invalid transition and returns the winner's result.
 3. After commit, send the existing events (freeze, reconcile, and prompt score when instrumented) plus `ASSESSMENT_EVALS_REQUESTED` (from R1).
 
-- Web submit calls `collectAssessment(reason: submitted)`. For timed assessments it first refuses after `dueAt + ASSESSMENT_DEADLINE_GRACE_MS` (2 min), with `AssessmentDeadlinePassedError`.
+- Web submit calls `collectAssessment(reason: submitted)`. For timed assessments it first refuses after `dueAt + ASSESSMENT_DEADLINE_GRACE_MS` (2 min), with the existing `AssessmentDeadlinePassedError`. Web submit is the only submit path today; the CLI's submit route is unbuilt.
 - Take-home submit is unchanged apart from the extraction.
 - **Empty submission:** HEAD equal to `baselineSha` still transitions to `submitted`. The evals mark it `skipped` (06 §2). The Delivered card reads "Submitted: no changes".
 
@@ -203,9 +205,10 @@ Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments o
   - `step.sleepUntil(dueAt + grace)`.
   - It then re-reads the row. If the status is still `in_progress`, it calls `collectAssessment(time_expired)`. Otherwise it exits. It is a verifying job, so `cancelOn` is only an optimisation.
 - **`expire-unstarted.ts`** (`id: "assessments-expire-unstarted"`):
-  - Triggered by `INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED`, which accept sends for timed assessments.
-  - `step.sleepUntil(start_by)`.
+  - Triggered by `INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED` (`{ assessmentId, startBy }`), which accept sends for timed assessments.
+  - Sleeps until `start_by + ASSESSMENT_DEADLINE_GRACE_MS`, in hops inside the run (`listSleepHops`), because `start_by` can be up to 30 days away and Inngest caps one sleep at 7 days.
   - It then re-reads the row. If it is `accepted` or `ready`, it transitions to `expired` and sends freeze.
+- **R3 handoff.** If R3 has merged, T3 fills `timing` in `load-engineering-process-inputs.ts` (see R3).
 - Register both in `workers/workflows/functions.ts`. Add the events to `src/lib/constants/inngest-events.ts`, `src/lib/schemas.ts` and `workers/workflows/inngest-client.ts`.
 - **Clock comparisons stay in JS** on Drizzle-read values. This sidesteps 02c's open timestamp-zone question, which only bites SQL `now()` comparisons.
 - **Ops:** `scripts/ops/send-deadline-jobs.ts` (`ops:send-deadline-jobs --stuck | --assessment <id>`) re-sends both events for timed rows past their instant. Covers a lost send after commit.
@@ -216,7 +219,7 @@ Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments o
 - Unit: collect race (two callers, one wins), the submit guard, the empty-submission check, late-flag classification.
 - By hand, with a 2-minute test limit:
   1. Start, push, and wait. The job collects, the collaborator drops to read, and `collection_reason = time_expired`.
-  2. Accept, don't start. The row expires at `start_by`.
+  2. Accept, don't start. The row expires at `start_by` + grace.
 
 **Migration owed:** yes.
 
@@ -224,7 +227,7 @@ Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments o
 
 ## T4 — Candidate countdown and time-up states
 
-Implements [02](02-clock-and-enforcement.md) §7 and §8. UI only.
+Implements [02](02-clock-and-enforcement.md) §7 and §8. UI only. Detailed in [mvp/t4-candidate-countdown.md](mvp/t4-candidate-countdown.md).
 
 - `src/hooks/use-refresh-at-instant.ts` + `src/shared-components/refresh-at-instant.tsx` (02b's design): calls `router.refresh()` when the next boundary passes, re-arms across the browser's timer cap, and re-checks on `visibilitychange`. Mount it on the candidate page, the workbench layout and the company detail page.
 - Candidate `in_progress` (timed):
@@ -232,7 +235,7 @@ Implements [02](02-clock-and-enforcement.md) §7 and §8. UI only.
   - in-page warnings at T-15 and T-5.
 - Candidate `submitted` (timed): "Time's up. Your submission was received (commit abc1234, 14:32)." It shows nothing else (README decision).
 - Workbench header countdown. `openWorkbench` already refuses a non-`in_progress` status, so a `ready` timed assessment can't open it early.
-- Company: list rows show "Started 14:02 · 38 min left" or "Collected at time-up". `describe-delivery.ts` and the Delivered card show `collection_reason`. `build-assessment-time-window.ts` draws the working window from `startedAt` to `dueAt`.
+- Company: list rows show "Started 14:02 · 38 min left" or "Collected at time-up". `describe-delivery.ts` and the Delivered card show `collection_reason` (a time-up collection never reads as "Late") and the count of commits pushed after time-up. `build-assessment-time-window.ts` draws the working window from `startedAt` to `dueAt`; A1 later adds the collect mark and after-deadline tail on top.
 
 **Verification:** unit tests for the boundary helper; check the countdown and the flip by hand.
 
@@ -240,7 +243,7 @@ Implements [02](02-clock-and-enforcement.md) §7 and §8. UI only.
 
 ## R1 — Eval pipeline, storage and code-quality eval
 
-Implements [06](06-evals.md) §1–§4 (`code_quality` only), §6 and §7.
+Implements [06](06-evals.md) §1–§4 (`code_quality` only), §6 and §7. Detailed in [mvp/r1-eval-pipeline-code-quality.md](mvp/r1-eval-pipeline-code-quality.md), which also fixes the contracts R2–R4b build on: events, the per-eval function skeleton, lifecycle services, `EvalJudgement`, the judge schema factory and the shared system turn.
 
 **Schema**
 - pgEnums `assessment_eval` (`code_quality`, `ai_collaboration`, `engineering_process`, `runnability`) and `assessment_eval_run_status`, plus TS in `src/lib/enums/assessment-evals.ts`.
@@ -266,7 +269,7 @@ Implements [06](06-evals.md) §1–§4 (`code_quality` only), §6 and §7.
 
 **Brief editor:** an **Evals** card with one switch per eval (`src/app/org/[orgSlug]/assessments/briefs/[briefId]/components/eval-toggles.tsx`). It saves through a new `saveWorkspaceBriefEvals` action.
 
-**Ops:** `scripts/ops/run-evals.ts` (`ops:run-evals --assessment <id> [--eval <key>]`) sends or re-runs evals and prints the stored rows. Nothing is visible in the UI until A1.
+**Ops:** `scripts/ops/run-evals.ts` (`ops:run-evals --assessment <id> [--eval <key>]`) sends, backfills (evals that became available after the submission) or re-runs evals and prints the stored rows. Nothing is visible in the UI until A1.
 
 **Verification**
 - Unit: eligibility, diff preparation and budget ordering, hunk parsing, citation verification (quote in hunk, quote in another hunk, invented path).
@@ -279,7 +282,7 @@ Implements [06](06-evals.md) §1–§4 (`code_quality` only), §6 and §7.
 
 ## R2 — AI-collaboration eval
 
-Implements [06](06-evals.md) §4 (`ai_collaboration`). No schema.
+Implements [06](06-evals.md) §4 (`ai_collaboration`). No schema. Detailed in [mvp/r2-ai-collaboration-eval.md](mvp/r2-ai-collaboration-eval.md). Builds on R3's evidence-key helpers.
 
 - `evaluate-ai-collaboration.ts` runs these steps:
   1. `step.sleep(WORKBENCH_TELEMETRY_LATE_GRACE_MS)`.
@@ -305,7 +308,7 @@ Implements [06](06-evals.md) §4 (`ai_collaboration`). No schema.
 
 ## R3 — Engineering-process eval
 
-Implements [06](06-evals.md) §4 (`engineering_process`). No schema.
+Implements [06](06-evals.md) §4 (`engineering_process`). No schema. Detailed in [mvp/r3-engineering-process-eval.md](mvp/r3-engineering-process-eval.md).
 
 - `evaluate-engineering-process.ts` runs claim, judge, verify and store.
 - The input loader reads:
@@ -321,9 +324,9 @@ Implements [06](06-evals.md) §4 (`engineering_process`). No schema.
 
 ## R4a — Runnability sandbox, runner and model proxy
 
-Implements [06](06-evals.md) §5 (infrastructure).
+Implements [06](06-evals.md) §5 (infrastructure). Detailed in [mvp/r4a-runnability-sandbox-and-proxy.md](mvp/r4a-runnability-sandbox-and-proxy.md).
 
-**Schema:** `assessment_eval_run` gains `report` (jsonb), `token_hash` and `cost_nano_usd`.
+**Schema:** `assessment_eval_run` gains `report` (jsonb), `token_hash`, `cost_nano_usd` and `provider_sandbox_id`. `rerunEvalRun` resets all four. `runnabilityReportSchema` lands here too, because the runner contract and the dev script both need it.
 
 **Runner and template**
 - New package `reviewer-runner/`, modelled on `sandbox-daemon/`: `package.json` pins `@anthropic-ai/claude-agent-sdk`, and there is a build script.
@@ -360,14 +363,15 @@ Implements [06](06-evals.md) §5 (infrastructure).
 
 ## R4b — Runnability eval
 
-Implements [06](06-evals.md) §5 (pipeline). No schema.
+Implements [06](06-evals.md) §5 (pipeline). No schema. Detailed in [mvp/r4b-runnability-eval.md](mvp/r4b-runnability-eval.md).
 
 - `evaluate-runnability.ts` has three steps:
   - claim;
   - `run-agent`, a single step: mint token, create sandbox, clone at `headSha` with a one-shot repo-scoped installation token, write the job, run under a hard timeout, read the report and log, kill, revoke;
   - store: Zod-validate the report and resolve `logRef` citations against the log.
 - `build-runnability-job.ts`: the prompt (brief title and body, what to try, the report contract, the untrusted-data line), `maxTurns` and `ASSESSMENT_EVAL_RUNNABILITY_TIMEOUT_MS`.
-- `runnabilityReportSchema` in `src/lib/schemas.ts`.
+- Its own caps: org concurrency 1, global 4, one Inngest retry. A failed agent run is final until a human re-runs it.
+- The report stores `logExcerpts` (at most 40, 2,000 characters each) so A1 can show cited log lines.
 
 **Verification:**
 - Unit: report schema, log-citation resolution.
@@ -377,7 +381,7 @@ Implements [06](06-evals.md) §5 (pipeline). No schema.
 
 ## A1–A3 — Analytics
 
-See [analytics/README.md](analytics/README.md).
+See [analytics/README.md](analytics/README.md) for the shared rules, and the per-PR docs: [A1](analytics/a1-answer-board-evals.md), [A2](analytics/a2-brief-cohort-insights.md), [A3](analytics/a3-role-comparison.md).
 
 ## Carried to post-MVP
 
