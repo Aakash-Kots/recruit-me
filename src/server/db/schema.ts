@@ -27,9 +27,6 @@ import { PlatformRole } from "@/lib/enums/platform";
 import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
   AgentTranscriptEntry,
-  CopilotActionInput,
-  CopilotActionOutcome,
-  CopilotActionPreview,
   CopilotMessagePayload,
   ParsedResume,
   ReasoningGraph,
@@ -182,11 +179,7 @@ export const leadStatusEnum = pgEnum("lead_status", [
   "withdrawn",
 ]);
 
-export const leadSourceEnum = pgEnum("lead_source", [
-  "search",
-  "manual",
-  "copilot",
-]);
+export const leadSourceEnum = pgEnum("lead_source", ["search", "manual"]);
 
 export const callKindEnum = pgEnum("call_kind", [
   "intro",
@@ -241,22 +234,6 @@ export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
 export const copilotMessageStatusEnum = pgEnum("copilot_message_status", [
   "streaming",
   "completed",
-  "failed",
-]);
-
-export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
-  "move_lead_stage",
-  "set_lead_status",
-  "add_lead_note",
-  "create_role",
-  "shortlist_candidate",
-  "issue_assessment",
-]);
-
-export const copilotActionStatusEnum = pgEnum("copilot_action_status", [
-  "pending",
-  "confirmed",
-  "dismissed",
   "failed",
 ]);
 
@@ -1277,7 +1254,7 @@ export const assessment = pgTable(
     submittedAt: timestamp("submitted_at"),
     completedAt: timestamp("completed_at"),
     closedAt: timestamp("closed_at"),
-    submissionPullRequestNumber: integer("submission_pull_request_number"),
+    submissionHeadSha: text("submission_head_sha"),
     provisioningError: text("provisioning_error"),
     issuedByUserId: text("issued_by_user_id").references(() => user.id, {
       onDelete: "set null",
@@ -1975,52 +1952,6 @@ export const copilotMessage = pgTable(
     uniqueIndex("copilot_message_thread_ordinal_idx").on(
       table.threadId,
       table.ordinal,
-    ),
-  ],
-);
-
-// A change the copilot proposed and only the recruiter can apply. Expiry is read
-// off `expires_at` rather than stored, and confirming claims the row with a
-// conditional update on `status = 'pending'`, so a second click is a no-op.
-export const copilotAction = pgTable(
-  "copilot_action",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
-    threadId: text("thread_id")
-      .notNull()
-      .references(() => copilotThread.id, { onDelete: "cascade" }),
-    /** The proposal tool's row, which the card renders under. */
-    messageId: text("message_id")
-      .notNull()
-      .references(() => copilotMessage.id, { onDelete: "cascade" }),
-    callId: text("call_id").notNull(),
-    kind: copilotActionKindEnum("kind").notNull(),
-    status: copilotActionStatusEnum("status").notNull().default("pending"),
-    input: jsonb("input").$type<CopilotActionInput>().notNull(),
-    preview: jsonb("preview").$type<CopilotActionPreview>().notNull(),
-    outcome: jsonb("outcome").$type<CopilotActionOutcome>(),
-    errorCode: text("error_code"),
-    errorMessage: text("error_message"),
-    proposedByUserId: text("proposed_by_user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    decidedByUserId: text("decided_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    proposedAt: timestamp("proposed_at").notNull().defaultNow(),
-    expiresAt: timestamp("expires_at").notNull(),
-    decidedAt: timestamp("decided_at"),
-  },
-  (table) => [
-    index("copilot_action_thread_idx").on(table.threadId),
-    index("copilot_action_org_proposed_idx").on(
-      table.organizationId,
-      table.proposedAt,
     ),
   ],
 );
