@@ -92,6 +92,10 @@ function listMilestoneRows(detail: AssessmentBusinessDetail): MilestoneRow[] {
           : null,
     },
     { label: "Accepted", at: milestones.acceptedAt },
+    {
+      label: "Start by",
+      at: detail.status === AssessmentStatus.Ready ? detail.startBy : null,
+    },
     { label: "Started", at: milestones.startedAt },
     { label: "Submitted", at: milestones.submittedAt },
     { label: "Due", at: detail.dueAt },

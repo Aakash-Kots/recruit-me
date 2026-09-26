@@ -18,6 +18,7 @@ function buildAssessment(
     workspaceName: "Acme",
     briefTitle: "Build a rate limiter",
     dueAt: null,
+    startBy: null,
     isOverdue: false,
     invitedAt: new Date("2026-09-01T10:00:00Z"),
   };

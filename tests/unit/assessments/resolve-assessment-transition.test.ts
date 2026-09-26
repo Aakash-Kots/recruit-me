@@ -13,7 +13,10 @@ const LEGAL_EDGES: ReadonlyArray<[AssessmentStatus, AssessmentStatus]> = [
   [AssessmentStatus.Invited, AssessmentStatus.Declined],
   [AssessmentStatus.Invited, AssessmentStatus.Cancelled],
   [AssessmentStatus.Accepted, AssessmentStatus.InProgress],
+  [AssessmentStatus.Accepted, AssessmentStatus.Ready],
   [AssessmentStatus.Accepted, AssessmentStatus.Cancelled],
+  [AssessmentStatus.Ready, AssessmentStatus.InProgress],
+  [AssessmentStatus.Ready, AssessmentStatus.Cancelled],
   [AssessmentStatus.InProgress, AssessmentStatus.Submitted],
   [AssessmentStatus.InProgress, AssessmentStatus.Expired],
   [AssessmentStatus.InProgress, AssessmentStatus.Cancelled],
@@ -47,6 +50,21 @@ describe("resolveAssessmentTransition", () => {
       resolveAssessmentTransition({
         from: AssessmentStatus.Submitted,
         to: AssessmentStatus.InProgress,
+      }),
+    ).toBeNull();
+  });
+
+  test("rejects skipping Start, or walking a started clock back to ready", () => {
+    expect(
+      resolveAssessmentTransition({
+        from: AssessmentStatus.Ready,
+        to: AssessmentStatus.Submitted,
+      }),
+    ).toBeNull();
+    expect(
+      resolveAssessmentTransition({
+        from: AssessmentStatus.InProgress,
+        to: AssessmentStatus.Ready,
       }),
     ).toBeNull();
   });

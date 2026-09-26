@@ -20,8 +20,8 @@ import { inngest } from "../inngest-client";
 /* Workflow */
 // /////////////////////////////////////////////
 
-// Fired at submit and at cancel-while-in-progress. The candidate keeps read
-// access, so they can still fork or reference their work, but can no longer push.
+// Fired at submit and at cancel from `ready` or `in_progress`. The candidate keeps
+// read access, so they can fork or reference their work, but can no longer push.
 /** Downgrade the candidate to read-only and mark the repository frozen. */
 export const freezeAssessmentRepositoryFunction = inngest.createFunction(
   {

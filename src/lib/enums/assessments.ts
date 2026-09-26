@@ -15,6 +15,7 @@ export enum AssessmentBriefStatus {
 export enum AssessmentStatus {
   Invited = "invited",
   Accepted = "accepted",
+  Ready = "ready",
   InProgress = "in_progress",
   Submitted = "submitted",
   Completed = "completed",
@@ -141,6 +142,17 @@ export enum AssessmentClockState {
   OnTime = "on_time",
   InvitationExpired = "invitation_expired",
   DeadlinePassed = "deadline_passed",
+}
+
+// TS-only: derived from a timed assessment's status, start window and GitHub access.
+/** Whether a candidate can press Start on a timed assessment now, and if not, why. */
+export enum AssessmentStartEligibility {
+  Eligible = "eligible",
+  /** Not in `ready`: not provisioned yet, already started, or closed. */
+  NotReady = "not_ready",
+  StartWindowClosed = "start_window_closed",
+  /** Ready, but GitHub doesn't list them as a collaborator yet. */
+  AwaitingGithubInvite = "awaiting_github_invite",
 }
 
 /** Which half of the candidate's assessments list is showing, held in `?state=`. */

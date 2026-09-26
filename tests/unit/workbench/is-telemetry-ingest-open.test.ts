@@ -64,14 +64,17 @@ describe("isTelemetryIngestOpen", () => {
     ).toBe(true);
   });
 
-  test("an assessment that never started is closed", () => {
-    expect(
-      isTelemetryIngestOpen({
-        status: AssessmentStatus.Accepted,
-        submittedAt: null,
-        closedAt: null,
-        receivedAt: SUBMITTED_AT,
-      }),
-    ).toBe(false);
-  });
+  test.each([AssessmentStatus.Accepted, AssessmentStatus.Ready])(
+    "an assessment that never started (%s) is closed",
+    (status) => {
+      expect(
+        isTelemetryIngestOpen({
+          status,
+          submittedAt: null,
+          closedAt: null,
+          receivedAt: SUBMITTED_AT,
+        }),
+      ).toBe(false);
+    },
+  );
 });

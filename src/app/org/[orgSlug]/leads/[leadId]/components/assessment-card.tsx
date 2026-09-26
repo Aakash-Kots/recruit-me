@@ -58,6 +58,16 @@ export function AssessmentCard({ orgSlug, assessment }: AssessmentCardProps) {
               })}
             </span>
           ) : null}
+          {assessment.status === AssessmentStatus.Ready &&
+          assessment.startBy !== null ? (
+            <span className="text-muted-foreground font-mono text-xs">
+              Start by{" "}
+              {formatDateTime({
+                value: assessment.startBy,
+                timeZone: assessment.displayTimeZone,
+              })}
+            </span>
+          ) : null}
         </CardContent>
       </Card>
     </Link>

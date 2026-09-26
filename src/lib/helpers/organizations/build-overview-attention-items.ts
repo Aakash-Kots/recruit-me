@@ -11,14 +11,17 @@ import type {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// An invited assessment is overdue once its invitation lapses unanswered, and a
-// started one once its deadline passes; each waits from that moment.
+// Overdue from the deadline that lapsed: the invitation when invited, the start
+// window when ready, the due date once started.
 function toOverdueSince(assessment: AssessmentSummary): Date {
-  const deadline =
-    assessment.status === AssessmentStatus.Invited
-      ? assessment.invitationExpiresAt
-      : assessment.dueAt;
-  return deadline ?? assessment.updatedAt;
+  switch (assessment.status) {
+    case AssessmentStatus.Invited:
+      return assessment.invitationExpiresAt ?? assessment.updatedAt;
+    case AssessmentStatus.Ready:
+      return assessment.startBy ?? assessment.updatedAt;
+    default:
+      return assessment.dueAt ?? assessment.updatedAt;
+  }
 }
 
 // /////////////////////////////////////////////

@@ -80,7 +80,9 @@ function toAttentionRowCopy(
     [OverviewAttentionKind.AssessmentOverdue]:
       assessment.status === AssessmentStatus.Invited
         ? `Invitation to ${assessment.briefTitle} lapsed unanswered`
-        : `${assessment.briefTitle} is past its deadline`,
+        : assessment.status === AssessmentStatus.Ready
+          ? `${assessment.briefTitle} was never started`
+          : `${assessment.briefTitle} is past its deadline`,
   };
   return {
     candidateName: assessment.candidateName,

@@ -25,9 +25,9 @@ type CancelAssessmentInput = {
 // /////////////////////////////////////////////
 
 // Cancellable from any non-terminal state; the transition gate refuses a
-// terminal one. A cancel of in-progress work must also freeze the repository, so
-// the candidate cannot keep pushing after the company has withdrawn.
-/** Cancel an assessment, freezing its repository if work had started. */
+// terminal one. A cancel once the candidate is a collaborator must also freeze the
+// repository, so they cannot push, or press Start, after the company has withdrawn.
+/** Cancel an assessment, freezing its repository if the candidate had access. */
 export async function cancelAssessment({
   organizationId,
   actorUserId,
@@ -41,7 +41,7 @@ export async function cancelAssessment({
     database,
   });
 
-  const wasInProgress = await database.transaction(async (transaction) => {
+  const hadRepositoryAccess = await database.transaction(async (transaction) => {
     const locked = await lockAssessmentForOrganization({
       organizationId,
       assessmentId,
@@ -57,10 +57,12 @@ export async function cancelAssessment({
       database: transaction,
     });
 
-    return from === AssessmentStatus.InProgress;
+    return (
+      from === AssessmentStatus.InProgress || from === AssessmentStatus.Ready
+    );
   });
 
-  if (wasInProgress) {
+  if (hadRepositoryAccess) {
     await inngest.send({
       id: `assessment-freeze-${assessmentId}`,
       name: INNGEST_EVENT_ASSESSMENT_FREEZE,

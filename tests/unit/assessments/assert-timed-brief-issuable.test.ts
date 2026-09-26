@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { AssessmentFormat } from "@/lib/enums/assessments";
-import {
-  AssessmentTimedDueAtNotAllowedError,
-  AssessmentTimedFormatUnavailableError,
-} from "@/lib/errors/assessments";
+import { AssessmentTimedDueAtNotAllowedError } from "@/lib/errors/assessments";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 
 // /////////////////////////////////////////////
@@ -31,12 +28,12 @@ describe("assertTimedBriefIssuable", () => {
     ).toThrow(AssessmentTimedDueAtNotAllowedError);
   });
 
-  test("refuses a timed brief with no due date while Start is unavailable", () => {
+  test("lets a timed brief with no due date through", () => {
     expect(() =>
       assertTimedBriefIssuable({
         format: AssessmentFormat.Timed,
         hasDueAt: false,
       }),
-    ).toThrow(AssessmentTimedFormatUnavailableError);
+    ).not.toThrow();
   });
 });

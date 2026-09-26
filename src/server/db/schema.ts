@@ -283,6 +283,7 @@ export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
 export const assessmentStatusEnum = pgEnum("assessment_status", [
   "invited",
   "accepted",
+  "ready",
   "in_progress",
   "submitted",
   "completed",
@@ -1327,8 +1328,10 @@ export const assessment = pgTable(
     // duplicate, and validating the index against them would fail.
     uniqueIndex("assessment_open_brief_candidate_idx")
       .on(table.candidateProfileId, table.briefId)
+      // Names the closed statuses, so a status added in the same migration
+      // (`ready`) is covered without the predicate naming it.
       .where(
-        sql`status in ('invited', 'accepted', 'in_progress', 'submitted') and invited_at >= timestamp '2026-09-15 00:00:00'`,
+        sql`status not in ('completed', 'declined', 'expired', 'cancelled') and invited_at >= timestamp '2026-09-15 00:00:00'`,
       ),
     // Never names a status added in a later migration: drizzle applies every
     // pending migration in one transaction, and Postgres refuses a new enum

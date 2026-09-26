@@ -2,11 +2,15 @@ import { eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentClockState } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
-import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import {
+  toAssessmentRepositoryStatus,
+  toAssessmentStatus,
+} from "@/lib/helpers/assessments/to-assessment-status";
 import type {
   AssessmentBusinessDetail,
   AssessmentCandidateDetail,
@@ -132,6 +136,7 @@ export async function loadBusinessAssessment({
     disclosureVersion: row.disclosureVersion,
     environment: toAssessmentEnvironment(row.environment),
     dueAt: row.dueAt,
+    startBy: row.startBy,
     isOverdue: clock === AssessmentClockState.DeadlinePassed,
     submissionHeadSha: row.submissionHeadSha,
     provisioningError: row.provisioningError,
@@ -190,9 +195,10 @@ export async function loadCandidateAssessment({
     .limit(1);
 
   const repository = await findAssessmentRepository({ assessmentId, database });
+  const now = new Date();
   const { clock, invitation } = await readAssessmentClock({
     row,
-    now: new Date(),
+    now,
     database,
   });
   const status = toAssessmentStatus(row.status);
@@ -215,6 +221,14 @@ export async function loadCandidateAssessment({
     timeLimitMinutes: row.timeLimitMinutes,
     startWindowHours: row.startWindowHours,
     startBy: row.startBy,
+    startEligibility: resolveStartEligibility({
+      status,
+      startBy: row.startBy,
+      repositoryStatus: repository
+        ? toAssessmentRepositoryStatus(repository.status)
+        : null,
+      now,
+    }),
     // Before acceptance nothing is stamped, so the preview falls back to the
     // version this environment will be accepted under.
     disclosure: resolveVisibilityDisclosure(

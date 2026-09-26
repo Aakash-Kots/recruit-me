@@ -1,8 +1,10 @@
 import { EventSchemas, Inngest } from "inngest";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+  INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_PROVISION,
+  INNGEST_EVENT_ASSESSMENT_STARTED,
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
@@ -15,8 +17,10 @@ import {
 } from "@/lib/constants/inngest-events";
 import type {
   AssessmentActivityReconcileEvent,
+  AssessmentCollaboratorDowngradeEvent,
   AssessmentFreezeEvent,
   AssessmentProvisionEvent,
+  AssessmentStartedEvent,
   ChunksEmbedEvent,
   ClaimsExtractEvent,
   ClaimsVerifyEvent,
@@ -43,6 +47,10 @@ type InngestEvents = {
   [INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS]: { data: GithubWebhookProcessEvent };
   [INNGEST_EVENT_ASSESSMENT_PROVISION]: { data: AssessmentProvisionEvent };
   [INNGEST_EVENT_ASSESSMENT_FREEZE]: { data: AssessmentFreezeEvent };
+  [INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE]: {
+    data: AssessmentCollaboratorDowngradeEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_STARTED]: { data: AssessmentStartedEvent };
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
     data: AssessmentActivityReconcileEvent;
   };

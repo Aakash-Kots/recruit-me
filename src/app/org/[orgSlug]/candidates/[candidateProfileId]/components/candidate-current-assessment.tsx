@@ -98,7 +98,15 @@ function describeWindowPosition({
   now,
 }: DescribeWindowPositionInput): CaptionPart | null {
   if (timeWindow === null) {
-    const { invitationExpiresAt } = assessment;
+    const { invitationExpiresAt, startBy } = assessment;
+    if (assessment.status === AssessmentStatus.Ready) {
+      return startBy !== null && startBy > now
+        ? {
+            text: `Start window closes in ${formatTimeDistance({ from: now, to: startBy })}`,
+            isOverrun: false,
+          }
+        : null;
+    }
     return assessment.status === AssessmentStatus.Invited &&
       invitationExpiresAt !== null &&
       invitationExpiresAt > now

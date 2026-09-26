@@ -104,6 +104,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         expiresInDays: 7,
         dueInDays: null,
         briefDeadlineDays: 5,
+        briefTimeLimitMinutes: null,
       }),
     ).toBe(
       "Send Priya Shah the Rate limiter assessment for Backend Engineer",

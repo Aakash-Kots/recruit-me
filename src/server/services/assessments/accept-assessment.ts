@@ -87,7 +87,7 @@ async function resolveTakeHomeDueAt({
   // never earlier than the invitation expiry checked by the caller.
   if (
     resolveAssessmentClock({
-      assessment: { status: AssessmentStatus.Accepted, dueAt },
+      assessment: { status: AssessmentStatus.Accepted, dueAt, startBy: null },
       invitation: null,
       now: acceptedAt,
     }) === AssessmentClockState.DeadlinePassed

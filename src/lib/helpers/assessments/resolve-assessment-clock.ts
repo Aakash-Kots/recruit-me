@@ -10,8 +10,8 @@ import type { AssessmentClockInput } from "@/lib/types/assessments";
 /* Helper */
 // /////////////////////////////////////////////
 
-// Before Accept only the invitation's `expiresAt` can block the assessment;
-// after Accept only `dueAt` can.
+// Before Accept only the invitation's `expiresAt` can block; waiting on Start,
+// `startBy` (a missed start reuses DeadlinePassed); otherwise only `dueAt` can.
 /** Which deadline, if any, currently blocks this assessment's next move. */
 export function resolveAssessmentClock({
   assessment,
@@ -23,6 +23,12 @@ export function resolveAssessmentClock({
       return invitation !== null &&
         isDeadlinePassed({ deadline: invitation.expiresAt, now })
         ? AssessmentClockState.InvitationExpired
+        : AssessmentClockState.OnTime;
+
+    case AssessmentStatus.Ready:
+      return assessment.startBy !== null &&
+        isDeadlinePassed({ deadline: assessment.startBy, now })
+        ? AssessmentClockState.DeadlinePassed
         : AssessmentClockState.OnTime;
 
     case AssessmentStatus.Accepted:

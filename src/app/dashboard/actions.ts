@@ -33,6 +33,7 @@ import {
   argumentlessActionSchema,
   candidateProfileDetailsSchema,
   closeAgentSessionSchema,
+  confirmAssessmentCollaboratorSchema,
   confirmWorktreeMaterializedSchema,
   createAgentSessionSchema,
   createWorktreeSchema,
@@ -51,6 +52,7 @@ import {
   resumeUploadRequestSchema,
   retryAssessmentProvisioningSchema,
   searchVisibilitySchema,
+  startAssessmentSchema,
   submitAssessmentSchema,
 } from "@/lib/schemas";
 import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
@@ -63,9 +65,11 @@ import { createAuthenticatedAction } from "@/server/action-helpers";
 import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
+import { confirmAssessmentCollaborator } from "@/server/services/assessments/confirm-assessment-collaborator";
 import { declineAssessment } from "@/server/services/assessments/decline-assessment";
 import { mintHarnessConnection } from "@/server/services/harness/mint-harness-connection";
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
+import { startAssessment } from "@/server/services/assessments/start-assessment";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { closeAgentSession } from "@/server/services/workbench/close-agent-session";
 import { confirmWorktreeMaterialized } from "@/server/services/workbench/confirm-worktree-materialized";
@@ -444,6 +448,29 @@ export const submitAssessmentWork = createAuthenticatedAction({
   schema: submitAssessmentSchema,
   handler: ({ input, user }) =>
     submitAssessment({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
+// The window is judged at `receivedAt`, as accept does, so the GitHub round-trip
+// before the stamp never turns an in-time press into a missed start.
+/** Start a timed assessment's clock once the candidate confirms. */
+export const startTimedAssessment = createAuthenticatedAction({
+  schema: startAssessmentSchema,
+  handler: ({ input, user, receivedAt }) =>
+    startAssessment({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      requestedAt: receivedAt,
+    }),
+});
+
+/** Ask GitHub whether the candidate has accepted their repository invite yet. */
+export const confirmAssessmentGithubInvite = createAuthenticatedAction({
+  schema: confirmAssessmentCollaboratorSchema,
+  handler: ({ input, user }) =>
+    confirmAssessmentCollaborator({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+    }),
 });
 
 // Returns the sandbox's status rather than waiting for it: a box that is still

@@ -1578,6 +1578,20 @@ export const submitAssessmentSchema = z.object({
 });
 export type SubmitAssessmentInput = z.infer<typeof submitAssessmentSchema>;
 
+/** A candidate pressing Start on a timed assessment. */
+export const startAssessmentSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type StartAssessmentInput = z.infer<typeof startAssessmentSchema>;
+
+/** A candidate asking to re-check GitHub for the collaborator invite they accepted. */
+export const confirmAssessmentCollaboratorSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type ConfirmAssessmentCollaboratorInput = z.infer<
+  typeof confirmAssessmentCollaboratorSchema
+>;
+
 /** A candidate asking to run repository provisioning again after it failed. */
 export const retryAssessmentProvisioningSchema = z.object({
   assessmentId: z.string().min(1),
@@ -4087,6 +4101,21 @@ export const assessmentFreezeEventSchema = z.object({
 });
 export type AssessmentFreezeEvent = z.infer<typeof assessmentFreezeEventSchema>;
 
+/** Payload for taking push access back from one assessment's candidate. */
+export const assessmentCollaboratorDowngradeEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentCollaboratorDowngradeEvent = z.infer<
+  typeof assessmentCollaboratorDowngradeEventSchema
+>;
+
+/** Payload for a timed assessment whose clock started, with the deadline it runs to. */
+export const assessmentStartedEventSchema = z.object({
+  assessmentId: z.string(),
+  dueAt: z.iso.datetime(),
+});
+export type AssessmentStartedEvent = z.infer<typeof assessmentStartedEventSchema>;
+
 /** Payload for recomputing one assessment's workbench metrics rollup. */
 export const workbenchMetricsRollupEventSchema = z.object({
   assessmentId: z.string(),
@@ -4654,6 +4683,8 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     dueInDays: z.number().int().nullable(),
     /** The brief's own window, which sets the due date at acceptance when none is given. */
     briefDeadlineDays: z.number().int(),
+    /** A timed brief's clock, run from Start; defaulted so stored take-home previews parse. */
+    briefTimeLimitMinutes: z.number().int().nullable().default(null),
   }),
   // Each field is null when the edit leaves it alone; the from side is checked on confirm.
   z.object({

@@ -437,6 +437,8 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
                 value: new Date(issued.dueAt),
                 timeZone: timeZone ?? issued.timeZone,
               })
+            ) : preview.briefTimeLimitMinutes !== null ? (
+              `No due date · ${pluralize(preview.briefTimeLimitMinutes, "minute")} from when they press Start`
             ) : preview.dueInDays === null ? (
               <>
                 {pluralize(preview.briefDeadlineDays, "day")} after they accept
@@ -541,7 +543,9 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           </ActionFieldRow>
           {preview.freezesRepository && (
             <ActionFieldRow label="Repository">
-              Frozen, so the candidate can no longer push
+              {preview.fromStatus === AssessmentStatus.Ready
+                ? "Frozen before they start, so they keep read access only"
+                : "Frozen, so the candidate can no longer push"}
             </ActionFieldRow>
           )}
         </>
