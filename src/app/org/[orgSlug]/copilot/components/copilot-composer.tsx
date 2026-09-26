@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback } from "react";
 import { PaperPlaneRight, Stop } from "@phosphor-icons/react";
 import { CopilotFocusChips } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-chips";
 import { useCopilotShortcut } from "@/hooks/use-copilot-shortcut";
@@ -14,6 +14,10 @@ import { Textarea } from "@/shadcn-components/textarea";
 // /////////////////////////////////////////////
 
 type CopilotComposerProps = {
+  /** Held by the session, so an action card's Ask again can fill it. */
+  draft: string;
+  onDraftChange: (draft: string) => void;
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   focus: readonly CopilotEntity[];
   onRemoveFocus: (entity: CopilotEntity) => void;
   isTurnActive: boolean;
@@ -31,6 +35,9 @@ type CopilotComposerProps = {
 // textarea, while the sidebar card's copy of it navigates here from elsewhere.
 /** The prompt box: pinned chips, the textarea, and Send that becomes Stop mid-turn. */
 export function CopilotComposer({
+  draft,
+  onDraftChange,
+  textareaRef,
   focus,
   onRemoveFocus,
   isTurnActive,
@@ -38,11 +45,8 @@ export function CopilotComposer({
   onSend,
   onCancel,
 }: CopilotComposerProps) {
-  const [draft, setDraft] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
   useCopilotShortcut(
-    useCallback(() => textareaRef.current?.focus(), []),
+    useCallback(() => textareaRef.current?.focus(), [textareaRef]),
   );
 
   const canSend = !isTurnActive && !isDisabled && draft.trim().length > 0;
@@ -50,7 +54,7 @@ export function CopilotComposer({
   function submitDraft(): void {
     if (!canSend) return;
     onSend(draft);
-    setDraft("");
+    onDraftChange("");
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
@@ -67,7 +71,7 @@ export function CopilotComposer({
         <Textarea
           ref={textareaRef}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={handleKeyDown}
           disabled={isDisabled}
           maxLength={COPILOT_MESSAGE_MAX_CHARS}

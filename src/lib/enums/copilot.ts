@@ -2,9 +2,10 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// Every assessment tool takes an `assessmentId` and re-checks it against the
-// workspace on each call; `search_workspace` is how the model turns a name into one.
-/** The read-only tools the copilot model may call. */
+// Every id-taking tool re-checks its id against the workspace on each call, and
+// `search_workspace` is how the model turns a name into one. Proposal tools write
+// nothing but a pending action the recruiter must confirm.
+/** The tools the copilot model may call. */
 export enum CopilotToolName {
   SearchWorkspace = "search_workspace",
   GetAssessmentOverview = "get_assessment_overview",
@@ -18,6 +19,62 @@ export enum CopilotToolName {
   GetReasoningGraph = "get_reasoning_graph",
   ResolveEvidence = "resolve_evidence",
   SearchActivity = "search_activity",
+  ListRoles = "list_roles",
+  GetRolePipeline = "get_role_pipeline",
+  GetLead = "get_lead",
+  ListBriefs = "list_briefs",
+  GetBrief = "get_brief",
+  MoveLeadStage = "move_lead_stage",
+  SetLeadStatus = "set_lead_status",
+  AddLeadNote = "add_lead_note",
+  CreateRole = "create_role",
+  ShortlistCandidate = "shortlist_candidate",
+  IssueAssessment = "issue_assessment",
+}
+
+// TS-only: a new tool must say whether it only reads or proposes a change, since a
+// proposal's card renders as an action, not a step.
+/** Whether a copilot tool reads the workspace or proposes a change to it. */
+export enum CopilotToolEffect {
+  Read = "read",
+  Propose = "propose",
+}
+
+// DB-backed: mirror of the `copilot_action_kind` pgEnum in schema.ts.
+/** The change a copilot action proposes, one per proposal tool. */
+export enum CopilotActionKind {
+  MoveLeadStage = "move_lead_stage",
+  SetLeadStatus = "set_lead_status",
+  AddLeadNote = "add_lead_note",
+  CreateRole = "create_role",
+  ShortlistCandidate = "shortlist_candidate",
+  IssueAssessment = "issue_assessment",
+}
+
+// DB-backed: mirror of the `copilot_action_status` pgEnum in schema.ts. Expiry is
+// derived from `expires_at` on read, never stored, so no sweeper is needed.
+/** Where a stored copilot action stands. */
+export enum CopilotActionStatus {
+  Pending = "pending",
+  Confirmed = "confirmed",
+  Dismissed = "dismissed",
+  Failed = "failed",
+}
+
+// TS-only: the stored status plus Expired, which is a pending row past its deadline.
+/** What an action card shows. */
+export enum CopilotActionDisplayStatus {
+  Pending = "pending",
+  Confirmed = "confirmed",
+  Dismissed = "dismissed",
+  Failed = "failed",
+  Expired = "expired",
+}
+
+/** The recruiter's answer to a pending copilot action. */
+export enum CopilotActionDecision {
+  Confirm = "confirm",
+  Dismiss = "dismiss",
 }
 
 // DB-backed: mirror of the `copilot_message_role` pgEnum in schema.ts.
@@ -52,6 +109,8 @@ export enum CopilotEntityKind {
   Assessment = "assessment",
   Candidate = "candidate",
   Role = "role",
+  Lead = "lead",
+  Brief = "brief",
 }
 
 /** What a member may do on a copilot thread: the author sends, managers only read. */
@@ -81,6 +140,7 @@ export enum CopilotClientFrameKind {
   UserMessage = "user_message",
   Cancel = "cancel",
   Attach = "attach",
+  ActionDecision = "action_decision",
 }
 
 /** Frames the server sends down the copilot socket, each stamped with a monotonic seq. */
@@ -95,6 +155,9 @@ export enum CopilotServerFrameKind {
   Canceled = "canceled",
   Failed = "failed",
   ReplayGap = "replay_gap",
+  ActionProposed = "action_proposed",
+  ActionUpdated = "action_updated",
+  ActionDecisionFailed = "action_decision_failed",
 }
 
 /** The actions the copilot store's pure reducer folds into state. */
@@ -105,6 +168,7 @@ export enum CopilotDispatchKind {
   UserMessageSent = "user_message_sent",
   ServerFrame = "server_frame",
   TurnTimedOut = "turn_timed_out",
+  ActionDecisionSent = "action_decision_sent",
 }
 
 /** The copilot socket's connection lifecycle, as the client store tracks it. */

@@ -5,7 +5,7 @@ import {
   CopilotMessageStatus,
   CopilotServerFrameKind,
 } from "@/lib/enums/copilot";
-import type { CopilotServerFrame } from "@/lib/schemas";
+import type { CopilotActionView, CopilotServerFrame } from "@/lib/schemas";
 import type {
   CopilotDispatch,
   CopilotMessageView,
@@ -28,6 +28,7 @@ export const EMPTY_COPILOT_STATE: CopilotState = {
   closure: null,
   isTurnActive: false,
   error: null,
+  actionDecisions: {},
 };
 
 // /////////////////////////////////////////////
@@ -102,6 +103,29 @@ function streamingSegmentAt(
   };
 }
 
+/** Every tool row whose action matches the given one's id, carrying it instead. */
+function replaceAction(
+  messages: CopilotMessageView[],
+  action: CopilotActionView,
+): CopilotMessageView[] {
+  return messages.map((message) =>
+    message.kind === CopilotMessagePayloadKind.Tool &&
+    message.action?.id === action.id
+      ? { ...message, action }
+      : message,
+  );
+}
+
+/** The pending decisions minus one action's. */
+function withoutDecision(
+  decisions: CopilotState["actionDecisions"],
+  actionId: string,
+): CopilotState["actionDecisions"] {
+  return Object.fromEntries(
+    Object.entries(decisions).filter(([id]) => id !== actionId),
+  );
+}
+
 /** Fold a validated server frame into the message list and turn flags. */
 function reduceServerFrame(
   state: CopilotState,
@@ -110,6 +134,24 @@ function reduceServerFrame(
   // A gap means the client's last seq fell out of the ring; the hook reloads the
   // thread from the DB, so the reducer must not advance seq past the gap here.
   if (frame.kind === CopilotServerFrameKind.ReplayGap) return state;
+
+  // A decision's outcome is folded whatever its seq: a status only leaves pending
+  // once, and a hub recreated since the turn restarts its clock.
+  if (frame.kind === CopilotServerFrameKind.ActionUpdated) {
+    return {
+      ...state,
+      messages: replaceAction(state.messages, frame.action),
+      lastSeq: Math.max(state.lastSeq ?? frame.seq, frame.seq),
+      actionDecisions: withoutDecision(state.actionDecisions, frame.action.id),
+    };
+  }
+  // Sent to this socket alone and never ringed, so it carries no replay position.
+  if (frame.kind === CopilotServerFrameKind.ActionDecisionFailed) {
+    return {
+      ...state,
+      actionDecisions: withoutDecision(state.actionDecisions, frame.actionId),
+    };
+  }
 
   // Frames may be replayed; never fold one already seen, and always track the high
   // water mark so a reconnecting tab re-attaches from the right place.
@@ -174,6 +216,7 @@ function reduceServerFrame(
         result: null,
         truncated: false,
         isError: false,
+        action: null,
       };
       return {
         ...withSeq,
@@ -199,6 +242,7 @@ function reduceServerFrame(
               result: null,
               truncated: false,
               isError: false,
+              action: null,
             };
       const row: CopilotToolMessageView = {
         ...base,
@@ -208,6 +252,17 @@ function reduceServerFrame(
         isError: frame.isError,
       };
       return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
+    }
+    case CopilotServerFrameKind.ActionProposed: {
+      const existing = findByOrdinal(withSeq.messages, frame.ordinal);
+      if (existing?.kind !== CopilotMessagePayloadKind.Tool) return withSeq;
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, {
+          ...existing,
+          action: frame.action,
+        }),
+      };
     }
     // The final round carries the turn's wall time, which the steps line shows.
     case CopilotServerFrameKind.Done: {
@@ -279,6 +334,7 @@ export function reduceCopilot(
             message.status === CopilotMessageStatus.Streaming,
         ),
         error: null,
+        actionDecisions: {},
       };
     case CopilotDispatchKind.ConnectionChanged:
       return { ...state, connection: action.connection, closure: null };
@@ -289,6 +345,7 @@ export function reduceCopilot(
         connection: CopilotConnectionStatus.Closed,
         closure: action.closure,
         isTurnActive: false,
+        actionDecisions: {},
       };
     case CopilotDispatchKind.UserMessageSent: {
       const row: CopilotUserMessageView = {
@@ -330,5 +387,13 @@ export function reduceCopilot(
         error: action.message,
       };
     }
+    case CopilotDispatchKind.ActionDecisionSent:
+      return {
+        ...state,
+        actionDecisions: {
+          ...state.actionDecisions,
+          [action.actionId]: action.decision,
+        },
+      };
   }
 }

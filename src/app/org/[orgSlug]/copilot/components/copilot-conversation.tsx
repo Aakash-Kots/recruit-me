@@ -14,11 +14,13 @@ import {
   CopilotMessageStatus,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
+import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
 import { buildCopilotRoute } from "@/lib/helpers/routes/build-org-route";
 import { deriveSessionTitle } from "@/lib/helpers/workbench/derive-session-title";
-import type { CopilotEntity } from "@/lib/schemas";
+import type { CopilotActionPreview, CopilotEntity } from "@/lib/schemas";
 import type {
+  CopilotActionViewer,
   CopilotConnectionClosure,
   CopilotTurnView,
   CopilotUserMessageView,
@@ -52,6 +54,7 @@ type CopilotMessageListProps = {
   error: string | null;
   canRetry: boolean;
   onRetry: () => void;
+  viewer: CopilotActionViewer;
 };
 
 type CopilotClosedNoticeProps = {
@@ -78,6 +81,7 @@ function CopilotMessageList({
   error,
   canRetry,
   onRetry,
+  viewer,
 }: CopilotMessageListProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const isPinnedRef = useRef(true);
@@ -112,6 +116,7 @@ function CopilotMessageList({
             retry={
               canRetry && index === turns.length - 1 ? { error, onRetry } : null
             }
+            viewer={viewer}
           />
         ))}
       </div>
@@ -166,12 +171,15 @@ function CopilotSession({
   canReadAllThreads,
   onNewChat,
 }: CopilotSessionProps) {
-  const { state, sendMessage, cancel, reconnect } = useCopilotSocket({
-    organizationId,
-    orgSlug,
-    initialThread,
-  });
+  const { state, sendMessage, cancel, reconnect, decideAction } =
+    useCopilotSocket({
+      organizationId,
+      orgSlug,
+      initialThread,
+    });
+  const [draft, setDraft] = useState("");
   const [focusDraft, setFocusDraft] = useState<CopilotEntity[]>(initialFocus);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
   const { threadId, messages, isTurnActive, closure, error } = state;
   const turns = useMemo(() => groupCopilotTurns(messages), [messages]);
@@ -194,6 +202,19 @@ function CopilotSession({
     !isTurnActive &&
     closure === null &&
     messages.at(-1)?.status === CopilotMessageStatus.Failed;
+  const viewer: CopilotActionViewer = isReader
+    ? {
+        access: CopilotThreadAccess.Reader,
+        orgSlug,
+        authorName: initialThread.authorName,
+      }
+    : {
+        access: CopilotThreadAccess.Author,
+        orgSlug,
+        actionDecisions: state.actionDecisions,
+        onDecide: decideAction,
+        onAskAgain: handleAskAgain,
+      };
 
   function handleSend(text: string): void {
     sendMessage(text, focusDraft);
@@ -203,6 +224,11 @@ function CopilotSession({
   function handleRetry(): void {
     if (lastUserMessage === undefined) return;
     sendMessage(lastUserMessage.text, lastUserMessage.focus);
+  }
+
+  function handleAskAgain(preview: CopilotActionPreview): void {
+    setDraft(buildCopilotActionRetryPrompt(preview));
+    composerRef.current?.focus();
   }
 
   function handleRemoveFocus(entity: CopilotEntity): void {
@@ -226,6 +252,9 @@ function CopilotSession({
         <CopilotReaderBanner authorName={initialThread.authorName} />
       ) : (
         <CopilotComposer
+          draft={draft}
+          onDraftChange={setDraft}
+          textareaRef={composerRef}
           focus={focusDraft}
           onRemoveFocus={handleRemoveFocus}
           isTurnActive={isTurnActive}
@@ -267,6 +296,7 @@ function CopilotSession({
             error={error}
             canRetry={canRetry}
             onRetry={handleRetry}
+            viewer={viewer}
           />
           <div className="mx-auto w-full max-w-3xl px-4 pb-4 sm:px-6">
             {composer}

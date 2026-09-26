@@ -34,6 +34,8 @@ import {
   ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS,
   ASSESSMENT_HUMAN_REVIEW_MAX_SCORE,
   ASSESSMENT_HUMAN_REVIEW_MIN_SCORE,
+  ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
+  ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
   ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS,
   ASSESSMENT_RUBRIC_MAX_CRITERIA,
@@ -147,6 +149,9 @@ import {
 } from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
 import {
+  CopilotActionDecision,
+  CopilotActionKind,
+  CopilotActionStatus,
   CopilotClientFrameKind,
   CopilotEntityKind,
   CopilotHistoryScope,
@@ -4154,6 +4159,116 @@ export const searchActivityInputSchema = copilotAssessmentInputSchema.extend({
 });
 export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
 
+/** Every role in the workspace, optionally only those with one status. */
+export const listRolesInputSchema = z.object({
+  status: z.enum(RoleStatus).nullable(),
+});
+export type ListRolesToolInput = z.infer<typeof listRolesInputSchema>;
+
+/** One role's stages and active leads, optionally only leads stuck in their stage. */
+export const getRolePipelineInputSchema = z.object({
+  roleId: copilotEntityIdSchema.describe(
+    "The role's id, from search_workspace, list_roles or the pinned context.",
+  ),
+  stalledForDays: z
+    .number()
+    .int()
+    .min(1)
+    .nullable()
+    .describe("Only leads that have sat in their stage at least this many days."),
+});
+export type GetRolePipelineInput = z.infer<typeof getRolePipelineInputSchema>;
+
+/** The one lead a tool reads or proposes a change to. */
+export const copilotLeadInputSchema = z.object({
+  leadId: copilotEntityIdSchema.describe(
+    "The lead's id (a candidate in one role), from search_workspace, get_role_pipeline or the pinned context.",
+  ),
+});
+export type CopilotLeadInput = z.infer<typeof copilotLeadInputSchema>;
+
+/** Every assessment brief in the workspace, optionally only those with one status. */
+export const listBriefsInputSchema = z.object({
+  status: z.enum(AssessmentBriefStatus).nullable(),
+});
+export type ListBriefsToolInput = z.infer<typeof listBriefsInputSchema>;
+
+/** The one brief a tool reads. */
+export const copilotBriefInputSchema = z.object({
+  briefId: copilotEntityIdSchema.describe(
+    "The brief's id, from search_workspace, list_briefs or the pinned context.",
+  ),
+});
+export type CopilotBriefInput = z.infer<typeof copilotBriefInputSchema>;
+
+/** Propose moving a lead to another stage of its own role. */
+export const moveLeadStageInputSchema = copilotLeadInputSchema.extend({
+  toStageId: copilotEntityIdSchema.describe(
+    "The target stage's id, from get_role_pipeline or get_lead.",
+  ),
+});
+export type MoveLeadStageToolInput = z.infer<typeof moveLeadStageInputSchema>;
+
+/** Propose recording a lead's outcome, or reopening it. */
+export const setLeadStatusInputSchema = copilotLeadInputSchema.extend({
+  status: z.enum(LeadStatus),
+});
+export type SetLeadStatusToolInput = z.infer<typeof setLeadStatusInputSchema>;
+
+/** Propose writing a note on a lead. */
+export const addLeadNoteInputSchema = copilotLeadInputSchema.extend({
+  body: z.string().trim().min(1).max(LEAD_NOTE_MAX_CHARACTERS),
+});
+export type AddLeadNoteToolInput = z.infer<typeof addLeadNoteInputSchema>;
+
+/** Propose opening a new role with the default stages. */
+export const createRoleInputSchema = z.object({
+  name: z.string().trim().min(1).max(ROLE_NAME_MAX_CHARACTERS),
+  description: z.string().trim().max(ROLE_DESCRIPTION_MAX_CHARACTERS).nullable(),
+  category: z
+    .enum(RoleCategory)
+    .nullable()
+    .describe("Leave null to have it guessed from the name."),
+});
+export type CreateRoleToolInput = z.infer<typeof createRoleInputSchema>;
+
+/** Propose putting a workspace candidate into another role's first stage. */
+export const shortlistCandidateInputSchema = z.object({
+  roleId: copilotEntityIdSchema.describe("The role's id to shortlist into."),
+  candidateProfileId: copilotEntityIdSchema.describe(
+    "The candidate's id, from search_workspace or get_role_pipeline.",
+  ),
+});
+export type ShortlistCandidateToolInput = z.infer<
+  typeof shortlistCandidateInputSchema
+>;
+
+// Days, not instants: the model does not know the recruiter's time zone, so the
+// deadlines are resolved in it when the recruiter confirms.
+/** Propose issuing an active brief to a lead as an assessment. */
+export const issueAssessmentInputSchema = copilotLeadInputSchema.extend({
+  briefId: copilotEntityIdSchema.describe(
+    "The brief's id, from search_workspace or list_briefs.",
+  ),
+  expiresInDays: z
+    .number()
+    .int()
+    .min(ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)
+    .max(ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS)
+    .nullable()
+    .describe("Days until the invitation lapses; null for the default."),
+  dueInDays: z
+    .number()
+    .int()
+    .min(ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)
+    .max(ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS + ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS)
+    .nullable()
+    .describe(
+      "Days until the work is due, no sooner than the invitation lapses; null to set it from the brief when the candidate accepts.",
+    ),
+});
+export type IssueAssessmentToolInput = z.infer<typeof issueAssessmentInputSchema>;
+
 // /////////////////////////////////////////////
 /* Copilot — persistence */
 // /////////////////////////////////////////////
@@ -4190,6 +4305,164 @@ export const copilotMessagePayloadSchema = z.discriminatedUnion("kind", [
 export type CopilotMessagePayload = z.infer<typeof copilotMessagePayloadSchema>;
 
 // /////////////////////////////////////////////
+/* Copilot — proposed actions */
+// /////////////////////////////////////////////
+
+// What the executor runs on confirm, with every default already resolved at proposal
+// time so the card and the change can never disagree.
+/** The stored input of one proposed copilot action. */
+export const copilotActionInputSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(CopilotActionKind.MoveLeadStage),
+    leadId: z.string(),
+    toStageId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetLeadStatus),
+    leadId: z.string(),
+    status: z.enum(LeadStatus),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.AddLeadNote),
+    leadId: z.string(),
+    body: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CreateRole),
+    name: z.string(),
+    description: z.string().nullable(),
+    category: z.enum(RoleCategory),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.ShortlistCandidate),
+    roleId: z.string(),
+    candidateProfileId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.IssueAssessment),
+    leadId: z.string(),
+    briefId: z.string(),
+    expiresInDays: z.number().int(),
+    dueInDays: z.number().int().nullable(),
+  }),
+]);
+export type CopilotActionInput = z.infer<typeof copilotActionInputSchema>;
+
+/** A stage as a preview snapshots it, so staleness can be checked by id. */
+export const copilotActionStageSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+export type CopilotActionStage = z.infer<typeof copilotActionStageSchema>;
+
+// Server-written labels and the state the preflight saw; the card renders only
+// this, never model text, and move and status compare against it on confirm.
+/** What an action card shows about the change it proposes. */
+export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(CopilotActionKind.MoveLeadStage),
+    candidateName: z.string(),
+    roleName: z.string(),
+    fromStage: copilotActionStageSchema,
+    toStage: copilotActionStageSchema,
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetLeadStatus),
+    candidateName: z.string(),
+    roleName: z.string(),
+    stageName: z.string(),
+    fromStatus: z.enum(LeadStatus),
+    toStatus: z.enum(LeadStatus),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.AddLeadNote),
+    candidateName: z.string(),
+    roleName: z.string(),
+    body: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CreateRole),
+    name: z.string(),
+    description: z.string().nullable(),
+    category: z.enum(RoleCategory),
+    /** The model left the category out, so it was guessed from the name. */
+    categoryGuessed: z.boolean(),
+    stageNames: z.array(z.string()),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.ShortlistCandidate),
+    candidateName: z.string(),
+    roleName: z.string(),
+    firstStageName: z.string(),
+    /** The candidate's other roles in this workspace, and where they stand in each. */
+    otherLeads: z.array(z.object({ roleName: z.string(), stageName: z.string() })),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.IssueAssessment),
+    candidateName: z.string(),
+    roleName: z.string(),
+    briefTitle: z.string(),
+    expectedHours: z.number(),
+    expiresInDays: z.number().int(),
+    dueInDays: z.number().int().nullable(),
+    /** The brief's own window, which sets the due date at acceptance when none is given. */
+    briefDeadlineDays: z.number().int(),
+  }),
+]);
+export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
+
+// The ids a confirmed action created or changed, so the card can link to them;
+// deadlines are ISO strings because jsonb and the socket both carry text.
+/** What a confirmed copilot action did. */
+export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(CopilotActionKind.MoveLeadStage),
+    leadId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetLeadStatus),
+    leadId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.AddLeadNote),
+    leadId: z.string(),
+    noteId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CreateRole),
+    roleId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.ShortlistCandidate),
+    leadId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.IssueAssessment),
+    assessmentId: z.string(),
+    invitationExpiresAt: z.iso.datetime(),
+    dueAt: z.iso.datetime().nullable(),
+    timeZone: z.string(),
+  }),
+]);
+export type CopilotActionOutcome = z.infer<typeof copilotActionOutcomeSchema>;
+
+// Carries the stored status, not the displayed one: expiry is derived against the
+// viewer's clock at render, so a view never goes stale while it sits in state.
+/** One copilot action as the card, the reducer and the socket carry it. */
+export const copilotActionViewSchema = z.object({
+  id: z.string(),
+  callId: z.string(),
+  status: z.enum(CopilotActionStatus),
+  preview: copilotActionPreviewSchema,
+  outcome: copilotActionOutcomeSchema.nullable(),
+  errorMessage: z.string().nullable(),
+  proposedAt: z.coerce.date(),
+  expiresAt: z.coerce.date(),
+  decidedAt: z.coerce.date().nullable(),
+});
+export type CopilotActionView = z.infer<typeof copilotActionViewSchema>;
+
+// /////////////////////////////////////////////
 /* Copilot — wire frames */
 // /////////////////////////////////////////////
 
@@ -4211,6 +4484,15 @@ export const copilotClientFrameSchema = z.discriminatedUnion("kind", [
     v: z.literal(COPILOT_PROTOCOL_VERSION),
     kind: z.literal(CopilotClientFrameKind.Attach),
     lastSeq: z.number().int().nonnegative().nullable(),
+  }),
+  // The browser's zone rides along because an issued assessment's deadlines are
+  // resolved in it at the moment of confirming.
+  z.object({
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    kind: z.literal(CopilotClientFrameKind.ActionDecision),
+    actionId: z.string().min(1).max(64),
+    decision: z.enum(CopilotActionDecision),
+    timeZone: timeZoneSchema,
   }),
 ]);
 export type CopilotClientFrame = z.infer<typeof copilotClientFrameSchema>;
@@ -4301,6 +4583,32 @@ export const copilotServerFrameSchema = z.discriminatedUnion("kind", [
     v: z.literal(COPILOT_PROTOCOL_VERSION),
     seq: z.number().int().nonnegative(),
     kind: z.literal(CopilotServerFrameKind.ReplayGap),
+  }),
+  // Follows the proposal tool's `tool_result`, attaching the card to that tool row.
+  z.object({
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(CopilotServerFrameKind.ActionProposed),
+    ordinal: z.number().int().nonnegative(),
+    callId: z.string(),
+    action: copilotActionViewSchema,
+  }),
+  // Whole rather than a delta and applied whatever its `seq`: a status only ever
+  // leaves pending once, and a hub recreated between turns restarts its clock.
+  z.object({
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(CopilotServerFrameKind.ActionUpdated),
+    action: copilotActionViewSchema,
+  }),
+  // Sent only to the deciding socket, and never a turn failure: a refused
+  // decision must not end a turn that is still streaming.
+  z.object({
+    v: z.literal(COPILOT_PROTOCOL_VERSION),
+    seq: z.number().int().nonnegative(),
+    kind: z.literal(CopilotServerFrameKind.ActionDecisionFailed),
+    actionId: z.string(),
+    message: z.string(),
   }),
 ]);
 export type CopilotServerFrame = z.infer<typeof copilotServerFrameSchema>;

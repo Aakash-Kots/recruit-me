@@ -2,6 +2,7 @@
 
 import { Copy, Sparkle } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { CopilotActionCard } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card";
 import { CopilotMessage } from "@/app/org/[orgSlug]/copilot/components/copilot-message";
 import { CopilotStepsSummary } from "@/app/org/[orgSlug]/copilot/components/copilot-steps-summary";
 import {
@@ -9,7 +10,10 @@ import {
   COPILOT_POLICY_FOOTNOTE,
 } from "@/lib/constants/copilot";
 import { CopilotMessageStatus } from "@/lib/enums/copilot";
-import type { CopilotTurnView } from "@/lib/types/copilot";
+import type {
+  CopilotActionViewer,
+  CopilotTurnView,
+} from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
@@ -26,6 +30,7 @@ type CopilotTurnProps = {
   turn: CopilotTurnView;
   /** Set only on the thread's last turn, when it failed and the author may resend. */
   retry: CopilotTurnRetry | null;
+  viewer: CopilotActionViewer;
 };
 
 type AnswerFooterProps = {
@@ -95,11 +100,13 @@ function RetryNotice({ retry }: RetryNoticeProps) {
 // /////////////////////////////////////////////
 
 // The steps line sits once above all of the turn's prose even though rounds
-// interleave text and tools, so the narration reads as one answer.
-/** One question and its answer: the prompt, the folded steps, the prose and its footer. */
-export function CopilotTurn({ turn, retry }: CopilotTurnProps) {
-  const { user, steps, segments, status, durationMs } = turn;
-  const hasAnswer = steps.length > 0 || segments.length > 0;
+// interleave text and tools, so the narration reads as one answer; the action
+// cards follow the prose in call order, so the answer explains them first.
+/** One question and its answer: the prompt, the folded steps, the prose, its cards and footer. */
+export function CopilotTurn({ turn, retry, viewer }: CopilotTurnProps) {
+  const { user, steps, actions, segments, status, durationMs } = turn;
+  const hasAnswer =
+    steps.length > 0 || actions.length > 0 || segments.length > 0;
   const answerText = segments
     .map((segment) => segment.text)
     .filter((text) => text !== "")
@@ -124,6 +131,16 @@ export function CopilotTurn({ turn, retry }: CopilotTurnProps) {
           {segments.map((segment) => (
             <CopilotMessage key={segment.ordinal} message={segment} />
           ))}
+          {actions.map(
+            (row) =>
+              row.action !== null && (
+                <CopilotActionCard
+                  key={row.ordinal}
+                  action={row.action}
+                  viewer={viewer}
+                />
+              ),
+          )}
           {status === CopilotMessageStatus.Completed && (
             <AnswerFooter answerText={answerText} />
           )}

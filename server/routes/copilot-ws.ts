@@ -7,14 +7,17 @@ import {
   RateLimiterRes,
 } from "rate-limiter-flexible";
 import {
+  COPILOT_ACTION_DECISION_RATE_LIMIT,
   COPILOT_ORGANIZATION_RATE_LIMIT,
   COPILOT_RATE_LIMIT_WINDOW_SECONDS,
   COPILOT_USER_RATE_LIMIT,
 } from "@/lib/constants/copilot";
 import {
+  type CopilotActionDecision,
   CopilotClientFrameKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
+import { AppError } from "@/lib/errors/common";
 import { CopilotReadOnlyError } from "@/lib/errors/copilot";
 import { copilotClientFrameSchema } from "@/lib/schemas";
 import type {
@@ -23,13 +26,16 @@ import type {
   CopilotEntityRef,
 } from "@/lib/schemas";
 import { redis } from "@/server/redis";
+import { decideCopilotAction } from "@/server/services/copilot/decide-copilot-action";
 import { authenticateCopilotUpgrade } from "../lib/helpers/copilot/authenticate-copilot-upgrade";
 import {
   attachCopilotSocket,
   cancelCopilotTurn,
   detachCopilotSocket,
   isCopilotTurnRunning,
+  publishCopilotActionUpdate,
   replayCopilotFrames,
+  sendCopilotActionDecisionFailure,
   sendCopilotFailure,
   startCopilotTurn,
 } from "../services/copilot/copilot-hub";
@@ -43,6 +49,14 @@ type DispatchUserMessageInput = {
   socket: WSContext;
   text: string;
   focus: readonly CopilotEntityRef[];
+};
+
+type DispatchActionDecisionInput = {
+  claims: CopilotAccessTokenClaims;
+  socket: WSContext;
+  actionId: string;
+  decision: CopilotActionDecision;
+  timeZone: string;
 };
 
 // /////////////////////////////////////////////
@@ -75,6 +89,19 @@ const organizationTurnRateLimiter = new RateLimiterRedis({
   }),
 });
 
+// Decisions spend no model tokens, so they get their own budget rather than a
+// turn's; it only stops a scripted client hammering the domain services.
+const actionDecisionRateLimiter = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: "copilot-action-decision",
+  points: COPILOT_ACTION_DECISION_RATE_LIMIT,
+  duration: COPILOT_RATE_LIMIT_WINDOW_SECONDS,
+  insuranceLimiter: new RateLimiterMemory({
+    points: COPILOT_ACTION_DECISION_RATE_LIMIT,
+    duration: COPILOT_RATE_LIMIT_WINDOW_SECONDS,
+  }),
+});
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -90,8 +117,8 @@ function parseClientFrame(data: unknown): CopilotClientFrame | null {
   }
 }
 
-/** Spend one turn from a limiter, returning false when its budget is exhausted. */
-async function tryConsumeTurn(
+/** Spend one point from a limiter, returning false when its budget is exhausted. */
+async function tryConsume(
   limiter: RateLimiterRedis,
   key: string,
 ): Promise<boolean> {
@@ -112,7 +139,7 @@ async function dispatchUserMessage({
   focus,
 }: DispatchUserMessageInput): Promise<void> {
   try {
-    if (!(await tryConsumeTurn(userTurnRateLimiter, claims.userId))) {
+    if (!(await tryConsume(userTurnRateLimiter, claims.userId))) {
       sendCopilotFailure(
         claims.threadId,
         socket,
@@ -121,7 +148,7 @@ async function dispatchUserMessage({
       return;
     }
     if (
-      !(await tryConsumeTurn(organizationTurnRateLimiter, claims.organizationId))
+      !(await tryConsume(organizationTurnRateLimiter, claims.organizationId))
     ) {
       sendCopilotFailure(
         claims.threadId,
@@ -148,6 +175,47 @@ async function dispatchUserMessage({
       socket,
       "Copilot could not start. Try again.",
     );
+  }
+}
+
+// A refused or failed domain call is not an error here: decideCopilotAction marks the
+// action failed and returns it, so only access, limits and faults reach the catch.
+/** Rate-limit, then confirm or dismiss one action and publish its new state. */
+async function dispatchActionDecision({
+  claims,
+  socket,
+  actionId,
+  decision,
+  timeZone,
+}: DispatchActionDecisionInput): Promise<void> {
+  const fail = (message: string): void =>
+    sendCopilotActionDecisionFailure({
+      threadId: claims.threadId,
+      socket,
+      actionId,
+      message,
+    });
+  try {
+    if (!(await tryConsume(actionDecisionRateLimiter, claims.userId))) {
+      fail("You have made too many Copilot decisions this hour. Try again later.");
+      return;
+    }
+    const action = await decideCopilotAction({
+      organizationId: claims.organizationId,
+      threadId: claims.threadId,
+      actorUserId: claims.userId,
+      actionId,
+      decision,
+      timeZone,
+    });
+    publishCopilotActionUpdate(claims.threadId, action);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      fail(error.message);
+      return;
+    }
+    console.error("[copilot] failed to decide an action", error);
+    fail("Copilot could not record that decision. Try again.");
   }
 }
 
@@ -202,6 +270,24 @@ export const copilotWsRoutes = new Hono().get(
             return;
           case CopilotClientFrameKind.Attach:
             replayCopilotFrames(auth.claims.threadId, ws, frame.lastSeq);
+            return;
+          case CopilotClientFrameKind.ActionDecision:
+            if (isReader) {
+              sendCopilotActionDecisionFailure({
+                threadId: auth.claims.threadId,
+                socket: ws,
+                actionId: frame.actionId,
+                message: new CopilotReadOnlyError().message,
+              });
+              return;
+            }
+            void dispatchActionDecision({
+              claims: auth.claims,
+              socket: ws,
+              actionId: frame.actionId,
+              decision: frame.decision,
+              timeZone: frame.timeZone,
+            });
             return;
         }
       },

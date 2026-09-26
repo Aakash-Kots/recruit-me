@@ -17,6 +17,8 @@ import type { CopilotHistoryMessage } from "@/lib/types/copilot";
 
 const ORGANIZATION_NAME = "Acme";
 
+const NOW = new Date("2026-09-26T12:00:00.000Z");
+
 const ASSESSMENT_ENTITY: CopilotEntity = {
   kind: CopilotEntityKind.Assessment,
   id: "0b8a3c0e-7d4e-4f7a-9a51-2f1d3c4b5a69",
@@ -37,6 +39,7 @@ function userRow(
     role: CopilotMessageRole.User,
     status: CopilotMessageStatus.Completed,
     payload: { kind: CopilotMessagePayloadKind.User, text },
+    action: null,
   };
 }
 
@@ -50,6 +53,7 @@ function userRowWithFocus(
     role: CopilotMessageRole.User,
     status: CopilotMessageStatus.Completed,
     payload: { kind: CopilotMessagePayloadKind.User, text, focus },
+    action: null,
   };
 }
 
@@ -64,6 +68,7 @@ function assistantRow(
     role: CopilotMessageRole.Assistant,
     status,
     payload: { kind: CopilotMessagePayloadKind.Text, text, reasoning },
+    action: null,
   };
 }
 
@@ -90,6 +95,7 @@ function toolRow(
       truncated: false,
       isError: parts.isError ?? false,
     },
+    action: null,
   };
 }
 
@@ -111,6 +117,7 @@ describe("buildCopilotMessages", () => {
   test("always opens with a single system turn", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [],
     });
     expect(messages).toHaveLength(1);
@@ -120,6 +127,7 @@ describe("buildCopilotMessages", () => {
   test("names the workspace in the system prompt as a quoted string", () => {
     const messages = buildCopilotMessages({
       organizationName: 'Acme "Hiring"',
+      now: NOW,
       history: [],
     });
     expect(messages[0]?.content).toContain('"Acme \\"Hiring\\""');
@@ -128,6 +136,7 @@ describe("buildCopilotMessages", () => {
   test("replays a user row with no focus as its bare text", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [userRowWithFocus(0, "who is this?", [])],
     });
     expect(messages[1]?.content).toBe("who is this?");
@@ -136,6 +145,7 @@ describe("buildCopilotMessages", () => {
   test("prefixes a user row's text with its pinned entities", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [userRowWithFocus(0, "summarise this", [ASSESSMENT_ENTITY])],
     });
     const content = stringContent(messages[1]);
@@ -150,6 +160,7 @@ describe("buildCopilotMessages", () => {
   test("escapes a label so it cannot close the pinned fence", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRowWithFocus(0, "who?", [
           {
@@ -170,6 +181,7 @@ describe("buildCopilotMessages", () => {
   test("rebuilds a plain question-and-answer turn", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [userRow(0, "what did they build?"), assistantRow(1, "a CLI.")],
     });
 
@@ -181,6 +193,7 @@ describe("buildCopilotMessages", () => {
   test("reconstructs a tool_calls block with its matching tool result and final answer", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         toolRow(1, {
@@ -230,6 +243,7 @@ describe("buildCopilotMessages", () => {
   test("rebuilds interleaved rounds as alternating assistant and tool messages", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "what did they build first?"),
         assistantRow(1, "Checking commits."),
@@ -280,6 +294,7 @@ describe("buildCopilotMessages", () => {
   test("skips empty segments and never replays reasoning to the model", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         assistantRow(
@@ -312,6 +327,7 @@ describe("buildCopilotMessages", () => {
   test("keeps a legacy turn with its answer row before the tools valid", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         assistantRow(1, "They opened with abc."),
@@ -336,6 +352,7 @@ describe("buildCopilotMessages", () => {
     const error = '{"error":{"code":"NOT_FOUND","message":"No such commit"}}';
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show commit zzz"),
         toolRow(1, {
@@ -359,6 +376,7 @@ describe("buildCopilotMessages", () => {
   test("replays unparseable arguments verbatim rather than re-encoding them", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         toolRow(1, {
@@ -386,6 +404,7 @@ describe("buildCopilotMessages", () => {
   test("joins a failed turn's segment prose into one partial answer", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "did it pass?"),
         assistantRow(1, "Checking the review."),
@@ -406,6 +425,7 @@ describe("buildCopilotMessages", () => {
   test("drops a failed turn's tool rows and notes the gap so no tool_call is unpaired", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "did it pass?"),
         toolRow(1, {
@@ -426,6 +446,7 @@ describe("buildCopilotMessages", () => {
   test("emits only the question for a still-streaming trailing turn", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "first answered"),
         assistantRow(1, "here it is."),

@@ -142,13 +142,19 @@ export type LlmUsageRecord = OpenRouterUsage & {
 // The array holds heterogeneous tools, so the stored shape is erased; `defineTool`
 // ties each tool's schema to its execute at the definition site. Arguments are
 // validated against `inputSchema` by the loop before `execute` is called.
-/** A read-only tool a chat model may call, named from the caller's own tool enum. */
+/** What the loop tells a tool about the call it is answering. */
+export type ToolExecutionContext = {
+  /** The model's id for this call, which the caller's persisted tool row is keyed by. */
+  callId: string;
+};
+
+/** A tool a chat model may call, named from the caller's own tool enum. */
 export type ToolDefinition<TName extends string = string> = {
   name: TName;
   description: string;
   inputSchema: z.ZodType;
   /** Runs over arguments the loop has already validated, returning serialisable data. */
-  execute: (input: unknown) => Promise<unknown>;
+  execute: (input: unknown, context: ToolExecutionContext) => Promise<unknown>;
 };
 
 /** The typed definition-site shape `defineTool` erases into a `ToolDefinition`. */
@@ -156,7 +162,7 @@ export type DefineToolInput<TName extends string, TInput> = {
   name: TName;
   description: string;
   inputSchema: z.ZodType<TInput>;
-  execute: (input: TInput) => Promise<unknown>;
+  execute: (input: TInput, context: ToolExecutionContext) => Promise<unknown>;
 };
 
 /** Messages exchanged with the tool loop, in the OpenAI wire shape (tool turns included). */

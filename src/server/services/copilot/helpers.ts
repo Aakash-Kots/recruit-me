@@ -12,12 +12,14 @@ import {
   or,
   type SQL,
 } from "drizzle-orm";
+import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
   AgentTranscriptEntryKind,
   ReasoningEvidenceKind,
 } from "@/lib/enums/workbench";
 import {
+  CopilotActionStatus,
   CopilotEntityKind,
   CopilotSearchHitKind,
   CopilotThreadAccess,
@@ -28,6 +30,7 @@ import {
   CopilotToolUnavailableError,
 } from "@/lib/errors/copilot";
 import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
+import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
@@ -38,7 +41,11 @@ import {
   parseReasoningEvidenceKey,
   toReasoningEvidenceKey,
 } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
-import type { AgentTranscriptEntry, ReasoningNode } from "@/lib/schemas";
+import type {
+  AgentTranscriptEntry,
+  CopilotActionView,
+  ReasoningNode,
+} from "@/lib/schemas";
 import type {
   CopilotAssessmentScope,
   CopilotCommitPage,
@@ -63,11 +70,13 @@ import {
   assessmentRepository,
   assessmentSessionEvent,
   candidateProfile,
+  copilotAction,
   copilotThread,
   lead,
   role,
   user,
 } from "@/server/db/schema";
+import type { CopilotAction } from "@/server/db/types";
 import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -103,6 +112,11 @@ type FindCopilotEntitiesInput = {
 };
 
 type FindCopilotEntitiesOfKindInput = Omit<FindCopilotEntitiesInput, "kind">;
+
+type ReadCopilotThreadActionsInput = {
+  threadId: string;
+  database: DbOrTransaction;
+};
 
 type ListAssessmentCommitPageInput = {
   scope: CopilotAssessmentScope;
@@ -233,6 +247,84 @@ async function findCopilotCandidates({
     sublabel: row.headline,
     updatedAt: row.lastTouchedAt ?? new Date(0),
   }));
+}
+
+// A lead is a candidate in one role, so it is named for the candidate and told
+// apart by its role; it matches on the candidate's name.
+/** A workspace's leads matching a filter, most recently updated first. */
+async function findCopilotLeads({
+  organizationId,
+  filter,
+  limit,
+  database,
+}: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
+  const match: SQL =
+    "ids" in filter
+      ? inArray(lead.id, [...filter.ids])
+      : ilike(user.name, toContainsPattern(filter.query));
+  const rows = await database
+    .select({
+      id: lead.id,
+      candidateName: user.name,
+      roleName: role.name,
+      updatedAt: lead.updatedAt,
+    })
+    .from(lead)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
+    .innerJoin(user, eq(user.id, candidateProfile.userId))
+    .innerJoin(role, eq(role.id, lead.roleId))
+    .where(and(eq(lead.organizationId, organizationId), match))
+    .orderBy(desc(lead.updatedAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    kind: CopilotEntityKind.Lead,
+    id: row.id,
+    label: row.candidateName,
+    sublabel: row.roleName,
+    updatedAt: row.updatedAt,
+  }));
+}
+
+/** A workspace's assessment briefs matching a filter, most recently updated first. */
+async function findCopilotBriefs({
+  organizationId,
+  filter,
+  limit,
+  database,
+}: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
+  const match: SQL =
+    "ids" in filter
+      ? inArray(assessmentBrief.id, [...filter.ids])
+      : ilike(assessmentBrief.title, toContainsPattern(filter.query));
+  const rows = await database
+    .select({
+      id: assessmentBrief.id,
+      title: assessmentBrief.title,
+      status: assessmentBrief.status,
+      updatedAt: assessmentBrief.updatedAt,
+    })
+    .from(assessmentBrief)
+    .where(and(eq(assessmentBrief.organizationId, organizationId), match))
+    .orderBy(desc(assessmentBrief.updatedAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    kind: CopilotEntityKind.Brief,
+    id: row.id,
+    label: row.title,
+    sublabel: ASSESSMENT_BRIEF_STATUS_LABELS[toAssessmentBriefStatus(row.status)],
+    updatedAt: row.updatedAt,
+  }));
+}
+
+// A corrupt status reads as failed, so a row nobody can interpret is never confirmable.
+/** Read a stored copilot action status back as the enum, defaulting to failed. */
+function toCopilotActionStatus(value: string): CopilotActionStatus {
+  return (
+    Object.values(CopilotActionStatus).find((entry) => entry === value) ??
+    CopilotActionStatus.Failed
+  );
 }
 
 /** A workspace's roles matching a filter, most recently updated first. */
@@ -389,7 +481,44 @@ export async function findCopilotEntities({
       return findCopilotCandidates(input);
     case CopilotEntityKind.Role:
       return findCopilotRoles(input);
+    case CopilotEntityKind.Lead:
+      return findCopilotLeads(input);
+    case CopilotEntityKind.Brief:
+      return findCopilotBriefs(input);
   }
+}
+
+// /////////////////////////////////////////////
+/* Service — actions */
+// /////////////////////////////////////////////
+
+/** A stored copilot action as the card, the reducer and the replay read it. */
+export function toCopilotActionView(row: CopilotAction): CopilotActionView {
+  return {
+    id: row.id,
+    callId: row.callId,
+    status: toCopilotActionStatus(row.status),
+    preview: row.preview,
+    outcome: row.outcome,
+    errorMessage: row.errorMessage,
+    proposedAt: row.proposedAt,
+    expiresAt: row.expiresAt,
+    decidedAt: row.decidedAt,
+  };
+}
+
+// Keyed by the tool row, since that is what the card renders under and what the
+// replay rewrites; one proposal tool row holds at most one action.
+/** Every action proposed on a thread, keyed by the message id of its tool row. */
+export async function readCopilotThreadActions({
+  threadId,
+  database,
+}: ReadCopilotThreadActionsInput): Promise<Map<string, CopilotActionView>> {
+  const rows = await database
+    .select()
+    .from(copilotAction)
+    .where(eq(copilotAction.threadId, threadId));
+  return new Map(rows.map((row) => [row.messageId, toCopilotActionView(row)]));
 }
 
 // /////////////////////////////////////////////
