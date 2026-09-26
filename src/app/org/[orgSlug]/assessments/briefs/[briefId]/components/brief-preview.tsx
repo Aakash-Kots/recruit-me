@@ -1,5 +1,7 @@
+import { AssessmentFormat } from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
+import { describeTimedFormat } from "@/lib/helpers/assessments/describe-timed-format";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
@@ -44,8 +46,18 @@ export function BriefPreview({ workspaceName, detail }: BriefPreviewProps) {
             {detail.brief.title}
           </h3>
           <span className="text-muted-foreground font-mono text-xs">
-            ~{detail.brief.expectedHours} hours of work ·{" "}
-            {detail.brief.deadlineDays} days to submit
+            {detail.brief.format === AssessmentFormat.Timed &&
+            detail.brief.timeLimitMinutes !== null ? (
+              describeTimedFormat({
+                timeLimitMinutes: detail.brief.timeLimitMinutes,
+                startWindowHours: detail.brief.startWindowHours,
+              })
+            ) : (
+              <>
+                ~{detail.brief.expectedHours} hours of work ·{" "}
+                {detail.brief.deadlineDays} days to submit
+              </>
+            )}
           </span>
 
           {detail.brief.stackTags.length === 0 ? null : (

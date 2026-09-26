@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
+  AssessmentFormat,
 } from "@/lib/enums/assessments";
 import { describeBriefMeta } from "@/lib/helpers/assessments/describe-brief-meta";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
@@ -20,6 +21,9 @@ const BRIEF: AssessmentBriefSummary = {
   stackTags: ["TypeScript"],
   templateRepositoryFullName: null,
   environment: AssessmentEnvironment.Workbench,
+  format: AssessmentFormat.TakeHome,
+  timeLimitMinutes: null,
+  startWindowHours: null,
   version: 3,
   criterionCount: 5,
   firstIssuedAt: null,
@@ -60,5 +64,30 @@ describe("describeBriefMeta", () => {
     });
 
     expect(meta[3]).toBe("Their own machine");
+  });
+
+  test("states a timed brief's limit and start window in place of hours and days", () => {
+    const meta = describeBriefMeta({
+      ...BRIEF,
+      format: AssessmentFormat.Timed,
+      timeLimitMinutes: 90,
+      startWindowHours: 72,
+    });
+
+    expect(meta.slice(0, 2)).toEqual(["90 min timed", "start within 3 days"]);
+  });
+
+  test("falls back to the invitation expiry when a timed brief has no window", () => {
+    const meta = describeBriefMeta({
+      ...BRIEF,
+      format: AssessmentFormat.Timed,
+      timeLimitMinutes: 60,
+      startWindowHours: null,
+    });
+
+    expect(meta.slice(0, 2)).toEqual([
+      "60 min timed",
+      "start before invite expires",
+    ]);
   });
 });

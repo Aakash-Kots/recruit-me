@@ -143,3 +143,19 @@ export class AssessmentDueBeforeInvitationExpiryError extends AppError {
     super("ASSESSMENT_DUE_BEFORE_INVITATION_EXPIRY", message);
   }
 }
+
+/** A timed assessment was issued with a due date, which only take-homes carry. */
+export class AssessmentTimedDueAtNotAllowedError extends AppError {
+  constructor(
+    message = "A timed assessment has no due date: its clock starts when the candidate presses Start",
+  ) {
+    super("ASSESSMENT_TIMED_DUE_AT_NOT_ALLOWED", message);
+  }
+}
+
+/** A timed brief was issued before candidates can start a timed assessment. */
+export class AssessmentTimedFormatUnavailableError extends AppError {
+  constructor(message = "Timed assessments can't be issued yet") {
+    super("ASSESSMENT_TIMED_FORMAT_UNAVAILABLE", message);
+  }
+}

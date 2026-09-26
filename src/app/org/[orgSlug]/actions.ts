@@ -524,6 +524,9 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
       environment: input.environment,
+      format: input.format,
+      timeLimitMinutes: input.timeLimitMinutes,
+      startWindowHours: input.startWindowHours,
     }),
 });
 

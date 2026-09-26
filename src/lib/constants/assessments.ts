@@ -4,6 +4,7 @@ import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentEvidenceTab,
+  AssessmentFormat,
   AssessmentStatus,
   AssessmentTimeWindowKind,
   CheckRunConclusion,
@@ -97,6 +98,29 @@ export const ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS = 30;
 
 /** Days to the deadline a new brief starts with. */
 export const ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS = 7;
+
+/** Shortest working time a timed brief may set, in minutes. */
+export const ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES = 30;
+
+/** Longest working time a timed brief may set, in minutes. */
+export const ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES = 240;
+
+/** Working time a brief starts with when it is switched to timed, in minutes. */
+export const ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES = 90;
+
+/** One-click time limits offered in the brief editor, in minutes. */
+export const ASSESSMENT_TIMED_TIME_LIMIT_PRESETS: readonly number[] = [60, 90, 120, 180];
+
+/** Shortest start window a timed brief may set, in hours. */
+export const ASSESSMENT_MIN_START_WINDOW_HOURS = 1;
+
+/** Longest start window a timed brief may set, in hours. */
+export const ASSESSMENT_MAX_START_WINDOW_HOURS = 168;
+
+// Provisioning and the GitHub invite take real time, so a candidate who
+// accepts just before the invitation lapses must still be able to start.
+/** Least time between accepting a timed assessment and its start-by, in milliseconds. */
+export const ASSESSMENT_MIN_START_WINDOW_MS = 60 * 60 * 1000;
 
 // Deadlines before this instant stay display-only, so assessments issued before
 // invitations existed never expire. Must not be earlier than the deploy or the
@@ -543,6 +567,12 @@ export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string
   [AssessmentEnvironment.Local]: "Their own machine",
   [AssessmentEnvironment.Workbench]: "Browser workbench",
   [AssessmentEnvironment.OwnHarness]: "Their own machine, instrumented",
+};
+
+/** Display label for each assessment format. */
+export const ASSESSMENT_FORMAT_LABELS: Record<AssessmentFormat, string> = {
+  [AssessmentFormat.TakeHome]: "Take-home",
+  [AssessmentFormat.Timed]: "Timed",
 };
 
 /** The environment in a word or two, for a caption. */

@@ -109,6 +109,13 @@ export enum AssessmentEnvironment {
   OwnHarness = "own_harness",
 }
 
+// Mirrors the `assessment_format` pgEnum in schema.ts.
+/** How the candidate's time is bounded: days to submit, or a fixed clock from Start. */
+export enum AssessmentFormat {
+  TakeHome = "take_home",
+  Timed = "timed",
+}
+
 /** Sub-pages nested under one business assessment, as the last path segment of each. */
 export enum AssessmentView {
   Events = "events",

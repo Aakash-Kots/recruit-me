@@ -43,6 +43,8 @@ import {
   RoleStageNotFoundError,
   RoleStageRequiredError,
 } from "@/lib/errors/roles";
+import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
@@ -396,6 +398,11 @@ export function buildActionTools({
         if (brief.status !== AssessmentBriefStatus.Active) {
           throw new BriefNotActiveError("Only an active brief can be issued");
         }
+        // Refused here too, so the recruiter never sees a card bound to fail.
+        assertTimedBriefIssuable({
+          format: toAssessmentFormat(brief.format),
+          hasDueAt: input.dueInDays !== null,
+        });
 
         const expiresInDays =
           input.expiresInDays ?? ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS;

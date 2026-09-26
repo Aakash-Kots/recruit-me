@@ -2,6 +2,7 @@ import type {
   AssessmentBriefStatus,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentFormat,
   AssessmentRepositoryStatus,
   AssessmentStatus,
   AssessmentTimeWindowKind,
@@ -70,6 +71,11 @@ export type AssessmentBriefSummary = {
   stackTags: string[];
   templateRepositoryFullName: string | null;
   environment: AssessmentEnvironment;
+  format: AssessmentFormat;
+  /** Minutes of working time from Start; null for a take-home. */
+  timeLimitMinutes: number | null;
+  /** Hours after accepting a timed assessment by which it must be started; null means the invitation expiry. */
+  startWindowHours: number | null;
   version: number;
   criterionCount: number;
   /** Null until the brief has been issued at least once; editing then versions. */
@@ -273,6 +279,14 @@ export type AssessmentCandidateDetail = {
   displayTimeZone: string;
   /** Where the work happens, pinned from the brief when the assessment was issued. */
   environment: AssessmentEnvironment;
+  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  format: AssessmentFormat;
+  /** Minutes of working time from Start, pinned at issue; null for a take-home. */
+  timeLimitMinutes: number | null;
+  /** The start window pinned at issue; null means the invitation expiry. */
+  startWindowHours: number | null;
+  /** The instant a timed assessment must be started by, stamped at accept. */
+  startBy: Date | null;
   /** The disclosure the candidate is shown before accepting. */
   disclosure: AssessmentVisibilityDisclosure;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
@@ -692,6 +706,26 @@ export type ResolveAcceptedDueAtInput = {
   timeZone: string;
 };
 
+/** What accepting a timed assessment needs to resolve its start-by instant. */
+export type ResolveStartByInput = {
+  acceptedAt: Date;
+  startWindowHours: number | null;
+  invitationExpiresAt: Date | null;
+  timeZone: string;
+};
+
+/** The brief's format and whether the sender pinned a due date, checked before issuing. */
+export type AssertTimedBriefIssuableInput = {
+  format: AssessmentFormat;
+  hasDueAt: boolean;
+};
+
+/** A timed brief's working time and start window, to phrase for people. */
+export type DescribeTimedFormatInput = {
+  timeLimitMinutes: number;
+  startWindowHours: number | null;
+};
+
 /** An invitation's expiry and the zone it was set in, as a view reads it. */
 export type AssessmentInvitationView = {
   expiresAt: Date;
@@ -704,6 +738,12 @@ export type CandidateAssessmentGroups = {
   closed: AssessmentCandidateSummary[];
 };
 
+/** A brief's timed fields as saved, both null for a take-home. */
+export type TimedBriefFields = {
+  timeLimitMinutes: number | null;
+  startWindowHours: number | null;
+};
+
 // Numbers stay as typed strings, the way the inputs hold them, so a cleared
 // field reads as a change rather than as zero.
 /** The brief editor's unsaved field values. */
@@ -713,6 +753,9 @@ export type BriefEditorDraft = {
   expectedHours: string;
   deadlineDays: string;
   environment: AssessmentEnvironment;
+  format: AssessmentFormat;
+  timeLimitMinutes: string;
+  startWindowHours: string;
   stackTags: readonly string[];
   templateRepositoryFullName: string;
 };

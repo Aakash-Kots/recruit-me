@@ -10,7 +10,9 @@ import {
 } from "@/app/dashboard/actions";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
+import { describeTimedFormat } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import type { DescribeTimedFormatInput } from "@/lib/types/assessments";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -26,6 +28,8 @@ type AssessmentAcceptanceProps = {
   briefTitle: string;
   expectedHours: number;
   deadlineDays: number;
+  /** The timed terms, or null for a take-home whose budget is hours and days. */
+  timedFormat: DescribeTimedFormatInput | null;
   /** Null for a legacy assessment issued before invitations had an expiry. */
   invitationExpiresAt: Date | null;
   /** A pinned due date, set by the sender rather than derived at acceptance. */
@@ -94,6 +98,7 @@ export function AssessmentAcceptance({
   briefTitle,
   expectedHours,
   deadlineDays,
+  timedFormat,
   invitationExpiresAt,
   dueAt,
   displayTimeZone,
@@ -140,7 +145,9 @@ export function AssessmentAcceptance({
         <span className="text-muted-foreground text-xs">{workspaceName}</span>
         <h1 className="text-2xl font-semibold tracking-tight">{briefTitle}</h1>
         <span className="text-muted-foreground font-mono text-xs">
-          ~{expectedHours} hours of work · {deadlineDays} days to submit
+          {timedFormat === null
+            ? `~${expectedHours} hours of work · ${deadlineDays} days to submit`
+            : describeTimedFormat(timedFormat)}
         </span>
         {invitationExpiresAt === null ? null : (
           <span className="text-muted-foreground font-mono text-xs">
@@ -168,6 +175,14 @@ export function AssessmentAcceptance({
         Using AI tools is expected. The rubric asks about your reasoning, so be
         ready to explain the choices behind what you submit.
       </p>
+
+      {timedFormat === null ? null : (
+        <p className="text-muted-foreground text-sm text-pretty">
+          The clock starts when you press Start, not when you accept.
+          You&apos;ll get read access to the repository first so you can look
+          around.
+        </p>
+      )}
 
       {disclosure}
 

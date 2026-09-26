@@ -13,15 +13,16 @@ import type { Assessment } from "@/server/db/types";
 /* Types */
 // /////////////////////////////////////////////
 
-// Extra columns some transitions set in the same atomic write: dueAt at accept,
-// disclosureVersion at accept, the head commit at submit, provisioningError when a
-// run gives up. Which milestone is stamped follows from `to`; only its instant
-// may be passed in.
+// Extra columns some transitions set in the same atomic write: dueAt, startBy
+// and disclosureVersion at accept, the head commit at submit, provisioningError
+// when a run gives up. Which milestone is stamped follows from `to`; only its
+// instant may be passed in.
 type TransitionAssessmentInput = {
   assessmentId: string;
   to: AssessmentStatus;
   expectedFrom: AssessmentStatus;
   dueAt?: Date | null;
+  startBy?: Date;
   disclosureVersion?: number;
   submissionHeadSha?: string;
   provisioningError?: string | null;
@@ -68,6 +69,7 @@ export async function transitionAssessment({
   to,
   expectedFrom,
   dueAt,
+  startBy,
   disclosureVersion,
   submissionHeadSha,
   provisioningError,
@@ -87,6 +89,7 @@ export async function transitionAssessment({
       status: to,
       ...(milestone ? { [milestone]: stampedAt } : {}),
       ...(dueAt !== undefined ? { dueAt } : {}),
+      ...(startBy !== undefined ? { startBy } : {}),
       ...(disclosureVersion !== undefined ? { disclosureVersion } : {}),
       ...(submissionHeadSha !== undefined ? { submissionHeadSha } : {}),
       ...(provisioningError !== undefined ? { provisioningError } : {}),
