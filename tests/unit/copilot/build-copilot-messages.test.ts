@@ -9,7 +9,11 @@ import {
   CopilotToolName,
 } from "@/lib/enums/copilot";
 import { buildCopilotMessages } from "@/lib/helpers/copilot/build-copilot-messages";
-import type { CopilotActionView, CopilotEntity } from "@/lib/schemas";
+import type {
+  CopilotActionPreview,
+  CopilotActionView,
+  CopilotEntity,
+} from "@/lib/schemas";
 import type { ToolCompletionMessage } from "@/lib/types/ai";
 import type { CopilotHistoryMessage } from "@/lib/types/copilot";
 
@@ -552,6 +556,38 @@ describe("buildCopilotMessages", () => {
     expect(content).toContain(
       "Confirmed by the recruiter at 2026-09-26T10:05:00.000Z. Priya Shah is now at Take-home.",
     );
+  });
+
+  test("a confirmed completion replays the stage its lead moved to, or none", () => {
+    const preview: CopilotActionPreview = {
+      kind: CopilotActionKind.CompleteAssessment,
+      candidateName: "Priya Shah",
+      roleName: "Backend Engineer",
+      briefTitle: "Rate limiter",
+      fromStage: { id: "stage_2", name: "Take-home" },
+      toStage: { id: "stage_3", name: "Onsite" },
+    };
+    const completion: CopilotActionView = {
+      ...PENDING_MOVE,
+      status: CopilotActionStatus.Confirmed,
+      preview,
+      outcome: {
+        kind: CopilotActionKind.CompleteAssessment,
+        assessmentId: "asmt_1",
+        leadId: "lead_1",
+      },
+      decidedAt: NOW,
+    };
+
+    expect(replayedProposal(completion)).toContain(
+      "Assessment asmt_1 was completed and lead lead_1 moved to Onsite.",
+    );
+    expect(
+      replayedProposal({
+        ...completion,
+        preview: { ...preview, toStage: null },
+      }),
+    ).toContain("Assessment asmt_1 was completed.");
   });
 
   test("dismissed and failed proposals replay that nothing happened", () => {

@@ -88,6 +88,7 @@ import { CallKind, CallLinkKind } from "@/lib/enums/calls";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
+  AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { ChunkType } from "@/lib/enums/chunks";
 import {
@@ -153,6 +154,8 @@ import {
   CopilotActionKind,
   CopilotActionStatus,
   CopilotClientFrameKind,
+  CopilotCompareField,
+  CopilotCompareKind,
   CopilotEntityKind,
   CopilotHistoryScope,
   CopilotMessagePayloadKind,
@@ -162,6 +165,10 @@ import {
 } from "@/lib/enums/copilot";
 import {
   COPILOT_ACCESS_TOKEN_AUDIENCE,
+  COPILOT_CANDIDATE_QUERY_MAX_CHARS,
+  COPILOT_COMPARE_FIELDS,
+  COPILOT_COMPARE_MAX_SUBJECTS,
+  COPILOT_COMPARE_MIN_SUBJECTS,
   COPILOT_ENTITY_SEARCH_LIMIT_MAX,
   COPILOT_ENTITY_SEARCH_QUERY_MAX_CHARS,
   COPILOT_FOCUS_MAX_REFS,
@@ -4201,6 +4208,101 @@ export const copilotBriefInputSchema = z.object({
 });
 export type CopilotBriefInput = z.infer<typeof copilotBriefInputSchema>;
 
+/** The workspace's tracked candidates, filtered and paged. */
+export const listCandidatesInputSchema = z.object({
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(COPILOT_CANDIDATE_QUERY_MAX_CHARS)
+    .nullable()
+    .describe("Only candidates whose name or headline contains this text."),
+  roleId: copilotEntityIdSchema
+    .nullable()
+    .describe("Only candidates with a lead in this role."),
+  leadStatus: z
+    .enum(LeadStatus)
+    .nullable()
+    .describe("Only candidates with at least one lead in this status."),
+  cursor: z.string().nullable(),
+  limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
+});
+export type ListCandidatesToolInput = z.infer<typeof listCandidatesInputSchema>;
+
+/** The one tracked candidate a tool reads. */
+export const copilotCandidateInputSchema = z.object({
+  candidateProfileId: copilotEntityIdSchema.describe(
+    "The candidate's id, from search_workspace, list_candidates or the pinned context.",
+  ),
+});
+export type CopilotCandidateInput = z.infer<typeof copilotCandidateInputSchema>;
+
+// Days, not an instant: the model reckons "this week" more reliably than it
+// writes a timestamp, and the turn's clock turns it into one.
+/** The workspace's assessments, newest activity first, filtered. */
+export const listAssessmentsInputSchema = z.object({
+  status: z.enum(AssessmentStatus).nullable(),
+  briefId: copilotEntityIdSchema
+    .nullable()
+    .describe("Only assessments issued from this brief."),
+  updatedWithinDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(365)
+    .nullable()
+    .describe("Only assessments with activity in the last this-many days."),
+  needsHumanReview: z
+    .boolean()
+    .nullable()
+    .describe(
+      "True for only submitted assessments nobody has scored yet; null for no filter.",
+    ),
+  limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
+});
+export type ListAssessmentsToolInput = z.infer<
+  typeof listAssessmentsInputSchema
+>;
+
+/** Two to four assessments or candidates to lay side by side, in the order given. */
+export const compareInputSchema = z
+  .object({
+    kind: z.enum(CopilotCompareKind),
+    ids: z
+      .array(copilotEntityIdSchema)
+      .min(COPILOT_COMPARE_MIN_SUBJECTS)
+      .max(COPILOT_COMPARE_MAX_SUBJECTS)
+      .describe(
+        "Assessment ids or candidate ids, matching kind, in the order to show them.",
+      ),
+    fields: z
+      .array(z.enum(CopilotCompareField))
+      .min(1)
+      .nullable()
+      .describe("The rows to show; null for every field of the kind."),
+  })
+  .superRefine((input, context) => {
+    const allowed = COPILOT_COMPARE_FIELDS[input.kind];
+    const foreign = (input.fields ?? []).filter(
+      (field) => !allowed.includes(field),
+    );
+    if (foreign.length > 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["fields"],
+        message: `Not a ${input.kind} field: ${foreign.join(", ")}. Use one of: ${allowed.join(", ")}.`,
+      });
+    }
+    if (new Set(input.ids).size !== input.ids.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["ids"],
+        message: "Each id may appear once.",
+      });
+    }
+  });
+export type CompareToolInput = z.infer<typeof compareInputSchema>;
+
 /** Propose moving a lead to another stage of its own role. */
 export const moveLeadStageInputSchema = copilotLeadInputSchema.extend({
   toStageId: copilotEntityIdSchema.describe(
@@ -4268,6 +4370,58 @@ export const issueAssessmentInputSchema = copilotLeadInputSchema.extend({
     ),
 });
 export type IssueAssessmentToolInput = z.infer<typeof issueAssessmentInputSchema>;
+
+// Null keeps a field as it is, so a proposal names only what it changes.
+/** Propose renaming, re-describing, re-categorising, opening or closing a role. */
+export const updateRoleInputSchema = z.object({
+  roleId: copilotEntityIdSchema.describe(
+    "The role's id, from search_workspace or list_roles.",
+  ),
+  name: z.string().trim().min(1).max(ROLE_NAME_MAX_CHARACTERS).nullable(),
+  description: z
+    .string()
+    .trim()
+    .max(ROLE_DESCRIPTION_MAX_CHARACTERS)
+    .nullable()
+    .describe("Null keeps it; an empty string clears it."),
+  category: z.enum(RoleCategory).nullable(),
+  status: z.enum(RoleStatus).nullable(),
+});
+export type UpdateRoleToolInput = z.infer<typeof updateRoleInputSchema>;
+
+/** Propose rewriting a role's whole stage list, saying where displaced leads go. */
+export const editRoleStagesInputSchema = z.object({
+  roleId: copilotEntityIdSchema.describe(
+    "The role's id, from search_workspace or list_roles.",
+  ),
+  stages: z
+    .array(roleStageEditSchema)
+    .min(1)
+    .max(ROLE_STAGE_MAX_COUNT)
+    .describe(
+      "The complete new stage list in board order. Keep a stage by passing its id from get_role_pipeline; pass id null for a new one. A stage left out is deleted.",
+    ),
+  reassignments: z
+    .array(stageReassignmentSchema)
+    .describe(
+      "For each deleted stage that still holds leads, the kept stage they move to.",
+    ),
+});
+export type EditRoleStagesToolInput = z.infer<typeof editRoleStagesInputSchema>;
+
+/** Propose closing a workspace assessment, optionally moving its lead to a stage. */
+export const completeAssessmentInputSchema = copilotAssessmentInputSchema.extend(
+  {
+    toStageId: copilotEntityIdSchema
+      .nullable()
+      .describe(
+        "A stage of the lead's role to move them to, from get_lead; null to leave them where they are.",
+      ),
+  },
+);
+export type CompleteAssessmentToolInput = z.infer<
+  typeof completeAssessmentInputSchema
+>;
 
 // /////////////////////////////////////////////
 /* Copilot — persistence */
@@ -4345,6 +4499,30 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     expiresInDays: z.number().int(),
     dueInDays: z.number().int().nullable(),
   }),
+  // An absent field is left as it stands at confirm, not reset to the proposal's view.
+  z.object({
+    kind: z.literal(CopilotActionKind.UpdateRole),
+    roleId: z.string(),
+    name: z.string().optional(),
+    description: z.string().nullable().optional(),
+    category: z.enum(RoleCategory).optional(),
+    status: z.enum(RoleStatus).optional(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.EditRoleStages),
+    roleId: z.string(),
+    stages: z.array(roleStageEditSchema),
+    reassignments: z.array(stageReassignmentSchema),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CancelAssessment),
+    assessmentId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CompleteAssessment),
+    assessmentId: z.string(),
+    toStageId: z.string().nullable(),
+  }),
 ]);
 export type CopilotActionInput = z.infer<typeof copilotActionInputSchema>;
 
@@ -4354,6 +4532,34 @@ export const copilotActionStageSchema = z.object({
   name: z.string(),
 });
 export type CopilotActionStage = z.infer<typeof copilotActionStageSchema>;
+
+/** One stage of a role's list as a stage-edit preview shows it; a new stage has no id. */
+export const copilotActionStageEditSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string(),
+  kind: z.enum(RoleStageKind),
+});
+export type CopilotActionStageEdit = z.infer<typeof copilotActionStageEditSchema>;
+
+/** A stage an edit deletes, with where the leads still in it will go. */
+export const copilotActionStageRemovalSchema = z.object({
+  stage: copilotActionStageSchema,
+  leadCount: z.number().int(),
+  /** Null when the stage is empty, so nobody needs to move. */
+  movesTo: copilotActionStageSchema.nullable(),
+});
+export type CopilotActionStageRemoval = z.infer<
+  typeof copilotActionStageRemovalSchema
+>;
+
+/** One role field an edit changes, before and after. */
+export const copilotActionRoleTextChangeSchema = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+});
+export type CopilotActionRoleTextChange = z.infer<
+  typeof copilotActionRoleTextChangeSchema
+>;
 
 // Server-written labels and the state the preflight saw; the card renders only
 // this, never model text, and move and status compare against it on confirm.
@@ -4408,6 +4614,45 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     /** The brief's own window, which sets the due date at acceptance when none is given. */
     briefDeadlineDays: z.number().int(),
   }),
+  // Each field is null when the edit leaves it alone; the from side is checked on confirm.
+  z.object({
+    kind: z.literal(CopilotActionKind.UpdateRole),
+    roleName: z.string(),
+    name: copilotActionRoleTextChangeSchema.nullable(),
+    description: copilotActionRoleTextChangeSchema.nullable(),
+    category: z
+      .object({ from: z.enum(RoleCategory), to: z.enum(RoleCategory) })
+      .nullable(),
+    status: z
+      .object({ from: z.enum(RoleStatus), to: z.enum(RoleStatus) })
+      .nullable(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.EditRoleStages),
+    roleName: z.string(),
+    /** The list as the preflight read it, which confirm requires to be unchanged. */
+    before: z.array(copilotActionStageEditSchema),
+    after: z.array(copilotActionStageEditSchema),
+    removals: z.array(copilotActionStageRemovalSchema),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CancelAssessment),
+    candidateName: z.string(),
+    roleName: z.string(),
+    briefTitle: z.string(),
+    fromStatus: z.enum(AssessmentStatus),
+    /** Work had started, so cancelling also freezes the repository. */
+    freezesRepository: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CompleteAssessment),
+    candidateName: z.string(),
+    roleName: z.string(),
+    briefTitle: z.string(),
+    fromStage: copilotActionStageSchema,
+    /** Null when the lead stays where it is. */
+    toStage: copilotActionStageSchema.nullable(),
+  }),
 ]);
 export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
 
@@ -4442,6 +4687,23 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
     invitationExpiresAt: z.iso.datetime(),
     dueAt: z.iso.datetime().nullable(),
     timeZone: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.UpdateRole),
+    roleId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.EditRoleStages),
+    roleId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CancelAssessment),
+    assessmentId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.CompleteAssessment),
+    assessmentId: z.string(),
+    leadId: z.string(),
   }),
 ]);
 export type CopilotActionOutcome = z.infer<typeof copilotActionOutcomeSchema>;

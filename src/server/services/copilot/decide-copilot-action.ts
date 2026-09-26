@@ -1,6 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays } from "date-fns";
 import { and, eq, gt } from "drizzle-orm";
+import { ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import {
   CopilotActionDecision,
@@ -8,7 +9,9 @@ import {
   CopilotActionStatus,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import { LeadSource } from "@/lib/enums/leads";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { AppError } from "@/lib/errors/common";
 import {
   CopilotActionNotFoundError,
@@ -16,7 +19,11 @@ import {
   CopilotReadOnlyError,
 } from "@/lib/errors/copilot";
 import { LeadNotFoundError } from "@/lib/errors/leads";
+import { RoleNotFoundError } from "@/lib/errors/roles";
+import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
+import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
+import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
 import type {
   CopilotActionInput,
   CopilotActionOutcome,
@@ -25,6 +32,10 @@ import type {
 } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { copilotAction } from "@/server/db/schema";
+import type { Assessment, Role } from "@/server/db/types";
+import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
+import { completeAssessment } from "@/server/services/assessments/complete-assessment";
+import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
 import {
   resolveCopilotThreadAccess,
@@ -36,6 +47,12 @@ import { findLeadForOrganization } from "@/server/services/leads/helpers";
 import { moveLead } from "@/server/services/leads/move-lead";
 import { setLeadStatus } from "@/server/services/leads/set-lead-status";
 import { createRole } from "@/server/services/roles/create-role";
+import {
+  findRoleForOrganization,
+  listRoleStageSummaries,
+} from "@/server/services/roles/helpers";
+import { updateRole } from "@/server/services/roles/update-role";
+import { updateRoleStages } from "@/server/services/roles/update-role-stages";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -76,6 +93,20 @@ type AssertLeadUnchangedInput = {
   database: DbOrTransaction;
 };
 
+type AssertRoleUnchangedInput = {
+  organizationId: string;
+  roleId: string;
+  preview: CopilotActionPreview;
+  database: DbOrTransaction;
+};
+
+type AssertAssessmentUnchangedInput = {
+  organizationId: string;
+  assessmentId: string;
+  preview: CopilotActionPreview;
+  database: DbOrTransaction;
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -104,7 +135,7 @@ async function readCopilotAction({
 
 // The services would happily apply a move from wherever the lead now stands, which
 // is not the change the recruiter was shown, so the card's snapshot is checked first.
-/** Refuse a move or status change whose lead no longer matches the card. */
+/** Refuse a move, status change or completing move whose lead no longer matches the card. */
 async function assertLeadUnchanged({
   organizationId,
   leadId,
@@ -114,7 +145,8 @@ async function assertLeadUnchanged({
   const row = await findLeadForOrganization({ organizationId, leadId, database });
   if (row === null) throw new LeadNotFoundError();
   if (
-    preview.kind === CopilotActionKind.MoveLeadStage &&
+    (preview.kind === CopilotActionKind.MoveLeadStage ||
+      preview.kind === CopilotActionKind.CompleteAssessment) &&
     row.currentStageId !== preview.fromStage.id
   ) {
     throw new CopilotActionStaleError(
@@ -129,6 +161,91 @@ async function assertLeadUnchanged({
       `${preview.candidateName} is now ${LEAD_STATUS_LABELS[toLeadStatus(row.status)].toLowerCase()}`,
     );
   }
+}
+
+// A role edit names only the fields it changes, so only those are checked: an edit
+// to another field since the proposal is kept, not reverted to the card's view.
+/** Refuse a role or stage edit whose role no longer matches the card, returning the row. */
+async function assertRoleUnchanged({
+  organizationId,
+  roleId,
+  preview,
+  database,
+}: AssertRoleUnchangedInput): Promise<Role> {
+  const row = await findRoleForOrganization({ organizationId, roleId, database });
+  if (row === null) throw new RoleNotFoundError();
+  if (preview.kind === CopilotActionKind.UpdateRole) {
+    const isStale =
+      (preview.name !== null && row.name !== preview.name.from) ||
+      (preview.description !== null &&
+        row.description !== preview.description.from) ||
+      (preview.category !== null &&
+        toRoleCategory(row.category) !== preview.category.from) ||
+      (preview.status !== null &&
+        toRoleStatus(row.status) !== preview.status.from);
+    if (isStale) {
+      throw new CopilotActionStaleError(
+        `${preview.roleName} has been edited since this was proposed`,
+      );
+    }
+  }
+  if (preview.kind === CopilotActionKind.EditRoleStages) {
+    const stages = await listRoleStageSummaries({ roleId, database });
+    const isStale =
+      stages.length !== preview.before.length ||
+      stages.some(
+        (stage, index) =>
+          stage.id !== preview.before[index]?.id ||
+          stage.name !== preview.before[index]?.name ||
+          stage.kind !== preview.before[index]?.kind,
+      );
+    if (isStale) {
+      throw new CopilotActionStaleError(
+        `${preview.roleName}'s stages have changed since this was proposed`,
+      );
+    }
+  }
+  return row;
+}
+
+/** Refuse a cancel or completion whose assessment no longer matches the card, returning the row. */
+async function assertAssessmentUnchanged({
+  organizationId,
+  assessmentId,
+  preview,
+  database,
+}: AssertAssessmentUnchangedInput): Promise<Assessment> {
+  const row = await findAssessmentForOrganization({
+    organizationId,
+    assessmentId,
+    database,
+  });
+  if (row === null) throw new AssessmentNotFoundError();
+  const status = toAssessmentStatus(row.status);
+  if (
+    preview.kind === CopilotActionKind.CancelAssessment &&
+    status !== preview.fromStatus
+  ) {
+    throw new CopilotActionStaleError(
+      `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
+    );
+  }
+  if (preview.kind === CopilotActionKind.CompleteAssessment) {
+    if (status !== AssessmentStatus.Submitted) {
+      throw new CopilotActionStaleError(
+        `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
+      );
+    }
+    if (preview.toStage !== null) {
+      await assertLeadUnchanged({
+        organizationId,
+        leadId: row.leadId,
+        preview,
+        database,
+      });
+    }
+  }
+  return row;
 }
 
 // Each branch runs the same domain service the app's own buttons call, as the
@@ -231,6 +348,78 @@ async function executeCopilotAction({
         ).toISOString(),
         dueAt: issued.dueAt?.toISOString() ?? null,
         timeZone,
+      };
+    }
+    case CopilotActionKind.UpdateRole: {
+      const row = await assertRoleUnchanged({
+        organizationId,
+        roleId: input.roleId,
+        preview,
+        database,
+      });
+      await updateRole({
+        organizationId,
+        actorUserId,
+        roleId: row.id,
+        name: input.name ?? row.name,
+        description:
+          input.description === undefined ? row.description : input.description,
+        category: input.category ?? toRoleCategory(row.category),
+        status: input.status ?? toRoleStatus(row.status),
+        database,
+      });
+      return { kind: input.kind, roleId: row.id };
+    }
+    case CopilotActionKind.EditRoleStages:
+      await assertRoleUnchanged({
+        organizationId,
+        roleId: input.roleId,
+        preview,
+        database,
+      });
+      await updateRoleStages({
+        organizationId,
+        actorUserId,
+        roleId: input.roleId,
+        stages: input.stages,
+        reassignments: input.reassignments,
+        database,
+      });
+      return { kind: input.kind, roleId: input.roleId };
+    case CopilotActionKind.CancelAssessment:
+      await assertAssessmentUnchanged({
+        organizationId,
+        assessmentId: input.assessmentId,
+        preview,
+        database,
+      });
+      // Its freeze event goes out before this transaction commits; only the outcome
+      // write follows, so a freeze whose cancel then rolls back is a narrow window.
+      await cancelAssessment({
+        organizationId,
+        actorUserId,
+        assessmentId: input.assessmentId,
+        database,
+      });
+      return { kind: input.kind, assessmentId: input.assessmentId };
+    case CopilotActionKind.CompleteAssessment: {
+      const row = await assertAssessmentUnchanged({
+        organizationId,
+        assessmentId: input.assessmentId,
+        preview,
+        database,
+      });
+      await completeAssessment({
+        organizationId,
+        actorUserId,
+        assessmentId: input.assessmentId,
+        toStageId: input.toStageId,
+        database,
+      });
+      return {
+        kind: input.kind,
+        assessmentId: input.assessmentId,
+        leadId: row.leadId,
       };
     }
   }

@@ -1,7 +1,7 @@
 "use client";
 
-import { Brain } from "@phosphor-icons/react";
 import { CopilotFocusChips } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-chips";
+import { CopilotThinkingIndicator } from "@/app/org/[orgSlug]/copilot/components/copilot-thinking-indicator";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
@@ -56,18 +56,6 @@ function UserMessage({ message }: UserMessageProps) {
   );
 }
 
-// The model's raw reasoning is never shown: it is scratch work, often wrong or
-// half-formed, so the recruiter sees only that the round is still thinking.
-/** A pulsing "Thinking…" line for a round that has streamed no answer yet. */
-function ThinkingIndicator() {
-  return (
-    <p className="flex animate-pulse items-center gap-2 text-xs text-muted-foreground">
-      <Brain />
-      Thinking…
-    </p>
-  );
-}
-
 // One row per model round: a settled round that streamed no prose renders nothing,
 // so the thread shows no blank gap between tool cards.
 /** One round's Markdown answer, with thinking, streaming and failed affordances. */
@@ -80,7 +68,7 @@ function AssistantMessage({ message }: AssistantMessageProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      {isStreaming && text === "" && <ThinkingIndicator />}
+      {isStreaming && text === "" && <CopilotThinkingIndicator />}
       {text !== "" && <MarkdownContent content={text} />}
       {isStreaming && text !== "" && (
         <span className="inline-block h-4 w-2 animate-pulse rounded-sm bg-foreground/60" />

@@ -1,8 +1,8 @@
-import { and, desc, eq } from "drizzle-orm";
-import type { AssessmentStatus } from "@/lib/enums/assessments";
+import { and, desc, eq, gte, notExists } from "drizzle-orm";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { assessment } from "@/server/db/schema";
+import { assessment, assessmentHumanReview } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -17,6 +17,10 @@ type ListOrganizationAssessmentsInput = {
   status?: AssessmentStatus;
   /** Narrow to the assessments sent from one brief. */
   briefId?: string;
+  /** Narrow to the assessments with any activity at or after this instant. */
+  updatedSince?: Date;
+  /** When true, narrow to submitted work that no reviewer has scored yet. */
+  needsHumanReview?: boolean;
   database?: DbOrTransaction;
 };
 
@@ -30,6 +34,8 @@ export async function listOrganizationAssessments({
   actorUserId,
   status,
   briefId,
+  updatedSince,
+  needsHumanReview = false,
   database = dbRead,
 }: ListOrganizationAssessmentsInput): Promise<AssessmentSummary[]> {
   await assertOrganizationMember({
@@ -46,6 +52,20 @@ export async function listOrganizationAssessments({
         eq(assessment.organizationId, organizationId),
         status === undefined ? undefined : eq(assessment.status, status),
         briefId === undefined ? undefined : eq(assessment.briefId, briefId),
+        updatedSince === undefined
+          ? undefined
+          : gte(assessment.updatedAt, updatedSince),
+        needsHumanReview
+          ? and(
+              eq(assessment.status, AssessmentStatus.Submitted),
+              notExists(
+                database
+                  .select({ id: assessmentHumanReview.id })
+                  .from(assessmentHumanReview)
+                  .where(eq(assessmentHumanReview.assessmentId, assessment.id)),
+              ),
+            )
+          : undefined,
       ),
     )
     .orderBy(desc(assessment.updatedAt));

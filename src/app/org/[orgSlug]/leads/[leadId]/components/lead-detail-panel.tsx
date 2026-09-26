@@ -9,9 +9,11 @@ import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { CallFormMode } from "@/lib/enums/calls";
 import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import type { LeadCallControls } from "@/lib/types/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
+import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { requireWorkspace } from "@/server/organizations";
 import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
@@ -159,6 +161,18 @@ export async function LeadDetailPanel({
           </Card>
         </div>
       </div>
+
+      <CopilotContextPill
+        orgSlug={orgSlug}
+        focus={[
+          { kind: CopilotEntityKind.Lead, id: leadId },
+          {
+            kind: CopilotEntityKind.Candidate,
+            id: detail.candidate.candidateProfileId,
+          },
+        ]}
+        subjectLabel={detail.candidate.name}
+      />
     </div>
   );
 }

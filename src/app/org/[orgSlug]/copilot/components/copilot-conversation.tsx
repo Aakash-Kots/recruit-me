@@ -63,6 +63,7 @@ type CopilotSessionProps = CopilotConversationProps & {
 
 type CopilotMessageListProps = {
   turns: CopilotTurnView[];
+  isTurnActive: boolean;
   error: string | null;
   canRetry: boolean;
   onRetry: () => void;
@@ -101,6 +102,7 @@ const SKELETON_TURNS: readonly SkeletonTurn[] = [
 /** The scrolling message column, pinned to the newest row while the reader is at the bottom. */
 function CopilotMessageList({
   turns,
+  isTurnActive,
   error,
   canRetry,
   onRetry,
@@ -139,6 +141,7 @@ function CopilotMessageList({
             retry={
               canRetry && index === turns.length - 1 ? { error, onRetry } : null
             }
+            isLive={isTurnActive && index === turns.length - 1}
             viewer={viewer}
           />
         ))}
@@ -385,6 +388,7 @@ function CopilotSession({
         <>
           <CopilotMessageList
             turns={turns}
+            isTurnActive={isTurnActive}
             error={error}
             canRetry={canRetry}
             onRetry={handleRetry}
