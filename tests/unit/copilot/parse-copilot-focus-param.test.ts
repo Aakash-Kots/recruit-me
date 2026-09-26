@@ -9,10 +9,14 @@ import { parseCopilotFocusParam } from "@/lib/helpers/copilot/parse-copilot-focu
 
 describe("parseCopilotFocusParam", () => {
   test("maps each prefix to its entity kind, in order", () => {
-    expect(parseCopilotFocusParam("A:asm_1,P:prof_1,R:role_1")).toEqual([
+    expect(
+      parseCopilotFocusParam("A:asm_1,P:prof_1,R:role_1,L:lead_1,B:brief_1"),
+    ).toEqual([
       { kind: CopilotEntityKind.Assessment, id: "asm_1" },
       { kind: CopilotEntityKind.Candidate, id: "prof_1" },
       { kind: CopilotEntityKind.Role, id: "role_1" },
+      { kind: CopilotEntityKind.Lead, id: "lead_1" },
+      { kind: CopilotEntityKind.Brief, id: "brief_1" },
     ]);
   });
 

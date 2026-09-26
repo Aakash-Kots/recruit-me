@@ -4,7 +4,11 @@ import {
   COPILOT_REPLAY_RING_SIZE,
 } from "@/lib/constants/copilot";
 import { CopilotServerFrameKind } from "@/lib/enums/copilot";
-import type { CopilotEntityRef, CopilotServerFrame } from "@/lib/schemas";
+import type {
+  CopilotActionView,
+  CopilotEntityRef,
+  CopilotServerFrame,
+} from "@/lib/schemas";
 import { runCopilotTurn } from "@/server/services/copilot/run-copilot-turn";
 
 // /////////////////////////////////////////////
@@ -27,6 +31,13 @@ type StartCopilotTurnInput = {
   threadId: string;
   userText: string;
   focus: readonly CopilotEntityRef[];
+};
+
+type SendCopilotActionDecisionFailureInput = {
+  threadId: string;
+  socket: WSContext;
+  actionId: string;
+  message: string;
 };
 
 // /////////////////////////////////////////////
@@ -151,6 +162,45 @@ export function sendCopilotFailure(
       }),
     );
   }
+}
+
+// Ringed and fanned out like a turn frame, so every tab on the thread, the
+// decider's included, settles the card from the same server copy.
+/** Tell every socket watching a thread what became of one of its actions. */
+export function publishCopilotActionUpdate(
+  threadId: string,
+  action: CopilotActionView,
+): void {
+  const hub = hubs.get(threadId);
+  if (hub === undefined) return;
+  hub.seq += 1;
+  publish(hub, {
+    v: COPILOT_PROTOCOL_VERSION,
+    seq: hub.seq,
+    kind: CopilotServerFrameKind.ActionUpdated,
+    action,
+  });
+}
+
+// One socket, never ringed and never a turn failure: the refusal is the decider's
+// alone, and a `failed` frame would end a turn that may still be streaming.
+/** Report a decision the server refused before it touched the action. */
+export function sendCopilotActionDecisionFailure({
+  threadId,
+  socket,
+  actionId,
+  message,
+}: SendCopilotActionDecisionFailureInput): void {
+  if (socket.readyState !== 1) return;
+  socket.send(
+    JSON.stringify({
+      v: COPILOT_PROTOCOL_VERSION,
+      seq: hubs.get(threadId)?.seq ?? 0,
+      kind: CopilotServerFrameKind.ActionDecisionFailed,
+      actionId,
+      message,
+    }),
+  );
 }
 
 // Fire-and-forget: the turn owns its lifecycle and keeps running to persist even

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  CopilotActionKind,
+  CopilotActionStatus,
   CopilotEntityKind,
   CopilotMessagePayloadKind,
   CopilotMessageRole,
@@ -7,7 +9,7 @@ import {
   CopilotToolName,
 } from "@/lib/enums/copilot";
 import { buildCopilotMessages } from "@/lib/helpers/copilot/build-copilot-messages";
-import type { CopilotEntity } from "@/lib/schemas";
+import type { CopilotActionView, CopilotEntity } from "@/lib/schemas";
 import type { ToolCompletionMessage } from "@/lib/types/ai";
 import type { CopilotHistoryMessage } from "@/lib/types/copilot";
 
@@ -17,11 +19,31 @@ import type { CopilotHistoryMessage } from "@/lib/types/copilot";
 
 const ORGANIZATION_NAME = "Acme";
 
+const NOW = new Date("2026-09-26T12:00:00.000Z");
+
 const ASSESSMENT_ENTITY: CopilotEntity = {
   kind: CopilotEntityKind.Assessment,
   id: "0b8a3c0e-7d4e-4f7a-9a51-2f1d3c4b5a69",
   label: "Priya S.",
   sublabel: "Payments",
+};
+
+const PENDING_MOVE: CopilotActionView = {
+  id: "action_1",
+  callId: "call_move",
+  status: CopilotActionStatus.Pending,
+  preview: {
+    kind: CopilotActionKind.MoveLeadStage,
+    candidateName: "Priya Shah",
+    roleName: "Backend Engineer",
+    fromStage: { id: "stage_1", name: "Screen" },
+    toStage: { id: "stage_2", name: "Take-home" },
+  },
+  outcome: null,
+  errorMessage: null,
+  proposedAt: new Date("2026-09-26T10:00:00.000Z"),
+  expiresAt: new Date("2026-09-27T10:00:00.000Z"),
+  decidedAt: null,
 };
 
 // /////////////////////////////////////////////
@@ -37,6 +59,7 @@ function userRow(
     role: CopilotMessageRole.User,
     status: CopilotMessageStatus.Completed,
     payload: { kind: CopilotMessagePayloadKind.User, text },
+    action: null,
   };
 }
 
@@ -50,6 +73,7 @@ function userRowWithFocus(
     role: CopilotMessageRole.User,
     status: CopilotMessageStatus.Completed,
     payload: { kind: CopilotMessagePayloadKind.User, text, focus },
+    action: null,
   };
 }
 
@@ -64,6 +88,7 @@ function assistantRow(
     role: CopilotMessageRole.Assistant,
     status,
     payload: { kind: CopilotMessagePayloadKind.Text, text, reasoning },
+    action: null,
   };
 }
 
@@ -90,7 +115,39 @@ function toolRow(
       truncated: false,
       isError: parts.isError ?? false,
     },
+    action: null,
   };
+}
+
+function proposalRow(
+  ordinal: number,
+  action: CopilotActionView,
+): CopilotHistoryMessage {
+  return {
+    ...toolRow(ordinal, {
+      callId: action.callId,
+      name: CopilotToolName.MoveLeadStage,
+      args: { leadId: "lead_1", stageId: "stage_2" },
+      result: '{"actionId":"action_1","status":"pending"}',
+    }),
+    action,
+  };
+}
+
+/** The content of the one tool message a single-proposal turn replays with. */
+function replayedProposal(action: CopilotActionView): string {
+  const messages = buildCopilotMessages({
+    organizationName: ORGANIZATION_NAME,
+    now: NOW,
+    history: [
+      userRow(0, "move Priya to take-home"),
+      proposalRow(1, action),
+      assistantRow(2, "I proposed the move."),
+    ],
+  });
+  const toolResult = messages.find((message) => message.role === "tool");
+  if (toolResult?.role !== "tool") throw new Error("expected a tool result");
+  return stringContent(toolResult);
 }
 
 function stringContent(message: ToolCompletionMessage | undefined): string {
@@ -111,6 +168,7 @@ describe("buildCopilotMessages", () => {
   test("always opens with a single system turn", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [],
     });
     expect(messages).toHaveLength(1);
@@ -120,6 +178,7 @@ describe("buildCopilotMessages", () => {
   test("names the workspace in the system prompt as a quoted string", () => {
     const messages = buildCopilotMessages({
       organizationName: 'Acme "Hiring"',
+      now: NOW,
       history: [],
     });
     expect(messages[0]?.content).toContain('"Acme \\"Hiring\\""');
@@ -128,6 +187,7 @@ describe("buildCopilotMessages", () => {
   test("replays a user row with no focus as its bare text", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [userRowWithFocus(0, "who is this?", [])],
     });
     expect(messages[1]?.content).toBe("who is this?");
@@ -136,6 +196,7 @@ describe("buildCopilotMessages", () => {
   test("prefixes a user row's text with its pinned entities", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [userRowWithFocus(0, "summarise this", [ASSESSMENT_ENTITY])],
     });
     const content = stringContent(messages[1]);
@@ -150,6 +211,7 @@ describe("buildCopilotMessages", () => {
   test("escapes a label so it cannot close the pinned fence", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRowWithFocus(0, "who?", [
           {
@@ -170,6 +232,7 @@ describe("buildCopilotMessages", () => {
   test("rebuilds a plain question-and-answer turn", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [userRow(0, "what did they build?"), assistantRow(1, "a CLI.")],
     });
 
@@ -181,6 +244,7 @@ describe("buildCopilotMessages", () => {
   test("reconstructs a tool_calls block with its matching tool result and final answer", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         toolRow(1, {
@@ -230,6 +294,7 @@ describe("buildCopilotMessages", () => {
   test("rebuilds interleaved rounds as alternating assistant and tool messages", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "what did they build first?"),
         assistantRow(1, "Checking commits."),
@@ -280,6 +345,7 @@ describe("buildCopilotMessages", () => {
   test("skips empty segments and never replays reasoning to the model", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         assistantRow(
@@ -312,6 +378,7 @@ describe("buildCopilotMessages", () => {
   test("keeps a legacy turn with its answer row before the tools valid", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         assistantRow(1, "They opened with abc."),
@@ -336,6 +403,7 @@ describe("buildCopilotMessages", () => {
     const error = '{"error":{"code":"NOT_FOUND","message":"No such commit"}}';
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show commit zzz"),
         toolRow(1, {
@@ -359,6 +427,7 @@ describe("buildCopilotMessages", () => {
   test("replays unparseable arguments verbatim rather than re-encoding them", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "show the first commit"),
         toolRow(1, {
@@ -386,6 +455,7 @@ describe("buildCopilotMessages", () => {
   test("joins a failed turn's segment prose into one partial answer", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "did it pass?"),
         assistantRow(1, "Checking the review."),
@@ -406,6 +476,7 @@ describe("buildCopilotMessages", () => {
   test("drops a failed turn's tool rows and notes the gap so no tool_call is unpaired", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "did it pass?"),
         toolRow(1, {
@@ -426,6 +497,7 @@ describe("buildCopilotMessages", () => {
   test("emits only the question for a still-streaming trailing turn", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
+      now: NOW,
       history: [
         userRow(0, "first answered"),
         assistantRow(1, "here it is."),
@@ -436,5 +508,103 @@ describe("buildCopilotMessages", () => {
 
     expect(roles(messages)).toEqual(["system", "user", "assistant", "user"]);
     expect(messages[3]?.content).toBe("second in flight");
+  });
+
+  test("the system prompt says writes are proposals the recruiter confirms", () => {
+    const [system] = buildCopilotMessages({
+      organizationName: ORGANIZATION_NAME,
+      now: NOW,
+      history: [],
+    });
+    const content = stringContent(system);
+
+    expect(content).toContain("nothing happens until the recruiter confirms");
+    expect(content).toContain("Never claim a change is done.");
+    expect(content).toContain("Hiring decisions are the recruiter's.");
+  });
+
+  test("a pending proposal replays its id and that it awaits confirmation", () => {
+    const content = replayedProposal(PENDING_MOVE);
+
+    expect(content).toContain("UNTRUSTED DATA");
+    expect(content).toContain('"actionId":"action_1"');
+    expect(content).toContain("Awaiting the recruiter's confirmation.");
+    expect(content).not.toContain('"status":"pending"');
+  });
+
+  test("a pending proposal past its deadline replays as expired", () => {
+    const content = replayedProposal({
+      ...PENDING_MOVE,
+      expiresAt: new Date("2026-09-26T11:00:00.000Z"),
+    });
+
+    expect(content).toContain("Expired unconfirmed. Nothing changed.");
+  });
+
+  test("a confirmed proposal replays when it was confirmed and what it did", () => {
+    const content = replayedProposal({
+      ...PENDING_MOVE,
+      status: CopilotActionStatus.Confirmed,
+      outcome: { kind: CopilotActionKind.MoveLeadStage, leadId: "lead_1" },
+      decidedAt: new Date("2026-09-26T10:05:00.000Z"),
+    });
+
+    expect(content).toContain(
+      "Confirmed by the recruiter at 2026-09-26T10:05:00.000Z. Priya Shah is now at Take-home.",
+    );
+  });
+
+  test("dismissed and failed proposals replay that nothing happened", () => {
+    const dismissed = replayedProposal({
+      ...PENDING_MOVE,
+      status: CopilotActionStatus.Dismissed,
+      decidedAt: NOW,
+    });
+    const failed = replayedProposal({
+      ...PENDING_MOVE,
+      status: CopilotActionStatus.Failed,
+      errorMessage: "The lead has moved since this was proposed",
+      decidedAt: NOW,
+    });
+
+    expect(dismissed).toContain("Dismissed by the recruiter. Nothing changed.");
+    expect(failed).toContain(
+      "it failed: The lead has moved since this was proposed.",
+    );
+  });
+
+  test("a failed turn keeps its stored proposals and drops its reads", () => {
+    const messages = buildCopilotMessages({
+      organizationName: ORGANIZATION_NAME,
+      now: NOW,
+      history: [
+        userRow(0, "move Priya to take-home"),
+        assistantRow(1, "Looking up the lead."),
+        toolRow(2, {
+          callId: "call_read",
+          name: CopilotToolName.GetLead,
+          args: { leadId: "lead_1" },
+          result: "{}",
+        }),
+        proposalRow(3, PENDING_MOVE),
+        assistantRow(4, "", CopilotMessageStatus.Failed),
+      ],
+    });
+
+    expect(roles(messages)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "tool",
+      "assistant",
+    ]);
+    const toolCall = messages[2];
+    if (toolCall?.role !== "assistant") {
+      throw new Error("expected an assistant tool_calls turn at index 2");
+    }
+    expect(toolCall.content).toBe("Looking up the lead.");
+    expect(toolCall.tool_calls?.map((call) => call.id)).toEqual(["call_move"]);
+    expect(messages[3]).toMatchObject({ tool_call_id: "call_move" });
+    expect(messages[4]?.content).toContain("did not complete");
   });
 });

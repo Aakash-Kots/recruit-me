@@ -10,7 +10,10 @@ import type {
 } from "@/lib/types/copilot";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { copilotMessage, copilotThread, user } from "@/server/db/schema";
-import { resolveCopilotThreadAccess } from "@/server/services/copilot/helpers";
+import {
+  readCopilotThreadActions,
+  resolveCopilotThreadAccess,
+} from "@/server/services/copilot/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -56,7 +59,11 @@ export async function loadCopilotThread({
   });
 
   const [thread] = await database
-    .select({ title: copilotThread.title, authorName: user.name })
+    .select({
+      title: copilotThread.title,
+      createdAt: copilotThread.createdAt,
+      authorName: user.name,
+    })
     .from(copilotThread)
     .leftJoin(user, eq(user.id, copilotThread.createdByUserId))
     .where(
@@ -68,8 +75,13 @@ export async function loadCopilotThread({
     .limit(1);
   if (thread === undefined) throw new CopilotThreadNotFoundError();
 
+  const actionsByMessageId = await readCopilotThreadActions({
+    threadId,
+    database,
+  });
   const rows = await database
     .select({
+      id: copilotMessage.id,
       ordinal: copilotMessage.ordinal,
       status: copilotMessage.status,
       payload: copilotMessage.payload,
@@ -123,6 +135,7 @@ export async function loadCopilotThread({
           result: row.payload.result,
           truncated: row.payload.truncated,
           isError: row.payload.isError,
+          action: actionsByMessageId.get(row.id) ?? null,
         };
     }
   });
@@ -130,6 +143,7 @@ export async function loadCopilotThread({
   return {
     threadId,
     title: thread.title,
+    createdAt: thread.createdAt,
     access,
     authorName: thread.authorName,
     messages,

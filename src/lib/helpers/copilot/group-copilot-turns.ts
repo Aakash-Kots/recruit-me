@@ -1,6 +1,8 @@
+import { COPILOT_TOOL_EFFECT } from "@/lib/constants/copilot";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
+  CopilotToolEffect,
 } from "@/lib/enums/copilot";
 import type {
   CopilotMessageView,
@@ -24,6 +26,16 @@ function toTurnStatus(rows: CopilotMessageView[]): CopilotMessageStatus {
   return CopilotMessageStatus.Completed;
 }
 
+// A proposal the preflight refused stored no action, so it stays a step and its
+// error reads in the steps list like any other failed call.
+/** Whether a tool row renders as an action card rather than a step. */
+function isActionRow(row: CopilotToolMessageView): boolean {
+  return (
+    COPILOT_TOOL_EFFECT[row.name] === CopilotToolEffect.Propose &&
+    row.action !== null
+  );
+}
+
 // /////////////////////////////////////////////
 /* Helpers — export */
 // /////////////////////////////////////////////
@@ -44,7 +56,7 @@ export function groupCopilotTurns(
       index + 1,
       nextPromptIndex === -1 ? undefined : nextPromptIndex,
     );
-    const steps = answerRows.filter(
+    const tools = answerRows.filter(
       (row): row is CopilotToolMessageView =>
         row.kind === CopilotMessagePayloadKind.Tool,
     );
@@ -56,7 +68,8 @@ export function groupCopilotTurns(
     return [
       {
         user: message,
-        steps,
+        steps: tools.filter((row) => !isActionRow(row)),
+        actions: tools.filter(isActionRow),
         segments,
         status,
         durationMs:

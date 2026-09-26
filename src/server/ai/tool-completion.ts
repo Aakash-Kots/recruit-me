@@ -16,6 +16,7 @@ import type {
   ToolCompletionInput,
   ToolCompletionMessage,
   ToolDefinition,
+  ToolExecutionContext,
 } from "@/lib/types/ai";
 import { openrouter } from "@/server/ai/openrouter";
 import { recordLlmUsage } from "@/server/observability/record-llm-usage";
@@ -37,6 +38,7 @@ type StreamToolTurnsInput<TName extends string> = {
 type ExecuteToolInput = {
   tool: ToolDefinition;
   args: unknown;
+  context: ToolExecutionContext;
   maxChars: number;
 };
 
@@ -112,10 +114,11 @@ function readReasoningDelta(delta: object): string {
 async function executeTool({
   tool,
   args,
+  context,
   maxChars,
 }: ExecuteToolInput): Promise<ToolExecutionOutcome> {
   try {
-    const result = await tool.execute(args);
+    const result = await tool.execute(args, context);
     const serialised = JSON.stringify(result) ?? "null";
     return { ...truncateToolResult(serialised, maxChars), isError: false };
   } catch (error: unknown) {
@@ -262,6 +265,7 @@ async function* streamToolTurns<TName extends string>({
           : await executeTool({
               tool,
               args: parsed?.data,
+              context: { callId: call.id },
               maxChars: input.toolResultMaxChars,
             });
 

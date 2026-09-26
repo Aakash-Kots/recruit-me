@@ -18,6 +18,7 @@ export enum LeadStatus {
 export enum LeadSource {
   Search = "search",
   Manual = "manual",
+  Copilot = "copilot",
 }
 
 /** What one entry of a lead's timeline records. */

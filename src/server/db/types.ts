@@ -22,6 +22,7 @@ import type {
   candidateAgentCredential,
   candidateProfile,
   claimEvidence,
+  copilotAction,
   copilotMessage,
   copilotThread,
   githubAccount,
@@ -124,6 +125,8 @@ export type AssessmentAgentMessage = InferSelectModel<
 export type CopilotThread = InferSelectModel<typeof copilotThread>;
 
 export type CopilotMessage = InferSelectModel<typeof copilotMessage>;
+
+export type CopilotAction = InferSelectModel<typeof copilotAction>;
 
 export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
 

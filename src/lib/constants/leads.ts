@@ -26,6 +26,7 @@ export const LEAD_STATUS_TONES: Record<LeadStatus, StatePillTone> = {
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   [LeadSource.Search]: "Search",
   [LeadSource.Manual]: "Manual",
+  [LeadSource.Copilot]: "Copilot",
 };
 
 // A lead in any of these has left the board; it is listed under Closed and

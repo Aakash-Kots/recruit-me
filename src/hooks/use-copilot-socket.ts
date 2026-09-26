@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import {
   loadCopilotThreadAction,
   mintCopilotAccessAction,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/constants/copilot";
 import {
   CopilotAccessFailure,
+  type CopilotActionDecision,
   CopilotClientFrameKind,
   CopilotCloseCode,
   CopilotConnectionStatus,
@@ -56,6 +58,9 @@ const FORBIDDEN_REASON = "You no longer have access to this workspace.";
 const NOT_FOUND_REASON = "This chat no longer exists or is not yours to open.";
 
 const WATCHDOG_REASON = "Copilot stopped responding. Try again.";
+
+const DECISION_OFFLINE_REASON =
+  "Copilot is not connected, so nothing was sent. Try again once it reconnects.";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -186,6 +191,11 @@ export function useCopilotSocket({
       // provider/model/status reason the server diagnosed, invisible otherwise.
       if (parsed.data.kind === CopilotServerFrameKind.Failed) {
         console.error(`[copilot] turn failed: ${parsed.data.message}`);
+      }
+
+      // Only the deciding tab gets this, and the card itself just stops spinning.
+      if (parsed.data.kind === CopilotServerFrameKind.ActionDecisionFailed) {
+        toast.error(parsed.data.message);
       }
 
       dispatch({ kind: CopilotDispatchKind.ServerFrame, frame: parsed.data });
@@ -360,8 +370,34 @@ export function useCopilotSocket({
     );
   }, [reloadThread]);
 
+  // Never queued like a prompt: a decision replayed after a reconnect could land on
+  // a card the recruiter has since watched expire, so an offline click just says so.
+  const decideAction = useCallback(
+    (actionId: string, decision: CopilotActionDecision): void => {
+      const socket = socketRef.current;
+      if (socket === null || socket.readyState !== WebSocket.OPEN) {
+        toast.error(DECISION_OFFLINE_REASON);
+        return;
+      }
+      dispatch({
+        kind: CopilotDispatchKind.ActionDecisionSent,
+        actionId,
+        decision,
+      });
+      const frame: CopilotClientFrame = {
+        v: COPILOT_PROTOCOL_VERSION,
+        kind: CopilotClientFrameKind.ActionDecision,
+        actionId,
+        decision,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      };
+      socket.send(JSON.stringify(frame));
+    },
+    [],
+  );
+
   return useMemo(
-    () => ({ state, sendMessage, cancel, reconnect }),
-    [state, sendMessage, cancel, reconnect],
+    () => ({ state, sendMessage, cancel, reconnect, decideAction }),
+    [state, sendMessage, cancel, reconnect, decideAction],
   );
 }

@@ -1,10 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
+  CopilotActionKind,
+  CopilotActionStatus,
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
   CopilotToolName,
 } from "@/lib/enums/copilot";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
+import type { CopilotActionView } from "@/lib/schemas";
 import type {
   CopilotTextMessageView,
   CopilotToolMessageView,
@@ -57,6 +60,39 @@ function tool(
     result: "[]",
     truncated: false,
     isError: false,
+    action: null,
+  };
+}
+
+function proposal(
+  ordinal: number,
+  action: CopilotActionView | null,
+): CopilotToolMessageView {
+  return {
+    ...tool(ordinal),
+    name: CopilotToolName.AddLeadNote,
+    args: { leadId: "lead_1", body: "Strong on systems design." },
+    isError: action === null,
+    action,
+  };
+}
+
+function noteAction(callId: string): CopilotActionView {
+  return {
+    id: `action_${callId}`,
+    callId,
+    status: CopilotActionStatus.Pending,
+    preview: {
+      kind: CopilotActionKind.AddLeadNote,
+      candidateName: "Priya Shah",
+      roleName: "Backend Engineer",
+      body: "Strong on systems design.",
+    },
+    outcome: null,
+    errorMessage: null,
+    proposedAt: new Date("2026-09-26T10:00:00.000Z"),
+    expiresAt: new Date("2026-09-27T10:00:00.000Z"),
+    decidedAt: null,
   };
 }
 
@@ -109,6 +145,26 @@ describe("groupCopilotTurns", () => {
     expect(waitingOnTool?.status).toBe(CopilotMessageStatus.Streaming);
     expect(optimistic?.status).toBe(CopilotMessageStatus.Streaming);
     expect(optimistic?.segments).toEqual([]);
+  });
+
+  test("a stored proposal is an action card, not a step", () => {
+    const [turn] = groupCopilotTurns([
+      user(0),
+      tool(1),
+      proposal(2, noteAction("call_2")),
+      proposal(3, noteAction("call_3")),
+      text(4),
+    ]);
+
+    expect(turn?.steps.map((row) => row.ordinal)).toEqual([1]);
+    expect(turn?.actions.map((row) => row.ordinal)).toEqual([2, 3]);
+  });
+
+  test("a proposal the preflight refused stays a step", () => {
+    const [turn] = groupCopilotTurns([user(0), proposal(1, null), text(2)]);
+
+    expect(turn?.steps.map((row) => row.ordinal)).toEqual([1]);
+    expect(turn?.actions).toEqual([]);
   });
 
   test("drops rows that precede the first prompt", () => {

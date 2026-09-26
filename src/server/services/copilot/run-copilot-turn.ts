@@ -8,6 +8,7 @@ import {
   COPILOT_MAX_TOOL_TURNS,
   COPILOT_PROTOCOL_VERSION,
   COPILOT_TIMEOUT_MS,
+  COPILOT_TOOL_EFFECT,
   COPILOT_TOOL_RESULT_MAX_CHARS,
 } from "@/lib/constants/copilot";
 import { LlmCallStage, ToolCompletionEventKind } from "@/lib/enums/ai";
@@ -17,6 +18,7 @@ import {
   CopilotMessageStatus,
   CopilotServerFrameKind,
   CopilotThreadAccess,
+  CopilotToolEffect,
 } from "@/lib/enums/copilot";
 import { CopilotReadOnlyError } from "@/lib/errors/copilot";
 import { OrganizationMembershipRequiredError } from "@/lib/errors/organizations";
@@ -26,9 +28,18 @@ import type { CopilotEntityRef, CopilotServerFrame } from "@/lib/schemas";
 import type { CopilotHistoryMessage } from "@/lib/types/copilot";
 import { runToolCompletion } from "@/server/ai/tool-completion";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { copilotMessage, copilotThread, organization } from "@/server/db/schema";
+import {
+  copilotAction,
+  copilotMessage,
+  copilotThread,
+  organization,
+} from "@/server/db/schema";
 import { buildCopilotTools } from "@/server/services/copilot/build-copilot-tools";
-import { resolveCopilotThreadAccess } from "@/server/services/copilot/helpers";
+import {
+  readCopilotThreadActions,
+  resolveCopilotThreadAccess,
+  toCopilotActionView,
+} from "@/server/services/copilot/helpers";
 import { resolveCopilotFocus } from "@/server/services/copilot/resolve-copilot-focus";
 
 // /////////////////////////////////////////////
@@ -171,6 +182,9 @@ export async function* runCopilotTurn({
   database = db,
 }: RunCopilotTurnInput): AsyncGenerator<CopilotServerFrame> {
   const startedAt = Date.now();
+  // One clock for the whole turn, so every proposal's expiry and the replay's
+  // expired check agree.
+  const now = new Date(startedAt);
   // Re-checked per turn rather than trusted from the socket's token, so a member
   // removed or demoted mid-session stops being able to write straight away.
   const access = await resolveCopilotThreadAccess({
@@ -244,8 +258,13 @@ export async function* runCopilotTurn({
     focus: resolvedFocus,
   };
 
+  const actionsByMessageId = await readCopilotThreadActions({
+    threadId,
+    database,
+  });
   const historyRows = await database
     .select({
+      id: copilotMessage.id,
       ordinal: copilotMessage.ordinal,
       role: copilotMessage.role,
       status: copilotMessage.status,
@@ -259,9 +278,16 @@ export async function* runCopilotTurn({
     role: toMessageRole(row.role),
     status: toMessageStatus(row.status),
     payload: row.payload,
+    action: actionsByMessageId.get(row.id) ?? null,
   }));
 
-  const tools = buildCopilotTools({ organizationId, actorUserId, database });
+  const tools = buildCopilotTools({
+    organizationId,
+    actorUserId,
+    threadId,
+    now,
+    database,
+  });
 
   const toolCalls = new Map<string, PendingToolCall>();
   let nextOrdinal = assistantOrdinal + 1;
@@ -276,6 +302,7 @@ export async function* runCopilotTurn({
       messages: buildCopilotMessages({
         organizationName: workspace.name,
         history,
+        now,
       }),
       tools,
       stage: LlmCallStage.Copilot,
@@ -403,6 +430,34 @@ export async function* runCopilotTurn({
             truncated: event.truncated,
             isError: event.isError,
           };
+          if (
+            COPILOT_TOOL_EFFECT[event.name] !== CopilotToolEffect.Propose ||
+            event.isError
+          ) {
+            break;
+          }
+          // A successful proposal wrote its pending row before returning, so the
+          // card follows its step straight away.
+          const [proposed] = await database
+            .select()
+            .from(copilotAction)
+            .where(
+              and(
+                eq(copilotAction.threadId, threadId),
+                eq(copilotAction.callId, event.callId),
+              ),
+            )
+            .limit(1);
+          if (proposed !== undefined) {
+            yield {
+              v: COPILOT_PROTOCOL_VERSION,
+              seq: nextSeq(),
+              kind: CopilotServerFrameKind.ActionProposed,
+              ordinal: pending.ordinal,
+              callId: event.callId,
+              action: toCopilotActionView(proposed),
+            };
+          }
           break;
         }
         case ToolCompletionEventKind.Done: {

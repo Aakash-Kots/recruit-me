@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { COPILOT_PROTOCOL_VERSION } from "@/lib/constants/copilot";
 import {
+  CopilotActionDecision,
+  CopilotActionKind,
+  CopilotActionStatus,
   CopilotConnectionStatus,
   CopilotDispatchKind,
   CopilotEntityKind,
@@ -14,7 +17,11 @@ import {
   EMPTY_COPILOT_STATE,
   reduceCopilot,
 } from "@/lib/helpers/copilot/reduce-copilot";
-import type { CopilotEntity, CopilotServerFrame } from "@/lib/schemas";
+import type {
+  CopilotActionView,
+  CopilotEntity,
+  CopilotServerFrame,
+} from "@/lib/schemas";
 import type {
   CopilotState,
   CopilotTextMessageView,
@@ -33,6 +40,34 @@ const PINNED_ASSESSMENT: CopilotEntity = {
   id: "0b8a3c0e-7d4e-4f7a-9a51-2f1d3c4b5a69",
   label: "Priya S.",
   sublabel: "Payments",
+};
+
+const PENDING_NOTE: CopilotActionView = {
+  id: "action_1",
+  callId: "call_note",
+  status: CopilotActionStatus.Pending,
+  preview: {
+    kind: CopilotActionKind.AddLeadNote,
+    candidateName: "Priya Shah",
+    roleName: "Backend Engineer",
+    body: "Strong on systems design.",
+  },
+  outcome: null,
+  errorMessage: null,
+  proposedAt: new Date("2026-09-26T10:00:00.000Z"),
+  expiresAt: new Date("2026-09-27T10:00:00.000Z"),
+  decidedAt: null,
+};
+
+const CONFIRMED_NOTE: CopilotActionView = {
+  ...PENDING_NOTE,
+  status: CopilotActionStatus.Confirmed,
+  outcome: {
+    kind: CopilotActionKind.AddLeadNote,
+    leadId: "lead_1",
+    noteId: "note_1",
+  },
+  decidedAt: new Date("2026-09-26T10:05:00.000Z"),
 };
 
 // /////////////////////////////////////////////
@@ -77,6 +112,49 @@ function toolAt(
     throw new Error(`expected a tool row at ordinal ${ordinal}`);
   }
   return row;
+}
+
+/** A thread holding one proposal row, settled at seq 3, with a confirm in flight. */
+function proposedAndDeciding(): CopilotState {
+  const frames: CopilotServerFrame[] = [
+    {
+      v: V,
+      seq: 1,
+      kind: CopilotServerFrameKind.ToolCall,
+      ordinal: 2,
+      callId: "call_note",
+      name: CopilotToolName.AddLeadNote,
+      args: { leadId: "lead_1", body: "Strong on systems design." },
+    },
+    {
+      v: V,
+      seq: 2,
+      kind: CopilotServerFrameKind.ToolResult,
+      ordinal: 2,
+      callId: "call_note",
+      name: CopilotToolName.AddLeadNote,
+      result: "{}",
+      truncated: false,
+      isError: false,
+    },
+    {
+      v: V,
+      seq: 3,
+      kind: CopilotServerFrameKind.ActionProposed,
+      ordinal: 2,
+      callId: "call_note",
+      action: PENDING_NOTE,
+    },
+  ];
+  const proposed = frames.reduce(
+    (state, frame) => reduceCopilot(state, serverFrame(frame)),
+    EMPTY_COPILOT_STATE,
+  );
+  return reduceCopilot(proposed, {
+    kind: CopilotDispatchKind.ActionDecisionSent,
+    actionId: PENDING_NOTE.id,
+    decision: CopilotActionDecision.Confirm,
+  });
 }
 
 // /////////////////////////////////////////////
@@ -622,6 +700,7 @@ describe("reduceCopilot", () => {
       thread: {
         threadId: "thread_1",
         title: "First question",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
         access: CopilotThreadAccess.Author,
         authorName: "Sam",
         messages: [
@@ -685,6 +764,7 @@ describe("reduceCopilot", () => {
       thread: {
         threadId: "thread_1",
         title: "t",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
         access: CopilotThreadAccess.Reader,
         authorName: null,
         messages: [],
@@ -693,5 +773,70 @@ describe("reduceCopilot", () => {
 
     expect(reopened.closure).toBeNull();
     expect(reloaded.closure).toBeNull();
+  });
+
+  test("action_proposed attaches the action to its tool row", () => {
+    const deciding = proposedAndDeciding();
+
+    expect(toolAt(deciding, 2).action).toEqual(PENDING_NOTE);
+    expect(deciding.lastSeq).toBe(3);
+    expect(deciding.actionDecisions).toEqual({
+      [PENDING_NOTE.id]: CopilotActionDecision.Confirm,
+    });
+  });
+
+  test("action_updated replaces the action and settles its decision whatever its seq", () => {
+    const updated = reduceCopilot(
+      proposedAndDeciding(),
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ActionUpdated,
+        action: CONFIRMED_NOTE,
+      }),
+    );
+
+    expect(toolAt(updated, 2).action).toEqual(CONFIRMED_NOTE);
+    expect(updated.actionDecisions).toEqual({});
+    expect(updated.lastSeq).toBe(3);
+  });
+
+  test("action_decision_failed settles the decision and leaves the action pending", () => {
+    const refused = reduceCopilot(
+      proposedAndDeciding(),
+      serverFrame({
+        v: V,
+        seq: 3,
+        kind: CopilotServerFrameKind.ActionDecisionFailed,
+        actionId: PENDING_NOTE.id,
+        message: "You can only view this conversation.",
+      }),
+    );
+
+    expect(toolAt(refused, 2).action).toEqual(PENDING_NOTE);
+    expect(refused.actionDecisions).toEqual({});
+    expect(refused.error).toBeNull();
+  });
+
+  test("a closed connection or a reload drops every decision in flight", () => {
+    const deciding = proposedAndDeciding();
+    const closed = reduceCopilot(deciding, {
+      kind: CopilotDispatchKind.ConnectionClosed,
+      closure: { reason: "lost", canReconnect: true },
+    });
+    const reloaded = reduceCopilot(deciding, {
+      kind: CopilotDispatchKind.ThreadLoaded,
+      thread: {
+        threadId: "thread_1",
+        title: "t",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
+        access: CopilotThreadAccess.Author,
+        authorName: "Sam",
+        messages: [],
+      },
+    });
+
+    expect(closed.actionDecisions).toEqual({});
+    expect(reloaded.actionDecisions).toEqual({});
   });
 });

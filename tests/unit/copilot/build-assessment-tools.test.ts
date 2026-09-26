@@ -9,7 +9,7 @@ import {
   CopilotEntityNotFoundError,
   CopilotToolUnavailableError,
 } from "@/lib/errors/copilot";
-import type { ToolDefinition } from "@/lib/types/ai";
+import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import { assessment } from "@/server/db/schema";
 import { buildAssessmentTools } from "@/server/services/copilot/build-assessment-tools";
 import {
@@ -44,6 +44,8 @@ type BuiltTools = {
 
 const ORGANIZATION_ID = "org_1";
 const ASSESSMENT_ID = "asm_1";
+
+const CONTEXT: ToolExecutionContext = { callId: "call_1" };
 
 const BEHAVIORAL_TOOLS = [
   CopilotToolName.ListPrompts,
@@ -112,7 +114,7 @@ describe("buildAssessmentTools", () => {
 
     for (const tool of tools) {
       await expect(
-        tool.execute({ assessmentId: "asm_foreign" }),
+        tool.execute({ assessmentId: "asm_foreign" }, CONTEXT),
       ).rejects.toThrow(CopilotEntityNotFoundError);
     }
     expect(fake.queries.every((query) => query.from === assessment)).toBe(true);
@@ -129,7 +131,10 @@ describe("buildAssessmentTools", () => {
 
     for (const name of BEHAVIORAL_TOOLS) {
       await expect(
-        toolNamed(tools, name).execute({ assessmentId: ASSESSMENT_ID }),
+        toolNamed(tools, name).execute(
+          { assessmentId: ASSESSMENT_ID },
+          CONTEXT,
+        ),
       ).rejects.toThrow(CopilotToolUnavailableError);
     }
     expect(fake.queries.every((query) => query.from === assessment)).toBe(true);
@@ -144,11 +149,14 @@ describe("buildAssessmentTools", () => {
     ]);
 
     await expect(
-      toolNamed(tools, CopilotToolName.ListCommits).execute({
-        assessmentId: ASSESSMENT_ID,
-        cursor: null,
-        limit: null,
-      }),
+      toolNamed(tools, CopilotToolName.ListCommits).execute(
+        {
+          assessmentId: ASSESSMENT_ID,
+          cursor: null,
+          limit: null,
+        },
+        CONTEXT,
+      ),
     ).resolves.toEqual({ commits: [], nextCursor: null, totalCount: 0 });
   });
 });

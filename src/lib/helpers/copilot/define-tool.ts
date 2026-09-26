@@ -15,6 +15,6 @@ export function defineTool<TName extends string, TInput>(
     name: input.name,
     description: input.description,
     inputSchema: input.inputSchema,
-    execute: (raw) => input.execute(raw as TInput),
+    execute: (raw, context) => input.execute(raw as TInput, context),
   };
 }

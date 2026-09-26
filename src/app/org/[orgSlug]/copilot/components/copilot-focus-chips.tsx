@@ -3,7 +3,9 @@
 import {
   Briefcase,
   ClipboardText,
+  FileText,
   type Icon,
+  IdentificationCard,
   UserCircle,
   X,
 } from "@phosphor-icons/react";
@@ -28,6 +30,8 @@ const ENTITY_ICONS: Record<CopilotEntityKind, Icon> = {
   [CopilotEntityKind.Assessment]: ClipboardText,
   [CopilotEntityKind.Candidate]: UserCircle,
   [CopilotEntityKind.Role]: Briefcase,
+  [CopilotEntityKind.Lead]: IdentificationCard,
+  [CopilotEntityKind.Brief]: FileText,
 };
 
 // /////////////////////////////////////////////
@@ -35,7 +39,10 @@ const ENTITY_ICONS: Record<CopilotEntityKind, Icon> = {
 // /////////////////////////////////////////////
 
 /** The workspace records pinned to a message, each as a labelled chip. */
-export function CopilotFocusChips({ entities, onRemove }: CopilotFocusChipsProps) {
+export function CopilotFocusChips({
+  entities,
+  onRemove,
+}: CopilotFocusChipsProps) {
   if (entities.length === 0) return null;
 
   return (
@@ -51,7 +58,10 @@ export function CopilotFocusChips({ entities, onRemove }: CopilotFocusChipsProps
             <span className="truncate">
               {entity.label}
               {entity.sublabel !== null && (
-                <span className="text-muted-foreground"> · {entity.sublabel}</span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {entity.sublabel}
+                </span>
               )}
             </span>
             {onRemove !== null && (

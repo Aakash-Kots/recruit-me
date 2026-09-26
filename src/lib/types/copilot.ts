@@ -1,9 +1,12 @@
 import type {
+  AssessmentBriefStatus,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import type {
+  CopilotActionDecision,
+  CopilotActionStatus,
   CopilotConnectionStatus,
   CopilotDispatchKind,
   CopilotHistoryBucket,
@@ -11,15 +14,24 @@ import type {
   CopilotMessageRole,
   CopilotMessageStatus,
   CopilotSearchHitKind,
+  CopilotTabKind,
   CopilotThreadAccess,
   CopilotToolName,
 } from "@/lib/enums/copilot";
+import type { LeadStatus } from "@/lib/enums/leads";
+import type {
+  RoleCategory,
+  RoleStageKind,
+  RoleStatus,
+} from "@/lib/enums/roles";
 import type {
   AgentMessageRole,
   ReasoningConfidence,
   ReasoningStepKind,
 } from "@/lib/enums/workbench";
 import type {
+  CopilotActionPreview,
+  CopilotActionView,
   CopilotEntity,
   CopilotMessagePayload,
   CopilotServerFrame,
@@ -100,6 +112,8 @@ export type CopilotHistoryMessage = {
   role: CopilotMessageRole;
   status: CopilotMessageStatus;
   payload: CopilotMessagePayload;
+  /** The action a proposal tool row created, whose current state replaces its result. */
+  action: CopilotActionView | null;
 };
 
 /** A rendered user prompt with the entities pinned to it. */
@@ -139,6 +153,8 @@ export type CopilotToolMessageView = {
   truncated: boolean;
   /** The call failed recoverably and `result` is the error the model was shown. */
   isError: boolean;
+  /** The pending change a proposal tool stored; null for reads and refused proposals. */
+  action: CopilotActionView | null;
 };
 
 /** One row the copilot renders, discriminated on payload kind. */
@@ -150,8 +166,10 @@ export type CopilotMessageView =
 /** One question and everything the copilot did to answer it, grouped for rendering. */
 export type CopilotTurnView = {
   user: CopilotUserMessageView;
-  /** The turn's tool calls, in call order. */
+  /** The turn's read tool calls, in call order. */
   steps: CopilotToolMessageView[];
+  /** The turn's proposal tool calls, in call order, each rendered as an action card. */
+  actions: CopilotToolMessageView[];
   /** The turn's prose rounds, in ordinal order. */
   segments: CopilotTextMessageView[];
   /** Failed covers a canceled turn too; both leave a failed row behind. */
@@ -174,13 +192,47 @@ export type CopilotThreadAuthor = {
   name: string;
 };
 
-/** One row of the History sheet. */
+/** One row of the History popover, or one of the header's recent tabs. */
 export type CopilotThreadSummary = {
   id: string;
   title: string;
   lastMessageAt: Date;
+  createdAt: Date;
   author: CopilotThreadAuthor;
 };
+
+/** A header tab for a saved thread, linking to it. */
+export type CopilotThreadTab = {
+  kind: CopilotTabKind.Thread;
+  threadId: string;
+  title: string;
+  isActive: boolean;
+  /** A manager reading a colleague's thread, opened from History. */
+  isReader: boolean;
+};
+
+/** The header tab for a new chat whose thread the first send has not created yet. */
+export type CopilotDraftTab = {
+  kind: CopilotTabKind.Draft;
+  /** The first message's derived title once sent; null before. */
+  title: string | null;
+};
+
+/** One pill in the copilot header's tab strip. */
+export type CopilotTab = CopilotThreadTab | CopilotDraftTab;
+
+/** The open thread, which always gets a tab even when it is not among the recent ones. */
+export type CopilotCurrentThread = {
+  kind: CopilotTabKind.Thread;
+  threadId: string;
+  title: string;
+  /** Null for a new chat whose thread the first send just created. */
+  createdAt: Date | null;
+  isReader: boolean;
+};
+
+/** What the open session contributes to the tab strip. */
+export type CopilotCurrentTab = CopilotCurrentThread | CopilotDraftTab;
 
 /** One page of History, and where the next one starts when there is more. */
 export type CopilotThreadPage = {
@@ -198,6 +250,7 @@ export type CopilotThreadGroup = {
 export type LoadedCopilotThread = {
   threadId: string;
   title: string;
+  createdAt: Date;
   access: CopilotThreadAccess;
   /** The author's name, shown to a reading manager; null when the account is gone. */
   authorName: string | null;
@@ -225,6 +278,8 @@ export type CopilotState = {
   isTurnActive: boolean;
   /** A turn-level failure message, cleared when the next turn starts. */
   error: string | null;
+  /** Decisions sent and not yet settled, keyed by action id, so their cards show a spinner. */
+  actionDecisions: Readonly<Record<string, CopilotActionDecision>>;
 };
 
 /** What the copilot socket hook needs to authorize and open its stream. */
@@ -244,7 +299,29 @@ export type CopilotSocketHandle = {
   cancel: () => void;
   /** Reload the thread and open a fresh socket after the hook gave up. */
   reconnect: () => void;
+  /** Confirm or dismiss a pending action; every tab learns the outcome from the server. */
+  decideAction: (actionId: string, decision: CopilotActionDecision) => void;
 };
+
+// Only the author can decide or re-ask; a reading manager sees each card's state
+// and whose confirmation it is waiting on, never a button.
+/** Who is looking at a thread's action cards, and what they may do with them. */
+export type CopilotActionViewer =
+  | {
+      access: CopilotThreadAccess.Author;
+      orgSlug: string;
+      /** Decisions sent and not yet settled, keyed by action id. */
+      actionDecisions: Readonly<Record<string, CopilotActionDecision>>;
+      onDecide: (actionId: string, decision: CopilotActionDecision) => void;
+      /** Fill the composer with a request to propose the change again. */
+      onAskAgain: (preview: CopilotActionPreview) => void;
+    }
+  | {
+      access: CopilotThreadAccess.Reader;
+      orgSlug: string;
+      /** Null when the author's account is gone. */
+      authorName: string | null;
+    };
 
 /** One action the copilot reducer folds into `CopilotState`. */
 export type CopilotDispatch =
@@ -273,7 +350,12 @@ export type CopilotDispatch =
     }
   // The client watchdog fired: a turn went silent with no terminal frame, so the
   // streaming row is failed locally and the recruiter is offered a retry.
-  | { kind: CopilotDispatchKind.TurnTimedOut; message: string };
+  | { kind: CopilotDispatchKind.TurnTimedOut; message: string }
+  | {
+      kind: CopilotDispatchKind.ActionDecisionSent;
+      actionId: string;
+      decision: CopilotActionDecision;
+    };
 
 // /////////////////////////////////////////////
 /* Types — tool results */
@@ -419,4 +501,120 @@ export type CopilotSearchHit = {
 /** The hits `search_activity` returns, newest and most relevant first. */
 export type CopilotSearchResults = {
   hits: CopilotSearchHit[];
+};
+
+/** One role as `list_roles` returns it. */
+export type CopilotRoleRow = {
+  roleId: string;
+  name: string;
+  category: RoleCategory;
+  status: RoleStatus;
+  stageCount: number;
+  activeLeadCount: number;
+  createdAt: string;
+};
+
+/** One active lead standing in a stage, as `get_role_pipeline` returns it. */
+export type CopilotPipelineLead = {
+  leadId: string;
+  candidateProfileId: string;
+  candidateName: string;
+  daysInStage: number;
+};
+
+/** One stage of a role in board order, with the active leads standing in it. */
+export type CopilotPipelineStage = {
+  stageId: string;
+  name: string;
+  kind: RoleStageKind;
+  leads: CopilotPipelineLead[];
+};
+
+/** One role's pipeline as `get_role_pipeline` returns it. */
+export type CopilotRolePipeline = {
+  roleId: string;
+  name: string;
+  status: RoleStatus;
+  stages: CopilotPipelineStage[];
+};
+
+/** A stage a lead's role has, so a move can name its target by id. */
+export type CopilotLeadStage = {
+  stageId: string;
+  name: string;
+};
+
+/** One line of a lead's history, as `get_lead` returns it. */
+export type CopilotLeadTimelineRow = {
+  occurredAt: string;
+  actorName: string | null;
+  text: string;
+};
+
+/** One note on a lead, with its body clipped. */
+export type CopilotLeadNote = {
+  authorName: string | null;
+  createdAt: string;
+  body: string;
+};
+
+/** An assessment on the lead that has not reached a terminal status. */
+export type CopilotLeadAssessment = {
+  assessmentId: string;
+  briefTitle: string;
+  status: AssessmentStatus;
+  dueAt: string | null;
+};
+
+/** One lead as `get_lead` returns it: a candidate's standing in one role. */
+export type CopilotLeadDetail = {
+  leadId: string;
+  roleId: string;
+  roleName: string;
+  candidateProfileId: string;
+  candidateName: string;
+  headline: string | null;
+  status: LeadStatus;
+  currentStage: CopilotLeadStage;
+  /** Every stage of the role, in board order. */
+  stages: CopilotLeadStage[];
+  daysInStage: number;
+  timeline: CopilotLeadTimelineRow[];
+  notes: CopilotLeadNote[];
+  openAssessments: CopilotLeadAssessment[];
+};
+
+/** One brief as `list_briefs` returns it. */
+export type CopilotBriefRow = {
+  briefId: string;
+  title: string;
+  status: AssessmentBriefStatus;
+  expectedHours: number;
+  deadlineDays: number;
+  issuedCount: number;
+  liveCount: number;
+};
+
+/** One brief as `get_brief` returns it, with its body clipped. */
+export type CopilotBriefDetail = {
+  briefId: string;
+  title: string;
+  status: AssessmentBriefStatus;
+  expectedHours: number;
+  deadlineDays: number;
+  body: string;
+  bodyTruncated: boolean;
+  rubricHeadings: string[];
+};
+
+// What the model reads back from a proposal tool: never the change itself, only
+// that it is waiting on the recruiter, so it cannot claim the change is done.
+/** The result a proposal tool returns to the model. */
+export type CopilotProposalResult = {
+  actionId: string;
+  status: CopilotActionStatus;
+  /** The proposed change as one sentence the model can relay. */
+  summary: string;
+  /** A standing reminder that nothing has changed until the recruiter confirms. */
+  note: string;
 };

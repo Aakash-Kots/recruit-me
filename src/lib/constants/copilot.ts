@@ -4,6 +4,7 @@ import {
   CopilotEntityKind,
   CopilotHistoryScope,
   CopilotRankingPolicy,
+  CopilotToolEffect,
   CopilotToolName,
 } from "@/lib/enums/copilot";
 import { OrganizationRole } from "@/lib/enums/organizations";
@@ -32,7 +33,10 @@ export const COPILOT_USER_RATE_LIMIT = 40;
 /** Turns one organization may start in a rolling hour before all are refused. */
 export const COPILOT_ORGANIZATION_RATE_LIMIT = 200;
 
-/** The rolling window both copilot turn limits count over. */
+/** Action decisions one member may send in a rolling hour, apart from the turn budget. */
+export const COPILOT_ACTION_DECISION_RATE_LIMIT = 60;
+
+/** The rolling window the copilot turn and decision limits count over. */
 export const COPILOT_RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
 
 /** Wall time a single model request may take before it is abandoned. */
@@ -58,6 +62,12 @@ export const COPILOT_LIST_LIMIT_MAX = 50;
 export const COPILOT_SEARCH_LIMIT_DEFAULT = 20;
 export const COPILOT_SEARCH_LIMIT_MAX = 50;
 
+/** Longest a note body gets in `get_lead` before it is clipped. */
+export const COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS = 500;
+
+/** Longest a brief body gets in `get_brief` before it is clipped. */
+export const COPILOT_BRIEF_BODY_MAX_CHARS = 4_000;
+
 /** Longest search query `search_activity` accepts. */
 export const COPILOT_SEARCH_QUERY_MAX_CHARS = 200;
 
@@ -77,6 +87,8 @@ export const COPILOT_FOCUS_PARAM_PREFIX: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.Assessment]: "A",
   [CopilotEntityKind.Candidate]: "P",
   [CopilotEntityKind.Role]: "R",
+  [CopilotEntityKind.Lead]: "L",
+  [CopilotEntityKind.Brief]: "B",
 };
 
 /** The query param a copilot deep link carries its pinned entities in. */
@@ -95,6 +107,11 @@ export const COPILOT_WS_PING_INTERVAL_MS = 30_000;
 
 /** How long a socket may go without a pong before it is dropped. */
 export const COPILOT_WS_PONG_TIMEOUT_MS = 10_000;
+
+// Long enough to confirm tomorrow morning what was asked for this evening, short
+// enough that a forgotten card cannot apply a change against a stale board.
+/** How long a proposed copilot action stays confirmable. */
+export const COPILOT_ACTION_TTL_MS = 24 * 60 * 60 * 1_000;
 
 /** Recent server frames kept per thread so a reconnecting tab can replay a live turn. */
 export const COPILOT_REPLAY_RING_SIZE = 256;
@@ -130,7 +147,10 @@ export const COPILOT_PERMANENT_FAILURE_CODES: ReadonlySet<string> = new Set([
 /** The placeholder title a thread carries until its first message names it. */
 export const COPILOT_DEFAULT_THREAD_TITLE = "New chat";
 
-/** Threads the History sheet loads per page. */
+/** Threads the header shows as tabs, the open one included. */
+export const COPILOT_TAB_LIMIT = 5;
+
+/** Threads the History popover loads per page. */
 export const COPILOT_HISTORY_PAGE_SIZE = 30;
 
 // Everyone lists their own threads; reading other members' is a manager's act.
@@ -164,6 +184,8 @@ export const COPILOT_FOCUS_STARTERS: Record<
   ],
   [CopilotEntityKind.Candidate]: [],
   [CopilotEntityKind.Role]: [],
+  [CopilotEntityKind.Lead]: [],
+  [CopilotEntityKind.Brief]: [],
 };
 
 /** The ranking policy every workspace runs under in v1. */
@@ -189,6 +211,46 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.GetReasoningGraph]: "Read the reasoning graph",
   [CopilotToolName.ResolveEvidence]: "Resolve evidence",
   [CopilotToolName.SearchActivity]: "Search activity",
+  [CopilotToolName.ListRoles]: "List roles",
+  [CopilotToolName.GetRolePipeline]: "Read a role's pipeline",
+  [CopilotToolName.GetLead]: "Read a lead",
+  [CopilotToolName.ListBriefs]: "List briefs",
+  [CopilotToolName.GetBrief]: "Read a brief",
+  [CopilotToolName.MoveLeadStage]: "Propose a stage move",
+  [CopilotToolName.SetLeadStatus]: "Propose a status change",
+  [CopilotToolName.AddLeadNote]: "Propose a note",
+  [CopilotToolName.CreateRole]: "Propose a role",
+  [CopilotToolName.ShortlistCandidate]: "Propose a shortlist",
+  [CopilotToolName.IssueAssessment]: "Propose an assessment",
+};
+
+// Exhaustive so a new tool must decide whether it writes: a proposal renders as an
+// action card, is kept on replay and is rewritten to its action's current state.
+/** Whether each copilot tool only reads or proposes a change for the recruiter to confirm. */
+export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
+  [CopilotToolName.SearchWorkspace]: CopilotToolEffect.Read,
+  [CopilotToolName.GetAssessmentOverview]: CopilotToolEffect.Read,
+  [CopilotToolName.ListCommits]: CopilotToolEffect.Read,
+  [CopilotToolName.GetPullRequests]: CopilotToolEffect.Read,
+  [CopilotToolName.GetHumanReview]: CopilotToolEffect.Read,
+  [CopilotToolName.ListPrompts]: CopilotToolEffect.Read,
+  [CopilotToolName.ListAgentSessions]: CopilotToolEffect.Read,
+  [CopilotToolName.GetTranscriptWindow]: CopilotToolEffect.Read,
+  [CopilotToolName.ListTerminalCommands]: CopilotToolEffect.Read,
+  [CopilotToolName.GetReasoningGraph]: CopilotToolEffect.Read,
+  [CopilotToolName.ResolveEvidence]: CopilotToolEffect.Read,
+  [CopilotToolName.SearchActivity]: CopilotToolEffect.Read,
+  [CopilotToolName.ListRoles]: CopilotToolEffect.Read,
+  [CopilotToolName.GetRolePipeline]: CopilotToolEffect.Read,
+  [CopilotToolName.GetLead]: CopilotToolEffect.Read,
+  [CopilotToolName.ListBriefs]: CopilotToolEffect.Read,
+  [CopilotToolName.GetBrief]: CopilotToolEffect.Read,
+  [CopilotToolName.MoveLeadStage]: CopilotToolEffect.Propose,
+  [CopilotToolName.SetLeadStatus]: CopilotToolEffect.Propose,
+  [CopilotToolName.AddLeadNote]: CopilotToolEffect.Propose,
+  [CopilotToolName.CreateRole]: CopilotToolEffect.Propose,
+  [CopilotToolName.ShortlistCandidate]: CopilotToolEffect.Propose,
+  [CopilotToolName.IssueAssessment]: CopilotToolEffect.Propose,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -210,6 +272,17 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.GetReasoningGraph]: CopilotEntityKind.Assessment,
   [CopilotToolName.ResolveEvidence]: CopilotEntityKind.Assessment,
   [CopilotToolName.SearchActivity]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListRoles]: null,
+  [CopilotToolName.GetRolePipeline]: CopilotEntityKind.Role,
+  [CopilotToolName.GetLead]: CopilotEntityKind.Lead,
+  [CopilotToolName.ListBriefs]: null,
+  [CopilotToolName.GetBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.MoveLeadStage]: CopilotEntityKind.Lead,
+  [CopilotToolName.SetLeadStatus]: CopilotEntityKind.Lead,
+  [CopilotToolName.AddLeadNote]: CopilotEntityKind.Lead,
+  [CopilotToolName.CreateRole]: null,
+  [CopilotToolName.ShortlistCandidate]: CopilotEntityKind.Role,
+  [CopilotToolName.IssueAssessment]: CopilotEntityKind.Lead,
 };
 
 /** The tool argument that carries each entity kind's id. */
@@ -217,4 +290,6 @@ export const COPILOT_ENTITY_ARG_KEY: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.Assessment]: "assessmentId",
   [CopilotEntityKind.Candidate]: "candidateProfileId",
   [CopilotEntityKind.Role]: "roleId",
+  [CopilotEntityKind.Lead]: "leadId",
+  [CopilotEntityKind.Brief]: "briefId",
 };

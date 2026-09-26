@@ -27,6 +27,7 @@ function step(
     result: "{}",
     truncated: false,
     isError,
+    action: null,
   };
 }
 

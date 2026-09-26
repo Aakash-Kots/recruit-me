@@ -35,3 +35,26 @@ export class CopilotReadOnlyError extends AppError {
     super("COPILOT_READ_ONLY", message);
   }
 }
+
+// The lead moved or changed status after the card was drawn, so confirming would
+// apply a change the recruiter never saw; they re-ask and the model re-reads.
+/** A proposed action no longer matches the record it was drawn against. */
+export class CopilotActionStaleError extends AppError {
+  constructor(message: string) {
+    super("COPILOT_ACTION_STALE", message);
+  }
+}
+
+/** No copilot action with that id exists on this thread. */
+export class CopilotActionNotFoundError extends AppError {
+  constructor(message = "That proposal is no longer available") {
+    super("COPILOT_ACTION_NOT_FOUND", message);
+  }
+}
+
+/** A proposal would leave the record exactly as it is, so there is nothing to confirm. */
+export class CopilotActionNoChangeError extends AppError {
+  constructor(message: string) {
+    super("COPILOT_ACTION_NO_CHANGE", message);
+  }
+}
