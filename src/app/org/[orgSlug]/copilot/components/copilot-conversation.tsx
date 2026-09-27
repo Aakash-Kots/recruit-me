@@ -9,7 +9,10 @@ import { CopilotHeader } from "@/app/org/[orgSlug]/copilot/components/copilot-he
 import { CopilotReaderBanner } from "@/app/org/[orgSlug]/copilot/components/copilot-reader-banner";
 import { CopilotTurn } from "@/app/org/[orgSlug]/copilot/components/copilot-turn";
 import { useCopilotSocket } from "@/hooks/use-copilot-socket";
-import { COPILOT_TAB_LIMIT } from "@/lib/constants/copilot";
+import {
+  COPILOT_FOCUS_MAX_REFS,
+  COPILOT_TAB_LIMIT,
+} from "@/lib/constants/copilot";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
@@ -20,6 +23,7 @@ import { cn } from "@/lib/helpers/common/cn";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 import { buildCopilotTabs } from "@/lib/helpers/copilot/build-copilot-tabs";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
+import { toCopilotEntityKey } from "@/lib/helpers/copilot/to-copilot-entity-key";
 import {
   buildCopilotRoute,
   buildCopilotThreadRoute,
@@ -45,6 +49,8 @@ import { Skeleton } from "@/shadcn-components/skeleton";
 type CopilotConversationProps = {
   organizationId: string;
   orgSlug: string;
+  /** Named by the @ picker when nothing matches. */
+  workspaceName: string;
   /** The thread the URL named, or null on a fresh `/copilot`. */
   initialThread: LoadedCopilotThread | null;
   /** Chips resolved from a `?focus=` deep link, pinned to the first message. */
@@ -224,6 +230,7 @@ function CopilotClosedNotice({
 function CopilotSession({
   organizationId,
   orgSlug,
+  workspaceName,
   initialThread,
   initialFocus,
   recentThreads,
@@ -323,6 +330,17 @@ function CopilotSession({
     composerRef.current?.focus();
   }
 
+  function handleAddFocus(entity: CopilotEntity): void {
+    setFocusDraft((draft) =>
+      draft.length >= COPILOT_FOCUS_MAX_REFS ||
+      draft.some(
+        (pinned) => toCopilotEntityKey(pinned) === toCopilotEntityKey(entity),
+      )
+        ? draft
+        : [...draft, entity],
+    );
+  }
+
   function handleRemoveFocus(entity: CopilotEntity): void {
     setFocusDraft((draft) =>
       draft.filter(
@@ -344,10 +362,13 @@ function CopilotSession({
         <CopilotReaderBanner authorName={initialThread.authorName} />
       ) : (
         <CopilotComposer
+          organizationId={organizationId}
+          workspaceName={workspaceName}
           draft={draft}
           onDraftChange={setDraft}
           textareaRef={composerRef}
           focus={focusDraft}
+          onAddFocus={handleAddFocus}
           onRemoveFocus={handleRemoveFocus}
           isTurnActive={isTurnActive}
           isDisabled={closure !== null}
@@ -425,6 +446,7 @@ export function CopilotConversation(props: CopilotConversationProps) {
       key={generation}
       organizationId={props.organizationId}
       orgSlug={props.orgSlug}
+      workspaceName={props.workspaceName}
       initialThread={isFirstSession ? props.initialThread : null}
       initialFocus={isFirstSession ? props.initialFocus : []}
       recentThreads={props.recentThreads}

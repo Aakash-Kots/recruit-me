@@ -83,6 +83,7 @@ export async function CopilotPanel({
         key={threadId ?? "new"}
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
+        workspaceName={workspace.organizationName}
         initialThread={initialThread}
         initialFocus={initialFocus}
         recentThreads={recentThreads.threads}

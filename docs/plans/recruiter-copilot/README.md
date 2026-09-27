@@ -109,8 +109,9 @@ Expanded                         Collapsed rail
 │         │                     Good afternoon, {name}                               │
 │         │        Ask anything about your roles, candidates and assessments.       │
 │         │    ╭──────────────────────────────────────────────────────────────╮      │
-│         │    │ Ask Copilot…   type @ to focus a candidate, role or assessment│      │
-│         │    │ [@ Add context]                                       [ ➤ ]  │      │
+│         │    │ Ask Copilot… type @ to pin a candidate, role, assessment     │      │
+│         │    │ or brief                                                     │      │
+│         │    │                                                       [ ➤ ]  │      │
 │         │    ╰──────────────────────────────────────────────────────────────╯      │
 │         │    ┌ ▦ Pipeline ──────────┐ ┌ ⟨⟩ Assessments ─────┐ ┌ ⚇ People ─────────┐ │
 │         │    │ Which Backend leads  │ │ Who submitted this  │ │ Summarise Priya's │ │
@@ -188,7 +189,7 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 | 03 | [03-focused-canvas-polish.md](03-focused-canvas-polish.md) | History sheet (with "All members" for Owners/Admins), greeting, focus starters, steps summary, policy footnote | 02 |
 | 04 | [04-copilot-actions.md](04-copilot-actions.md) | Confirm-before-run writes: role, pipeline, lead and brief reads for finding targets; Lead and Brief search; proposal tools to move a lead, set its status, add a note, create a role, shortlist a candidate and issue an assessment; `copilot_action`, action card, `action_decision` | 03 |
 | 05 | [05-workspace-tools-and-citations.md](05-workspace-tools-and-citations.md) | Candidates/assessments/calls tools, facts-only `compare`, `CopilotRankingPolicy` prompt and tool sites, domain starter cards, citation index and chips, safe links, context pill on lead and candidate pages | 04 |
-| 06 | [06-mentions-and-focus.md](06-mentions-and-focus.md) | `@` picker and "Add context" on top of 02's focus plumbing | 04 (05 soft) |
+| 06 | [06-mentions-and-focus.md](06-mentions-and-focus.md) | `@` picker on top of 02's focus plumbing | 04 (05 soft) |
 | 07 | [07-talent-pool-tool.md](07-talent-pool-tool.md) | **Parked, not in v1.** Hono-safe talent-pool recall and a `search_talent` tool, kept for reference | 05 |
 | 08 | [08-morning-briefing.md](08-morning-briefing.md) | **Outline.** Draft C: deterministic "needs your attention" digest on the empty state | 03, 05 |
 | 09 | [09-chat-canvas.md](09-chat-canvas.md) | **Outline.** Draft D: pinned artifacts in a resizable canvas | 05 |
@@ -204,7 +205,7 @@ The spine is 01 then 02. After 02 the copilot page exists, and the assessment pi
 | Context pill | The floating "Ask Copilot about {name}" link on assessment, lead and candidate pages; opens `/copilot?focus=…` |
 | Turn | One user message and everything the server streams in reply: segments, tool calls and results, then `done` / `canceled` / `failed` |
 | Segment | One model round's assistant text row; a turn with tool calls has several (PR #96) |
-| Focus ref | `{ kind, id }` pinned by a context pill's `?focus=` link, `@` or "Add context", sent on `user_message` |
+| Focus ref | `{ kind, id }` pinned by a context pill's `?focus=` link or `@`, sent on `user_message` |
 | Focus entity | A focus ref after server resolution: `{ kind, id, label }`, label read from the database |
 | Scope guard | An org-scoped lookup (`requireCopilotAssessment`, …) returning a typed scope that data helpers require as input |
 | Citation key | A bracketed token in answer text (`[P:<id>]`, `[A:<id>/E:<key>]`) that the client renders as a source chip if the server indexed it |
