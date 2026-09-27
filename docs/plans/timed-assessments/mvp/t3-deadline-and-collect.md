@@ -21,15 +21,15 @@ What it does **not** ship:
 ## Depends on
 
 - **T1:** `AssessmentFormat`, `assessment.format`, `assessment.time_limit_minutes` and `assessment.start_by`, which accept stamps.
-- **T2:**
+- **T2** (merged, PR #112):
   - `AssessmentStatus.Ready`;
   - the `accepted → ready` and `ready → in_progress` edges;
   - `start-assessment.ts`, which stamps `startedAt` and `dueAt`;
-  - the after-commit send site for `INNGEST_EVENT_ASSESSMENT_STARTED`;
+  - `INNGEST_EVENT_ASSESSMENT_STARTED`, `assessmentStartedEventSchema` (with `dueAt`), its `InngestEvents` entry, and the after-commit send (id `assessment-started-${id}`). Nothing consumes it yet; this PR adds the consumer;
   - freeze on cancel from `ready`;
   - Start's lost-race rollback: `INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE` and its singleton-free consumer `workers/workflows/assessments/downgrade-collaborator.ts`.
-- **R1**, if it lands first: `INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED`, sent from today's `submitAssessment`. This PR moves the send into `collectAssessment` (07, "the collect path is the one join point"). If T3 lands first, R1 adds its send to `collectAssessment` instead.
-- **R3**, if it lands first: `load-engineering-process-inputs.ts` returns `timing: null` for every assessment until `collection_reason` exists. Whichever of R3 and T3 lands second fills `timing` for timed rows with a `collectionReason`, adds `after_deadline` to its commit select, and switches the judge to the timed dimension set ([R3 "Handoff"](r3-engineering-process-eval.md)). In 07's order that is T3.
+- **R1** (merged, PR #111): `INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED`, sent from today's `submitAssessment` with id `evals-${id}-${sha}` and data `{ assessmentId, headSha }`. This PR moves the send into `collectAssessment` unchanged (07, "the collect path is the one join point").
+- **R3** (not landed): when it lands after T3, it fills `timing` for timed rows from `collection_reason`, adds `after_deadline` to its commit select, and switches the judge to the timed dimension set ([R3 "Handoff"](r3-engineering-process-eval.md)).
 - **Existing code:**
   - `src/server/services/assessments/submit-assessment.ts`, `transition-assessment.ts`, `accept-assessment.ts` and `helpers.ts`;
   - `src/lib/helpers/assessments/resolve-assessment-transition.ts` and `is-deadline-passed.ts`;
@@ -88,9 +88,13 @@ Steps:
    - If it is `submitted` or `completed`, re-send the same deterministic-id events built from the row's `submissionHeadSha` and `environment`, then return the winner's `SubmittedAssessment`.
    - Otherwise rethrow.
 
-The re-send is safe because every id is deterministic and Inngest drops duplicates for 24 hours. It also covers two other cases:
-- a deadline-job step that replays after the update committed but before its send landed;
-- a web submit whose send failed after commit.
+The re-send is safe because every id is deterministic and Inngest drops duplicates for 24 hours.
+
+Both callers filter by status before they call collect, so the loser path is only reached two ways:
+- **a true race**, where two callers both saw `in_progress`;
+- **the deadline job re-collecting its own row.** A job step that retries after its update committed but before its send landed finds the row `submitted` with `collection_reason = time_expired`. `resolveDeadlineCollection` returns `Act` for exactly that case, so collect re-sends.
+
+A web submit whose send fails after commit is **not** recovered: submit keeps today's refusal of any row that isn't `in_progress`. That is today's behaviour, not a regression.
 
 **Follow-up events**, built by a file-local `buildCollectionEvents({ assessmentId, submissionHeadSha, environment })` in the Helpers section:
 - freeze, `assessment-freeze-${id}`;
@@ -168,8 +172,9 @@ Both jobs are verifying jobs. The service re-reads the row and acts only if the 
   3. On `Act`, call `collectAssessment({ reason: TimeExpired })`. A cancel that wins the race surfaces as `AssessmentInvalidTransitionError`, which is caught and returned as `AlreadySettled`.
   4. On `NotYetDue`, throw a plain retriable error. A wake that is milliseconds early because of clock skew lands after the target on its first retry.
 
-`resolveDeadlineCollection({ status, format, rowDueAt, eventDueAt, now })` decides:
+`resolveDeadlineCollection({ status, format, collectionReason, rowDueAt, eventDueAt, now })` decides, in this order:
 - **`Stale`**: the row is not timed, or its `dueAt` differs from the event's (a defensive guard, since the MVP has no extensions);
+- **`Act`**: the status is `submitted` and `collectionReason` is `time_expired`. This is the job's own earlier attempt, re-run so collect's loser path re-sends the follow-up events;
 - **`AlreadySettled`**: the status is not `in_progress`;
 - **`NotYetDue`**: `now < dueAt + grace`;
 - **`Act`**: otherwise.
@@ -196,14 +201,9 @@ Both jobs are verifying jobs. The service re-reads the row and acts only if the 
 
 ### Wiring
 
-- **`src/lib/constants/inngest-events.ts`:**
-  - `INNGEST_EVENT_ASSESSMENT_STARTED = "assessment/clock.started"`, if T2 didn't already declare it (T2's string wins);
-  - `INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED = "assessment/start-window.opened"`.
-- **`src/lib/schemas.ts`:**
-  - `assessmentStartedEventSchema`: `{ assessmentId: z.string(), dueAt: z.iso.datetime() }`. If T2 shipped it without `dueAt`, add the field here and at T2's send site.
-  - `assessmentStartWindowOpenedEventSchema`: `{ assessmentId, startBy: z.iso.datetime() }`.
-  - Each gets its `z.infer` type.
-- **`workers/workflows/inngest-client.ts`:** add both to `InngestEvents`.
+- **`src/lib/constants/inngest-events.ts`:** `INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED = "assessment/start-window.opened"`. T2 already declared `INNGEST_EVENT_ASSESSMENT_STARTED`.
+- **`src/lib/schemas.ts`:** `assessmentStartWindowOpenedEventSchema`: `{ assessmentId, startBy: z.iso.datetime() }`, with its `z.infer` type. T2's `assessmentStartedEventSchema` already carries `dueAt`.
+- **`workers/workflows/inngest-client.ts`:** add START_WINDOW_OPENED to `InngestEvents`.
 - **`workers/workflows/functions.ts`:** register both functions.
 - **Clock comparisons stay in JS**, on Drizzle-read values (07). No SQL `now()`, which sidesteps 02c's timestamp-zone question.
 
@@ -221,12 +221,12 @@ Both jobs are verifying jobs. The service re-reads the row and acts only if the 
 Commits pushed inside the grace are part of the collected HEAD but still flagged, as 07 requires. Anything pushed after collection is never evaluated, because evals read `submissionHeadSha`.
 
 **Known gaps:**
-- A commit first stored by reconcile (a missed webhook) is never flagged.
+- A commit first stored by reconcile (a missed webhook) is never flagged. Decided: leave it unflagged. `committedAt` is set by the author, so a fallback could only ever be a hint.
 - `received_at` is written by the DB default, so the JS comparison assumes the same UTC convention Drizzle reads with (02c's open question).
 
 ## Ops
 
-New file `scripts/ops/send-deadline-jobs.ts`, with package script `"ops:send-deadline-jobs": "bun scripts/ops/send-deadline-jobs.ts"`. It follows `list-contradicted-verdicts.ts`: top-level await, a service call, `console.log` rows.
+New file `scripts/ops/send-deadline-jobs.ts`, with package script `"ops:send-deadline-jobs": "bun scripts/ops/send-deadline-jobs.ts"`. It follows `run-evals.ts`: `parseArgs`, top-level await, a service call, `inngest.send`, and a `console.table` of what it sent.
 - **`--stuck`:** calls `listStuckTimedAssessments({ now })`. That service selects timed rows in `accepted`, `ready` or `in_progress` and filters them in JS:
   - `in_progress` past `dueAt + grace` → re-send STARTED;
   - `accepted` or `ready` past `startBy + grace` → re-send START_WINDOW_OPENED.
@@ -265,8 +265,8 @@ afterDeadline: boolean("after_deadline").notNull().default(false),
 | `src/lib/enums/assessments.ts` | `AssessmentCollectionReason`, `AssessmentDeadlineJobDecision` |
 | `src/lib/constants/assessments.ts` | `ASSESSMENT_DEADLINE_GRACE_MS`, `ASSESSMENT_DEADLINE_JOB_RETRIES` |
 | `src/lib/constants/inngest.ts` | **new**: `INNGEST_MAX_EVENT_DELAY_MS`, `INNGEST_EVENT_DELAY_SAFETY_MARGIN_MS` |
-| `src/lib/constants/inngest-events.ts` | `INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED` (and `…_STARTED` if T2 didn't add it) |
-| `src/lib/schemas.ts`, `workers/workflows/inngest-client.ts` | both event payloads |
+| `src/lib/constants/inngest-events.ts` | `INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED` |
+| `src/lib/schemas.ts`, `workers/workflows/inngest-client.ts` | the START_WINDOW_OPENED payload |
 | `src/lib/types/assessments.ts` | `SubmittedAssessment.collectionReason`, `AssessmentActivityContext.timedDueAt`, `IngestedAssessmentCommit.isAfterDeadline`, `AssessmentBusinessDetail.isEmptySubmission`, `DescribeDeliveryInput.isEmptySubmission`, service input types |
 | `src/lib/helpers/assessments/resolve-assessment-transition.ts` | `accepted → expired`, `ready → expired` |
 | `src/lib/helpers/assessments/resolve-deadline-collection.ts`, `resolve-unstarted-expiry.ts`, `resolve-commit-after-deadline.ts`, `is-empty-submission.ts`, `to-assessment-collection-reason.ts` | **new**, pure |
@@ -274,7 +274,6 @@ afterDeadline: boolean("after_deadline").notNull().default(false),
 | `src/lib/helpers/assessments/describe-delivery.ts` | "Submitted: no changes." |
 | `src/server/services/assessments/collect-assessment.ts` | **new** |
 | `src/server/services/assessments/submit-assessment.ts` | ownership, status and timed-deadline guard, then `collectAssessment` |
-| `src/server/services/assessment-evals/load-engineering-process-inputs.ts` | if R3 has merged: fill `timing` and select `after_deadline` (R3's handoff) |
 | `src/server/services/assessments/transition-assessment.ts` | `collectionReason` input |
 | `src/server/services/assessments/helpers.ts` | `findAssessmentById` |
 | `src/server/services/assessments/enforce-assessment-deadline.ts`, `expire-unstarted-assessment.ts`, `list-stuck-timed-assessments.ts` | **new** |
@@ -320,10 +319,12 @@ afterDeadline: boolean("after_deadline").notNull().default(false),
    5. Accept and don't start, with a 1-hour start window. At `start_by + 2 min` the row is `expired` with `closedAt` stamped.
    6. Kill the Inngest dev server across a deadline, restart it, and run `bun run ops:send-deadline-jobs --stuck`. The stuck row collects.
 
+## Known gaps
+
+- **An expired `accepted` row whose provisioning finishes afterwards.** `mark-ready` fails, and freeze was a no-op because there was no repository row yet. The repository stays at `pull` with status `provisioned`, so the candidate keeps read access to a dead assessment. Decided: accept the gap. It is read-only, and the start window is at least an hour, so provisioning has to be badly stuck to reach it.
+- **Reconcile-first commits are never flagged late** (see Late work).
+- **A web submit whose send fails after commit** is not recovered (see Collect path).
+
 ## Open questions
 
-- **An expired `accepted` row whose provisioning finishes afterwards.** `mark-ready` fails, and freeze was a no-op because there was no repository row yet. The repository stays at `pull` with status `provisioned`, so the candidate keeps read access to a dead assessment. Options:
-  - have the provision `onFailure` re-send freeze when the row is `expired`;
-  - accept the gap, since it is read-only.
-- **Reconcile-first commits are never flagged late.** Is it worth flagging from `committedAt` as a fallback in that one case? The author controls it, so it could only ever be a hint.
 - **`cancelOn` on a future-dated sleep** is assumed to cancel a sleeping run. Manual step 3 checks this. If it doesn't hold, the verifying exit still makes it harmless.
