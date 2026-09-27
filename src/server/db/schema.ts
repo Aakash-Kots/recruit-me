@@ -247,12 +247,6 @@ export const githubInstallationStatusEnum = pgEnum(
   ["active", "suspended", "removed"],
 );
 
-export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
-  "draft",
-  "active",
-  "archived",
-]);
-
 export const roleAssessmentStatusEnum = pgEnum("role_assessment_status", [
   "draft",
   "active",
@@ -1089,49 +1083,6 @@ export const githubAppInstallation = pgTable("github_app_installation", {
 // /////////////////////////////////////////////
 /* Assessment tables */
 // /////////////////////////////////////////////
-
-// What a workspace asks candidates to build: authored once, hosted by any number
-// of roles through role_assessment, which owns how it is given out. Editing a
-// brief that has been issued bumps `version` rather than rewriting what an
-// assessment was sent with.
-export const assessmentBrief = pgTable(
-  "assessment_brief",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    body: text("body").notNull(),
-    stackTags: text("stack_tags").array().notNull().default([]),
-    // Validated against the installation when it is saved, so a typo fails at
-    // authoring. GitHub can un-template or archive it afterwards, so
-    // provisioning re-checks rather than trusting this column.
-    templateRepositoryFullName: text("template_repository_full_name"),
-    status: assessmentBriefStatusEnum("status").notNull().default("draft"),
-    // Bumped on any content edit after the first issue; assessments pin it.
-    version: integer("version").notNull().default(1),
-    // Stamped when a brief is first issued. Non-null is the whole versioning
-    // trigger: an edit after it bumps the version.
-    firstIssuedAt: timestamp("first_issued_at"),
-    createdByUserId: text("created_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    index("assessment_brief_org_status_idx").on(
-      table.organizationId,
-      table.status,
-    ),
-  ],
-);
 
 // One candidate's attempt at a role's assessment: one candidate, one lead, one
 // workspace. Every milestone is a
