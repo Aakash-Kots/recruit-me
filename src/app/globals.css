@@ -6,8 +6,14 @@
 /* Maps CSS vars onto Tailwind utilities. `inline` keeps the var() reference
    live at the use site so `.dark` overrides resolve without regenerating. */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
+
+  /* The UI leans on small text, so the smallest step gets half a pixel and both
+     small steps get looser lines. */
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm--line-height: 1.375rem;
 
   /* Remapped from shadcn's formula so buttons, inputs and boxes share 6px and
      menus get 8px, matching the GitHub look. */
@@ -323,6 +329,13 @@
 
   body {
     @apply bg-background text-foreground;
+    /* Inter's open digits (ss01) and single-storey a (cv11) read cleaner in dense data. */
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.015em;
   }
 }
 

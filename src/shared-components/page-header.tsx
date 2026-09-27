@@ -28,7 +28,7 @@ export function PageHeader({ title, leading, state, meta, actions, tabs }: PageH
           {leading}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+              <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight">{title}</h1>
               {state}
             </div>
             {meta === undefined ? null : <div className="text-sm text-muted-foreground">{meta}</div>}
