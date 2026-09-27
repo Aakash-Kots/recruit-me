@@ -12,7 +12,7 @@ ALTER TABLE "lead_stage_transition" DISABLE ROW LEVEL SECURITY;--> statement-bre
 ALTER TABLE "role_stage" DISABLE ROW LEVEL SECURITY;--> statement-breakpoint
 DROP TABLE "lead_stage_transition" CASCADE;--> statement-breakpoint
 DROP TABLE "role_stage" CASCADE;--> statement-breakpoint
-ALTER TABLE "lead" DROP CONSTRAINT "lead_current_stage_id_role_stage_id_fk";
+ALTER TABLE "lead" DROP CONSTRAINT IF EXISTS "lead_current_stage_id_role_stage_id_fk";
 --> statement-breakpoint
 ALTER TABLE "copilot_action" ALTER COLUMN "kind" SET DATA TYPE text;--> statement-breakpoint
 DROP TYPE "public"."copilot_action_kind";--> statement-breakpoint
