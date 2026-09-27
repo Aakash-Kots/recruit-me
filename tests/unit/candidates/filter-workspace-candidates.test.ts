@@ -24,7 +24,7 @@ const ADA = buildWorkspaceCandidate({
   location: "London",
   leads: [
     buildLead({ leadId: "ada-1", roleName: "Backend", stageName: "Take-home" }),
-    buildLead({ leadId: "ada-2", roleName: "Platform", stageName: "Intro call" }),
+    buildLead({ leadId: "ada-2", roleName: "Platform", stageName: "Phone screen" }),
   ],
 });
 
@@ -81,7 +81,7 @@ describe("filterWorkspaceCandidates", () => {
       candidates: [ADA],
       scope: CandidateLeadScope.Active,
       filter: {
-        qualifiers: { [CandidatesFilterKey.Stage]: ["take-home", "intro-call"] },
+        qualifiers: { [CandidatesFilterKey.Stage]: ["take-home", "phone-screen"] },
         text: "",
       },
     });
@@ -95,7 +95,7 @@ describe("filterWorkspaceCandidates", () => {
       filter: {
         qualifiers: {
           [CandidatesFilterKey.Role]: ["backend"],
-          [CandidatesFilterKey.Stage]: ["intro-call"],
+          [CandidatesFilterKey.Stage]: ["phone-screen"],
         },
         text: "",
       },

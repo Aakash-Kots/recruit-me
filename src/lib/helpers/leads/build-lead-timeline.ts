@@ -1,23 +1,5 @@
-import { CallStatus } from "@/lib/enums/calls";
 import { LeadTimelineEntryKind } from "@/lib/enums/leads";
-import type { CallView } from "@/lib/types/calls";
-import type {
-  LeadCallEntry,
-  LeadTimelineEntry,
-  LeadTransitionEntry,
-  LeadTransitionRow,
-} from "@/lib/types/leads";
-
-// /////////////////////////////////////////////
-/* Types */
-// /////////////////////////////////////////////
-
-type BuildLeadTimelineInput = {
-  transitions: LeadTransitionRow[];
-  calls: CallView[];
-  /** Passed in rather than read, so a page renders the same twice. */
-  now: Date;
-};
+import type { LeadTransitionEntry, LeadTransitionRow } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -59,30 +41,13 @@ function toTransitionEntry(row: LeadTransitionRow): LeadTransitionEntry {
   };
 }
 
-/** A call as the timeline carries it, dated by when it is meant to happen. */
-function toCallEntry(call: CallView, now: Date): LeadCallEntry {
-  return {
-    id: call.callId,
-    occurredAt: call.scheduledAt,
-    actorName: call.scheduledByName,
-    kind: LeadTimelineEntryKind.Call,
-    call,
-    isUpcoming:
-      call.status === CallStatus.Scheduled &&
-      call.scheduledAt.getTime() > now.getTime(),
-  };
-}
-
-// A scheduled call sorts above everything that has already happened, because
-// the next conversation is the most useful row on the page.
-/** Turn a lead's moves and calls into one list, newest first. */
-export function buildLeadTimeline({
-  transitions,
-  calls,
-  now,
-}: BuildLeadTimelineInput): LeadTimelineEntry[] {
-  return [
-    ...transitions.map(toTransitionEntry),
-    ...calls.map((call) => toCallEntry(call, now)),
-  ].sort((left, right) => right.occurredAt.getTime() - left.occurredAt.getTime());
+/** Turn a lead's moves and outcomes into one list, newest first. */
+export function buildLeadTimeline(
+  transitions: LeadTransitionRow[],
+): LeadTransitionEntry[] {
+  return transitions
+    .map(toTransitionEntry)
+    .sort(
+      (left, right) => right.occurredAt.getTime() - left.occurredAt.getTime(),
+    );
 }

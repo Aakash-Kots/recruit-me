@@ -1,17 +1,14 @@
 import { notFound } from "next/navigation";
 import { IssueAssessmentForm } from "@/app/org/[orgSlug]/components/issue-assessment-form";
 import { AssessmentCard } from "@/app/org/[orgSlug]/leads/[leadId]/components/assessment-card";
-import { CallForm } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-form";
 import { LeadHeader } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-header";
 import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-notes";
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { CallFormMode } from "@/lib/enums/calls";
 import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { LeadNotFoundError } from "@/lib/errors/leads";
-import type { LeadCallControls } from "@/lib/types/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { requireWorkspace } from "@/server/organizations";
@@ -50,13 +47,6 @@ export async function LeadDetailPanel({
     if (error instanceof LeadNotFoundError) notFound();
     throw error;
   });
-
-  const callControls: LeadCallControls = {
-    organizationId: workspace.organizationId,
-    stages: detail.stages,
-    callLinks: detail.callLinks,
-    members: detail.members,
-  };
 
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
   const [assessments, briefs] = await Promise.all([
@@ -97,19 +87,6 @@ export async function LeadDetailPanel({
         <div className="flex flex-col gap-6">
           <Card>
             <CardContent className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium">Schedule a call</h2>
-              <CallForm
-                mode={CallFormMode.Create}
-                organizationId={workspace.organizationId}
-                leadId={leadId}
-                callLinks={detail.callLinks}
-                members={detail.members}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="flex flex-col gap-3">
               <h2 className="text-sm font-medium">Assessments</h2>
               {isManager ? (
                 <IssueAssessmentForm
@@ -141,10 +118,7 @@ export async function LeadDetailPanel({
           <Card>
             <CardContent className="flex flex-col gap-3">
               <h2 className="text-sm font-medium">Timeline</h2>
-              <LeadTimeline
-                entries={detail.timeline}
-                controls={callControls}
-              />
+              <LeadTimeline entries={detail.timeline} />
             </CardContent>
           </Card>
 

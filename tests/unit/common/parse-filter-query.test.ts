@@ -24,12 +24,12 @@ describe("parseFilterQuery", () => {
   test("splits comma lists into qualifier values and keeps bare words as text", () => {
     expect(
       parseFilterQuery({
-        query: "stage=call,offer lang=go queue",
+        query: "stage=screening,offer lang=go queue",
         qualifierKeys: QUALIFIER_KEYS,
       }),
     ).toEqual({
       qualifiers: {
-        [RoleFilterKey.Stage]: ["call", "offer"],
+        [RoleFilterKey.Stage]: ["screening", "offer"],
         [RoleFilterKey.Lang]: ["go"],
       },
       text: "queue",
@@ -44,9 +44,9 @@ describe("parseFilterQuery", () => {
 
   test("an unknown key stays in the free text", () => {
     expect(
-      parseFilterQuery({ query: "loc=berlin stage=call", qualifierKeys: QUALIFIER_KEYS }),
+      parseFilterQuery({ query: "loc=berlin stage=screening", qualifierKeys: QUALIFIER_KEYS }),
     ).toEqual({
-      qualifiers: { [RoleFilterKey.Stage]: ["call"] },
+      qualifiers: { [RoleFilterKey.Stage]: ["screening"] },
       text: "loc=berlin",
     });
   });
@@ -60,13 +60,13 @@ describe("parseFilterQuery", () => {
   test("repeated keys merge their values without duplicates", () => {
     expect(
       parseFilterQuery({
-        query: "lang=go stage=call lang=rust,go",
+        query: "lang=go stage=screening lang=rust,go",
         qualifierKeys: QUALIFIER_KEYS,
       }),
     ).toEqual({
       qualifiers: {
         [RoleFilterKey.Lang]: ["go", "rust"],
-        [RoleFilterKey.Stage]: ["call"],
+        [RoleFilterKey.Stage]: ["screening"],
       },
       text: "",
     });

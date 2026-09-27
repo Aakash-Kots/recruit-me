@@ -4,7 +4,7 @@
 
 After [02](02-copilot-core.md), the copilot can find an assessment by name and read deep into it. [04](04-copilot-actions.md) added the reads it needs to act (roles, role pipelines, leads, briefs) and the proposal tools. It still cannot answer the questions that make it org-wide:
 - *"Which Backend leads have stalled for a week?"*
-- *"Who's on my calendar tomorrow?"*
+- *"Which take-homes are overdue?"*
 - *"Put Priya and Marcus side by side."*
 
 This PR adds the remaining workspace tools that answer them, a `compare` tool that lays out facts without a verdict, and the `CopilotRankingPolicy` hook that will let ranking arrive later without a rewrite. It also turns every entity the copilot names into a **citation chip** that links to the page in the app. The citations are indexed on the server, and only internal links are rendered.
@@ -24,7 +24,6 @@ With 04's `get_lead` and this PR's `get_candidate`, the **context pill** from 02
 | `loadCandidatePerson` | `src/server/services/candidates/load-candidate-person.ts` |
 | `listCandidateLeads` | `src/server/services/leads/list-candidate-leads.ts` |
 | `listOrganizationAssessments` | `src/server/services/assessments/list-organization-assessments.ts` |
-| `listOrganizationCalls` | `src/server/services/calls/list-organization-calls.ts` |
 
 - The route builders in `src/lib/helpers/routes/build-org-route.ts`: `buildOrgCandidateRoute`, `buildOrgAssessmentRoute`, `buildOrgRoleRoute`, `buildOrgLeadRoute`, `buildOrgBriefRoute`.
 - `ASSESSMENT_DETAIL_SECTION_PARAM` (`src/lib/constants/assessments.ts`) and `AssessmentDetailSection` (`src/lib/enums/assessments.ts`).
@@ -40,22 +39,20 @@ With 04's `get_lead` and this PR's `get_candidate`, the **context pill** from 02
 ## Workspace tools
 
 They join 04's reads in `src/server/services/copilot/build-workspace-tools.ts`.
-- **What each tool adds.** It calls one org service and then **projects** the result to a compact, model-facing row type in `src/lib/types/copilot.ts`. Fields the model has no use for are dropped (`callLinks`, `members`), long text is trimmed, and each row gets its citation key.
+- **What each tool adds.** It calls one org service and then **projects** the result to a compact, model-facing row type in `src/lib/types/copilot.ts`. Fields the model has no use for are dropped (menus, form data), long text is trimmed, and each row gets its citation key.
 - **Why this isn't a pass-through wrapper.** The projection is the policy: it bounds tokens and decides what the model may see, which exempts these tools from the "no simple wrapper" rule.
 - **Foreign ids.** An id outside the org makes the service throw its domain `NotFoundError`, which [01](01-tool-loop-hardening.md) turns into an `isError` result.
 
 | Tool | Input | Service | Returns (projection) |
 |---|---|---|---|
-| `list_candidates` | `{ query: string \| null, roleId: uuid \| null, cursor: int \| null, limit: int \| null }` | `listWorkspaceCandidates` | `CopilotCandidateRow[]`: candidateProfileId, name, headline, each lead as role + stage + status, latest assessment status, next call; in-memory name `query` filter and offset paging |
-| `get_candidate` | `{ candidateProfileId }` | `loadCandidatePerson` | leads, assessments (summary), next call, resume summary and experience trimmed to `COPILOT_RESUME_MAX_CHARS`, verified claims as `{ statement, verdict }` under a `claimVerification` key (no confidence or rationale) |
+| `list_candidates` | `{ query: string \| null, roleId: uuid \| null, cursor: int \| null, limit: int \| null }` | `listWorkspaceCandidates` | `CopilotCandidateRow[]`: candidateProfileId, name, headline, each lead as role + stage + status, latest assessment status; in-memory name `query` filter and offset paging |
+| `get_candidate` | `{ candidateProfileId }` | `loadCandidatePerson` | leads, assessments (summary), resume summary and experience trimmed to `COPILOT_RESUME_MAX_CHARS`, verified claims as `{ statement, verdict }` under a `claimVerification` key (no confidence or rationale) |
 | `list_assessments` | `{ status: AssessmentStatus \| null, briefId: uuid \| null, updatedSince: iso \| null, needsHumanReview: bool \| null }` | `listOrganizationAssessments` | `CopilotAssessmentRow[]`: id, candidate, brief, status, environment, due/overdue, submitted at, and whether a human review exists |
-| `list_calls` | `{ from: iso \| null, to: iso \| null }` | `listOrganizationCalls` | calls in range (default: today through 7 days), with candidate, role, time and attendees |
 
 Notes:
 - **Every input schema is strict**, with `.nullable()` for optional fields, in `src/lib/schemas.ts` beside 02's tool inputs.
 - **`now` for services that need it** (`loadCandidatePerson`, as with 04's `loadRoleBoard` and `loadLeadDetail`) comes from the turn context, so every tool in one turn agrees on "today".
 - **`needsHumanReview`** is `status = submitted` with no human-review row. Today that needs a second query per page; add it to `listOrganizationAssessments` as an optional filter rather than filtering in the tool.
-- **Call times** are shown in the call's own `displayTimeZone`, with the zone named, so "11:00" means what the recruiter scheduled.
 - **Lead notes are member-written, but untrusted all the same.** They arrive through the same `wrapToolResultForModel` fence as every other result.
 
 ## `compare`: facts side by side
@@ -79,7 +76,7 @@ compare {
 | Kind | Fields |
 |---|---|
 | Assessment | status, environment, submitted at, active hours vs expected hours, commit count, pull request count, review thread count, human review present, agent session count\*, prompt count\*, terminal command count\* |
-| Candidate | roles and stages, days in current stage, assessments issued / submitted, latest assessment status, next call, last activity |
+| Candidate | roles and stages, days in current stage, assessments issued / submitted, latest assessment status, last activity |
 
 \* Behavioral fields need behavioral disclosure. Without it the cell is `null` with a `note` ("not captured: Local assessment"). The comparison never fails because one subject lacks data.
 
@@ -181,7 +178,7 @@ These moved here from 03, because no org-level starter can be answered before th
 - **Cards.** Each kind maps to a Phosphor icon and a label through a `Record<CopilotStarterKind, …>` in the component. Each card shows its group's first question. On `sm` and up, a small "More" expands the card to its full list.
 - **Clicking sends.** A question is sent, not just placed in the composer, because a starter is a finished question. This reuses 03's `onPickStarter`, the same path the focus starters take.
 - **Questions.** Every question must be answerable by the tools 04 and this PR ship:
-  - **Pipeline:** "Which leads have been stuck in a stage for over a week?", "What's on my calendar this week?"
+  - **Pipeline:** "Which leads have been stuck in a stage for over a week?", "Which roles have nobody past Screening?"
   - **Assessments:** "Who submitted this week and hasn't been reviewed?", "Which assessments are overdue?"
   - **People:** "Summarise {most recent candidate}'s evidence", filled in on the server from the newest lead and skipped when there is none; "Compare the last two submissions for {role}".
 

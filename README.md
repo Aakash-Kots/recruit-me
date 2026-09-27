@@ -34,6 +34,6 @@ Candidates add links to sites and demos they have deployed. An agentic browser v
 
 Early. Auth, the database schema, and the AI and background-job clients are in place; the ingestion, search, and UI work is still to come. Design docs live in [`docs/plans/search-pipeline/`](./docs/plans/search-pipeline/).
 
-The business side — workspaces, a lead pipeline, calls, and take-home assessments run through a company-installed GitHub App — is designed but not built; that series lives in [`docs/plans/business-platform/`](./docs/plans/business-platform/).
+The business side — workspaces, a lead pipeline, and take-home assessments run through a company-installed GitHub App — is designed but not built; that series lives in [`docs/plans/business-platform/`](./docs/plans/business-platform/).
 
 A machine-readable surface over the same evidence — org-scoped API keys, a versioned `/api/v1` read API, and an MCP server a recruiter can point their own agent at — is designed but not built, in [`docs/plans/agent-access/`](./docs/plans/agent-access/). It reads what the pipeline already computed and never re-computes it, and it carries the interpretation the UI would have given each fact. Surfaces that are wanted but not yet designed are written up in [`docs/ideas/`](./docs/ideas/).

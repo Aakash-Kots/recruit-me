@@ -1,6 +1,6 @@
 # Business Platform
 
-Design docs for the business side of `recruit-me`: a workspace where a startup keeps its candidate leads, records the calls it holds, mirrors the email its members exchange with candidates, and runs take-home projects whose repositories the platform provisions and watches.
+Design docs for the business side of `recruit-me`: a workspace where a startup keeps its candidate leads, mirrors the email its members exchange with candidates, and runs take-home projects whose repositories the platform provisions and watches.
 
 This series graduates two entries from `docs/ideas/`: [`02-hiring-pipeline.md`](../../ideas/02-hiring-pipeline.md) (the container) and [`01-platform-assessments.md`](../../ideas/01-platform-assessments.md) (the stage that slots into it). Both are kept as origin records; the *why* lives there and the *how* lives here.
 
@@ -12,14 +12,13 @@ These are design documents. No application code ships with them. Each numbered f
 
 > **The platform already witnesses candidates from the outside. An assessment is the only work it witnesses from the first commit — and a pipeline is the reason a company is on the platform to set one.**
 
-Four product surfaces, in the order they ship:
+Three product surfaces, in the order they ship:
 
 1. **Workspace and leads.** A business entity, membership, and a lightweight CRM: pipelines with company-defined stages, leads that are candidates already on the platform, notes, and a timeline. This is where the search results a recruiter already sees become something they can act on.
-2. **Calls.** A record of every conversation with a lead — the meeting link the company uses, who attended, what happened, and what was decided. Companies bring their own links; the platform does not run video.
-3. **Take-home projects.** A company defines a coding project, the platform creates a repository from it, invites the candidate, and watches the work through a GitHub App: commits, pull requests, reviews, and CI. The company sees milestone state, code-shape metrics, and, later, a cited model review of each pull request.
-4. **Correspondence.** A member connects their own Gmail, read-only, and the email they already exchange with a candidate is mirrored as threads and messages against the lead. The platform never sends. The record stops living in one person's mailbox and leaving with them.
+2. **Take-home projects.** A company defines a coding project, the platform creates a repository from it, invites the candidate, and watches the work through a GitHub App: commits, pull requests, reviews, and CI. The company sees milestone state, code-shape metrics, and, later, a cited model review of each pull request.
+3. **Correspondence.** A member connects their own Gmail, read-only, and the email they already exchange with a candidate is mirrored as threads and messages against the lead. The platform never sends. The record stops living in one person's mailbox and leaving with them.
 
-Everything else in the series exists to make those four defensible: a separate GitHub App, webhook ingestion that survives missed deliveries, a mailbox grant that is per member and revocable, visibility rules the candidate agrees to before starting, and scores that cite what they were computed from.
+Everything else in the series exists to make those three defensible: a separate GitHub App, webhook ingestion that survives missed deliveries, a mailbox grant that is per member and revocable, visibility rules the candidate agrees to before starting, and scores that cite what they were computed from.
 
 ---
 
@@ -31,7 +30,7 @@ WORKSPACE (per organization)
   create workspace ──► organization + member ──► invite teammates
         │
         ▼
-  search ──► shortlist ──► lead ──► stage transitions ──► notes / calls / assessments
+  search ──► shortlist ──► lead ──► stage transitions ──► notes / assessments
                                         (company-defined)
 
 ASSESSMENT (per lead, once)
@@ -70,7 +69,7 @@ CORRESPONDENCE (per member, read-only)
                                                     attached                   unmatched queue
 ```
 
-The webhook path is deliberately two-hop. The Hono route verifies the signature, writes the raw delivery to Postgres, and returns `202`. Everything after that is a durable Inngest run keyed on the delivery id, so a redelivery is a no-op and a missed delivery is caught by the hourly reconcile. The same shape carries Cal.com bookings in `10`; the delivery table is discriminated by provider, not owned by GitHub. The Gmail path in `11`–`13` deliberately does **not** use that ingress: it polls on a cron, because Google pushes through Pub/Sub with an OIDC bearer token rather than a signed POST, and verifying that is a different kind of check rather than a different header name. `12` designs the push upgrade and prices the change to `04`'s ingress honestly.
+The webhook path is deliberately two-hop. The Hono route verifies the signature, writes the raw delivery to Postgres, and returns `202`. Everything after that is a durable Inngest run keyed on the delivery id, so a redelivery is a no-op and a missed delivery is caught by the hourly reconcile. The delivery table is discriminated by provider rather than owned by GitHub, so a second signed-POST source would reuse it. The Gmail path in `11`–`13` deliberately does **not** use that ingress: it polls on a cron, because Google pushes through Pub/Sub with an OIDC bearer token rather than a signed POST, and verifying that is a different kind of check rather than a different header name. `12` designs the push upgrade and prices the change to `04`'s ingress honestly.
 
 ---
 
@@ -100,7 +99,7 @@ Two visibly different tiers: **deterministic** (CI checks, sizes, counts — rep
 
 ### 4. Absence is neutral
 
-A lead with no assessment, a candidate with no calls, an assessment with no model review — none of these rank, sort, or colour anything against the person. The same asymmetry as `Unsupported` in the search pipeline.
+A lead with no assessment, a candidate with no mirrored correspondence, an assessment with no model review — none of these rank, sort, or colour anything against the person. The same asymmetry as `Unsupported` in the search pipeline.
 
 ### 5. Assume AI assistance
 
@@ -117,7 +116,6 @@ The rubric measures judgement — how the brief's ambiguity was handled, whether
 | Business routes | `/org/[orgSlug]/…`, slug in the URL | Active-organization-in-session with unslugged `/business/…` routes | A pipeline board must be pasteable into Slack, and the search-pipeline precedent is that state a colleague needs lives in the URL. |
 | Recruiter search | Moves under the workspace, gated on membership | Stays at `/dashboard/search` for every signed-in user | Search is the top of the pipeline; shortlist needs to know which workspace it is shortlisting into. The candidate dashboard loses the tab. Flagged below. |
 | Leads | Platform candidates only in v1 | Free-text leads from email and LinkedIn | Keeps this a feature over existing data rather than an ingestion problem. Recorded in `docs/ideas/02` as the obvious next step. `12` mirrors email *onto* an existing lead and never creates one from an address. |
-| Calls | Manual record in `03`; optional Cal.com booking ingestion in `10` | Building a scheduler; any video integration; a deployment-wide calendar dependency | The record is the product. Cal.com is a read-only source of *when* — the platform never hosts, dials, or drives a calendar. Manual entry stays the fallback and is the only path a workspace without Cal.com ever sees. |
 | Repository owner | The company's own GitHub account or org, where it installs the App | A platform-owned GitHub organization | "Configured by the startup itself" was the brief. Company ownership means their reviewers already have access and code custody is theirs. The schema keys on `installationId`, so a platform-owned installation is a policy change, not a schema change. Flagged below. |
 | Webhook ingress | Hono route → provider-discriminated `webhook_delivery` row → Inngest event carrying the delivery id | Hono route → Inngest event carrying the full payload; a delivery table per provider | Push payloads are large and Inngest caps event size. A logged delivery is idempotent on the provider's delivery id, auditable, and replayable from the database. One table means the recovery cron, the purge, and the replay runbook are written once. |
 | Commit ingestion | Reconcile from GitHub history on every push (watermarked GraphQL, installation token) | Parse the commits array off the `push` payload | The payload carries no per-commit stats and at most twenty commits. Reconciling reuses the existing GraphQL client and query builder, and the same path catches missed deliveries. |
@@ -138,19 +136,17 @@ New tables, by PR. Every id follows the `candidate_profile` precedent (`text` + 
 |---|---|---|
 | 01 | `organization`, `member`, `invitation` (Better Auth shapes); `session.activeOrganizationId` | `OrganizationRole` (TS mirror only — the plugin writes `text`) |
 | 02 | `pipeline`, `pipeline_stage`, `lead`, `lead_stage_transition`, `lead_note` | `pipeline_status`, `pipeline_stage_kind`, `lead_status`, `lead_source` |
-| 03 | `organization_call_link`, `call`, `call_participant` | `call_kind`, `call_status`, `call_link_kind` |
 | 04 | `github_app_installation`, `webhook_delivery` | `github_installation_status`, `webhook_provider`, `webhook_delivery_status` |
 | 05 | `assessment_brief`, `assessment_rubric_criterion` | `assessment_brief_status` |
 | 06 | `assessment`, `assessment_repository` | `assessment_status`, `assessment_repository_status` |
 | 07 | `assessment_commit`, `assessment_pull_request`, `assessment_pull_request_review`, `assessment_check_run`, `assessment_human_review` | `pull_request_state`, `pull_request_review_state`, `check_run_conclusion` |
 | 08 | `assessment_model_review`, `assessment_model_review_score` | `llm_call_stage` gains `assessment_pr_review` |
 | 09 | — | — |
-| 10 | `organization_integration`, `call_booking_invite`, `cal_unmatched_booking`; nullable columns on `call` | `integration_provider`, `integration_status`, `call_booking_source`, `call_booking_invite_status`, `cal_unmatched_reason`; `call_status` gains `rescheduled` |
 | 11 | `member_mailbox_connection` | `mailbox_provider`, `mailbox_connection_status` |
 | 12 | `lead_email_address`, `email_thread`, `email_message`, `email_message_source`, `email_thread_lead`, `email_thread_suppression` | `lead_email_address_source`, `email_message_direction`, `email_thread_match_state`, `email_unmatched_reason`, `email_match_source` |
 | 13 | — | `LeadTimelineEntryKind` gains `email_thread` (TS-only; the union is not DB-backed) |
 
-Cascade rules worth stating once: everything under an organization cascades from `organization`; everything about a candidate cascades from `candidate_profile`. A candidate who deletes their account takes their leads, calls, assessment rows, and mirrored email threads with them. The repository in the company's GitHub account is the company's, and is untouched. So is the member's own Gmail mailbox: **the cascade is a copy-deletion guarantee, not an erasure guarantee**, and no copy in `11`–`13` may imply otherwise.
+Cascade rules worth stating once: everything under an organization cascades from `organization`; everything about a candidate cascades from `candidate_profile`. A candidate who deletes their account takes their leads, assessment rows, and mirrored email threads with them. The repository in the company's GitHub account is the company's, and is untouched. So is the member's own Gmail mailbox: **the cascade is a copy-deletion guarantee, not an erasure guarantee**, and no copy in `11`–`13` may imply otherwise.
 
 ---
 
@@ -160,21 +156,19 @@ Cascade rules worth stating once: everything under an organization cascades from
 |---|---|---|---|
 | 01 | [`01-organizations.md`](./01-organizations.md) | Business entity, membership, invitations, the `/org/[slug]` shell, search relocated | — |
 | 02 | [`02-pipelines-and-leads.md`](./02-pipelines-and-leads.md) | Pipelines, company-defined stages, leads from search, notes, timeline, board | 01 |
-| 03 | [`03-calls.md`](./03-calls.md) | Saved meeting links, call records against a lead, candidate-side schedule | 02 |
 | 04 | [`04-github-app-and-webhooks.md`](./04-github-app-and-webhooks.md) | GitHub App, installation flow, signed webhook ingress, installation tokens | 01 |
 | 05 | [`05-assessment-briefs.md`](./05-assessment-briefs.md) | Company-authored project briefs, rubric criteria, template repositories | 01, 04 |
 | 06 | [`06-assessment-lifecycle.md`](./06-assessment-lifecycle.md) | Invite, disclosure and accept, repository provisioning, submit, expire | 02, 05 |
 | 07 | [`07-assessment-activity-and-metrics.md`](./07-assessment-activity-and-metrics.md) | Commit, PR, review, and check ingestion; metrics; business and candidate views; human rubric review | 06 |
 | 08 | [`08-pull-request-model-review.md`](./08-pull-request-model-review.md) | Cited, advisory rubric review of each PR by a model | 07 |
 | 09 | [`09-operations.md`](./09-operations.md) | Reconcile and expiry crons, delivery retention, rate limits, deletion semantics, runbooks | 07 |
-| 10 | [`10-cal-com-scheduling.md`](./10-cal-com-scheduling.md) | Cal.com as the default booking source when connected: per-workspace credentials, booking webhooks, automatic call rows; `03`'s manual path untouched | 03, 04 |
 | 11 | [`11-google-mailbox-connection.md`](./11-google-mailbox-connection.md) | A member connects their own Gmail read-only: an independent OAuth client, one scope, a sealed refresh token, revocation | 01 |
 | 12 | [`12-mailbox-sync-and-correspondence.md`](./12-mailbox-sync-and-correspondence.md) | Cron sync over Gmail history, thread and message ingestion deduplicated across members, matching against a member-written address book, an unmatched queue | 02, 11 |
 | 13 | [`13-lead-correspondence.md`](./13-lead-correspondence.md) | Threads on the lead timeline, the thread reader, the workspace correspondence page, retention and deletion | 12 |
 
-01 → 02 → 03 is the CRM track. 01 → 04 → 05 → 06 → 07 is the assessment track; 04 and 02 can run in parallel once 01 lands, and 03 is independent of everything after 02. 08 and 09 are independent of each other. 10 is the only join between the two tracks: it needs the call record from 03 and the shared webhook ingress from 04, and it is the first PR in the series to take a third-party vendor dependency. Nothing depends on 10 — a deployment that never connects Cal.com behaves exactly as 03 shipped it.
+01 → 02 is the CRM track. 01 → 04 → 05 → 06 → 07 is the assessment track; 04 and 02 can run in parallel once 01 lands, and they meet at 06, where an assessment is issued to a lead. 08 and 09 are independent of each other. Numbers 03 and 10 are retired and deliberately not reused, so cross-references elsewhere stay stable.
 
-01 → 11 → 12 → 13 is the correspondence track. It touches the CRM track at exactly one point (12 attaches a thread to an 02 lead and 13 puts it on that lead's timeline), it shares no ingress with 04 or 10, it is optional per *member* rather than per workspace, and nothing depends on 13. 11 borrows one file from 10 — the AES-256-GCM helper — and if 11 lands first it brings that file and 10 becomes its second caller. 09 and 13 are the only two docs in the series that ship no tables.
+01 → 11 → 12 → 13 is the correspondence track. It touches the CRM track at exactly one point (12 attaches a thread to an 02 lead and 13 puts it on that lead's timeline), it shares no ingress with 04, it is optional per *member* rather than per workspace, and nothing depends on 13. 11 owns the AES-256-GCM helper `src/server/lib/crypto/encrypt-secret.ts` and the `INTEGRATION_ENCRYPTION_KEY` it reads, the one module in the series built for any later caller that stores a long-lived credential. 09 and 13 are the only two docs in the series that ship no tables.
 
 ---
 
@@ -185,12 +179,12 @@ Cascade rules worth stating once: everything under an organization cascades from
 | **Workspace** | The user-facing word for an `organization` row. A startup has one. |
 | **Member** | A user who belongs to a workspace, with a role of `owner`, `admin`, or `member`. |
 | **Pipeline** | One hiring process — usually one open role — with ordered, company-defined stages. |
-| **Stage** | A column on the board. Has a `kind` so calls and assessments know where they attach. |
+| **Stage** | A column on the board. Has a `kind` so assessments know where they attach. |
 | **Lead** | A candidate profile placed in a pipeline by a workspace. Has a current stage and a status. |
 | **Brief** | A company-authored take-home project: the prose, the rubric, an optional template repository. |
 | **Assessment** | One brief issued to one lead. Owns the provisioned repository and its activity. |
 | **Installation** | The company's installation of the platform's GitHub App, which is what lets the platform create repositories in their account. |
-| **Delivery** | One inbound webhook POST — from GitHub (`04`) or Cal.com (`10`) — identified by the provider's own delivery id where it has one, and by a hash of the raw body where it does not. Logged before it is processed. |
+| **Delivery** | One inbound webhook POST from GitHub (`04`), identified by its `X-GitHub-Delivery` id. Logged before it is processed. |
 | **Disclosure** | The versioned text a candidate accepts that says exactly what the company will see. |
 | **Model review** | A rubric scored over one PR's diff by a model, every score cited to hunks, labelled advisory. |
 | **Mailbox connection** | One member's read-only Google grant for one workspace (`11`). Revocable from Google, from the platform, and automatically when they leave the workspace. |
@@ -208,11 +202,10 @@ Each of these was a judgement call made to keep writing rather than a decision a
 - **What the company sees** (`06`, `07`): milestones, PR-level facts including opened and merged dates, and aggregate code shape — but no per-commit timestamps and no activity calendar. Reversal to "show the commit log" is a new disclosure version and a wider dashboard query. Reversal the other way (hide PR dates too) is narrower still. The data is stored in full either way.
 - **Search moves under the workspace** (`01`): candidates lose `/dashboard/search`. Reversal is leaving the old route in place and gating only the shortlist action on membership.
 - **Leads are platform candidates only** (`02`): no free-text leads. Reversal adds a `lead_contact` table and an "add by email" path.
-- **No *outbound* email provider** (`03`, `06`, `07`, `09`): every notification is in-app. An invitation, a scheduled call, an assessment invite, a submission, and a completed review are all visible only when the person next opens the app. Reversal means picking a provider and adding a key; the call sites are enumerated in `09`. **Reading a mailbox is not sending mail, and `11`–`13` do not close this gap** — they request one scope, `gmail.readonly`, and asking for `gmail.send` later would be a re-consent campaign across every connected member.
+- **No *outbound* email provider** (`06`, `07`, `09`): every notification is in-app. An invitation, an assessment invite, a submission, and a completed review are all visible only when the person next opens the app. Reversal means picking a provider and adding a key; the call sites are enumerated in `09`. **Reading a mailbox is not sending mail, and `11`–`13` do not close this gap** — they request one scope, `gmail.readonly`, and asking for `gmail.send` later would be a re-consent campaign across every connected member.
 - **Correspondence is optional, per member, and read-only** (`11`–`13`): two optional environment variables, one Google account per member per workspace, and no path that sends, drafts, or replies. Reversal is deleting the three docs; every lead reads exactly as `02` shipped it.
 - **A mirrored thread is workspace-wide, not participant-only** (`13`): a member who was never a To, Cc, or Bcc can read every word. **This is the assumption in the series most worth revisiting.** Reversal is one predicate on `load-email-thread.ts` and one on the workspace list — no schema — and `13` keeps it that cheap on purpose.
 - **Attachments are catalogued, never downloaded** (`12`, `13`): name, type, and size are stored; the bytes stay in the member's mailbox. Reversal means a second copy of a résumé under a different deletion path, and unbounded storage.
-- **Calendar is optional, per-workspace, and read-only** (`03`, `10`): `03` ships a manual call record with no vendor at all, and that path stays the only one a workspace without Cal.com ever sees. `10` adds Cal.com as a *source of bookings* and never as a scheduler the platform drives. This is not a deployment-wide dependency: no package, and nothing in `01`–`09` that Cal.com's absence breaks. Reversal is deleting `10`; every `call` row it wrote keeps working, because the columns it fills are columns a member could have typed. A *second* calendar vendor is a new provider on `04`'s shared ingress, not a new ingress.
 - **Briefs are Markdown stored as text and rendered by GitHub** (`05`): the platform shows the brief as preformatted text. Rendering Markdown in-app needs a package.
 - **Submission is a pull request** (`06`): the candidate opens a PR against the default branch and presses Submit on the platform; the platform records which PR. Direct pushes to the default branch still count as work but are not a submission.
 - **The candidate keeps read access after submitting** (`06`): write access is downgraded to read so the reviewed artefact is frozen, and the candidate can fork it.
@@ -226,7 +219,7 @@ Questions that reach across the series. Per-PR questions live in each doc.
 
 - **Is this an ATS?** `docs/ideas/02` asks it and this series answers *no*: it is the pre-ATS layer for a company that does not yet have a process. There is no job board, no application form, no offer letter, no candidate-facing "apply". If that answer changes, `02` grows a `job_posting` table and an inbound path before anything else.
 
-- **Does a candidate learn they are a lead?** In this series they learn when something requires their participation — a call or an assessment — and not before. Silent shortlisting and notes stay invisible to them, and so is correspondence: `13` argues that a candidate who wrote the email already holds it, and that a page telling them how many threads a company keeps would be probe-able. What the mirror changes is audience, not their access. `09-search-ui.md` and `docs/ideas/02` both flag this as a surveillance tension; the decision here is the narrowest one that still lets the CRM function, and it should be revisited alongside the data-retention question in `09`.
+- **Does a candidate learn they are a lead?** In this series they learn when something requires their participation — an assessment — and not before. Silent shortlisting and notes stay invisible to them, and so is correspondence: `13` argues that a candidate who wrote the email already holds it, and that a page telling them how many threads a company keeps would be probe-able. What the mirror changes is audience, not their access. `09-search-ui.md` and `docs/ideas/02` both flag this as a surveillance tension; the decision here is the narrowest one that still lets the CRM function, and it should be revisited alongside the data-retention question in `09`.
 
 - **Who can create a workspace?** Anyone signed in, in this series, because there is no verification story for "is a real company". Cheap to tighten later (an allowlist, a domain check, an invite code); expensive to have been closed from the start.
 

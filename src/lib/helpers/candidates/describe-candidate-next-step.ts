@@ -1,4 +1,3 @@
-import { CALL_KIND_LABELS } from "@/lib/constants/calls";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
@@ -11,12 +10,9 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// A live assessment outranks a call: it carries a deadline and, once submitted,
-// waits on the workspace. Anything finished falls through to the next call.
 /** The single next thing to know about a candidate, or null when nothing is pending. */
 export function describeCandidateNextStep({
   assessment,
-  nextCall,
   now,
 }: DescribeCandidateNextStepInput): CandidateNextStep | null {
   if (assessment !== null) {
@@ -60,9 +56,5 @@ export function describeCandidateNextStep({
     }
   }
 
-  if (nextCall === null) return null;
-  return {
-    tone: StatusTone.Gray,
-    label: `${CALL_KIND_LABELS[nextCall.kind]} in ${formatTimeDistance({ from: now, to: nextCall.scheduledAt })}`,
-  };
+  return null;
 }

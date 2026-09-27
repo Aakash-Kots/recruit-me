@@ -191,8 +191,8 @@ const STAGES: RoleStageSummary[] = [
   },
   {
     id: INTRO_STAGE_ID,
-    name: "Intro call",
-    kind: RoleStageKind.Call,
+    name: "Screening",
+    kind: RoleStageKind.Screening,
     position: 2000,
   },
 ];
@@ -231,14 +231,14 @@ const ACTIVE_BRIEF: BriefRow = {
 const ASSESSMENT_ID = "asm_1";
 const ONSITE_STAGE_ID = "stage_onsite";
 
-// Sourced holds leads, Intro call is empty, so deleting each tests both paths.
+// Sourced holds leads, Screening is empty, so deleting each tests both paths.
 const SETTINGS_STAGES: RoleSettingsStage[] = [
   { ...STAGES[0]!, leadCount: 2 },
   { ...STAGES[1]!, leadCount: 0 },
   {
     id: ONSITE_STAGE_ID,
     name: "Onsite",
-    kind: RoleStageKind.Call,
+    kind: RoleStageKind.Custom,
     position: 3000,
     leadCount: 1,
   },
@@ -444,7 +444,7 @@ describe("buildActionTools", () => {
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          "Move Priya Shah from Sourced to Intro call on Backend Engineer",
+          "Move Priya Shah from Sourced to Screening on Backend Engineer",
         ),
       );
       expect(expectOnePendingAction(fake)).toMatchObject({
@@ -459,7 +459,7 @@ describe("buildActionTools", () => {
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
           fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-          toStage: { id: INTRO_STAGE_ID, name: "Intro call" },
+          toStage: { id: INTRO_STAGE_ID, name: "Screening" },
         },
       });
     });
@@ -1068,7 +1068,7 @@ describe("buildActionTools", () => {
         after: stages,
         removals: [
           {
-            stage: { id: INTRO_STAGE_ID, name: "Intro call" },
+            stage: { id: INTRO_STAGE_ID, name: "Screening" },
             leadCount: 0,
             movesTo: null,
           },
@@ -1093,7 +1093,7 @@ describe("buildActionTools", () => {
           {
             stage: { id: ONSITE_STAGE_ID, name: "Onsite" },
             leadCount: 1,
-            movesTo: { id: INTRO_STAGE_ID, name: "Intro call" },
+            movesTo: { id: INTRO_STAGE_ID, name: "Screening" },
           },
         ],
       });
@@ -1257,7 +1257,7 @@ describe("buildActionTools", () => {
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          "Complete Priya Shah's Payments service assessment and move them to Intro call on Backend Engineer",
+          "Complete Priya Shah's Payments service assessment and move them to Screening on Backend Engineer",
         ),
       );
       const values = expectOnePendingAction(fake);
@@ -1272,7 +1272,7 @@ describe("buildActionTools", () => {
         roleName: "Backend Engineer",
         briefTitle: "Payments service",
         fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-        toStage: { id: INTRO_STAGE_ID, name: "Intro call" },
+        toStage: { id: INTRO_STAGE_ID, name: "Screening" },
       });
     });
 

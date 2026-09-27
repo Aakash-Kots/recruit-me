@@ -14,15 +14,6 @@ import {
   RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
 import {
-  CALL_LINK_LABEL_MAX_CHARACTERS,
-  CALL_MAX_DURATION_MINUTES,
-  CALL_MAX_PARTICIPANTS,
-  CALL_MIN_DURATION_MINUTES,
-  CALL_OUTCOME_STATUSES,
-  CALL_SUMMARY_MAX_CHARACTERS,
-  CALL_URL_MAX_CHARACTERS,
-} from "@/lib/constants/calls";
-import {
   ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS,
   ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS,
   ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS,
@@ -93,7 +84,6 @@ import {
   WORKBENCH_WORKTREE_NAME_MAX_CHARS,
 } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
-import { CallKind, CallLinkKind } from "@/lib/enums/calls";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
@@ -1161,107 +1151,6 @@ export const leadNoteIdSchema = z.object({
   noteId: z.string().min(1),
 });
 export type LeadNoteIdInput = z.infer<typeof leadNoteIdSchema>;
-
-// /////////////////////////////////////////////
-/* Calls */
-// /////////////////////////////////////////////
-// Times cross the wire as ISO instants rather than as the wall clock the
-// datetime-local input holds: a bare "2026-09-08T14:00" would be read in the
-// server's zone, which is nobody's.
-
-/** A saved meeting link being created, or an existing one being rewritten. */
-export const upsertCallLinkSchema = z.object({
-  organizationId: z.string().min(1),
-  /** Null for a link the workspace has not saved yet. */
-  callLinkId: z.string().min(1).nullable(),
-  label: z
-    .string()
-    .trim()
-    .min(1, "Give the link a name")
-    .max(CALL_LINK_LABEL_MAX_CHARACTERS),
-  url: z
-    .url("That does not look like a meeting link")
-    .max(CALL_URL_MAX_CHARACTERS),
-  kind: z.enum(CallLinkKind),
-});
-export type UpsertCallLinkInput = z.infer<typeof upsertCallLinkSchema>;
-
-/** Identifies one saved meeting link inside a workspace. */
-export const callLinkIdSchema = z.object({
-  organizationId: z.string().min(1),
-  callLinkId: z.string().min(1),
-});
-export type CallLinkIdInput = z.infer<typeof callLinkIdSchema>;
-
-const callDetailsSchema = z.object({
-  kind: z.enum(CallKind),
-  scheduledAtIso: z.iso.datetime(),
-  durationMinutes: z
-    .number()
-    .int()
-    .min(CALL_MIN_DURATION_MINUTES)
-    .max(CALL_MAX_DURATION_MINUTES),
-  /** Null when the meeting URL was pasted in rather than picked. */
-  callLinkId: z.string().min(1).nullable(),
-  /** Null when a saved link was picked instead. */
-  meetingUrl: z
-    .url("That does not look like a meeting link")
-    .max(CALL_URL_MAX_CHARACTERS)
-    .nullable(),
-  participantUserIds: z.array(z.string().min(1)).max(CALL_MAX_PARTICIPANTS),
-});
-
-// Exactly one of the two, because a saved link and a pasted one answer the same
-// question and a call stores only the answer.
-/** Whether the form picked a saved link or pasted a one-off. */
-function hasExactlyOneMeetingSource(details: {
-  callLinkId: string | null;
-  meetingUrl: string | null;
-}): boolean {
-  return (details.callLinkId === null) !== (details.meetingUrl === null);
-}
-
-/** A call being booked against a lead. */
-export const scheduleCallSchema = callDetailsSchema
-  .extend({
-    organizationId: z.string().min(1),
-    leadId: z.string().min(1),
-  })
-  .refine(hasExactlyOneMeetingSource, {
-    error: "Pick a saved link or paste one, not both",
-    path: ["meetingUrl"],
-  });
-export type ScheduleCallInput = z.infer<typeof scheduleCallSchema>;
-
-/** A scheduled call being moved, re-linked, or re-crewed. */
-export const updateCallSchema = callDetailsSchema
-  .extend({
-    organizationId: z.string().min(1),
-    callId: z.string().min(1),
-  })
-  .refine(hasExactlyOneMeetingSource, {
-    error: "Pick a saved link or paste one, not both",
-    path: ["meetingUrl"],
-  });
-export type UpdateCallInput = z.infer<typeof updateCallSchema>;
-
-/** A call being closed out, optionally moving the lead with it. */
-export const completeCallSchema = z.object({
-  organizationId: z.string().min(1),
-  callId: z.string().min(1),
-  status: z.enum(CALL_OUTCOME_STATUSES),
-  summary: z.string().trim().max(CALL_SUMMARY_MAX_CHARACTERS).nullable(),
-  /** Null when the conversation decided nothing about the lead's stage. */
-  toStageId: z.string().min(1).nullable(),
-});
-export type CompleteCallInput = z.infer<typeof completeCallSchema>;
-
-/** Identifies one call inside a workspace. */
-export const callIdSchema = z.object({
-  organizationId: z.string().min(1),
-  callId: z.string().min(1),
-});
-export type CallIdInput = z.infer<typeof callIdSchema>;
 
 // /////////////////////////////////////////////
 /* GitHub App */

@@ -125,7 +125,7 @@ New tables, by PR. Every id follows the `candidate_profile` precedent (`text` + 
 
 `api_access_log` carries `createdAt` and no `updatedAt`, following `llm_usage`: nothing ever updates a ledger row.
 
-Cascade rules: an `api_key` cascades from `organization`, so deleting a workspace revokes its credentials by construction. An `api_access_log` row cascades from `organization` too, and holds `candidateProfileId` with `onDelete: "cascade"` so a candidate who deletes their account takes the record of who read them with it — which is the same answer `business-platform/README.md` gives for leads and calls.
+Cascade rules: an `api_key` cascades from `organization`, so deleting a workspace revokes its credentials by construction. An `api_access_log` row cascades from `organization` too, and holds `candidateProfileId` with `onDelete: "cascade"` so a candidate who deletes their account takes the record of who read them with it — which is the same answer `business-platform/README.md` gives for leads.
 
 ---
 
@@ -136,7 +136,7 @@ Cascade rules: an `api_key` cascades from `organization`, so deleting a workspac
 | 01 | [`01-machine-credentials.md`](./01-machine-credentials.md) | Org-scoped API keys, the resolving middleware, key management UI | `business-platform/01-organizations.md` (shipped) |
 | 02 | [`02-read-api.md`](./02-read-api.md) | `/api/v1` search and candidate reads, the shared search service, rate limits, access log | 01 |
 | 03 | [`03-mcp-server.md`](./03-mcp-server.md) | An MCP adapter over `/api/v1`, tool descriptions as product copy | 02 |
-| 04 | [`04-write-verbs.md`](./04-write-verbs.md) | Shortlist, move stage, add note, log call | 02, `business-platform/02-pipelines-and-leads.md` |
+| 04 | [`04-write-verbs.md`](./04-write-verbs.md) | Shortlist, move stage, add note | 02, `business-platform/02-pipelines-and-leads.md` |
 | 05 | [`05-consent-and-candidate-transparency.md`](./05-consent-and-candidate-transparency.md) | The candidate's view of who read them, and the consent answer | 02 |
 | 06 | [`06-operations-and-packaging.md`](./06-operations-and-packaging.md) | OpenAPI, the Claude plugin, quotas, rotation, runbooks | 03 |
 

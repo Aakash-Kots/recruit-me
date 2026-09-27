@@ -31,12 +31,12 @@ describe("resolveBreadcrumbTrail", () => {
   test("a candidate section page is the current crumb with no root", () => {
     expect(
       resolveBreadcrumbTrail({
-        pathname: "/dashboard/calls",
+        pathname: "/dashboard/github",
         navGroups: CANDIDATE_NAV_GROUPS,
         root: null,
         pageTrail: null,
       }),
-    ).toEqual([{ label: "Calls", href: null }]);
+    ).toEqual([{ label: "GitHub", href: null }]);
   });
 
   test("a nested candidate page links back to its section", () => {

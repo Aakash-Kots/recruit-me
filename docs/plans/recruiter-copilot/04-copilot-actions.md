@@ -2,7 +2,7 @@
 
 ## Context
 
-Through [03](03-focused-canvas-polish.md) the copilot only reads. The user needs it to act: *"Move Priya to Onsite"*, *"Add a note that Marcus asked to reschedule"*, *"Open a Staff Backend role and shortlist Priya into it"*, *"Send Marcus the payments take-home"*. The user sequenced this before compare and ranking (2026-09-26), so this doc takes the 04 slot, and the old 04 moves to [05](05-workspace-tools-and-citations.md).
+Through [03](03-focused-canvas-polish.md) the copilot only reads. The user needs it to act: *"Move Priya to Onsite"*, *"Add a note that Marcus asked for more time on the take-home"*, *"Open a Staff Backend role and shortlist Priya into it"*, *"Send Marcus the payments take-home"*. The user sequenced this before compare and ranking (2026-09-26), so this doc takes the 04 slot, and the old 04 moves to [05](05-workspace-tools-and-citations.md).
 
 The design rests on one rule: **the model proposes, the recruiter confirms.**
 - A write tool never writes. It checks the change would succeed, saves it as a pending **proposal**, and the turn carries on.
@@ -15,8 +15,8 @@ What it ships:
 - The `copilot_action` table, the `action_decision` client frame, the `action_proposed` and `action_updated` server frames, and the action card.
 
 What it does **not** ship:
-- `compare`, `CopilotRankingPolicy` sites, citations, context pills on lead and candidate pages, domain starter cards, and the remaining reads (`list_candidates`, `get_candidate`, `list_assessments`, `list_calls`) → [05](05-workspace-tools-and-citations.md).
-- Calls, brief authoring, member invites, email → the follow-up list at the end.
+- `compare`, `CopilotRankingPolicy` sites, citations, context pills on lead and candidate pages, domain starter cards, and the remaining reads (`list_candidates`, `get_candidate`, `list_assessments`) → [05](05-workspace-tools-and-citations.md).
+- Brief authoring, member invites, email → the follow-up list at the end.
 - Shortlisting from the talent pool → [07](07-talent-pool-tool.md), parked.
 
 ## Depends on
@@ -56,7 +56,7 @@ What it does **not** ship:
 - **Finding the tool row.** The `ToolCall` row is inserted before `execute` runs (the generator is pull-based), so a proposal resolves its `messageId` with `thread_id = $threadId and status = 'streaming' and payload->>'callId' = $callId`. Streaming rows exist only in the live turn, so a provider reusing call ids across turns can't collide.
 - **Refusals can't use `sendCopilotFailure`.** Its `failed` frame ends a live turn in the reducer. A refused decision gets its own one-socket frame, `action_decision_failed { actionId, message }`, which is never ringed and doesn't advance `seq`.
 - **A recollected hub restarts `seq` at 0.** `action_updated` carries the whole `CopilotActionView`, and the reducer applies it regardless of `seq` (a status only ever moves pending → terminal once), so a low `seq` from a recreated hub can't drop it.
-- **The role board has no assessment status or next call.** `BoardLead` is `leadId`, candidate, languages and `daysInStage`, so `get_role_pipeline` leaves those two fields to [05](05-workspace-tools-and-citations.md). `LeadDetail` has no assessments either, so `get_lead` adds them through `listLeadAssessments`.
+- **The role board has no assessment status.** `BoardLead` is `leadId`, candidate, languages and `daysInStage`, so `get_role_pipeline` leaves that field to [05](05-workspace-tools-and-citations.md). `LeadDetail` has no assessments either, so `get_lead` adds them through `listLeadAssessments`.
 - **There is no lead source badge.** `LeadSource.Copilot` still ships (pgEnum, TS enum, `LEAD_SOURCE_LABELS`), and the shortlist card's Source row reads it, but no pipeline badge renders it yet.
 - **`createRole` needs a category.** Preflight resolves `guessRoleCategory(name)` on the server when the model leaves it out, and records `categoryGuessed` in the preview so the card can say so.
 - **Two more exhaustive Records** gain Lead and Brief entries: `ENTITY_ICONS` (`copilot-focus-chips.tsx`) and `ENTITY_NOUNS` (`summarize-copilot-steps.ts`).
@@ -68,8 +68,8 @@ In `src/server/services/copilot/build-workspace-tools.ts` (new; [05](05-workspac
 | Tool | Input | Service | Returns (projection) |
 |---|---|---|---|
 | `list_roles` | `{ status: RoleStatus \| null }` | `listRoles` | `CopilotRoleRow[]`: id, name, category, status, active lead count per stage |
-| `get_role_pipeline` | `{ roleId, stalledForDays: int \| null }` | `loadRoleBoard` | the role's status; **stages in board order with `stageId`, name and kind**; each active lead with `leadId`, `candidateProfileId`, name, stage and `daysInStage` (assessment status and next call wait for [05](05-workspace-tools-and-citations.md)) |
-| `get_lead` | `{ leadId }` | `loadLeadDetail` + `listLeadAssessments` | role, candidate, current stage and status, timeline (moves with dates), notes (author, date, body trimmed), open assessments; no `callLinks` or `members` |
+| `get_role_pipeline` | `{ roleId, stalledForDays: int \| null }` | `loadRoleBoard` | the role's status; **stages in board order with `stageId`, name and kind**; each active lead with `leadId`, `candidateProfileId`, name, stage and `daysInStage` (assessment status waits for [05](05-workspace-tools-and-citations.md)) |
+| `get_lead` | `{ leadId }` | `loadLeadDetail` + `listLeadAssessments` | role, candidate, current stage and status, timeline (moves with dates), notes (author, date, body trimmed), open assessments |
 | `list_briefs` | `{ status: AssessmentBriefStatus \| null }` | `listBriefs` | id, title, status, expected hours, issued count |
 | `get_brief` | `{ briefId }` | `loadBrief` | title, status, expected hours, deadline days, body trimmed, rubric headings |
 
@@ -193,7 +193,7 @@ The card is a **labelled field card**: the kind icon and label, a target line, l
 │ ⇄  MOVE STAGE                                                │
 │    Priya Shah · Backend Engineer                             │
 ├──────────────────────────────────────────────────────────────┤
-│    Stage      Intro call  →  Take-home                       │
+│    Stage      Screening  →  Take-home                        │
 ├──────────────────────────────────────────────────────────────┤
 │    Expires in 23 hours                  [ Dismiss ] [ Move ] │
 ╰──────────────────────────────────────────────────────────────╯
@@ -206,7 +206,7 @@ The card is a **labelled field card**: the kind icon and label, a target line, l
 │    Marcus Lee · Backend Engineer                             │
 ├──────────────────────────────────────────────────────────────┤
 │    Status     Active  →  Rejected                            │
-│    Stage      Stays in Final call                            │
+│    Stage      Stays in Final interview                       │
 │    ⚠ A hiring decision. Marcus Lee leaves the active pipeline.│
 ├──────────────────────────────────────────────────────────────┤
 │    Expires in 23 hours                [ Dismiss ] [ Reject ] │
@@ -219,8 +219,8 @@ The card is a **labelled field card**: the kind icon and label, a target line, l
 │ ✎  ADD NOTE                                                  │
 │    Marcus Lee · Backend Engineer                             │
 ├──────────────────────────────────────────────────────────────┤
-│  │ Marcus asked to reschedule the final call to next week;   │
-│  │ he's travelling Mon–Wed. Prefers afternoons UK time.      │
+│  │ Marcus asked for two more days on the take-home;          │
+│  │ he's travelling Mon–Wed. Will submit by Friday.           │
 │    Posted as you                                             │
 ├──────────────────────────────────────────────────────────────┤
 │    Expires in 23 hours              [ Dismiss ] [ Add note ] │
@@ -235,8 +235,8 @@ The card is a **labelled field card**: the kind icon and label, a target line, l
 ├──────────────────────────────────────────────────────────────┤
 │    Category     Engineering (guessed from the name)          │
 │    Description  Owns payments ledger and settlement services…│
-│    Stages       Sourced → Intro call → Take-home →           │
-│                 Final call → Offer (defaults)                │
+│    Stages       Sourced → Screening → Take-home →            │
+│                 Final interview → Offer (defaults)           │
 ├──────────────────────────────────────────────────────────────┤
 │    Expires in 23 hours                [ Dismiss ] [ Create ] │
 ╰──────────────────────────────────────────────────────────────╯
@@ -278,7 +278,7 @@ Deciding     Expires in 23 hours            [ Dismiss ] [ ◌ Moving… ]   both
 Confirmed    ✓ Confirmed by you · Tue, Sep 29, 2:02 PM PDT   Open lead →
 Dismissed    Dismissed · Tue, Sep 29, 2:03 PM PDT · nothing changed    card muted, rows struck through
 Expired      ⌛ Expired unconfirmed · nothing changed       [ Ask again ]   card muted
-Failed       ✕ Priya moved to Final call since this was proposed. Nothing changed.   [ Ask again ]
+Failed       ✕ Priya moved to Final interview since this was proposed. Nothing changed.   [ Ask again ]
 Reader       Waiting for Dana's confirmation · expires in 23 hours
 ```
 
@@ -301,7 +301,6 @@ Reader       Waiting for Dana's confirmation · expires in 23 hours
 
 Each is a `CopilotActionKind` value, a tool, a preflight and an executor. The exhaustive executor `switch` and the card's `Record`s make `tsc` list every site to fill.
 
-- Schedule, reschedule or cancel a call (`scheduleCall` needs a call link or URL, a time and participants).
 - Create a brief draft; edit a brief or rubric (the edit bumps the version once issued).
 - Cancel an assessment (fires `INNGEST_EVENT_ASSESSMENT_FREEZE`; irreversible).
 - Close or edit a role; edit stages (deletes stages; partly irreversible).

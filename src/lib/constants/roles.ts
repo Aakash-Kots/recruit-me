@@ -22,9 +22,9 @@ import type { StatePillTone } from "@/lib/types/status";
 /** The stages every new role is created with, in order. */
 export const DEFAULT_ROLE_STAGES: readonly DefaultRoleStage[] = [
   { name: "Sourced", kind: RoleStageKind.Sourced },
-  { name: "Intro call", kind: RoleStageKind.Call },
+  { name: "Screening", kind: RoleStageKind.Screening },
   { name: "Take-home", kind: RoleStageKind.Assessment },
-  { name: "Final call", kind: RoleStageKind.Call },
+  { name: "Final interview", kind: RoleStageKind.Custom },
   { name: "Offer", kind: RoleStageKind.Offer },
 ];
 
@@ -51,7 +51,6 @@ export const ROLE_STAGE_MAX_COUNT = 20;
 export const ROLE_STAGE_KIND_LABELS: Record<RoleStageKind, string> = {
   [RoleStageKind.Sourced]: "Sourced",
   [RoleStageKind.Screening]: "Screening",
-  [RoleStageKind.Call]: "Call",
   [RoleStageKind.Assessment]: "Assessment",
   [RoleStageKind.Offer]: "Offer",
   [RoleStageKind.Custom]: "Custom",

@@ -20,10 +20,7 @@ import {
   user,
 } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import {
-  readNextScheduledCalls,
-  readStageOrderByRole,
-} from "@/server/services/candidates/helpers";
+import { readStageOrderByRole } from "@/server/services/candidates/helpers";
 import {
   findLatestTransitionsByLeadId,
   readLeadCandidateSummaries,
@@ -139,7 +136,6 @@ export async function loadCandidatePerson({
     noteCountRows,
     latestNoteRows,
     assessmentRows,
-    callByCandidateId,
     githubRows,
     evidence,
     candidateResume,
@@ -173,12 +169,6 @@ export async function loadCandidatePerson({
           eq(assessment.candidateProfileId, candidateProfileId),
         ),
       ),
-    readNextScheduledCalls({
-      organizationId,
-      candidateProfileIds: [candidateProfileId],
-      now,
-      database,
-    }),
     database
       .select({ login: githubAccount.login })
       .from(githubAccount)
@@ -229,7 +219,6 @@ export async function loadCandidatePerson({
       };
     }),
     assessments: orderCandidateAssessments(assessments),
-    nextCall: callByCandidateId.get(candidateProfileId) ?? null,
     evidence,
     resume: candidateResume,
   };

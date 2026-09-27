@@ -8,7 +8,7 @@ Nothing user-visible beyond a "Connect GitHub" section in workspace settings. Th
 
 ## Depends on
 
-`01-organizations.md`. Independent of `02` and `03`.
+`01-organizations.md`. Independent of `02`.
 
 ---
 
@@ -199,11 +199,11 @@ POST /api/webhooks/github          (Hono, server/routes/github-webhooks.ts)
 
 **Event data is our row's PK, not GitHub's delivery id** — the latter is unique only *per provider* on a shared table. The Inngest event **`id`** stays `github-webhook-<X-GitHub-Delivery>`, because that is the dedup key and it should be the operator-visible one.
 
-The delivery table is provider-agnostic from the start. `10-cal-com-scheduling.md` is the second writer, and the recovery sweep and retention purge in `09` are written once rather than per provider. See *One delivery table* below.
+The delivery table is provider-agnostic from the start. GitHub is its only writer today, but a second signed-POST source would reuse it, and the recovery sweep and retention purge in `09` are written once rather than per provider. See *One delivery table* below.
 
 **Log first, process later.** GitHub redelivers on timeout and operators redeliver by hand; the unique `(provider, deliveryId)` makes both a no-op. The Inngest event is keyed on the same id, so a route that crashed between insert and send can be recovered by a sweep that sends for any `pending` delivery older than a minute (`09-operations.md`). The raw payload is what makes replay possible after a bug in a processor — reprocessing reads from the table, not from GitHub.
 
-**Signature over the raw bytes.** `zValidator("json", …)` parses before a handler runs and would consume the body; this route reads `await c.req.text()` itself, verifies, then parses. `c.req.text()` and not `c.req.raw.text()`: Hono caches the former in its `bodyCache`, while the latter consumes the stream once. There is no `authMiddleware` either — the signature *is* the authentication. The `cors({ origin: [FRONTEND_URL] })` middleware matches `/api/*` but is a no-op here, because GitHub sends no `Origin`. This applies to every signed ingress, not just this one — `10` repeats it for Cal.com. The parsed object is validated against `githubWebhookEnvelopeSchema` in `src/lib/schemas.ts` — only the fields the dispatcher needs (`installation.id`, `repository.id`, `action`), with the rest left as `unknown` for the per-event processors in `07`.
+**Signature over the raw bytes.** `zValidator("json", …)` parses before a handler runs and would consume the body; this route reads `await c.req.text()` itself, verifies, then parses. `c.req.text()` and not `c.req.raw.text()`: Hono caches the former in its `bodyCache`, while the latter consumes the stream once. There is no `authMiddleware` either — the signature *is* the authentication. The `cors({ origin: [FRONTEND_URL] })` middleware matches `/api/*` but is a no-op here, because GitHub sends no `Origin`. This applies to every signed ingress, not just this one. The parsed object is validated against `githubWebhookEnvelopeSchema` in `src/lib/schemas.ts` — only the fields the dispatcher needs (`installation.id`, `repository.id`, `action`), with the rest left as `unknown` for the per-event processors in `07`.
 
 **Ignore what is not ours.** A processor that cannot match `repository.id` to an `assessment_repository` row (`06`) marks the delivery `ignored` and stops. The App may be installed on an account with hundreds of repositories; only the ones the platform created are ever read.
 
@@ -216,7 +216,7 @@ export const webhookDelivery = pgTable(
     id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     provider: webhookProviderEnum("provider").notNull(),
     // Provider-supplied where one exists (GitHub's X-GitHub-Delivery); a hash of
-    // the raw body where none does (Cal.com, see 10). Unique per provider.
+    // the raw body for a provider that sends none. Unique per provider.
     deliveryId: text("delivery_id").notNull(),
     event: text("event").notNull(),
     action: text("action"),
@@ -238,18 +238,18 @@ export const webhookDelivery = pgTable(
 );
 ```
 
-**One delivery table, and what it costs.** `installationId` and `repositoryGithubId` are GitHub routing columns on a shared table and are null for every Cal.com row; the eventual `concurrency: { key: "event.data.repositoryGithubId", limit: 1 }` stays GitHub-only. That sparseness is the price. What it buys is one recovery cron, one retention purge, and one replay runbook in `09` instead of a copy per provider. The envelope — `provider`, `deliveryId`, `event`, `payload`, `status`, timestamps — is genuinely shared, and the envelope is the part the operations doc touches.
+**One delivery table, and what it costs.** `installationId` and `repositoryGithubId` are GitHub routing columns on a shared table and would be null for any other provider's row; the eventual `concurrency: { key: "event.data.repositoryGithubId", limit: 1 }` stays GitHub-only. That sparseness is the price. What it buys is one recovery cron, one retention purge, and one replay runbook in `09` instead of a copy per provider. The envelope — `provider`, `deliveryId`, `event`, `payload`, `status`, timestamps — is genuinely shared, and the envelope is the part the operations doc touches.
 
-Generalizing now is free: a search-and-replace in a doc that has not started. After `04` ships it is a migration on a table carrying a live 30-day window and an in-flight `pending` set, plus rewrites of both crons and the retention table in `09`. This is the exact case the README's "cheap to change before its PR starts and expensive after" was written to catch, and the table is the right shape even if the second provider turns out to be something other than Cal.com.
+Generalizing now is free: a search-and-replace in a doc that has not started. After `04` ships it is a migration on a table carrying a live 30-day window and an in-flight `pending` set, plus rewrites of both crons and the retention table in `09`. This is the exact case the README's "cheap to change before its PR starts and expensive after" was written to catch, and the table is the right shape whatever the second provider turns out to be.
 
-**Synthesizing a delivery id where the provider has none.** GitHub's `X-GitHub-Delivery` is both the idempotency key and the Inngest event id. Cal.com sends no per-delivery identifier, so its ingress hashes the raw body: `sha256(rawBody)`, hex. A byte-identical retry dedupes exactly like a GitHub redelivery, and a reschedule carries different timestamps so it hashes differently and lands as a new row. The known limitation, stated rather than discovered later: two genuinely distinct events with byte-identical bodies would collapse into one. Booking created, rescheduled, and cancelled payloads all carry timestamps, so this does not arise in practice.
+**Synthesizing a delivery id where the provider has none.** GitHub's `X-GitHub-Delivery` is both the idempotency key and the Inngest event id. A provider that sends no per-delivery identifier hashes the raw body instead: `sha256(rawBody)`, hex. A byte-identical retry dedupes exactly like a GitHub redelivery, and a later event about the same object carries different timestamps so it hashes differently and lands as a new row. The known limitation, stated rather than discovered later: two genuinely distinct events with byte-identical bodies would collapse into one, so a provider is only admissible on this path if its payloads carry a timestamp.
 
-**Shared table and shared route shape; a separate Inngest function per provider.** The ingress body — timing-safe HMAC compare, parse, insert `onConflictDoNothing` — is factored into `server/lib/helpers/webhooks/log-delivery.ts` (under `helpers/`, because nothing lives loose at the `server/lib/` root), parameterized on the provider, the signature header, the signature *prefix* (`"sha256="` for GitHub, `""` for a bare digest), the secret, and a delivery-fact extractor. Three departures from the original sketch: it takes `{ headers, rawBody }` rather than a Hono `Context`, so it is unit-testable without a request and reusable from `10`'s different route shape; it is parameterized on a prefix string rather than a signature builder, keeping the HMAC in one place; and **it does not call `inngest.send`** — the event name is per-provider and typed against the `InngestEvents` record, so the route sends. There is no `read-raw-body.ts`: its whole body would be `return c.req.text()`. Processing is *not* shared: GitHub's dispatcher has nothing to say about bookings, and one function switching on `provider` would make the per-repository concurrency key meaningless for half its rows.
+**Shared table and shared route shape; a separate Inngest function per provider.** The ingress body — timing-safe HMAC compare, parse, insert `onConflictDoNothing` — is factored into `server/lib/helpers/webhooks/log-delivery.ts` (under `helpers/`, because nothing lives loose at the `server/lib/` root), parameterized on the provider, the signature header, the signature *prefix* (`"sha256="` for GitHub, `""` for a bare digest), the secret, and a delivery-fact extractor. Three departures from the original sketch: it takes `{ headers, rawBody }` rather than a Hono `Context`, so it is unit-testable without a request and reusable from a different route shape; it is parameterized on a prefix string rather than a signature builder, keeping the HMAC in one place; and **it does not call `inngest.send`** — the event name is per-provider and typed against the `InngestEvents` record, so the route sends. There is no `read-raw-body.ts`: its whole body would be `return c.req.text()`. Processing is *not* shared: GitHub's dispatcher has nothing to say about another provider's events, and one function switching on `provider` would make the per-repository concurrency key meaningless for every other provider's rows.
 
 
 `event` and `action` are `text`, not enums: GitHub adds event types and actions without notice, and an enum that rejects an unknown delivery at the ingress loses it. The *dispatcher* switches on a TS enum of the events it handles and marks everything else `ignored`.
 
-`webhook_delivery_status`: `pending`, `processed`, `ignored`, `failed`. `webhook_provider`: `github`, `cal_com`.
+`webhook_delivery_status`: `pending`, `processed`, `ignored`, `failed`. `webhook_provider`: `github`.
 
 ### The processing function
 
@@ -287,7 +287,7 @@ Two hazards worth stating. The Hono server owns this route, not Next.js — it d
 | `src/server/db/types.ts` | two row types |
 | `src/lib/enums/github-app.ts` | **new** — `GithubAccountType`, `GithubInstallationStatus`, `GithubWebhookEvent`, `GithubInstallationAction` |
 | `src/lib/enums/webhooks.ts`, `server/lib/enums/webhooks.ts` | **new** — `WebhookProvider`, `WebhookDeliveryStatus`; `WebhookIngressOutcome` |
-| `src/lib/types/{github-app,webhooks}.ts` | **new** — split so `10` never imports a GitHub file to talk about Cal.com |
+| `src/lib/types/{github-app,webhooks}.ts` | **new** — split so another provider never imports a GitHub file to talk about its own deliveries |
 | `src/lib/errors/github.ts` | `GithubResourceNotFoundError`, `GithubRestError`, `GithubInstallationNotFoundError`, `GithubInstallationAlreadyConnectedError`, `GithubInstallStateInvalidError`, `GithubAppConfigurationError` |
 | `src/lib/errors/webhooks.ts` | **new** — `WebhookDeliveryPersistenceError`, `WebhookDeliveryNotFoundError`, provider-agnostic like the table |
 | `src/lib/constants/{github-app,github}.ts`, `server/lib/constants/github-webhooks.ts` | state TTL/version/cookie, retry count, header names and signature prefix |
@@ -298,7 +298,7 @@ Two hazards worth stating. The Hono server owns this route, not Next.js — it d
 | `src/server/github/install-state.ts` | **new** — sign/verify, in `src/server/` because `src/lib/` is bundle-safe |
 | `src/server/github/app-auth.ts` | **new** — the three Octokit factories |
 | `src/server/github/to-github-rest-error.ts` | **new** — status → typed error |
-| `server/lib/helpers/webhooks/{log-delivery,verify-signature}.ts` | **new** — the provider-agnostic ingress body; `10` is its second caller |
+| `server/lib/helpers/webhooks/{log-delivery,verify-signature}.ts` | **new** — the provider-agnostic ingress body |
 | `server/lib/helpers/github-webhooks/extract-delivery-facts.ts` | **new** — the GitHub half of the parameterization |
 | `src/server/services/webhooks/*.ts` | **new** — `record-delivery`, `mark-delivery-status`, `find-delivery` |
 | `src/server/services/github-app/*.ts` | **new** — `connect-installation`, `disconnect-installation`, `find-installation`, `mark-installation-status` |
@@ -329,7 +329,7 @@ Two hazards worth stating. The Hono server owns this route, not Next.js — it d
 
 **Octokit for App auth and REST.** `@octokit/auth-app` mints the App JWT, mints installation tokens, and caches them in-process — the three hand-rolled pieces this doc first specified collapse into one library. What survives unchanged: a token never crosses an Inngest step boundary, and the error mapping stays ours, duck-typed rather than importing a transitive.
 
-**Delivery-logging services are provider-agnostic.** `src/server/services/webhooks/`, not `github-app/` — `10` importing `github-app/record-webhook-delivery` to log a Cal.com booking would look wrong immediately.
+**Delivery-logging services are provider-agnostic.** `src/server/services/webhooks/`, not `github-app/` — a second provider importing `github-app/record-webhook-delivery` to log its own delivery would look wrong immediately.
 
 ---
 

@@ -23,7 +23,7 @@ The obvious thing to copy is `09`'s reconcile, which fans out one step per repos
 | `mailbox-schedule-sync` | `{ cron: "*/5 * * * *" }`, `singleton: { mode: "skip" }` | One step lists syncable connections, one `step.sendEvent` fans out, returns a count |
 | `mailbox-sync-connection` | `mailbox/connection.sync` | `concurrency: { key: "event.data.connectionId", limit: 1 }`, `retries: 3`, `onFailure` writes `lastSyncError` |
 
-The concurrency key is the direct analogue of `10`'s `{ key: "event.data.bookingUid", limit: 1 }`, and it is what actually protects the cursor. **A singleton on the scheduler protects the tick, not the mailbox** — two ticks can be serialized and still leave one mailbox being synced twice if a retry overlaps a fan-out.
+The concurrency key names the thing whose state it guards — the connection, and therefore its cursor — and it is what actually protects the cursor. **A singleton on the scheduler protects the tick, not the mailbox** — two ticks can be serialized and still leave one mailbox being synced twice if a retry overlaps a fan-out.
 
 **Five minutes, not hourly.** `users.history.list` from a current cursor costs two quota units and returns an empty page for an idle mailbox, so the cost of polling is nearly independent of the interval, while the benefit — *"I forwarded the reply and it is on the lead by the time I switch tabs"* — is entirely a function of it. `09`'s `recover-pending-deliveries` already sets the five-minute precedent. And five minutes is the number the Pub/Sub upgrade replaces with seconds, which makes that upgrade a visible improvement rather than a rewrite of something that was already fine.
 
@@ -57,9 +57,9 @@ Then the API fact a reviewer will find within five minutes: **`users.history.lis
 
 Not saying that plainly would be exactly the failure this series exists to avoid.
 
-**Label-scoped (strict).** The member applies a Gmail label to candidate correspondence, usually through a Gmail filter, and the platform passes `labelId` to `history.list` and never sees anything else — not even headers. Strictly stronger, and it costs a setup step and reliability, because people forget to label. `10` has the precedent for exactly this trade: *"we set it up" is not a fact about the org*, and the failure is silent.
+**Label-scoped (strict).** The member applies a Gmail label to candidate correspondence, usually through a Gmail filter, and the platform passes `labelId` to `history.list` and never sees anything else — not even headers. Strictly stronger, and it costs a setup step and reliability, because people forget to label. *"We set up the filter"* is not a fact the platform can observe, and when a filter stops matching, the failure is silent.
 
-**Both ship, address-scoped is the default, and the choice is on the consent screen with plain-language copy for each.** Strict mode is never buried in a settings sub-page — `10`'s line applies: *UI defaults are a moral statement.* `11`'s `syncLabelId` is the column that carries it.
+**Both ship, address-scoped is the default, and the choice is on the consent screen with plain-language copy for each.** Strict mode is never buried in a settings sub-page: *UI defaults are a moral statement*, and a stronger option nobody can find is not an option. `11`'s `syncLabelId` is the column that carries it.
 
 Hard exclusions in both modes, as a pure unit-tested helper over `labelIds`: `CHAT`, `DRAFT`, `SPAM`, `TRASH` are never ingested. `historyTypes=messageAdded` only; `labelAdded` and `messageDeleted` are named in *Open questions* and deferred.
 
@@ -80,8 +80,8 @@ Polling ships first because it needs no GCP infrastructure beyond the OAuth clie
 **What changes:**
 
 1. A Pub/Sub topic and push subscription in the deployment's GCP project, and `users.watch({ topicName, labelIds })` per connection.
-2. **Two nullable columns on `member_mailbox_connection`** — `watchExpiresAt` and `watchAnchorHistoryId`. Nothing else in the schema moves. In `10`'s idiom: *that PR adds only nullable columns.* This is the schema-compatibility claim, and it is what makes the upgrade cheap.
-3. A Hono route, `POST /api/webhooks/google`, in `server/routes/google-webhooks.ts`. The body is `{ message: { data: base64(JSON{ emailAddress, historyId }), messageId }, subscription }`. Pub/Sub's `messageId` is a real per-delivery identifier, so unlike Cal.com there is no need to hash the body. `webhook_provider` gains `google_pubsub`.
+2. **Two nullable columns on `member_mailbox_connection`** — `watchExpiresAt` and `watchAnchorHistoryId`. Nothing else in the schema moves: *the upgrade adds only nullable columns.* This is the schema-compatibility claim, and it is what makes the upgrade cheap.
+3. A Hono route, `POST /api/webhooks/google`, in `server/routes/google-webhooks.ts`. The body is `{ message: { data: base64(JSON{ emailAddress, historyId }), messageId }, subscription }`. Pub/Sub's `messageId` is a real per-delivery identifier, so unlike a provider without one there is no need for `04`'s body-hash fallback. `webhook_provider` gains `google_pubsub`.
 4. A daily `mailbox-renew-watches` cron with `singleton: { mode: "skip" }`, renewing any connection whose `watchExpiresAt` falls inside 48 hours. Google expires a watch after 7 days, and an expired watch fails silently.
 5. The handler's entire job is to resolve the connection by `emailAddress` and send `mailbox/connection.sync`. **The notification carries no message content**, which is also why it needs no size handling.
 
@@ -89,21 +89,21 @@ Polling ships first because it needs no GCP infrastructure beyond the OAuth clie
 
 **What does not change:** every table below, the history-cursor sync function, the matching, the dedup, every service, and every UI surface. Push changes *when* `mailbox/connection.sync` fires and nothing else.
 
-**And the cron stays.** Google drops notifications, and a watch that silently expired is exactly the failure a poll catches — the same argument `10` makes for keeping the reconcile cron alongside the webhook. Keeping it is what makes the upgrade purely additive.
+**And the cron stays.** Google drops notifications, and a watch that silently expired is exactly the failure a poll catches — the same argument `09` makes for keeping the GitHub reconcile cron alongside the webhook. Keeping it is what makes the upgrade purely additive.
 
 ---
 
 ## Attaching a thread to a lead
 
-### `10`'s ruling stands, and this does not contradict it
+### Matching by address is not attribution by email
 
-`10-cal-com-scheduling.md` rejected attendee-email attribution for three reasons specific to this codebase, and none of them has changed. The reconciliation matters more than the rule:
+Inferring a lead from an email address is unsound in this codebase, for three reasons specific to it: `emailVerified` is never set true by anything in the app; `auth-config.ts` sets `accountLinking: { allowDifferentEmails: true }`, because a developer's GitHub email routinely differs from their signup email; and `lead`'s unique index is `(pipelineId, candidateProfileId)`, not per-organization, so one address in one workspace can resolve to several leads. None of that changes here. The reconciliation matters more than the rule:
 
-> `10` rejected attendee-email **attribution** because the address arrived from a stranger: a candidate typed it into a booking form and the platform inferred a lead from it. **The inference was the unsound step, not the address.**
+> Attribution by email is unsound when the address arrives from outside — typed by someone into a form, or read off a profile — and the platform infers a lead from it. **The inference is the unsound step, not the address.**
 >
-> `12` does not infer. It matches against `lead_email_address`, a table **a member writes**. The address is not evidence about who the candidate is; it is a statement by a member that *this address is this lead*. Matching against it is not attribution-by-email — it is attribution by the thing a human said. `10`'s three reasons stand untouched and none of them apply: `emailVerified` is still never set true by anything in the app, `accountLinking.allowDifferentEmails` is still true, and `lead`'s unique index is still `(pipelineId, candidateProfileId)`. Nothing in this PR reads `user.email`.
+> `12` does not infer. It matches against `lead_email_address`, a table **a member writes**. The address is not evidence about who the candidate is; it is a statement by a member that *this address is this lead*. Matching against it is not attribution-by-email — it is attribution by the thing a human said. The three reasons stand untouched and none of them apply: `emailVerified` is still never set true by anything in the app, `accountLinking.allowDifferentEmails` is still true, and `lead`'s unique index is still `(pipelineId, candidateProfileId)`. Nothing in this PR reads `user.email`.
 
-The corollary is a constraint, not a note: **the platform never seeds `lead_email_address` from `user.email` or from a candidate profile.** That is exactly the inference `10` forbade, and doing it automatically would launder a guess into a member's statement. Three seeding paths, all human:
+The corollary is a constraint, not a note: **the platform never seeds `lead_email_address` from `user.email` or from a candidate profile.** That is exactly the unsound inference, and doing it automatically would launder a guess into a member's statement. Three seeding paths, all human:
 
 - typed on the lead page,
 - offered at shortlist time, when a member creates a lead,
@@ -113,7 +113,7 @@ The one-time typing cost is real, and it is the price of the rule.
 
 ### The rule
 
-Auto-link — `matchSource = auto_address`, `matchState = matched` — **only when exactly one lead in the organization has an address matching any thread participant**. Zero or two-or-more leaves `matchState = unmatched`, records an `unmatchedReason`, and sets `suggestedLeadId` to the most recently active candidate. `10`'s sentence applies unchanged: **a wrong record is worse than a missing one.**
+Auto-link — `matchSource = auto_address`, `matchState = matched` — **only when exactly one lead in the organization has an address matching any thread participant**. Zero or two-or-more leaves `matchState = unmatched`, records an `unmatchedReason`, and sets `suggestedLeadId` to the most recently active candidate. The whole section rests on one sentence: **a wrong record is worse than a missing one.**
 
 The per-pipeline problem, head-on: a member writes `ada@…` on lead X. The same candidate is lead Y in another pipeline, and the member has said nothing about Y, so only X links — correct, because only X was claimed. If the member later writes the address on Y too, new threads land `ambiguous_address` and the queue asks. It asks **once per thread, not once forever**, because the answer is stored on `email_thread_lead` rather than rewritten into the address book.
 
@@ -121,17 +121,17 @@ The per-pipeline problem, head-on: a member writes `ada@…` on lead X. The same
 
 ### The queue is a query, not a table
 
-`10`'s `cal_unmatched_booking` is the obvious pattern to copy, and it is wrong here for three reasons:
+A separate unmatched-items table is the obvious pattern, and it is wrong here for three reasons:
 
-- An unmatched booking is a **foreign fact about a stranger** the platform will mostly never attach, with a lifecycle of "resolve or purge". An unmatched thread is **the same object** as a matched one: it becomes matched when a member says so, and it keeps accumulating messages meanwhile.
-- Moving it between tables on attach would mean copying every message row and rewriting its foreign keys — precisely the cost `10` avoided by making `cal_unmatched_booking` a *pointer* (`resolvedCallId`) rather than a copy.
+- A queue table suits a **foreign fact about a stranger** the platform will mostly never attach, with a lifecycle of "resolve or purge". An unmatched thread is **the same object** as a matched one: it becomes matched when a member says so, and it keeps accumulating messages meanwhile.
+- Moving it between tables on attach would mean copying every message row and rewriting its foreign keys. The only way a queue table avoids that is by holding a *pointer* to the thread, at which point it is a flag stored in the wrong place.
 - **One thread can legitimately belong to more than one lead**, because `lead`'s unique index is per-pipeline. A scalar `email_thread.leadId` cannot say that.
 
 So `matchState`, `unmatchedReason`, and `suggestedLeadId` live on the thread, and the queue is a filter over them. Attaching is one insert.
 
-The strength worth naming: **under address-scoped fetching, "unmatched" means ambiguous, not unknown.** Every thread whose body was fetched already involves at least one address a member wrote down, so the residual queue is small and every item in it has a real candidate attached to it. That is a materially better story than `10`'s, and it is a direct consequence of making the query the boundary.
+The strength worth naming: **under address-scoped fetching, "unmatched" means ambiguous, not unknown.** Every thread whose body was fetched already involves at least one address a member wrote down, so the residual queue is small and every item in it has a real candidate attached to it. That is a materially better story than a queue fed by every address the platform happened to see, and it is a direct consequence of making the query the boundary.
 
-Everything else is `10`'s rule restated: **threads are never silently dropped.** Dismissing sets `matchState = dismissed`, and **a new message on a dismissed thread is still stored but does not re-open the queue item** — otherwise a long thread nobody wants re-queues forever and the queue becomes unworkable.
+Everything else follows one rule: **threads are never silently dropped.** Dismissing sets `matchState = dismissed`, and **a new message on a dismissed thread is still stored but does not re-open the queue item** — otherwise a long thread nobody wants re-queues forever and the queue becomes unworkable.
 
 **Adding an address is retroactive, and that is the feature.** `add-lead-email-address.ts` fires `mailbox/threads.rematch` for the organization, which re-evaluates unmatched threads *and* widens the `q`, so the next backfill for each connection picks up that address's recent mail inside the window. Typing an address should visibly populate the lead, not just change what happens next.
 
@@ -353,7 +353,7 @@ Direction has a wrinkle worth its comment: a message is `outbound` iff its `From
 Three arguments:
 
 - The series already stores multi-KB prose in Postgres — `lead_note.body`, briefs, parsed resumes — and Postgres TOASTs and compresses `text` out of line, so a long thread costs a pointer in the row.
-- Storage would turn `loadLeadDetail`'s single read into N signed-URL fetches, breaking an invariant `03` established and `13` depends on.
+- Storage would turn `loadLeadDetail`'s single read into N signed-URL fetches, breaking the one-read lead page `13` depends on.
 - It fragments deletion. A cascade from `organization` removes rows and orphans objects, so `09`'s deletion table would need a storage sweeper **for the most sensitive data in the system**. "Deleting the row deletes the data" is worth a great deal here.
 
 Capped at `MAILBOX_BODY_MAX_CHARS`, with `bodyTruncated` set rather than silently trimmed.
@@ -391,7 +391,7 @@ Events in `src/lib/constants/inngest-events.ts`: `INNGEST_EVENT_MAILBOX_CONNECTI
 
 | Service | Notes |
 |---|---|
-| `ingest-thread.ts` | **The core.** `10`'s `ingest-booking.ts` analogue: resolve the root `Message-ID`, upsert the thread, upsert the message, insert the source, recompute the aggregates, run the matcher. One code path for cron sync, backfill, and the future push, so they cannot drift. |
+| `ingest-thread.ts` | **The core.** Resolve the root `Message-ID`, upsert the thread, upsert the message, insert the source, recompute the aggregates, run the matcher. One code path for cron sync, backfill, and the future push, so they cannot drift. |
 | `attach-thread-to-lead.ts`, `detach-thread-from-lead.ts` | Insert or delete one `email_thread_lead` row. Detaching the last link returns the thread to `unmatched`. |
 | `dismiss-thread.ts` | `matchState = dismissed`. A later message does not undo it. |
 | `list-unmatched-threads.ts` | The queue. Grouped, newest first, with the suggestion. |
@@ -428,7 +428,7 @@ src/app/org/[orgSlug]/
     └── lead-email-addresses.tsx                     the address book a member writes
 ```
 
-The page is `/org/[orgSlug]/correspondence` and **not** `/inbox`; `13` argues the naming. The queue needs a home a member actually visits, which is why it is not in settings — `10` put unmatched bookings on the calls page for exactly this reason, and a queue in settings is a queue nobody works.
+The page is `/org/[orgSlug]/correspondence` and **not** `/inbox`; `13` argues the naming. The queue needs a home a member actually visits, which is why it is not in settings: a queue in settings is a queue nobody works.
 
 ---
 
@@ -487,7 +487,7 @@ The argument against, recorded rather than answered: the aggregate is not nothin
 
 **`sentAt` is the `Date` header.** The field two mailboxes share has to be the field they agree on.
 
-**Matching reads a table a member wrote.** That is what makes it compatible with `10`'s ruling rather than a reversal of it, and it is why nothing is ever seeded from `user.email`.
+**Matching reads a table a member wrote.** That is what makes it matching rather than attribution-by-email, and it is why nothing is ever seeded from `user.email`.
 
 **Exactly one match auto-links; anything else waits for a human.** A wrong record is worse than a missing one.
 
@@ -500,9 +500,9 @@ The argument against, recorded rather than answered: the aggregate is not nothin
 ## Rejected alternatives
 
 - **Polling the whole mailbox and filtering in memory.** The bytes have already crossed the wire.
-- **A `cal_unmatched_booking`-shaped queue table.** An unmatched thread is the same object as a matched one, and attaching would mean copying every message.
+- **A separate unmatched-queue table.** An unmatched thread is the same object as a matched one, and attaching would mean copying every message.
 - **A scalar `email_thread.leadId`.** Cannot express one conversation with a candidate who is a lead in two pipelines.
-- **Seeding `lead_email_address` from the candidate profile.** Exactly the inference `10` forbade, with a member's name on it.
+- **Seeding `lead_email_address` from the candidate profile.** Exactly the unsound inference, with a member's name on it.
 - **Storing bodies in Supabase Storage.** Breaks the single read and fragments deletion for the most sensitive data in the system.
 - **Downloading attachments.** Unbounded, and a second copy of a résumé the platform must then defend.
 - **Rendering the HTML part.** A permanent XSS surface and a sanitiser dependency; `13` links out to Gmail instead.
@@ -537,5 +537,5 @@ The argument against, recorded rather than answered: the aggregate is not nothin
 - **The retention default.** `13` sets it. The tension: unmatched threads holding an address for someone who may never be a lead argues for thirty days, and a hiring record argues for the life of the workspace.
 - **HTML rendering with remote-image blocking.** Would need a sanitiser package and a proxy. Deferred; `13` links out.
 - **"Save this attachment to the lead".** An explicit, per-attachment member action, which is a different consent story from bulk copying.
-- **`text/calendar` parts.** A calendar invite inside a thread is a `call` row waiting to happen, and `10` already owns that table. Named here, not built.
+- **`text/calendar` parts.** A calendar invite inside a thread says when the lead is meeting the workspace, and the platform keeps no meeting record to attach it to. Named here, not built.
 - **May an owner read a thread sourced from another member's mailbox?** Yes in this design, because the thread belongs to the workspace. The tension is real and is `13`'s to argue.

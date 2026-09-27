@@ -33,12 +33,10 @@ These are decisions about data on identifiable people, and they are recorded her
 | Data | Owner in spirit | On candidate account deletion | On workspace deletion | Retention |
 |---|---|---|---|---|
 | `lead`, `lead_note`, `lead_stage_transition` | The workspace, about the candidate | Cascade (FK from `candidate_profile`) | Cascade | Until either deletion |
-| `call`, `call_participant` | The workspace | Cascade | Cascade | Until either deletion |
 | `assessment`, `assessment_repository`, activity, human reviews | The workspace | Cascade | Cascade | Until either deletion |
 | `assessment_model_review` + scores | The platform, about the candidate's work | Cascade | Cascade | Until either deletion |
 | The GitHub repository | The company | Untouched | Untouched | The company's choice |
 | `webhook_delivery` | The platform | Not linked | Not linked | **30 days**, purged by a daily cron, all providers |
-| `cal_unmatched_booking` (`10`) | The platform | Not linked | Attendee name and email | **30 days**, and the purge is mandatory rather than optional — these rows hold PII for someone who is not a lead and so do not cascade from `candidate_profile`. See `10`'s open questions. |
 | `llm_usage` rows for reviews | The platform | Not linked (no subject id, by design) | Not linked | Indefinite; carries no PII |
 
 The cascade from `candidate_profile` means a candidate who deletes their account takes every note a workspace wrote about them. That is the correct default for a platform that holds the data and the one most data-protection regimes expect; a workspace that wants its notes to survive is asking for a copy, and a "your notes on X were removed because X left the platform" line on the lead list is more honest than silently keeping them.
@@ -58,7 +56,6 @@ New write paths that a single account could spam, each a `RateLimiterRedis` with
 | Create workspace | `userId` | Low — a handful per day |
 | Invite member | `organizationId` | Modest |
 | Issue assessment | `organizationId` | Modest — every issue is a provisioning run and a GitHub invitation email |
-| Webhook ingress (Cal.com, `10`) | `organizationId` | Generous — a dropped booking is a lost call, so the limit is a backstop against abuse, not a throttle |
 | Webhook ingress | `installationId` | Generous — GitHub's own bursts on a busy repository are the ceiling, and a limit here returns 429 which GitHub treats as a failed delivery and redelivers |
 | Model review | `assessmentId` | The per-assessment budget from `08` is the real limit; no Redis limiter |
 
@@ -68,16 +65,16 @@ The search stream's limit already moved to `organizationId:userId` in `01`.
 
 ## The notification gap
 
-Nothing in this series sends an email or a push. (`10` connects Cal.com, which sends its own booking confirmations. That is Cal.com emailing attendees it already has; the platform still has no email provider, and this gap is unchanged. `11`–`13` connect a member's mailbox read-only and give the platform a per-lead address book, which makes the *reversal* below cheaper to aim but closes none of it: one scope is requested, `gmail.readonly`, and nothing in the series can send.) Every state change a person would want to hear about — an invitation to a workspace, a scheduled call, an assessment invitation, a submission, a completed review — is visible only when they next open the app.
+Nothing in this series sends an email or a push. (`11`–`13` connect a member's mailbox read-only and give the platform a per-lead address book, which makes the *reversal* below cheaper to aim but closes none of it: one scope is requested, `gmail.readonly`, and nothing in the series can send.) Every state change a person would want to hear about — an invitation to a workspace, an assessment invitation, a submission, a completed review — is visible only when they next open the app.
 
 This is stated rather than solved because it is a vendor decision. The reversal, whenever it is taken:
 
 1. Pick a provider; add its key to `src/env.ts`.
 2. `src/server/notifications/send-email.ts` behind a `Notification` discriminated union in `src/lib/types/notifications.ts`.
 3. One Inngest function, `notifications-deliver`, triggered by `NOTIFICATION_SEND`, so a provider outage is a retry and not a failed action.
-4. Call sites: the Better Auth `sendInvitationEmail` hook (`01`), `schedule-call.ts` (`03`), `issue-assessment.ts` and `submit-assessment.ts` (`06`), `complete-assessment.ts` (`07`).
+4. Call sites: the Better Auth `sendInvitationEmail` hook (`01`), `issue-assessment.ts` and `submit-assessment.ts` (`06`), `complete-assessment.ts` (`07`).
 
-Until then, the candidate dashboard's sidebar shows a count of pending invitations and upcoming calls, which is the in-app version of the same thing.
+Until then, the candidate dashboard's sidebar shows a count of pending invitations, which is the in-app version of the same thing.
 
 ---
 
@@ -86,10 +83,6 @@ Until then, the candidate dashboard's sidebar shows a count of pending invitatio
 ### Webhook secret rotation
 
 Register the new secret on the App with the old one still configured, update `GITHUB_APP_WEBHOOK_SECRET`, deploy, then remove the old. The signature check accepts one secret; during the window, deliveries signed with the old secret fail and are redelivered by GitHub once the deploy lands. Expect a few `failed` deliveries, not lost ones.
-
-### Cal.com webhook secret rotation (`10`)
-
-Not the same shape, and the difference matters: **Cal.com does not redeliver**, so a failed delivery is a lost booking rather than a delayed one. The secret is also per workspace and in the database, not an environment variable, so rotation is self-serve and there is no deploy. `10` therefore keeps the previous secret alongside the current one for 24 hours and verifies against either — rotation loses nothing, and the reconcile cron in `10` catches anything that still slips.
 
 ### App private key rotation
 
@@ -165,7 +158,7 @@ No new environment variables and no packages. The notification provider, when ch
 3. Set an assessment's `dueAt` to the past; confirm the next tick expires it, freezes the repository, and the candidate page shows expired.
 4. Insert a `pending` delivery by hand with a stale `receivedAt`; confirm the recovery cron re-sends and it processes.
 5. Insert a delivery 31 days old; confirm the purge removes it and a 29-day one survives.
-6. Delete a candidate account with leads, calls, and an assessment across two workspaces; confirm every row cascades and both repositories remain on GitHub.
+6. Delete a candidate account with leads, notes, and an assessment across two workspaces; confirm every row cascades and both repositories remain on GitHub.
 7. Archive a completed assessment's repository; confirm GitHub shows it archived and the row is `archived`.
 8. Suspend the installation from GitHub; confirm the banner, that reconcile marks a non-retriable failure, and that reconnecting re-points the repositories.
 9. Create workspaces in a loop from one account; confirm the limiter.

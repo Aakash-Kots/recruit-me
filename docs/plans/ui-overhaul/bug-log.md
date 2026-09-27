@@ -55,7 +55,7 @@ IDs increase globally and are never reused.
 
 - **UI-020** · `bug` · `major` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   A server action that fails input validation returns the raw Zod issue list as its error message, so the form alert shows JSON.
-  Repro: Settings → meeting links → Edit → set the link to `not a url` → Save.
+  Repro: Settings → General → clear the workspace name → Save.
 
 - **UI-021** · `visual` · `polish` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   `AlertBanner`'s icon renders in the text colour instead of its tone. In `alert.tsx`, `[&>svg]:text-current` overrides the banner's `text-status-*` icon class.
@@ -76,7 +76,7 @@ IDs increase globally and are never reused.
   Repro: `src/app/(landing)/components/landing-nav.tsx`.
 
 - **UI-007** · `missing` · `major` · open
-  The page leads with a feature that isn't built: the hero eyebrow says "Phase 2 · agentic demo capture", and a full forced-dark section is "Coming next". Shipped features are absent: assessments in real repos and the workbench, claim verification, search with score breakdown, and pipelines, leads and calls.
+  The page leads with a feature that isn't built: the hero eyebrow says "Phase 2 · agentic demo capture", and a full forced-dark section is "Coming next". Shipped features are absent: assessments in real repos and the workbench, claim verification, search with score breakdown, and pipelines and leads.
   Repro: `hero-section.tsx`, `demo-capture-section.tsx`, `bento-section.tsx`.
 
 - **UI-008** · `bug` · `major` · open
@@ -132,12 +132,6 @@ See UI-005, which covers both routes.
 ### `/dashboard/assessments/[assessmentId]`
 
 ### `/dashboard/assessments/[assessmentId]/workbench`
-
-### `/dashboard/calls`
-
-- **UI-024** · `bug` · `major` · fixed ([#62](https://github.com/Aakash-Kots/recruit-me/pull/62))
-  A call moved to "Already happened" the moment it started, so a candidate running late lost the Join link for a call still under way. `splitCandidateCalls` split on `scheduledAt`; it now splits on `scheduledAt + durationMinutes`.
-  Repro: a scheduled call that started a few minutes ago and has not ended → it shows under Already happened with no Join button.
 
 ---
 
@@ -203,15 +197,9 @@ See UI-005, which covers both routes.
 
 ### `/org/[orgSlug]/assessments/[assessmentId]/events`
 
-### `/org/[orgSlug]/calls`
-
 ### `/org/[orgSlug]/members`
 
 ### `/org/[orgSlug]/settings`
-
-- **UI-014** · `bug` · `major` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
-  Editing a call (meeting) link closes the edit form before the save returns. If the save fails, the typed changes are lost.
-  Repro: Settings → call links → edit a link → make the save fail (e.g. invalid URL rejected server-side).
 
 - **UI-015** · `bug` · `polish` · fixed ([#71](https://github.com/Aakash-Kots/recruit-me/pull/71))
   After installing the GitHub App, the "approval pending" outcome is shown as an error, though it isn't one.
@@ -221,4 +209,4 @@ See UI-005, which covers both routes.
 
 ## Handoff: candidate ↔ company
 
-Findings that only appear when crossing sides: invitation, acceptance, submission, review, and call booking.
+Findings that only appear when crossing sides: invitation, acceptance, submission and review.

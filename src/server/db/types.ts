@@ -15,8 +15,6 @@ import type {
   assessmentPrompt,
   assessmentWorkbenchMetrics,
   assessmentWorktree,
-  call,
-  callParticipant,
   candidateAgentCredential,
   candidateProfile,
   claimEvidence,
@@ -34,7 +32,6 @@ import type {
   leadStageTransition,
   member,
   organization,
-  organizationCallLink,
   organizationJoinLink,
   role,
   roleStage,
@@ -172,10 +169,3 @@ export type LeadStageTransition = InferSelectModel<typeof leadStageTransition>;
 
 export type LeadNote = InferSelectModel<typeof leadNote>;
 
-export type OrganizationCallLink = InferSelectModel<
-  typeof organizationCallLink
->;
-
-export type Call = InferSelectModel<typeof call>;
-
-export type CallParticipant = InferSelectModel<typeof callParticipant>;

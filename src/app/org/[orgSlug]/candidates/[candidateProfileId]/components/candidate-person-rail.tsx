@@ -1,10 +1,9 @@
-import { VideoCamera, Warning } from "@phosphor-icons/react/ssr";
+import { Warning } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { CandidateCardRepositories } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-repositories";
 import { CandidateCardSection } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-section";
 import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-verdicts";
 import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-evidence-links";
-import { CALL_KIND_LABELS } from "@/lib/constants/calls";
 import { CANDIDATE_PERSON_TOP_REPOSITORY_LIMIT } from "@/lib/constants/candidates";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
 import { ClaimVerdict } from "@/lib/enums/claims";
@@ -17,11 +16,9 @@ import type {
   CandidateEvidence,
   CandidatePersonDetail,
   CandidatePersonLead,
-  WorkspaceCandidateCall,
 } from "@/lib/types/candidates";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Card, CardContent } from "@/shadcn-components/card";
-import { LocalDateTime } from "@/shared-components/local-date-time";
 import { StageIndicator } from "@/shared-components/stage-indicator";
 import { StatusLabel } from "@/shared-components/status-label";
 
@@ -41,11 +38,6 @@ type RolesCardProps = {
   now: Date;
 };
 
-type NextCallCardProps = {
-  orgSlug: string;
-  call: WorkspaceCandidateCall;
-};
-
 type SignalCardProps = {
   evidence: CandidateEvidence;
   isSearchable: boolean;
@@ -55,7 +47,7 @@ type SignalCardProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Each line opens its lead, where stage moves, calls and notes are worked.
+// Each line opens its lead, where stage moves and notes are worked.
 function RolesCard({ orgSlug, leads, now }: RolesCardProps) {
   return (
     <Card>
@@ -98,23 +90,6 @@ function RolesCard({ orgSlug, leads, now }: RolesCardProps) {
             </li>
           ))}
         </ul>
-      </CardContent>
-    </Card>
-  );
-}
-
-function NextCallCard({ orgSlug, call }: NextCallCardProps) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium">Next call</h2>
-        <Link
-          href={buildOrgLeadRoute({ slug: orgSlug, leadId: call.leadId })}
-          className="hover:text-primary inline-flex w-fit cursor-pointer items-center gap-1.5 text-sm transition-colors"
-        >
-          <VideoCamera aria-hidden className="text-muted-foreground size-4 shrink-0" />
-          {CALL_KIND_LABELS[call.kind]} · <LocalDateTime value={call.scheduledAt} />
-        </Link>
       </CardContent>
     </Card>
   );
@@ -176,14 +151,11 @@ function SignalCard({ evidence, isSearchable }: SignalCardProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The side column: the person's roles, their next call, and their profile signal. */
+/** The side column: the person's roles and their profile signal. */
 export function CandidatePersonRail({ orgSlug, person, now }: CandidatePersonRailProps) {
   return (
     <div className="flex flex-col gap-6">
       <RolesCard orgSlug={orgSlug} leads={person.leads} now={now} />
-      {person.nextCall === null ? null : (
-        <NextCallCard orgSlug={orgSlug} call={person.nextCall} />
-      )}
       <SignalCard evidence={person.evidence} isSearchable={person.candidate.isSearchable} />
     </div>
   );

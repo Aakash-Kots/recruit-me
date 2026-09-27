@@ -75,7 +75,7 @@ export function KitPageHeaderSection() {
       meta="Senior Backend · Sourced from search · Added Sep 1, 2026"
       actions={
         <>
-          <Button variant="outline">Schedule a call</Button>
+          <Button variant="outline">Issue assessment</Button>
           <Button variant="danger">Reject</Button>
         </>
       }
@@ -113,7 +113,7 @@ export function KitTimelineSection() {
             </Button>
           }
         >
-          Looking forward to the final call.
+          Looking forward to the final interview.
         </TimelineComment>
         <TimelineComment author={{ name: "You", image: null }} meta="">
           <form className="flex flex-col gap-2">
@@ -129,7 +129,7 @@ export function KitTimelineSection() {
       </Timeline>
       <MetadataSidebar>
         <MetadataSection title="Role">
-          <StageIndicator stageName="Final call" stageIndex={3} stageCount={4} />
+          <StageIndicator stageName="Final interview" stageIndex={3} stageCount={4} />
         </MetadataSection>
         <MetadataSection
           title="Lead"

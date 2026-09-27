@@ -54,7 +54,7 @@ The **domain starter cards** (Pipeline / Assessments / People) moved to [05](05-
 │  Compare Priya and Marcus on take…  2h  │ ← current thread: bg-accent
 │  Backend leads stalled this week    5h  │
 │ Previous 7 days                         │
-│  Prep for 11:00 call with Dana      3d  │
+│  Prep for Dana's final interview    3d  │
 │ Older                                   │
 │  …                                      │
 │           [ Load more ]                 │

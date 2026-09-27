@@ -5,7 +5,6 @@ import type {
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
-import type { CallKind } from "@/lib/enums/calls";
 import type { ClaimVerdict } from "@/lib/enums/claims";
 import type {
   CopilotActionDecision,
@@ -681,13 +680,6 @@ export type CopilotCandidateAssessment = {
   submittedAt: string | null;
 };
 
-/** The next booked call with a candidate. */
-export type CopilotCandidateCall = {
-  leadId: string;
-  kind: CallKind;
-  scheduledAt: string;
-};
-
 /** One tracked candidate as `list_candidates` returns it. */
 export type CopilotCandidateRow = {
   candidateProfileId: string;
@@ -696,7 +688,6 @@ export type CopilotCandidateRow = {
   location: string | null;
   leads: CopilotCandidateLead[];
   latestAssessment: CopilotCandidateAssessment | null;
-  nextCall: CopilotCandidateCall | null;
 };
 
 /** One page of tracked candidates, most recently active first. */
@@ -746,7 +737,6 @@ export type CopilotCandidateDetail = {
   githubLogin: string | null;
   leads: CopilotCandidateLeadDetail[];
   assessments: CopilotCandidateAssessment[];
-  nextCall: CopilotCandidateCall | null;
   /** Null when they have no active resume; read it with `get_candidate_resume`. */
   resumeFilename: string | null;
   claimVerification: CopilotClaimVerificationSummary;

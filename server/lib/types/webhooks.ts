@@ -23,7 +23,7 @@ export type ExtractDeliveryFactsInput = {
 };
 
 // Parameterized on a signature prefix rather than a signature builder: one
-// string covers the whole GitHub/Cal.com difference and keeps the HMAC in one
+// string covers how providers sign differently and keeps the HMAC in one
 // place, where it can be tested once.
 /** Everything the shared ingress needs to know about one provider. */
 export type WebhookIngressConfig = {

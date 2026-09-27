@@ -15,12 +15,9 @@ import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
   addLeadNoteSchema,
-  callIdSchema,
-  callLinkIdSchema,
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
   completeAssessmentSchema,
-  completeCallSchema,
   createBriefSchema,
   createJoinLinkSchema,
   createRoleSchema,
@@ -38,20 +35,17 @@ import {
   organizationIdSchema,
   organizationMemberSchema,
   rerunAssessmentEvalSchema,
-  scheduleCallSchema,
   searchCopilotMentionsSchema,
   setBriefStatusSchema,
   setLeadStatusSchema,
   shortlistCandidateSchema,
   updateBriefEvalsSchema,
   updateBriefSchema,
-  updateCallSchema,
   updateLeadNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
   updateRoleSchema,
   updateRoleStagesSchema,
-  upsertCallLinkSchema,
   validateTemplateRepositorySchema,
 } from "@/lib/schemas";
 import type { GithubInstallStart } from "@/lib/types/github-app";
@@ -69,13 +63,6 @@ import { updateBriefEvals } from "@/server/services/assessment-briefs/update-bri
 import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
-import { cancelCall } from "@/server/services/calls/cancel-call";
-import { completeCall } from "@/server/services/calls/complete-call";
-import { deleteCallLink } from "@/server/services/calls/delete-call-link";
-import { scheduleCall } from "@/server/services/calls/schedule-call";
-import { setDefaultCallLink } from "@/server/services/calls/set-default-call-link";
-import { updateCall } from "@/server/services/calls/update-call";
-import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
 import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threads";
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
 import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
@@ -357,103 +344,6 @@ export const removeWorkspaceLeadNote = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       noteId: input.noteId,
-    }),
-});
-
-/** Save a workspace meeting link, or rewrite one that already exists. */
-export const saveCallLink = createAuthenticatedAction({
-  schema: upsertCallLinkSchema,
-  handler: ({ input, user }) =>
-    upsertCallLink({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      callLinkId: input.callLinkId,
-      label: input.label,
-      url: input.url,
-      kind: input.kind,
-    }),
-});
-
-/** Forget a saved meeting link; calls already booked on it keep their URL. */
-export const removeCallLink = createAuthenticatedAction({
-  schema: callLinkIdSchema,
-  handler: ({ input, user }) =>
-    deleteCallLink({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      callLinkId: input.callLinkId,
-    }),
-});
-
-/** Make one saved link the one the schedule form preselects. */
-export const makeCallLinkDefault = createAuthenticatedAction({
-  schema: callLinkIdSchema,
-  handler: ({ input, user }) =>
-    setDefaultCallLink({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      callLinkId: input.callLinkId,
-    }),
-});
-
-// The instant crosses the wire as ISO and becomes a Date here, so the service
-// never has to know which zone the form was filled in.
-/** Book a call against a lead, which is what tells the candidate about it. */
-export const scheduleLeadCall = createAuthenticatedAction({
-  schema: scheduleCallSchema,
-  handler: ({ input, user }) =>
-    scheduleCall({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      leadId: input.leadId,
-      kind: input.kind,
-      scheduledAt: new Date(input.scheduledAtIso),
-      durationMinutes: input.durationMinutes,
-      callLinkId: input.callLinkId,
-      meetingUrl: input.meetingUrl,
-      participantUserIds: input.participantUserIds,
-    }),
-});
-
-/** Move a scheduled call, re-link it, or change who is on it. */
-export const rescheduleLeadCall = createAuthenticatedAction({
-  schema: updateCallSchema,
-  handler: ({ input, user }) =>
-    updateCall({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      callId: input.callId,
-      kind: input.kind,
-      scheduledAt: new Date(input.scheduledAtIso),
-      durationMinutes: input.durationMinutes,
-      callLinkId: input.callLinkId,
-      meetingUrl: input.meetingUrl,
-      participantUserIds: input.participantUserIds,
-    }),
-});
-
-/** Close out a call that happened, and optionally move the lead with it. */
-export const completeLeadCall = createAuthenticatedAction({
-  schema: completeCallSchema,
-  handler: ({ input, user }) =>
-    completeCall({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      callId: input.callId,
-      status: input.status,
-      summary: input.summary,
-      toStageId: input.toStageId,
-    }),
-});
-
-/** Call off a scheduled call; it stays on the timeline as cancelled. */
-export const closeLeadCall = createAuthenticatedAction({
-  schema: callIdSchema,
-  handler: ({ input, user }) =>
-    cancelCall({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      callId: input.callId,
     }),
 });
 

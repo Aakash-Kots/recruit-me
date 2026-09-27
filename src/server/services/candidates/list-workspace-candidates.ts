@@ -4,10 +4,7 @@ import type { WorkspaceCandidate } from "@/lib/types/candidates";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { assessment, lead, role, roleStage } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import {
-  readNextScheduledCalls,
-  readStageOrderByRole,
-} from "@/server/services/candidates/helpers";
+import { readStageOrderByRole } from "@/server/services/candidates/helpers";
 import { readLeadCandidateSummaries } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -28,7 +25,7 @@ type ListWorkspaceCandidatesInput = {
 // Every lead, closed ones included, so the list can switch scope in the browser
 // without a round trip. Imported profiles with no user are left out, as on every
 // lead surface. Candidates come back with the most recently touched lead first.
-/** Every person a workspace holds a lead on, with their leads, latest assessment and next call. */
+/** Every person a workspace holds a lead on, with their leads and latest assessment. */
 export async function listWorkspaceCandidates({
   organizationId,
   actorUserId,
@@ -61,7 +58,7 @@ export async function listWorkspaceCandidates({
   const candidateProfileIds = [...new Set(leadRows.map((row) => row.candidateProfileId))];
   const roleIds = [...new Set(leadRows.map((row) => row.roleId))];
 
-  const [stageIdsByRoleId, candidates, assessmentRows, callByCandidateId] =
+  const [stageIdsByRoleId, candidates, assessmentRows] =
     await Promise.all([
       readStageOrderByRole({ roleIds, database }),
       readLeadCandidateSummaries({ candidateProfileIds, database }),
@@ -75,12 +72,6 @@ export async function listWorkspaceCandidates({
           ),
         )
         .orderBy(assessment.candidateProfileId, desc(assessment.updatedAt)),
-      readNextScheduledCalls({
-        organizationId,
-        candidateProfileIds,
-        now: new Date(),
-        database,
-      }),
     ]);
   const assessmentSummaries = await readAssessmentSummaries({
     rows: assessmentRows,
@@ -122,7 +113,6 @@ export async function listWorkspaceCandidates({
         candidate,
         leads,
         latestAssessment: assessmentByCandidateId.get(candidateProfileId) ?? null,
-        nextCall: callByCandidateId.get(candidateProfileId) ?? null,
       },
     ];
   });

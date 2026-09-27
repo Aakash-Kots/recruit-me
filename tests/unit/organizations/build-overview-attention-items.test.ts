@@ -1,18 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { AssessmentStatus } from "@/lib/enums/assessments";
-import { CallStatus } from "@/lib/enums/calls";
 import { OverviewAttentionKind } from "@/lib/enums/organizations";
 import { buildOverviewAttentionItems } from "@/lib/helpers/organizations/build-overview-attention-items";
-import {
-  buildAssessment,
-  buildCallRow,
-} from "./_build-overview-inputs";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const NOW = new Date("2026-09-10T12:00:00Z");
+import { buildAssessment } from "./_build-overview-inputs";
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -25,8 +15,6 @@ describe("buildOverviewAttentionItems", () => {
       assessments: [
         buildAssessment({ id: "a1", status: AssessmentStatus.Submitted, submittedAt }),
       ],
-      calls: [],
-      now: NOW,
     });
     expect(items.map((item) => [item.kind, item.since])).toEqual([
       [OverviewAttentionKind.AssessmentSubmitted, submittedAt],
@@ -39,8 +27,6 @@ describe("buildOverviewAttentionItems", () => {
       assessments: [
         buildAssessment({ id: "a1", status: AssessmentStatus.Submitted, updatedAt }),
       ],
-      calls: [],
-      now: NOW,
     });
     expect(item?.since).toEqual(updatedAt);
   });
@@ -56,8 +42,6 @@ describe("buildOverviewAttentionItems", () => {
           dueAt,
         }),
       ],
-      calls: [],
-      now: NOW,
     });
     expect(item?.kind).toBe(OverviewAttentionKind.AssessmentOverdue);
     expect(item?.since).toEqual(dueAt);
@@ -75,8 +59,6 @@ describe("buildOverviewAttentionItems", () => {
           invitationExpiresAt,
         }),
       ],
-      calls: [],
-      now: NOW,
     });
     expect(item?.since).toEqual(invitationExpiresAt);
   });
@@ -89,37 +71,8 @@ describe("buildOverviewAttentionItems", () => {
           buildAssessment({ id: "a2", status: AssessmentStatus.Completed }),
           buildAssessment({ id: "a3", status: AssessmentStatus.Cancelled }),
         ],
-        calls: [],
-        now: NOW,
       }),
     ).toEqual([]);
-  });
-
-  test("lists a call once it has ended without an outcome, but not while it runs", () => {
-    const items = buildOverviewAttentionItems({
-      assessments: [],
-      calls: [
-        buildCallRow({
-          callId: "ended",
-          status: CallStatus.Scheduled,
-          scheduledAt: new Date("2026-09-10T10:00:00Z"),
-        }),
-        buildCallRow({
-          callId: "running",
-          status: CallStatus.Scheduled,
-          scheduledAt: new Date("2026-09-10T11:45:00Z"),
-        }),
-        buildCallRow({
-          callId: "done",
-          status: CallStatus.Completed,
-          scheduledAt: new Date("2026-09-09T10:00:00Z"),
-        }),
-      ],
-      now: NOW,
-    });
-    expect(items.map((item) => item.kind)).toEqual([
-      OverviewAttentionKind.CallAwaitingOutcome,
-    ]);
   });
 
   test("puts the longest wait first across every kind", () => {
@@ -137,18 +90,9 @@ describe("buildOverviewAttentionItems", () => {
           dueAt: new Date("2026-09-03T00:00:00Z"),
         }),
       ],
-      calls: [
-        buildCallRow({
-          callId: "c1",
-          status: CallStatus.Scheduled,
-          scheduledAt: new Date("2026-09-06T00:00:00Z"),
-        }),
-      ],
-      now: NOW,
     });
     expect(items.map((item) => item.kind)).toEqual([
       OverviewAttentionKind.AssessmentOverdue,
-      OverviewAttentionKind.CallAwaitingOutcome,
       OverviewAttentionKind.AssessmentSubmitted,
     ]);
   });

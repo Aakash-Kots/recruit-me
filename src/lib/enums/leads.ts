@@ -26,7 +26,6 @@ export enum LeadTimelineEntryKind {
   Created = "created",
   StageChanged = "stage_changed",
   StatusChanged = "status_changed",
-  Call = "call",
 }
 
 /** Whether the move-lead menu opens from an icon button or a labelled button. */

@@ -27,7 +27,7 @@ enum KitLeadsView {
 /* Constants */
 // /////////////////////////////////////////////
 
-const KIT_FILTER_BAR_INITIAL_QUERY = "stage=call,offer lang=go queue";
+const KIT_FILTER_BAR_INITIAL_QUERY = "stage=screening,offer lang=go queue";
 const KIT_FILTER_QUALIFIER_KEYS = Object.values(KitFilterKey);
 
 const KIT_LEADS_VIEW_OPTIONS: readonly SegmentedControlOption<KitLeadsView>[] = [

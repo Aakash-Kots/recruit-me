@@ -25,34 +25,34 @@ const QUALIFIER_KEYS = [RoleFilterKey.Stage, RoleFilterKey.Lang];
 describe("formatFilterQuery", () => {
   test("emits qualifiers in qualifierKeys order, regardless of object insertion order", () => {
     const parsed: ParsedFilterQuery<RoleFilterKey> = {
-      qualifiers: { [RoleFilterKey.Lang]: ["go"], [RoleFilterKey.Stage]: ["call"] },
+      qualifiers: { [RoleFilterKey.Lang]: ["go"], [RoleFilterKey.Stage]: ["screening"] },
       text: "",
     };
-    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=call lang=go");
+    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=screening lang=go");
   });
 
   test("comma-joins multiple values for one key", () => {
     const parsed: ParsedFilterQuery<RoleFilterKey> = {
-      qualifiers: { [RoleFilterKey.Stage]: ["call", "offer"] },
+      qualifiers: { [RoleFilterKey.Stage]: ["screening", "offer"] },
       text: "",
     };
-    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=call,offer");
+    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=screening,offer");
   });
 
   test("omits a key whose value array is empty", () => {
     const parsed: ParsedFilterQuery<RoleFilterKey> = {
-      qualifiers: { [RoleFilterKey.Stage]: ["call"], [RoleFilterKey.Lang]: [] },
+      qualifiers: { [RoleFilterKey.Stage]: ["screening"], [RoleFilterKey.Lang]: [] },
       text: "",
     };
-    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=call");
+    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=screening");
   });
 
   test("trims the free text and places it after every qualifier", () => {
     const parsed: ParsedFilterQuery<RoleFilterKey> = {
-      qualifiers: { [RoleFilterKey.Stage]: ["call"] },
+      qualifiers: { [RoleFilterKey.Stage]: ["screening"] },
       text: "  queue  ",
     };
-    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=call queue");
+    expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe("stage=screening queue");
   });
 
   test("an entirely empty parsed query formats to an empty string", () => {
@@ -61,10 +61,10 @@ describe("formatFilterQuery", () => {
   });
 
   test("round trips with parseFilterQuery back to a normalized query", () => {
-    const query = "lang=go stage=call,offer queue";
+    const query = "lang=go stage=screening,offer queue";
     const parsed = parseFilterQuery({ query, qualifierKeys: QUALIFIER_KEYS });
     expect(formatFilterQuery({ parsed, qualifierKeys: QUALIFIER_KEYS })).toBe(
-      "stage=call,offer lang=go queue",
+      "stage=screening,offer lang=go queue",
     );
   });
 });

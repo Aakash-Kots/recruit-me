@@ -4,7 +4,6 @@ import type {
   OverviewAttentionKind,
 } from "@/lib/enums/organizations";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import type { WorkspaceCallRow } from "@/lib/types/calls";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -82,48 +81,28 @@ export type JoinLinkPreview = {
   role: OrganizationRole;
 };
 
-/** An assessment on the overview that is waiting on the workspace or has run past its deadline. */
-export type OverviewAssessmentAttentionItem = {
+/** One row in the overview's "Needs your attention" box: an assessment waiting on the workspace or past its deadline. */
+export type OverviewAttentionItem = {
   kind: OverviewAttentionKind.AssessmentSubmitted | OverviewAttentionKind.AssessmentOverdue;
   /** When it started waiting, so the list can put the longest wait first. */
   since: Date;
   assessment: AssessmentSummary;
 };
 
-/** A call on the overview whose end has passed with no outcome recorded. */
-export type OverviewCallAttentionItem = {
-  kind: OverviewAttentionKind.CallAwaitingOutcome;
-  /** When it started waiting, so the list can put the longest wait first. */
-  since: Date;
-  call: WorkspaceCallRow;
-};
-
-/** One row in the overview's "Needs your attention" box. */
-export type OverviewAttentionItem =
-  | OverviewAssessmentAttentionItem
-  | OverviewCallAttentionItem;
-
 /** What the overview reads to build its attention list. */
 export type BuildOverviewAttentionItemsInput = {
   assessments: AssessmentSummary[];
-  calls: WorkspaceCallRow[];
-  /** Passed in rather than read, so a page renders the same twice. */
-  now: Date;
 };
 
 /** What the overview reads to build its stat strip. */
 export type BuildOverviewStatsInput = {
   activeCandidateCount: number;
   assessments: AssessmentSummary[];
-  calls: WorkspaceCallRow[];
-  /** Passed in rather than read, so a page renders the same twice. */
-  now: Date;
 };
 
-/** The four headline numbers across the top of the overview. */
+/** The three headline numbers across the top of the overview. */
 export type OverviewStats = {
   activeCandidateCount: number;
   liveAssessmentCount: number;
   awaitingReviewCount: number;
-  upcomingCallCount: number;
 };

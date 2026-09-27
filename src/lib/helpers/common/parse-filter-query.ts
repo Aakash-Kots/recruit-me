@@ -9,7 +9,7 @@ import type {
 
 // A token with an unknown key stays in the free text rather than vanishing, so
 // a typo still narrows the list by name instead of silently matching everything.
-/** Split a filter query like `stage=call,offer lang=go queue` into qualifiers and free text. */
+/** Split a filter query like `stage=screening,offer lang=go queue` into qualifiers and free text. */
 export function parseFilterQuery<TKey extends string>({
   query,
   qualifierKeys,

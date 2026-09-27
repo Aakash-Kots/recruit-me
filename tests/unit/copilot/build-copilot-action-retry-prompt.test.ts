@@ -133,7 +133,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         roleName: ROLE_NAME,
         before: [
           { id: "stage_1", name: "Screen", kind: RoleStageKind.Screening },
-          { id: "stage_2", name: "Intro call", kind: RoleStageKind.Call },
+          { id: "stage_2", name: "Final interview", kind: RoleStageKind.Custom },
         ],
         after: [
           { id: "stage_1", name: "Screen", kind: RoleStageKind.Screening },
@@ -141,14 +141,14 @@ describe("buildCopilotActionRetryPrompt", () => {
         ],
         removals: [
           {
-            stage: { id: "stage_2", name: "Intro call" },
+            stage: { id: "stage_2", name: "Final interview" },
             leadCount: 2,
             movesTo: { id: "stage_1", name: "Screen" },
           },
         ],
       }),
     ).toBe(
-      "Set the Backend Engineer role's stages to Screen → Take-home, and move the leads in Intro call to Screen",
+      "Set the Backend Engineer role's stages to Screen → Take-home, and move the leads in Final interview to Screen",
     );
   });
 

@@ -164,7 +164,7 @@ No `updatedAt`, following `llm_usage`: nothing updates a ledger row.
 
 The candidate index is first because the candidate-facing query is the one that has to stay fast; the org index serves the workspace's own usage view in `06-operations-and-packaging.md`.
 
-`candidateProfileId` cascades from `candidate_profile`: a candidate who deletes their account takes the record of who read them with them. This is the same answer `business-platform/README.md` gives for leads and calls.
+`candidateProfileId` cascades from `candidate_profile`: a candidate who deletes their account takes the record of who read them with them. This is the same answer `business-platform/README.md` gives for leads.
 
 ### Cost attribution
 

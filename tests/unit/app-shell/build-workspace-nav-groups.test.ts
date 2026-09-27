@@ -36,7 +36,7 @@ describe("buildWorkspaceNavGroups", () => {
     OrganizationRole.Member,
   ])("%s sees the sections, then Settings under Workspace", (role) => {
     expect(labelsOf(role)).toEqual([
-      ["Overview", "Candidates", "Roles", "Assessments", "Calls"],
+      ["Overview", "Candidates", "Roles", "Assessments"],
       ["Settings"],
     ]);
   });
@@ -74,7 +74,6 @@ describe("buildWorkspaceNavGroups", () => {
       "/org/northwind/candidates",
       "/org/northwind/roles",
       "/org/northwind/assessments",
-      "/org/northwind/calls",
       "/org/northwind/settings",
     ]);
   });

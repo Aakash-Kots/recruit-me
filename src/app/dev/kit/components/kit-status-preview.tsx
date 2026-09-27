@@ -11,7 +11,6 @@ import {
   PULL_REQUEST_STATE_LABELS,
   PULL_REQUEST_STATE_TONES,
 } from "@/lib/constants/assessments";
-import { CALL_STATUS_LABELS, CALL_STATUS_TONES } from "@/lib/constants/calls";
 import { CLAIM_VERDICT_LABELS, CLAIM_VERDICT_TONES } from "@/lib/constants/claims";
 import { GITHUB_SYNC_STATUS_LABELS, GITHUB_SYNC_STATUS_TONES } from "@/lib/constants/github";
 import {
@@ -33,7 +32,6 @@ import {
   PullRequestCiVerdict,
   PullRequestState,
 } from "@/lib/enums/assessments";
-import { CallStatus } from "@/lib/enums/calls";
 import { ClaimVerdict } from "@/lib/enums/claims";
 import { GithubInstallationStatus } from "@/lib/enums/github-app";
 import { GithubSyncStatus } from "@/lib/enums/github";
@@ -174,12 +172,6 @@ export function KitStatusLabelsSection() {
         labels={ROLE_STATUS_LABELS}
       />
       <StatusDomainRow
-        domainName="Call"
-        values={Object.values(CallStatus)}
-        tones={CALL_STATUS_TONES}
-        labels={CALL_STATUS_LABELS}
-      />
-      <StatusDomainRow
         domainName="Claim verdict (candidate)"
         values={Object.values(ClaimVerdict)}
         tones={CLAIM_VERDICT_TONES}
@@ -257,7 +249,7 @@ export function KitStageIndicatorSection() {
   return (
     <div className="flex flex-col gap-2">
       <StageIndicator stageName="Sourced" stageIndex={1} stageCount={4} />
-      <StageIndicator stageName="Final call" stageIndex={3} stageCount={4} />
+      <StageIndicator stageName="Final interview" stageIndex={3} stageCount={4} />
       <StageIndicator stageName="Offer" stageIndex={4} stageCount={4} />
       <StageIndicator stageName="Take-home debrief" stageIndex={2} stageCount={5} />
     </div>

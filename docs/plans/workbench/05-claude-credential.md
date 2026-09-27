@@ -19,7 +19,7 @@ This is the credential half of the "candidate's own subscription" decision (READ
 
 ## The crypto helper
 
-`src/server/lib/crypto/encrypt-secret.ts`, `INTEGRATION_ENCRYPTION_KEY` — **the module business-platform `10-cal-com-scheduling.md` and `11-google-mailbox-connection.md` already specified** (`11` seals a Gmail refresh token with it; `10` is its first caller). Whichever of those PRs or this one lands first *creates* the file; the rest become consumers. Nothing about it is workbench-specific, and re-implementing it here would be the duplication the code-style rule forbids.
+`src/server/lib/crypto/encrypt-secret.ts`, `INTEGRATION_ENCRYPTION_KEY` — **the module business-platform `11-google-mailbox-connection.md` already specified** (`11` seals a Gmail refresh token with it). Whichever of that PR and this one lands first *creates* the file; the other becomes a consumer. Nothing about it is workbench-specific, and re-implementing it here would be the duplication the code-style rule forbids.
 
 ```ts
 /** Seal a plaintext secret as `v1.<iv>.<ciphertext>.<tag>`, all base64url. */
@@ -34,7 +34,7 @@ export function decryptSecret(sealed: string): string;
 - **IV** is 12 random bytes per call (GCM's nominal nonce size); the 16-byte auth tag is appended. GCM is chosen over CBC so tampering with the ciphertext fails `decryptSecret` rather than yielding garbage plaintext.
 - **Key rotation lives in the version prefix.** `v1` selects `INTEGRATION_ENCRYPTION_KEY`; a future `v2` selects a new key while `decryptSecret` still opens `v1` rows. No stored value is ambiguous about which key sealed it, which is the whole reason the version is in the string rather than implied.
 
-If `10`/`11` shipped a different function or env name, this PR uses theirs verbatim and this section is wrong; see Open questions.
+If `11` shipped a different function or env name, this PR uses its names verbatim and this section is wrong; see Open questions.
 
 ---
 
@@ -269,7 +269,7 @@ Disclosure V2 (`02`) already names the agent transcript as company-visible; the 
 |---|---|
 | `src/server/db/schema.ts` | `candidate_agent_credential`, `agent_provider`, `agent_credential_status` |
 | `src/server/db/types.ts` | `CandidateAgentCredential` |
-| `src/server/lib/crypto/encrypt-secret.ts` | **new if not already shipped by business-platform `10`/`11`**; `encryptSecret` / `decryptSecret` |
+| `src/server/lib/crypto/encrypt-secret.ts` | **new if not already shipped by business-platform `11`**; `encryptSecret` / `decryptSecret` |
 | `src/env.ts`, `.env.example` | `INTEGRATION_ENCRYPTION_KEY` (server section) if not already present |
 | `src/lib/enums/workbench.ts` | `AgentProviderKind`, `AgentCredentialStatus` |
 | `src/lib/types/workbench.ts` | `AgentCredentialView`, action/service input types |
@@ -286,7 +286,7 @@ Disclosure V2 (`02`) already names the agent transcript as company-visible; the 
 | `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/components/claude-connect-panel.tsx`, `claude-setup-terminal.tsx` | **new** |
 | `src/app/dashboard/(workbench)/.../workbench/page loader` (`02`'s) | read `findAgentCredentialView` for the initial panel state |
 | `src/app/dashboard/actions.ts` | `disconnectAgentCredential` |
-| `tests/unit/workbench/parse-setup-token.test.ts`, `encrypt-secret.test.ts` | **new** (the latter shared with `10`/`11` if they added it) |
+| `tests/unit/workbench/parse-setup-token.test.ts`, `encrypt-secret.test.ts` | **new** (the latter shared with `11` if it added it) |
 
 No new packages: `claude setup-token` uses the CLI the template already ships for `06`; `encrypt-secret` uses `node:crypto`.
 
@@ -331,8 +331,8 @@ No new packages: `claude setup-token` uses the CLI the template already ships fo
 
 ## Open questions
 
-- **`src/server/lib/` does not exist in the codebase yet.** Business-platform `10`/`11` specified `src/server/lib/crypto/encrypt-secret.ts` but have not shipped. The workbench contract's fallback ("if `src/server/lib/` does not exist, use `src/server/crypto/`") therefore conflicts with the business-platform path. This doc keeps `src/server/lib/crypto/encrypt-secret.ts` for cross-series consistency and to reuse `10`/`11`'s module verbatim; whichever PR lands first introduces the directory. If the coordinator prefers `src/server/crypto/`, `10`/`11` must move too, or the two series duplicate the helper — which the code-style rule forbids.
-- **`encryptSecret`/`INTEGRATION_ENCRYPTION_KEY` names and env requiredness.** If `10`/`11` named the function or the variable differently, this PR adopts theirs. Whether `INTEGRATION_ENCRYPTION_KEY` is required or `.optional()` in `src/env.ts` depends on whether business-platform shipped it optional; the workbench needs it whenever a workbench assessment exists, so at minimum a startup check must fail loudly rather than at first connect.
+- **`src/server/lib/` does not exist in the codebase yet.** Business-platform `11` specified `src/server/lib/crypto/encrypt-secret.ts` but has not shipped. The workbench contract's fallback ("if `src/server/lib/` does not exist, use `src/server/crypto/`") therefore conflicts with the business-platform path. This doc keeps `src/server/lib/crypto/encrypt-secret.ts` for cross-series consistency and to reuse `11`'s module verbatim; whichever PR lands first introduces the directory. If the coordinator prefers `src/server/crypto/`, `11` must move too, or the two series duplicate the helper — which the code-style rule forbids.
+- **`encryptSecret`/`INTEGRATION_ENCRYPTION_KEY` names and env requiredness.** If `11` named the function or the variable differently, this PR adopts its names. Whether `INTEGRATION_ENCRYPTION_KEY` is required or `.optional()` in `src/env.ts` depends on whether business-platform shipped it optional; the workbench needs it whenever a workbench assessment exists, so at minimum a startup check must fail loudly rather than at first connect.
 - **`AgentProvider.verifyCredential`.** This doc names the seam but `06` owns the `AgentProvider` type and did not list it. `06` should decide whether to add an optional `verifyCredential` for a fast connect-time probe, or rely solely on the first-real-turn auth path. Either satisfies this PR.
 - **New `control` frame kinds.** `claude_connect_start`, `agent_credential_changed`, `agent_credential_revoked` are not in the contract's channel list; `03` owns the `control` channel and must register them. Flagged for `03`/`06` alignment.
 - **`setup-token` output format.** The token prefix, character set, whether it prints to stdout or only writes the credential file, and its exit behavior must be verified against the pinned `claude` CLI before the reader's regex and capture point are trusted. The straddled-chunk window sizing follows from the token's max length.

@@ -3,20 +3,15 @@ import {
   CheckCircle,
   ClipboardText,
   HourglassHigh,
-  VideoCamera,
 } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { CALL_KIND_LABELS } from "@/lib/constants/calls";
 import { OVERVIEW_ATTENTION_LIMIT } from "@/lib/constants/organizations";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { OverviewAttentionKind } from "@/lib/enums/organizations";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
-import {
-  buildOrgAssessmentRoute,
-  buildOrgLeadRoute,
-} from "@/lib/helpers/routes/build-org-route";
+import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { OverviewAttentionItem } from "@/lib/types/organizations";
 import { EmptyState } from "@/shared-components/empty-state";
 import {
@@ -55,7 +50,6 @@ type AttentionRowCopy = {
 const ATTENTION_ICONS: Record<OverviewAttentionKind, Icon> = {
   [OverviewAttentionKind.AssessmentSubmitted]: ClipboardText,
   [OverviewAttentionKind.AssessmentOverdue]: HourglassHigh,
-  [OverviewAttentionKind.CallAwaitingOutcome]: VideoCamera,
 };
 
 // /////////////////////////////////////////////
@@ -66,14 +60,6 @@ function toAttentionRowCopy(
   orgSlug: string,
   item: OverviewAttentionItem,
 ): AttentionRowCopy {
-  if (item.kind === OverviewAttentionKind.CallAwaitingOutcome) {
-    return {
-      candidateName: item.call.candidateName,
-      href: buildOrgLeadRoute({ slug: orgSlug, leadId: item.call.call.leadId }),
-      detail: `${CALL_KIND_LABELS[item.call.call.kind]} in ${item.call.roleName} has no outcome recorded`,
-    };
-  }
-
   const { assessment } = item;
   const detailByKind: Record<typeof item.kind, string> = {
     [OverviewAttentionKind.AssessmentSubmitted]: `Submitted ${assessment.briefTitle}, ready to review`,
@@ -122,7 +108,7 @@ function AttentionRow({ orgSlug, item }: AttentionRowProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Work waiting on the team: submissions to review, lapsed deadlines, and calls missing an outcome. */
+/** Work waiting on the team: submissions to review and lapsed deadlines. */
 export function AttentionBox({ orgSlug, items }: AttentionBoxProps) {
   const visible = items.slice(0, OVERVIEW_ATTENTION_LIMIT);
 
@@ -138,14 +124,14 @@ export function AttentionBox({ orgSlug, items }: AttentionBoxProps) {
         <EmptyState
           icon={CheckCircle}
           title="Nothing needs you right now"
-          description="Submitted assessments, lapsed deadlines and calls without an outcome show up here."
+          description="Submitted assessments and lapsed deadlines show up here."
           placement={EmptyStatePlacement.InBox}
         />
       ) : (
         <ListBoxRows>
           {visible.map((item) => (
             <AttentionRow
-              key={`${item.kind}:${item.kind === OverviewAttentionKind.CallAwaitingOutcome ? item.call.call.callId : item.assessment.id}`}
+              key={`${item.kind}:${item.assessment.id}`}
               orgSlug={orgSlug}
               item={item}
             />

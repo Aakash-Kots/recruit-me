@@ -24,16 +24,12 @@ import {
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import type {
-  WorkspaceCandidateCall,
-  WorkspaceCandidateLead,
-} from "@/lib/types/candidates";
+import type { WorkspaceCandidateLead } from "@/lib/types/candidates";
 import type {
   CopilotAssessmentList,
   CopilotBriefDetail,
   CopilotBriefRow,
   CopilotCandidateAssessment,
-  CopilotCandidateCall,
   CopilotCandidateDetail,
   CopilotCandidateLead,
   CopilotCandidatePage,
@@ -44,7 +40,7 @@ import type {
   CopilotRolePipeline,
   CopilotRoleRow,
 } from "@/lib/types/copilot";
-import type { LeadTimelineEntry } from "@/lib/types/leads";
+import type { LeadTransitionEntry } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
@@ -118,18 +114,6 @@ function toCandidateAssessment(
     dueAt: entry.dueAt?.toISOString() ?? null,
     isOverdue: entry.isOverdue,
     submittedAt: entry.milestones.submittedAt?.toISOString() ?? null,
-  };
-}
-
-/** The next call with a candidate, or null when none is booked. */
-function toCandidateCall(
-  call: WorkspaceCandidateCall | null,
-): CopilotCandidateCall | null {
-  if (call === null) return null;
-  return {
-    leadId: call.leadId,
-    kind: call.kind,
-    scheduledAt: call.scheduledAt.toISOString(),
   };
 }
 
@@ -241,10 +225,8 @@ function toCopilotResume(
   };
 }
 
-// Calls are left out: a call is a scheduling record, not a move the model needs to
-// reason about, and its controls have no sentence form.
-/** One lead-history entry as a line of text, or null when it has none. */
-function toTimelineRow(entry: LeadTimelineEntry): CopilotLeadTimelineRow | null {
+/** One lead-history entry as a line of text. */
+function toTimelineRow(entry: LeadTransitionEntry): CopilotLeadTimelineRow {
   const base = {
     occurredAt: entry.occurredAt.toISOString(),
     actorName: entry.actorName,
@@ -262,8 +244,6 @@ function toTimelineRow(entry: LeadTimelineEntry): CopilotLeadTimelineRow | null 
         ...base,
         text: `Marked ${LEAD_STATUS_LABELS[entry.status]} at ${entry.stageName ?? "a deleted stage"}`,
       };
-    case LeadTimelineEntryKind.Call:
-      return null;
   }
 }
 
@@ -376,7 +356,7 @@ export function buildWorkspaceTools({
             name: stage.name,
           })),
           daysInStage: detail.lead.daysInStage,
-          timeline: detail.timeline.flatMap((entry) => toTimelineRow(entry) ?? []),
+          timeline: detail.timeline.map(toTimelineRow),
           notes: detail.notes.map((note) => ({
             authorName: note.authorName,
             createdAt: note.createdAt.toISOString(),
@@ -443,7 +423,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListCandidates,
       description:
-        "List the candidates this workspace tracks, most recently active first, each with every role they are in (stage i of n and status), their latest assessment and their next call, paged by cursor. Filter by text in their name or headline, by role, or by lead status.",
+        "List the candidates this workspace tracks, most recently active first, each with every role they are in (stage i of n and status) and their latest assessment, paged by cursor. Filter by text in their name or headline, by role, or by lead status.",
       inputSchema: listCandidatesInputSchema,
       execute: async (input): Promise<CopilotCandidatePage> => {
         const candidates = await listWorkspaceCandidates({
@@ -482,7 +462,6 @@ export function buildWorkspaceTools({
               entry.latestAssessment === null
                 ? null
                 : toCandidateAssessment(entry.latestAssessment),
-            nextCall: toCandidateCall(entry.nextCall),
           })),
           nextCursor: consumed < matching.length ? String(consumed) : null,
           totalCount: matching.length,
@@ -492,7 +471,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetCandidate,
       description:
-        "Read one tracked candidate: every lead on them (role, stage, days there, owner, newest note), every assessment this workspace issued them, their next call, their GitHub login, whether a resume is on file, and the claim verdicts search reached about their resume.",
+        "Read one tracked candidate: every lead on them (role, stage, days there, owner, newest note), every assessment this workspace issued them, their GitHub login, whether a resume is on file, and the claim verdicts search reached about their resume.",
       inputSchema: copilotCandidateInputSchema,
       execute: async (input): Promise<CopilotCandidateDetail> => {
         const person = await loadCandidatePerson({
@@ -526,7 +505,6 @@ export function buildWorkspaceTools({
                   },
           })),
           assessments: person.assessments.map(toCandidateAssessment),
-          nextCall: toCandidateCall(person.nextCall),
           resumeFilename: person.resume?.filename ?? null,
           claimVerification: {
             note: CLAIM_VERIFICATION_NOTE,

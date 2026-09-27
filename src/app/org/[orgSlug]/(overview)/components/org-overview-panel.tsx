@@ -7,7 +7,6 @@ import { buildOverviewAttentionItems } from "@/lib/helpers/organizations/build-o
 import { buildOverviewStats } from "@/lib/helpers/organizations/build-overview-stats";
 import { requireWorkspace } from "@/server/organizations";
 import { listOrganizationAssessments } from "@/server/services/assessments/list-organization-assessments";
-import { listOrganizationCalls } from "@/server/services/calls/list-organization-calls";
 import { countActiveCandidates } from "@/server/services/candidates/count-active-candidates";
 import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
 import { listRoles } from "@/server/services/roles/list-roles";
@@ -31,32 +30,26 @@ export async function OrgOverviewPanel({ orgSlug }: OrgOverviewPanelProps) {
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
   };
-  const [roles, assessments, calls, members, activeCandidateCount] =
-    await Promise.all([
+  const [roles, assessments, members, activeCandidateCount] = await Promise.all(
+    [
       listRoles(scope),
       listOrganizationAssessments(scope),
-      listOrganizationCalls(scope),
       listOrganizationMembers(scope),
       countActiveCandidates(scope),
-    ]);
-  const now = new Date();
+    ],
+  );
 
   return (
     <div className="flex w-full flex-col gap-6">
       <OverviewHeader workspace={workspace} memberCount={members.length} />
       <OverviewStats
-        stats={buildOverviewStats({
-          activeCandidateCount,
-          assessments,
-          calls,
-          now,
-        })}
+        stats={buildOverviewStats({ activeCandidateCount, assessments })}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <AttentionBox
             orgSlug={orgSlug}
-            items={buildOverviewAttentionItems({ assessments, calls, now })}
+            items={buildOverviewAttentionItems({ assessments })}
           />
           <OpenRolesBox
             organizationId={workspace.organizationId}

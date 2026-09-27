@@ -66,7 +66,7 @@ function buildTwoStageBoard(): BoardStage[] {
     }),
     buildStage({
       id: "s2",
-      name: "Intro call",
+      name: "Phone screen",
       position: 2000,
       leads: [buildLead({ leadId: "l3", name: "Bob", daysInStage: 5 })],
     }),

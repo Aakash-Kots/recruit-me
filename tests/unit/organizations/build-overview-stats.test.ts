@@ -1,17 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AssessmentStatus } from "@/lib/enums/assessments";
-import { CallStatus } from "@/lib/enums/calls";
 import { buildOverviewStats } from "@/lib/helpers/organizations/build-overview-stats";
-import {
-  buildAssessment,
-  buildCallRow,
-} from "./_build-overview-inputs";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const NOW = new Date("2026-09-10T12:00:00Z");
+import { buildAssessment } from "./_build-overview-inputs";
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -23,8 +13,6 @@ describe("buildOverviewStats", () => {
       buildOverviewStats({
         activeCandidateCount: 7,
         assessments: [],
-        calls: [],
-        now: NOW,
       }).activeCandidateCount,
     ).toBe(7);
   });
@@ -40,42 +28,8 @@ describe("buildOverviewStats", () => {
         buildAssessment({ id: "a5", status: AssessmentStatus.Completed }),
         buildAssessment({ id: "a6", status: AssessmentStatus.Expired }),
       ],
-      calls: [],
-      now: NOW,
     });
     expect(stats.liveAssessmentCount).toBe(3);
     expect(stats.awaitingReviewCount).toBe(1);
-  });
-
-  test("counts scheduled calls from now up to seven days ahead", () => {
-    const stats = buildOverviewStats({
-      activeCandidateCount: 0,
-      assessments: [],
-      calls: [
-        buildCallRow({ callId: "now", status: CallStatus.Scheduled, scheduledAt: NOW }),
-        buildCallRow({
-          callId: "last-moment",
-          status: CallStatus.Scheduled,
-          scheduledAt: new Date("2026-09-17T11:59:59Z"),
-        }),
-        buildCallRow({
-          callId: "window-end",
-          status: CallStatus.Scheduled,
-          scheduledAt: new Date("2026-09-17T12:00:00Z"),
-        }),
-        buildCallRow({
-          callId: "past",
-          status: CallStatus.Scheduled,
-          scheduledAt: new Date("2026-09-10T11:59:59Z"),
-        }),
-        buildCallRow({
-          callId: "cancelled",
-          status: CallStatus.Cancelled,
-          scheduledAt: new Date("2026-09-11T12:00:00Z"),
-        }),
-      ],
-      now: NOW,
-    });
-    expect(stats.upcomingCallCount).toBe(2);
   });
 });

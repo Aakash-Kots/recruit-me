@@ -1,10 +1,8 @@
-import { CallLinkEditor } from "@/app/org/[orgSlug]/settings/components/call-link-editor";
 import { WorkspaceSettingsForm } from "@/app/org/[orgSlug]/settings/components/workspace-settings-form";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
 import { buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspaceRole } from "@/server/organizations";
-import { listCallLinks } from "@/server/services/calls/list-call-links";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,7 +16,7 @@ type GeneralSettingsPanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The workspace's name, slug and call links, for managers only. */
+/** The workspace's name and slug, for managers only. */
 export async function GeneralSettingsPanel({
   orgSlug,
 }: GeneralSettingsPanelProps) {
@@ -31,10 +29,6 @@ export async function GeneralSettingsPanel({
       tab: OrgSettingsTab.Members,
     }),
   );
-  const callLinks = await listCallLinks({
-    organizationId: workspace.organizationId,
-    actorUserId: workspace.userId,
-  });
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -42,10 +36,6 @@ export async function GeneralSettingsPanel({
         organizationId={workspace.organizationId}
         name={workspace.organizationName}
         slug={workspace.organizationSlug}
-      />
-      <CallLinkEditor
-        organizationId={workspace.organizationId}
-        callLinks={callLinks}
       />
     </div>
   );

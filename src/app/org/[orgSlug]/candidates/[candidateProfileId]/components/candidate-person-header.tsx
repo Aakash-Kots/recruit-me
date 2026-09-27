@@ -48,7 +48,6 @@ export function CandidatePersonHeader({
   });
   const nextStep = describeCandidateNextStep({
     assessment: person.assessments[0] ?? null,
-    nextCall: person.nextCall,
     now,
   });
   const issuableLeads: IssueAssessmentLeadOption[] = person.leads

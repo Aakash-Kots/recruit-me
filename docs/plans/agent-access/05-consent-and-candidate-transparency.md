@@ -65,7 +65,7 @@ The split is the whole design of the view, and it is why the `endpoint` enum exi
 
 ### The tension this widens
 
-`business-platform/README.md` already flags silent shortlisting as an open surveillance question: a workspace can add someone to a pipeline, move them through stages and write notes about them without the candidate knowing, and the first candidate-visible artefact is a call or an assessment.
+`business-platform/README.md` already flags silent shortlisting as an open surveillance question: a workspace can add someone to a pipeline, move them through stages and write notes about them without the candidate knowing, and the first candidate-visible artefact is an assessment.
 
 The agent surface widens that — the same invisible activity, at higher volume, initiated by software. **This series should not quietly inherit an unanswered question and treat it as settled by inheritance.** The activity view is a partial answer for reads and does nothing for writes: `04-write-verbs.md` shortlists remain invisible, deliberately, because that is `business-platform`'s decision to revisit and not this series'. Naming it here so the omission is a choice rather than an oversight.
 
@@ -77,7 +77,7 @@ The agent surface widens that — the same invisible activity, at higher volume,
 
 Ninety days is a guess with a rationale: it covers a hiring cycle, which is the window in which the detail is actionable to a candidate. It is worth revisiting with real data rather than defending.
 
-**Deletion is already correct by construction.** `api_access_log.candidateProfileId` cascades from `candidate_profile`, so a candidate deleting their account takes the record of who read them with it. The same answer `business-platform/README.md` gives for leads and calls, and it needs no code here.
+**Deletion is already correct by construction.** `api_access_log.candidateProfileId` cascades from `candidate_profile`, so a candidate deleting their account takes the record of who read them with it. The same answer `business-platform/README.md` gives for leads, and it needs no code here.
 
 **Turning `isSearchable` off does not delete history.** The record of a past read is a fact about something that happened, and erasing it would make the transparency view lie in the exact moment a candidate is most likely to be looking at it. The flag governs future reads.
 

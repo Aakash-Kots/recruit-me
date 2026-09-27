@@ -179,7 +179,7 @@ const MOVE_PREVIEW: CopilotActionPreview = {
   candidateName: "Priya Shah",
   roleName: "Backend Engineer",
   fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-  toStage: { id: INTRO_STAGE_ID, name: "Intro call" },
+  toStage: { id: INTRO_STAGE_ID, name: "Screening" },
 };
 
 const ACTIVE_LEAD: LeadRow = {
@@ -223,8 +223,8 @@ const SOURCED_STAGE: RoleStageRow = {
 
 const INTRO_STAGE: RoleStageRow = {
   id: INTRO_STAGE_ID,
-  name: "Intro call",
-  kind: RoleStageKind.Call,
+  name: "Screening",
+  kind: RoleStageKind.Screening,
   position: 1,
 };
 
@@ -245,7 +245,7 @@ const EDIT_STAGES_PREVIEW: CopilotActionPreview = {
   roleName: "Designer",
   before: [
     { id: SOURCED_STAGE_ID, name: "Sourced", kind: RoleStageKind.Sourced },
-    { id: INTRO_STAGE_ID, name: "Intro call", kind: RoleStageKind.Call },
+    { id: INTRO_STAGE_ID, name: "Screening", kind: RoleStageKind.Screening },
   ],
   after: [
     { id: SOURCED_STAGE_ID, name: "Sourced", kind: RoleStageKind.Sourced },
@@ -253,7 +253,7 @@ const EDIT_STAGES_PREVIEW: CopilotActionPreview = {
   ],
   removals: [
     {
-      stage: { id: INTRO_STAGE_ID, name: "Intro call" },
+      stage: { id: INTRO_STAGE_ID, name: "Screening" },
       leadCount: 1,
       movesTo: { id: SOURCED_STAGE_ID, name: "Sourced" },
     },
@@ -1169,7 +1169,7 @@ describe("decideCopilotAction", () => {
         "a stage was added",
         [
           ...CURRENT_STAGES,
-          { id: ONSITE_STAGE_ID, name: "Onsite", kind: RoleStageKind.Call, position: 2 },
+          { id: ONSITE_STAGE_ID, name: "Onsite", kind: RoleStageKind.Custom, position: 2 },
         ],
       ],
     ])(

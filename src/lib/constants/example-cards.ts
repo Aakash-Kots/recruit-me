@@ -45,7 +45,7 @@ export const EXAMPLE_SEARCH: ExampleSearch = {
   pipelineSegments: [
     { stageName: "Sourced", leadCount: 4 },
     { stageName: "Screen", leadCount: 3 },
-    { stageName: "Call", leadCount: 2 },
+    { stageName: "Interview", leadCount: 2 },
     { stageName: "Assessment", leadCount: 4 },
     { stageName: "Offer", leadCount: 1 },
   ],

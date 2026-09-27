@@ -34,16 +34,16 @@ describe("buildRoleLeadsSearchParams", () => {
   test("sets view, stage, lang, q and sort when they differ from the defaults", () => {
     const state: RoleLeadsUrlState = {
       view: RoleLeadsView.Board,
-      query: "stage=call lang=go widget",
+      query: "stage=screening lang=go widget",
       sort: RoleLeadSort.Name,
     };
-    expect(buildRoleLeadsSearchParams(state)).toBe("view=board&stage=call&lang=go&q=widget&sort=name");
+    expect(buildRoleLeadsSearchParams(state)).toBe("view=board&stage=screening&lang=go&q=widget&sort=name");
   });
 
   test("round trips: reading the raw params built from a state returns that same normalized state", () => {
     const original: RoleLeadsUrlState = {
       view: RoleLeadsView.Board,
-      query: "stage=call lang=go widget",
+      query: "stage=screening lang=go widget",
       sort: RoleLeadSort.Name,
     };
     const built = buildRoleLeadsSearchParams(original);

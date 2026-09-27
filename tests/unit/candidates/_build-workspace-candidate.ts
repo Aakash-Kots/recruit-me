@@ -67,6 +67,5 @@ export function buildWorkspaceCandidate({
     },
     leads,
     latestAssessment: null,
-    nextCall: null,
   };
 }

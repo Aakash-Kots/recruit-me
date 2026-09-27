@@ -109,7 +109,6 @@ function person(
     githubLogin: null,
     leads: [],
     assessments: [],
-    nextCall: null,
     evidence: { verdicts: [], repositories: [], citedEvidence: [] },
     resume: null,
     ...overrides,
@@ -336,7 +335,7 @@ describe("compareInputSchema", () => {
     const parsed = compareInputSchema.safeParse({
       kind: CopilotCompareKind.Candidate,
       ids: ["prof_1", "prof_2"],
-      fields: [CopilotCompareField.Roles, CopilotCompareField.NextCall],
+      fields: [CopilotCompareField.Roles, CopilotCompareField.LastActivity],
     });
 
     expect(parsed.success).toBe(true);

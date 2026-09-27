@@ -31,7 +31,7 @@ const ROLES_ITEM: AppNavItem = {
 describe("isNavItemActive", () => {
   test("an exact item matches only its own href", () => {
     expect(isNavItemActive("/dashboard", OVERVIEW_ITEM)).toBe(true);
-    expect(isNavItemActive("/dashboard/calls", OVERVIEW_ITEM)).toBe(false);
+    expect(isNavItemActive("/dashboard/github", OVERVIEW_ITEM)).toBe(false);
   });
 
   test.each([

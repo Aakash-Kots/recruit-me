@@ -1,22 +1,14 @@
-"use client";
-
-import { CallCard } from "@/app/org/[orgSlug]/leads/[leadId]/components/call-card";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import { LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/leads";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
-import type {
-  LeadCallControls,
-  LeadTimelineEntry,
-  LeadTransitionEntry,
-} from "@/lib/types/leads";
+import type { LeadTransitionEntry } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type LeadTimelineProps = {
-  entries: LeadTimelineEntry[];
-  controls: LeadCallControls;
+  entries: LeadTransitionEntry[];
 };
 
 // /////////////////////////////////////////////
@@ -48,33 +40,21 @@ function toEntryDescription(entry: LeadTransitionEntry): string {
 /* Component */
 // /////////////////////////////////////////////
 
-// Calls sit in the same list as the moves rather than in a column of their
-// own, because a call is usually the reason the move underneath it happened.
-/** Every move, outcome, and call on this lead, newest first. */
-export function LeadTimeline({ entries, controls }: LeadTimelineProps) {
+/** Every move and outcome on this lead, newest first. */
+export function LeadTimeline({ entries }: LeadTimelineProps) {
   if (entries.length === 0) return null;
 
   return (
     <ol className="flex flex-col gap-3">
-      {entries.map((entry) =>
-        entry.kind === LeadTimelineEntryKind.Call ? (
-          <li key={entry.id}>
-            <CallCard
-              call={entry.call}
-              isUpcoming={entry.isUpcoming}
-              controls={controls}
-            />
-          </li>
-        ) : (
-          <li key={entry.id} className="flex flex-col gap-0.5">
-            <span className="text-sm">{toEntryDescription(entry)}</span>
-            <span className="text-muted-foreground font-mono text-xs">
-              {entry.actorName ?? "Someone no longer in the workspace"} ·{" "}
-              {formatCalendarDate(entry.occurredAt)}
-            </span>
-          </li>
-        ),
-      )}
+      {entries.map((entry) => (
+        <li key={entry.id} className="flex flex-col gap-0.5">
+          <span className="text-sm">{toEntryDescription(entry)}</span>
+          <span className="text-muted-foreground font-mono text-xs">
+            {entry.actorName ?? "Someone no longer in the workspace"} ·{" "}
+            {formatCalendarDate(entry.occurredAt)}
+          </span>
+        </li>
+      ))}
     </ol>
   );
 }

@@ -37,15 +37,12 @@ Key files: `src/app/org/[orgSlug]/page.tsx`, `src/app/org/[orgSlug]/layout.tsx`,
 | `requireWorkspace` | RSC read | `src/server/organizations.ts` | kept (layout), and called again by the new panel |
 | `listPipelines` | RSC read | `src/server/services/pipelines/list-pipelines.ts` | moved: composed onto this page |
 | `listOrganizationAssessments` | RSC read | `src/server/services/assessments/list-organization-assessments.ts` | moved: composed onto this page |
-| `listOrganizationCalls` | RSC read | `src/server/services/calls/list-organization-calls.ts` | moved: composed onto this page |
 | `listOrganizationMembers` | RSC read | `src/server/services/organizations/list-organization-members.ts` | moved: composed onto this page |
 | `createWorkspacePipeline` (via `CreatePipelineForm`) | server action | `src/app/org/[orgSlug]/actions.ts` | moved: the same dialog, reused from `/pipelines` |
-| Call `meetingUrl` "Join" | external link | `WorkspaceCallRow.call.meetingUrl` | moved: shown on upcoming calls, as on `/calls` |
 
 **Return shapes checked:**
 - `listPipelines` returns `PipelineSummary`: `id`, `name`, `description`, `status`, `stageCount`, `activeLeadCount`, `createdAt`, newest first.
 - `listOrganizationAssessments` returns `AssessmentSummary`: `id`, `status`, `briefTitle`, `candidateName`, `dueAt`, `isOverdue`, `milestones.submittedAt`, `updatedAt`. It has **no `leadId`**.
-- `listOrganizationCalls` returns `WorkspaceCallRow`: `call` (a `CallView` with `leadId`, `kind`, `status`, `scheduledAt`, `durationMinutes`, `meetingUrl`), `candidateName`, `pipelineName`, oldest first. A call that is past but still scheduled is `status === Scheduled` with a past time, so it can be found.
 - `listOrganizationMembers` returns `WorkspaceMemberRow`: `name`, `email`, `image`, `role`, `joinedAt`.
 
 Everything the brief names can be built from these.
@@ -54,22 +51,18 @@ Everything the brief names can be built from these.
 `storyboard.html#overview`.
 - **Page header:** org initial, `organizationName`, then `organizationSlug · N members` (N is the member list's length). On the right: "Invite member" (managers only) and "New pipeline" (primary).
 - **Main column, "Open pipelines" box.** Open pipelines only, newest first. Each row shows the name (linked to the board), the description, "N active leads · N stages" and "Created <date>". "View all" links to `/pipelines`.
-- **Main column, "Needs your attention" box,** with a count. It merges two lists that are filtered in the UI:
-  - **Submitted assessments.** `status === AssessmentStatus.Submitted`. The row reads "<candidate> submitted <brief title>", carries an amber "Awaiting review" label and is dated `milestones.submittedAt` (falling back to `updatedAt`). It links to the assessment page, where review happens.
-  - **Calls with no outcome.** `status === CallStatus.Scheduled`, and the end time (`scheduledAt` + `durationMinutes`) is before `now`. The row reads "<kind> call with <candidate> has passed with no outcome recorded", carries an amber "No outcome" label, is dated at the scheduled time and links to the lead page, where "Close it out" lives.
-  - Both lists are sorted oldest first, because the item that has waited longest comes first.
-  - The cut-off is the call's end time rather than its start, so a call that is still running is not flagged. `now` is taken once when the server renders.
-- **Aside, "Upcoming calls" box.** Scheduled calls whose end time is still ahead, soonest first, capped at a new UI constant `ORG_OVERVIEW_UPCOMING_CALL_LIMIT` in `src/lib/constants/organizations.ts`. Each row shows a date tile, "<kind> · <candidate>", then "<local time> · <pipeline>", and a Join link. The row links to the lead. "All calls" links to `/calls`.
+- **Main column, "Needs your attention" box,** with a count. It lists submitted assessments, filtered in the UI:
+  - `status === AssessmentStatus.Submitted`. The row reads "<candidate> submitted <brief title>", carries an amber "Awaiting review" label and is dated `milestones.submittedAt` (falling back to `updatedAt`). It links to the assessment page, where review happens.
+  - Rows are sorted oldest first, because the item that has waited longest comes first.
 - **Aside, "Members" list.** Avatar (`image`, falling back to initials), name and role label. "Manage" links to `/members`.
 - **Empty states:**
   - No open pipelines: kit empty state with "New pipeline".
   - Nothing needs attention: "Nothing needs you right now."
-  - No upcoming calls: "No calls booked. Schedule one from a lead."
 - A `loading.tsx` renders the kit skeleton boxes.
 
 ### Changes
 - **UI work:**
-  - `page.tsx` becomes a thin shell that renders a new server component, `components/org-overview-panel.tsx`. That component calls `requireWorkspace`, then the four reads in one `Promise.all`, and passes plain data to named sub-components: `OverviewHeader`, `OpenPipelinesBox`, `AttentionBox`, `UpcomingCallsBox`, `MembersList`. The "Pipelines is the work" comment goes with the redirect.
+  - `page.tsx` becomes a thin shell that renders a new server component, `components/org-overview-panel.tsx`. That component calls `requireWorkspace`, then the three reads in one `Promise.all`, and passes plain data to named sub-components: `OverviewHeader`, `OpenPipelinesBox`, `AttentionBox`, `MembersList`. The "Pipelines is the work" comment goes with the redirect.
   - "Invite member" is a link to `/members`, where `InvitePanel` already lives. It shows only when `ORGANIZATION_MANAGER_ROLES.includes(workspace.role)`, matching the page and `inviteMember`'s role check.
   - "New pipeline" renders the existing `CreatePipelineForm`, which is open to every member.
   - **Nav item.** This slice prepends "Overview" (`/org/[orgSlug]`, exact match) to the workspace nav group in `build-workspace-nav-groups.ts` (the shell's nav-group builder, from `ui-shell`) and updates its unit test. `ui-shell`'s match logic (`is-nav-item-active.ts`) already supports exact matching — it is how the candidate side's own "Overview" (`/dashboard`) stays inactive on nested pages — so this Overview item is correctly inactive on `/pipelines`, `/search` and lead pages with no further change needed.
@@ -83,7 +76,7 @@ Everything the brief names can be built from these.
   No link needs changing. `workspace-settings-form.tsx` only displays the root URL.
 - **Later:**
   - Linking an attention row for a submitted assessment to the *lead* (as the storyboard does) needs `leadId` on `AssessmentSummary`.
-  - Candidate avatars on attention and call rows: `AssessmentSummary` and `WorkspaceCallRow` carry no image, so these rows use initials.
+  - Candidate avatars on attention rows: `AssessmentSummary` carries no image, so these rows use initials.
   - Invitations expiring soon: no org-wide read returns them with the other attention items. `listPendingInvitations` is manager-only and separate.
   - The storyboard's cut items stay cut (tab counts, per-stage bars, activity feed).
 
@@ -91,7 +84,7 @@ Everything the brief names can be built from these.
 none
 
 ### QA
-Setup: one workspace with an owner or admin account (a manager) and a member account. Data: two open pipelines and one closed; one assessment in `Submitted` and one in `InProgress`; calls that are scheduled in the past (already ended), scheduled and in progress now, scheduled for tomorrow, completed, and cancelled. Also a second, freshly created workspace with no data.
+Setup: one workspace with an owner or admin account (a manager) and a member account. Data: two open pipelines and one closed; one assessment in `Submitted` and one in `InProgress`. Also a second, freshly created workspace with no data.
 
 1. [ ] Open `/org/<slug>` → the overview renders with no redirect. The breadcrumb reads "Overview", and the sidebar shows Overview as active.
 2. [ ] Click Pipelines, Search, and a lead → Overview is no longer marked active on any of them.
@@ -103,17 +96,14 @@ Setup: one workspace with an owner or admin account (a manager) and a member acc
 8. [ ] Close every pipeline in settings → the box shows its empty state with a "New pipeline" action.
 9. [ ] The submitted assessment → appears in "Needs your attention" with its brief title, an amber "Awaiting review" label and the submitted date. Clicking opens `/assessments/[assessmentId]`.
 10. [ ] The in-progress assessment → does not appear.
-11. [ ] The ended scheduled call → appears with an amber "No outcome" label and links to its lead. Close it out there, return → the row is gone.
-12. [ ] The in-progress, future, completed and cancelled calls → none of them is in "Needs your attention".
-13. [ ] Attention rows → sorted oldest first, and the header count equals the number of rows. With nothing to show, the empty copy appears.
-14. [ ] Upcoming calls → the in-progress call and tomorrow's call are listed soonest first, capped at the limit. Change the OS time zone and reload → times follow the browser's zone. Join opens the meeting URL in a new tab. A row opens its lead. "All calls" opens `/calls`.
-15. [ ] Members list → shows the avatar image for users with `image` and initials otherwise, the correct role labels, and "Manage" opens `/members`.
-16. [ ] Entry points → `/org`, the workspace switcher, the dashboard sidebar's workspace link, creating a workspace, joining by link and accepting an invitation all land on the overview.
-17. [ ] As a member, open a brief editor URL (manager-only) → redirected to the overview.
-18. [ ] An unknown slug, and a real slug as a non-member → both 404.
-19. [ ] The fresh workspace → every box shows its empty state, with no errors.
-20. [ ] Throttle the network and navigate here → the skeleton boxes show until content arrives.
-21. [ ] Both themes checked; keyboard focus visible on every control; no console errors.
+11. [ ] Attention rows → sorted oldest first, and the header count equals the number of rows. With nothing to show, the empty copy appears.
+12. [ ] Members list → shows the avatar image for users with `image` and initials otherwise, the correct role labels, and "Manage" opens `/members`.
+13. [ ] Entry points → `/org`, the workspace switcher, the dashboard sidebar's workspace link, creating a workspace, joining by link and accepting an invitation all land on the overview.
+14. [ ] As a member, open a brief editor URL (manager-only) → redirected to the overview.
+15. [ ] An unknown slug, and a real slug as a non-member → both 404.
+16. [ ] The fresh workspace → every box shows its empty state, with no errors.
+17. [ ] Throttle the network and navigate here → the skeleton boxes show until content arrives.
+18. [ ] Both themes checked; keyboard focus visible on every control; no console errors.
 
 ---
 
@@ -348,7 +338,7 @@ Key files: `pipelines/[pipelineId]/components/pipeline-board-panel.tsx`, `pipeli
 - **Empty states:**
   - No active leads: List shows the kit empty state, "No active leads", with a "Find candidates" action while the pipeline is Open. Board shows every column with "No leads".
   - Filters match nothing, in either view: "No leads match these filters" with "Clear filters".
-- **Stage indicator:** position-based, not by stage kind. Props `stageName`, `stageIndex`, `stageCount`; pips fill up to the stage's position in the pipeline's own stage order, no `PIPELINE_STAGE_KIND_PROGRESS`. This is why the default ladder's two `Call` stages ("Intro call" and "Final call") get different fills instead of the same pips, and why a reordered pipeline still draws pips in order. Custom stages render the same way as any other.
+- **Stage indicator:** position-based, not by stage kind. Props `stageName`, `stageIndex`, `stageCount`; pips fill up to the stage's position in the pipeline's own stage order, no `PIPELINE_STAGE_KIND_PROGRESS`. This is why two stages that share a kind (a pipeline can hold a second `Screening` stage, say) get different fills instead of the same pips, and why a reordered pipeline still draws pips in order. Custom stages, such as the default ladder's "Final interview", render the same way as any other.
 - A `loading.tsx` renders the kit skeleton rows.
 
 ### Changes
@@ -378,7 +368,7 @@ none
 
 ### QA
 Setup: a workspace member. Data:
-- an open pipeline on the default stages plus one added custom stage, with about eight active leads spread across stages, several days in stage, and mixed languages
+- an open pipeline on the default stages plus one added `Screening`-kind stage, "Technical screen", with about eight active leads spread across stages, several days in stage, and mixed languages
 - one lead with no headline
 - one lead whose candidate has a GitHub image, and one without
 - a closed pipeline
@@ -389,9 +379,9 @@ Setup: a workspace member. Data:
 3. [ ] Header → name, a green Open label, description, created date, active and stage counts that match the data. "Pipeline settings" opens settings, and "Find candidates" opens `/search`.
 4. [ ] The closed pipeline → a purple Closed label, and "Find candidates" is absent.
 5. [ ] List rows → avatar image or initials, a name link to the lead, location · years, headline · languages (no headline shows no gap), the stage indicator and days in stage. The default sort is days in stage, longest first.
-6. [ ] Stage indicator → pip count equals the stage count and filled pips match the stage's position. Both "Intro call" and "Final call" show different fills, and the custom stage renders with its name.
+6. [ ] Stage indicator → pip count equals the stage count and filled pips match the stage's position. "Screening" and "Technical screen" (same kind) show different fills, and the custom "Final interview" stage renders with its name.
 7. [ ] Sort by name → A–Z. Sort by stage order → stage order, then longest-waiting within each stage. Switch to Board → columns keep the service order, and the sort menu is hidden.
-8. [ ] Type `stage=take-home` → only those leads. `stage=call` → leads in both call stages (kind match). `lang=go,rust` → leads with either language. A bare name fragment → matching names. The Stage and Language menus reflect and edit the same filters. Reload → the filters persist from the URL.
+8. [ ] Type `stage=take-home` → only those leads. `stage=screening` → leads in both screening-kind stages (kind match). `lang=go,rust` → leads with either language. A bare name fragment → matching names. The Stage and Language menus reflect and edit the same filters. Reload → the filters persist from the URL.
 9. [ ] Filters that match nothing → "No leads match these filters" in both views. "Clear filters" resets them and the URL.
 10. [ ] Board: a filter that matches leads in some stages but none in another → the empty column still renders with "No leads" while the other columns keep their matching cards.
 11. [ ] List: move a lead via its row menu → the stage indicator updates and days show 0 immediately, while the menu is disabled and the row dimmed. After the refresh, the lead page timeline shows the move.
@@ -503,7 +493,7 @@ Kit patterns, like a GitHub settings page.
 none
 
 ### QA
-Setup: a member account (not a manager). Data: a pipeline on the default stages, with leads in "Intro call" (one active, one rejected) and none in "Offer".
+Setup: a member account (not a manager). Data: a pipeline on the default stages, with leads in "Screening" (one active, one rejected) and none in "Offer".
 
 1. [ ] As a member, open settings → the page loads, and both forms are usable with no role gate.
 2. [ ] Details: change the name and description, then "Save details" → "Saving…", then the breadcrumb and the board header show the new name. An empty name disables save.
@@ -514,7 +504,7 @@ Setup: a member account (not a manager). Data: a pipeline on the default stages,
 7. [ ] Move a stage up or down → the rows reorder. Up is disabled on the first row and down on the last. Save → the board column order matches, and so does the stage indicator.
 8. [ ] "Add stage" → a blank Custom row. Save is disabled until it is named. Save → the new column appears on the board. At the maximum count, "Add stage" is disabled.
 9. [ ] Delete "Offer" (no leads) → it is removed without a reassignment row.
-10. [ ] Delete "Intro call" → the amber banner asks where its 2 leads go, and Save stays disabled. The select lists only existing stages, excluding any row added in this edit. Choose a target and save → both leads (the rejected one included) are in the target stage.
+10. [ ] Delete "Screening" → the amber banner asks where its 2 leads go, and Save stays disabled. The select lists only existing stages, excluding any row added in this edit. Choose a target and save → both leads (the rejected one included) are in the target stage.
 11. [ ] Stage save failure → an `AlertBanner` in the Stages box, and the edits stay on screen.
 12. [ ] "N leads" labels → match the data across all statuses.
 13. [ ] An unknown or other-workspace pipeline id → 404.
@@ -528,9 +518,8 @@ Setup: a member account (not a manager). Data: a pipeline on the default stages,
 `LeadDetailPanel` is a server component. It calls `requireWorkspace`, then `loadLeadDetail` (404 on `LeadNotFoundError`), then `listLeadAssessments` and, for managers only, `listBriefs` filtered to active. It renders:
 - **`LeadHeader`** (client). A back link to the pipeline, then the name, status badge and "in <stage> · N days · <owner or Unassigned>". It has a `MoveLeadMenu` with optimistic move and status changes, rollback, and an alert. `lead.source` is loaded but never rendered (UI-013).
 - **`LeadProfilePanel`.** A withdrawn-from-search banner, a facts line, "Verified claims" (all verdicts with detail), "Repositories" and "Cited evidence".
-- **A "Schedule a call" card**: `CallForm` in create mode, always visible. It shows the local time-zone hint, the participant picker, and a saved-link select or a paste-a-link switch with a booking-link note.
 - **An "Assessments" card.** For managers only, `IssueAssessmentForm`: a dialog with a brief select and an optional due date, or "Publish a brief…" when no brief is active. Then `AssessmentCard`s linking to assessment pages.
-- **A "Timeline" card.** `LeadTimeline` shows `buildLeadTimeline` entries newest first: created, stage changed and status changed as text, and calls as `CallCard`s. A call card has Join (while upcoming), a status badge, the summary, and for scheduled calls "Close it out" (`CompleteCallForm`: outcome, summary, optional stage move), "Reschedule" (`CallForm` in edit mode) and "Call off" (confirmation dialog, then `closeLeadCall`).
+- **A "Timeline" card.** `LeadTimeline` shows `buildLeadTimeline` entries newest first: created, stage changed and status changed, as text.
 - **A "Notes" card.** `LeadNotes` is fully optimistic: add with a temporary id swapped for the saved row, edit and delete of your own notes only (delete behind a dialog), and rollback with an alert on failure.
 
 Key files: `leads/[leadId]/components/*.tsx`, `src/server/services/leads/load-lead-detail.ts`, `src/lib/helpers/leads/build-lead-timeline.ts`, `src/lib/types/leads.ts`.
@@ -545,15 +534,10 @@ Key files: `leads/[leadId]/components/*.tsx`, `src/server/services/leads/load-le
 | `listBriefs` (managers only, filtered to `Active`) | RSC read | `src/server/services/assessment-briefs/list-briefs.ts` | kept |
 | `moveWorkspaceLead` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (header "Move stage") |
 | `setWorkspaceLeadStatus` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (header menu, "Reject", "Reopen") |
-| `scheduleLeadCall` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (moved into a dialog) |
-| `rescheduleLeadCall` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (call entry) |
-| `completeLeadCall` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (call entry) |
-| `closeLeadCall` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (call entry) |
 | `issueLeadAssessment` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (sidebar, managers only) |
 | `addWorkspaceLeadNote` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (timeline composer) |
 | `editWorkspaceLeadNote` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (timeline note) |
 | `removeWorkspaceLeadNote` | server action | `src/app/org/[orgSlug]/actions.ts` | kept (timeline note) |
-| Call "Join" `meetingUrl` | external link | `CallView.meetingUrl` | kept |
 | Repository and cited-evidence URLs | external link | `LeadDetail.repositories`, `citedEvidence` | kept |
 
 ### Target
@@ -562,7 +546,6 @@ Key files: `leads/[leadId]/components/*.tsx`, `src/server/services/leads/load-le
 - **Header:**
   - Avatar (`candidate.image`, falling back to initials), name, and a facts line (`buildCandidateFacts`: headline · location · years).
   - Actions:
-    - "Schedule call" opens `CallForm` in a dialog.
     - "Move stage" is today's `MoveLeadMenu` content as a labelled dropdown: stage radio group, then "Mark hired" and "Mark withdrawn" while Active, or "Reopen" while closed.
     - "Reject" is a danger button, shown only while Active. It calls the same status handler with `LeadStatus.Rejected`, so it is a shortcut to an item that stays in the menu.
   - Below the actions: a solid status pill (green Active, purple Hired, red Rejected, gray Withdrawn), then "In <pipeline> · <stage> for N days · added <createdAt>".
@@ -576,21 +559,18 @@ Key files: `leads/[leadId]/components/*.tsx`, `src/server/services/leads/load-le
   - **Owner:** `ownerName` with an initials avatar, or "Unassigned".
   - **Source:** `LEAD_SOURCE_LABELS[lead.source]` with an icon (magnifying glass for Search, hand for Manual). Closes UI-013.
   - **Assessments:** each `listLeadAssessments` row as brief title (linking to the assessment page), status label (with the amber overdue treatment when `isOverdue`) and "Due <date>". "No assessments issued to this lead yet." when there are none. Managers also get the "Issue assessment" dialog trigger, or the "Publish a brief…" copy when no brief is active.
-  - **Next call:** the earliest call entry with `isUpcoming`, shown as kind, local date and time, and length. "No upcoming call" when there is none.
   - **Verified claims:** distinct subject-and-verdict chips, the same neutral `CandidateVerdictBadge` and the same dedupe as the search face.
   - **Repositories:** `nameWithOwner` links.
 
-**Timeline merge and sort (UI only).** A new client component, `LeadActivity`, built from the kit's `Timeline`, `TimelineEvent` and `TimelineComment`, takes four already-loaded sources and builds one list of display items.
+**Timeline merge and sort (UI only).** A new client component, `LeadActivity`, built from the kit's `Timeline`, `TimelineEvent` and `TimelineComment`, takes three already-loaded sources and builds one list of display items.
 
 | Source | Loaded by | Item | Sort time | Actor shown |
 |---|---|---|---|---|
-| Created, stage changed and status changed entries | `LeadDetail.timeline` (transition entries) | event line: "added to X", "moved from X to **Y**", "marked hired" or "reopened"; deleted stages read "a removed stage" | `occurredAt` (`movedAt`) | `actorName`, or "Someone no longer in the workspace" |
-| Calls | `LeadDetail.timeline` (call entries) | call card, restyled `CallCard` with all its controls | `occurredAt` (the call's `scheduledAt`) | "scheduled by <scheduledByName>" |
+| Created, stage changed and status changed entries | `LeadDetail.timeline` | event line: "added to X", "moved from X to **Y**", "marked hired" or "reopened"; deleted stages read "a removed stage" | `occurredAt` (`movedAt`) | `actorName`, or "Someone no longer in the workspace" |
 | Notes | `LeadDetail.notes`, held in client state | comment box with author, date, "edited" when `updatedAt > createdAt`, and Edit and Delete for the author | `createdAt` | "You", `authorName`, or the removed-member fallback; avatar looked up by `authorUserId` in `LeadDetail.members` |
 | Assessment milestones | `listLeadAssessments` → `milestones` | one event line per non-null milestone: invited to **<brief>** (plus "due <date>" if `dueAt`), accepted, started, submitted (with a "Review it" link to the assessment page), completed, and, when status is Declined, Expired or Cancelled, a line naming that outcome at `closedAt` | each milestone's timestamp | the candidate's name for accepted, started, submitted and declined; none for the rest |
 
-- **Sort order:** ascending by sort time (oldest first, as on a GitHub issue). Ties break by a fixed source order (transition, assessment milestone, call, note) and then by id, so the order is stable across renders.
-- **Upcoming calls:** they have future sort times, so they fall at the end of the list, directly above the composer, where the next conversation belongs. The sidebar's "Next call" repeats the earliest one.
+- **Sort order:** ascending by sort time (oldest first, as on a GitHub issue). Ties break by a fixed source order (transition, assessment milestone, note) and then by id, so the order is stable across renders.
 - **Optimistic notes:** they live in the same client state as today's `LeadNotes` and are merged on every render. A note added now sorts to the bottom immediately, and its temporary id is swapped for the saved row.
 - **Where the logic lives:** the merge and sort move into a helper, `src/lib/helpers/leads/merge-lead-activity.ts`, with a named item union type in `src/lib/types/leads.ts`. `buildLeadTimeline` on the server is unchanged.
 
@@ -599,15 +579,13 @@ Key files: `leads/[leadId]/components/*.tsx`, `src/server/services/leads/load-le
   - **Page layout.** `LeadDetailPanel` keeps its reads and lays out a header, a main column and a sidebar. `LeadHeader` gains the avatar, the facts line, the action group and the status pill.
     - "Move stage" becomes a labelled button trigger for `MoveLeadMenu`'s content. The icon-only `DotsThree` trigger stays for board cards and list rows. Give `MoveLeadMenu` a discriminated `trigger` prop (`Icon` or `Labelled`).
     - "Reject" and "Reopen" reuse `handleSetStatus`, which is optimistic with rollback.
-  - **Scheduling in a dialog.** `CallForm` create mode moves into a shadcn `Dialog`. Create mode gains `onClose`, typed through the discriminated props, and closes the dialog on success instead of only clearing the time. Edit mode stays inline in the call card.
-  - **Timeline.** `LeadTimeline` and `LeadNotes` are replaced by `LeadActivity`, built from the kit's `Timeline`/`TimelineEvent` (transitions and assessment milestones) and `TimelineComment` (notes and their composer). It holds the notes state and handlers from `LeadNotes` unchanged (add, edit, delete with its dialog, rollback) and renders `CallCard` for call items. `NoteRow` and `DeleteNoteDialog` move with it.
+  - **Timeline.** `LeadTimeline` and `LeadNotes` are replaced by `LeadActivity`, built from the kit's `Timeline`/`TimelineEvent` (transitions and assessment milestones) and `TimelineComment` (notes and their composer). It holds the notes state and handlers from `LeadNotes` unchanged (add, edit, delete with its dialog, rollback). `NoteRow` and `DeleteNoteDialog` move with it.
   - **Sidebar.** `LeadProfilePanel` splits into `LeadProfileBody` (main column) and `LeadMetaSidebar` sections, `LeadMetaSidebar` built from the kit's `MetadataSidebar`/`MetadataSection`. `AssessmentCard` becomes a compact sidebar row. `IssueAssessmentForm` moves into the Assessments section unchanged.
   - **Permissions,** as today:
     - Only managers see Issue assessment, and `issueAssessment` also enforces `ORGANIZATION_MANAGER_ROLES`.
     - Only a note's author sees Edit and Delete, and `updateLeadNote` and `deleteLeadNote` throw `LeadNoteNotAuthorError` for anyone else.
-    - Moves, status changes and all call actions are open to every member.
+    - Moves and status changes are open to every member.
 - **Later:**
-  - The date a call was *scheduled on* (booked): `CallView` has no `createdAt`, so a call can only be placed at its scheduled time, not at the time it was booked.
   - Who issued an assessment: `AssessmentSummary` has no issuer.
   - An owner avatar or assigning an owner: only `ownerName` is loaded, and there is no assign action.
   - The storyboard's existing Later items stand: PR, commit and CI events, a score with percentile, the GitHub link, the originating search.
@@ -619,10 +597,9 @@ UI-013
 Setup:
 - **Accounts:** a manager (owner or admin) and a member in the same workspace, plus a third member who leaves the workspace after writing a note.
 - **The lead:** source Search, no owner, created, moved twice, and reopened once.
-- **Its calls:** one upcoming, one scheduled in the past, one completed with a summary, one cancelled, one no-show.
 - **Its notes:** notes by the manager, by the member, and by the departed member.
 - **Its assessments:** one invited with a due date, one submitted, one declined, and one overdue.
-- **Workspace:** at least one active brief, and saved call links including a booking-link kind. Separately, a workspace with no saved links and no active briefs.
+- **Workspace:** at least one active brief. Separately, a workspace with no active briefs.
 - **Other data:** a candidate who withdrew from search, and one lead in a stage that was later deleted.
 
 1. [ ] Header → avatar image or initials, name, facts line, a green Active pill, "In <pipeline> · <stage> for N days · added <date>". The breadcrumb pipeline crumb opens the board.
@@ -632,39 +609,21 @@ Setup:
 5. [ ] "Reopen" → the pill returns to Active and Reject returns.
 6. [ ] Mark hired and Mark withdrawn from the menu → purple and gray pills respectively, each with a timeline line.
 7. [ ] Status change failure → the pill rolls back with the alert.
-8. [ ] "Schedule call" → the dialog opens.
-   - Fields: kind (default Intro), length (default duration), start with an "In <time zone>" hint, "Who is on it" reading "You", and the default saved link preselected.
-   - Tick two members → the label reads "You and 2 others".
-   - Choose the booking-link saved link → the booking note shows.
-   - Toggle "Paste a one-off link" → a URL field.
-   - Submit stays disabled until a time and a link are set.
-   - Submit → the dialog closes, the call appears at its time in the timeline, "Next call" updates, and the candidate sees it on `/dashboard/calls`.
-9. [ ] Schedule failure (for example, remove the tester from the workspace in another tab, then submit) → an alert inside the dialog, and the dialog stays open.
-10. [ ] In the workspace with no saved links → the dialog shows only the paste field, with no toggle.
-11. [ ] Upcoming call entry → kind, Scheduled label, local date and time · length · participants, a Join link (new tab), and "Close it out", "Reschedule" and "Call off".
-12. [ ] A call with no participants → shows "Nobody from the workspace".
-13. [ ] "Close it out" → an outcome select (Completed, No-show), a summary, and an "And move them to" switch that reveals a stage select. Save with a move → the call shows Completed with its summary, the lead's stage changes, and the controls are gone. "Cancel" closes the form without saving.
-14. [ ] "Reschedule" → an inline edit form prefilled with kind, time, length, participants and the existing URL (paste mode). Save → the new time shows and the timeline re-sorts. Cancel → closes.
-15. [ ] Reschedule or close-out failure → an `AlertBanner`.
-16. [ ] "Call off" → the dialog says it stays on the timeline and nobody is told. "Keep it" → nothing changes. "Cancel the call" → the Cancelled label shows, the controls are gone, and "Next call" moves to the next upcoming call or "No upcoming call".
-17. [ ] Call-off failure → an alert on the card.
-18. [ ] The past scheduled call → no Join link, but all three actions are still present.
-19. [ ] Completed, cancelled and no-show calls → labels coloured per the rule (purple, gray, red), with no actions.
-20. [ ] As a manager, click "Issue assessment" in the sidebar → the dialog opens with a brief select and an optional due date. Submit is disabled with no brief. Submit → "Issuing…", then an Invited row in the sidebar and an "invited to <brief>" line in the timeline.
-21. [ ] Issue failure → an alert in the dialog.
-22. [ ] As a manager in the workspace with no active briefs → "Publish a brief to issue an assessment to this lead."
-23. [ ] As a member → no Issue button and no brief copy, but the assessments list is visible.
-24. [ ] Assessments → the submitted assessment's timeline shows invited, accepted, started and submitted lines, with "Review it" opening the assessment page. The declined one shows "declined". The overdue one has the amber overdue treatment in the sidebar. Sidebar rows link to the assessment pages and show due dates.
-25. [ ] Timeline order → oldest first across transitions, milestones, calls and notes. Items sharing a timestamp keep a stable order across reloads. The upcoming call sits last, above the composer. The deleted-stage move reads "a removed stage".
-26. [ ] Add a note → it appears at the bottom immediately as "You" and the composer clears. Reload → it persists with your name. The "Add note" button is disabled while the textarea is empty. Input stops at 4000 characters.
-27. [ ] Add note failure (for example, remove the tester from the workspace in another tab) → the note disappears, the draft is restored, and an alert shows.
-28. [ ] Edit your own note → an inline textarea. Save is disabled while empty. Save → the new body shows, marked "edited". Cancel → unchanged.
-29. [ ] Edit failure → the body rolls back with an alert.
-30. [ ] Delete your own note → the dialog opens. Cancel → kept. Delete → removed at once.
-31. [ ] Delete failure → the note is restored with an alert.
-32. [ ] As the member, view the manager's note → no Edit or Delete. The departed member's note reads "Someone no longer in the workspace" with no avatar image.
-33. [ ] Sidebar → the stage indicator matches the stage, Owner reads "Unassigned", Source reads "Search", Verified claims shows distinct chips, gray with no icons and no green or red, and Repositories links open GitHub.
-34. [ ] Profile body → all verdicts with detail and cited evidence links, each the same neutral verdict badge as the sidebar and search. For the withdrawn candidate, the "withdrawn from search" banner shows.
-35. [ ] An unknown lead id, and a lead from another workspace → both 404.
-36. [ ] Throttle the network → the skeleton shows while loading.
-37. [ ] Both themes checked; keyboard focus visible on every control (menus, dialogs, call actions, note actions, composer); no console errors.
+8. [ ] As a manager, click "Issue assessment" in the sidebar → the dialog opens with a brief select and an optional due date. Submit is disabled with no brief. Submit → "Issuing…", then an Invited row in the sidebar and an "invited to <brief>" line in the timeline.
+9. [ ] Issue failure → an alert in the dialog.
+10. [ ] As a manager in the workspace with no active briefs → "Publish a brief to issue an assessment to this lead."
+11. [ ] As a member → no Issue button and no brief copy, but the assessments list is visible.
+12. [ ] Assessments → the submitted assessment's timeline shows invited, accepted, started and submitted lines, with "Review it" opening the assessment page. The declined one shows "declined". The overdue one has the amber overdue treatment in the sidebar. Sidebar rows link to the assessment pages and show due dates.
+13. [ ] Timeline order → oldest first across transitions, milestones and notes. Items sharing a timestamp keep a stable order across reloads. The deleted-stage move reads "a removed stage".
+14. [ ] Add a note → it appears at the bottom immediately as "You" and the composer clears. Reload → it persists with your name. The "Add note" button is disabled while the textarea is empty. Input stops at 4000 characters.
+15. [ ] Add note failure (for example, remove the tester from the workspace in another tab) → the note disappears, the draft is restored, and an alert shows.
+16. [ ] Edit your own note → an inline textarea. Save is disabled while empty. Save → the new body shows, marked "edited". Cancel → unchanged.
+17. [ ] Edit failure → the body rolls back with an alert.
+18. [ ] Delete your own note → the dialog opens. Cancel → kept. Delete → removed at once.
+19. [ ] Delete failure → the note is restored with an alert.
+20. [ ] As the member, view the manager's note → no Edit or Delete. The departed member's note reads "Someone no longer in the workspace" with no avatar image.
+21. [ ] Sidebar → the stage indicator matches the stage, Owner reads "Unassigned", Source reads "Search", Verified claims shows distinct chips, gray with no icons and no green or red, and Repositories links open GitHub.
+22. [ ] Profile body → all verdicts with detail and cited evidence links, each the same neutral verdict badge as the sidebar and search. For the withdrawn candidate, the "withdrawn from search" banner shows.
+23. [ ] An unknown lead id, and a lead from another workspace → both 404.
+24. [ ] Throttle the network → the skeleton shows while loading.
+25. [ ] Both themes checked; keyboard focus visible on every control (menus, dialogs, note actions, composer); no console errors.

@@ -16,8 +16,6 @@ export enum AppRoute {
   ResumeRevise = "/dashboard/resume/revise",
   /** GitHub connection tab, and where the OAuth callback lands. */
   Github = "/dashboard/github",
-  /** The calls a workspace has booked with this candidate. */
-  Calls = "/dashboard/calls",
   /** Assessments a workspace has issued to this candidate. */
   Assessments = "/dashboard/assessments",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the

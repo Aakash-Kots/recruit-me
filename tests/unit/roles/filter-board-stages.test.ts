@@ -67,9 +67,9 @@ function buildDefaultLadder(): BoardStage[] {
       leads: [buildLead({ leadId: "ada", name: "Ada Lovelace", headline: "Backend engineer", languages: ["Go"] })],
     }),
     buildStage({
-      id: "intro-call",
-      name: "Intro call",
-      kind: RoleStageKind.Call,
+      id: "phone-screen",
+      name: "Phone screen",
+      kind: RoleStageKind.Screening,
       position: 2000,
       leads: [buildLead({ leadId: "grace", name: "Grace Hopper", headline: "Compiler wizard", languages: ["Rust"] })],
     }),
@@ -81,9 +81,9 @@ function buildDefaultLadder(): BoardStage[] {
       leads: [buildLead({ leadId: "alan", name: "Alan Turing", headline: null, languages: ["Go"] })],
     }),
     buildStage({
-      id: "final-call",
-      name: "Final call",
-      kind: RoleStageKind.Call,
+      id: "technical-screen",
+      name: "Technical screen",
+      kind: RoleStageKind.Screening,
       position: 4000,
       leads: [buildLead({ leadId: "barbara", name: "Barbara Liskov", headline: "Type theory researcher", languages: ["Python"] })],
     }),
@@ -136,20 +136,20 @@ describe("filterBoardStages", () => {
     expect(result.find((stage) => stage.id === "take-home")?.leads.map((lead) => lead.leadId)).toEqual(["alan"]);
   });
 
-  test("stage=call matches every stage of that kind by its label", () => {
+  test("stage=screening matches every stage of that kind by its label", () => {
     const stages = buildDefaultLadder();
     const result = filterBoardStages({
       stages,
-      filter: buildFilter({ qualifiers: { [RoleLeadFilterKey.Stage]: ["call"] } }),
+      filter: buildFilter({ qualifiers: { [RoleLeadFilterKey.Stage]: ["screening"] } }),
     });
     expect(leadIdsOf(result)).toEqual(["grace", "barbara"]);
   });
 
-  test("stage=intro-call matches Intro call by its hyphenated name", () => {
+  test("stage=phone-screen matches Phone screen by its hyphenated name", () => {
     const stages = buildDefaultLadder();
     const result = filterBoardStages({
       stages,
-      filter: buildFilter({ qualifiers: { [RoleLeadFilterKey.Stage]: ["intro-call"] } }),
+      filter: buildFilter({ qualifiers: { [RoleLeadFilterKey.Stage]: ["phone-screen"] } }),
     });
     expect(leadIdsOf(result)).toEqual(["grace"]);
   });
@@ -191,14 +191,14 @@ describe("filterBoardStages", () => {
       stages,
       filter: buildFilter({
         qualifiers: {
-          [RoleLeadFilterKey.Stage]: ["call"],
+          [RoleLeadFilterKey.Stage]: ["screening"],
           [RoleLeadFilterKey.Lang]: ["rust"],
         },
       }),
     });
-    // Both call stages match the stage filter, but only Intro call's lead speaks Rust.
-    expect(result.find((stage) => stage.id === "intro-call")?.leads.map((lead) => lead.leadId)).toEqual(["grace"]);
-    expect(result.find((stage) => stage.id === "final-call")?.leads).toEqual([]);
+    // Both screening stages match the stage filter, but only Phone screen's lead speaks Rust.
+    expect(result.find((stage) => stage.id === "phone-screen")?.leads.map((lead) => lead.leadId)).toEqual(["grace"]);
+    expect(result.find((stage) => stage.id === "technical-screen")?.leads).toEqual([]);
     expect(result.find((stage) => stage.id === "sourced")?.leads).toEqual([]);
   });
 

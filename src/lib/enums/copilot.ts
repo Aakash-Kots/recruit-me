@@ -248,7 +248,6 @@ export enum CopilotCompareField {
   AssessmentsIssued = "assessments_issued",
   AssessmentsSubmitted = "assessments_submitted",
   LatestAssessmentStatus = "latest_assessment_status",
-  NextCall = "next_call",
   LastActivity = "last_activity",
 }
 

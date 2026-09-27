@@ -35,7 +35,7 @@ A kind is mentionable only when all three hold:
 | Assessment | yes | `get_assessment_overview` and the evidence tools |
 | Brief | yes | `get_brief` |
 | Lead | **no** | Fails test 3. Its label is the candidate's name, so `@pri` would list one "Priya S." per role, next to the candidate row. |
-| Call, member | **no** | Fail test 2: no read tool takes their id. |
+| Member | **no** | Fails test 2: no read tool takes its id. |
 | Stages, notes, commits, PRs, sessions | **no** | Child records, reached through their parent's tools. |
 
 The list lives in `COPILOT_MENTION_KINDS` (`src/lib/constants/copilot.ts`), in picker group order. A unit test checks that each kind is still some read tool's entity argument.
@@ -141,7 +141,7 @@ The list lives in `COPILOT_MENTION_KINDS` (`src/lib/constants/copilot.ts`), in p
 - **A contenteditable mention editor** (Tiptap, Lexical). It is a heavy dependency for a five-chip feature, and it would rewrite the composer's keyboard handling.
 - **Focus granting access** (a closure per pinned entity, as in doc 11). The model would then be limited to what was pinned, which defeats org-wide questions, and it moves authorization into the client's hands.
 - **Mentioning leads.** One row per candidate per role, each labelled with the candidate's name, next to the candidate's own row. Pinning the candidate already lets the model reach their leads. The lead page's pill still pins a specific lead.
-- **Mentioning calls or members.** No read tool takes their id, so a pin would save nothing.
+- **Mentioning members.** No read tool takes a member id, so a pin would save nothing.
 - **An "@ Add context" button** opening the same list with its own search box. It added a second mode to the picker and a control to the chip row for something `@` already does; the placeholder teaches `@` instead.
 - **A client-supplied `kinds` filter on the action.** The restriction would then be the client's to change. The server owns the list instead.
 
