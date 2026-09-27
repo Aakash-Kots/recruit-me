@@ -8,7 +8,7 @@ Series: [README.md](README.md) · [../07-mvp-pr-split.md](../07-mvp-pr-split.md)
 
 A1 shows one assessment's evals. A2 answers the next question a hiring manager asks of a brief: how did everyone who took it do? It adds an **Insights** tab to the brief page with four views, all read-only:
 - a **funnel** from issued to collected, with drop-offs;
-- one **level distribution per eval**, as small multiples;
+- one **level distribution per visible eval**, as small multiples (three today: code quality, AI collaboration, engineering process);
 - **time used against the limit**, for timed briefs;
 - a sortable **candidate × eval table**, with the human rubric score in its own column.
 
@@ -21,10 +21,10 @@ Every view keeps the analytics README rules:
 
 ## Depends on
 
-- **A1:** the shadcn `chart` install, the eval enums and constants, the level labels, the level meter and the run-status pill. The full list is under "Needs from A1".
-- **T3:** `assessment.collection_reason` (`submitted` | `time_expired`) and the collect path stamping `submittedAt`. Without T3, the time chart cannot tell time-up from early submission.
-- **T1:** `assessment.format` and `time_limit_minutes`. A brief's format is pinned per assessment, so a brief can hold both formats across versions.
-- **R1:** the `assessment_eval_run` table, reached through A1's types.
+- **A1 (hard, the only unbuilt dependency):** the shadcn `chart` install, the eval enums and constants, the level labels, the level meter, the run-status pill and the visible-evals rule. The full list is under "Needs from A1".
+- **T3 (merged):** `assessment.collection_reason` (`submitted` | `time_expired`) and the collect path stamping `submittedAt`, so the time chart can tell time-up from early submission.
+- **T1 (merged):** `assessment.format` and `time_limit_minutes`. A brief's format is pinned per assessment, so a brief can hold both formats across versions.
+- **R1–R3 (merged):** the `assessment_eval_run` table, reached through A1's types.
 
 ### Needs from A1
 
@@ -36,13 +36,23 @@ Every view keeps the analytics README rules:
 3. **`src/shadcn-components/chart.tsx`** and `recharts`, installed by A1 (`ChartContainer`, `ChartConfig`, `ChartTooltip`, `ChartTooltipContent`).
 4. **`EvalLevelMeter`** (`src/shared-components/eval-level-meter.tsx`), in the mini size A1 uses on the person page, together with `buildEvalMeterSegments`. Table cells reuse both.
 5. **`toEvalRunPill`** and **`isEvalPromptStale`** (A1, `src/lib/helpers/assessment-evals/`) for non-completed and stale cells. A2 adds no status colours of its own.
-6. **The eval sheet deep link.** A1 adds `AssessmentDetailSection.Evals` and `ASSESSMENT_EVAL_PARAM = "eval"`, but builds the href inline. A2 adds `buildOrgAssessmentEvalRoute({ slug, assessmentId, eval })` to `build-org-route.ts`, and A1's `CandidateEvalChips` can switch to it.
-7. **Types and the tile rule** from `src/lib/types/assessment-evals.ts` and `listAssessmentEvalTiles`:
-   - a pinned eval with no row reads "Not run";
-   - a run for an unpinned eval is ignored.
-   `loadAssessmentEvals` is per assessment and resolves citations, which is too heavy for a cohort. So A2 adds a batch reader that returns light `EvalCellSummary` rows, using the same pinned/not-run rule.
+6. **The eval sheet deep link.** A1 adds `AssessmentDetailSection.Evals`, `ASSESSMENT_EVAL_PARAM = "eval"` and `buildOrgAssessmentEvalRoute({ slug, assessmentId, eval })` in `build-org-route.ts`.
+7. **The visible-evals rule.** `listVisibleAssessmentEvals(pinned)` (A1) returns `assessment.evals ∩ ASSESSMENT_EVALS_AVAILABLE` in catalog order. Every per-eval view in A2 iterates visible evals, never `assessment.evals` directly.
+8. **Types and the tile rule** from `src/lib/types/assessment-evals.ts` and `listAssessmentEvalTiles`:
+   - a visible eval with no row reads "Not run";
+   - a run for an eval that isn't visible is ignored.
+   `loadAssessmentEvals` is per assessment and resolves citations, which is too heavy for a cohort. So A2 adds a batch reader that returns light `EvalCellSummary` rows, using the same visible/not-run rule.
 
 ## Reconciliation with what shipped (read before coding)
+
+Rebased 2026-09-26, after R1–R3 and T1–T4 merged and runnability was deferred:
+
+- **Three evals, not four.** Every assessment issued so far pins all four evals (`assessment.evals` and `brief.enabledEvals` default to the full enum), but runnability has no pipeline. Iterating `assessment.evals` would give every cohort a runnability panel and column full of "Not run". A2 iterates visible evals only; runnability is under "When R4b lands".
+- **One run row per eval per head.** The unique key `(assessment_id, eval, head_sha)` plus `headSha = submissionHeadSha` gives at most one row per eval per assessment, so the grouped count needs no "latest attempt" filter. A re-run overwrites the row in place.
+- **AI collaboration sits in `running` for a while.** It waits for late telemetry after collection (about 15 minutes). A1 labels it "Waiting for late activity"; the cohort buckets it with Queued, like any other in-flight run.
+- **Track T is merged.** `format`, `timeLimitMinutes`, `startedAt` and `collectionReason` are always selectable. Rows collected before T3 have a null `collectionReason`; the time chart bins them as early submissions by their measured time.
+
+Found while writing the first draft:
 
 - **The brief route is manager-gated.** `BriefEditorPanel` calls `requireWorkspaceRole(orgSlug, ORGANIZATION_MANAGER_ROLES, …)`. The Insights panel uses the same gate. Opening Insights to members is an open question.
 - **There is no brief layout.** `briefs/[briefId]/page.tsx` renders the panel directly, and each role sub-route renders its own `PageHeader`. A2 follows that: both panels render the header, and tabs pass through `PageHeader`'s existing `tabs` prop via `SectionTabs`.
@@ -53,9 +63,9 @@ Every view keeps the analytics README rules:
 - **`assessment` has no `brief_id` index.** Today's `listOrganizationAssessments({ briefId })` already filters by org and brief, using the `(organization_id, status)` index. See Schema changes.
 - **The README's first draft said `count … group by eval, level`.** `status` must be in the `GROUP BY` too, or non-completed rows (`level` null) collapse into one bucket.
 - **"Not run" and "Off" both look like a missing row.**
-  - "Not run": the eval is in `assessment.evals` but has no row.
-  - "Off": the eval is not in `assessment.evals`.
-  - Neither has a run row. The funnel read therefore also selects `assessment.evals`, so pinned counts come from the assessment and not from the run table.
+  - "Not run": the eval is visible for the assessment but has no row.
+  - "Off": the eval isn't visible for the assessment, because it isn't in `assessment.evals` or isn't in `ASSESSMENT_EVALS_AVAILABLE`.
+  - Neither has a run row. The funnel read therefore also selects `assessment.evals`, and visible counts come from `listVisibleAssessmentEvals` over it, not from the run table.
 - **`citation_failed` carries no level** (R1 stores none). It gets its own "Citations incomplete" bucket, so a result that failed verification cannot move a distribution. The bucketing helper still rejects a level on it, as a guard.
 
 ## Layout
@@ -76,13 +86,13 @@ Every view keeps the analytics README rules:
 │ In flight: 2 awaiting accept · 1 working                                     │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Eval levels (12 collected)                                                   │
-│ Code quality     AI collaboration   Engineering process   Runnability        │
-│  ▂▅█▃▁ │ ▁ ·     ▁▃▅▂▁ │ ▃ ·         ▂▃▆▂▁ │ · ·           ▁▂▃▅▁ │ · ▁         │
-│  1 2 3 4 5 │ Not scored  (shared y-axis; off for 0 / 1 / 0 / 2)              │
+│ Code quality          AI collaboration        Engineering process            │
+│  ▂▅█▃▁ │ ▁ ·           ▁▃▅▂▁ │ ▃ ·             ▂▃▆▂▁ │ · ·                    │
+│  1 2 3 4 5 │ Not scored  (shared y-axis; off for 0 / 1 / 0)                  │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ Candidate        Ver  Code q. ▾  AI collab.  Eng. proc.  Runnab. ┃ Human review│
-│ Ada Park         v3   ▰▰▰▰▱ 4    ▰▰▰▱▱ 3     ▰▰▰▰▱ 4     N/A     ┃ 3.80 of 5   │
-│ Ben Ode  [Timed] v3   ▰▰▰▱▱ 3    Not run     Failed      ▰▰▱▱▱ 2 ┃ Not scored  │
+│ Candidate        Ver  Code q. ▾   AI collab.       Eng. proc.  ┃ Human review  │
+│ Ada Park         v3   ▰▰▰▰▱ 4     ▰▰▰▱▱ 3          ▰▰▰▰▱ 4     ┃ 3.80 of 5     │
+│ Ben Ode  [Timed] v3   ▰▰▰▱▱ 3     Not assessable   Failed      ┃ Not scored    │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -118,19 +128,19 @@ Every view keeps the analytics README rules:
 
 ### Per-eval level distribution
 
-- **Form:** small multiples. There is one Recharts `BarChart` per pinned eval, in catalog order, sharing a y domain (the largest bucket across all four), so heights compare across panels. Nothing is stacked or totalled.
+- **Form:** small multiples. There is one Recharts `BarChart` per eval that is visible on at least one assessment in the view, in catalog order, sharing a y domain (the largest bucket across all panels), so heights compare across panels. Nothing is stacked or totalled. Three panels today.
 - **Columns:** `1 2 3 4 5`, then a gap and a "Not scored" group.
   - The Not-scored buckets are:
     - Not assessable;
     - Skipped;
     - Citations incomplete;
     - Failed;
-    - Queued (pending + running);
-    - Not run (pinned, no row).
+    - Queued (pending + running, including AI collaboration's late-activity wait);
+    - Not run (visible, no row).
   - Their labels match `toEvalRunPill`, so a bucket and a board pill say the same word.
   - Level columns use `--chart-4`.
   - Not-scored columns use `--muted-foreground` at reduced opacity, so they are present but recessive.
-- **Off:** the panel foot reads "Off for 2" (collected minus pinned), so the denominator is never silent.
+- **Off:** the panel foot reads "Off for 2" (collected minus the assessments where this eval is visible), so the denominator is never silent.
 - **Tooltip:** "Level 3 · Competent · 5 candidates", from `ASSESSMENT_EVAL_LEVEL_LABELS`. Tooltips enhance; the twin carries every number.
 - **Twin:** one table, with evals as rows and buckets as columns.
 
@@ -144,7 +154,7 @@ Every view keeps the analytics README rules:
 ### Candidate × eval table
 
 - **Form:** a shadcn `Table`, not a chart. Rows are collected assessments, capped at `BRIEF_COHORT_TABLE_ROW_LIMIT` (200) and newest collected first. When the cap bites, a foot note gives the total.
-  - **Columns:** candidate (avatar, name), version, collected (relative date plus a format badge), one column per eval in catalog order, a vertical divider, then **Human review (rubric)**.
+  - **Columns:** candidate (avatar, name), version, collected (relative date plus a format badge), one column per eval with a distribution panel, in catalog order, a vertical divider, then **Human review (rubric)**.
 - **Eval cells:**
   - **completed:** the mini `EvalLevelMeter` plus the numeral, with `ASSESSMENT_EVAL_LEVEL_LABELS` in the tooltip and sr text. A stale prompt adds A1's "Older prompt" pill.
   - **anything else:** the `toEvalRunPill` label, including `citation_failed`.
@@ -174,7 +184,7 @@ Every view keeps the analytics README rules:
   1. Assert membership, then `findBriefForOrganization` (throws the existing not-found error).
   2. Run four reads in parallel, all org- and brief-scoped:
      1. **Funnel rows:** light columns (`id, status, format, timeLimitMinutes, evals, collectionReason, acceptedAt, startedAt, submittedAt, briefVersion`) left-joined to `assessment_invitation.expiresAt`, bucketed in JS by `bucketCohortFunnel`.
-     2. **Distribution counts:** `count(*)` from `assessment_eval_run` joined to `assessment` on `assessmentId` and `headSha = assessment.submissionHeadSha`, where `submittedAt` is set, grouped by `eval, status, level`. This runs over the whole cohort, even past the table cap, which is why it is separate from read 3. `bucketEvalDistributions` folds it together with the per-eval pinned counts from read 1, which is where Not run and Off come from.
+     2. **Distribution counts:** `count(*)` from `assessment_eval_run` joined to `assessment` on `assessmentId` and `headSha = assessment.submissionHeadSha`, where `submittedAt` is set, grouped by `eval, status, level`. This runs over the whole cohort, even past the table cap, which is why it is separate from read 3. `bucketEvalDistributions` folds it together with the per-eval visible counts from read 1 (`listVisibleAssessmentEvals` over each row's `evals`), which is where Not run and Off come from. Runs for evals that aren't visible are dropped in the fold.
      3. **Table rows:** collected assessments, newest first, limited to the cap, with candidate name and avatar, then:
         - eval runs for those ids through `readLatestEvalRunsByAssessmentId`;
         - human means through `readHumanWeightedMeans`.
@@ -183,7 +193,7 @@ Every view keeps the analytics README rules:
 - **Batch readers** (added to `src/server/services/assessments/helpers.ts`):
   - `readHumanWeightedMeans({ assessmentIds, database })` returns a `Map<assessmentId, number | null>`. It reads the review rows and the criteria per `(briefId, briefVersion)` through `listCriteriaAtVersion`, then applies `computeHumanWeightedMean`.
   - `readLatestEvalRunsByAssessmentId` lives in `src/server/services/assessment-evals/helpers.ts`. It selects light columns (`eval, status, level, summary, promptVersion`) where `headSha = submissionHeadSha`. The unique key plus R1's latest-attempt rule gives at most one row per eval.
-  - The pure `toEvalCellSummaries({ pinned, runs })` turns those rows into `EvalCellSummary[]` in catalog order, using `listAssessmentEvalTiles`'s pinned and not-run rule. If A1 makes that helper generic over the run shape, A2 calls it instead.
+  - The pure `toEvalCellSummaries({ visible, runs })` turns those rows into `EvalCellSummary[]` in catalog order, using `listAssessmentEvalTiles`'s visible and not-run rule. If A1 makes that helper generic over the run shape, A2 calls it instead.
 - **Refactor:** `load-human-review.ts` keeps its reviewer list. Its `overallWeightedMean` now calls `computeHumanWeightedMean`, so the two numbers can never disagree.
 - The query count is fixed, not one per row. Drizzle query builder only.
 
@@ -250,14 +260,15 @@ None.
    - `tests/unit/assessment-evals/to-eval-distribution-bucket.test.ts`: every `AssessmentEvalRunStatus`; `citation_failed` → Citations incomplete, and a level on it is ignored; `pending` and `running` → Queued; a completed run with a null level is rejected.
    - `tests/unit/assessment-evals/bucket-eval-distributions.test.ts`:
      - grouped counts fold per eval, never across evals;
-     - Not run equals pinned minus rows, and Off equals collected minus pinned;
+     - Not run equals visible minus rows, and Off equals collected minus visible;
+     - a runnability run or pin never produces a panel or a count while runnability is unavailable;
      - a shared y max.
    - `tests/unit/assessment-evals/bin-time-used.test.ts`:
      - clamps grace-window overruns to the limit;
      - `time_expired` goes to the trailing column;
      - mixed limits → null;
      - the median ignores time-up rows.
-   - `tests/unit/assessment-evals/to-eval-cell-summaries.test.ts`: catalog order; a pinned eval with no row → Not run; an unpinned run ignored.
+   - `tests/unit/assessment-evals/to-eval-cell-summaries.test.ts`: catalog order; a visible eval with no row → Not run; a run for an eval that isn't visible is ignored.
    - `tests/unit/assessment-evals/sort-cohort-rows.test.ts`: level descending; then status order; then off last; ties by collected date; stable.
    - `tests/unit/assessments/compute-human-weighted-mean.test.ts`:
      - partial sheets excluded;
@@ -279,8 +290,19 @@ None.
    7. Under 5 collected: the charts show the message, while the funnel and table remain.
    8. Dark mode, keyboard-only pass, and "Show as table" on each chart.
    9. A member (non-manager) cannot reach the tab.
+   10. Every seeded assessment pins runnability (the default), yet no Runnability panel, column or "Off" count appears.
 
 ## Open questions
 
 - Should Insights open to members while the editor stays manager-only?
 - Should the `(brief_id, brief_version)` index be added now, rather than on evidence?
+
+## When R4b lands
+
+Nothing here changes code. Once runnability is appended to `ASSESSMENT_EVALS_AVAILABLE`:
+
+- `listVisibleAssessmentEvals` returns it for every assessment that pinned it, which is all of them to date;
+- a fourth distribution panel and a fourth table column ("Runnab.") appear, in catalog order;
+- its runs fold into the same buckets. Runnability's `not_assessable` reasons are the R4b sandbox reasons, read from the stored `summary` like the others.
+
+The only check owed then is layout: the panel row wraps to two lines at `md` with four panels, so confirm the shared y-axis still reads.
