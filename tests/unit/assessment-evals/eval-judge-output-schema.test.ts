@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { CodeQualityDimension } from "@/lib/enums/assessment-evals";
 import {
+  AiCollaborationDimension,
+  CodeQualityDimension,
+} from "@/lib/enums/assessment-evals";
+import {
+  aiCollaborationJudgeOutputSchema,
   type CodeQualityJudgeOutput,
   codeQualityJudgeOutputSchema,
 } from "@/lib/schemas";
@@ -62,5 +66,24 @@ describe("codeQualityJudgeOutputSchema", () => {
       dimensions: VALID.dimensions.map((dimension) => ({ ...dimension, citations: [] })),
     };
     expect(codeQualityJudgeOutputSchema.safeParse(uncited).success).toBe(false);
+  });
+});
+
+describe("aiCollaborationJudgeOutputSchema", () => {
+  const judged = Object.values(AiCollaborationDimension).map((key) => ({
+    key,
+    level: 3,
+    rationale: "Some evidence.",
+    citations: ["E:evt_1"],
+  }));
+  const answer = { level: 3, summary: "Steady.", dimensions: judged, strengths: [], concerns: [] };
+
+  test("accepts one evidence-key judgement per dimension", () => {
+    expect(aiCollaborationJudgeOutputSchema.safeParse(answer).success).toBe(true);
+  });
+
+  test("rejects a missing dimension", () => {
+    const missing = { ...answer, dimensions: judged.slice(1) };
+    expect(aiCollaborationJudgeOutputSchema.safeParse(missing).success).toBe(false);
   });
 });

@@ -31,6 +31,7 @@ import type {
   PreviewBindScope,
   PreviewPortTransitionKind,
   PromptScoreStatus,
+  ReasoningSliceDetail,
   ReasoningSnapshotTrigger,
   ReasoningStepFamily,
   SessionEventSource,
@@ -1800,6 +1801,10 @@ export type BuildReasoningSliceInput = {
   commits: ReasoningSliceCommit[];
   /** The prior graph's latest node end, so earlier items are tagged `(late)`; null on the first run. */
   priorLastNodeEndedAt: string | null;
+  /** The running size past which the next prompt starts a new chunk; the reasoning graph's cap by default. */
+  chunkMaxChars?: number;
+  /** How much of each item is rendered; compact by default. */
+  detail?: ReasoningSliceDetail;
 };
 
 /** What building the judge's two-turn conversation reads for one chunk. */

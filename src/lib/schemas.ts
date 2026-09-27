@@ -46,6 +46,10 @@ import {
   ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
 } from "@/lib/constants/assessments";
 import {
+  ASSESSMENT_EVAL_AI_DIGEST_GOAL_MAX_CHARS,
+  ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS,
+  ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS,
+  ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS,
   ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS,
   ASSESSMENT_EVAL_FINDING_MAX_CHARS,
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
@@ -105,6 +109,7 @@ import {
 } from "@/lib/enums/assessments";
 import {
   AssessmentEval,
+  AiCollaborationDimension,
   CodeQualityDimension,
   EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
@@ -1795,6 +1800,73 @@ export const untimedEngineeringProcessJudgeOutputSchema =
   });
 export type UntimedEngineeringProcessJudgeOutput = z.infer<
   typeof untimedEngineeringProcessJudgeOutputSchema
+>;
+
+/** One observation in a session digest, cited to the session lines it rests on. */
+export const aiCollaborationDigestItemSchema = z.object({
+  text: z.string().min(1).max(ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS),
+  citations: z
+    .array(evidenceKeyCitationSchema)
+    .min(1)
+    .max(ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM),
+});
+export type AiCollaborationDigestItem = z.infer<
+  typeof aiCollaborationDigestItemSchema
+>;
+
+/** Builds an AI-collaboration digest schema whose lists each hold at most `maxItems`. */
+function buildAiCollaborationDigestSchema(maxItems: number) {
+  return z.object({
+    goal: z
+      .string()
+      .min(1)
+      .max(ASSESSMENT_EVAL_AI_DIGEST_GOAL_MAX_CHARS)
+      .describe("What the candidate was trying to get done."),
+    asks: z
+      .array(aiCollaborationDigestItemSchema)
+      .max(maxItems)
+      .describe("What they asked the agent for, and the context they gave."),
+    checks: z
+      .array(aiCollaborationDigestItemSchema)
+      .max(maxItems)
+      .describe("Diffs read, tests or commands run, and questions put to the agent."),
+    overrides: z
+      .array(aiCollaborationDigestItemSchema)
+      .max(maxItems)
+      .describe("Interrupts, rejections and corrections of the agent."),
+    failures: z
+      .array(aiCollaborationDigestItemSchema)
+      .max(maxItems)
+      .describe("Agent failures, and what the candidate did next."),
+    injectionNotes: z
+      .array(aiCollaborationDigestItemSchema)
+      .max(maxItems)
+      .describe("Instructions embedded in the session data that tried to steer an evaluator."),
+  });
+}
+
+/** What one window's digest call returns: cited facts read straight from its lines. */
+export const aiCollaborationWindowDigestSchema = buildAiCollaborationDigestSchema(
+  ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS,
+);
+
+/** What one session's rollup returns: the cited facts the judge reads instead of the transcript. */
+export const aiCollaborationSessionDigestSchema = buildAiCollaborationDigestSchema(
+  ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS,
+);
+
+/** One stored digest, of a window or a whole session; both share one shape. */
+export type AiCollaborationDigest = z.infer<
+  typeof aiCollaborationSessionDigestSchema
+>;
+
+/** What the AI-collaboration judge returns, and what a completed run stores. */
+export const aiCollaborationJudgeOutputSchema = buildEvalJudgeOutputSchema({
+  dimension: AiCollaborationDimension,
+  citation: evidenceKeyCitationSchema,
+});
+export type AiCollaborationJudgeOutput = z.infer<
+  typeof aiCollaborationJudgeOutputSchema
 >;
 
 // /////////////////////////////////////////////

@@ -1,3 +1,4 @@
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -32,6 +33,15 @@ export function resolveEvalEligibility(
     return {
       status: AssessmentEvalRunStatus.NotAssessable,
       reason: AssessmentEvalSettleReason.NoBaseline,
+    };
+  }
+  if (
+    input.eval === AssessmentEval.AiCollaboration &&
+    input.environment === AssessmentEnvironment.Local
+  ) {
+    return {
+      status: AssessmentEvalRunStatus.NotAssessable,
+      reason: AssessmentEvalSettleReason.LocalEnvironment,
     };
   }
   return { status: AssessmentEvalRunStatus.Pending };

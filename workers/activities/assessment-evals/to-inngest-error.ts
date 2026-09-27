@@ -5,6 +5,7 @@ import {
 } from "@/lib/errors/ai";
 import {
   EvalHeadShaMismatchError,
+  EvalNoSessionDigestsError,
   EvalRunNotFoundError,
   EvalRunNotRerunnableError,
 } from "@/lib/errors/assessment-evals";
@@ -34,6 +35,7 @@ export function toInngestError(error: unknown): Error {
     error instanceof AssessmentNotFoundError ||
     error instanceof EvalRunNotFoundError ||
     error instanceof EvalHeadShaMismatchError ||
+    error instanceof EvalNoSessionDigestsError ||
     error instanceof EvalRunNotRerunnableError ||
     error instanceof GithubTokenInvalidError ||
     error instanceof GithubResourceNotFoundError ||

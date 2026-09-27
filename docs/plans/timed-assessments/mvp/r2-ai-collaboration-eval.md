@@ -77,6 +77,54 @@ Nothing outstanding. R1's `settleEvalRun` (`running` → `not_assessable`), its 
 - **The judge's model may differ from the digests' model.** `createStructuredCompletion` tries `MODEL_UNION_ALPHA` first. `EvalJudgement.modelId` / `providerSlug` record the judge's serving model; digest calls are visible only in `llm_usage`.
 - **Disclosure copy doesn't mention automated evaluation.** V1–V7 disclose capture, and 09b already scores prompts under the same copy. This is an open question, not changed here.
 
+## As built (where the code departs from this doc)
+
+The sections below are the original plan. Where they disagree with this list, the code and this list win.
+
+- **No 09b prompt scoring anywhere.** Prompt scoring is being removed, so R2 reads none of it:
+  - no `<prompt_scores>` block;
+  - no `computePromptDimensionMeans`;
+  - no wait on pending scores.
+
+  The dimension descriptors drop their "informed by 09b" notes. Prompt clarity is judged from the prompts themselves, through the digests.
+- **Prompts are counted from `prompt_submitted` session events**, grouped by `agentSessionId`, not from `assessment_prompt` rows.
+- **Workbench is judged too.** Both instrumented environments capture sessions, so only `local` is `not_assessable`. The judge's system turn carries a capture note that depends on the environment. Workbench has no edit ledger.
+- **The local rule lives in `resolveEvalEligibility`**, which already receives `environment`, and `create-eval-runs.ts` is unchanged. "No prompts" settles in the workflow through R3's `settle-eval-run` activity (`not_assessable` / `no_captured_prompts`).
+- **The settle wait is `sleepUntil(submittedAt + grace)`**, then bounded polling for a final 09c snapshot that is `completed` or `failed`. `snapshot-reasoning` is a singleton that skips, so a final run can be dropped behind a scheduled one. When the rounds run out, the judge reads the latest completed narrative and `<coverage>` says it is not final.
+- **`buildReasoningSlice` takes an optional `chunkMaxChars` and `detail`.** Both default to 09c's values, so 09c's output doesn't change.
+  - R2 passes `ASSESSMENT_EVAL_AI_SESSION_CHUNK_CHARS` (4k), so each chunk is about one turn.
+  - R2 also passes `ReasoningSliceDetail.Full`. The slice then renders every agent tool call from the transcript with what it acted on:
+    - an edited file with its −/+ line counts;
+    - a written file with its line count;
+    - a read file's path;
+    - a shell command;
+    - a search pattern.
+  - A failed call gets a head-and-tail clip of its output, as does every shell run. The name-only `agent_tool_used` lines are dropped where the transcript has the calls. Compaction summaries are kept, and prompts and replies are clipped at 8k and 4k instead of 2k and 600.
+- **Session slices include worktree events with no `agentSessionId`** (diff views, saves, terminal commands) that fall within the session's span. Those events are how the candidate checks the agent's work.
+- **One shared judge loop.** R3's complete → resolve → verify → retry loop moved to `run-evidence-key-judge.ts`, and both R2 and R3 call it. `EngineeringProcessMessages` became the shared `EvidenceKeyJudgeMessages`. The retry block moved to `render-evidence-key-retry.ts`, and key classification to `classify-evidence-key.ts`.
+- **Digest verification is against the session's own shown set only**, with no database lookup. The judge's shared loop resolves every surviving key before a claim stands.
+- **Nothing is cut from the middle of a session: windows, then a rollup.** There is no 60k head-and-tail fit.
+  - **Windows.** `group-reasoning-chunks-into-windows.ts` packs a session's chunks into windows of up to `ASSESSMENT_EVAL_AI_WINDOW_MAX_CHARS` (60k). A turn too long for one window is split at line breaks, and the windows after the first are marked as continuing it. Only a session with more than `ASSESSMENT_EVAL_AI_MAX_WINDOWS_PER_SESSION` (40) windows loses middle windows, and those are counted.
+  - **Window digests.** Each window gets its own digest call, verified against that window's shown keys only.
+  - **Session rollup.** A rollup call then merges a session's window digests into one session digest (8 items per list) and may cite only keys that the window digests cite. A session with one window copies its window digest without a model call.
+  - **Steps.** Per session, in turn:
+    1. `list-windows-<session>` returns the window keys;
+    2. `digest-window-<session>-<windowKey>`;
+    3. `roll-up-session-<session>`.
+
+    Each step re-renders the session, so only keys and counts cross a step. A step that exhausts its retries is caught and counted: undigested windows reach the rollup prompt and `<coverage>`, and undigested sessions reach `<coverage>`. If no session digest was stored, `EvalNoSessionDigestsError` is thrown, which is non-retriable.
+  - **Tagging.** Each `<session>` in the judge prompt is tagged `parts=<digested>/<total>`.
+- **Digests are persisted** in `assessment_ai_collaboration_digest`, with one row per (run, attempt, session, window) plus one session-scope row. Each row has the prompt version, the serving model and the source size. A new attempt clears the rows of older attempts. The judge reads the session rows for its own run attempt.
+- **`<turn_features>`** is computed deterministically by `summarize-ai-collaboration-turns.ts` over every prompted session, including those past the 12-session cap, with no model call. The judge sees it as context that can't be cited. It counts:
+  - prompt shape: median length, short, pasted or code-block, naming a file, planning;
+  - edit turns, and how many were checked (a diff view, save or terminal command in the worktree before the next prompt);
+  - interrupted and failed turns;
+  - agent tool calls and errors;
+  - the candidate's own commands and their test, build, lint and typecheck subset.
+
+  In own-harness, candidate commands and diffs aren't captured, so the checked and command counts undercount, and the capture note says so.
+- **Edit retention reads `patch`** (what landed) from `applied` / `modified` rows, in `resolvedAt ?? proposedAt ?? createdAt` order. Paths match through `isSameEditPath`, now shared with snapshot subtraction.
+
 ## Pipeline
 
 `workers/workflows/assessment-evals/evaluate-ai-collaboration.ts` exports `evaluateAiCollaborationFunction`, id `"assessment-evals-ai-collaboration"`, on R1's skeleton:
@@ -300,7 +348,8 @@ These constants live in `src/lib/constants/assessment-evals.ts`. Timeouts, citat
 | `ASSESSMENT_EVAL_AI_SETTLE_POLL_MS` | `60_000` | the sleep between settle polls |
 | `ASSESSMENT_EVAL_AI_SETTLE_POLL_ROUNDS` | `10` | at most ten minutes past the grace |
 | `ASSESSMENT_EVAL_AI_MAX_SESSIONS` | `12` | the digest fan-out cap |
-| `ASSESSMENT_EVAL_AI_SESSION_MAX_CHARS` | `60_000` | one session's rendered slice |
+| `ASSESSMENT_EVAL_AI_WINDOW_MAX_CHARS` | `60_000` | one window of a session, digested in one call |
+| `ASSESSMENT_EVAL_AI_MAX_WINDOWS_PER_SESSION` | `40` | windows digested per session; the middle past it is counted |
 | `ASSESSMENT_EVAL_AI_PROMPT_SCORES_MAX` | `40` | `<prompt_scores>` lines per session (most recent kept) |
 | `ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS` | `6` | per digest list |
 | `ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS` | `300` | per digest `text` |

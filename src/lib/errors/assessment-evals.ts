@@ -25,3 +25,12 @@ export class EvalRunNotRerunnableError extends AppError {
     super("EVAL_RUN_NOT_RERUNNABLE", message);
   }
 }
+
+// Every session's digest failed or cited nothing it was shown, so the judge would
+// read no citable evidence; a re-run is the recovery, not a retry of this one.
+/** No agent session of the assessment could be digested. */
+export class EvalNoSessionDigestsError extends AppError {
+  constructor(message = "No agent session could be digested") {
+    super("EVAL_NO_SESSION_DIGESTS", message);
+  }
+}

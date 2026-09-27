@@ -1,3 +1,4 @@
+import { isSameEditPath } from "@/lib/helpers/harness/is-same-edit-path";
 import type {
   ExplainingCodeEdit,
   SnapshotFileDiff,
@@ -20,12 +21,6 @@ type SubtractExplainedHunksInput = {
 
 function isChangedLine(line: string): boolean {
   return line.startsWith("+") || line.startsWith("-");
-}
-
-// An agent-tool path is relative to the hook's working directory, which can sit
-// below the repository root the snapshot's paths are relative to.
-function isSamePath(snapshotPath: string, editPath: string): boolean {
-  return snapshotPath === editPath || snapshotPath.endsWith(`/${editPath}`);
 }
 
 // A stored agent patch is one file's diff, so every changed line after the first
@@ -59,8 +54,8 @@ export function subtractExplainedHunks({
       explainingEdits
         .filter(
           (edit) =>
-            isSamePath(file.path, edit.path) ||
-            (file.previousPath !== null && isSamePath(file.previousPath, edit.path)),
+            isSameEditPath(file.path, edit.path) ||
+            (file.previousPath !== null && isSameEditPath(file.previousPath, edit.path)),
         )
         .flatMap((edit) => toChangedLines(edit.patch)),
     );

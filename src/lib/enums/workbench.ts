@@ -714,6 +714,15 @@ export enum ReasoningEvidenceKind {
   Commit = "commit",
 }
 
+// TS-only: chosen by the caller of the slice builder, never stored.
+/** How much of each recorded item a reasoning slice renders. */
+export enum ReasoningSliceDetail {
+  /** Tool runs collapse to their names and text is clipped short, for the reasoning graph. */
+  Compact = "compact",
+  /** Tool runs show their target and any failure, and text is clipped long, for evals. */
+  Full = "full",
+}
+
 // TS-only: lives inside a node.
 /** How sure the judge is that a reasoning node reflects the recorded activity. */
 export enum ReasoningConfidence {
