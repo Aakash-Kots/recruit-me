@@ -41,6 +41,52 @@ export function listMigrationFiles(): string[] {
     .sort();
 }
 
+/**
+ * Throw unless HEAD already contains origin/main's latest schema.ts commit.
+ * Generating from a branch that lacks it diffs a stale schema against main's
+ * snapshot, emitting a migration that silently reverts another branch's schema.
+ */
+export function assertSchemaMergedFromMain(): void {
+  git(["fetch", "origin", "main"]);
+  const latest = Bun.spawnSync([
+    "git",
+    "log",
+    "-1",
+    "--format=%H",
+    MAIN_REF,
+    "--",
+    SCHEMA_FILE,
+  ]);
+  const latestSha = latest.stdout.toString().trim();
+  if (!latest.success || !latestSha) {
+    throw new Error(
+      `Could not find the latest ${SCHEMA_FILE} commit on ${MAIN_REF}`,
+    );
+  }
+
+  const merged = Bun.spawnSync([
+    "git",
+    "merge-base",
+    "--is-ancestor",
+    latestSha,
+    "HEAD",
+  ]);
+  if (merged.exitCode === 0) return;
+  if (merged.exitCode !== 1) {
+    throw new Error(
+      `git merge-base --is-ancestor failed (exit ${merged.exitCode})`,
+    );
+  }
+  throw new Error(
+    [
+      `This branch has not merged ${MAIN_REF}'s latest ${SCHEMA_FILE} (${latestSha.slice(0, 7)}).`,
+      "Generating now would revert schema changes other branches already migrated.",
+      `Commit your schema.ts edits, discard any untracked files under ${MIGRATIONS_DIR},`,
+      `run \`git merge ${MAIN_REF}\`, resolve schema.ts keeping both sides, then re-run db:generate.`,
+    ].join("\n"),
+  );
+}
+
 /** Replace the local migrations folder with origin/main's canonical copy. */
 export function syncMigrationsFromMain(): void {
   git(["fetch", "origin", "main"]);

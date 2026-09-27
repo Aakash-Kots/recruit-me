@@ -153,9 +153,16 @@ export class AssessmentTimedDueAtNotAllowedError extends AppError {
   }
 }
 
-/** A timed brief was issued before candidates can start a timed assessment. */
-export class AssessmentTimedFormatUnavailableError extends AppError {
-  constructor(message = "Timed assessments can't be issued yet") {
-    super("ASSESSMENT_TIMED_FORMAT_UNAVAILABLE", message);
+/** A Start was asked for at or after the timed assessment's `start_by`. */
+export class AssessmentStartWindowClosedError extends AppError {
+  constructor(message = "The window to start this assessment has closed") {
+    super("ASSESSMENT_START_WINDOW_CLOSED", message);
+  }
+}
+
+/** A Start was asked for before GitHub lists the candidate as a collaborator. */
+export class AssessmentCollaboratorPendingError extends AppError {
+  constructor(message = "Accept the GitHub invite before you start") {
+    super("ASSESSMENT_COLLABORATOR_PENDING", message);
   }
 }

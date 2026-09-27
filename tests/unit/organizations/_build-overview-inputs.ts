@@ -12,6 +12,7 @@ type BuildAssessmentInput = {
   status: AssessmentStatus;
   isOverdue?: boolean;
   dueAt?: Date | null;
+  startBy?: Date | null;
   invitationExpiresAt?: Date | null;
   submittedAt?: Date | null;
   updatedAt?: Date;
@@ -33,6 +34,7 @@ export function buildAssessment({
   status,
   isOverdue = false,
   dueAt = null,
+  startBy = null,
   invitationExpiresAt = null,
   submittedAt = null,
   updatedAt = new Date("2026-09-01T00:00:00Z"),
@@ -47,6 +49,7 @@ export function buildAssessment({
     candidateName: `Candidate ${id}`,
     environment: AssessmentEnvironment.Local,
     dueAt,
+    startBy,
     isOverdue,
     invitationExpiresAt,
     displayTimeZone: "UTC",

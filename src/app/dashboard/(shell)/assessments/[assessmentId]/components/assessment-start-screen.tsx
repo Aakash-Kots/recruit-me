@@ -1,0 +1,333 @@
+"use client";
+
+import { ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
+import { addMinutes } from "date-fns";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import {
+  confirmAssessmentGithubInvite,
+  startTimedAssessment,
+} from "@/app/dashboard/actions";
+import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
+import {
+  type AssessmentEnvironment,
+  AssessmentStartEligibility,
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
+import { StatusTone } from "@/lib/enums/status";
+import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import { pluralize } from "@/lib/helpers/common/pluralize";
+import type { AssessmentRepositoryView } from "@/lib/types/assessments";
+import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shadcn-components/alert-dialog";
+import { Button } from "@/shadcn-components/button";
+import { Card, CardContent } from "@/shadcn-components/card";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
+import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type AssessmentStartScreenProps = {
+  assessmentId: string;
+  workspaceName: string;
+  briefTitle: string;
+  isOverdue: boolean;
+  timeLimitMinutes: number;
+  startBy: Date | null;
+  displayTimeZone: string;
+  environment: AssessmentEnvironment;
+  repository: AssessmentRepositoryView | null;
+  startEligibility: AssessmentStartEligibility;
+};
+
+type StartFactsProps = {
+  timeLimitMinutes: number;
+  startBy: Date | null;
+  displayTimeZone: string;
+  environment: AssessmentEnvironment;
+  defaultBranch: string | null;
+};
+
+type GithubInviteGateProps = {
+  assessmentId: string;
+  repository: AssessmentRepositoryView | null;
+};
+
+type StartConfirmDialogProps = {
+  assessmentId: string;
+  timeLimitMinutes: number;
+  displayTimeZone: string;
+  isStartable: boolean;
+};
+
+type StartWindowClosedNoticeProps = {
+  startBy: Date | null;
+  displayTimeZone: string;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function StartFacts({
+  timeLimitMinutes,
+  startBy,
+  displayTimeZone,
+  environment,
+  defaultBranch,
+}: StartFactsProps) {
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-sm">
+        <dt className="text-muted-foreground">Time limit</dt>
+        <dd>{pluralize(timeLimitMinutes, "minute")}, from when you press Start</dd>
+        {startBy === null ? null : (
+          <>
+            <dt className="text-muted-foreground">Start by</dt>
+            <dd className="font-mono text-xs tabular-nums">
+              {formatDateTime({ value: startBy, timeZone: displayTimeZone })}
+            </dd>
+          </>
+        )}
+        <dt className="text-muted-foreground">Where you work</dt>
+        <dd>{ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS[environment]}</dd>
+      </dl>
+      <ul className="text-muted-foreground flex list-disc flex-col gap-1 pl-5 text-sm text-pretty">
+        <li>The clock can&apos;t be paused or restarted once you start.</li>
+        <li>
+          When time runs out, your last pushed commit on{" "}
+          <code className="font-mono text-xs">{defaultBranch ?? "the default branch"}</code> is
+          your submission.
+        </li>
+        <li>You can read the starter code now. You can push once you start.</li>
+      </ul>
+    </div>
+  );
+}
+
+// The `member` webhook normally flips this gate on its own; the button asks
+// GitHub directly for when that delivery is slow or lost.
+function GithubInviteGate({ assessmentId, repository }: GithubInviteGateProps) {
+  const router = useRouter();
+  const [isChecking, setIsChecking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function handleConfirmInvite() {
+    setIsChecking(true);
+    setNotice(null);
+    const result = await confirmAssessmentGithubInvite({ assessmentId });
+    setIsChecking(false);
+    if (!result.ok) {
+      setNotice(result.error.message);
+      return;
+    }
+    if (!result.data) {
+      setNotice("GitHub doesn't list you as a collaborator yet");
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <AlertBanner
+        tone={StatusTone.Amber}
+        icon={GithubLogo}
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            className="cursor-pointer"
+            disabled={isChecking}
+            onClick={handleConfirmInvite}
+          >
+            {isChecking ? "Checking…" : "I've accepted it"}
+          </Button>
+        }
+      >
+        Accept the GitHub invite first.{" "}
+        {repository === null ? null : (
+          <a
+            href={`${repository.htmlUrl}/invitations`}
+            target="_blank"
+            rel="noreferrer"
+            className="cursor-pointer font-medium underline underline-offset-4"
+          >
+            Open the invitation
+          </a>
+        )}
+      </AlertBanner>
+      {notice === null ? null : (
+        <p className="text-muted-foreground text-sm">{notice}</p>
+      )}
+    </div>
+  );
+}
+
+// Controlled so a failed Start keeps the dialog open with its error; the refresh
+// on failure moves the page to a closed window if that is why it failed.
+function StartConfirmDialog({
+  assessmentId,
+  timeLimitMinutes,
+  displayTimeZone,
+  isStartable,
+}: StartConfirmDialogProps) {
+  const router = useRouter();
+  const [isOpen, setIsOpen] = useState(false);
+  const [estimatedDueAt, setEstimatedDueAt] = useState<Date | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  function handleOpen() {
+    setEstimatedDueAt(addMinutes(new Date(), timeLimitMinutes));
+    setErrorMessage(null);
+    setIsOpen(true);
+  }
+
+  async function handleStart() {
+    setIsStarting(true);
+    setErrorMessage(null);
+    const result = await startTimedAssessment({ assessmentId });
+    if (!result.ok) {
+      setIsStarting(false);
+      setErrorMessage(result.error.message);
+    }
+    router.refresh();
+  }
+
+  return (
+    <>
+      <Button className="w-fit cursor-pointer" disabled={!isStartable} onClick={handleOpen}>
+        <ClockCountdown />
+        Start the {timeLimitMinutes}-minute clock
+      </Button>
+      <AlertDialog
+        open={isOpen}
+        onOpenChange={(open: boolean) => {
+          if (!isStarting) setIsOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Start now?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You&apos;ll have {pluralize(timeLimitMinutes, "minute")}
+              {estimatedDueAt === null
+                ? ""
+                : `, until about ${formatDateTime({ value: estimatedDueAt, timeZone: displayTimeZone })}`}
+              . The clock can&apos;t be paused.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {errorMessage === null ? null : (
+            <Alert variant="destructive">
+              <Warning />
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel className="cursor-pointer" disabled={isStarting}>
+              Not yet
+            </AlertDialogCancel>
+            <Button className="cursor-pointer" disabled={isStarting} onClick={handleStart}>
+              {isStarting ? "Starting…" : "Start now"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function StartWindowClosedNotice({ startBy, displayTimeZone }: StartWindowClosedNoticeProps) {
+  return (
+    <AlertBanner tone={StatusTone.Gray} icon={ClockCountdown}>
+      {startBy === null
+        ? "The window to start has closed."
+        : `The window to start closed at ${formatDateTime({ value: startBy, timeZone: displayTimeZone })}.`}
+    </AlertBanner>
+  );
+}
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+// Start is irreversible and the server's stamps are the truth, so it shows a
+// pending state rather than an optimistic one.
+/** The screen a timed assessment waits on: its facts, the GitHub gate, and Start. */
+export function AssessmentStartScreen({
+  assessmentId,
+  workspaceName,
+  briefTitle,
+  isOverdue,
+  timeLimitMinutes,
+  startBy,
+  displayTimeZone,
+  environment,
+  repository,
+  startEligibility,
+}: AssessmentStartScreenProps) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <span className="text-muted-foreground text-xs">{workspaceName}</span>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{briefTitle}</h1>
+          <AssessmentStatusLabel
+            status={AssessmentStatus.Ready}
+            isOverdue={isOverdue}
+            audience={DashboardAudience.Candidate}
+          />
+        </div>
+      </div>
+
+      <Card>
+        <CardContent>
+          <StartFacts
+            timeLimitMinutes={timeLimitMinutes}
+            startBy={startBy}
+            displayTimeZone={displayTimeZone}
+            environment={environment}
+            defaultBranch={repository?.defaultBranch ?? null}
+          />
+        </CardContent>
+      </Card>
+
+      {repository === null ? null : (
+        <Card>
+          <CardContent className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium">Your repository</h2>
+            <AssessmentRepositoryLink repository={repository} />
+          </CardContent>
+        </Card>
+      )}
+
+      {startEligibility === AssessmentStartEligibility.AwaitingGithubInvite ? (
+        <GithubInviteGate assessmentId={assessmentId} repository={repository} />
+      ) : null}
+
+      {startEligibility === AssessmentStartEligibility.StartWindowClosed ? (
+        <StartWindowClosedNotice startBy={startBy} displayTimeZone={displayTimeZone} />
+      ) : (
+        <StartConfirmDialog
+          assessmentId={assessmentId}
+          timeLimitMinutes={timeLimitMinutes}
+          displayTimeZone={displayTimeZone}
+          isStartable={startEligibility === AssessmentStartEligibility.Eligible}
+        />
+      )}
+    </div>
+  );
+}

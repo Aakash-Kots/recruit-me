@@ -337,6 +337,7 @@ export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
 export const ASSESSMENT_LIVE_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Invited,
   AssessmentStatus.Accepted,
+  AssessmentStatus.Ready,
   AssessmentStatus.InProgress,
 ];
 
@@ -353,6 +354,7 @@ export const ASSESSMENT_MIRRORED_STATUSES: readonly AssessmentStatus[] = [
 export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
   [AssessmentStatus.Invited]: "Invited",
   [AssessmentStatus.Accepted]: "Provisioning",
+  [AssessmentStatus.Ready]: "Ready to start",
   [AssessmentStatus.InProgress]: "In progress",
   [AssessmentStatus.Submitted]: "Submitted",
   [AssessmentStatus.Completed]: "Completed",
@@ -375,8 +377,8 @@ export const ASSESSMENT_STATUS_LABELS_BY_AUDIENCE: Record<
   },
 };
 
-// Amber marks whose move it is: an invitation waits on the candidate, a
-// submission on the company. The same status is gray or green to the other side.
+// Amber marks whose move it is: an invitation or a pending Start waits on the
+// candidate, a submission on the company. The same status is gray or green to the other side.
 /** Colour of each assessment status, keyed by who is looking. */
 export const ASSESSMENT_STATUS_TONES: Record<
   DashboardAudience,
@@ -385,6 +387,7 @@ export const ASSESSMENT_STATUS_TONES: Record<
   [DashboardAudience.Candidate]: {
     [AssessmentStatus.Invited]: StatusTone.Amber,
     [AssessmentStatus.Accepted]: StatusTone.Green,
+    [AssessmentStatus.Ready]: StatusTone.Amber,
     [AssessmentStatus.InProgress]: StatusTone.Green,
     [AssessmentStatus.Submitted]: StatusTone.Green,
     [AssessmentStatus.Completed]: StatusTone.Purple,
@@ -395,6 +398,7 @@ export const ASSESSMENT_STATUS_TONES: Record<
   [DashboardAudience.Business]: {
     [AssessmentStatus.Invited]: StatusTone.Gray,
     [AssessmentStatus.Accepted]: StatusTone.Green,
+    [AssessmentStatus.Ready]: StatusTone.Gray,
     [AssessmentStatus.InProgress]: StatusTone.Green,
     [AssessmentStatus.Submitted]: StatusTone.Amber,
     [AssessmentStatus.Completed]: StatusTone.Purple,
@@ -427,6 +431,11 @@ export const ASSESSMENT_COLLABORATOR_WORKING_PERMISSION = "push";
 
 /** The permission a candidate collaborator is downgraded to once frozen. */
 export const ASSESSMENT_COLLABORATOR_FROZEN_PERMISSION = "pull";
+
+// The clock covers writing, not reading: a timed candidate can clone and read the
+// starter code before Start, which upgrades them to the working permission.
+/** The permission a timed candidate is invited with, before they press Start. */
+export const ASSESSMENT_COLLABORATOR_PRE_START_PERMISSION = "pull";
 
 /** The file a blank repository's brief is written to. */
 export const ASSESSMENT_BRIEF_README_PATH = "README.md";
@@ -567,6 +576,17 @@ export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string
   [AssessmentEnvironment.Local]: "Their own machine",
   [AssessmentEnvironment.Workbench]: "Browser workbench",
   [AssessmentEnvironment.OwnHarness]: "Their own machine, instrumented",
+};
+
+/** Where the candidate does the work, as the candidate reads it. */
+export const ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS: Record<
+  AssessmentEnvironment,
+  string
+> = {
+  [AssessmentEnvironment.Local]: "Your own machine, with your own tools",
+  [AssessmentEnvironment.Workbench]: "The browser workbench",
+  [AssessmentEnvironment.OwnHarness]:
+    "Your own machine, with your AI tools' activity recorded",
 };
 
 /** Display label for each assessment format. */

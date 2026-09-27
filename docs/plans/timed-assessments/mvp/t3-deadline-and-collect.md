@@ -26,7 +26,8 @@ What it does **not** ship:
   - the `accepted → ready` and `ready → in_progress` edges;
   - `start-assessment.ts`, which stamps `startedAt` and `dueAt`;
   - the after-commit send site for `INNGEST_EVENT_ASSESSMENT_STARTED`;
-  - freeze on cancel from `ready`.
+  - freeze on cancel from `ready`;
+  - Start's lost-race rollback: `INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE` and its singleton-free consumer `workers/workflows/assessments/downgrade-collaborator.ts`.
 - **R1**, if it lands first: `INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED`, sent from today's `submitAssessment`. This PR moves the send into `collectAssessment` (07, "the collect path is the one join point"). If T3 lands first, R1 adds its send to `collectAssessment` instead.
 - **R3**, if it lands first: `load-engineering-process-inputs.ts` returns `timing: null` for every assessment until `collection_reason` exists. Whichever of R3 and T3 lands second fills `timing` for timed rows with a `collectionReason`, adds `after_deadline` to its commit select, and switches the judge to the timed dimension set ([R3 "Handoff"](r3-engineering-process-eval.md)). In 07's order that is T3.
 - **Existing code:**
@@ -58,6 +59,7 @@ What it does **not** ship:
   - `MILESTONE_BY_STATUS` already stamps `closedAt` for `Expired`.
 - **There is no unscoped assessment read.** `helpers.ts` has only organization- and candidate-scoped finders and lockers. 02c's `lockAssessmentById` was never built. The jobs need `findAssessmentById`.
 - **`AssessmentDeadlinePassedError` already exists** in `src/lib/errors/assessments.ts` (code `ASSESSMENT_DEADLINE_PASSED`), used by `accept-assessment.ts`. Reuse it. Don't add a new error.
+- **T2 already answers the "already started" mapping.** When Start's guarded update fails, T2 re-reads the row: `in_progress` is idempotent success, `expired` throws `AssessmentStartWindowClosedError`, and `cancelled` rethrows. Both lost races send the rollback downgrade. T3 needs nothing here.
 - **`ASSESSMENT_DEADLINE_GRACE_MS` does not exist.** It was 02b's, and 02b never shipped. This PR adds it.
 - **The transition table** (`ALLOWED_TRANSITIONS`) already has `in_progress → expired`, which stays unused (02 §3). It has no `accepted → expired`; this PR adds it, along with `ready → expired`.
 - **No function uses `step.sleepUntil` yet.** `cancelOn` appears only in `extract-profile-claims.ts` and `verify-profile-claims.ts`, with `match`.
@@ -179,6 +181,7 @@ Both jobs are verifying jobs. The service re-reads the row and acts only if the 
 - **Target:** `startBy + ASSESSMENT_DEADLINE_GRACE_MS`, not `startBy` as 07's first draft said.
   - T2's Start checks `now < start_by` against its request time. The grace lets a Start that passed that check finish `addCollaborator(push)` and its transition before expiry acts.
   - Without it, expiry and freeze can land between Start's permission upgrade and its transition, leaving push access on an expired row.
+  - If expiry still wins, Start re-reads `expired` and sends T2's rollback, `INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE`, which returns the candidate to `pull`. A second freeze would not: `freeze-repository.ts` is a `skip` singleton per assessment, and an instrumented freeze is still sleeping in `await-late-telemetry`. Expiry needs no change for this.
 - **Sleep cap.** `start_by` can be the invitation's `expiresAt`, up to `ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS = 30` days, and even a 168-hour window plus grace exceeds the free plan's 7-day sleep cap. So the run hops inside itself:
   1. `const fromMs = await step.run("read-clock", () => Date.now())`. This is memoised, so every replay sees the same value.
   2. Loop over `listSleepHops({ fromAt, untilAt, maxSleepMs: INNGEST_MAX_EVENT_DELAY_MS - INNGEST_EVENT_DELAY_SAFETY_MARGIN_MS })`, calling `step.sleepUntil(\`sleep-until-${hop.toISOString()}\`, hop)` for each hop.
@@ -323,5 +326,4 @@ afterDeadline: boolean("after_deadline").notNull().default(false),
   - have the provision `onFailure` re-send freeze when the row is `expired`;
   - accept the gap, since it is read-only.
 - **Reconcile-first commits are never flagged late.** Is it worth flagging from `committedAt` as a fallback in that one case? The author controls it, so it could only ever be a hint.
-- **T2's "already started" mapping.** When Start's guarded update fails, T2 should re-read the status rather than assume `in_progress`. With the expiry grace above this should not happen, but the message would otherwise be wrong.
 - **`cancelOn` on a future-dated sleep** is assumed to cancel a sleeping run. Manual step 3 checks this. If it doesn't hold, the verifying exit still makes it harmless.

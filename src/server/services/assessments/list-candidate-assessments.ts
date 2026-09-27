@@ -39,6 +39,7 @@ export async function listCandidateAssessments({
       id: assessment.id,
       status: assessment.status,
       dueAt: assessment.dueAt,
+      startBy: assessment.startBy,
       invitedAt: assessment.invitedAt,
       workspaceName: organization.name,
       briefTitle: assessmentBrief.title,
@@ -61,10 +62,11 @@ export async function listCandidateAssessments({
       workspaceName: row.workspaceName,
       briefTitle: row.briefTitle,
       dueAt: row.dueAt,
+      startBy: row.startBy,
       // DeadlinePassed never reads the invitation, so it is not joined in.
       isOverdue:
         resolveAssessmentClock({
-          assessment: { status, dueAt: row.dueAt },
+          assessment: { status, dueAt: row.dueAt, startBy: row.startBy },
           invitation: null,
           now,
         }) === AssessmentClockState.DeadlinePassed,

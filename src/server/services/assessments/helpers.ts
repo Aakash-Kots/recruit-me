@@ -1,3 +1,4 @@
+import type { Octokit } from "@octokit/rest";
 import { and, eq, inArray } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentClockState } from "@/lib/enums/assessments";
@@ -7,6 +8,7 @@ import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
 } from "@/lib/helpers/assessments/to-assessment-status";
+import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
 import type {
   AssessmentMilestones,
   AssessmentRepositoryView,
@@ -28,6 +30,7 @@ import type {
   AssessmentInvitation,
   AssessmentRepository,
 } from "@/server/db/types";
+import { toGithubRestError } from "@/server/github/to-github-rest-error";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -70,6 +73,11 @@ type ReadAssessmentSummariesInput = {
 type FindHumanReviewedAssessmentIdsInput = {
   assessmentIds: string[];
   database: DbOrTransaction;
+};
+
+type IsCandidateCollaboratorInput = {
+  octokit: Octokit;
+  repository: AssessmentRepository;
 };
 
 type AssessmentGithubContext = {
@@ -208,6 +216,30 @@ export async function findAssessmentGithubContext({
   return row ?? null;
 }
 
+// A pending invitation is not a collaborator: GitHub answers 404 until the
+// candidate accepts it, and Octokit throws on that 404 rather than returning it.
+/** Whether GitHub lists the candidate as a collaborator on their repository now. */
+export async function isCandidateCollaborator({
+  octokit,
+  repository,
+}: IsCandidateCollaboratorInput): Promise<boolean> {
+  const { ownerLogin, repositoryName } = splitRepositoryFullName(
+    repository.fullName,
+  );
+
+  return octokit.repos
+    .checkCollaborator({
+      owner: ownerLogin,
+      repo: repositoryName,
+      username: repository.candidateGithubLogin,
+    })
+    .then(() => true)
+    .catch((error: unknown) => {
+      if (Reflect.get(error as object, "status") === 404) return false;
+      throw toGithubRestError(error);
+    });
+}
+
 /** Which deadline blocks an assessment at `now`, with the invitation it was judged against. */
 export async function readAssessmentClock({
   row,
@@ -221,7 +253,11 @@ export async function readAssessmentClock({
     .limit(1);
   const invitation = invitationRow ?? null;
   const clock = resolveAssessmentClock({
-    assessment: { status: toAssessmentStatus(row.status), dueAt: row.dueAt },
+    assessment: {
+      status: toAssessmentStatus(row.status),
+      dueAt: row.dueAt,
+      startBy: row.startBy,
+    },
     invitation,
     now,
   });
@@ -315,9 +351,10 @@ export async function readAssessmentSummaries({
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
       environment: toAssessmentEnvironment(row.environment),
       dueAt: row.dueAt,
+      startBy: row.startBy,
       isOverdue:
         resolveAssessmentClock({
-          assessment: { status, dueAt: row.dueAt },
+          assessment: { status, dueAt: row.dueAt, startBy: row.startBy },
           invitation,
           now,
         }) === AssessmentClockState.DeadlinePassed,

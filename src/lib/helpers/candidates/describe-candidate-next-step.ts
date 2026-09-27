@@ -21,7 +21,7 @@ export function describeCandidateNextStep({
 }: DescribeCandidateNextStepInput): CandidateNextStep | null {
   if (assessment !== null) {
     const title = assessment.briefTitle;
-    const { dueAt, invitationExpiresAt } = assessment;
+    const { dueAt, startBy, invitationExpiresAt } = assessment;
 
     switch (assessment.status) {
       case AssessmentStatus.Accepted:
@@ -36,6 +36,15 @@ export function describeCandidateNextStep({
               tone: StatusTone.Green,
               label: `${title} due in ${formatTimeDistance({ from: now, to: dueAt })}`,
             };
+      case AssessmentStatus.Ready:
+        if (assessment.isOverdue) {
+          return { tone: StatusTone.Red, label: `${title} was never started` };
+        }
+        if (startBy === null) return { tone: StatusTone.Gray, label: `${title} ready to start` };
+        return {
+          tone: StatusTone.Gray,
+          label: `${title} ready · start window closes in ${formatTimeDistance({ from: now, to: startBy })}`,
+        };
       case AssessmentStatus.Submitted:
         return { tone: StatusTone.Amber, label: `${title} submitted · awaiting review` };
       case AssessmentStatus.Invited:

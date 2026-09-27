@@ -669,6 +669,7 @@ describe("decideCopilotAction", () => {
           expiresInDays: 7,
           dueInDays,
           briefDeadlineDays: 5,
+          briefTimeLimitMinutes: null,
         },
       });
     }

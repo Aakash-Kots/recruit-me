@@ -44,8 +44,8 @@ What it does **not** ship:
   - `resolve-eval-evidence-keys.ts` (the DB check), to which this PR adds the `E:` and `M:` kinds.
 - **T3** (before R2 in 07's order): R2 reads no T-track field. It only needs the collect path to keep sending prompt scoring and the freeze for instrumented environments, and T3 keeps both.
 - **Shipped capture:**
-  - workbench: 03a, 06a–c, 09a;
   - own-harness: 01, 02, 08a–08d;
+  - 09a (the metrics rollup);
   - 09b (`workers/workflows/workbench/score-prompts.ts`);
   - 09c (`judge-reasoning-chunk.ts`, `load-latest-reasoning-snapshot.ts`).
 
@@ -71,7 +71,7 @@ Nothing outstanding. R1's `settleEvalRun` (`running` → `not_assessable`), its 
 
   06's plain `step.sleep` of the same length would wake R2 **at the moment those jobs start**, and it would read pending prompts and a non-final snapshot. See Pipeline.
 - **`assessment_workbench_metrics.promptQualityMean` can be stale.** It is written by the rollup, which can run before 09b finishes. R2 computes the means from `assessment_prompt` with `computePromptDimensionMeans`.
-- **The 08c ledger is own-harness only.** `assessment_code_edit` is written by harness services alone: `agent_tool` rows from V6, and `human` / `agent_shell` rows from V7 (08d). Workbench assessments never have it.
+- **The 08c ledger is own-harness only.** `assessment_code_edit` is written by harness services alone: `agent_tool` rows from V6, and `human` / `agent_shell` rows from V7 (08d).
 - **Capture can't be decided at `create-runs`.** Late hook events and transcript uploads land during the grace, so only the `local` rule is decisive when R1 creates runs.
 - **`assessment_prompt.agentSessionId` is `NOT NULL`,** so "has prompts" implies at least one session to digest. 06's "no sessions, prompts or hook events" narrows to "no prompts".
 - **The judge's model may differ from the digests' model.** `createStructuredCompletion` tries `MODEL_UNION_ALPHA` first. `EvalJudgement.modelId` / `providerSlug` record the judge's serving model; digest calls are visible only in `llm_usage`.
@@ -126,15 +126,17 @@ step "store"                          storeEvalRunResult
 
 ## Inputs by environment
 
-| Source | Workbench | Own-harness |
-|---|---|---|
-| `assessment_agent_session` | daemon, `claude_code` | hooks; sub-agents via `parentAgentSessionId` (V5+); Copilot rows (05a), without prompts |
-| `assessment_agent_message` | daemon transcript | hook transcript enrichment |
-| `assessment_prompt` and 09b scores | `recordWorkbenchPrompts` | `recordWorkbenchPrompts`, from hooks |
-| `assessment_session_event` | daemon (turns, tools, permissions, compaction, terminal) and browser (`file_saved`, diff dwell and views, idle) | `source = harness` hook events; no browser or human-terminal signals |
-| `assessment_code_edit` (08c) | never | `agent_tool` V6+; `human` / `agent_shell` V7+ |
-| `assessment_workbench_metrics` (09a) | yes | yes (hook-derived) |
-| `assessment_reasoning_snapshot` (09c) | yes | yes |
+`local` is `not_assessable`, so own-harness is the only captured environment. Workbench-environment assessments are out of the timed MVP.
+
+| Source | Own-harness |
+|---|---|
+| `assessment_agent_session` | hooks; sub-agents via `parentAgentSessionId` (V5+); Copilot rows (05a), without prompts |
+| `assessment_agent_message` | hook transcript enrichment |
+| `assessment_prompt` and 09b scores | `recordWorkbenchPrompts`, from hooks |
+| `assessment_session_event` | `source = harness` hook events; no browser or human-terminal signals |
+| `assessment_code_edit` (08c) | `agent_tool` V6+; `human` / `agent_shell` V7+ |
+| `assessment_workbench_metrics` (09a) | yes (hook-derived) |
+| `assessment_reasoning_snapshot` (09c) | yes |
 
 **Per session** (`load-ai-collaboration-session-slice.ts`, called in `read-session-<id>`), the loader collects:
 - the session's transcript rows;
@@ -206,7 +208,7 @@ digestItem = { text: string (≤ ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS), cita
 
 `build-ai-collaboration-messages.ts`:
 - **System turn:** `buildEvalSystemTurn` with:
-  - the instructions, which carry the environment note: "own-harness: no diff-panel or terminal signals; edit retention from the ledger", or "workbench: no edit ledger";
+  - the instructions, which carry the capture note: "no diff-panel or terminal signals; edit retention from the ledger";
   - `AI_COLLABORATION_PROMPT_VERSION`;
   - `AI_COLLABORATION_DIMENSIONS`;
   - the brief;
@@ -216,7 +218,7 @@ digestItem = { text: string (≤ ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS), cita
   - `<digests>`: one `<session id=… prompts=N>` per digest, which is the only citable block;
   - `<prompt_score_means>`;
   - `<metrics>`;
-  - `<edit_retention>`, own-harness only;
+  - `<edit_retention>`, V6+ only;
   - `<reasoning_narrative final=…>`, clipped to `ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS`;
   - `<coverage>`: omitted sessions, undigested sessions, missing 09b scores;
   - on a retry, the rejected keys and the uncited items, as R1's retry lines do.
@@ -363,8 +365,7 @@ New non-DB names:
    - `build-ai-collaboration-messages.test.ts`:
      - only digest citations sit in the citable block;
      - the narrative is tagged untrusted and clipped;
-     - the environment note differs by environment;
-     - no `<edit_retention>` for workbench;
+     - no `<edit_retention>` below V6;
      - retry lines only on a retry.
    - `judge-ai-collaboration.test.ts` and `digest-ai-collaboration-session.test.ts` (model and DB mocked):
      - an invented key is dropped;
@@ -374,13 +375,13 @@ New non-DB names:
      - `modelId` comes from `servingModel`.
    - `resolve-eval-evidence-keys.test.ts`: an `E:` from another assessment, an `M:` with a missing ordinal, and an `M:` from another assessment's session are all unresolved.
 3. **Manual, with the user's running stack** (agents don't start servers):
-   - **Workbench.** Submit a workbench assessment with at least two agent sessions, then run `bun run ops:run-evals --assessment <id> --eval ai_collaboration`. Check that:
+   - **Own-harness.** Submit an own-harness V7 assessment with at least two agent sessions, then run `bun run ops:run-evals --assessment <id> --eval ai_collaboration`. Check that:
      - the row is `running` until `submittedAt + 15 min` (plus any poll rounds);
      - there is one `read-session-<id>` step per prompted session;
      - the row ends `completed`, and every citation opens to a real event or message;
-     - `llm_usage` rows are at `assessment_eval`.
+     - `llm_usage` rows are at `assessment_eval`;
+     - `<edit_retention>` is in the judge request (via `llm_usage`, or a local log that isn't committed).
    - **Re-run.** Run the command again. The settle resumes at once, and `attempt` is 2.
-   - **Own-harness.** Repeat on an own-harness V7 assessment, and confirm `<edit_retention>` in the judge request (via `llm_usage`, or a local log that isn't committed).
    - **Local.** On a local assessment there is no model call, and the row is `not_assessable`, carrying the local sentence in `summary`.
 
 ## Open questions

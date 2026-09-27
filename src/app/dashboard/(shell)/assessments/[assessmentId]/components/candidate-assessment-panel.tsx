@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
+import { AssessmentStartScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-start-screen";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import {
   AssessmentEnvironment,
@@ -78,6 +79,29 @@ export async function CandidateAssessmentPanel({
               disclosure={detail.disclosure}
             />
           }
+        />
+      </div>
+    );
+  }
+
+  // A ready row is always timed; the limit check only narrows the type.
+  if (
+    detail.status === AssessmentStatus.Ready &&
+    detail.timeLimitMinutes !== null
+  ) {
+    return (
+      <div className="flex w-full flex-col gap-6">
+        <AssessmentStartScreen
+          assessmentId={detail.id}
+          workspaceName={detail.workspaceName}
+          briefTitle={detail.briefTitle}
+          isOverdue={detail.isOverdue}
+          timeLimitMinutes={detail.timeLimitMinutes}
+          startBy={detail.startBy}
+          displayTimeZone={detail.displayTimeZone}
+          environment={detail.environment}
+          repository={detail.repository}
+          startEligibility={detail.startEligibility}
         />
       </div>
     );

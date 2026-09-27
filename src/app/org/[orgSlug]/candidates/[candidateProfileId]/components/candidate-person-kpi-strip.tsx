@@ -101,7 +101,7 @@ function describeAssessmentTile({
   review,
   now,
 }: DescribeAssessmentTileInput): KpiTileContent {
-  const { dueAt, invitationExpiresAt, briefTitle } = assessment;
+  const { dueAt, startBy, invitationExpiresAt, briefTitle } = assessment;
 
   switch (assessment.status) {
     case AssessmentStatus.Invited:
@@ -111,6 +111,17 @@ function describeAssessmentTile({
           invitationExpiresAt === null || invitationExpiresAt <= now
             ? briefTitle
             : `expires in ${formatTimeDistance({ from: now, to: invitationExpiresAt })}`,
+      };
+    case AssessmentStatus.Ready:
+      if (assessment.isOverdue) {
+        return { value: "Never started", detail: briefTitle, tone: StatusTone.Red };
+      }
+      return {
+        value: "Ready to start",
+        detail:
+          startBy === null
+            ? briefTitle
+            : `must start within ${formatTimeDistance({ from: now, to: startBy })}`,
       };
     case AssessmentStatus.Accepted:
     case AssessmentStatus.InProgress:
@@ -175,6 +186,7 @@ function describeAiWorkflowTile({
 
   if (
     assessment.status === AssessmentStatus.Accepted ||
+    assessment.status === AssessmentStatus.Ready ||
     assessment.status === AssessmentStatus.InProgress
   ) {
     return { value: EMPTY_TILE_VALUE, detail: "Scored at submission" };

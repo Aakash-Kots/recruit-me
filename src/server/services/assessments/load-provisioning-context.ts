@@ -10,6 +10,7 @@ import {
 import { buildAssessmentRepositoryName } from "@/lib/helpers/assessments/build-repository-name";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toGithubAccountType } from "@/lib/helpers/github-app/to-account-type";
 import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -102,7 +103,10 @@ export async function loadAssessmentProvisioningContext({
     briefTitle: brief.title,
     briefBody: brief.body,
     environment: toAssessmentEnvironment(row.environment),
+    format: toAssessmentFormat(row.format),
     dueAt: row.dueAt?.toISOString() ?? null,
+    startBy: row.startBy?.toISOString() ?? null,
+    timeLimitMinutes: row.timeLimitMinutes,
     disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
   };
 }

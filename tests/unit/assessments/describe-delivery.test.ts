@@ -134,4 +134,17 @@ describe("describeDelivery", () => {
       headline: "Submitted at commit abc1234.",
     });
   });
+
+  test("a timed assessment waiting on Start reads as not started", () => {
+    expect(
+      describeDelivery({
+        status: AssessmentStatus.Ready,
+        timeWindow: null,
+        submittedCommit: null,
+      }),
+    ).toEqual({
+      headline: "Ready, waiting for them to press Start.",
+      pill: { tone: StatusTone.Gray, label: "Not started" },
+    });
+  });
 });

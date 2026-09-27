@@ -1,3 +1,4 @@
+import { addMinutes } from "date-fns";
 import {
   HARNESS_COMMITTED_SETTINGS_MARKER,
   HARNESS_COMMITTED_SETTINGS_PATH,
@@ -47,6 +48,25 @@ type ReadSettingsInput = {
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+// A timed row has no due date yet, but it can't run past a Start at the last
+// moment of its window plus the full limit, so the token outlives any clock.
+/** When the committed settings' repo token expires, as epoch milliseconds. */
+function resolveRepoTokenExpiresAt(
+  context: AssessmentProvisioningContext,
+): number {
+  if (context.dueAt !== null) {
+    return Date.parse(context.dueAt) + HARNESS_REPO_TOKEN_GRACE_MS;
+  }
+  if (context.startBy !== null && context.timeLimitMinutes !== null) {
+    const latestDueAt = addMinutes(
+      Date.parse(context.startBy),
+      context.timeLimitMinutes,
+    );
+    return latestDueAt.getTime() + HARNESS_REPO_TOKEN_GRACE_MS;
+  }
+  return Date.now() + HARNESS_PUSH_TOKEN_TTL_MS;
+}
 
 /** The settings file already on the branch, or null when the template has none. */
 async function readExistingSettings({
@@ -138,10 +158,7 @@ export async function executeWriteHarnessSettingsActivity({
 
     const repoToken = await mintHarnessRepoToken({
       assessmentId: context.assessmentId,
-      expiresAt:
-        context.dueAt === null
-          ? Date.now() + HARNESS_PUSH_TOKEN_TTL_MS
-          : Date.parse(context.dueAt) + HARNESS_REPO_TOKEN_GRACE_MS,
+      expiresAt: resolveRepoTokenExpiresAt(context),
     });
     const capture = renderCommittedClaudeSettings({
       apiOrigin,

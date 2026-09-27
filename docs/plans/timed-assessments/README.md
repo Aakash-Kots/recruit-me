@@ -82,7 +82,7 @@ These are design documents organised **by area, not by pull request**. No applic
 
 ### 1. The server owns the clock
 
-`startedAt` and `dueAt` are written by the server, and every guard reads the server's clock. The browser, CLI and workbench only render a countdown from `dueAt`. A candidate can't earn extra time through a slow network, a closed laptop or a tampered client.
+`startedAt` and `dueAt` are written by the server, and every guard reads the server's clock. The browser and CLI only render a countdown from `dueAt`. A candidate can't earn extra time through a slow network, a closed laptop or a tampered client.
 
 ### 2. Provisioning never eats the candidate's time
 
@@ -113,7 +113,7 @@ Format, time limit, source commit, grader-only paths, requirements and reviewers
 | `business-platform/08` PR model review | Superseded by 05 in this series. Its citation contract, injection posture, diff preparation and advisory copy carry over. Its PR trigger, table shapes and candidate visibility do not. |
 | `assessment-invitations/02c` | Its `expired` outcome for take-homes at the deadline is replaced by auto-collect of the last pushed commit, even if nothing was pushed. `expired` remains only for "never accepted" and "never started". |
 | `candidate-cli/04` submit | `recruit-me submit` and auto-collect share one "collect" path. `recruit-me time` (listed under "Beyond v1") becomes the terminal countdown. |
-| `workbench/*`, `own-harness/*` | Timed assessments pair naturally with instrumented environments. The workbench already stops on freeze. |
+| `own-harness/*` | Timed assessments pair naturally with instrumented environments. The workbench environment is out of scope for timed in the MVP. |
 
 ## Schema overview (all areas)
 
@@ -142,7 +142,7 @@ Every pgEnum gets a matching TS enum in `src/lib/enums/assessments.ts` with iden
 | Company configuration (MVP) | **Toggles only.** Evals can be switched on or off per brief. There are no custom reviewers, model choice or tests |
 | Deadline enforcement (MVP) | **Timed only.** Take-home auto-collect at the deadline comes later |
 | Pausing | **None.** A timed assessment can't be paused after Start |
-| Environments | **All** (`local`, `workbench`, `own_harness`) allow timed assessments, now that committed hooks exist |
+| Environments | **`local` and `own_harness`** in the timed MVP, now that committed hooks exist. The workbench environment is out of scope for timed in the MVP (2026-09-26) |
 | Nothing pushed at time-up | Still **submitted**, recording the baseline commit. The company sees "no changes"; reviewers are skipped |
 | Partial credit | **Allowed.** A test-checked requirement scores its weight × the fraction of its tests passing |
 | Time extensions / company grace period | **Deferred.** Wanted eventually, as per-candidate extra time on the assessment row |

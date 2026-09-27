@@ -150,9 +150,8 @@ step "verify"             evidence keys resolved against the DB (verify-reasonin
 step "store"
 ```
 
-- **Inputs by environment:**
-  - Workbench: `assessment_agent_session` / `assessment_agent_message`, `assessment_prompt` with its 09b scores.
-  - Own-harness: the same session and prompt tables filled from hooks, plus `assessment_session_event` and the `assessment_code_edit` ledger (08c), which shows how much agent-written code was kept, rewritten or reverted.
+- **Inputs by environment** (the workbench environment is out of scope for timed in the MVP):
+  - Own-harness: `assessment_agent_session` / `assessment_agent_message` and `assessment_prompt` with its 09b scores, filled from hooks, plus `assessment_session_event` and the `assessment_code_edit` ledger (08c), which shows how much agent-written code was kept, rewritten or reverted.
   - Local: `not_assessable`.
 - **Session digest:** a per-session map step reads that session's transcript within a budget, reusing `renderSessionTranscriptWithinBudget`. It emits a short digest (what they asked for, how they checked it, where they overrode the agent), with evidence keys, so the judge sees every session without seeing every token.
 - **Citations:** evidence keys only. A key the run never showed is dropped. A dimension left with no surviving evidence is re-asked once, then stored with the failure noted.

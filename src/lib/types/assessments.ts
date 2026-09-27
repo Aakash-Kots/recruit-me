@@ -4,6 +4,7 @@ import type {
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentRepositoryStatus,
+  AssessmentStartEligibility,
   AssessmentStatus,
   AssessmentTimeWindowKind,
   CheckRunConclusion,
@@ -142,6 +143,8 @@ export type AssessmentSummary = {
   candidateName: string;
   environment: AssessmentEnvironment;
   dueAt: Date | null;
+  /** The instant a timed assessment must be started by; null for a take-home or before accept. */
+  startBy: Date | null;
   isOverdue: boolean;
   /** Null for a legacy assessment issued before invitations had an expiry. */
   invitationExpiresAt: Date | null;
@@ -167,6 +170,8 @@ export type AssessmentBusinessDetail = {
   disclosureVersion: number | null;
   environment: AssessmentEnvironment;
   dueAt: Date | null;
+  /** The instant a timed assessment must be started by; null for a take-home or before accept. */
+  startBy: Date | null;
   isOverdue: boolean;
   /** The default branch's head at submit, or null before submission. */
   submissionHeadSha: string | null;
@@ -234,6 +239,21 @@ export type AssessmentSubmittedCommitView = {
   htmlUrl: string;
 };
 
+/** What a Start stamped: the clock's start and the deadline it runs to. */
+export type StartedAssessment = {
+  startedAt: Date;
+  dueAt: Date;
+};
+
+/** What judging whether a candidate can press Start reads. */
+export type ResolveStartEligibilityInput = {
+  status: AssessmentStatus;
+  startBy: Date | null;
+  /** Null when no repository row has been recorded yet. */
+  repositoryStatus: AssessmentRepositoryStatus | null;
+  now: Date;
+};
+
 /** What a submission recorded, so a caller can echo it without a second read. */
 export type SubmittedAssessment = {
   submittedAt: Date;
@@ -259,6 +279,8 @@ export type AssessmentCandidateSummary = {
   workspaceName: string;
   briefTitle: string;
   dueAt: Date | null;
+  /** The instant a timed assessment must be started by; null for a take-home or before accept. */
+  startBy: Date | null;
   isOverdue: boolean;
   invitedAt: Date;
 };
@@ -290,6 +312,8 @@ export type AssessmentCandidateDetail = {
   startWindowHours: number | null;
   /** The instant a timed assessment must be started by, stamped at accept. */
   startBy: Date | null;
+  /** Whether Start can be pressed now, judged when the page was read. */
+  startEligibility: AssessmentStartEligibility;
   /** The disclosure the candidate is shown before accepting. */
   disclosure: AssessmentVisibilityDisclosure;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
@@ -331,8 +355,14 @@ export type AssessmentProvisioningContext = {
   briefTitle: string;
   briefBody: string;
   environment: AssessmentEnvironment;
+  /** Take-home or timed, which decides the invite permission and the final status. */
+  format: AssessmentFormat;
   /** The due date as an ISO string, since the context crosses an Inngest step boundary. */
   dueAt: string | null;
+  /** A timed assessment's start deadline as an ISO string; null for a take-home. */
+  startBy: string | null;
+  /** A timed assessment's working minutes from Start; null for a take-home. */
+  timeLimitMinutes: number | null;
   /** The disclosure the candidate accepted, which bounds what committed capture registers. */
   disclosureVersion: AssessmentDisclosureVersion;
 };
@@ -656,6 +686,7 @@ export type RubricCriterionMean = {
 export type AssessmentLifecycleFacts = {
   status: AssessmentStatus;
   dueAt: Date | null;
+  startBy: Date | null;
 };
 
 /** The invitation facts a clock reads, when an invitation exists. */

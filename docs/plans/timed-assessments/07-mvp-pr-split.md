@@ -229,12 +229,11 @@ Implements [02](02-clock-and-enforcement.md) §3 and §5 for timed assessments o
 
 Implements [02](02-clock-and-enforcement.md) §7 and §8. UI only. Detailed in [mvp/t4-candidate-countdown.md](mvp/t4-candidate-countdown.md).
 
-- `src/hooks/use-refresh-at-instant.ts` + `src/shared-components/refresh-at-instant.tsx` (02b's design): calls `router.refresh()` when the next boundary passes, re-arms across the browser's timer cap, and re-checks on `visibilitychange`. Mount it on the candidate page, the workbench layout and the company detail page.
+- `src/hooks/use-refresh-at-instant.ts` + `src/shared-components/refresh-at-instant.tsx` (02b's design): calls `router.refresh()` when the next boundary passes, re-arms across the browser's timer cap, and re-checks on `visibilitychange`. Mount it on the candidate page and the company detail page.
 - Candidate `in_progress` (timed):
   - a sticky countdown from `dueAt`, computed from server time sent with the page, not the local clock alone;
   - in-page warnings at T-15 and T-5.
 - Candidate `submitted` (timed): "Time's up. Your submission was received (commit abc1234, 14:32)." It shows nothing else (README decision).
-- Workbench header countdown. `openWorkbench` already refuses a non-`in_progress` status, so a `ready` timed assessment can't open it early.
 - Company: list rows show "Started 14:02 · 38 min left" or "Collected at time-up". `describe-delivery.ts` and the Delivered card show `collection_reason` (a time-up collection never reads as "Late") and the count of commits pushed after time-up. `build-assessment-time-window.ts` draws the working window from `startedAt` to `dueAt`; A1 later adds the collect mark and after-deadline tail on top.
 
 **Verification:** unit tests for the boundary helper; check the countdown and the flip by hand.
@@ -302,7 +301,7 @@ Implements [06](06-evals.md) §4 (`ai_collaboration`). No schema. Detailed in [m
 
 **Verification:**
 - Unit: digest message building, key verification with invented keys.
-- By hand: `ops:run-evals --eval ai_collaboration` on one workbench assessment and one own-harness assessment.
+- By hand: `ops:run-evals --eval ai_collaboration` on one own-harness assessment.
 
 ---
 
@@ -387,7 +386,6 @@ See [analytics/README.md](analytics/README.md) for the shared rules, and the per
 
 - 02c for take-homes: deadline enforcement, the 7-day re-arming hop, the backfill.
 - 03 source snapshots and grader-only paths. 04 requirements. 05 test runners, custom reviewers, model choice.
-- Pre-warming the workbench sandbox in `ready` (02 §6).
 - `recruit-me start` / `recruit-me time` in the CLI.
 - "Accepted but not started" reminders (`assessment-invitations/07`).
 - The eval calibration harness (`eval:assessment-evals`) and a per-org monthly eval budget.

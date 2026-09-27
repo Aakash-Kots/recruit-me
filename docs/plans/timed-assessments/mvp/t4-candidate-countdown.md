@@ -6,9 +6,8 @@ Part of [07 — MVP PR split](../07-mvp-pr-split.md). Implements [02 — Clock a
 
 ## Context
 
-After T3, the server collects timed work at `dueAt + grace`, but nothing on screen shows it. This PR is UI only, with no schema change. It covers four surfaces:
+After T3, the server collects timed work at `dueAt + grace`, but nothing on screen shows it. This PR is UI only, with no schema change. It covers three surfaces:
 - **Candidate page:** a sticky countdown, in-page warnings at T-15 and T-5, and a bare "Time's up. Your submission was received" state afterwards.
-- **Workbench:** a countdown in the header. The page leaves the workbench when the row stops being `in_progress`.
 - **Company surfaces:**
   - list rows read "Started 2:02 PM · 38 minutes left" or "Collected at time-up";
   - the Delivered card reads `collection_reason`;
@@ -53,9 +52,6 @@ What it does **not** ship:
   - `Invited` → `AssessmentAcceptance`;
   - everything else → `AssessmentProgress`, which shows "Due {date}", a Submit card while `in_progress`, and a "Submitted work" commit card.
   T2 adds the `ready` start screen here.
-- **The workbench layout** (`src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx`) already redirects to the detail page when the status is not `in_progress`. `openWorkbench` refuses the same, so a `ready` assessment can't open early, as 07 says. A `router.refresh()` after collection therefore leaves the workbench by itself.
-  - `WorkbenchView` carries no `dueAt` or `format`.
-  - `WorkbenchHeader` is a client component.
 - **`AssessmentListRow` renders on both server and client.** `assessment-list.tsx` is a client component, but `briefs/[briefId]/components/brief-issued-list.tsx` is a server component. Anything that uses `useNow` must be its own `"use client"` leaf.
 - **The Delivered card would read a time-up collection as "Late".**
   - T3's job collects at `dueAt + grace`, so `submittedAt > dueAt`.
@@ -111,16 +107,14 @@ New pure helper `src/lib/helpers/assessments/resolve-countdown-stage.ts`. Signat
 
 ### `AssessmentCountdown` (shared)
 
-New file `src/shared-components/assessment-countdown.tsx`, a `"use client"` component. Signature: `AssessmentCountdown({ dueAt, serverNow, placement })`.
-- `placement` is `AssessmentCountdownPlacement.Page | Header`. Both placements take the same props, so this is an enum prop, not a discriminated union.
+New file `src/shared-components/assessment-countdown.tsx`, a `"use client"` component. Signature: `AssessmentCountdown({ dueAt, serverNow })`.
 - It ticks `useServerNow` every second and shows `formatCountdown(seconds)` with a Phosphor `Timer` icon. It renders "--:--" until mounted.
-- **`Page` placement:** a `sticky top-0` bar (`bg-background/95 border-b backdrop-blur`) with the time left and the wall-clock end (`formatDateTime`). Below them, by stage:
+- A `sticky top-0` bar (`bg-background/95 border-b backdrop-blur`) with the time left and the wall-clock end (`formatDateTime`). Below them, by stage:
   - **`Running`:** "The clock can't be paused. Your last pushed commit on the default branch when time runs out is your submission."
   - **`Warning`:** an `Alert`: "15 minutes left. Push your work now; only pushed commits are collected."
   - **`Urgent`:** an `Alert variant="destructive"`: "5 minutes left. Push now."
   - **`TimeUp`:** "Time's up. Collecting your work…"
   - Only the stage message is `aria-live="polite"`, never the ticking digits.
-- **`Header` placement:** a compact pill for the workbench header, using the same stage tones: `text-muted-foreground`, then `text-foreground`, then `text-destructive`.
 - Semantic tokens only.
 
 ### Candidate page
@@ -132,7 +126,7 @@ In `candidate-assessment-panel.tsx`:
 
 In `assessment-progress.tsx`, for timed rows only:
 - **`in_progress`:**
-  - `AssessmentCountdown placement=Page` replaces the "Due {date}" line and sits first.
+  - `AssessmentCountdown` replaces the "Due {date}" line and sits first.
   - The Submit card stays. The server refuses after the grace, and the form already shows that error.
 - **`submitted` / `completed`:** the header plus a new `TimedSubmissionReceipt`, and **nothing else**. There are no metric tiles, workbench section or commit card (README decision). Take-homes are unchanged.
 
@@ -155,12 +149,6 @@ It replaces the inline `clock === AssessmentClockState.DeadlinePassed` in:
 - the candidate summaries.
 
 So a timed row inside the grace never shows "Overdue".
-
-### Workbench
-
-- `WorkbenchView` gains `format` and `dueAt`, and `loadWorkbench` selects both.
-- `layout.tsx` takes `serverNow` and mounts `RefreshAtInstant` with `resolveNextRefreshAt`. After collection, the refresh re-runs the existing gate, which redirects to the detail page. Freeze has already terminated the sandbox.
-- `WorkbenchHeader` gains a `serverNow` prop, and renders `AssessmentCountdown placement=Header` beside the connection pill when the view is timed and has a `dueAt`.
 
 ## Company surfaces
 
@@ -216,15 +204,13 @@ None. Every column this PR reads comes from T1–T3.
 | `src/shared-components/refresh-at-instant.tsx`, `src/shared-components/assessment-countdown.tsx` | **new** |
 | `src/lib/helpers/assessments/resolve-next-refresh-at.ts`, `resolve-countdown-stage.ts`, `describe-assessment-list-timing.ts`, `is-assessment-overdue.ts` | **new**, pure |
 | `src/lib/helpers/common/format-time-of-day.ts` | **new**, pure |
-| `src/lib/enums/assessments.ts` | `AssessmentCountdownStage`, `AssessmentCountdownPlacement` |
+| `src/lib/enums/assessments.ts` | `AssessmentCountdownStage` |
 | `src/lib/constants/assessments.ts` | `ASSESSMENT_COUNTDOWN_WARNING_MS`, `ASSESSMENT_COUNTDOWN_URGENT_MS`, `ASSESSMENT_BOUNDARY_POLL_MS` |
-| `src/lib/types/assessments.ts`, `src/lib/types/workbench.ts` | the fields above; hook and helper input types |
+| `src/lib/types/assessments.ts` | the fields above; hook and helper input types |
 | `src/lib/helpers/assessments/build-assessment-time-window.ts`, `describe-delivery.ts` | timed windows and copy |
 | `src/server/services/assessments/load-assessment.ts`, `helpers.ts` (`readAssessmentSummaries`) | new fields, `isAssessmentOverdue`, late-commit count |
-| `src/server/services/workbench/load-workbench.ts` | `format`, `dueAt` |
 | `src/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-assessment-panel.tsx`, `assessment-progress.tsx` | refresh, countdown, receipt-only submitted state |
 | `src/app/dashboard/(shell)/assessments/[assessmentId]/components/timed-submission-receipt.tsx` | **new** |
-| `src/app/dashboard/(workbench)/assessments/[assessmentId]/workbench/layout.tsx`, `components/workbench-header.tsx` | refresh, header countdown |
 | `src/app/org/[orgSlug]/assessments/components/assessment-list-row.tsx` | timed meta |
 | `src/app/org/[orgSlug]/assessments/components/assessment-list-timing.tsx` | **new** |
 | `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx`, `assessment-detail-body.tsx`, `assessment-delivered-section.tsx` | refresh, reason, late count |
@@ -252,13 +238,11 @@ None. Every column this PR reads comes from T1–T3.
    1. Start a timed assessment. The sticky countdown shows the right time left, even with the machine clock pushed five minutes ahead (the server offset corrects it).
    2. The Warning alert appears at 15:00, the Urgent one at 5:00, and "Time's up. Collecting your work…" at 0:00.
    3. Within about 10 s of `dueAt + grace`, with no manual reload, the page shows "Time's up. Your submission was received (commit …, …)" and nothing else.
-   4. The workbench header counts down, and at collection the workbench redirects to the detail page.
-   5. Background the tab for ten minutes, then return. The countdown is correct at once, and the page refreshes if the boundary passed.
-   6. The company list shows "Started … · N minutes left", then "Collected at time-up". The detail page's Delivered card reads "collected at time-up" with a gray pill. A commit pushed inside the grace shows "1 commit pushed after time-up".
-   7. A take-home's candidate and company pages look exactly as before.
+   4. Background the tab for ten minutes, then return. The countdown is correct at once, and the page refreshes if the boundary passed.
+   5. The company list shows "Started … · N minutes left", then "Collected at time-up". The detail page's Delivered card reads "collected at time-up" with a gray pill. A commit pushed inside the grace shows "1 commit pushed after time-up".
+   6. A take-home's candidate and company pages look exactly as before.
 
 ## Open questions
 
 - **Should the Submit card hide at `TimeUp`?** It stays visible here, because the server grace still accepts a submit and hiding it would race the candidate's click. Hiding it would read cleaner.
-- **Toasts as well as in-bar alerts?** The candidate shell has no `Toaster`; the workbench layout does. In-bar alerts only, for now.
 - **Should take-homes get `RefreshAtInstant` at `dueAt`**, to flip "Overdue" live? It is harmless but out of MVP scope; 02c brings a take-home job anyway.

@@ -29,6 +29,15 @@ export const INNGEST_EVENT_ASSESSMENT_PROVISION =
 /** Fired on submission or cancellation to downgrade the candidate to read access. */
 export const INNGEST_EVENT_ASSESSMENT_FREEZE = "assessment/repository.freeze";
 
+// A lighter sibling of the freeze: no mark, no sandbox, no telemetry wait, and no
+// singleton, so it still runs while a freeze of the same assessment is sleeping.
+/** Fired when a Start loses its race to a cancel or expiry, to take back the push it granted. */
+export const INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE =
+  "assessment/collaborator.downgrade";
+
+/** Fired when a candidate presses Start on a timed assessment and its clock begins. */
+export const INNGEST_EVENT_ASSESSMENT_STARTED = "assessment/clock.started";
+
 /** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";

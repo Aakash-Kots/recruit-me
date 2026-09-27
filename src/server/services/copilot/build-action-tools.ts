@@ -12,6 +12,7 @@ import {
 } from "@/lib/constants/roles";
 import {
   AssessmentBriefStatus,
+  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind, CopilotToolName } from "@/lib/enums/copilot";
@@ -398,9 +399,10 @@ export function buildActionTools({
         if (brief.status !== AssessmentBriefStatus.Active) {
           throw new BriefNotActiveError("Only an active brief can be issued");
         }
+        const format = toAssessmentFormat(brief.format);
         // Refused here too, so the recruiter never sees a card bound to fail.
         assertTimedBriefIssuable({
-          format: toAssessmentFormat(brief.format),
+          format,
           hasDueAt: input.dueInDays !== null,
         });
 
@@ -441,6 +443,8 @@ export function buildActionTools({
             expiresInDays,
             dueInDays: input.dueInDays,
             briefDeadlineDays: brief.deadlineDays,
+            briefTimeLimitMinutes:
+              format === AssessmentFormat.Timed ? brief.timeLimitMinutes : null,
           },
           summary: `Issue the ${brief.title} assessment to ${target.candidateName} for ${target.roleName}, the invitation open for ${expiresInDays} days`,
         });
@@ -636,7 +640,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.CancelAssessment,
       description:
-        "Propose cancelling an assessment that has not finished. Only an Owner or Admin can. Work already started has its repository frozen, so the candidate can no longer push. Nothing changes until the recruiter confirms the card.",
+        "Propose cancelling an assessment that has not finished. Only an Owner or Admin can. Once the candidate has repository access (ready to start, or in progress) the repository is frozen, so they can no longer push or start. Nothing changes until the recruiter confirms the card.",
       inputSchema: copilotAssessmentInputSchema,
       execute: async (input, context) => {
         await assertOrganizationRole({
@@ -656,7 +660,9 @@ export function buildActionTools({
             `This assessment is already ${ASSESSMENT_STATUS_LABELS[detail.status].toLowerCase()}`,
           );
         }
-        const freezesRepository = detail.status === AssessmentStatus.InProgress;
+        const freezesRepository =
+          detail.status === AssessmentStatus.InProgress ||
+          detail.status === AssessmentStatus.Ready;
         return propose({
           callId: context.callId,
           input: {

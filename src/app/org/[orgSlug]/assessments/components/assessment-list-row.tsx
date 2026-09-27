@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DashboardAudience } from "@/lib/enums/assessments";
+import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -27,12 +27,15 @@ export function AssessmentListRow({
   assessment,
   hasBriefTitle,
 }: AssessmentListRowProps) {
-  const meta = [
-    hasBriefTitle ? assessment.briefTitle : null,
-    assessment.dueAt === null
-      ? null
-      : `due ${formatCalendarDate(assessment.dueAt)}`,
-  ].filter((part) => part !== null);
+  const deadline =
+    assessment.status === AssessmentStatus.Ready && assessment.startBy !== null
+      ? `start by ${formatCalendarDate(assessment.startBy)}`
+      : assessment.dueAt === null
+        ? null
+        : `due ${formatCalendarDate(assessment.dueAt)}`;
+  const meta = [hasBriefTitle ? assessment.briefTitle : null, deadline].filter(
+    (part) => part !== null,
+  );
 
   return (
     <ListBoxRow isInteractive>

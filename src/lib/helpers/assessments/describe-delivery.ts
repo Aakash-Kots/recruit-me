@@ -34,6 +34,11 @@ export function describeDelivery({
           headline: "They have not accepted yet.",
           pill: { tone: StatusTone.Gray, label: "Not started" },
         };
+      case AssessmentStatus.Ready:
+        return {
+          headline: "Ready, waiting for them to press Start.",
+          pill: { tone: StatusTone.Gray, label: "Not started" },
+        };
       case AssessmentStatus.Accepted:
       case AssessmentStatus.InProgress:
         return {

@@ -1,6 +1,10 @@
 import { CheckCircle, Circle, PaperPlaneTilt } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { AssessmentListState, DashboardAudience } from "@/lib/enums/assessments";
+import {
+  AssessmentListState,
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
 import { AppRoute } from "@/lib/enums/routes";
@@ -66,6 +70,13 @@ function AssessmentRow({ assessment }: AssessmentRowProps) {
                 <LocalDateTime value={assessment.dueAt} />
               </span>
             )}
+            {assessment.status === AssessmentStatus.Ready &&
+            assessment.startBy !== null ? (
+              <span className="font-mono">
+                {" · Start by "}
+                <LocalDateTime value={assessment.startBy} />
+              </span>
+            ) : null}
           </span>
         </div>
         <AssessmentStatusLabel

@@ -2,6 +2,7 @@ import type { InngestFunction } from "inngest";
 import { evaluateCodeQualityFunction } from "./assessment-evals/evaluate-code-quality";
 import { runEvalsFunction } from "./assessment-evals/run-evals";
 import { reconcileAssessmentActivityFunction } from "./assessment-activity/reconcile-activity";
+import { downgradeAssessmentCollaboratorFunction } from "./assessments/downgrade-collaborator";
 import { freezeAssessmentRepositoryFunction } from "./assessments/freeze-repository";
 import { provisionAssessmentRepositoryFunction } from "./assessments/provision-repository";
 import { embedProfileChunksFunction } from "./chunks/embed-profile";
@@ -26,6 +27,7 @@ export const functions: InngestFunction.Any[] = [
   evaluateCodeQualityFunction,
   runEvalsFunction,
   reconcileAssessmentActivityFunction,
+  downgradeAssessmentCollaboratorFunction,
   freezeAssessmentRepositoryFunction,
   provisionAssessmentRepositoryFunction,
   embedProfileChunksFunction,
