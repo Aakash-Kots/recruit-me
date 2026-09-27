@@ -15,18 +15,18 @@ type ListAiCollaborationWindowsActivityInput = {
 /* Activity */
 // /////////////////////////////////////////////
 
-// Only the keys cross the step boundary; each window's step re-renders its text.
-/** List the windows one agent session is digested in, by key, with the count dropped past the cap. */
+// Only bounds cross the step boundary; each window's step reads and renders its own rows.
+/** List one agent session's windows as bounds under a watermark, with the count dropped past the cap. */
 export async function executeListAiCollaborationWindowsActivity({
   assessmentId,
   agentSessionId,
 }: ListAiCollaborationWindowsActivityInput): Promise<AiCollaborationWindowList> {
   try {
-    const { windows, omittedWindowCount } = await loadAiCollaborationSessionWindows({
+    const { watermark, bounds, omittedWindowCount } = await loadAiCollaborationSessionWindows({
       assessmentId,
       agentSessionId,
     });
-    return { windowKeys: windows.map((window) => window.key), omittedWindowCount };
+    return { watermark, windows: bounds, omittedWindowCount };
   } catch (error) {
     throw toInngestError(error);
   }

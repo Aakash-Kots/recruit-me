@@ -108,11 +108,11 @@ The sections below are the original plan. Where they disagree with this list, th
   - **Window digests.** Each window gets its own digest call, verified against that window's shown keys only.
   - **Session rollup.** A rollup call then merges a session's window digests into one session digest (8 items per list) and may cite only keys that the window digests cite. A session with one window copies its window digest without a model call.
   - **Steps.** Per session, in turn:
-    1. `list-windows-<session>` returns the window keys;
-    2. `digest-window-<session>-<windowKey>`;
+    1. `list-windows-<session>` renders the session once and returns each window's bounds (first and next key, their times, line and char counts) plus a session watermark (span, latest `createdAt`/`receivedAt`, whether the transcript has tool calls);
+    2. `digest-window-<session>-<windowKey>` loads only the rows in its window's time range, recorded under the watermark, plus the tool results its calls resolve to, and renders just that window. If the render doesn't match the bounds' line and char counts, it falls back to a full load under the watermark and logs a warning;
     3. `roll-up-session-<session>`.
 
-    Each step re-renders the session, so only keys and counts cross a step. A step that exhausts its retries is caught and counted: undigested windows reach the rollup prompt and `<coverage>`, and undigested sessions reach `<coverage>`. If no session digest was stored, `EvalNoSessionDigestsError` is thrown, which is non-retriable.
+    Only bounds, the watermark and counts cross a step. The watermark is best-effort, since `now()` is transaction-start time; the count check is the real guard. A step that exhausts its retries is caught, logged and counted: undigested windows reach the rollup prompt and `<coverage>`, and undigested sessions reach `<coverage>`. If no session digest was stored, `EvalNoSessionDigestsError` is thrown, which is non-retriable.
   - **Tagging.** Each `<session>` in the judge prompt is tagged `parts=<digested>/<total>`.
 - **Digests are persisted** in `assessment_ai_collaboration_digest`, with one row per (run, attempt, session, window) plus one session-scope row. Each row has the prompt version, the serving model and the source size. A new attempt clears the rows of older attempts. The judge reads the session rows for its own run attempt.
 - **`<turn_features>`** is computed deterministically by `summarize-ai-collaboration-turns.ts` over every prompted session, including those past the 12-session cap, with no model call. The judge sees it as context that can't be cited. It counts:

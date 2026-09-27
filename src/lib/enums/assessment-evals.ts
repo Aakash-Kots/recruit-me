@@ -59,6 +59,19 @@ export enum AiCollaborationDigestScope {
   Session = "session",
 }
 
+// TS-only: returned to the workflow, which logs every outcome but `Digested`.
+/** How one window's digest step ended. */
+export enum AiCollaborationWindowDigestOutcome {
+  /** Digested from the rows its bounds cover. */
+  Digested = "digested",
+  /** Digested, but only after the bounded read failed its check and the whole session was read. */
+  DigestedFromFullLoad = "digested_from_full_load",
+  /** Every attempt's items lost their citations, so nothing was stored. */
+  CitationsRejected = "citations_rejected",
+  /** Neither read found the window. */
+  WindowNotFound = "window_not_found",
+}
+
 // TS-only: a run settled for a reason stores the reason's fixed sentence in `summary`.
 /** Why a run was settled `skipped` or `not_assessable` without a judgement. */
 export enum AssessmentEvalSettleReason {

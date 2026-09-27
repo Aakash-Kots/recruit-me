@@ -33,7 +33,11 @@ import type {
 } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import type { ReasoningSliceChunk } from "@/lib/types/workbench";
+import type {
+  ReasoningSliceChunk,
+  ReasoningSliceEvent,
+  ReasoningSliceMessage,
+} from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Catalog */
@@ -554,6 +558,8 @@ export type ReasoningWindow = {
   shownKeys: ReadonlySet<string>;
   /** Whether it opens partway through a turn too long for one window, rather than at a prompt. */
   continuesTurn: boolean;
+  /** The key of the next window's first line, omitted windows included; null for the session's last. */
+  nextKey: string | null;
 };
 
 /** A session's windows in order, and how many were dropped past the window cap. */
@@ -562,10 +568,83 @@ export type ReasoningWindowGroup = {
   omittedWindowCount: number;
 };
 
-/** A session's windows as a run steps through them: keys only, so no session text enters run state. */
+/** What a session's render is bounded by, fixed when its windows are listed. ISO timestamps, since it crosses a step boundary. */
+export type AiCollaborationSessionWatermark = {
+  worktreeId: string;
+  /** The earliest and latest session item, between which the worktree's own events are read. */
+  spanStartAt: string;
+  spanEndAt: string;
+  /** The latest time any loaded row was recorded; a row recorded after it arrived too late to count. */
+  recordedThroughAt: string;
+  /** Whether any transcript row is a tool call, which drops the name-only tool events session-wide. */
+  hasTranscriptToolCalls: boolean;
+};
+
+/** Where one kept window sits in its session's rendered lines, and its size to check a re-render against. */
+export type AiCollaborationWindowBounds = {
+  key: string;
+  startAt: string;
+  /** The next window's first line, omitted windows included; null for the session's last window. */
+  endKey: string | null;
+  endAt: string | null;
+  lineCount: number;
+  charCount: number;
+  continuesTurn: boolean;
+};
+
+/** One agent transcript row as a window is rendered from it, with when it was recorded. */
+export type RecordedReasoningSliceMessage = ReasoningSliceMessage & {
+  createdAt: Date;
+};
+
+/** A session's recorded rows, as its windows are rendered from. */
+export type AiCollaborationSessionRows = {
+  events: ReasoningSliceEvent[];
+  messages: ReasoningSliceMessage[];
+};
+
+/** A session's windows, with the bounds a later step re-renders each one from. */
+export type AiCollaborationSessionRender = ReasoningWindowGroup & {
+  bounds: AiCollaborationWindowBounds[];
+};
+
+/** A session's windows, their bounds, and the watermark they were rendered under. */
+export type AiCollaborationSessionWindows = AiCollaborationSessionRender & {
+  /** Null when the session recorded nothing. */
+  watermark: AiCollaborationSessionWatermark | null;
+};
+
+/** A session's windows as a run steps through them: bounds only, so no session text enters run state. */
 export type AiCollaborationWindowList = {
-  windowKeys: string[];
+  /** Null when the session recorded nothing. */
+  watermark: AiCollaborationSessionWatermark | null;
+  windows: AiCollaborationWindowBounds[];
   omittedWindowCount: number;
+};
+
+/** Where one window sits in its session, and what the session's render was bounded by. */
+export type ReasoningWindowPlacement = {
+  watermark: AiCollaborationSessionWatermark;
+  bounds: AiCollaborationWindowBounds;
+};
+
+/** The recorded rows one window covers, and where to find the window among them. */
+export type RenderReasoningWindowInput = AiCollaborationSessionRows &
+  ReasoningWindowPlacement & {
+    agentSessionId: string;
+  };
+
+/** The times a window's rows are read between, as Dates to query with. */
+export type ReasoningWindowRange = {
+  /** Inclusive; a millisecond early, so the first line's whole millisecond is read. */
+  from: Date;
+  /** Exclusive; a millisecond late, so the next window's first millisecond is read whole. */
+  to: Date;
+  /** Inclusive, as the full load reads the worktree's own events. */
+  spanStart: Date;
+  spanEnd: Date;
+  /** Exclusive; nothing recorded at or after it is read. */
+  recordedBefore: Date;
 };
 
 /** One window digest attempt's window, where it sits in its session, and the keys to name back on a retry. */

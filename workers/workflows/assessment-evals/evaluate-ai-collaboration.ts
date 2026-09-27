@@ -5,6 +5,7 @@ import {
 } from "@/lib/constants/assessment-evals";
 import { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED } from "@/lib/constants/inngest-events";
 import {
+  AiCollaborationWindowDigestOutcome,
   AssessmentEval,
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
@@ -57,7 +58,7 @@ export const evaluateAiCollaborationFunction = inngest.createFunction(
     event: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
     if: `event.data.eval == '${AssessmentEval.AiCollaboration}'`,
   },
-  async ({ event, step }) => {
+  async ({ event, step, logger }) => {
     const { runId, attempt } = event.data;
 
     // Claimed first, so a stale attempt exits before it waits out the grace.
@@ -90,37 +91,76 @@ export const evaluateAiCollaborationFunction = inngest.createFunction(
       return;
     }
 
-    // In turn rather than fanned out, so one run never holds many model calls
-    // open at once; a window or rollup whose retries are spent is left out and
-    // counted, and the judge is told how much of each session it reads.
+    // In turn, so a run never holds many model calls open; a window or rollup whose
+    // retries are spent is logged, left out and counted for the judge's coverage.
     let sessions: AiCollaborationSessionOutcome[] = [];
     for (const { agentSessionId, promptCount } of list.sessions) {
-      let windowList: AiCollaborationWindowList = { windowKeys: [], omittedWindowCount: 0 };
+      let windowList: AiCollaborationWindowList = {
+        watermark: null,
+        windows: [],
+        omittedWindowCount: 0,
+      };
       try {
         windowList = await step.run(`list-windows-${agentSessionId}`, () =>
           executeListAiCollaborationWindowsActivity({ assessmentId, agentSessionId }),
         );
-      } catch {
+      } catch (error) {
         // Left with no windows, the session is reported as undigested.
+        logger.warn("AI-collaboration window list failed", {
+          runId,
+          attempt,
+          agentSessionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
 
+      const { watermark, windows, omittedWindowCount } = windowList;
       let digestedWindowCount = 0;
-      for (const windowKey of windowList.windowKeys) {
-        try {
-          const isDigested = await step.run(
-            `digest-window-${agentSessionId}-${windowKey}`,
-            () =>
-              executeDigestAiCollaborationWindowActivity({
+      // A session that recorded nothing has no watermark and no windows.
+      if (watermark !== null) {
+        for (const [index, bounds] of windows.entries()) {
+          const windowKey = bounds.key;
+          try {
+            const outcome = await step.run(
+              `digest-window-${agentSessionId}-${windowKey}`,
+              () =>
+                executeDigestAiCollaborationWindowActivity({
+                  runId,
+                  attempt,
+                  assessmentId,
+                  agentSessionId,
+                  watermark,
+                  bounds,
+                  windowNumber: index + 1,
+                  windowCount: windows.length,
+                  omittedWindowCount,
+                }),
+            );
+            if (
+              outcome === AiCollaborationWindowDigestOutcome.Digested ||
+              outcome === AiCollaborationWindowDigestOutcome.DigestedFromFullLoad
+            ) {
+              digestedWindowCount += 1;
+            }
+            if (outcome !== AiCollaborationWindowDigestOutcome.Digested) {
+              logger.warn("AI-collaboration window digest", {
                 runId,
                 attempt,
-                assessmentId,
                 agentSessionId,
                 windowKey,
-              }),
-          );
-          if (isDigested) digestedWindowCount += 1;
-        } catch {
-          // An undigested window is counted against the session's coverage.
+                outcome,
+              });
+            }
+          } catch (error) {
+            // An undigested window is counted against the session's coverage.
+            logger.warn("AI-collaboration window digest failed", {
+              runId,
+              attempt,
+              agentSessionId,
+              windowKey,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
         }
       }
 
@@ -133,11 +173,17 @@ export const evaluateAiCollaborationFunction = inngest.createFunction(
               attempt,
               assessmentId,
               agentSessionId,
-              totalWindowCount: windowList.windowKeys.length + windowList.omittedWindowCount,
+              totalWindowCount: windows.length + omittedWindowCount,
             }),
           );
-        } catch {
+        } catch (error) {
           // A session with no rollup is reported as undigested.
+          logger.warn("AI-collaboration session rollup failed", {
+            runId,
+            attempt,
+            agentSessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
         }
       }
 
@@ -146,9 +192,9 @@ export const evaluateAiCollaborationFunction = inngest.createFunction(
         {
           agentSessionId,
           promptCount,
-          windowCount: windowList.windowKeys.length,
+          windowCount: windows.length,
           digestedWindowCount,
-          omittedWindowCount: windowList.omittedWindowCount,
+          omittedWindowCount,
           isRolledUp,
         },
       ];

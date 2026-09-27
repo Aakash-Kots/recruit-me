@@ -207,13 +207,15 @@ function toEventItem(event: ReasoningSliceEvent): SliceItem | null {
 function buildRenderedLines(
   input: BuildReasoningSliceInput,
 ): RenderedLine[] {
-  // Tool calls render from the transcript, which carries their targets and
-  // results; the name-only tool events would repeat each one.
-  const toolTranscriptSessionIds = new Set(
-    input.messages.flatMap(({ agentSessionId, entry }) =>
-      entry.kind === AgentTranscriptEntryKind.ToolUse ? [agentSessionId] : [],
-    ),
-  );
+  // Tool calls render from the transcript, so name-only tool events would repeat them.
+  // A caller reading part of a session passes the set, as its rows may hold no call.
+  const toolTranscriptSessionIds =
+    input.toolTranscriptSessionIds ??
+    new Set(
+      input.messages.flatMap(({ agentSessionId, entry }) =>
+        entry.kind === AgentTranscriptEntryKind.ToolUse ? [agentSessionId] : [],
+      ),
+    );
   const toolResults = indexToolResults(input.messages);
 
   const eventItems = input.events
