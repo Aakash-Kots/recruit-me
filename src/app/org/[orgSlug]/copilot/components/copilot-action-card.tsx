@@ -17,6 +17,7 @@ import {
   PencilLine,
   PencilSimple,
   Prohibit,
+  Rocket,
   SealCheck,
   SlidersHorizontal,
   UserPlus,
@@ -158,6 +159,7 @@ const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
   [CopilotActionKind.AddRoleAssessment]: LinkSimple,
   [CopilotActionKind.RemoveRoleAssessment]: LinkBreak,
   [CopilotActionKind.UpdateRoleAssessment]: SlidersHorizontal,
+  [CopilotActionKind.SetBriefStatus]: Rocket,
 };
 
 const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
@@ -174,12 +176,16 @@ const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
   [CopilotActionKind.AddRoleAssessment]: "Add assessment to role",
   [CopilotActionKind.RemoveRoleAssessment]: "Remove assessment from role",
   [CopilotActionKind.UpdateRoleAssessment]: "Edit role assessment",
+  [CopilotActionKind.SetBriefStatus]: "Change brief status",
 };
 
 // The button names the change it makes, so a Reject never reads as a bland
 // Confirm; a status change takes its verb from the status it sets.
 const CONFIRM_LABELS: Record<
-  Exclude<CopilotActionKind, CopilotActionKind.SetLeadStatus>,
+  Exclude<
+    CopilotActionKind,
+    CopilotActionKind.SetLeadStatus | CopilotActionKind.SetBriefStatus
+  >,
   ConfirmLabel
 > = {
   [CopilotActionKind.AddLeadNote]: { idle: "Add note", busy: "Adding…" },
@@ -213,6 +219,13 @@ const CREATE_ACTIVE_BRIEF_CONFIRM_LABEL: ConfirmLabel = {
   busy: "Creating…",
 };
 
+const BRIEF_STATUS_CONFIRM_LABELS: Record<AssessmentBriefStatus, ConfirmLabel> =
+  {
+    [AssessmentBriefStatus.Active]: { idle: "Publish", busy: "Publishing…" },
+    [AssessmentBriefStatus.Draft]: { idle: "Move to draft", busy: "Moving…" },
+    [AssessmentBriefStatus.Archived]: { idle: "Archive", busy: "Archiving…" },
+  };
+
 const LEAD_STATUS_CONFIRM_LABELS: Record<LeadStatus, ConfirmLabel> = {
   [LeadStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
   [LeadStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
@@ -241,6 +254,7 @@ function toTargetLine(preview: CopilotActionPreview): string {
     case CopilotActionKind.CreateBrief:
       return preview.title;
     case CopilotActionKind.UpdateBrief:
+    case CopilotActionKind.SetBriefStatus:
       return preview.briefTitle;
     case CopilotActionKind.AddRoleAssessment:
     case CopilotActionKind.RemoveRoleAssessment:
@@ -252,6 +266,22 @@ function toTargetLine(preview: CopilotActionPreview): string {
     case CopilotActionKind.CancelAssessment:
     case CopilotActionKind.CompleteAssessment:
       return `${preview.candidateName} · ${preview.roleName}`;
+  }
+}
+
+/** The confirm button's words, taken from the status a status change sets. */
+function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
+  switch (preview.kind) {
+    case CopilotActionKind.SetLeadStatus:
+      return LEAD_STATUS_CONFIRM_LABELS[preview.toStatus];
+    case CopilotActionKind.SetBriefStatus:
+      return BRIEF_STATUS_CONFIRM_LABELS[preview.to];
+    case CopilotActionKind.CreateBrief:
+      return preview.activate
+        ? CREATE_ACTIVE_BRIEF_CONFIRM_LABEL
+        : CONFIRM_LABELS[preview.kind];
+    default:
+      return CONFIRM_LABELS[preview.kind];
   }
 }
 
@@ -272,6 +302,7 @@ function toOutcomeLink(
       };
     case CopilotActionKind.CreateBrief:
     case CopilotActionKind.UpdateBrief:
+    case CopilotActionKind.SetBriefStatus:
       return {
         href: buildOrgBriefRoute({ slug: orgSlug, briefId: outcome.briefId }),
         label: "Open brief",
@@ -608,6 +639,13 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
               )}
             </ActionFieldRow>
           )}
+          {preview.templateRepository !== null && (
+            <ActionFieldRow label="Starts from">
+              {preview.templateRepository.to ?? (
+                <span className="text-muted-foreground">A blank repository</span>
+              )}
+            </ActionFieldRow>
+          )}
           {preview.bumpsVersion && (
             <ActionFieldRow label="Version">
               v{preview.version}
@@ -621,6 +659,23 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           )}
           {preview.body !== null && (
             <CopilotBriefBodyDiff from={preview.body.from} to={preview.body.to} />
+          )}
+        </>
+      );
+    case CopilotActionKind.SetBriefStatus:
+      return (
+        <>
+          <ActionFieldRow label="Status">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {ASSESSMENT_BRIEF_STATUS_LABELS[preview.from]}
+              <ArrowRight className="text-muted-foreground" />
+              {ASSESSMENT_BRIEF_STATUS_LABELS[preview.to]}
+            </span>
+          </ActionFieldRow>
+          {preview.to === AssessmentBriefStatus.Active && (
+            <p className="text-xs text-muted-foreground">
+              Roles can send it to candidates once it is published.
+            </p>
           )}
         </>
       );
@@ -698,13 +753,7 @@ function PendingControls({
 }: PendingControlsProps) {
   const decision = viewer.actionDecisions[action.id];
   const isDeciding = decision !== undefined;
-  const confirmLabel =
-    action.preview.kind === CopilotActionKind.SetLeadStatus
-      ? LEAD_STATUS_CONFIRM_LABELS[action.preview.toStatus]
-      : action.preview.kind === CopilotActionKind.CreateBrief &&
-          action.preview.activate
-        ? CREATE_ACTIVE_BRIEF_CONFIRM_LABEL
-        : CONFIRM_LABELS[action.preview.kind];
+  const confirmLabel = toConfirmLabel(action.preview);
 
   return (
     <div className="flex shrink-0 items-center gap-2">

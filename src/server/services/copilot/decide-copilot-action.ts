@@ -1,7 +1,10 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays } from "date-fns";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
+import {
+  ASSESSMENT_BRIEF_STATUS_LABELS,
+  ASSESSMENT_STATUS_LABELS,
+} from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import {
   CopilotActionDecision,
@@ -29,6 +32,7 @@ import {
   RoleAssessmentNotFoundError,
   RoleNotFoundError,
 } from "@/lib/errors/roles";
+import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
@@ -223,7 +227,7 @@ async function assertRoleUnchanged({
 
 // Like a role edit, only the fields the card changes are checked, so an edit made
 // in the brief editor meanwhile to anything else is kept.
-/** Refuse a brief edit whose brief no longer matches the card, returning the row. */
+/** Refuse a brief edit or status change whose brief no longer matches the card, returning the row. */
 async function assertBriefUnchanged({
   organizationId,
   briefId,
@@ -237,10 +241,20 @@ async function assertBriefUnchanged({
       (preview.title !== null && row.title !== preview.title.from) ||
       (preview.body !== null && row.body !== preview.body.from) ||
       (preview.stackTags !== null &&
-        row.stackTags.join("\n") !== preview.stackTags.from.join("\n"));
+        row.stackTags.join("\n") !== preview.stackTags.from.join("\n")) ||
+      (preview.templateRepository !== null &&
+        row.templateRepositoryFullName !== preview.templateRepository.from);
     if (isStale) {
       throw new CopilotActionStaleError(
         `${preview.briefTitle} has been edited since this was proposed`,
+      );
+    }
+  }
+  if (preview.kind === CopilotActionKind.SetBriefStatus) {
+    const status = toAssessmentBriefStatus(row.status);
+    if (status !== preview.from) {
+      throw new CopilotActionStaleError(
+        `${preview.briefTitle} is now ${ASSESSMENT_BRIEF_STATUS_LABELS[status].toLowerCase()}`,
       );
     }
   }
@@ -511,7 +525,10 @@ async function executeCopilotAction({
         title: input.title ?? row.title,
         body: input.body ?? row.body,
         stackTags: input.stackTags ?? row.stackTags,
-        templateRepositoryFullName: row.templateRepositoryFullName,
+        templateRepositoryFullName:
+          input.templateRepositoryFullName === undefined
+            ? row.templateRepositoryFullName
+            : input.templateRepositoryFullName,
         database,
       });
       return {
@@ -560,6 +577,22 @@ async function executeCopilotAction({
         database,
       });
       return { kind: input.kind, roleId: row.roleId, briefId: row.briefId };
+    }
+    case CopilotActionKind.SetBriefStatus: {
+      const row = await assertBriefUnchanged({
+        organizationId,
+        briefId: input.briefId,
+        preview,
+        database,
+      });
+      const updated = await setBriefStatus({
+        organizationId,
+        actorUserId,
+        briefId: row.id,
+        status: input.status,
+        database,
+      });
+      return { kind: input.kind, briefId: row.id, status: updated.status };
     }
   }
 }

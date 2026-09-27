@@ -4,6 +4,7 @@ import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { setWorkspaceBriefStatus } from "@/app/org/[orgSlug]/actions";
+import { BriefStatusMenu } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-status-menu";
 import {
   ASSESSMENT_BRIEF_STATUS_LABELS,
   ASSESSMENT_BRIEF_STATUS_TONES,
@@ -29,66 +30,13 @@ type BriefEditorHeaderProps = {
   tabs: ReactNode | undefined;
 };
 
-type BriefStatusActionsProps = {
-  status: AssessmentBriefStatus;
-  isBusy: boolean;
-  onSetStatus: (next: AssessmentBriefStatus) => void;
-};
-
-// /////////////////////////////////////////////
-/* Sub-components */
-// /////////////////////////////////////////////
-
-function BriefStatusActions({
-  status,
-  isBusy,
-  onSetStatus,
-}: BriefStatusActionsProps) {
-  return (
-    <>
-      {status === AssessmentBriefStatus.Active ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isBusy}
-          className="cursor-pointer"
-          onClick={() => onSetStatus(AssessmentBriefStatus.Draft)}
-        >
-          Back to draft
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          disabled={isBusy}
-          className="cursor-pointer"
-          onClick={() => onSetStatus(AssessmentBriefStatus.Active)}
-        >
-          Make active
-        </Button>
-      )}
-
-      {status === AssessmentBriefStatus.Archived ? null : (
-        <Button
-          type="button"
-          variant="danger"
-          disabled={isBusy}
-          className="cursor-pointer"
-          onClick={() => onSetStatus(AssessmentBriefStatus.Archived)}
-        >
-          Archive
-        </Button>
-      )}
-    </>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Only a brief that is active can be sent to anybody, so activation is where
-// the "is this finished?" checks live rather than on every save.
-/** The brief's title, state and version, with the buttons that publish, un-publish or archive it. */
+// Nothing is edited on Insights, so publishing here flips the saved text live;
+// the studio's own header publishes what is on screen instead.
+/** The brief's title, state and version, with Publish and the ⋯ status menu. */
 export function BriefEditorHeader({
   organizationId,
   brief,
@@ -99,7 +47,7 @@ export function BriefEditorHeader({
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleSetStatus(next: AssessmentBriefStatus) {
+  async function handlePublish() {
     setIsBusy(true);
     setErrorMessage(null);
 
@@ -107,7 +55,7 @@ export function BriefEditorHeader({
       const result = await setWorkspaceBriefStatus({
         organizationId,
         briefId: brief.id,
-        status: next,
+        status: AssessmentBriefStatus.Active,
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);
@@ -139,11 +87,23 @@ export function BriefEditorHeader({
         }
         actions={
           canChangeStatus ? (
-            <BriefStatusActions
-              status={brief.status}
-              isBusy={isBusy}
-              onSetStatus={handleSetStatus}
-            />
+            <>
+              {brief.status === AssessmentBriefStatus.Draft ? (
+                <Button
+                  type="button"
+                  disabled={isBusy}
+                  className="cursor-pointer"
+                  onClick={() => void handlePublish()}
+                >
+                  {isBusy ? "Publishing…" : "Publish"}
+                </Button>
+              ) : null}
+              <BriefStatusMenu
+                organizationId={organizationId}
+                briefId={brief.id}
+                status={brief.status}
+              />
+            </>
           ) : undefined
         }
         tabs={tabs}

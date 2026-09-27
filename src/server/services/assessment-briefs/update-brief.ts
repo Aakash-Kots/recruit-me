@@ -83,6 +83,18 @@ export async function updateBrief({
     });
     if (!locked) throw new BriefNotFoundError();
 
+    // Autosave and publish both save whatever is on screen; an unchanged save
+    // must not write, or an issued brief would gain a version for nothing.
+    const isUnchanged =
+      locked.title === title &&
+      locked.body === body &&
+      locked.templateRepositoryFullName === nextTemplateRepositoryFullName &&
+      locked.stackTags.length === stackTags.length &&
+      locked.stackTags.every((tag, index) => tag === stackTags[index]);
+    if (isUnchanged) {
+      return { brief: toAssessmentBriefSummary(locked), body: locked.body };
+    }
+
     const nextVersion =
       locked.firstIssuedAt === null ? locked.version : locked.version + 1;
 

@@ -84,9 +84,14 @@ import {
   type StagedCopilotRows,
 } from "./_fake-copilot-database";
 
-const { loadRoleSettingsMock, loadBusinessAssessmentMock } = vi.hoisted(() => ({
+const {
+  loadRoleSettingsMock,
+  loadBusinessAssessmentMock,
+  validateTemplateRepositoryMock,
+} = vi.hoisted(() => ({
   loadRoleSettingsMock: vi.fn(),
   loadBusinessAssessmentMock: vi.fn(),
+  validateTemplateRepositoryMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -96,6 +101,10 @@ vi.mock("@/server/services/roles/load-role-settings", () => ({
 vi.mock("@/server/services/assessments/load-assessment", () => ({
   loadBusinessAssessment: loadBusinessAssessmentMock,
 }));
+vi.mock(
+  "@/server/services/assessment-briefs/validate-template-repository",
+  () => ({ validateTemplateRepository: validateTemplateRepositoryMock }),
+);
 
 // /////////////////////////////////////////////
 /* Types */
@@ -134,6 +143,7 @@ type BriefRow = Pick<
   | "status"
   | "body"
   | "stackTags"
+  | "templateRepositoryFullName"
   | "version"
   | "firstIssuedAt"
 >;
@@ -236,6 +246,7 @@ const ACTIVE_BRIEF: BriefRow = {
   status: AssessmentBriefStatus.Active,
   body: "Build a payments service.\n\n## Requirements\n\nIdempotent charges.",
   stackTags: ["TypeScript", "Postgres"],
+  templateRepositoryFullName: null,
   version: 2,
   firstIssuedAt: new Date("2026-09-20T12:00:00.000Z"),
 };
@@ -289,6 +300,7 @@ const BRIEF_EDIT_INPUT = {
   body: null,
   bodyEdits: null,
   stackTags: null,
+  templateRepositoryFullName: null,
 };
 
 const ROLE_ASSESSMENT_INPUT = { roleId: ROLE_ID, briefId: BRIEF_ID };
@@ -1272,6 +1284,10 @@ describe("buildActionTools", () => {
   });
 
   describe("update_brief", () => {
+    beforeEach(() => {
+      validateTemplateRepositoryMock.mockReset();
+    });
+
     test("stores a body edit with the whole before and after", async () => {
       const { fake, result } = runTool({}, CopilotToolName.UpdateBrief, {
         ...BRIEF_EDIT_INPUT,
@@ -1299,6 +1315,7 @@ describe("buildActionTools", () => {
         title: null,
         body: { from: ACTIVE_BRIEF.body, to: editedBody },
         stackTags: null,
+        templateRepository: null,
       });
     });
 
@@ -1394,6 +1411,108 @@ describe("buildActionTools", () => {
         runTool({ members: PLAIN_MEMBERS }, CopilotToolName.UpdateBrief, {
           ...BRIEF_EDIT_INPUT,
           title: "Payments API",
+        }),
+        OrganizationRoleRequiredError,
+      );
+    });
+
+    test("checks a new template repository and stores GitHub's casing", async () => {
+      validateTemplateRepositoryMock.mockResolvedValue({
+        fullName: "Acme/Payments-Template",
+      });
+      const { fake, result } = runTool({}, CopilotToolName.UpdateBrief, {
+        ...BRIEF_EDIT_INPUT,
+        templateRepositoryFullName: "acme/payments-template",
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult("On Payments service: change its starting repository"),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.UpdateBrief,
+        briefId: BRIEF_ID,
+        templateRepositoryFullName: "Acme/Payments-Template",
+      });
+      expect(values.preview).toMatchObject({
+        templateRepository: { from: null, to: "Acme/Payments-Template" },
+      });
+    });
+
+    test("an empty template repository clears it without asking GitHub", async () => {
+      const { fake, result } = runTool(
+        {
+          briefs: [
+            { ...ACTIVE_BRIEF, templateRepositoryFullName: "acme/starter" },
+          ],
+        },
+        CopilotToolName.UpdateBrief,
+        { ...BRIEF_EDIT_INPUT, templateRepositoryFullName: " " },
+      );
+      await result;
+
+      expect(validateTemplateRepositoryMock).not.toHaveBeenCalled();
+      expect(expectOnePendingAction(fake).input).toMatchObject({
+        templateRepositoryFullName: null,
+      });
+    });
+  });
+
+  describe("set_brief_status", () => {
+    test("stores a pending publish of a draft", async () => {
+      const { fake, result } = runTool(
+        { briefs: [{ ...ACTIVE_BRIEF, status: AssessmentBriefStatus.Draft }] },
+        CopilotToolName.SetBriefStatus,
+        { briefId: BRIEF_ID, status: AssessmentBriefStatus.Active },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult("Publish Payments service"),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.SetBriefStatus,
+        briefId: BRIEF_ID,
+        status: AssessmentBriefStatus.Active,
+      });
+      expect(values.preview).toEqual({
+        kind: CopilotActionKind.SetBriefStatus,
+        briefTitle: "Payments service",
+        from: AssessmentBriefStatus.Draft,
+        to: AssessmentBriefStatus.Active,
+      });
+    });
+
+    test("refuses a status the brief already has", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.SetBriefStatus, {
+          briefId: BRIEF_ID,
+          status: AssessmentBriefStatus.Active,
+        }),
+        CopilotActionNoChangeError,
+      );
+    });
+
+    test("refuses publishing an empty brief", async () => {
+      await expectRefusal(
+        runTool(
+          {
+            briefs: [
+              { ...ACTIVE_BRIEF, status: AssessmentBriefStatus.Draft, body: " " },
+            ],
+          },
+          CopilotToolName.SetBriefStatus,
+          { briefId: BRIEF_ID, status: AssessmentBriefStatus.Active },
+        ),
+        BriefNotActiveError,
+      );
+    });
+
+    test("refuses a member who is not an Owner or Admin", async () => {
+      await expectRefusal(
+        runTool({ members: PLAIN_MEMBERS }, CopilotToolName.SetBriefStatus, {
+          briefId: BRIEF_ID,
+          status: AssessmentBriefStatus.Archived,
         }),
         OrganizationRoleRequiredError,
       );

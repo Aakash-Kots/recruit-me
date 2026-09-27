@@ -646,6 +646,8 @@ export type CopilotBriefDetail = {
   title: string;
   status: AssessmentBriefStatus;
   stackTags: string[];
+  /** The GitHub template candidates start from, or null for a blank repository. */
+  templateRepositoryFullName: string | null;
   version: number;
   /** It has been sent to someone, so an edit makes a new version. */
   isIssued: boolean;

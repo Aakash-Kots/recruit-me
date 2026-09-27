@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CreateBriefForm } from "@/app/org/[orgSlug]/assessments/components/create-brief-form";
+import { NewBriefButton } from "@/app/org/[orgSlug]/assessments/components/new-brief-button";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
 import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
@@ -59,10 +59,7 @@ export default async function AssessmentsIndexLayout({
         title="Assessments"
         actions={
           ORGANIZATION_MANAGER_ROLES.includes(workspace.role) ? (
-            <CreateBriefForm
-              organizationId={workspace.organizationId}
-              orgSlug={slug}
-            />
+            <NewBriefButton organizationId={workspace.organizationId} orgSlug={slug} />
           ) : undefined
         }
         tabs={<SectionTabs label="Assessment sections" items={tabs} />}

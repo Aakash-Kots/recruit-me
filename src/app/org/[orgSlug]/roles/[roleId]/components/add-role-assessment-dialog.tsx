@@ -16,7 +16,7 @@ import {
 import { AssessmentSettingsFields } from "@/app/org/[orgSlug]/components/assessment-settings-fields";
 import {
   ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
+  ASSESSMENT_BRIEF_UNTITLED_TITLE,
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
@@ -41,7 +41,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/shadcn-components/dialog";
-import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
 import { AlertBanner } from "@/shared-components/alert-banner";
@@ -54,8 +53,13 @@ import { StatusLabel } from "@/shared-components/status-label";
 enum AddRoleAssessmentStep {
   Choose = "choose",
   Existing = "existing",
-  New = "new",
   Settings = "settings",
+}
+
+/** Where the role's brief comes from: one picked from the library, or a new blank draft. */
+enum RoleBriefSource {
+  Existing = "existing",
+  Blank = "blank",
 }
 
 // /////////////////////////////////////////////
@@ -80,7 +84,7 @@ type ChooseOptionProps = {
 };
 
 type ChooseStepProps = {
-  onChoose: (step: AddRoleAssessmentStep) => void;
+  onChoose: (source: RoleBriefSource) => void;
 };
 
 type ExistingStepProps = {
@@ -89,15 +93,6 @@ type ExistingStepProps = {
   isBusy: boolean;
   onSelect: (briefId: string) => void;
 };
-
-type NewStepProps = {
-  title: string;
-  isBusy: boolean;
-  onTitleChange: (title: string) => void;
-};
-
-/** The step that picked the brief, which the settings step goes back to and saves for. */
-type BriefStep = AddRoleAssessmentStep.Existing | AddRoleAssessmentStep.New;
 
 type StepFooterProps = {
   submitLabel: string;
@@ -114,7 +109,6 @@ type StepFooterProps = {
 const STEP_TITLES: Record<AddRoleAssessmentStep, string> = {
   [AddRoleAssessmentStep.Choose]: "Add an assessment",
   [AddRoleAssessmentStep.Existing]: "Use an existing brief",
-  [AddRoleAssessmentStep.New]: "Write a new brief",
   [AddRoleAssessmentStep.Settings]: "How this role gives it out",
 };
 
@@ -123,20 +117,18 @@ const STEP_DESCRIPTIONS: Record<AddRoleAssessmentStep, string> = {
     "Give this role's candidates a brief from your library, or start a new one.",
   [AddRoleAssessmentStep.Existing]:
     "A draft can go on the role now; it can be sent once it is made active.",
-  [AddRoleAssessmentStep.New]:
-    "The draft goes on this role straight away, then opens in the editor.",
   [AddRoleAssessmentStep.Settings]:
     "Every attempt is sent with these. Changing them later leaves attempts already sent as they were.",
 };
 
-const SETTINGS_SUBMIT_LABELS: Record<BriefStep, string> = {
-  [AddRoleAssessmentStep.Existing]: "Add to role",
-  [AddRoleAssessmentStep.New]: "Create and write it",
+const SETTINGS_SUBMIT_LABELS: Record<RoleBriefSource, string> = {
+  [RoleBriefSource.Existing]: "Add to role",
+  [RoleBriefSource.Blank]: "Create and write it",
 };
 
-const SETTINGS_BUSY_LABELS: Record<BriefStep, string> = {
-  [AddRoleAssessmentStep.Existing]: "Adding…",
-  [AddRoleAssessmentStep.New]: "Creating…",
+const SETTINGS_BUSY_LABELS: Record<RoleBriefSource, string> = {
+  [RoleBriefSource.Existing]: "Adding…",
+  [RoleBriefSource.Blank]: "Creating…",
 };
 
 // /////////////////////////////////////////////
@@ -169,13 +161,13 @@ function ChooseStep({ onChoose }: ChooseStepProps) {
         icon={ClipboardText}
         title="Use an existing brief"
         description="Pick one from your workspace library."
-        onSelect={() => onChoose(AddRoleAssessmentStep.Existing)}
+        onSelect={() => onChoose(RoleBriefSource.Existing)}
       />
       <ChooseOption
         icon={PencilSimple}
         title="Write a new brief"
-        description="Start a draft for this role."
-        onSelect={() => onChoose(AddRoleAssessmentStep.New)}
+        description="Start a blank draft for this role."
+        onSelect={() => onChoose(RoleBriefSource.Blank)}
       />
     </div>
   );
@@ -229,23 +221,6 @@ function ExistingStep({ briefs, selectedBriefId, isBusy, onSelect }: ExistingSte
   );
 }
 
-function NewStep({ title, isBusy, onTitleChange }: NewStepProps) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor="role-brief-title">Title</Label>
-      <Input
-        id="role-brief-title"
-        value={title}
-        maxLength={ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS}
-        placeholder="Build a rate-limited job queue"
-        disabled={isBusy}
-        autoFocus
-        onChange={(event) => onTitleChange(event.target.value)}
-      />
-    </div>
-  );
-}
-
 function StepFooter({
   submitLabel,
   busyLabel,
@@ -276,8 +251,8 @@ function StepFooter({
 /* Component */
 // /////////////////////////////////////////////
 
-// Writing the brief itself stays on its editor page: a new one is only titled
-// here, created already on the role with its settings, and handed to the editor.
+// Writing the brief itself stays on its editor page: a new one is created blank,
+// already on the role with its settings, and handed to the editor.
 /** Adds an assessment to a role: an existing brief or a new draft, then how the role gives it out. */
 export function AddRoleAssessmentDialog({
   organizationId,
@@ -290,8 +265,7 @@ export function AddRoleAssessmentDialog({
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState(AddRoleAssessmentStep.Choose);
   const [selectedBriefId, setSelectedBriefId] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [briefStep, setBriefStep] = useState<BriefStep>(AddRoleAssessmentStep.Existing);
+  const [briefSource, setBriefSource] = useState(RoleBriefSource.Existing);
   const [settings, setSettings] = useState<RoleAssessmentSettingsDraft>(() =>
     toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
   );
@@ -303,14 +277,24 @@ export function AddRoleAssessmentDialog({
     if (nextIsOpen) return;
     setStep(AddRoleAssessmentStep.Choose);
     setSelectedBriefId(null);
-    setTitle("");
     setSettings(toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS));
     setErrorMessage(null);
   }
 
+  function handleChoose(source: RoleBriefSource) {
+    setBriefSource(source);
+    setStep(
+      source === RoleBriefSource.Existing
+        ? AddRoleAssessmentStep.Existing
+        : AddRoleAssessmentStep.Settings,
+    );
+  }
+
   function handleBack() {
     setStep(
-      step === AddRoleAssessmentStep.Settings ? briefStep : AddRoleAssessmentStep.Choose,
+      step === AddRoleAssessmentStep.Settings && briefSource === RoleBriefSource.Existing
+        ? AddRoleAssessmentStep.Existing
+        : AddRoleAssessmentStep.Choose,
     );
     setErrorMessage(null);
   }
@@ -337,8 +321,7 @@ export function AddRoleAssessmentDialog({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
 
-    if (step === AddRoleAssessmentStep.Existing || step === AddRoleAssessmentStep.New) {
-      setBriefStep(step);
+    if (step === AddRoleAssessmentStep.Existing) {
       setStep(AddRoleAssessmentStep.Settings);
       return;
     }
@@ -346,7 +329,7 @@ export function AddRoleAssessmentDialog({
     if (step !== AddRoleAssessmentStep.Settings) return;
     const roleSettings = toRoleAssessmentSettings(settings);
 
-    if (briefStep === AddRoleAssessmentStep.Existing && selectedBriefId !== null) {
+    if (briefSource === RoleBriefSource.Existing && selectedBriefId !== null) {
       const added = await runAction(() =>
         addWorkspaceRoleAssessment({
           organizationId,
@@ -361,11 +344,11 @@ export function AddRoleAssessmentDialog({
       return;
     }
 
-    if (briefStep === AddRoleAssessmentStep.New) {
+    if (briefSource === RoleBriefSource.Blank) {
       const created = await runAction(() =>
         createWorkspaceBrief({
           organizationId,
-          title,
+          title: ASSESSMENT_BRIEF_UNTITLED_TITLE,
           role: { roleId, settings: roleSettings },
         }),
       );
@@ -386,7 +369,7 @@ export function AddRoleAssessmentDialog({
             <DialogDescription>{STEP_DESCRIPTIONS[step]}</DialogDescription>
           </DialogHeader>
 
-          {step === AddRoleAssessmentStep.Choose ? <ChooseStep onChoose={setStep} /> : null}
+          {step === AddRoleAssessmentStep.Choose ? <ChooseStep onChoose={handleChoose} /> : null}
           {step === AddRoleAssessmentStep.Existing ? (
             <ExistingStep
               briefs={availableBriefs}
@@ -394,9 +377,6 @@ export function AddRoleAssessmentDialog({
               isBusy={isBusy}
               onSelect={setSelectedBriefId}
             />
-          ) : null}
-          {step === AddRoleAssessmentStep.New ? (
-            <NewStep title={title} isBusy={isBusy} onTitleChange={setTitle} />
           ) : null}
           {step === AddRoleAssessmentStep.Settings ? (
             <div className="max-h-[60vh] overflow-y-auto pr-1">
@@ -423,19 +403,10 @@ export function AddRoleAssessmentDialog({
               onBack={handleBack}
             />
           ) : null}
-          {step === AddRoleAssessmentStep.New ? (
-            <StepFooter
-              submitLabel="Next"
-              busyLabel="Next"
-              isBusy={isBusy}
-              isSubmittable={title.trim() !== ""}
-              onBack={handleBack}
-            />
-          ) : null}
           {step === AddRoleAssessmentStep.Settings ? (
             <StepFooter
-              submitLabel={SETTINGS_SUBMIT_LABELS[briefStep]}
-              busyLabel={SETTINGS_BUSY_LABELS[briefStep]}
+              submitLabel={SETTINGS_SUBMIT_LABELS[briefSource]}
+              busyLabel={SETTINGS_BUSY_LABELS[briefSource]}
               isBusy={isBusy}
               isSubmittable
               onBack={handleBack}

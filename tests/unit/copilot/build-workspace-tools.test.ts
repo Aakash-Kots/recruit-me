@@ -727,6 +727,7 @@ describe("buildWorkspaceTools", () => {
         title: "Payments service",
         status: AssessmentBriefStatus.Active,
         stackTags: ["go"],
+        templateRepositoryFullName: null,
         version: 2,
         isIssued: true,
         roles: [{ roleId: "role_1", name: "Backend Engineer" }],

@@ -387,7 +387,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetBrief,
       description:
-        "Read one assessment brief: its status, stack, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
+        "Read one assessment brief: its status, stack, template repository, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
       inputSchema: copilotBriefInputSchema,
       execute: async (input): Promise<CopilotBriefDetail> => {
         const detail = await loadBrief({
@@ -406,6 +406,7 @@ export function buildWorkspaceTools({
           title: detail.brief.title,
           status: detail.brief.status,
           stackTags: detail.brief.stackTags,
+          templateRepositoryFullName: detail.brief.templateRepositoryFullName,
           version: detail.brief.version,
           isIssued: detail.brief.firstIssuedAt !== null,
           roles,

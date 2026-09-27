@@ -1,5 +1,7 @@
+import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
+import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleStatus } from "@/lib/enums/roles";
@@ -56,6 +58,11 @@ function describeBriefChanges(preview: BriefUpdatePreview): string {
     preview.stackTags === null
       ? null
       : `tag its stack ${preview.stackTags.to.join(", ")}`,
+    preview.templateRepository === null
+      ? null
+      : preview.templateRepository.to === null
+        ? "start candidates from a blank repository"
+        : `start candidates from ${preview.templateRepository.to}`,
   ].filter((change) => change !== null);
   return changes.join(", ");
 }
@@ -93,6 +100,10 @@ export function buildCopilotActionRetryPrompt(
       return `Add the ${preview.briefTitle} brief to the ${preview.roleName} role, given out as ${describeAssessmentTimeBudget(preview.settings).join(", ")}`;
     case CopilotActionKind.RemoveRoleAssessment:
       return `Take the ${preview.briefTitle} brief off the ${preview.roleName} role`;
+    case CopilotActionKind.SetBriefStatus:
+      return preview.to === AssessmentBriefStatus.Active
+        ? `Publish the ${preview.briefTitle} brief`
+        : `Move the ${preview.briefTitle} brief to ${ASSESSMENT_BRIEF_STATUS_LABELS[preview.to].toLowerCase()}`;
     case CopilotActionKind.UpdateRoleAssessment:
       return `On the ${preview.roleName} role's ${preview.briefTitle} assessment: ${describeRoleAssessmentChanges(preview.settings).join(", ")}`;
   }

@@ -155,6 +155,7 @@ type BriefRow = Pick<
   | "id"
   | "organizationId"
   | "title"
+  | "status"
   | "body"
   | "stackTags"
   | "templateRepositoryFullName"
@@ -298,9 +299,23 @@ const PAYMENTS_BRIEF: BriefRow = {
   id: BRIEF_ID,
   organizationId: ORGANIZATION_ID,
   title: "Payments service",
+  status: AssessmentBriefStatus.Draft,
   body: "Build a ledger.",
   stackTags: ["Go"],
   templateRepositoryFullName: "acme/payments-template",
+};
+
+const PUBLISH_BRIEF_INPUT: CopilotActionInput = {
+  kind: CopilotActionKind.SetBriefStatus,
+  briefId: BRIEF_ID,
+  status: AssessmentBriefStatus.Active,
+};
+
+const PUBLISH_BRIEF_PREVIEW: CopilotActionPreview = {
+  kind: CopilotActionKind.SetBriefStatus,
+  briefTitle: "Payments service",
+  from: AssessmentBriefStatus.Draft,
+  to: AssessmentBriefStatus.Active,
 };
 
 const ROLE_ASSESSMENT_ID = "role_assessment_1";
@@ -370,6 +385,7 @@ const EDIT_BRIEF_PREVIEW: CopilotActionPreview = {
   title: null,
   body: { from: "Build a ledger.", to: "Build a ledger with refunds." },
   stackTags: null,
+  templateRepository: null,
 };
 
 const ADD_ROLE_ASSESSMENT_INPUT: CopilotActionInput = {
@@ -1423,6 +1439,82 @@ describe("decideCopilotAction", () => {
         status: CopilotActionStatus.Failed,
         errorCode: new CopilotActionStaleError("").code,
         errorMessage: "Payments service has been edited since this was proposed",
+      });
+    });
+
+    test("an edit to the template repository carries the new one through", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.UpdateBrief,
+        input: {
+          kind: CopilotActionKind.UpdateBrief,
+          briefId: BRIEF_ID,
+          templateRepositoryFullName: null,
+        },
+        preview: {
+          ...EDIT_BRIEF_PREVIEW,
+          body: null,
+          templateRepository: { from: "acme/payments-template", to: null },
+        },
+      });
+      const staged = stageDecision({
+        briefs: [PAYMENTS_BRIEF],
+        updateResults: [[claimed], []],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateBriefMock).toHaveBeenCalledWith(
+        expect.objectContaining({ templateRepositoryFullName: null }),
+      );
+    });
+
+    test("publishes a brief through the status service", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.SetBriefStatus,
+        input: PUBLISH_BRIEF_INPUT,
+        preview: PUBLISH_BRIEF_PREVIEW,
+      });
+      const staged = stageDecision({
+        briefs: [PAYMENTS_BRIEF],
+        updateResults: [[claimed], []],
+      });
+
+      const view = await decide({
+        staged,
+        decision: CopilotActionDecision.Confirm,
+      });
+
+      expect(setBriefStatusMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        actorUserId: ACTOR_ID,
+        briefId: BRIEF_ID,
+        status: AssessmentBriefStatus.Active,
+        database: staged.fake.database,
+      });
+      expect(view.outcome).toEqual({
+        kind: CopilotActionKind.SetBriefStatus,
+        briefId: BRIEF_ID,
+        status: AssessmentBriefStatus.Active,
+      });
+    });
+
+    test("a brief whose status changed since the proposal fails the action as stale", async () => {
+      const claimed = claimedRow({
+        kind: CopilotActionKind.SetBriefStatus,
+        input: PUBLISH_BRIEF_INPUT,
+        preview: PUBLISH_BRIEF_PREVIEW,
+      });
+      const staged = stageDecision({
+        briefs: [{ ...PAYMENTS_BRIEF, status: AssessmentBriefStatus.Archived }],
+        updateResults: [[claimed]],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(setBriefStatusMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorMessage: "Payments service is now archived",
       });
     });
 

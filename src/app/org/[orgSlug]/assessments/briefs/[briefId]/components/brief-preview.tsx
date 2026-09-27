@@ -1,7 +1,16 @@
-import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+"use client";
+
+import { useState } from "react";
 import { StatusTone } from "@/lib/enums/status";
-import type { AssessmentBriefDetail } from "@/lib/types/assessments";
-import { ListBox, ListBoxHeader } from "@/shared-components/list-box";
+import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
+import type { BriefRoleAssessment } from "@/lib/types/roles";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shadcn-components/select";
 import { MarkdownContent } from "@/shared-components/markdown-content";
 import { StatusLabel } from "@/shared-components/status-label";
 
@@ -11,58 +20,112 @@ import { StatusLabel } from "@/shared-components/status-label";
 
 type BriefPreviewProps = {
   workspaceName: string;
-  detail: AssessmentBriefDetail;
+  title: string;
+  body: string;
+  stackTags: readonly string[];
+  /** The roles giving the brief out, each of which sends it with its own time budget. */
+  briefRoles: readonly BriefRoleAssessment[];
 };
+
+type PreviewRolePickerProps = {
+  briefRoles: readonly BriefRoleAssessment[];
+  roleAssessmentId: string;
+  onChange: (roleAssessmentId: string) => void;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+/** Picks which role's delivery settings the preview is read under. */
+function PreviewRolePicker({
+  briefRoles,
+  roleAssessmentId,
+  onChange,
+}: PreviewRolePickerProps) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="text-muted-foreground">Preview as</span>
+      <Select value={roleAssessmentId} onValueChange={onChange}>
+        <SelectTrigger size="sm" className="cursor-pointer" aria-label="Preview as role">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {briefRoles.map(({ roleName, roleAssessment }) => (
+            <SelectItem
+              key={roleAssessment.id}
+              value={roleAssessment.id}
+              className="cursor-pointer"
+            >
+              {roleName}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// The saved body, not the editor's buffer: "what the candidate will see" ought
-// to mean what is actually stored, and it keeps the Markdown parser on the
-// server. Saving refreshes the page, which is what updates this. The time budget
-// and the disclosure depend on the role that sends it, so they are left out.
-/** The brief as the candidate reads it. */
-export function BriefPreview({ workspaceName, detail }: BriefPreviewProps) {
+// The text on screen, not the last save, so the author reads exactly what a
+// candidate would if they published now.
+/** The brief as a candidate reads it, under one role's time budget. */
+export function BriefPreview({
+  workspaceName,
+  title,
+  body,
+  stackTags,
+  briefRoles,
+}: BriefPreviewProps) {
+  const [chosenRoleAssessmentId, setChosenRoleAssessmentId] = useState<string | null>(null);
+  const chosen =
+    briefRoles.find(({ roleAssessment }) => roleAssessment.id === chosenRoleAssessmentId) ??
+    briefRoles[0];
+
   return (
-    <ListBox>
-      <ListBoxHeader
-        variant={ListBoxHeaderVariant.Title}
-        title="What the candidate will see"
-      />
+    <article className="flex flex-col gap-4">
+      {chosen === undefined ? null : (
+        <PreviewRolePicker
+          briefRoles={briefRoles}
+          roleAssessmentId={chosen.roleAssessment.id}
+          onChange={setChosenRoleAssessmentId}
+        />
+      )}
 
-      <p className="border-border text-muted-foreground border-b px-4 py-2 text-xs">
-        Showing the last saved version
-      </p>
-
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-2">
         <span className="text-muted-foreground text-xs">{workspaceName}</span>
-        <h3 className="text-lg font-semibold tracking-tight">
-          {detail.brief.title}
-        </h3>
-        {detail.brief.stackTags.length === 0 ? null : (
+        <h2 className="text-2xl font-semibold tracking-tight">
+          {title.trim() === "" ? "Untitled" : title}
+        </h2>
+        {chosen === undefined ? null : (
+          <p className="text-muted-foreground font-mono text-xs">
+            {describeAssessmentSettings(chosen.roleAssessment.settings).join(" · ")}
+          </p>
+        )}
+        {stackTags.length === 0 ? null : (
           <div className="flex flex-wrap gap-1.5">
-            {detail.brief.stackTags.map((tag) => (
+            {stackTags.map((tag) => (
               <StatusLabel key={tag} tone={StatusTone.Gray} label={tag} />
             ))}
           </div>
         )}
-
-        <div className="border-border border-t pt-3">
-          {detail.body.trim() === "" ? (
-            <p className="text-muted-foreground text-sm">
-              Nothing written yet.
-            </p>
-          ) : (
-            <MarkdownContent content={detail.body} />
-          )}
-        </div>
-
-        <p className="text-muted-foreground text-sm text-pretty">
-          Using AI tools is expected. How you work with them counts, so be
-          ready to explain the choices behind what you submit.
-        </p>
       </div>
-    </ListBox>
+
+      <div className="border-border border-t pt-4">
+        {body.trim() === "" ? (
+          <p className="text-muted-foreground text-sm">Nothing written yet.</p>
+        ) : (
+          <MarkdownContent content={body} />
+        )}
+      </div>
+
+      <p className="text-muted-foreground border-border border-t pt-4 text-sm text-pretty">
+        Using AI tools is expected. How you work with them counts, so be ready to
+        explain the choices behind what you submit.
+      </p>
+    </article>
   );
 }

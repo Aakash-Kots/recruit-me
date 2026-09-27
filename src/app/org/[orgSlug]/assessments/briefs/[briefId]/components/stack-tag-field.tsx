@@ -7,8 +7,6 @@ import {
   ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS,
 } from "@/lib/constants/assessments";
 import { Badge } from "@/shadcn-components/badge";
-import { Input } from "@/shadcn-components/input";
-import { Label } from "@/shadcn-components/label";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -24,60 +22,64 @@ type StackTagFieldProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Collects the stack a brief is written against, one tag at a time. */
+// Enter, a comma and leaving the field all commit what was typed, so a tag is
+// never silently dropped; a tag already listed in any casing is not added twice.
+/** Collects the stack a brief is written against as inline chips. */
 export function StackTagField({ tags, isBusy, onChange }: StackTagFieldProps) {
   const [draft, setDraft] = useState("");
+  const isFull = tags.length >= ASSESSMENT_BRIEF_MAX_STACK_TAGS;
+
+  function commitDraft() {
+    const tag = draft.trim();
+    setDraft("");
+    if (tag === "" || isFull) return;
+    if (tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) return;
+    onChange([...tags, tag]);
+  }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== "Enter") return;
-    // Enter would otherwise submit the form around this field rather than
-    // adding the tag that was just typed.
+    if (event.key === "Backspace" && draft === "" && tags.length > 0) {
+      onChange(tags.slice(0, -1));
+      return;
+    }
+    if (event.key !== "Enter" && event.key !== ",") return;
     event.preventDefault();
-
-    const tag = draft.trim();
-    if (tag === "" || tags.includes(tag)) return;
-    if (tags.length >= ASSESSMENT_BRIEF_MAX_STACK_TAGS) return;
-
-    onChange([...tags, tag]);
-    setDraft("");
+    commitDraft();
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor="brief-stack-tag">Stack</Label>
-      <Input
-        id="brief-stack-tag"
-        value={draft}
-        maxLength={ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS}
-        placeholder="TypeScript, then Enter"
-        disabled={isBusy || tags.length >= ASSESSMENT_BRIEF_MAX_STACK_TAGS}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={handleKeyDown}
-      />
+    <div className="flex flex-wrap items-center gap-1.5">
+      {tags.map((tag) => (
+        <Badge
+          key={tag}
+          variant="outline"
+          className="border-border text-muted-foreground h-6 gap-1 rounded-full pr-1 pl-2.5 text-xs font-medium"
+        >
+          {tag}
+          <button
+            type="button"
+            aria-label={`Remove ${tag}`}
+            disabled={isBusy}
+            className="hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-4 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed"
+            onClick={() => onChange(tags.filter((candidate) => candidate !== tag))}
+          >
+            <X aria-hidden className="size-3" />
+          </button>
+        </Badge>
+      ))}
 
-      {tags.length === 0 ? null : (
-        <div className="flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <Badge
-              key={tag}
-              variant="outline"
-              className="border-border text-muted-foreground h-5.5 gap-1 rounded-full pr-1 pl-2 text-xs font-medium"
-            >
-              {tag}
-              <button
-                type="button"
-                aria-label={`Remove ${tag}`}
-                disabled={isBusy}
-                className="hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-4 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed"
-                onClick={() =>
-                  onChange(tags.filter((candidate) => candidate !== tag))
-                }
-              >
-                <X aria-hidden className="size-3" />
-              </button>
-            </Badge>
-          ))}
-        </div>
+      {isFull ? null : (
+        <input
+          aria-label="Add a stack tag"
+          value={draft}
+          maxLength={ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS}
+          placeholder={tags.length === 0 ? "Add the stack, e.g. TypeScript" : "Add"}
+          disabled={isBusy}
+          className="placeholder:text-muted-foreground/70 h-6 min-w-24 flex-1 bg-transparent text-xs outline-none"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={commitDraft}
+        />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { PaperPlaneTilt } from "@phosphor-icons/react/ssr";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-header";
 import { BriefSectionTabs } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-section-tabs";
 import { BriefCohortFilterRow } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-cohort-filter-row";
@@ -18,7 +18,11 @@ import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
 import { readBriefInsightsUrlState } from "@/lib/helpers/assessments/read-brief-insights-url-state";
 import { resolveEarliestRefreshAt } from "@/lib/helpers/assessments/resolve-earliest-refresh-at";
-import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgBriefRoute,
+  buildOrgRoute,
+  buildOrgTabRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import type {
   AssessmentSummary,
   BriefInsightsRawSearchParams,
@@ -104,6 +108,9 @@ export async function BriefInsightsPanel({
     (total, option) => total + option.assessmentCount,
     0,
   );
+  // Until the brief is sent there is nothing to read here, and its tabs are hidden,
+  // so a manager would have no way back to the editor.
+  if (isManager && sentCount === 0) redirect(buildOrgBriefRoute({ slug: orgSlug, briefId }));
   const briefsRoute = buildOrgTabRoute({
     slug: orgSlug,
     section: OrgSection.Assessments,
@@ -128,7 +135,7 @@ export async function BriefInsightsPanel({
         brief={insights.brief}
         canChangeStatus={isManager}
         tabs={
-          isManager ? (
+          isManager && sentCount > 0 ? (
             <BriefSectionTabs orgSlug={orgSlug} briefId={briefId} sentCount={sentCount} />
           ) : undefined
         }

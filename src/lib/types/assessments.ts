@@ -12,6 +12,8 @@ import type {
   AssessmentTimeWindowKind,
   BriefCohortSegment,
   BriefFunnelOutcome,
+  BriefReadinessCheck,
+  BriefSection,
   CheckRunConclusion,
   CheckRunStatus,
   PullRequestCiVerdict,
@@ -836,6 +838,46 @@ export type BriefEditorDraft = {
   body: string;
   stackTags: readonly string[];
   templateRepositoryFullName: string;
+};
+
+/** A canonical brief section's heading and the guidance shown while writing it. */
+export type BriefSectionDefinition = {
+  section: BriefSection;
+  heading: string;
+  placeholder: string;
+  tip: string;
+};
+
+// Whitespace around the text is kept apart from it, so an edited section can be
+// written back without disturbing the spacing the rest of the body was saved with.
+/** One `##` block of a brief body, holding exactly the characters it was split from. */
+export type BriefSectionBlock = {
+  headingLine: string | null;
+  heading: string | null;
+  section: BriefSection | null;
+  leading: string;
+  text: string;
+  trailing: string;
+};
+
+/** Where to put a canonical section the body does not have yet. */
+export type InsertBriefSectionInput = {
+  blocks: readonly BriefSectionBlock[];
+  section: BriefSection;
+};
+
+/** What a brief's readiness checklist is judged from. */
+export type AssessBriefReadinessInput = {
+  title: string;
+  body: string;
+  roleCount: number;
+};
+
+/** One advisory checklist item for a brief. */
+export type BriefReadinessItem = {
+  check: BriefReadinessCheck;
+  label: string;
+  isMet: boolean;
 };
 
 // Numbers stay as typed strings, the way the inputs hold them, so a cleared

@@ -1,6 +1,6 @@
 import { ClipboardText } from "@phosphor-icons/react/ssr";
 import { BriefList } from "@/app/org/[orgSlug]/assessments/components/brief-list";
-import { CreateBriefForm } from "@/app/org/[orgSlug]/assessments/components/create-brief-form";
+import { NewBriefButton } from "@/app/org/[orgSlug]/assessments/components/new-brief-button";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { requireWorkspace } from "@/server/organizations";
@@ -30,11 +30,8 @@ export async function BriefsPanel({ orgSlug }: BriefsPanelProps) {
     actorUserId: workspace.userId,
   });
   const canEditBriefs = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
-  const createBriefForm = canEditBriefs ? (
-    <CreateBriefForm
-      organizationId={workspace.organizationId}
-      orgSlug={orgSlug}
-    />
+  const newBriefButton = canEditBriefs ? (
+    <NewBriefButton organizationId={workspace.organizationId} orgSlug={orgSlug} />
   ) : undefined;
 
   return (
@@ -51,7 +48,7 @@ export async function BriefsPanel({ orgSlug }: BriefsPanelProps) {
             icon={ClipboardText}
             title="No briefs yet"
             description="A brief is the project you ask candidates to build. Write one, then send it to a lead."
-            action={createBriefForm}
+            action={newBriefButton}
             placement={EmptyStatePlacement.InBox}
           />
         </ListBox>

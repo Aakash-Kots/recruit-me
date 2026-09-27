@@ -4550,6 +4550,11 @@ export const updateBriefInputSchema = z
     stackTags: copilotBriefStackTagsSchema
       .nullable()
       .describe("The full new list of tags; null keeps them."),
+    templateRepositoryFullName: z
+      .string()
+      .max(200)
+      .nullable()
+      .describe("owner/name of a GitHub template repository candidates start from; an empty string for a blank repository; null keeps it."),
   })
   .superRefine((input, context) => {
     if (input.body !== null && input.bodyEdits !== null) {
@@ -4561,6 +4566,17 @@ export const updateBriefInputSchema = z
     }
   });
 export type UpdateBriefToolInput = z.infer<typeof updateBriefInputSchema>;
+
+/** Propose publishing a brief, taking it back to draft, or archiving it. */
+export const setBriefStatusInputSchema = z.object({
+  briefId: copilotEntityIdSchema.describe(
+    "The brief's id, from search_workspace, list_briefs or the pinned context.",
+  ),
+  status: z
+    .enum(AssessmentBriefStatus)
+    .describe("active publishes it so roles can send it, draft takes it back, archived retires it."),
+});
+export type SetBriefStatusToolInput = z.infer<typeof setBriefStatusInputSchema>;
 
 /** The role and brief that name one of a role's assessments. */
 export const copilotRoleAssessmentInputSchema = z.object({
@@ -4740,6 +4756,8 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     title: z.string().optional(),
     body: z.string().optional(),
     stackTags: z.array(z.string()).optional(),
+    /** Null starts candidates from a blank repository. */
+    templateRepositoryFullName: z.string().nullable().optional(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.AddRoleAssessment),
@@ -4757,6 +4775,11 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotActionKind.UpdateRoleAssessment),
     roleAssessmentId: z.string(),
     settings: roleAssessmentSettingsSchema,
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetBriefStatus),
+    briefId: z.string(),
+    status: z.enum(AssessmentBriefStatus),
   }),
 ]);
 export type CopilotActionInput = z.infer<typeof copilotActionInputSchema>;
@@ -4873,6 +4896,11 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     stackTags: z
       .object({ from: z.array(z.string()), to: z.array(z.string()) })
       .nullable(),
+    /** Defaulted so previews stored before template edits still parse. */
+    templateRepository: z
+      .object({ from: z.string().nullable(), to: z.string().nullable() })
+      .nullable()
+      .default(null),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.AddRoleAssessment),
@@ -4897,6 +4925,13 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
       from: roleAssessmentSettingsSchema,
       to: roleAssessmentSettingsSchema,
     }),
+  }),
+  // The from side is checked on confirm, so a status changed meanwhile goes stale.
+  z.object({
+    kind: z.literal(CopilotActionKind.SetBriefStatus),
+    briefTitle: z.string(),
+    from: z.enum(AssessmentBriefStatus),
+    to: z.enum(AssessmentBriefStatus),
   }),
 ]);
 export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
@@ -4969,6 +5004,11 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotActionKind.UpdateRoleAssessment),
     roleId: z.string(),
     briefId: z.string(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetBriefStatus),
+    briefId: z.string(),
+    status: z.enum(AssessmentBriefStatus),
   }),
 ]);
 export type CopilotActionOutcome = z.infer<typeof copilotActionOutcomeSchema>;

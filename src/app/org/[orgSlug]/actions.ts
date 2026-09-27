@@ -57,6 +57,7 @@ import { completeAssessment } from "@/server/services/assessments/complete-asses
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
 import { sendAssessmentFromSearch } from "@/server/services/assessments/send-assessment-from-search";
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
+import { publishBrief } from "@/server/services/assessment-briefs/publish-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
 import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
@@ -405,6 +406,21 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
   schema: updateBriefSchema,
   handler: ({ input, user }) =>
     updateBrief({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      briefId: input.briefId,
+      title: input.title,
+      body: input.body,
+      stackTags: input.stackTags,
+      templateRepositoryFullName: input.templateRepositoryFullName,
+    }),
+});
+
+/** Save the brief on screen and make it active in one step. */
+export const publishWorkspaceBrief = createAuthenticatedAction({
+  schema: updateBriefSchema,
+  handler: ({ input, user }) =>
+    publishBrief({
       organizationId: input.organizationId,
       actorUserId: user.id,
       briefId: input.briefId,

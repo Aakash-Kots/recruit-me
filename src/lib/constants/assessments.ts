@@ -9,6 +9,8 @@ import {
   AssessmentTimeWindowKind,
   BriefCohortSegment,
   BriefFunnelOutcome,
+  BriefReadinessCheck,
+  BriefSection,
   CheckRunConclusion,
   DashboardAudience,
   PullRequestCiVerdict,
@@ -21,6 +23,7 @@ import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type {
   AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
+  BriefSectionDefinition,
 } from "@/lib/types/assessments";
 import type { StatePillTone } from "@/lib/types/status";
 
@@ -33,6 +36,52 @@ export const ASSESSMENT_BRIEF_EDITOR_NOTES: readonly string[] = [
   "Assume the candidate will use AI tools. Ask for things that survive that: how ambiguity was handled, why a design was chosen, what the tests prove.",
   "Keep it to what a strong candidate finishes in the hours you state. Longer take-homes are finished by people with free weekends, not by better engineers.",
 ];
+
+/** The canonical sections a brief is written in, in the order they appear. */
+export const ASSESSMENT_BRIEF_SECTIONS: readonly BriefSectionDefinition[] = [
+  {
+    section: BriefSection.WhatToBuild,
+    heading: "What to build",
+    placeholder:
+      "The problem, where the candidate starts from, and what done looks like.",
+    tip: "Keep it to what a strong candidate finishes in the hours you state. Longer take-homes are finished by people with free weekends, not by better engineers.",
+  },
+  {
+    section: BriefSection.OutOfScope,
+    heading: "Out of scope",
+    placeholder: "What they can skip, so the hours go where you want them.",
+    tip: "Naming what not to build stops candidates gold-plating the parts you do not care about.",
+  },
+  {
+    section: BriefSection.WhatToSubmit,
+    heading: "What to submit",
+    placeholder:
+      "What they hand in: the code, how to run it, and a short write-up of their trade-offs.",
+    tip: "Ask for a short write-up of the choices made. It is the part of a take-home AI cannot do for them.",
+  },
+  {
+    section: BriefSection.WhatWeLookAt,
+    heading: "What we'll look at",
+    placeholder:
+      "How it will be judged: the decisions, what the tests prove, how they worked with AI.",
+    tip: "Assume the candidate will use AI tools. Ask for things that survive that: how ambiguity was handled, why a design was chosen, what the tests prove.",
+  },
+];
+
+/** The label each readiness checklist item is shown with. */
+export const ASSESSMENT_BRIEF_READINESS_LABELS: Record<BriefReadinessCheck, string> = {
+  [BriefReadinessCheck.Title]: "Title",
+  [BriefReadinessCheck.WhatToBuild]: "What to build",
+  [BriefReadinessCheck.WhatToSubmit]: "What to submit",
+  [BriefReadinessCheck.WhatWeLookAt]: "How it's judged",
+  [BriefReadinessCheck.OnRole]: "On a role",
+};
+
+/** How long the brief editor waits after the last keystroke before autosaving. */
+export const ASSESSMENT_BRIEF_AUTOSAVE_DELAY_MS = 1000;
+
+/** The title a brief started without the copilot is created with. */
+export const ASSESSMENT_BRIEF_UNTITLED_TITLE = "Untitled brief";
 
 /** Longest brief title accepted, in characters. */
 export const ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS = 120;
@@ -81,7 +130,7 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
   timeLimitMinutes: null,
   startWindowHours: null,
-  environment: AssessmentEnvironment.Local,
+  environment: AssessmentEnvironment.OwnHarness,
   enabledEvals: Object.values(AssessmentEval),
 };
 

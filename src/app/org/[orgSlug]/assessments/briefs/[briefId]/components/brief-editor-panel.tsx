@@ -1,8 +1,6 @@
 import { notFound } from "next/navigation";
-import { BriefEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor";
-import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-header";
-import { BriefPreview } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview";
 import { BriefSectionTabs } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-section-tabs";
+import { BriefStudio } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-studio";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { BriefView } from "@/lib/enums/assessments";
 import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
@@ -14,7 +12,9 @@ import {
 } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspaceRole } from "@/server/organizations";
 import { countBriefAssessments } from "@/server/services/assessment-briefs/count-brief-assessments";
+import { listBriefRoles } from "@/server/services/assessment-briefs/list-brief-roles";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
+import { listRoles } from "@/server/services/roles/list-roles";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 
 // /////////////////////////////////////////////
@@ -33,7 +33,7 @@ type BriefEditorPanelProps = {
 // Stricter than the read services on purpose: `loadBrief` stays member-level so
 // issuing an assessment can read a brief, but authoring one is a manager's job;
 // a member following a brief link lands on its Insights instead.
-/** Gates access and frames the things a brief is edited into. */
+/** Gates access and loads the brief and its roles for the studio. */
 export async function BriefEditorPanel({
   orgSlug,
   briefId,
@@ -48,60 +48,59 @@ export async function BriefEditorPanel({
     ORGANIZATION_MANAGER_ROLES,
     buildOrgBriefRoute({ slug: orgSlug, briefId, view: BriefView.Insights }),
   );
+  const scope = {
+    organizationId: workspace.organizationId,
+    actorUserId: workspace.userId,
+  };
 
-  const [detail, sentCount] = await Promise.all([
-    loadBrief({
-      organizationId: workspace.organizationId,
-      actorUserId: workspace.userId,
-      briefId,
-    }).catch((error: unknown) => {
+  const [detail, sentCount, briefRoles, roles] = await Promise.all([
+    loadBrief({ ...scope, briefId }).catch((error: unknown) => {
       if (error instanceof BriefNotFoundError) notFound();
       throw error;
     }),
-    countBriefAssessments({
-      organizationId: workspace.organizationId,
-      actorUserId: workspace.userId,
-      briefId,
-    }),
+    countBriefAssessments({ ...scope, briefId }),
+    listBriefRoles({ ...scope, briefId }),
+    listRoles(scope),
   ]);
 
+  const briefRoleIds = new Set(
+    briefRoles.map((entry) => entry.roleAssessment.roleId),
+  );
+  const availableRoles = roles
+    .filter((role) => !briefRoleIds.has(role.id))
+    .map((role) => ({ roleId: role.id, name: role.name }));
+
   return (
-    <div className="flex w-full flex-col gap-6">
+    <>
       <BreadcrumbTrailSetter
         items={[
           {
             label: "Assessments",
-            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Assessments }),
+            href: buildOrgRoute({
+              slug: orgSlug,
+              section: OrgSection.Assessments,
+            }),
           },
           { label: "Briefs", href: briefsRoute },
           { label: detail.brief.title, href: null },
         ]}
       />
-
-      <BriefEditorHeader
+      <BriefStudio
         organizationId={workspace.organizationId}
-        brief={detail.brief}
-        canChangeStatus
+        workspaceName={workspace.organizationName}
+        detail={detail}
+        briefRoles={briefRoles}
+        availableRoles={availableRoles}
         tabs={
-          <BriefSectionTabs orgSlug={orgSlug} briefId={briefId} sentCount={sentCount} />
+          sentCount > 0 ? (
+            <BriefSectionTabs
+              orgSlug={orgSlug}
+              briefId={briefId}
+              sentCount={sentCount}
+            />
+          ) : undefined
         }
       />
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-w-0">
-          <BriefEditor
-            organizationId={workspace.organizationId}
-            detail={detail}
-          />
-        </div>
-
-        <div className="min-w-0 lg:sticky lg:top-20">
-          <BriefPreview
-            workspaceName={workspace.organizationName}
-            detail={detail}
-          />
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

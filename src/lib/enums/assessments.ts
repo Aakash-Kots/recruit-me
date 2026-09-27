@@ -290,3 +290,40 @@ export enum IssueAssessmentTargetKind {
   Lead = "lead",
   Role = "role",
 }
+
+// TS-only: the canonical `##` sections a brief body is written in. The body stays
+// one Markdown string; these name the headings the editor and copilot write.
+/** One canonical section of a brief body. */
+export enum BriefSection {
+  WhatToBuild = "what_to_build",
+  OutOfScope = "out_of_scope",
+  WhatToSubmit = "what_to_submit",
+  WhatWeLookAt = "what_we_look_at",
+}
+
+// TS-only: advisory, never a gate. Only an empty body blocks making a brief active.
+/** One item on a brief's readiness checklist. */
+export enum BriefReadinessCheck {
+  Title = "title",
+  WhatToBuild = "what_to_build",
+  WhatToSubmit = "what_to_submit",
+  WhatWeLookAt = "what_we_look_at",
+  OnRole = "on_role",
+}
+
+// TS-only: how a never-issued brief's autosave is going.
+/** Where a brief's autosave stands. */
+export enum BriefAutosaveStatus {
+  Idle = "idle",
+  Pending = "pending",
+  Saving = "saving",
+  Saved = "saved",
+  Failed = "failed",
+}
+
+// TS-only: whether candidates start from an empty repository or a template.
+/** What a brief's provisioned repository starts from. */
+export enum BriefRepositorySource {
+  Blank = "blank",
+  Template = "template",
+}

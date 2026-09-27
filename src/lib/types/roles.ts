@@ -75,6 +75,12 @@ export type RoleName = {
   name: string;
 };
 
+/** One role giving out a brief, named, with how it gives the brief out. */
+export type BriefRoleAssessment = {
+  roleName: string;
+  roleAssessment: RoleAssessmentSummary;
+};
+
 /** The assessments one role gives out, in the role's order. */
 export type RoleAssessments = {
   roleId: string;

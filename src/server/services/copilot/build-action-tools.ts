@@ -1,6 +1,7 @@
 import { and, count, eq, notInArray } from "drizzle-orm";
 import {
   ASSESSMENT_BRIEF_EDITOR_NOTES,
+  ASSESSMENT_BRIEF_STATUS_LABELS,
   ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
   ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_TERMINAL_STATUSES,
@@ -61,6 +62,7 @@ import {
   createBriefInputSchema,
   createRoleInputSchema,
   issueAssessmentInputSchema,
+  setBriefStatusInputSchema,
   setLeadStatusInputSchema,
   shortlistCandidateInputSchema,
   updateBriefInputSchema,
@@ -83,6 +85,7 @@ import {
 } from "@/server/db/schema";
 import type { AssessmentBrief, Lead, Role } from "@/server/db/types";
 import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
+import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { proposeCopilotAction } from "@/server/services/copilot/propose-copilot-action";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -683,7 +686,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.UpdateBrief,
       description:
-        "Propose editing an assessment brief's title, body or stack tags. Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_brief's body and appearing there once; pass a whole body only when get_brief showed all of it. How a role gives the brief out is not part of the brief; use update_role_assessment for that. If the brief has been sent, saving makes a new version and sent assessments keep theirs. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose editing an assessment brief's title, body, stack tags or template repository. Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_brief's body and appearing there once; pass a whole body only when get_brief showed all of it. How a role gives the brief out is not part of the brief; use update_role_assessment for that. If the brief has been sent, saving makes a new version and sent assessments keep theirs. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateBriefInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -718,10 +721,32 @@ export function buildActionTools({
           input.stackTags.join("\n") !== current.stackTags.join("\n")
             ? input.stackTags
             : undefined;
+        // Checked now rather than at confirm, so a typo reaches the model while it
+        // can still fix it; GitHub's own casing is what gets stored.
+        const requestedTemplate =
+          input.templateRepositoryFullName === null
+            ? undefined
+            : input.templateRepositoryFullName.trim() || null;
+        const checkedTemplate =
+          requestedTemplate === undefined || requestedTemplate === null
+            ? requestedTemplate
+            : (
+                await validateTemplateRepository({
+                  organizationId,
+                  actorUserId,
+                  templateRepositoryFullName: requestedTemplate,
+                  database,
+                })
+              ).fullName;
+        const templateRepositoryFullName =
+          checkedTemplate !== current.templateRepositoryFullName
+            ? checkedTemplate
+            : undefined;
         if (
           title === undefined &&
           body === undefined &&
-          stackTags === undefined
+          stackTags === undefined &&
+          templateRepositoryFullName === undefined
         ) {
           throw new CopilotActionNoChangeError(
             `${current.title} already reads that way`,
@@ -732,6 +757,9 @@ export function buildActionTools({
           title === undefined ? null : `retitle it ${title}`,
           body === undefined ? null : "edit its body",
           stackTags === undefined ? null : "retag its stack",
+          templateRepositoryFullName === undefined
+            ? null
+            : "change its starting repository",
         ].filter((change) => change !== null);
         return propose({
           callId: context.callId,
@@ -741,6 +769,7 @@ export function buildActionTools({
             title,
             body,
             stackTags,
+            templateRepositoryFullName,
           },
           preview: {
             kind: CopilotActionKind.UpdateBrief,
@@ -753,8 +782,61 @@ export function buildActionTools({
               stackTags === undefined
                 ? null
                 : { from: current.stackTags, to: stackTags },
+            templateRepository:
+              templateRepositoryFullName === undefined
+                ? null
+                : {
+                    from: current.templateRepositoryFullName,
+                    to: templateRepositoryFullName,
+                  },
           },
           summary: `On ${current.title}: ${changes.join(", ")}`,
+        });
+      },
+    }),
+    defineTool({
+      name: CopilotToolName.SetBriefStatus,
+      description:
+        "Propose publishing an assessment brief (active) so roles can send it, taking it back to draft, or archiving it. Save any edits first with update_brief; an empty brief cannot be published. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+      inputSchema: setBriefStatusInputSchema,
+      execute: async (input, context) => {
+        await assertManager();
+        const current = await findBriefForOrganization({
+          organizationId,
+          briefId: input.briefId,
+          database,
+        });
+        if (current === null) throw new BriefNotFoundError();
+        const from = toAssessmentBriefStatus(current.status);
+        if (from === input.status) {
+          throw new CopilotActionNoChangeError(
+            `${current.title} is already ${ASSESSMENT_BRIEF_STATUS_LABELS[from].toLowerCase()}`,
+          );
+        }
+        if (
+          input.status === AssessmentBriefStatus.Active &&
+          current.body.trim() === ""
+        ) {
+          throw new BriefNotActiveError("Write the brief before publishing it");
+        }
+
+        return propose({
+          callId: context.callId,
+          input: {
+            kind: CopilotActionKind.SetBriefStatus,
+            briefId: current.id,
+            status: input.status,
+          },
+          preview: {
+            kind: CopilotActionKind.SetBriefStatus,
+            briefTitle: current.title,
+            from,
+            to: input.status,
+          },
+          summary:
+            input.status === AssessmentBriefStatus.Active
+              ? `Publish ${current.title}`
+              : `Move ${current.title} to ${ASSESSMENT_BRIEF_STATUS_LABELS[input.status].toLowerCase()}`,
         });
       },
     }),
