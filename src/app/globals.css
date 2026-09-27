@@ -197,22 +197,24 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  /* A dark gray page rather than near-black; every raised surface steps up
+     from it so cards and menus still read as lifted. */
+  --background: oklch(0.18 0 0); /* #121212 */
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.29 0 0); /* #2b2b2b */
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.29 0 0); /* #2b2b2b */
   --popover-foreground: oklch(0.985 0 0);
 
   --primary: oklch(0.695 0.181 145.621); /* #3fb950 */
   --primary-foreground: oklch(0.18 0.036 153.786); /* #04160a */
 
-  --secondary: oklch(0.269 0 0);
+  --secondary: oklch(0.32 0 0); /* #333333 */
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted: oklch(0.32 0 0); /* #333333 */
+  --muted-foreground: oklch(0.74 0 0);
 
-  --accent: oklch(0.26 0.053 150.279); /* #0e2b16 */
+  --accent: oklch(0.33 0.06 150); /* #1c3e24 */
   --accent-foreground: oklch(0.907 0.112 146.344); /* #aff5b4 */
 
   --destructive: oklch(0.704 0.191 22.216);
@@ -221,7 +223,7 @@
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.695 0.181 145.621); /* #3fb950 */
 
-  --glass: oklch(0.205 0 0 / 55%);
+  --glass: oklch(0.29 0 0 / 55%);
   --glass-border: oklch(1 0 0 / 8%);
   --glass-highlight: oklch(1 0 0 / 12%);
 
@@ -231,13 +233,14 @@
   --chart-4: oklch(0.762 0.212 145.617); /* #39d353 */
   --chart-5: oklch(0.907 0.112 146.344); /* #aff5b4 */
 
-  --contrib-0: oklch(0.22 0.016 256.816); /* #161b22 */
+  --contrib-0: oklch(0.34 0 0); /* #383838 */
   --contrib-1: oklch(0.344 0.073 156.73); /* #0e4429 */
   --contrib-2: oklch(0.4678 0.1263 150.862); /* #006d32 */
   --contrib-3: oklch(0.637 0.178 146.245); /* #26a641 */
   --contrib-4: oklch(0.762 0.212 145.617); /* #39d353 */
 
-  --sidebar: var(--card);
+  /* The sidebar shares the page surface; its border alone divides the two. */
+  --sidebar: var(--background);
 
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to
@@ -270,7 +273,7 @@
   /* Redeclared so each alias resolves against this theme's terminal steps;
      fills are translucent tints, pills are Primer's solid dark values. */
   --status-green: var(--terminal-ansi-green); /* #3fb950 */
-  --status-green-muted: var(--accent); /* #0e2b16 */
+  --status-green-muted: var(--accent); /* #1c3e24 */
   --status-amber: var(--terminal-ansi-yellow); /* #d29922 */
   --status-amber-muted: color-mix(in oklch, var(--status-amber) 15%, transparent);
   --status-purple: var(--terminal-ansi-magenta); /* #bc8cff */
