@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 import { AssessmentAnswerCardReveal } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-answer-card-reveal";
 import {
-  AssessmentApproachCard,
-  AssessmentApproachDetail,
-} from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-approach-section";
-import {
   AssessmentDeliveredCard,
   AssessmentDeliveredDetail,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
@@ -265,7 +261,6 @@ export async function AssessmentDetailBody({
   )
     ? workbench
     : null;
-  const reasoning = agentWorkbench?.reasoning ?? null;
   // Instrumented work always has a process to tell, so its cards hold their
   // place as pending until activity lands; local work never captures one.
   const showsProcess =
@@ -298,19 +293,6 @@ export async function AssessmentDetailBody({
     },
     ...(showsProcess
       ? ([
-          {
-            section: AssessmentDetailSection.Approach,
-            card: (
-              <AssessmentApproachCard
-                reasoning={reasoning}
-                isStillWorking={isStillWorking}
-              />
-            ),
-            detail:
-              reasoning === null || reasoning.nodes.length === 0 ? null : (
-                <AssessmentApproachDetail reasoning={reasoning} />
-              ),
-          },
           {
             section: AssessmentDetailSection.WorkingWithAi,
             card: (

@@ -19,7 +19,6 @@ import type {
   WorkbenchDisclosure,
   WorkbenchSessionSummary,
 } from "@/lib/types/workbench";
-import { loadLatestReasoningSnapshot } from "@/server/services/workbench/load-latest-reasoning-snapshot";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
@@ -61,7 +60,6 @@ export async function loadWorkbenchDisclosure({
     sessionEventRow,
     promptRows,
     sessionRows,
-    reasoning,
     repositoryRow,
     settingsChangeRow,
     disclosureRow,
@@ -108,7 +106,6 @@ export async function loadWorkbenchDisclosure({
       )
       .where(eq(assessmentAgentSession.assessmentId, assessmentId))
       .orderBy(asc(assessmentAgentSession.createdAt)),
-    loadLatestReasoningSnapshot({ assessmentId, database }),
     database
       .select({
         captureConfigModifiedSha: assessmentRepository.captureConfigModifiedSha,
@@ -206,7 +203,6 @@ export async function loadWorkbenchDisclosure({
       }),
     ),
     sessions,
-    reasoning,
     captureConfigChange: repositoryRow[0]
       ? toCaptureConfigChange(repositoryRow[0])
       : null,

@@ -40,7 +40,7 @@ import {
 import { renderTranscriptEntry } from "@/lib/helpers/workbench/render-transcript-entry";
 import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
 import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
-import type { CopilotActionView, ReasoningNode } from "@/lib/schemas";
+import type { CopilotActionView } from "@/lib/schemas";
 import type {
   CopilotAssessmentScope,
   CopilotCommitPage,
@@ -134,8 +134,6 @@ type SearchAssessmentActivityInput = {
   limit: number;
   /** The disclosed prompts, already loaded so their text never re-reads jsonb here. */
   prompts: readonly WorkbenchPromptView[];
-  /** The latest snapshot's reasoning nodes, searched by title and summary. */
-  reasoningNodes: readonly ReasoningNode[];
   /** One page of terminal commands, whose text lives in event jsonb upstream. */
   terminalCommands: readonly WorkbenchTerminalCommandView[];
   database: DbOrTransaction;
@@ -373,7 +371,7 @@ export async function requireCopilotAssessment({
 export function requireBehavioralScope(scope: CopilotAssessmentScope): void {
   if (hasBehavioralDisclosure(scope.disclosureVersion)) return;
   throw new CopilotToolUnavailableError(
-    "This assessment was taken without behavioral disclosure (V1), so its prompts, agent sessions, transcripts and reasoning are not available.",
+    "This assessment was taken without behavioral disclosure (V1), so its prompts, agent sessions and transcripts are not available.",
   );
 }
 
@@ -604,15 +602,14 @@ export async function loadAssessmentTranscriptWindow({
 // /////////////////////////////////////////////
 
 // Commit messages are a text column, so they are searched with `ILIKE` here;
-// prompts, terminal commands, and reasoning nodes live in jsonb or a snapshot and
-// are handed in already loaded, so this never runs a query over jsonb.
-/** Case-insensitive search across an assessment's commits, prompts, commands, and reasoning. */
+// prompts and terminal commands live in jsonb and are handed in already loaded,
+// so this never runs a query over jsonb.
+/** Case-insensitive search across an assessment's commits, prompts and commands. */
 export async function searchAssessmentActivity({
   scope: { assessmentId },
   query,
   limit,
   prompts,
-  reasoningNodes,
   terminalCommands,
   database,
 }: SearchAssessmentActivityInput): Promise<CopilotSearchResults> {
@@ -627,17 +624,6 @@ export async function searchAssessmentActivity({
       }),
       kind: CopilotSearchHitKind.Prompt,
       snippet: clipActivitySnippet(prompt.text),
-    }));
-
-  const reasoningHits: CopilotSearchHit[] = reasoningNodes
-    .filter(
-      (node) =>
-        matches(node.title, lowerQuery) || matches(node.summary, lowerQuery),
-    )
-    .map((node) => ({
-      key: node.id,
-      kind: CopilotSearchHitKind.ReasoningNode,
-      snippet: clipActivitySnippet(`${node.title} — ${node.summary}`),
     }));
 
   const commandHits: CopilotSearchHit[] = terminalCommands
@@ -658,12 +644,7 @@ export async function searchAssessmentActivity({
     database,
   });
 
-  const hits = [
-    ...promptHits,
-    ...commitHits,
-    ...commandHits,
-    ...reasoningHits,
-  ].slice(0, limit);
+  const hits = [...promptHits, ...commitHits, ...commandHits].slice(0, limit);
   return { hits };
 }
 

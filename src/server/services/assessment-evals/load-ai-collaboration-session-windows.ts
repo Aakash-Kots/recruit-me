@@ -4,7 +4,6 @@ import {
   ASSESSMENT_EVAL_AI_SESSION_CHUNK_CHARS,
   ASSESSMENT_EVAL_AI_WINDOW_MAX_CHARS,
 } from "@/lib/constants/assessment-evals";
-import { ReasoningSliceDetail } from "@/lib/enums/workbench";
 import { NotFoundError } from "@/lib/errors/common";
 import { groupReasoningChunksIntoWindows } from "@/lib/helpers/assessment-evals/group-reasoning-chunks-into-windows";
 import { buildReasoningSlice } from "@/lib/helpers/workbench/build-reasoning-slice";
@@ -121,10 +120,7 @@ export async function loadAiCollaborationSessionWindows({
   const slice = buildReasoningSlice({
     events,
     messages,
-    commits: [],
-    priorLastNodeEndedAt: null,
     chunkMaxChars: ASSESSMENT_EVAL_AI_SESSION_CHUNK_CHARS,
-    detail: ReasoningSliceDetail.Full,
   });
 
   return groupReasoningChunksIntoWindows({

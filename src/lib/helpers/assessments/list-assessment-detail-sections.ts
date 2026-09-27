@@ -17,7 +17,6 @@ export function listAssessmentDetailSections({
 
   return [
     AssessmentDetailSection.Delivered,
-    hasAgentActivity ? AssessmentDetailSection.Approach : null,
     hasAgentActivity ? AssessmentDetailSection.WorkingWithAi : null,
   ].filter((section): section is AssessmentDetailSection => section !== null);
 }

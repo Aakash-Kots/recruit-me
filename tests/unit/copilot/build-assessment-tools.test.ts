@@ -52,7 +52,6 @@ const BEHAVIORAL_TOOLS = [
   CopilotToolName.ListAgentSessions,
   CopilotToolName.GetTranscriptWindow,
   CopilotToolName.ListTerminalCommands,
-  CopilotToolName.GetReasoningGraph,
   CopilotToolName.ResolveEvidence,
   CopilotToolName.SearchActivity,
 ];
@@ -100,10 +99,10 @@ function toolNamed(
 // /////////////////////////////////////////////
 
 describe("buildAssessmentTools", () => {
-  test("registers all ten tools regardless of any assessment", () => {
+  test("registers all nine tools regardless of any assessment", () => {
     const { tools } = buildTools([]);
 
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(9);
     expect(
       tools.some((tool) => tool.name === CopilotToolName.SearchWorkspace),
     ).toBe(false);

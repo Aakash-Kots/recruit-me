@@ -570,7 +570,6 @@ export const INSTRUMENTED_ASSESSMENT_ENVIRONMENTS: readonly AssessmentEnvironmen
 /** Display copy for each section of the business assessment detail page. */
 export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, string> = {
   [AssessmentDetailSection.Delivered]: "Delivered",
-  [AssessmentDetailSection.Approach]: "Approach",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
   [AssessmentDetailSection.Evals]: "Evals",
 };

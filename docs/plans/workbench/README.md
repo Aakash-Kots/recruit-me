@@ -126,7 +126,7 @@ New tables, by PR. Same conventions as every series: `text` ids with `$defaultFn
 | 08 | — | — |
 | 09a | `assessment_workbench_metrics` | — (TS-only `WorkbenchDisclosureKind`, `DashboardAudience`) |
 | 09b | `assessment_prompt` | `prompt_score_status`; `llm_call_stage` gains `workbench_prompt_score` |
-| 09c | `assessment_reasoning_snapshot` | `reasoning_snapshot_trigger`, `reasoning_snapshot_status`; `llm_call_stage` gains `workbench_reasoning_graph` |
+| 09c | ~~`assessment_reasoning_snapshot`~~ (dropped) | ~~`reasoning_snapshot_trigger`, `reasoning_snapshot_status`~~ (dropped); `llm_call_stage` keeps `workbench_reasoning_graph` as a retired value |
 | 10 | — | `assessment_session_event_kind` gains `preview_port_opened`, `preview_port_closed`, `preview_opened` |
 | 11 | `assessment_chat_thread`, `assessment_chat_message` | `assessment_chat_message_role`, `assessment_chat_message_status`; `llm_call_stage` gains `recruiter_assessment_chat` |
 

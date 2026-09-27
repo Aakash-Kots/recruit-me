@@ -1,6 +1,4 @@
 import {
-  ASSESSMENT_EVAL_AI_SETTLE_POLL_MS,
-  ASSESSMENT_EVAL_AI_SETTLE_POLL_ROUNDS,
   ASSESSMENT_EVAL_GLOBAL_CONCURRENCY,
   ASSESSMENT_EVAL_ORG_CONCURRENCY,
   ASSESSMENT_EVAL_RETRIES,
@@ -75,16 +73,6 @@ export const evaluateAiCollaborationFunction = inngest.createFunction(
       executeReadAiCollaborationSettleStateActivity({ assessmentId }),
     );
     await step.sleepUntil("await-late-telemetry", settleAt);
-
-    // The final reasoning run can be skipped behind a scheduled one, so the wait
-    // is bounded; the judge is told when the narrative it reads is not final.
-    for (let round = 1; round <= ASSESSMENT_EVAL_AI_SETTLE_POLL_ROUNDS; round += 1) {
-      const state = await step.run(`read-settle-state-${round}`, () =>
-        executeReadAiCollaborationSettleStateActivity({ assessmentId }),
-      );
-      if (state.isFinalSnapshotSettled) break;
-      await step.sleep(`await-derived-${round}`, ASSESSMENT_EVAL_AI_SETTLE_POLL_MS);
-    }
 
     const list = await step.run("list-sessions", () =>
       executeListAiCollaborationSessionsActivity({ assessmentId }),

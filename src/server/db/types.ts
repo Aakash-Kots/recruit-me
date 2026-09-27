@@ -10,7 +10,6 @@ import type {
   assessmentInvitation,
   assessmentPullRequest,
   assessmentPullRequestReview,
-  assessmentReasoningSnapshot,
   assessmentRepository,
   assessmentSandbox,
   assessmentPrompt,
@@ -126,10 +125,6 @@ export type CopilotAction = InferSelectModel<typeof copilotAction>;
 export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
 
 export type AssessmentCommit = InferSelectModel<typeof assessmentCommit>;
-
-export type AssessmentReasoningSnapshot = InferSelectModel<
-  typeof assessmentReasoningSnapshot
->;
 
 export type AssessmentEvalRun = InferSelectModel<typeof assessmentEvalRun>;
 

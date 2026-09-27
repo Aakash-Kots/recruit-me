@@ -3,7 +3,6 @@ import {
   AgentSystemNoteKind,
   AgentTranscriptEntryKind,
   AssessmentSessionEventKind,
-  ReasoningSliceDetail,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { buildReasoningSlice } from "@/lib/helpers/workbench/build-reasoning-slice";
@@ -19,6 +18,7 @@ import type {
 // /////////////////////////////////////////////
 
 const BASE = 1_700_000_000_000;
+const CHUNK_MAX_CHARS = 1_000;
 const at = (seconds: number): Date => new Date(BASE + seconds * 1000);
 
 /** A stored slice event of any kind, cast once so per-variant shapes stay terse. */
@@ -146,14 +146,10 @@ const toolResult = (
     durationMs: 5,
   });
 
-const sliceOf = (
-  events: ReasoningSliceEvent[],
-  priorLastNodeEndedAt: string | null = null,
-): BuildReasoningSliceInput => ({
+const sliceOf = (events: ReasoningSliceEvent[]): BuildReasoningSliceInput => ({
   events,
   messages: [],
-  commits: [],
-  priorLastNodeEndedAt,
+  chunkMaxChars: CHUNK_MAX_CHARS,
 });
 
 const textOf = (events: ReasoningSliceEvent[]): string =>
@@ -195,22 +191,6 @@ describe("buildReasoningSlice", () => {
     expect(text).toBe("[E:u1] agent ran Bash ×3");
   });
 
-  test("tags an item older than the prior last node as late", () => {
-    const text = textOf([prompt("p1", 50, "old"), prompt("p2", 150, "new")]);
-    const withCutoff = buildReasoningSlice(
-      sliceOf(
-        [prompt("p1", 50, "old"), prompt("p2", 150, "new")],
-        at(100).toISOString(),
-      ),
-    )
-      .chunks.map((chunk) => chunk.text)
-      .join("\n");
-
-    expect(text).not.toContain("(late)");
-    expect(withCutoff).toContain("[E:p1] prompt: old (late)");
-    expect(withCutoff).not.toContain("[E:p2] prompt: new (late)");
-  });
-
   test("is byte-identical for the same input", () => {
     const input = sliceOf([
       prompt("p1", 0, "one"),
@@ -221,9 +201,9 @@ describe("buildReasoningSlice", () => {
   });
 
   test("splits at prompt boundaries once a chunk exceeds the size cap", () => {
-    const big = "x".repeat(2_100);
+    const big = "x".repeat(300);
     const block = (prefix: string, offset: number): ReasoningSliceEvent[] =>
-      Array.from({ length: 25 }, (_unused, index) =>
+      Array.from({ length: 5 }, (_unused, index) =>
         terminalCommand(`${prefix}${index}`, offset + index, big),
       );
 
@@ -243,7 +223,7 @@ describe("buildReasoningSlice", () => {
     expect(result.chunks[2]?.key).toBe("E:pc");
   });
 
-  test("splits at every prompt past a smaller chunk cap when one is given", () => {
+  test("splits at every prompt past a smaller chunk cap", () => {
     const events = [
       prompt("pa", 0, "first"),
       terminalCommand("ta", 1, "x".repeat(200)),
@@ -261,7 +241,7 @@ describe("buildReasoningSlice", () => {
     ]);
   });
 
-  test("renders a full slice's tool calls with their targets and failures", () => {
+  test("renders tool calls with their targets and failures", () => {
     const messages = [
       message(0, 0, {
         kind: AgentTranscriptEntryKind.ToolUse,
@@ -279,11 +259,7 @@ describe("buildReasoningSlice", () => {
       toolResult(2, 2, "tu_1", { isError: true, output: "1 failing\nexpected 3" }),
     ];
 
-    const text = buildReasoningSlice({
-      ...sliceOf([]),
-      messages,
-      detail: ReasoningSliceDetail.Full,
-    })
+    const text = buildReasoningSlice({ ...sliceOf([]), messages })
       .chunks.map((chunk) => chunk.text)
       .join("\n");
 
@@ -292,23 +268,19 @@ describe("buildReasoningSlice", () => {
     expect(text).not.toContain("M:sess_1#2");
   });
 
-  test("drops a full slice's name-only tool events where the transcript has the calls", () => {
-    const input = {
+  test("drops name-only tool events where the transcript has the calls", () => {
+    const text = buildReasoningSlice({
       ...sliceOf([toolUse("u1", 0)]),
       messages: [bashCall(0, 0, "ls")],
-    };
-
-    const full = buildReasoningSlice({ ...input, detail: ReasoningSliceDetail.Full })
+    })
       .chunks.map((chunk) => chunk.text)
       .join("\n");
 
-    expect(full).toBe("[M:sess_1#0] agent ran Bash: ls");
-    expect(buildReasoningSlice(input).chunks.map((chunk) => chunk.text).join("\n")).toBe(
-      "[E:u1] agent ran Bash",
-    );
+    expect(text).toBe("[M:sess_1#0] agent ran Bash: ls");
+    expect(textOf([toolUse("u1", 0)])).toBe("[E:u1] agent ran Bash");
   });
 
-  test("keeps a compaction summary only in a full slice", () => {
+  test("keeps a compaction summary", () => {
     const input = {
       ...sliceOf([]),
       messages: [
@@ -320,9 +292,8 @@ describe("buildReasoningSlice", () => {
       ],
     };
 
-    expect(buildReasoningSlice(input).chunks).toHaveLength(0);
-    expect(
-      buildReasoningSlice({ ...input, detail: ReasoningSliceDetail.Full }).chunks[0]?.text,
-    ).toBe("[M:sess_1#0] context compacted: Built the queue; retries next.");
+    expect(buildReasoningSlice(input).chunks[0]?.text).toBe(
+      "[M:sess_1#0] context compacted: Built the queue; retries next.",
+    );
   });
 });

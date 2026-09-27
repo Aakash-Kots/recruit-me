@@ -45,11 +45,6 @@ export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
 /** Fallback for the advisory per-prompt judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_WORKBENCH_PROMPT_SCORE = "google/gemini-2.5-flash";
 
-// Reading a transcript for intent is the same reasoning-heavy work as adjudicating
-// a claim, so it rides the same tier; OpenRouter only, on the ZDR body.
-/** The reasoning-graph judge; verify the slug against OpenRouter's catalogue. */
-export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";
-
 // Judging a diff against a rubric with verbatim citations is the adjudicator's
 // work again, so it starts on the same tier until the eval bake-off says otherwise.
 /** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */

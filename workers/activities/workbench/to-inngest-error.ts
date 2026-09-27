@@ -6,7 +6,6 @@ import {
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { NotFoundError, ValidationError } from "@/lib/errors/common";
 import {
-  ReasoningSnapshotSequenceConflictError,
   SandboxConfigurationError,
   SandboxGoneError,
   WorkbenchNotOpenableError,
@@ -31,8 +30,7 @@ export function toInngestError(error: unknown): Error {
     error instanceof NotFoundError ||
     error instanceof ValidationError ||
     error instanceof StructuredCompletionError ||
-    error instanceof StructuredCompletionTruncatedError ||
-    error instanceof ReasoningSnapshotSequenceConflictError
+    error instanceof StructuredCompletionTruncatedError
   ) {
     return new NonRetriableError(error.message, { cause: error });
   }

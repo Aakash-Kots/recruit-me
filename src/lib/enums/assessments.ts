@@ -213,7 +213,6 @@ export enum AssessmentTimeWindowKind {
 /** One section of the business assessment detail page. */
 export enum AssessmentDetailSection {
   Delivered = "delivered",
-  Approach = "approach",
   WorkingWithAi = "working-with-ai",
   /** The eval band above the board, whose sheet is also keyed by the eval. */
   Evals = "evals",

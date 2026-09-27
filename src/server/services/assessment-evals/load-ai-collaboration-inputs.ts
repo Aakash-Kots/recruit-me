@@ -31,7 +31,6 @@ import {
   assessmentSessionEvent,
   assessmentWorkbenchMetrics,
 } from "@/server/db/schema";
-import { loadLatestReasoningSnapshot } from "@/server/services/workbench/load-latest-reasoning-snapshot";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -174,9 +173,9 @@ async function loadAgentEditRetention({
 /* Service */
 // /////////////////////////////////////////////
 
-// Loaded inside the judge step so digests, features and the narrative never cross
-// a step boundary. Only the digests are citable; everything else here is context.
-/** Load the session digests, turn features, brief, metrics, edit retention and narrative the judge reads. */
+// Loaded inside the judge step so digests and features never cross a step
+// boundary. Only the digests are citable; everything else here is context.
+/** Load the session digests, turn features, brief, metrics and edit retention the judge reads. */
 export async function loadAiCollaborationInputs({
   runId,
   attempt,
@@ -185,7 +184,7 @@ export async function loadAiCollaborationInputs({
   sessionCounts,
   database = db,
 }: LoadAiCollaborationInputsInput): Promise<AiCollaborationInputs> {
-  const [[row], [metrics], snapshot, digests, turnFeatures] = await Promise.all([
+  const [[row], [metrics], digests, turnFeatures] = await Promise.all([
     database
       .select({
         briefTitle: assessmentBrief.title,
@@ -213,7 +212,6 @@ export async function loadAiCollaborationInputs({
       .from(assessmentWorkbenchMetrics)
       .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
       .limit(1),
-    loadLatestReasoningSnapshot({ assessmentId, database }),
     loadSessionDigests({ runId, attempt, sessions, database }),
     loadTurnFeatures({ assessmentId, database }),
   ]);
@@ -235,14 +233,6 @@ export async function loadAiCollaborationInputs({
     editRetention: hasEditLedger
       ? await loadAgentEditRetention({ assessmentId, disclosureVersion, database })
       : null,
-    narrative:
-      snapshot === null
-        ? null
-        : {
-            narrative: snapshot.narrative,
-            openThreads: snapshot.openThreads,
-            isFinal: snapshot.isFinal,
-          },
     coverage: {
       ...sessionCounts,
       undigestedSessionCount: sessions.length - digests.length,

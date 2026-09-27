@@ -113,7 +113,6 @@ function buildInputs(digests: AiCollaborationDigestedSession[]): AiCollaboration
     metrics: null,
     turnFeatures: { sessions: [], totals: NO_TURN_FEATURES },
     editRetention: null,
-    narrative: null,
     coverage: {
       ...SESSION_COUNTS,
       undigestedSessionCount: JUDGE_INPUT.sessions.length - digests.length,

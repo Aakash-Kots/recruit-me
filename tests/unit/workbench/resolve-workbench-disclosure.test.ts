@@ -43,7 +43,6 @@ function inputOf(
     hasActivity: false,
     prompts: [],
     sessions: [],
-    reasoning: null,
     captureConfigChange: null,
     midSessionSettingsChange: null,
     snapshotsUnavailable: false,

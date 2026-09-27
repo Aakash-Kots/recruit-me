@@ -30,7 +30,6 @@ import type {
   CodeQualityJudgeOutput,
   EvidenceKeyCitation,
   ReasoningEvidenceRef,
-  ReasoningOpenThread,
 } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -506,11 +505,10 @@ export type CommitTimes = {
 /* AI collaboration */
 // /////////////////////////////////////////////
 
-/** When the late-telemetry grace ends, and whether the final reasoning snapshot has settled. */
+/** When the late-telemetry grace ends. */
 export type AiCollaborationSettleState = {
   /** An ISO timestamp, since it crosses a step boundary. */
   settleAt: string;
-  isFinalSnapshotSettled: boolean;
 };
 
 /** One agent session with the prompts captured in it, as the session list reads it. */
@@ -723,13 +721,6 @@ export type AiCollaborationMetrics = {
   modifiedEditCount: number | null;
 };
 
-/** The reasoning graph's narrative as the judge reads it: model-written context, never cited. */
-export type AiCollaborationNarrative = {
-  narrative: string;
-  openThreads: ReasoningOpenThread[];
-  isFinal: boolean;
-};
-
 /** What the judge is told about the sessions and windows it does not read. */
 export type AiCollaborationCoverage = AiCollaborationSessionCounts & {
   /** Sessions the run tried to digest that have no session digest. */
@@ -748,7 +739,6 @@ export type AiCollaborationInputs = {
   turnFeatures: AiCollaborationTurnFeatureSummary;
   /** Null outside own-harness, or before the ledger was captured. */
   editRetention: AgentEditRetentionSummary | null;
-  narrative: AiCollaborationNarrative | null;
   coverage: AiCollaborationCoverage;
 };
 
