@@ -39,6 +39,7 @@ import {
   organizationMemberSchema,
   saveHumanReviewSchema,
   scheduleCallSchema,
+  searchCopilotMentionsSchema,
   setBriefStatusSchema,
   setLeadStatusSchema,
   shortlistCandidateSchema,
@@ -80,6 +81,7 @@ import { upsertCallLink } from "@/server/services/calls/upsert-call-link";
 import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threads";
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
 import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
+import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
@@ -696,5 +698,16 @@ export const listCopilotThreadsAction = createAuthenticatedAction({
       scope: input.scope,
       cursor: input.cursor,
       limit: COPILOT_HISTORY_PAGE_SIZE,
+    }),
+});
+
+/** The composer's @ picker matches for a query, grouped by mentionable kind. */
+export const searchCopilotMentionsAction = createAuthenticatedAction({
+  schema: searchCopilotMentionsSchema,
+  handler: ({ input, user }) =>
+    searchCopilotMentions({
+      organizationId: input.organizationId,
+      userId: user.id,
+      query: input.query,
     }),
 });

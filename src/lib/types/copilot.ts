@@ -14,6 +14,7 @@ import type {
   CopilotCompareKind,
   CopilotConnectionStatus,
   CopilotDispatchKind,
+  CopilotEntityKind,
   CopilotHistoryBucket,
   CopilotMessagePayloadKind,
   CopilotMessageRole,
@@ -24,6 +25,7 @@ import type {
   CopilotToolName,
 } from "@/lib/enums/copilot";
 import type { LeadStatus } from "@/lib/enums/leads";
+import type { ChangeEvent, KeyboardEvent, SyntheticEvent } from "react";
 import type {
   RoleCategory,
   RoleStageKind,
@@ -107,6 +109,73 @@ export type CopilotEntityMatch = CopilotEntity & {
 /** The results `search_workspace` returns, most recently updated first. */
 export type CopilotEntitySearchResults = {
   matches: CopilotEntity[];
+};
+
+// Lead is deliberately absent: its label is its candidate's name, so a picker row
+// for it would be indistinguishable from the candidate's. Links still pin leads.
+/** The entity kinds the composer's @ picker offers. */
+export type CopilotMentionKind =
+  | CopilotEntityKind.Candidate
+  | CopilotEntityKind.Role
+  | CopilotEntityKind.Assessment
+  | CopilotEntityKind.Brief;
+
+/** One kind's matches in the @ picker. */
+export type CopilotMentionGroup = {
+  kind: CopilotMentionKind;
+  matches: CopilotEntity[];
+};
+
+/** The @ picker's matches, grouped in picker order with empty groups dropped. */
+export type CopilotMentionSearchResults = {
+  groups: CopilotMentionGroup[];
+};
+
+/** An `@query` being typed: where its `@` sits and the text after it, up to the caret. */
+export type CopilotMentionQuery = {
+  start: number;
+  query: string;
+};
+
+/** The draft once a picked mention's `@query` is cut out, and where the caret lands. */
+export type CopilotMentionRemoval = {
+  text: string;
+  caret: number;
+};
+
+// Typing `@` keeps focus in the textarea, which forwards the picker's keys to it.
+/** What the @ picker shows and reports back. */
+export type CopilotMentionPickerControl = {
+  isOpen: boolean;
+  onClose: () => void;
+  /** Matches with already-pinned entities removed. */
+  groups: CopilotMentionGroup[];
+  isPending: boolean;
+  error: string | null;
+  /** The highlighted row's key, or empty when there are no rows. */
+  activeKey: string;
+  onActiveKeyChange: (key: string) => void;
+  onPick: (entity: CopilotEntity) => void;
+};
+
+/** The @ picker's latest matches and the calls that refresh or drop them. */
+export type CopilotMentionSearchHandle = {
+  groups: CopilotMentionGroup[];
+  isPending: boolean;
+  error: string | null;
+  /** Search for a query once typing pauses, superseding any search not yet answered. */
+  search: (query: string) => void;
+  /** Drop the matches and any search still waiting, as the picker closes. */
+  clear: () => void;
+};
+
+/** The composer's hooks into the @ picker: textarea handlers and the picker itself. */
+export type CopilotMentionsHandle = {
+  onTextareaChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
+  onTextareaSelect: (event: SyntheticEvent<HTMLTextAreaElement>) => void;
+  /** Handle a key meant for the open picker; false leaves it to the composer. */
+  onTextareaKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  picker: CopilotMentionPickerControl;
 };
 
 // A history row as the model-message builder consumes it: the persisted row minus

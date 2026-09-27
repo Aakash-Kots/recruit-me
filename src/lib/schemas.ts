@@ -5146,3 +5146,13 @@ export const listCopilotThreadsSchema = z.object({
   cursor: copilotThreadCursorSchema.nullable(),
 });
 export type ListCopilotThreadsInput = z.infer<typeof listCopilotThreadsSchema>;
+
+// No `kinds` field: which kinds are mentionable is the server's rule, not the caller's.
+/** Input for the composer's @ picker; an empty query lists the most recent records. */
+export const searchCopilotMentionsSchema = z.object({
+  organizationId: z.string().min(1),
+  query: z.string().max(COPILOT_ENTITY_SEARCH_QUERY_MAX_CHARS),
+});
+export type SearchCopilotMentionsInput = z.infer<
+  typeof searchCopilotMentionsSchema
+>;

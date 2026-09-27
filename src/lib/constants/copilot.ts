@@ -10,6 +10,7 @@ import {
   CopilotToolName,
 } from "@/lib/enums/copilot";
 import { OrganizationRole } from "@/lib/enums/organizations";
+import type { CopilotMentionKind } from "@/lib/types/copilot";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -151,6 +152,36 @@ export const COPILOT_ENTITY_SEARCH_QUERY_MAX_CHARS = 100;
 
 /** Most entities one message may pin as focus. */
 export const COPILOT_FOCUS_MAX_REFS = 5;
+
+// A kind is offered only when recruiters know it by name from a page, a read tool
+// takes its id (so pinning saves a search), and one picker row means one thing.
+// Leads fail the last test, as do calls and members the second. Order is group order.
+/** The kinds the composer's @ picker searches, in the order it groups them. */
+export const COPILOT_MENTION_KINDS: readonly CopilotMentionKind[] = [
+  CopilotEntityKind.Candidate,
+  CopilotEntityKind.Role,
+  CopilotEntityKind.Assessment,
+  CopilotEntityKind.Brief,
+];
+
+/** The heading over each kind's matches in the @ picker. */
+export const COPILOT_MENTION_GROUP_LABELS: Record<CopilotMentionKind, string> = {
+  [CopilotEntityKind.Candidate]: "Candidates",
+  [CopilotEntityKind.Role]: "Roles",
+  [CopilotEntityKind.Assessment]: "Assessments",
+  [CopilotEntityKind.Brief]: "Briefs",
+};
+
+/** Most matches the @ picker shows for each kind. */
+export const COPILOT_MENTION_RESULT_LIMIT = 5;
+
+/** How long typing must pause before the @ picker searches. */
+export const COPILOT_MENTION_DEBOUNCE_MS = 150;
+
+// Past this, an `@` typed earlier is taken to be prose, so a stray one cannot hold
+// the picker open over a whole paragraph.
+/** Longest `@query` the composer still treats as a mention being typed. */
+export const COPILOT_MENTION_QUERY_MAX_CHARS = 40;
 
 // Short codes keep the `?focus=` deep link readable: `A:<id>,P:<id>`.
 /** The prefix each entity kind carries in the `focus` query param. */
