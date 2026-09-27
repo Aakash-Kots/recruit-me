@@ -1,8 +1,8 @@
-import { CandidateCardMatchReason } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-match-reason";
-import { CandidateCardRepositories } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-repositories";
-import { CandidateCardSection } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-section";
-import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-evidence-links";
-import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-verdicts";
+import { CandidateCardMatchReason } from "@/app/org/[orgSlug]/search/components/candidate-card-match-reason";
+import { CandidateCardRepositories } from "@/app/org/[orgSlug]/search/components/candidate-card-repositories";
+import { CandidateCardSection } from "@/app/org/[orgSlug]/search/components/candidate-card-section";
+import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/search/components/candidate-detail-evidence-links";
+import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/search/components/candidate-detail-verdicts";
 import { SCORE_BREAKDOWN_TERM_LABELS } from "@/lib/constants/search";
 import { ScoreBreakdownTerm } from "@/lib/enums/search";
 import type { SearchTerminalResult } from "@/lib/schemas";

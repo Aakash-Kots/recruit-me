@@ -160,7 +160,7 @@ export function TrackedCandidates({
       return (
         <EmptyState
           icon={UsersThree}
-          title="No tracked candidates"
+          title="No candidates yet"
           description="Shortlist people from search into a role and they show up here, one row per person."
           action={
             <Button asChild size="sm" className="cursor-pointer">

@@ -1,4 +1,4 @@
-import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-verdict-badge";
+import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/search/components/candidate-verdict-badge";
 import type { SearchTerminalVerdict } from "@/lib/schemas";
 
 // /////////////////////////////////////////////

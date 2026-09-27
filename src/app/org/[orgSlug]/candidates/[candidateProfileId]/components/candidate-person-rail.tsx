@@ -1,9 +1,9 @@
 import { Warning } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { CandidateCardRepositories } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-repositories";
-import { CandidateCardSection } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-section";
-import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-verdicts";
-import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-evidence-links";
+import { CandidateCardRepositories } from "@/app/org/[orgSlug]/search/components/candidate-card-repositories";
+import { CandidateCardSection } from "@/app/org/[orgSlug]/search/components/candidate-card-section";
+import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/search/components/candidate-detail-verdicts";
+import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/search/components/candidate-detail-evidence-links";
 import { CANDIDATE_PERSON_TOP_REPOSITORY_LIMIT } from "@/lib/constants/candidates";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
 import { ClaimVerdict } from "@/lib/enums/claims";

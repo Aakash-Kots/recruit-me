@@ -10,9 +10,9 @@ import type { WorkspaceContext } from "@/lib/types/organizations";
 // /////////////////////////////////////////////
 
 // Leads have no nav item of their own; they are reached from a role, so a
-// lead page keeps Roles highlighted. Briefs live under Assessments, search
-// under Candidates. Members can only open the Members tab of Settings, so their
-// link goes straight there.
+// lead page keeps Roles highlighted. Briefs live under Assessments. Search is
+// a side tool rather than a section, so it gets its own group. Members can only
+// open the Members tab of Settings, so their link goes straight there.
 /** The workspace side's sidebar nav for this viewer, in display order. */
 export function buildWorkspaceNavGroups(
   workspace: WorkspaceContext,
@@ -27,6 +27,7 @@ export function buildWorkspaceNavGroups(
     slug,
     section: OrgSection.Assessments,
   });
+  const searchRoute = buildOrgRoute({ slug, section: OrgSection.Search });
   const settingsRoute = buildOrgRoute({ slug, section: OrgSection.Settings });
 
   return [
@@ -38,12 +39,6 @@ export function buildWorkspaceNavGroups(
           href: buildOrgRoute({ slug }),
           icon: AppNavIcon.Overview,
           match: { type: AppNavMatch.Exact },
-        },
-        {
-          label: "Candidates",
-          href: candidatesRoute,
-          icon: AppNavIcon.Candidates,
-          match: { type: AppNavMatch.Prefix, prefixes: [candidatesRoute] },
         },
         {
           label: "Roles",
@@ -58,10 +53,27 @@ export function buildWorkspaceNavGroups(
           },
         },
         {
+          label: "Candidates",
+          href: candidatesRoute,
+          icon: AppNavIcon.Candidates,
+          match: { type: AppNavMatch.Prefix, prefixes: [candidatesRoute] },
+        },
+        {
           label: "Assessments",
           href: assessmentsRoute,
           icon: AppNavIcon.Assessments,
           match: { type: AppNavMatch.Prefix, prefixes: [assessmentsRoute] },
+        },
+      ],
+    },
+    {
+      label: "Tools",
+      items: [
+        {
+          label: "Search",
+          href: searchRoute,
+          icon: AppNavIcon.Search,
+          match: { type: AppNavMatch.Prefix, prefixes: [searchRoute] },
         },
       ],
     },

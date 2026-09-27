@@ -2,7 +2,6 @@ import type { NextConfig } from "next";
 // Relative paths: the `@/` alias is not resolved when Next loads this file.
 import {
   OrgAssessmentsTab,
-  OrgCandidatesTab,
   OrgSection,
   OrgSettingsTab,
 } from "./src/lib/enums/organizations";
@@ -22,8 +21,8 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
-  // Workspace pages that moved under a tabbed section. Their old paths no
-  // longer exist as sections, so the sources are literal; bookmarks keep working.
+  // Workspace pages that moved to a new address. Their old paths no longer
+  // exist, so the sources are literal; bookmarks keep working.
   async redirects() {
     return [
       {
@@ -42,8 +41,8 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
-        source: `${WORKSPACE_ROUTE}/search`,
-        destination: `${WORKSPACE_ROUTE}/${OrgSection.Candidates}/${OrgCandidatesTab.Search}`,
+        source: `${WORKSPACE_ROUTE}/${OrgSection.Candidates}/search`,
+        destination: `${WORKSPACE_ROUTE}/${OrgSection.Search}`,
         permanent: false,
       },
     ];

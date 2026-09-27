@@ -34,9 +34,10 @@ describe("buildWorkspaceNavGroups", () => {
     OrganizationRole.Owner,
     OrganizationRole.Admin,
     OrganizationRole.Member,
-  ])("%s sees the sections, then Settings under Workspace", (role) => {
+  ])("%s sees the sections, then Search under Tools, then Settings under Workspace", (role) => {
     expect(labelsOf(role)).toEqual([
-      ["Overview", "Candidates", "Roles", "Assessments"],
+      ["Overview", "Roles", "Candidates", "Assessments"],
+      ["Search"],
       ["Settings"],
     ]);
   });
@@ -60,9 +61,9 @@ describe("buildWorkspaceNavGroups", () => {
     expect(activeLabels).toEqual(["Settings"]);
   });
 
-  test("the second group is headed Workspace and the first has no heading", () => {
+  test("the later groups are headed Tools and Workspace and the first has no heading", () => {
     const groups = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member));
-    expect(groups.map((group) => group.label)).toEqual([null, "Workspace"]);
+    expect(groups.map((group) => group.label)).toEqual([null, "Tools", "Workspace"]);
   });
 
   test("hrefs are built from the workspace slug", () => {
@@ -71,9 +72,10 @@ describe("buildWorkspaceNavGroups", () => {
       .map((item) => item.href);
     expect(hrefs).toEqual([
       "/org/northwind",
-      "/org/northwind/candidates",
       "/org/northwind/roles",
+      "/org/northwind/candidates",
       "/org/northwind/assessments",
+      "/org/northwind/search",
       "/org/northwind/settings",
     ]);
   });
@@ -92,13 +94,21 @@ describe("buildWorkspaceNavGroups", () => {
 
   test.each([
     "/org/northwind/candidates",
-    "/org/northwind/candidates/search",
+    "/org/northwind/candidates/profile-1",
   ])("%s keeps Candidates active", (pathname) => {
     const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
       .flatMap((group) => group.items)
       .filter((item) => isNavItemActive(pathname, item))
       .map((item) => item.label);
     expect(activeLabels).toEqual(["Candidates"]);
+  });
+
+  test("the search page keeps only Search active", () => {
+    const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Member))
+      .flatMap((group) => group.items)
+      .filter((item) => isNavItemActive("/org/northwind/search", item))
+      .map((item) => item.label);
+    expect(activeLabels).toEqual(["Search"]);
   });
 
   test("the workspace root keeps only Overview active", () => {

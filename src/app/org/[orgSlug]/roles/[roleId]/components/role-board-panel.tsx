@@ -6,7 +6,7 @@ import {
   ROLE_STATUS_LABELS,
   ROLE_STATUS_TONES,
 } from "@/lib/constants/roles";
-import { OrgCandidatesTab, OrgSection } from "@/lib/enums/organizations";
+import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus, RoleView } from "@/lib/enums/roles";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
@@ -15,7 +15,6 @@ import { readRoleLeadsUrlState } from "@/lib/helpers/roles/read-role-leads-url-s
 import {
   buildOrgRoleRoute,
   buildOrgRoute,
-  buildOrgTabRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { RoleLeadsRawSearchParams } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
@@ -61,11 +60,7 @@ export async function RoleBoardPanel({
 
   const { role } = board;
   const rolesHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles });
-  const searchHref = buildOrgTabRoute({
-    slug: orgSlug,
-    section: OrgSection.Candidates,
-    tab: OrgCandidatesTab.Search,
-  });
+  const searchHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
   const isOpen = role.status === RoleStatus.Open;
   const meta = [
     role.description,

@@ -12,6 +12,7 @@ import {
   GithubLogo,
   House,
   Kanban,
+  MagnifyingGlass,
   Plus,
   Sparkle,
   UsersThree,
@@ -97,6 +98,7 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Resume]: FileText,
   [AppNavIcon.Assessments]: Code,
   [AppNavIcon.Roles]: Kanban,
+  [AppNavIcon.Search]: MagnifyingGlass,
   [AppNavIcon.Settings]: Gear,
 };
 

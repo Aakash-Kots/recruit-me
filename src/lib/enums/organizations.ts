@@ -37,6 +37,7 @@ export enum OrgSection {
   Leads = "leads",
   Assessments = "assessments",
   Copilot = "copilot",
+  Search = "search",
   Settings = "settings",
 }
 
@@ -49,11 +50,6 @@ export enum OrgSettingsTab {
 /** Tabs under the workspace Assessments page, as the path segment after `assessments`. */
 export enum OrgAssessmentsTab {
   Briefs = "briefs",
-}
-
-/** Tabs under the workspace Candidates page, as the path segment after `candidates`. */
-export enum OrgCandidatesTab {
-  Search = "search",
 }
 
 /** Why an item sits in the workspace overview's "Needs your attention" list. */

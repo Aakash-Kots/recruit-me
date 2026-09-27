@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
   OrgAssessmentsTab,
-  OrgCandidatesTab,
   OrgSection,
   OrgSettingsTab,
 } from "@/lib/enums/organizations";
@@ -52,13 +51,6 @@ describe("buildOrgTabRoute", () => {
         tab: OrgAssessmentsTab.Briefs,
       }),
     ).toBe("/org/acme/assessments/briefs");
-    expect(
-      buildOrgTabRoute({
-        slug: "acme",
-        section: OrgSection.Candidates,
-        tab: OrgCandidatesTab.Search,
-      }),
-    ).toBe("/org/acme/candidates/search");
   });
 });
 

@@ -1,13 +1,13 @@
-import { SearchTerminal } from "@/app/org/[orgSlug]/candidates/(index)/search/components/search-terminal";
+import { SearchTerminal } from "@/app/org/[orgSlug]/search/components/search-terminal";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
-import { OrgCandidatesTab, OrgSection } from "@/lib/enums/organizations";
+import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus } from "@/lib/enums/roles";
 import { AppRoute } from "@/lib/enums/routes";
 import {
   TerminalLineKind,
   TerminalLineScope,
 } from "@/lib/enums/search-terminal";
-import { buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { buildSearchUrl } from "@/lib/helpers/search/build-search-url";
 import { parseSearchIntentDrops } from "@/lib/helpers/search/parse-search-intent-drops";
 import { searchQuerySchema } from "@/lib/schemas";
@@ -50,11 +50,7 @@ export async function SearchTerminalShell({
   // Repeats the layout's gate so this component is safe on its own, and because
   // requireWorkspace is memoized per render the second call costs nothing.
   const workspace = await requireWorkspace(orgSlug);
-  const searchRoute = buildOrgTabRoute({
-    slug: orgSlug,
-    section: OrgSection.Candidates,
-    tab: OrgCandidatesTab.Search,
-  });
+  const searchRoute = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
 
   const drops = parseSearchIntentDrops(rawDrops);
 

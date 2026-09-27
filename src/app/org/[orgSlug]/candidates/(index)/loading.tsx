@@ -5,7 +5,7 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 /* Component */
 // /////////////////////////////////////////////
 
-// In a route group beside Search, so the search terminal never flashes a list skeleton.
+// In a route group so a candidate's own page, which sits beside it, never flashes a list skeleton.
 /** Placeholder shaped like the filter bar and candidate rows, under the section's header, while the list loads. */
 export default function TrackedCandidatesLoading() {
   return (

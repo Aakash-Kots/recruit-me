@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { SearchTerminalShell } from "@/app/org/[orgSlug]/candidates/(index)/search/components/search-terminal-shell";
+import { SearchTerminalShell } from "@/app/org/[orgSlug]/search/components/search-terminal-shell";
+import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -14,7 +15,7 @@ type SearchPageProps = {
 /* Metadata */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Search · Candidates · recruit-me" };
+export const metadata: Metadata = { title: "Search · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */
@@ -30,10 +31,13 @@ export default async function SearchPage({
   const [{ orgSlug }, { q, drop }] = await Promise.all([params, searchParams]);
 
   return (
-    <SearchTerminalShell
-      orgSlug={orgSlug}
-      rawQuery={typeof q === "string" ? q : null}
-      rawDrops={drop}
-    />
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title="Search" />
+      <SearchTerminalShell
+        orgSlug={orgSlug}
+        rawQuery={typeof q === "string" ? q : null}
+        rawDrops={drop}
+      />
+    </div>
   );
 }
