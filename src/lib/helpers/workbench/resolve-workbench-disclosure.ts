@@ -86,7 +86,6 @@ export function resolveWorkbenchDisclosure({
   hasActivity,
   prompts,
   sessions,
-  reasoning,
   captureConfigChange,
   midSessionSettingsChange,
   snapshotsUnavailable,
@@ -114,6 +113,5 @@ export function resolveWorkbenchDisclosure({
     },
     prompts,
     sessions,
-    reasoning,
   };
 }

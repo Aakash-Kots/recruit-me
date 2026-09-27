@@ -60,6 +60,7 @@ export enum LlmCallStage {
   /** Offline model comparison, kept apart so its spend is not read as production. */
   ModelBakeoff = "model_bakeoff",
   WorkbenchPromptScore = "workbench_prompt_score",
+  /** Retired reasoning graph; kept because persisted usage rows carry it. */
   WorkbenchReasoningGraph = "workbench_reasoning_graph",
   /** Retired single-assessment chat; kept because persisted usage rows carry it. */
   RecruiterAssessmentChat = "recruiter_assessment_chat",

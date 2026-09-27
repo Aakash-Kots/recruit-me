@@ -1,5 +1,7 @@
 # 09c — Reasoning Graph: Incremental Decision-Flow Reconstruction
 
+Removed in `refactor(workbench): remove the 09c reasoning graph`; the platform evals replace it.
+
 ## Context
 
 The third vertical slice of [`09-metrics-and-insights.md`](./09-metrics-and-insights.md), and the one net-new capability in the series. Metrics say how much; prompt scores say how well each instruction was phrased. Neither says **what the candidate was working out** — where they explored before committing, what they decided and on what basis, when they pivoted, what they verified, where they stalled, and how much of the architecture was theirs versus accepted from the agent unread. This PR reconstructs that as a **step-by-step graph** from the recorded activity — prompts, agent transcripts, session events and commits — and stores it as a time series: each run writes one `assessment_reasoning_snapshot` row containing the **cumulative graph and narrative "up till now"**, and the next run is handed the previous row's graph and builds on it rather than starting over.

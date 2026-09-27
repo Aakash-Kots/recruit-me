@@ -1,9 +1,6 @@
 import {
   AgentProviderKind,
   AssessmentSessionEventKind,
-  ReasoningEdgeKind,
-  ReasoningStepFamily,
-  ReasoningStepKind,
   SessionEventSource,
   WorkbenchSandboxStatus,
   WorkingHabitKind,
@@ -577,144 +574,25 @@ export const PROMPT_QUALITY_DIMENSION_LABELS: Record<PromptQualityDimensionKey, 
 };
 
 // /////////////////////////////////////////////
-/* Reasoning graph */
+/* Activity slice */
 // /////////////////////////////////////////////
-
-/** The scheduler cron: an integer gate this cheap can run every hour. */
-export const WORKBENCH_REASONING_SCHEDULE_CRON = "0 * * * *";
-
-/** New counted commits since the last snapshot before an assessment is enqueued. */
-export const WORKBENCH_REASONING_MIN_NEW_COMMITS = 3;
-
-/** How many assessments may snapshot reasoning at once. */
-export const WORKBENCH_REASONING_CONCURRENCY = 2;
-
-/** Retries per snapshot run. */
-export const WORKBENCH_REASONING_RETRIES = 2;
-
-/** Retries for the scheduler pass; the next hourly run is its real retry. */
-export const WORKBENCH_REASONING_SCHEDULE_RETRIES = 1;
-
-/** A `pending` row older than this is orphaned, and blocks nothing younger. */
-export const WORKBENCH_REASONING_PENDING_STALE_MS = 60 * 60 * 1000;
 
 /** An idle gap at or above this is kept as one line; shorter idles vanish. */
 export const WORKBENCH_REASONING_GAP_MIN_MS = 10 * 60 * 1000;
 
-/** The most characters one chunk of compacted activity may reach before it splits. */
-export const WORKBENCH_REASONING_CHUNK_MAX_CHARS = 48_000;
-
-/** The most characters of the prior node index sent to the judge. */
-export const WORKBENCH_REASONING_PRIOR_INDEX_MAX_CHARS = 12_000;
-
-/** The most characters of the rewritten narrative that are stored. */
-export const WORKBENCH_REASONING_NARRATIVE_MAX_CHARS = 6_000;
-
-/** The most characters of the run's brief prose sent to the judge. */
-export const WORKBENCH_REASONING_BRIEF_MAX_CHARS = 8_000;
-
-/** The most characters of one prompt echoed into the slice. */
-export const WORKBENCH_REASONING_PROMPT_MAX_CHARS = 2_000;
-
-/** The most characters of one assistant message echoed into the slice. */
-export const WORKBENCH_REASONING_ASSISTANT_MAX_CHARS = 600;
-
-/** The most characters of one prompt a full-detail slice echoes. */
+/** The most characters of one prompt the slice echoes. */
 export const WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS = 8_000;
 
-/** The most characters of one assistant message a full-detail slice echoes. */
+/** The most characters of one assistant message the slice echoes. */
 export const WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS = 4_000;
 
-/** The most characters of a tool's input (a command, a pattern) a full-detail slice echoes. */
+/** The most characters of a tool's input (a command, a pattern) the slice echoes. */
 export const WORKBENCH_REASONING_FULL_TOOL_INPUT_MAX_CHARS = 400;
 
 // Head and tail are both kept: a test run's verdict and a stack trace's cause
 // sit at opposite ends of the output.
-/** The most characters of a failed or shell tool's output a full-detail slice echoes. */
+/** The most characters of a failed or shell tool's output the slice echoes. */
 export const WORKBENCH_REASONING_FULL_TOOL_OUTPUT_MAX_CHARS = 600;
-
-/** The most nodes one cumulative graph may hold before new ones are refused. */
-export const WORKBENCH_REASONING_MAX_NODES = 150;
-
-/** The most new nodes one chunk's judge pass may add. */
-export const WORKBENCH_REASONING_MAX_NEW_NODES_PER_CHUNK = 12;
-
-/** The most chunks one run processes; the rest carry over to the next run. */
-export const WORKBENCH_REASONING_MAX_CHUNKS_PER_RUN = 6;
-
-/** The most open threads one graph carries forward. */
-export const WORKBENCH_REASONING_MAX_OPEN_THREADS = 8;
-
-/** Judge attempts per chunk when too many citations fail verification. */
-export const WORKBENCH_REASONING_VERIFY_ATTEMPTS = 2;
-
-/** The dropped-node ratio above which a chunk's judge pass is retried once. */
-export const WORKBENCH_REASONING_MAX_DROPPED_NODE_RATIO = 0.5;
-
-/** Bumped when the system rubric changes, so caching and mixing stay legible. */
-export const WORKBENCH_REASONING_PROMPT_VERSION = 1;
-
-/** The per-call timeout for the reasoning judge. */
-export const WORKBENCH_REASONING_TIMEOUT_MS = 120_000;
-
-// Pivot is drawn as the work it turned into, with a marker on top, so it
-// never reads as a phase of its own.
-/** The coarse phase each reasoning step kind is drawn as on the approach strip. */
-export const REASONING_STEP_FAMILY_BY_KIND: Record<ReasoningStepKind, ReasoningStepFamily> = {
-  [ReasoningStepKind.Explore]: ReasoningStepFamily.Understand,
-  [ReasoningStepKind.Plan]: ReasoningStepFamily.Understand,
-  [ReasoningStepKind.Decide]: ReasoningStepFamily.Understand,
-  [ReasoningStepKind.Implement]: ReasoningStepFamily.Build,
-  [ReasoningStepKind.Refactor]: ReasoningStepFamily.Build,
-  [ReasoningStepKind.Ship]: ReasoningStepFamily.Build,
-  [ReasoningStepKind.Pivot]: ReasoningStepFamily.Build,
-  [ReasoningStepKind.Verify]: ReasoningStepFamily.Check,
-  [ReasoningStepKind.Debug]: ReasoningStepFamily.Check,
-  [ReasoningStepKind.Stall]: ReasoningStepFamily.Stalled,
-};
-
-/** Display copy for each reasoning step family. */
-export const REASONING_STEP_FAMILY_LABELS: Record<ReasoningStepFamily, string> = {
-  [ReasoningStepFamily.Understand]: "Understand",
-  [ReasoningStepFamily.Build]: "Build",
-  [ReasoningStepFamily.Check]: "Check",
-  [ReasoningStepFamily.Stalled]: "Stalled",
-};
-
-// An ordinal step of the chart ramp, validated light and dark; stalled time is
-// neutral gray so it never reads as a phase of work.
-/** The fill each reasoning step family is drawn in. */
-export const REASONING_STEP_FAMILY_FILLS: Record<ReasoningStepFamily, string> = {
-  [ReasoningStepFamily.Understand]: "bg-chart-2",
-  [ReasoningStepFamily.Build]: "bg-chart-3",
-  [ReasoningStepFamily.Check]: "bg-chart-4",
-  [ReasoningStepFamily.Stalled]: "bg-muted-foreground/40",
-};
-
-/** Display copy for each reasoning step kind, as the approach step list names it. */
-export const REASONING_STEP_KIND_LABELS: Record<ReasoningStepKind, string> = {
-  [ReasoningStepKind.Explore]: "Explore",
-  [ReasoningStepKind.Plan]: "Plan",
-  [ReasoningStepKind.Decide]: "Decide",
-  [ReasoningStepKind.Implement]: "Implement",
-  [ReasoningStepKind.Verify]: "Verify",
-  [ReasoningStepKind.Debug]: "Debug",
-  [ReasoningStepKind.Pivot]: "Pivot",
-  [ReasoningStepKind.Refactor]: "Refactor",
-  [ReasoningStepKind.Ship]: "Ship",
-  [ReasoningStepKind.Stall]: "Stall",
-};
-
-/** How each non-`next` reasoning edge reads, as a connector from its source step. */
-export const REASONING_EDGE_KIND_LABELS: Record<ReasoningEdgeKind, string> = {
-  [ReasoningEdgeKind.Next]: "then",
-  [ReasoningEdgeKind.Branch]: "branched to",
-  [ReasoningEdgeKind.Pivot]: "pivoted to",
-  [ReasoningEdgeKind.ReturnsTo]: "returned to",
-  [ReasoningEdgeKind.Verifies]: "verified",
-  [ReasoningEdgeKind.Fixes]: "fixed",
-  [ReasoningEdgeKind.Revises]: "revised",
-};
 
 /** Display copy for each working habit. */
 export const WORKING_HABIT_LABELS: Record<WorkingHabitKind, string> = {

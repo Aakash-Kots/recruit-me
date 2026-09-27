@@ -14,7 +14,7 @@ type ReadAiCollaborationSettleStateActivityInput = {
 /* Activity */
 // /////////////////////////////////////////////
 
-/** Read when an assessment's late telemetry settles and whether its final reasoning run has finished. */
+/** Read when an assessment's late telemetry settles. */
 export async function executeReadAiCollaborationSettleStateActivity({
   assessmentId,
 }: ReadAiCollaborationSettleStateActivityInput): Promise<AiCollaborationSettleState> {

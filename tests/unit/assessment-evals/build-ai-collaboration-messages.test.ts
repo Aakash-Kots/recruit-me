@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS } from "@/lib/constants/assessment-evals";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AiCollaborationDimension } from "@/lib/enums/assessment-evals";
 import { CodeEditStatus } from "@/lib/enums/harness";
@@ -82,11 +81,6 @@ const INPUTS: AiCollaborationInputs = {
     unknownLines: 0,
     humanRowsCaptured: false,
   },
-  narrative: {
-    narrative: "n".repeat(ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS + 50),
-    openThreads: [{ title: "Flaky test", summary: "Never fixed.", sinceNodeId: null }],
-    isFinal: false,
-  },
   coverage: {
     omittedSessionCount: 1,
     undigestedSessionCount: 0,
@@ -131,15 +125,13 @@ describe("buildAiCollaborationMessages", () => {
     expect(messages[0]?.content).toContain("<turn_features>, <edit_retention>");
   });
 
-  test("quotes and clips the narrative, and says it is not final", () => {
+  test("carries no reasoning narrative in the prompt or its coverage", () => {
     const { messages } = buildAiCollaborationMessages({ inputs: INPUTS, retry: null });
     const user = String(messages[1]?.content);
 
-    expect(user).toContain(`"${"n".repeat(ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS)}"`);
-    expect(user).not.toContain("n".repeat(ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS + 1));
-    expect(user).toContain('open thread "Flaky test": "Never fixed."');
-    expect(user).toContain("<reasoning_narrative final=false>");
-    expect(user).toContain("not final, so it may miss the end of the work");
+    expect(user).not.toContain("<reasoning_narrative");
+    expect(user).not.toContain("Reasoning narrative");
+    expect(messages[0]?.content).not.toContain("<reasoning_narrative>");
   });
 
   test("leaves out edit retention when there is no ledger, and notes the workbench capture", () => {

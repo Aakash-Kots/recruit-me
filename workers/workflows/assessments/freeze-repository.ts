@@ -1,13 +1,7 @@
 import { ASSESSMENT_FREEZE_RETRIES } from "@/lib/constants/assessments";
-import {
-  INNGEST_EVENT_ASSESSMENT_FREEZE,
-  INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT,
-} from "@/lib/constants/inngest-events";
+import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
 import { WORKBENCH_TELEMETRY_LATE_GRACE_MS } from "@/lib/constants/workbench";
-import {
-  ReasoningSnapshotTrigger,
-  SandboxTerminationReason,
-} from "@/lib/enums/workbench";
+import { SandboxTerminationReason } from "@/lib/enums/workbench";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { executeFreezeCollaboratorActivity } from "../../activities/assessments/freeze-collaborator";
 import { executeLoadAssessmentEnvironmentActivity } from "../../activities/assessments/load-assessment-environment";
@@ -69,18 +63,6 @@ export const freezeAssessmentRepositoryFunction = inngest.createFunction(
       await step.run("final-metrics-rollup", () =>
         executeRollupWorkbenchMetricsActivity({ assessmentId }),
       );
-
-      // A send, not an inline call: the final reasoning graph can take minutes of
-      // model time, and freeze must not wait on it. The hourly scheduler backstops
-      // this if it never lands.
-      await step.sendEvent("final-reasoning-snapshot", {
-        id: `workbench-reasoning-${assessmentId}-final`,
-        name: INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT,
-        data: {
-          assessmentId,
-          trigger: ReasoningSnapshotTrigger.Final,
-        },
-      });
     }
   },
 );

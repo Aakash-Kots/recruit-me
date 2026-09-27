@@ -20,7 +20,6 @@ import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evi
 import {
   copilotAssessmentInputSchema,
   copilotPageInputSchema,
-  getReasoningGraphInputSchema,
   getTranscriptWindowInputSchema,
   resolveEvidenceInputSchema,
   searchActivityInputSchema,
@@ -30,7 +29,6 @@ import type {
   CopilotAssessmentScope,
   CopilotOverview,
   CopilotPromptPage,
-  CopilotReasoningGraph,
 } from "@/lib/types/copilot";
 import type { WorkbenchPromptView } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
@@ -47,7 +45,6 @@ import {
 } from "@/server/services/copilot/helpers";
 import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
-import { loadLatestReasoningSnapshot } from "@/server/services/workbench/load-latest-reasoning-snapshot";
 import { loadWorkbenchDisclosure } from "@/server/services/workbench/load-workbench-disclosure";
 
 // /////////////////////////////////////////////
@@ -76,8 +73,8 @@ function clampLimit(
   return Math.min(Math.max(requested, 1), max);
 }
 
-// The workbench disclosure is a version-tagged union; its prompts, sessions, and
-// reasoning are present only on the Available arm, empty otherwise.
+// The workbench disclosure is a version-tagged union; its prompts and sessions
+// are present only on the Available arm, empty otherwise.
 /** The disclosed prompts for the assessment, or an empty list when none are available. */
 async function loadDisclosedPrompts(
   scope: CopilotAssessmentScope,
@@ -291,44 +288,6 @@ export function buildAssessmentTools({
       },
     }),
     defineTool({
-      name: CopilotToolName.GetReasoningGraph,
-      description:
-        "Get the latest reasoning-graph snapshot: nodes (each with an intent, confidence, and cited evidence keys), edges, and open threads. Pass includeNarrative to also get the prose summary. Returns a note when no graph has been computed yet.",
-      inputSchema: getReasoningGraphInputSchema,
-      execute: async (
-        input,
-      ): Promise<CopilotReasoningGraph | { message: string }> => {
-        const { assessmentId } = await requireBehavioral(input.assessmentId);
-        const snapshot = await loadLatestReasoningSnapshot({
-          assessmentId,
-          database,
-        });
-        if (snapshot === null) {
-          return {
-            message:
-              "No reasoning graph has been computed for this assessment yet.",
-          };
-        }
-        return {
-          nodes: snapshot.nodes.map((node) => ({
-            id: node.id,
-            kind: node.kind,
-            title: node.title,
-            summary: node.summary,
-            startedAt: node.startedAt,
-            endedAt: node.endedAt,
-            confidence: node.confidence,
-            evidenceKeys: node.evidence.map(toReasoningEvidenceKey),
-          })),
-          edges: snapshot.edges,
-          narrative: input.includeNarrative === true ? snapshot.narrative : null,
-          openThreads: snapshot.openThreads,
-          asOf: snapshot.asOf,
-          isFinal: snapshot.isFinal,
-        };
-      },
-    }),
-    defineTool({
       name: CopilotToolName.ResolveEvidence,
       description:
         "Resolve a batch of `E:`, `M:`, `C:`, `P:`, or `T:` evidence keys to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
@@ -346,16 +305,12 @@ export function buildAssessmentTools({
     defineTool({
       name: CopilotToolName.SearchActivity,
       description:
-        "Case-insensitively search the assessment's commit messages, prompts, terminal commands, and reasoning nodes for a term. Each hit carries a resolvable key and a snippet. Use this to locate where something happened before reading it in detail.",
+        "Case-insensitively search the assessment's commit messages, prompts, and terminal commands for a term. Each hit carries a resolvable key and a snippet. Use this to locate where something happened before reading it in detail.",
       inputSchema: searchActivityInputSchema,
       execute: async (input) => {
         const scope = await requireBehavioral(input.assessmentId);
-        const [prompts, snapshot, terminalPage] = await Promise.all([
+        const [prompts, terminalPage] = await Promise.all([
           loadDisclosedPrompts(scope, database),
-          loadLatestReasoningSnapshot({
-            assessmentId: scope.assessmentId,
-            database,
-          }),
           listBusinessWorkbenchTerminalCommands({
             organizationId,
             actorUserId,
@@ -373,7 +328,6 @@ export function buildAssessmentTools({
             COPILOT_SEARCH_LIMIT_MAX,
           ),
           prompts,
-          reasoningNodes: snapshot?.nodes ?? [],
           terminalCommands: terminalPage.commands,
           database,
         });

@@ -298,13 +298,7 @@ export const ENGINEERING_PROCESS_DIMENSIONS: readonly EvalDimensionDefinition<En
 // /////////////////////////////////////////////
 
 /** Bumped when the AI-collaboration contract changes, so results stay comparable by version. */
-export const AI_COLLABORATION_PROMPT_VERSION = 1;
-
-/** The wait between checks that the final reasoning snapshot has settled. */
-export const ASSESSMENT_EVAL_AI_SETTLE_POLL_MS = 60_000;
-
-/** The most settle checks before judging with whatever derived output has landed. */
-export const ASSESSMENT_EVAL_AI_SETTLE_POLL_ROUNDS = 10;
+export const AI_COLLABORATION_PROMPT_VERSION = 2;
 
 /** The most agent sessions digested per run; the most-prompted are kept. */
 export const ASSESSMENT_EVAL_AI_MAX_SESSIONS = 12;
@@ -336,9 +330,6 @@ export const ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS = 300;
 
 /** The most characters of a session digest's goal. */
 export const ASSESSMENT_EVAL_AI_DIGEST_GOAL_MAX_CHARS = 200;
-
-/** The most characters of the reasoning-graph narrative sent to the judge. */
-export const ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS = 4_000;
 
 /** What each list of an AI-collaboration digest records, shared by the window digest and the session rollup. */
 export const AI_COLLABORATION_DIGEST_LISTS = [

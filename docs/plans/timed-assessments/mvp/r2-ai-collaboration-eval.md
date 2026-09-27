@@ -90,10 +90,10 @@ The sections below are the original plan. Where they disagree with this list, th
 - **Prompts are counted from `prompt_submitted` session events**, grouped by `agentSessionId`, not from `assessment_prompt` rows.
 - **Workbench is judged too.** Both instrumented environments capture sessions, so only `local` is `not_assessable`. The judge's system turn carries a capture note that depends on the environment. Workbench has no edit ledger.
 - **The local rule lives in `resolveEvalEligibility`**, which already receives `environment`, and `create-eval-runs.ts` is unchanged. "No prompts" settles in the workflow through R3's `settle-eval-run` activity (`not_assessable` / `no_captured_prompts`).
-- **The settle wait is `sleepUntil(submittedAt + grace)`**, then bounded polling for a final 09c snapshot that is `completed` or `failed`. `snapshot-reasoning` is a singleton that skips, so a final run can be dropped behind a scheduled one. When the rounds run out, the judge reads the latest completed narrative and `<coverage>` says it is not final.
-- **`buildReasoningSlice` takes an optional `chunkMaxChars` and `detail`.** Both default to 09c's values, so 09c's output doesn't change.
+- **The settle wait is `sleepUntil(submittedAt + grace)`** and nothing else. The 09c reasoning graph has been removed, so there is no snapshot to poll for and no narrative input.
+- **`buildReasoningSlice` takes a required `chunkMaxChars`.** With 09c gone, the full rendering is the only one.
   - R2 passes `ASSESSMENT_EVAL_AI_SESSION_CHUNK_CHARS` (4k), so each chunk is about one turn.
-  - R2 also passes `ReasoningSliceDetail.Full`. The slice then renders every agent tool call from the transcript with what it acted on:
+  - The slice renders every agent tool call from the transcript with what it acted on:
     - an edited file with its −/+ line counts;
     - a written file with its line count;
     - a read file's path;
@@ -131,10 +131,8 @@ The sections below are the original plan. Where they disagree with this list, th
 
 ```text
 step "claim"                          claimEvalRun → null exits
-step "read-settle-state-0"            → { settleAt, pendingPromptCount, finalSnapshotSettled }
+step "read-settle-state-0"            → { settleAt }
 step.sleepUntil("await-late-telemetry", settleAt)      settleAt = submittedAt + WORKBENCH_TELEMETRY_LATE_GRACE_MS
-step "read-settle-state-<round>"      (round ≥ 1) re-read after each poll sleep
-  step.sleep("await-derived-<round>", ASSESSMENT_EVAL_AI_SETTLE_POLL_MS)   while not settled
 step "list-sessions"                  → { sessions: [{ agentSessionId, promptCount }], omittedCount, promptCount }
                                       promptCount = 0 → step "settle" (settleEvalRun, NoCapturedPrompts) and return
 step "read-session-<agentSessionId>"  (map) → { agentSessionId, digest | null }
@@ -144,11 +142,7 @@ step "store"                          storeEvalRunResult
 
 - **Claim first, as R1's skeleton does,** so a stale attempt exits at once instead of sleeping. The row reads `running` through the settle, and A1 should word a `running` `ai_collaboration` row as "waiting for late activity".
 - **`sleepUntil`, not `sleep`.** On an ops re-run `settleAt` is in the past and the step resumes at once, so no Needs-from-R1 flag is required.
-- **Settled** means both of these hold:
-  - no `assessment_prompt` row for the assessment is `pending` (scored and failed both count);
-  - a `final` 09c snapshot row has reached `completed` or `failed`.
-
-  Poll rounds are keyed by round number, which is their identity, so replay memoisation stays aligned. After `ASSESSMENT_EVAL_AI_SETTLE_POLL_ROUNDS` the run proceeds with what exists. The shortfall (for example "09b scores missing for 4 prompts", "reasoning narrative not final") goes to the judge as a coverage line.
+- **Settled** means the late-telemetry grace has passed. There is no poll loop.
 - **Steps stay small.** Transcripts, slices and prompt text never leave a step. A digest is bounded by its schema caps (below), so twelve digests are tens of KiB against Inngest's 4 MiB run cap. `judge` returns the bounded `EvalJudgement`, as R1's does.
 - **Session cap.** `list-sessions` selects the sessions with at least one prompt, then keeps the top `ASSESSMENT_EVAL_AI_MAX_SESSIONS` by prompt count, ties to the earliest.
   - Sub-agent and Copilot sessions normally have no prompts, so they appear only as counts.
@@ -197,7 +191,6 @@ These go to `buildReasoningSlice({ events, messages, commits: [], priorLastNodeE
 - the brief;
 - `environment` and `disclosureVersion`;
 - the 09b means, computed with `computePromptDimensionMeans` over `assessment_prompt` rows mapped to `WorkbenchPromptView`. The rows are joined to their `prompt_submitted` event directly, not through `loadWorkbenchDisclosure`, whose gating is a viewing concern;
-- the latest 09c narrative and open threads (`loadLatestReasoningSnapshot`), and whether they are final;
 - the metrics row's `interruptCount`, `failedTurnCount`, `diffReviewMs`, `reviewAfterTurnRate`, `subagentCount`, `permissionPromptCount`, `compactionCount`, `planModePromptCount`, `rejectedEditCount` and `modifiedEditCount`;
 - the ledger summary (own-harness V6+).
 
@@ -267,7 +260,6 @@ digestItem = { text: string (≤ ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS), cita
   - `<prompt_score_means>`;
   - `<metrics>`;
   - `<edit_retention>`, V6+ only;
-  - `<reasoning_narrative final=…>`, clipped to `ASSESSMENT_EVAL_AI_NARRATIVE_MAX_CHARS`;
   - `<coverage>`: omitted sessions, undigested sessions, missing 09b scores;
   - on a retry, the rejected keys and the uncited items, as R1's retry lines do.
 

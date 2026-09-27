@@ -146,11 +146,7 @@ import {
   FsClientFrameKind,
   FsServerFrameKind,
   PreviewBindScope,
-  ReasoningConfidence,
-  ReasoningEdgeKind,
   ReasoningEvidenceKind,
-  ReasoningStepKind,
-  ReasoningSnapshotTrigger,
   SandboxProviderKind,
   SandboxTerminationReason,
   SessionEventSource,
@@ -1968,12 +1964,10 @@ export type WorkbenchPromptScoreBatch = z.infer<
 >;
 
 // /////////////////////////////////////////////
-/* Reasoning graph */
+/* Evidence refs */
 // /////////////////////////////////////////////
-// The graph value types are jsonb payloads, so they are canonical here (like
-// SessionEventPayload) and imported wherever the stored graph is read.
 
-/** One recorded source a reasoning node was read from. */
+/** One recorded source a piece of evidence was read from. */
 export const reasoningEvidenceRefSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(ReasoningEvidenceKind.SessionEvent),
@@ -1987,75 +1981,6 @@ export const reasoningEvidenceRefSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal(ReasoningEvidenceKind.Commit), sha: z.string() }),
 ]);
 export type ReasoningEvidenceRef = z.infer<typeof reasoningEvidenceRefSchema>;
-
-/** One contiguous span of activity with a single intent. */
-export const reasoningNodeSchema = z.object({
-  id: z.string(),
-  kind: z.enum(ReasoningStepKind),
-  title: z.string(),
-  summary: z.string(),
-  startedAt: z.string(),
-  endedAt: z.string(),
-  evidence: z.array(reasoningEvidenceRefSchema),
-  confidence: z.enum(ReasoningConfidence),
-  worktreeId: z.string().nullable(),
-  snapshotSequence: z.number().int(),
-});
-export type ReasoningNode = z.infer<typeof reasoningNodeSchema>;
-
-/** How one reasoning node relates to another. */
-export const reasoningEdgeSchema = z.object({
-  from: z.string(),
-  to: z.string(),
-  kind: z.enum(ReasoningEdgeKind),
-  note: z.string().nullable(),
-});
-export type ReasoningEdge = z.infer<typeof reasoningEdgeSchema>;
-
-/** A thread of work the graph has opened but not yet seen resolved. */
-export const reasoningOpenThreadSchema = z.object({
-  title: z.string(),
-  summary: z.string(),
-  sinceNodeId: z.string().nullable(),
-});
-export type ReasoningOpenThread = z.infer<typeof reasoningOpenThreadSchema>;
-
-/** The cumulative reasoning graph stored in one snapshot's jsonb. */
-export const reasoningGraphSchema = z.object({
-  nodes: z.array(reasoningNodeSchema),
-  edges: z.array(reasoningEdgeSchema),
-});
-export type ReasoningGraph = z.infer<typeof reasoningGraphSchema>;
-
-// Length and count caps are enforced on read in the pure helpers, not here:
-// providers ignore JSON Schema min/max, and evidence keys are verified against
-// the chunk the model was actually shown.
-/** One chunk's judge output: new nodes and edges, the rewritten story, open threads. */
-export const reasoningGraphDeltaSchema = z.object({
-  newNodes: z.array(
-    z.object({
-      /** The model's local handle for a new node, rewritten to a real id on merge. */
-      tempId: z.string(),
-      kind: z.enum(ReasoningStepKind),
-      title: z.string(),
-      summary: z.string(),
-      evidenceRefs: z.array(z.string()),
-      confidence: z.enum(ReasoningConfidence),
-      worktreeId: z.string().nullable(),
-    }),
-  ),
-  newEdges: z.array(
-    z.object({
-      from: z.string(),
-      to: z.string(),
-      kind: z.enum(ReasoningEdgeKind),
-      note: z.string().nullable(),
-    }),
-  ),
-  narrative: z.string(),
-  openThreads: z.array(reasoningOpenThreadSchema),
-});
-export type ReasoningGraphDelta = z.infer<typeof reasoningGraphDeltaSchema>;
 
 // Parsed rather than trusted even though we minted it: the signature proves the
 // bytes are ours, not that an older version of us wrote the fields we expect.
@@ -4303,15 +4228,6 @@ export type WorkbenchPromptsScoreEvent = z.infer<
   typeof workbenchPromptsScoreEventSchema
 >;
 
-/** Payload for building one cumulative reasoning-graph snapshot. */
-export const workbenchReasoningSnapshotEventSchema = z.object({
-  assessmentId: z.string(),
-  trigger: z.enum(ReasoningSnapshotTrigger),
-});
-export type WorkbenchReasoningSnapshotEvent = z.infer<
-  typeof workbenchReasoningSnapshotEventSchema
->;
-
 /** Payload for fanning one submission out into a run per pinned eval. */
 export const assessmentEvalsRequestedEventSchema = z.object({
   assessmentId: z.string(),
@@ -4404,16 +4320,6 @@ export const getTranscriptWindowInputSchema =
   });
 export type GetTranscriptWindowInput = z.infer<
   typeof getTranscriptWindowInputSchema
->;
-
-/** Whether to include the narrative alongside the reasoning-graph snapshot. */
-export const getReasoningGraphInputSchema = copilotAssessmentInputSchema.extend(
-  {
-    includeNarrative: z.boolean().nullable(),
-  },
-);
-export type GetReasoningGraphInput = z.infer<
-  typeof getReasoningGraphInputSchema
 >;
 
 /** A batch of evidence keys to resolve back to their underlying items. */

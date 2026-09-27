@@ -10,12 +10,7 @@ import type { ReasoningSliceChunk } from "@/lib/types/workbench";
 function chunkOf(prefix: string, lineCount: number, lineChars = 20): ReasoningSliceChunk {
   const keys = Array.from({ length: lineCount }, (_unused, index) => `E:${prefix}${index}`);
   const lines = keys.map((key) => `[${key}] ${"x".repeat(Math.max(lineChars - key.length - 3, 1))}`);
-  return {
-    key: keys[0] ?? "",
-    text: lines.join("\n"),
-    refKeys: new Set(keys),
-    promptKeys: new Set(keys.slice(0, 1)),
-  };
+  return { key: keys[0] ?? "", text: lines.join("\n") };
 }
 
 /** Every line across a group's windows, in order. */

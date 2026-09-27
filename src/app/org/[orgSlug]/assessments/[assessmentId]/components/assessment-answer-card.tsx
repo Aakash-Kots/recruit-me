@@ -3,7 +3,6 @@ import {
   Gauge,
   HourglassMedium,
   Package,
-  Path,
   Sparkle,
 } from "@phosphor-icons/react/ssr";
 import type { ReactNode } from "react";
@@ -55,7 +54,6 @@ type CardHeadingProps = {
 
 const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
   [AssessmentDetailSection.Delivered]: Package,
-  [AssessmentDetailSection.Approach]: Path,
   [AssessmentDetailSection.WorkingWithAi]: Sparkle,
   [AssessmentDetailSection.Evals]: Gauge,
 };

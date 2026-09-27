@@ -31,11 +31,7 @@ import type {
   RoleStageKind,
   RoleStatus,
 } from "@/lib/enums/roles";
-import type {
-  AgentMessageRole,
-  ReasoningConfidence,
-  ReasoningStepKind,
-} from "@/lib/enums/workbench";
+import type { AgentMessageRole } from "@/lib/enums/workbench";
 import type {
   CopilotActionPreview,
   CopilotActionView,
@@ -43,8 +39,6 @@ import type {
   CopilotMessagePayload,
   CopilotServerFrame,
   CopilotThreadCursor,
-  ReasoningEdge,
-  ReasoningOpenThread,
 } from "@/lib/schemas";
 import type {
   AssessmentMetrics,
@@ -531,29 +525,6 @@ export type CopilotTranscriptWindow = {
   rows: CopilotTranscriptRow[];
   /** True when the requested span was clamped to the row cap. */
   clampedToLimit: boolean;
-};
-
-/** One reasoning node with its evidence rendered as resolvable keys. */
-export type CopilotReasoningNode = {
-  id: string;
-  kind: ReasoningStepKind;
-  title: string;
-  summary: string;
-  startedAt: string;
-  endedAt: string;
-  confidence: ReasoningConfidence;
-  evidenceKeys: string[];
-};
-
-/** The latest reasoning-graph snapshot as `get_reasoning_graph` returns it. */
-export type CopilotReasoningGraph = {
-  nodes: CopilotReasoningNode[];
-  edges: ReasoningEdge[];
-  /** Null when the caller did not ask for the narrative. */
-  narrative: string | null;
-  openThreads: ReasoningOpenThread[];
-  asOf: string;
-  isFinal: boolean;
 };
 
 /** One key `resolve_evidence` was asked about and what it points at. */

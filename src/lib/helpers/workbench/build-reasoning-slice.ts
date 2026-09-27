@@ -1,18 +1,14 @@
 import {
-  WORKBENCH_REASONING_ASSISTANT_MAX_CHARS,
-  WORKBENCH_REASONING_CHUNK_MAX_CHARS,
   WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS,
   WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS,
   WORKBENCH_REASONING_FULL_TOOL_INPUT_MAX_CHARS,
   WORKBENCH_REASONING_FULL_TOOL_OUTPUT_MAX_CHARS,
   WORKBENCH_REASONING_GAP_MIN_MS,
-  WORKBENCH_REASONING_PROMPT_MAX_CHARS,
 } from "@/lib/constants/workbench";
 import {
   AgentTranscriptEntryKind,
   AssessmentSessionEventKind,
   ReasoningEvidenceKind,
-  ReasoningSliceDetail,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
@@ -48,11 +44,6 @@ type RenderedLine = {
   text: string;
 };
 
-type SliceTextLimits = {
-  promptMaxChars: number;
-  assistantMaxChars: number;
-};
-
 type ToolResultEntry = Extract<
   AgentTranscriptEntry,
   { kind: AgentTranscriptEntryKind.ToolResult }
@@ -60,24 +51,7 @@ type ToolResultEntry = Extract<
 
 type RenderMessageBodyInput = {
   message: ReasoningSliceMessage;
-  isFull: boolean;
-  limits: SliceTextLimits;
   toolResults: Map<string, ToolResultEntry>;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const SLICE_TEXT_LIMITS: Record<ReasoningSliceDetail, SliceTextLimits> = {
-  [ReasoningSliceDetail.Compact]: {
-    promptMaxChars: WORKBENCH_REASONING_PROMPT_MAX_CHARS,
-    assistantMaxChars: WORKBENCH_REASONING_ASSISTANT_MAX_CHARS,
-  },
-  [ReasoningSliceDetail.Full]: {
-    promptMaxChars: WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS,
-    assistantMaxChars: WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS,
-  },
 };
 
 // /////////////////////////////////////////////
@@ -151,23 +125,22 @@ function indexToolResults(
   );
 }
 
-/** The body a transcript row contributes, or null when the slice's detail drops it. */
+/** The body a transcript row contributes, or null when it is dropped. */
 function renderMessageBody(input: RenderMessageBodyInput): string | null {
   const { entry, agentSessionId } = input.message;
   switch (entry.kind) {
     case AgentTranscriptEntryKind.AssistantText:
       return entry.isPartial
         ? null
-        : `agent: ${clip(flatten(entry.text), input.limits.assistantMaxChars)}`;
+        : `agent: ${clip(flatten(entry.text), WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS)}`;
     case AgentTranscriptEntryKind.ToolUse: {
-      if (!input.isFull) return null;
       const result = input.toolResults.get(`${agentSessionId}:${entry.toolUseId}`);
       return `agent ran ${flatten(`${entry.toolName}: ${renderToolTarget(entry.detail)}`)}${renderToolOutcome(entry.detail, result)}`;
     }
     case AgentTranscriptEntryKind.SystemNote:
       // A compaction's summary is the agent's own account of the work so far.
-      return input.isFull && entry.detail !== undefined
-        ? `context compacted: ${clip(flatten(entry.detail), input.limits.assistantMaxChars)}`
+      return entry.detail !== undefined
+        ? `context compacted: ${clip(flatten(entry.detail), WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS)}`
         : null;
     default:
       return null;
@@ -175,17 +148,14 @@ function renderMessageBody(input: RenderMessageBodyInput): string | null {
 }
 
 /** The body a session event contributes, or null when it is dropped as noise. */
-function renderEventBody(
-  event: ReasoningSliceEvent,
-  limits: SliceTextLimits,
-): string | null {
+function renderEventBody(event: ReasoningSliceEvent): string | null {
   switch (event.kind) {
     case AssessmentSessionEventKind.PromptSubmitted:
-      return `prompt: ${clip(flatten(event.payload.text), limits.promptMaxChars)}`;
+      return `prompt: ${clip(flatten(event.payload.text), WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS)}`;
     case AssessmentSessionEventKind.FileSaved:
       return `saved ${event.payload.path} (+${event.payload.linesAdded}/−${event.payload.linesRemoved})`;
     case AssessmentSessionEventKind.TerminalCommandExecuted:
-      return `ran: ${clip(flatten(event.payload.command), limits.promptMaxChars)}`;
+      return `ran: ${clip(flatten(event.payload.command), WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS)}`;
     case AssessmentSessionEventKind.BranchPushed:
       return `pushed ${event.payload.branch} (${event.payload.pushedShas.length} commit(s))`;
     case AssessmentSessionEventKind.WorktreeCreated:
@@ -209,10 +179,7 @@ function renderEventBody(
 }
 
 /** Turn one session event into a slice item, or null when it is dropped. */
-function toEventItem(
-  event: ReasoningSliceEvent,
-  limits: SliceTextLimits,
-): SliceItem | null {
+function toEventItem(event: ReasoningSliceEvent): SliceItem | null {
   const key = toReasoningEvidenceKey({
     kind: ReasoningEvidenceKind.SessionEvent,
     eventId: event.id,
@@ -224,7 +191,7 @@ function toEventItem(
     return { time, iso, key, isPrompt: false, toolName: event.payload.toolName, body: null };
   }
 
-  const body = renderEventBody(event, limits);
+  const body = renderEventBody(event);
   if (body === null) return null;
   return {
     time,
@@ -240,20 +207,14 @@ function toEventItem(
 function buildRenderedLines(
   input: BuildReasoningSliceInput,
 ): RenderedLine[] {
-  const detail = input.detail ?? ReasoningSliceDetail.Compact;
-  const limits = SLICE_TEXT_LIMITS[detail];
-  const isFull = detail === ReasoningSliceDetail.Full;
-
-  // A full slice renders tool calls from the transcript, which carries their
-  // targets and results; the name-only tool events would repeat each one.
+  // Tool calls render from the transcript, which carries their targets and
+  // results; the name-only tool events would repeat each one.
   const toolTranscriptSessionIds = new Set(
-    isFull
-      ? input.messages.flatMap(({ agentSessionId, entry }) =>
-          entry.kind === AgentTranscriptEntryKind.ToolUse ? [agentSessionId] : [],
-        )
-      : [],
+    input.messages.flatMap(({ agentSessionId, entry }) =>
+      entry.kind === AgentTranscriptEntryKind.ToolUse ? [agentSessionId] : [],
+    ),
   );
-  const toolResults = isFull ? indexToolResults(input.messages) : new Map<string, ToolResultEntry>();
+  const toolResults = indexToolResults(input.messages);
 
   const eventItems = input.events
     .filter(
@@ -261,11 +222,11 @@ function buildRenderedLines(
         event.kind !== AssessmentSessionEventKind.AgentToolUsed ||
         !toolTranscriptSessionIds.has(event.agentSessionId),
     )
-    .map((event) => toEventItem(event, limits))
+    .map(toEventItem)
     .filter((item): item is SliceItem => item !== null);
 
   const messageItems = input.messages.flatMap<SliceItem>((message) => {
-    const body = renderMessageBody({ message, isFull, limits, toolResults });
+    const body = renderMessageBody({ message, toolResults });
     if (body === null) return [];
     return [
       {
@@ -283,21 +244,9 @@ function buildRenderedLines(
     ];
   });
 
-  const commitItems = input.commits.map<SliceItem>((commit) => ({
-    time: commit.committedAt.getTime(),
-    iso: commit.committedAt.toISOString(),
-    key: toReasoningEvidenceKey({
-      kind: ReasoningEvidenceKind.Commit,
-      sha: commit.sha,
-    }),
-    isPrompt: false,
-    toolName: null,
-    body: `commit ${flatten(clip(commit.message, WORKBENCH_REASONING_ASSISTANT_MAX_CHARS))}`,
-  }));
-
   // A total order — time then key — keeps the same input byte-identical across
   // retries, since every key is unique within its run.
-  const items = [...eventItems, ...messageItems, ...commitItems].sort(
+  const items = [...eventItems, ...messageItems].sort(
     (left, right) =>
       left.time !== right.time
         ? left.time - right.time
@@ -306,11 +255,6 @@ function buildRenderedLines(
           : 1,
   );
 
-  const cutoff =
-    input.priorLastNodeEndedAt === null
-      ? null
-      : Date.parse(input.priorLastNodeEndedAt);
-
   const lines: RenderedLine[] = [];
   let runToolName: string | null = null;
   let runCount = 0;
@@ -318,14 +262,13 @@ function buildRenderedLines(
 
   const flushRun = () => {
     if (runItem === null) return;
-    const late = cutoff !== null && runItem.time < cutoff ? " (late)" : "";
     const suffix = runCount > 1 ? ` ×${runCount}` : "";
     lines.push({
       time: runItem.time,
       iso: runItem.iso,
       key: runItem.key,
       isPrompt: false,
-      text: `[${runItem.key}] agent ran ${runToolName}${suffix}${late}`,
+      text: `[${runItem.key}] agent ran ${runToolName}${suffix}`,
     });
     runToolName = null;
     runCount = 0;
@@ -346,13 +289,12 @@ function buildRenderedLines(
     }
 
     flushRun();
-    const late = cutoff !== null && item.time < cutoff ? " (late)" : "";
     lines.push({
       time: item.time,
       iso: item.iso,
       key: item.key,
       isPrompt: item.isPrompt,
-      text: `[${item.key}] ${item.body}${late}`,
+      text: `[${item.key}] ${item.body}`,
     });
   }
   flushRun();
@@ -372,7 +314,7 @@ export function buildReasoningSlice(
   input: BuildReasoningSliceInput,
 ): ReasoningSlice {
   const lines = buildRenderedLines(input);
-  const chunkMaxChars = input.chunkMaxChars ?? WORKBENCH_REASONING_CHUNK_MAX_CHARS;
+  const { chunkMaxChars } = input;
   const refIndex = new Map<string, string>();
   const chunks: ReasoningSliceChunk[] = [];
 
@@ -385,10 +327,6 @@ export function buildReasoningSlice(
     chunks.push({
       key: first.key,
       text: currentLines.map((line) => line.text).join("\n"),
-      refKeys: new Set(currentLines.map((line) => line.key)),
-      promptKeys: new Set(
-        currentLines.filter((line) => line.isPrompt).map((line) => line.key),
-      ),
     });
     currentLines = [];
     currentLength = 0;

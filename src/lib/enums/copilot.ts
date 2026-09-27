@@ -15,6 +15,7 @@ export enum CopilotToolName {
   ListAgentSessions = "list_agent_sessions",
   GetTranscriptWindow = "get_transcript_window",
   ListTerminalCommands = "list_terminal_commands",
+  /** Retired reasoning-graph read; kept so stored threads still label it. */
   GetReasoningGraph = "get_reasoning_graph",
   ResolveEvidence = "resolve_evidence",
   SearchActivity = "search_activity",
@@ -144,7 +145,6 @@ export enum CopilotSearchHitKind {
   Prompt = "prompt",
   Commit = "commit",
   TerminalCommand = "terminal_command",
-  ReasoningNode = "reasoning_node",
 }
 
 /** Frames the client sends up the copilot socket. */
