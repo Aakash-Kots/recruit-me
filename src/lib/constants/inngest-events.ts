@@ -38,6 +38,10 @@ export const INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE =
 /** Fired when a candidate presses Start on a timed assessment and its clock begins. */
 export const INNGEST_EVENT_ASSESSMENT_STARTED = "assessment/clock.started";
 
+/** Fired when a timed assessment is accepted, to expire it if nobody starts it by its start-by. */
+export const INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED =
+  "assessment/start-window.opened";
+
 /** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";

@@ -14,8 +14,10 @@ const LEGAL_EDGES: ReadonlyArray<[AssessmentStatus, AssessmentStatus]> = [
   [AssessmentStatus.Invited, AssessmentStatus.Cancelled],
   [AssessmentStatus.Accepted, AssessmentStatus.InProgress],
   [AssessmentStatus.Accepted, AssessmentStatus.Ready],
+  [AssessmentStatus.Accepted, AssessmentStatus.Expired],
   [AssessmentStatus.Accepted, AssessmentStatus.Cancelled],
   [AssessmentStatus.Ready, AssessmentStatus.InProgress],
+  [AssessmentStatus.Ready, AssessmentStatus.Expired],
   [AssessmentStatus.Ready, AssessmentStatus.Cancelled],
   [AssessmentStatus.InProgress, AssessmentStatus.Submitted],
   [AssessmentStatus.InProgress, AssessmentStatus.Expired],
@@ -43,6 +45,15 @@ describe("resolveAssessmentTransition", () => {
         expect(resolveAssessmentTransition({ from, to })).toBeNull();
       }
     }
+  });
+
+  test("rejects expiring an invitation through the lifecycle gate", () => {
+    expect(
+      resolveAssessmentTransition({
+        from: AssessmentStatus.Invited,
+        to: AssessmentStatus.Expired,
+      }),
+    ).toBeNull();
   });
 
   test("rejects walking a submission back into progress", () => {

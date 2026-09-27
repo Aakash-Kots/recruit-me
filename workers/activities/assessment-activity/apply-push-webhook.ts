@@ -46,7 +46,11 @@ export async function executeApplyPushWebhookActivity({
     });
     if (context === null) return false;
 
-    await ingestAssessmentCommits({ context, qualifiedRef: ref });
+    await ingestAssessmentCommits({
+      context,
+      qualifiedRef: ref,
+      receivedAt: delivery.receivedAt,
+    });
     return true;
   } catch (error) {
     throw toInngestError(error);

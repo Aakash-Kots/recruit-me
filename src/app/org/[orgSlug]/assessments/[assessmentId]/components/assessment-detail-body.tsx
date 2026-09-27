@@ -279,6 +279,7 @@ export async function AssessmentDetailBody({
             status: detail.status,
             timeWindow,
             submittedCommit,
+            isEmptySubmission: detail.isEmptySubmission,
           })}
           timeWindow={timeWindow}
           displayTimeZone={detail.displayTimeZone}

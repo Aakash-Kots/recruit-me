@@ -1,51 +1,32 @@
+import { addMilliseconds } from "date-fns";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { ASSESSMENT_DEADLINE_GRACE_MS } from "@/lib/constants/assessments";
 import {
-  INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
-  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
-  INNGEST_EVENT_ASSESSMENT_FREEZE,
-  INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
-} from "@/lib/constants/inngest-events";
-import { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
-import { AssessmentInvalidTransitionError } from "@/lib/errors/assessments";
-import { GithubTransientError } from "@/lib/errors/github";
+  AssessmentCollectionReason,
+  AssessmentFormat,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import {
+  AssessmentDeadlinePassedError,
+  AssessmentInvalidTransitionError,
+  AssessmentNotFoundError,
+} from "@/lib/errors/assessments";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 
-const {
-  findAssessmentForCandidateMock,
-  findAssessmentGithubContextMock,
-  getBranchMock,
-  transitionAssessmentMock,
-  inngestSendMock,
-} = vi.hoisted(() => ({
-  findAssessmentForCandidateMock: vi.fn(),
-  findAssessmentGithubContextMock: vi.fn(),
-  getBranchMock: vi.fn(),
-  transitionAssessmentMock: vi.fn(),
-  inngestSendMock: vi.fn(),
-}));
+const { findAssessmentForCandidateMock, collectAssessmentMock } = vi.hoisted(
+  () => ({
+    findAssessmentForCandidateMock: vi.fn(),
+    collectAssessmentMock: vi.fn(),
+  }),
+);
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/assessments/helpers", () => ({
   findAssessmentForCandidate: findAssessmentForCandidateMock,
-  findAssessmentGithubContext: findAssessmentGithubContextMock,
 }));
-vi.mock("@/server/github/app-auth", () => ({
-  createInstallationOctokit: async () => ({
-    repos: { getBranch: getBranchMock },
-  }),
+vi.mock("@/server/services/assessments/collect-assessment", () => ({
+  collectAssessment: collectAssessmentMock,
 }));
-vi.mock("@/server/services/assessments/transition-assessment", () => ({
-  transitionAssessment: transitionAssessmentMock,
-}));
-vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
-
-// /////////////////////////////////////////////
-/* Types */
-// /////////////////////////////////////////////
-
-type SentEvent = {
-  name: string;
-};
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -53,24 +34,14 @@ type SentEvent = {
 
 const USER_ID = "usr_candidate";
 const ASSESSMENT_ID = "asm_1";
-const HEAD_SHA = "abc1234def5678abc1234def5678abc1234def56";
+const DUE_AT = new Date("2026-09-20T12:00:00.000Z");
+const GRACE_ENDS_AT = addMilliseconds(DUE_AT, ASSESSMENT_DEADLINE_GRACE_MS);
 
-const GITHUB_CONTEXT = {
-  installationId: 42,
-  repository: {
-    fullName: "acme/backend-api-candidate",
-    defaultBranch: "main",
-  },
+const TIMED_ROW = {
+  status: AssessmentStatus.InProgress,
+  format: AssessmentFormat.Timed,
+  dueAt: DUE_AT,
 };
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-function sentEventNames(): string[] {
-  const [events] = inngestSendMock.mock.calls[0] ?? [[]];
-  return (events as SentEvent[]).map((event) => event.name);
-}
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -78,88 +49,76 @@ function sentEventNames(): string[] {
 
 describe("submitAssessment", () => {
   beforeEach(() => {
-    findAssessmentForCandidateMock.mockReset().mockResolvedValue({
-      status: AssessmentStatus.InProgress,
-      environment: AssessmentEnvironment.Local,
-    });
-    findAssessmentGithubContextMock
-      .mockReset()
-      .mockResolvedValue(GITHUB_CONTEXT);
-    getBranchMock
-      .mockReset()
-      .mockResolvedValue({ data: { commit: { sha: HEAD_SHA } } });
-    transitionAssessmentMock.mockReset().mockResolvedValue({});
-    inngestSendMock.mockReset().mockResolvedValue(undefined);
+    findAssessmentForCandidateMock.mockReset().mockResolvedValue(TIMED_ROW);
+    collectAssessmentMock.mockReset().mockResolvedValue({});
   });
 
-  test("records the default branch's head and returns it", async () => {
-    const submitted = await submitAssessment({
+  test("refuses an assessment the candidate does not own", async () => {
+    findAssessmentForCandidateMock.mockResolvedValue(null);
+
+    await expect(
+      submitAssessment({
+        userId: USER_ID,
+        assessmentId: ASSESSMENT_ID,
+        requestedAt: DUE_AT,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentNotFoundError);
+  });
+
+  test("refuses an assessment that is not in progress without collecting", async () => {
+    findAssessmentForCandidateMock.mockResolvedValue({
+      ...TIMED_ROW,
+      status: AssessmentStatus.Submitted,
+    });
+
+    await expect(
+      submitAssessment({
+        userId: USER_ID,
+        assessmentId: ASSESSMENT_ID,
+        requestedAt: DUE_AT,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentInvalidTransitionError);
+    expect(collectAssessmentMock).not.toHaveBeenCalled();
+  });
+
+  test("refuses a timed submit exactly when the grace runs out", async () => {
+    await expect(
+      submitAssessment({
+        userId: USER_ID,
+        assessmentId: ASSESSMENT_ID,
+        requestedAt: GRACE_ENDS_AT,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentDeadlinePassedError);
+    expect(collectAssessmentMock).not.toHaveBeenCalled();
+  });
+
+  test("accepts a timed submit a millisecond before the grace runs out", async () => {
+    await submitAssessment({
       userId: USER_ID,
       assessmentId: ASSESSMENT_ID,
+      requestedAt: addMilliseconds(GRACE_ENDS_AT, -1),
     });
 
-    expect(getBranchMock).toHaveBeenCalledWith({
-      owner: "acme",
-      repo: "backend-api-candidate",
-      branch: "main",
-    });
-    expect(transitionAssessmentMock).toHaveBeenCalledWith(
+    expect(collectAssessmentMock).toHaveBeenCalledWith(
       expect.objectContaining({
         assessmentId: ASSESSMENT_ID,
-        to: AssessmentStatus.Submitted,
-        expectedFrom: AssessmentStatus.InProgress,
-        submissionHeadSha: HEAD_SHA,
-        milestoneAt: submitted.submittedAt,
+        reason: AssessmentCollectionReason.Submitted,
       }),
     );
-    expect(submitted.submissionHeadSha).toBe(HEAD_SHA);
   });
 
-  test("a local submission freezes, reconciles and requests evals without scoring", async () => {
-    await submitAssessment({ userId: USER_ID, assessmentId: ASSESSMENT_ID });
-
-    expect(sentEventNames()).toEqual([
-      INNGEST_EVENT_ASSESSMENT_FREEZE,
-      INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
-      INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
-    ]);
-  });
-
-  test("an instrumented submission also scores its prompts", async () => {
+  test("never guards a take-home's deadline", async () => {
     findAssessmentForCandidateMock.mockResolvedValue({
-      status: AssessmentStatus.InProgress,
-      environment: AssessmentEnvironment.OwnHarness,
+      ...TIMED_ROW,
+      format: AssessmentFormat.TakeHome,
     });
 
-    await submitAssessment({ userId: USER_ID, assessmentId: ASSESSMENT_ID });
-
-    expect(sentEventNames()).toEqual([
-      INNGEST_EVENT_ASSESSMENT_FREEZE,
-      INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
-      INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
-      INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
-    ]);
-  });
-
-  test("refuses an assessment that is not in progress before reading GitHub", async () => {
-    findAssessmentForCandidateMock.mockResolvedValue({
-      status: AssessmentStatus.Submitted,
-      environment: AssessmentEnvironment.Local,
+    await submitAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      requestedAt: addMilliseconds(GRACE_ENDS_AT, 60_000),
     });
 
-    await expect(
-      submitAssessment({ userId: USER_ID, assessmentId: ASSESSMENT_ID }),
-    ).rejects.toBeInstanceOf(AssessmentInvalidTransitionError);
-    expect(getBranchMock).not.toHaveBeenCalled();
-  });
-
-  test("a failed head read leaves the assessment in progress", async () => {
-    getBranchMock.mockRejectedValue(new Error("socket hang up"));
-
-    await expect(
-      submitAssessment({ userId: USER_ID, assessmentId: ASSESSMENT_ID }),
-    ).rejects.toBeInstanceOf(GithubTransientError);
-    expect(transitionAssessmentMock).not.toHaveBeenCalled();
-    expect(inngestSendMock).not.toHaveBeenCalled();
+    expect(collectAssessmentMock).toHaveBeenCalledOnce();
   });
 });

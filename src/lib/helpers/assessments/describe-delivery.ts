@@ -21,9 +21,13 @@ export function describeDelivery({
   status,
   timeWindow,
   submittedCommit,
+  isEmptySubmission,
 }: DescribeDeliveryInput): DeliveryReading {
-  const submission =
-    submittedCommit === null
+  // An empty submission leads with it, ahead of any timing clause: the baseline
+  // commit's SHA would only look like work.
+  const submission = isEmptySubmission
+    ? "Submitted: no changes"
+    : submittedCommit === null
       ? "Submitted"
       : `Submitted at commit ${submittedCommit.sha.slice(0, SHORT_SHA_LENGTH)}`;
 

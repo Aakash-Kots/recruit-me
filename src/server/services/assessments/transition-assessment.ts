@@ -1,5 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  type AssessmentCollectionReason,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import {
   AssessmentInvalidTransitionError,
   AssessmentNotFoundError,
@@ -14,9 +17,9 @@ import type { Assessment } from "@/server/db/types";
 // /////////////////////////////////////////////
 
 // Extra columns some transitions set in the same atomic write: dueAt, startBy
-// and disclosureVersion at accept, the head commit at submit, provisioningError
-// when a run gives up. Which milestone is stamped follows from `to`; only its
-// instant may be passed in.
+// and disclosureVersion at accept, the head commit and who collected it at
+// submit, provisioningError when a run gives up. Which milestone is stamped
+// follows from `to`; only its instant may be passed in.
 type TransitionAssessmentInput = {
   assessmentId: string;
   to: AssessmentStatus;
@@ -25,6 +28,7 @@ type TransitionAssessmentInput = {
   startBy?: Date;
   disclosureVersion?: number;
   submissionHeadSha?: string;
+  collectionReason?: AssessmentCollectionReason;
   provisioningError?: string | null;
   /** The instant a decision was judged at; defaults to now. */
   milestoneAt?: Date;
@@ -72,6 +76,7 @@ export async function transitionAssessment({
   startBy,
   disclosureVersion,
   submissionHeadSha,
+  collectionReason,
   provisioningError,
   milestoneAt,
   database = db,
@@ -92,6 +97,7 @@ export async function transitionAssessment({
       ...(startBy !== undefined ? { startBy } : {}),
       ...(disclosureVersion !== undefined ? { disclosureVersion } : {}),
       ...(submissionHeadSha !== undefined ? { submissionHeadSha } : {}),
+      ...(collectionReason !== undefined ? { collectionReason } : {}),
       ...(provisioningError !== undefined ? { provisioningError } : {}),
     })
     .where(

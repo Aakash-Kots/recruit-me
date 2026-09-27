@@ -1,4 +1,5 @@
 import { ASSESSMENT_COMMIT_PAGE_LIMIT } from "@/lib/constants/assessments";
+import { isCommitAfterDeadline } from "@/lib/helpers/assessments/is-commit-after-deadline";
 import { markBaselineCommits } from "@/lib/helpers/assessments/mark-baseline-commits";
 import { pickCaptureConfigChange } from "@/lib/helpers/assessments/pick-capture-config-change";
 import { toAssessmentCommit } from "@/lib/helpers/assessments/to-assessment-commit";
@@ -26,6 +27,8 @@ type IngestAssessmentCommitsInput = {
   context: AssessmentActivityContext;
   /** A fully qualified ref such as `refs/heads/main`. */
   qualifiedRef: string;
+  /** When the server received the push; null for a reconcile, which flags nothing late. */
+  receivedAt: Date | null;
 };
 
 type AssessmentCommitsResponse = {
@@ -116,6 +119,7 @@ async function detectCaptureConfigChange({
 export async function ingestAssessmentCommits({
   context,
   qualifiedRef,
+  receivedAt,
 }: IngestAssessmentCommitsInput): Promise<number> {
   const accessToken = await createInstallationToken({
     installationId: context.installationId,
@@ -125,6 +129,12 @@ export async function ingestAssessmentCommits({
   const watermark = await readAssessmentCommitWatermark({
     assessmentRepositoryId: context.assessmentRepositoryId,
     baselineSha: context.baselineSha,
+  });
+
+  // One push brings every commit in the walk, so they share its lateness.
+  const isAfterDeadline = isCommitAfterDeadline({
+    timedDueAt: context.timedDueAt,
+    receivedAt,
   });
 
   let cursor: string | null = null;
@@ -167,6 +177,7 @@ export async function ingestAssessmentCommits({
           toAssessmentCommit({
             node,
             candidateGithubLogin: context.candidateGithubLogin,
+            isAfterDeadline,
           }),
         ),
       baselineSha: context.baselineSha,

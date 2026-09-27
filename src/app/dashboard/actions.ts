@@ -446,8 +446,12 @@ export const declineAssessmentInvitation = createAuthenticatedAction({
 /** Submit the candidate's assessment as done, freezing the repository. */
 export const submitAssessmentWork = createAuthenticatedAction({
   schema: submitAssessmentSchema,
-  handler: ({ input, user }) =>
-    submitAssessment({ userId: user.id, assessmentId: input.assessmentId }),
+  handler: ({ input, user, receivedAt }) =>
+    submitAssessment({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      requestedAt: receivedAt,
+    }),
 });
 
 // The window is judged at `receivedAt`, as accept does, so the GitHub round-trip

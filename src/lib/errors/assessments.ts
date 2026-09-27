@@ -166,3 +166,12 @@ export class AssessmentCollaboratorPendingError extends AppError {
     super("ASSESSMENT_COLLABORATOR_PENDING", message);
   }
 }
+
+// Retriable on purpose: a job woken a little early by clock skew lands on the
+// far side of its instant after the retry backoff.
+/** A deadline job woke before the instant it acts at. */
+export class AssessmentDeadlineJobEarlyError extends AppError {
+  constructor(message = "The deadline job woke before its deadline") {
+    super("ASSESSMENT_DEADLINE_JOB_EARLY", message);
+  }
+}

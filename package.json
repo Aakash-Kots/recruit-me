@@ -27,6 +27,7 @@
     "ops:role-avatars": "bun scripts/ops/generate-role-avatars.ts",
     "ops:backfill-role-categories": "bun scripts/ops/backfill-role-categories.ts",
     "ops:run-evals": "bun scripts/ops/run-evals.ts",
+    "ops:send-deadline-jobs": "bun scripts/ops/send-deadline-jobs.ts",
     "eval:golden": "bun scripts/eval/run-golden-set.ts",
     "eval:recall": "bun scripts/eval/run-brute-force-recall.ts",
     "eval:claim-relevance": "bun scripts/eval/run-claim-relevance-sweep.ts",

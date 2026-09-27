@@ -58,6 +58,7 @@ describe("describeDelivery", () => {
           new Date("2026-09-21T20:00:00Z"),
         ),
         submittedCommit: SUBMITTED_COMMIT,
+        isEmptySubmission: false,
       }),
     ).toEqual({
       headline: "Submitted at commit abc1234, 14 hours early.",
@@ -74,6 +75,7 @@ describe("describeDelivery", () => {
           new Date("2026-09-24T10:00:00Z"),
         ),
         submittedCommit: null,
+        isEmptySubmission: false,
       }),
     ).toEqual({
       headline: "Submitted, 2 days late.",
@@ -90,6 +92,7 @@ describe("describeDelivery", () => {
           new Date("2026-09-17T10:00:00Z"),
         ),
         submittedCommit: null,
+        isEmptySubmission: false,
       }),
     ).toEqual({
       headline: "On day 3 of 7, due in 5 days.",
@@ -106,6 +109,7 @@ describe("describeDelivery", () => {
           new Date("2026-09-22T13:00:00Z"),
         ),
         submittedCommit: null,
+        isEmptySubmission: false,
       }),
     ).toEqual({
       headline: "Overdue by 3 hours, with nothing submitted.",
@@ -119,6 +123,7 @@ describe("describeDelivery", () => {
         status: AssessmentStatus.Cancelled,
         timeWindow: null,
         submittedCommit: null,
+        isEmptySubmission: false,
       }),
     ).toMatchObject({
       headline: "Nothing was delivered.",
@@ -129,9 +134,36 @@ describe("describeDelivery", () => {
         status: AssessmentStatus.Submitted,
         timeWindow: null,
         submittedCommit: SUBMITTED_COMMIT,
+        isEmptySubmission: false,
       }),
     ).toMatchObject({
       headline: "Submitted at commit abc1234.",
+    });
+  });
+
+  test("an empty submission says so instead of naming the baseline commit", () => {
+    expect(
+      describeDelivery({
+        status: AssessmentStatus.Submitted,
+        timeWindow: buildWindow(
+          AssessmentTimeWindowKind.Delivered,
+          new Date("2026-09-21T20:00:00Z"),
+        ),
+        submittedCommit: SUBMITTED_COMMIT,
+        isEmptySubmission: true,
+      }),
+    ).toMatchObject({
+      headline: "Submitted: no changes, 14 hours early.",
+    });
+    expect(
+      describeDelivery({
+        status: AssessmentStatus.Submitted,
+        timeWindow: null,
+        submittedCommit: SUBMITTED_COMMIT,
+        isEmptySubmission: true,
+      }),
+    ).toMatchObject({
+      headline: "Submitted: no changes.",
     });
   });
 
@@ -141,6 +173,7 @@ describe("describeDelivery", () => {
         status: AssessmentStatus.Ready,
         timeWindow: null,
         submittedCommit: null,
+        isEmptySubmission: false,
       }),
     ).toEqual({
       headline: "Ready, waiting for them to press Start.",

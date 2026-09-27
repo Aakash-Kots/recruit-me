@@ -117,6 +117,34 @@ export enum AssessmentFormat {
   Timed = "timed",
 }
 
+// Mirrors the `assessment_collection_reason` pgEnum in schema.ts.
+/** Who collected a submission: the candidate's own submit, or the deadline job at time-up. */
+export enum AssessmentCollectionReason {
+  Submitted = "submitted",
+  TimeExpired = "time_expired",
+}
+
+// TS-only: what a deadline or start-window job decided on waking, never stored.
+/** Whether a waking deadline job should act on the row it was scheduled for. */
+export enum AssessmentDeadlineJobDecision {
+  /** The row no longer matches the event: not timed, or its deadline moved. */
+  Stale = "stale",
+  /** Someone else already moved the row on. */
+  AlreadySettled = "already_settled",
+  /** Woke early; the deadline plus grace has not passed yet. */
+  NotYetDue = "not_yet_due",
+  Act = "act",
+}
+
+// TS-only: which job an ops re-send restarts for a row that slipped through.
+/** The two jobs that close a timed assessment on time. */
+export enum AssessmentDeadlineJob {
+  /** Collects an in-progress row at its due date. */
+  EnforceDeadline = "enforce_deadline",
+  /** Expires a row nobody started by its start-by. */
+  ExpireUnstarted = "expire_unstarted",
+}
+
 /** Sub-pages nested under one business assessment, as the last path segment of each. */
 export enum AssessmentView {
   Events = "events",

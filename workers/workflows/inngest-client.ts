@@ -6,6 +6,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_PROVISION,
+  INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
   INNGEST_EVENT_ASSESSMENT_STARTED,
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
@@ -25,6 +26,7 @@ import type {
   AssessmentFreezeEvent,
   AssessmentProvisionEvent,
   AssessmentStartedEvent,
+  AssessmentStartWindowOpenedEvent,
   ChunksEmbedEvent,
   ClaimsExtractEvent,
   ClaimsVerifyEvent,
@@ -55,6 +57,9 @@ type InngestEvents = {
     data: AssessmentCollaboratorDowngradeEvent;
   };
   [INNGEST_EVENT_ASSESSMENT_STARTED]: { data: AssessmentStartedEvent };
+  [INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED]: {
+    data: AssessmentStartWindowOpenedEvent;
+  };
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
     data: AssessmentActivityReconcileEvent;
   };

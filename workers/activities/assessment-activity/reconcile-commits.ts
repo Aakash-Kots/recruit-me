@@ -55,6 +55,7 @@ export async function executeReconcileCommitsActivity({
       commitCount += await ingestAssessmentCommits({
         context,
         qualifiedRef: `${GITHUB_BRANCH_REF_PREFIX}${ref}`,
+        receivedAt: null,
       });
     }
 
