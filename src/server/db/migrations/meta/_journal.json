@@ -428,6 +428,13 @@
       "when": 1790498613528,
       "tag": "0060_futuristic_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1790500576423,
+      "tag": "0061_wealthy_lizard",
+      "breakpoints": true
     }
   ]
 }
