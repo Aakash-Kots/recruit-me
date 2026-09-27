@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 
 // /////////////////////////////////////////////
@@ -198,13 +199,13 @@ export function WorktreeCreateDialog({
             >
               Cancel
             </Button>
-            <Button
+            <PrimaryCtaButton
               type="submit"
               className="cursor-pointer"
               disabled={name.trim() === ""}
             >
               Create
-            </Button>
+            </PrimaryCtaButton>
           </DialogFooter>
         </form>
       </DialogContent>

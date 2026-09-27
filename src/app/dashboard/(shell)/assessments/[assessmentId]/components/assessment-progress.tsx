@@ -29,6 +29,7 @@ import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-til
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
@@ -213,11 +214,11 @@ export function AssessmentProgress({
 
       {isWorkbenchOpenable ? (
         <div className="flex">
-          <Button asChild className="cursor-pointer">
+          <PrimaryCtaButton asChild className="cursor-pointer">
             <Link href={buildWorkbenchRoute({ assessmentId: detail.id })}>
               Open workbench
             </Link>
-          </Button>
+          </PrimaryCtaButton>
         </div>
       ) : null}
 

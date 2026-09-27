@@ -13,6 +13,7 @@ import { BorderBeam } from "@/shadcn-components/border-beam";
 import { Button } from "@/shadcn-components/button";
 import { NumberTicker } from "@/shadcn-components/number-ticker";
 import { ContributionGraph } from "@/app/(landing)/components/contribution-graph";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -144,9 +145,9 @@ export function HeroSection() {
 
         <BlurFade delay={0.35}>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Button size="lg" asChild>
+            <PrimaryCtaButton size="lg" asChild>
               <Link href={AppRoute.Signup}>Build my profile</Link>
-            </Button>
+            </PrimaryCtaButton>
             <Button size="lg" variant="outline" asChild>
               <a href={`#${LandingSectionId.Audiences}`}>
                 Browse candidates

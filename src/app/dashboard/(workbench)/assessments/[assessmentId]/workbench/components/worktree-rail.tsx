@@ -142,6 +142,7 @@ export function WorktreeRail({
             key={worktree.id}
             worktree={worktree}
             isActive={worktree.id === activeWorktreeId}
+            isRemoving={commands.removingWorktreeIds.has(worktree.id)}
             repository={repository}
             socket={socket}
             onRemove={commands.remove}

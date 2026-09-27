@@ -7,10 +7,9 @@ import {
   MagnifyingGlass,
   Plus,
   UsersThree,
-  Warning,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { setWorkspaceLeadStatus } from "@/app/org/[orgSlug]/actions";
 import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
@@ -18,26 +17,25 @@ import { RoleAssessmentCards } from "@/app/org/[orgSlug]/roles/[roleId]/componen
 import { RoleAssessmentHeader } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-header";
 import { RoleAssessmentSettingsDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-settings-dialog";
 import { RoleCandidateCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidate-cards";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { ROLE_LEAD_FILTER_KEYS } from "@/lib/constants/roles";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import type { LeadStatus } from "@/lib/enums/leads";
 import { RoleStatus } from "@/lib/enums/roles";
-import { StatusTone } from "@/lib/enums/status";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 import { buildRoleLeadsSearchParams } from "@/lib/helpers/roles/build-role-leads-search-params";
 import { countRoleAssessmentProgress } from "@/lib/helpers/roles/count-role-assessment-progress";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
-import type { ActionResult } from "@/lib/types/api";
 import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
   RoleLeadsUrlState,
 } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
-import { AlertBanner } from "@/shared-components/alert-banner";
 import { EmptyState } from "@/shared-components/empty-state";
 import { FilterBar } from "@/shared-components/filter-bar";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -63,19 +61,6 @@ type NoAssessmentsNoticeProps = {
   roleId: string;
   canManage: boolean;
 };
-
-type CommitLeadChangeInput = {
-  leadId: string;
-  nextCandidates: RoleGridCandidate[];
-  runAction: () => Promise<ActionResult<unknown>>;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const LEAD_CHANGE_UNREACHABLE_MESSAGE =
-  "The change did not reach the server. Check your connection and try again.";
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -103,10 +88,10 @@ function NoAssessmentsNotice({
             orgSlug={orgSlug}
             roleId={roleId}
             trigger={
-              <Button size="sm" className="cursor-pointer">
+              <PrimaryCtaButton size="sm" className="cursor-pointer">
                 <Plus aria-hidden />
                 Add assessment
-              </Button>
+              </PrimaryCtaButton>
             }
           />
         ) : undefined
@@ -122,7 +107,6 @@ function NoAssessmentsNotice({
 
 // A decision is applied on screen first and rolled back on failure: it is almost
 // always accepted, and waiting for a round trip to redraw the row reads as a stall.
-// A refresh (after a send or a decision) replaces the rows with the server's.
 /** A role's assessment cards, or one picked assessment's candidates with browser-side filters in their own view. */
 export function RoleLeads({
   organizationId,
@@ -131,21 +115,13 @@ export function RoleLeads({
   roleName,
   roleStatus,
   roleAssessments,
-  candidates: initialCandidates,
+  candidates: serverCandidates,
   initialUrlState,
   searchHref,
   canManage,
 }: RoleLeadsProps) {
-  const router = useRouter();
   const pathname = usePathname();
-  const [candidates, setCandidates] = useState(initialCandidates);
-  const [serverCandidates, setServerCandidates] = useState(initialCandidates);
-  if (serverCandidates !== initialCandidates) {
-    setServerCandidates(initialCandidates);
-    setCandidates(initialCandidates);
-  }
-  const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { state: candidates, commit } = useOptimisticAction(serverCandidates);
   const [urlState, setUrlState] = useState(initialUrlState);
 
   const filter = parseFilterQuery({
@@ -156,6 +132,13 @@ export function RoleLeads({
     filter.text.length > 0 ||
     ROLE_LEAD_FILTER_KEYS.some((key) => (filter.qualifiers[key] ?? []).length > 0);
   const visibleCandidates = filterRoleCandidates({ candidates, filter });
+  // A row whose decision on screen differs from the server's is still being confirmed.
+  const serverStatuses = new Map(serverCandidates.map((entry) => [entry.leadId, entry.status]));
+  const pendingLeadIds = new Set(
+    candidates
+      .filter((entry) => entry.status !== serverStatuses.get(entry.leadId))
+      .map((entry) => entry.leadId),
+  );
   const isOpen = roleStatus === RoleStatus.Open;
   // A stale or foreign ?assessment= selects nothing, which leaves the cards to pick from.
   const selectedAssessment =
@@ -169,37 +152,13 @@ export function RoleLeads({
     window.history.replaceState(null, "", nextSearch.length === 0 ? pathname : `${pathname}?${nextSearch}`);
   }
 
-  // A rejected action (a dropped connection) rolls back like a refused one, so
-  // the screen never keeps a change the server never saw.
-  async function commitLeadChange({ leadId, nextCandidates, runAction }: CommitLeadChangeInput) {
-    const previousCandidates = candidates;
-    setCandidates(nextCandidates);
-    setBusyLeadId(leadId);
-    setErrorMessage(null);
-
-    try {
-      const result = await runAction();
-      if (!result.ok) {
-        setCandidates(previousCandidates);
-        setErrorMessage(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setCandidates(previousCandidates);
-      setErrorMessage(LEAD_CHANGE_UNREACHABLE_MESSAGE);
-    } finally {
-      setBusyLeadId(null);
-    }
-  }
-
-  async function handleSetStatus(leadId: string, status: LeadStatus) {
-    await commitLeadChange({
-      leadId,
-      nextCandidates: candidates.map((entry) =>
-        entry.leadId === leadId ? { ...entry, status, updatedAt: new Date() } : entry,
-      ),
-      runAction: () => setWorkspaceLeadStatus({ organizationId, leadId, status }),
+  function handleSetStatus(leadId: string, status: LeadStatus) {
+    commit({
+      apply: (current) =>
+        current.map((entry) =>
+          entry.leadId === leadId ? { ...entry, status, updatedAt: new Date() } : entry,
+        ),
+      action: () => setWorkspaceLeadStatus({ organizationId, leadId, status }),
     });
   }
 
@@ -216,12 +175,12 @@ export function RoleLeads({
           }
           action={
             isOpen ? (
-              <Button asChild size="sm" className="cursor-pointer">
+              <PrimaryCtaButton asChild size="sm" className="cursor-pointer">
                 <Link href={searchHref}>
                   <MagnifyingGlass aria-hidden />
                   Find candidates
                 </Link>
-              </Button>
+              </PrimaryCtaButton>
             ) : undefined
           }
           placement={EmptyStatePlacement.Standalone}
@@ -258,7 +217,7 @@ export function RoleLeads({
         roleAssessment={selectedAssessment}
         candidates={visibleCandidates}
         canSend={canManage && isOpen}
-        busyLeadId={busyLeadId}
+        pendingLeadIds={pendingLeadIds}
         onSetStatus={handleSetStatus}
       />
     );
@@ -273,16 +232,6 @@ export function RoleLeads({
           placeholder="Filter candidates, e.g. lang=go"
           qualifierKeys={ROLE_LEAD_FILTER_KEYS}
         />
-
-        {errorMessage === null ? null : (
-          <AlertBanner
-            tone={StatusTone.Red}
-            icon={Warning}
-            onDismiss={() => setErrorMessage(null)}
-          >
-            {errorMessage}
-          </AlertBanner>
-        )}
 
         {renderCandidateList()}
       </>

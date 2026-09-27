@@ -39,7 +39,8 @@ type RoleCandidateCardsProps = {
   candidates: RoleGridCandidate[];
   /** False for anyone but a manager, and for everyone once the role is closed. */
   canSend: boolean;
-  busyLeadId: string | null;
+  /** Leads whose decision is on screen but not yet confirmed by the server. */
+  pendingLeadIds: ReadonlySet<string>;
   onSetStatus: (leadId: string, status: LeadStatus) => void;
 };
 
@@ -60,16 +61,15 @@ type CandidateAssessmentProps = {
 
 type CandidateDecisionProps = {
   status: LeadStatus;
-  isBusy: boolean;
   onSetStatus: (status: LeadStatus) => void;
 };
 
 type CandidateCardProps = Omit<
   RoleCandidateCardsProps,
-  "candidates" | "busyLeadId" | "onSetStatus"
+  "candidates" | "pendingLeadIds" | "onSetStatus"
 > & {
   entry: RoleGridCandidate;
-  isBusy: boolean;
+  isPending: boolean;
   onSetStatus: (status: LeadStatus) => void;
 };
 
@@ -172,14 +172,13 @@ function CandidateAssessment({
   );
 }
 
-function CandidateDecision({ status, isBusy, onSetStatus }: CandidateDecisionProps) {
+function CandidateDecision({ status, onSetStatus }: CandidateDecisionProps) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       <StatusLabel tone={LEAD_STATUS_TONES[status]} label={LEAD_STATUS_LABELS[status]} />
       <LeadDecisionMenu
         trigger={{ kind: LeadDecisionMenuTriggerKind.Icon }}
         status={status}
-        isBusy={isBusy}
         onSetStatus={onSetStatus}
       />
     </div>
@@ -193,7 +192,7 @@ function CandidateCard({
   roleAssessment,
   canSend,
   entry,
-  isBusy,
+  isPending,
   onSetStatus,
 }: CandidateCardProps) {
   const cell =
@@ -205,10 +204,10 @@ function CandidateCard({
 
   return (
     <Card
-      aria-busy={isBusy}
+      aria-busy={isPending}
       className={cn(
         "gap-3 p-4 transition-opacity sm:flex-row sm:items-center sm:gap-4",
-        isBusy && "opacity-60",
+        isPending && "opacity-60",
       )}
     >
       <CandidateIdentity orgSlug={orgSlug} entry={entry} />
@@ -225,7 +224,7 @@ function CandidateCard({
           }
         />
       )}
-      <CandidateDecision status={entry.status} isBusy={isBusy} onSetStatus={onSetStatus} />
+      <CandidateDecision status={entry.status} onSetStatus={onSetStatus} />
     </Card>
   );
 }
@@ -237,7 +236,7 @@ function CandidateCard({
 /** A role's candidates as cards, each showing their progress on one assessment. */
 export function RoleCandidateCards({
   candidates,
-  busyLeadId,
+  pendingLeadIds,
   onSetStatus,
   ...cardProps
 }: RoleCandidateCardsProps) {
@@ -248,7 +247,7 @@ export function RoleCandidateCards({
           key={entry.leadId}
           {...cardProps}
           entry={entry}
-          isBusy={busyLeadId === entry.leadId}
+          isPending={pendingLeadIds.has(entry.leadId)}
           onSetStatus={(status) => onSetStatus(entry.leadId, status)}
         />
       ))}

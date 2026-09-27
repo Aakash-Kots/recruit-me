@@ -27,6 +27,7 @@ import type {
 } from "@/lib/types/resume-revision";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -220,14 +221,14 @@ export function RevisionFlow(props: RevisionFlowProps) {
               />
 
               <div className="flex flex-wrap gap-2">
-                <Button
+                <PrimaryCtaButton
                   type="button"
                   className="w-fit cursor-pointer"
                   onClick={handlePreview}
                 >
                   <Eye weight="fill" />
                   Preview
-                </Button>
+                </PrimaryCtaButton>
 
                 {state.analysis === null ? (
                   <Button

@@ -215,6 +215,8 @@ export type WorktreeCommands = {
   dismissBlocked: () => void;
   /** The blocked delete awaiting confirmation, or null when none is. */
   blockedRemoval: WorktreeRemoveBlocked | null;
+  /** Worktrees with a remove in flight, shown dimmed until the delete lands or is refused. */
+  removingWorktreeIds: ReadonlySet<string>;
 };
 
 /** Every transition the workbench store folds through its pure reducers. */

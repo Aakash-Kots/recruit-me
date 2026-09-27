@@ -21,6 +21,7 @@ import type {
 import { Button } from "@/shadcn-components/button";
 import { Label } from "@/shadcn-components/label";
 import { Textarea } from "@/shadcn-components/textarea";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 
 // /////////////////////////////////////////////
@@ -184,7 +185,7 @@ export function AgentComposer({ session, socket }: AgentComposerProps) {
             {isRunning ? "Stop" : "Cancel"}
           </Button>
         ) : (
-          <Button
+          <PrimaryCtaButton
             type="button"
             className="cursor-pointer"
             disabled={!canSend}
@@ -192,7 +193,7 @@ export function AgentComposer({ session, socket }: AgentComposerProps) {
           >
             <ArrowUp aria-hidden className="size-4" />
             Send
-          </Button>
+          </PrimaryCtaButton>
         )}
       </div>
 

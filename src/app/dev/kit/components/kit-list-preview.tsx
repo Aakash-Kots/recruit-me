@@ -20,6 +20,7 @@ import {
 } from "@/shared-components/list-box";
 import { MetricTile } from "@/shared-components/metric-tile";
 import { MetricTileGrid } from "@/shared-components/metric-tile-grid";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { SkeletonRows } from "@/shared-components/skeleton-rows";
 import { StatusLabel } from "@/shared-components/status-label";
 import { UserAvatar } from "@/shared-components/user-avatar";
@@ -160,7 +161,7 @@ export function KitEmptyStateSection() {
           icon={UsersThree}
           title="No leads yet"
           description="Shortlist a candidate from search to add them to a role."
-          action={<Button size="sm">Search candidates</Button>}
+          action={<PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>}
           placement={EmptyStatePlacement.InBox}
         />
       </ListBox>
@@ -168,7 +169,7 @@ export function KitEmptyStateSection() {
         icon={UsersThree}
         title="No leads yet"
         description="Shortlist a candidate from search to add them to a role."
-        action={<Button size="sm">Search candidates</Button>}
+        action={<PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>}
         placement={EmptyStatePlacement.Standalone}
       />
     </div>

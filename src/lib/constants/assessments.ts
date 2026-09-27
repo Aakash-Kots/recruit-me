@@ -120,6 +120,21 @@ export const ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES = 90;
 /** One-click time limits offered in the assessment settings, in minutes. */
 export const ASSESSMENT_TIMED_TIME_LIMIT_PRESETS: readonly number[] = [60, 90, 120, 180];
 
+/** One-click amounts of work offered for a take-home, in hours. */
+export const ASSESSMENT_BRIEF_EXPECTED_HOURS_PRESETS: readonly number[] = [2, 4, 8];
+
+/** One-click days to submit offered for a take-home. */
+export const ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS: readonly number[] = [3, 5, 7, 14];
+
+/** One-click start windows offered for a timed assessment, in hours. */
+export const ASSESSMENT_START_WINDOW_HOURS_PRESETS: readonly number[] = [24, 72, 168];
+
+// The rest are listed as coming soon until they are ready to offer again.
+/** The environments a role can currently give an assessment out in. */
+export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] = [
+  AssessmentEnvironment.OwnHarness,
+];
+
 // Every eval is on, including ones whose pipeline has not shipped, matching the
 // column default, so an eval that lands later runs for attempts nobody touched.
 /** How a role gives out a brief until someone chooses otherwise. */

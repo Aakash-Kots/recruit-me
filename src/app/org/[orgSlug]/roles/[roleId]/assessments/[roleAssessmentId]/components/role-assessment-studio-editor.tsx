@@ -22,7 +22,6 @@ type RoleAssessmentStudioEditorProps = {
   draft: BriefEditorDraft;
   /** Once issued, edits wait for Publish and each publish is a new version. */
   isIssued: boolean;
-  isBusy: boolean;
   onDraftChange: (update: Partial<BriefEditorDraft>) => void;
 };
 
@@ -72,7 +71,6 @@ export function RoleAssessmentStudioEditor({
   roleAssessment,
   draft,
   isIssued,
-  isBusy,
   onDraftChange,
 }: RoleAssessmentStudioEditorProps) {
   const readiness = assessBriefReadiness({ title: draft.title, body: draft.body });
@@ -82,12 +80,10 @@ export function RoleAssessmentStudioEditor({
       <div className="flex flex-col gap-3">
         <BriefTitleField
           value={draft.title}
-          isBusy={isBusy}
           onChange={(title) => onDraftChange({ title })}
         />
         <StackTagField
           tags={[...draft.stackTags]}
-          isBusy={isBusy}
           onChange={(stackTags) => onDraftChange({ stackTags })}
         />
         <BriefReadinessChecklist items={readiness} />
@@ -95,7 +91,6 @@ export function RoleAssessmentStudioEditor({
 
       <BriefBodyEditor
         body={draft.body}
-        isBusy={isBusy}
         onChange={(body) => onDraftChange({ body })}
       />
 
@@ -103,7 +98,6 @@ export function RoleAssessmentStudioEditor({
         <TemplateRepositoryField
           organizationId={organizationId}
           value={draft.templateRepositoryFullName}
-          isBusy={isBusy}
           onChange={(templateRepositoryFullName) =>
             onDraftChange({ templateRepositoryFullName })
           }

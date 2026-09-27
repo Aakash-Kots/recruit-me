@@ -5,6 +5,7 @@ import { AppRoute } from "@/lib/enums/routes";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
 import { Ripple } from "@/shadcn-components/ripple";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -27,9 +28,9 @@ export function FinalCtaSection() {
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <Button size="lg" asChild>
+            <PrimaryCtaButton size="lg" asChild>
               <Link href={AppRoute.Signup}>Build my profile</Link>
-            </Button>
+            </PrimaryCtaButton>
             <Button size="lg" variant="outline" asChild>
               <a href={`#${LandingSectionId.Audiences}`}>
                 Browse candidates

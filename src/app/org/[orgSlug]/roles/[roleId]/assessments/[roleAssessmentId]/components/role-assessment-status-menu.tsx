@@ -1,11 +1,6 @@
 "use client";
 
 import { Archive, ArrowCounterClockwise, DotsThree } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { toast } from "sonner";
-import { setWorkspaceRoleAssessmentStatus } from "@/app/org/[orgSlug]/actions";
-import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -20,9 +15,9 @@ import {
 // /////////////////////////////////////////////
 
 type RoleAssessmentStatusMenuProps = {
-  organizationId: string;
-  roleAssessmentId: string;
+  /** The status on screen, which may be one the server is still confirming. */
   status: RoleAssessmentStatus;
+  onStatusChange: (status: RoleAssessmentStatus) => void;
 };
 
 // /////////////////////////////////////////////
@@ -30,35 +25,12 @@ type RoleAssessmentStatusMenuProps = {
 // /////////////////////////////////////////////
 
 // Publishing is the header's primary button; this holds the moves away from it.
+// The header owns the status, so its pill and this menu flip together.
 /** The ⋯ menu that moves a role assessment back to draft, archives it, or restores it. */
 export function RoleAssessmentStatusMenu({
-  organizationId,
-  roleAssessmentId,
   status,
+  onStatusChange,
 }: RoleAssessmentStatusMenuProps) {
-  const router = useRouter();
-  const [isBusy, setIsBusy] = useState(false);
-
-  async function handleSetStatus(next: RoleAssessmentStatus) {
-    setIsBusy(true);
-    try {
-      const result = await setWorkspaceRoleAssessmentStatus({
-        organizationId,
-        roleAssessmentId,
-        status: next,
-      });
-      if (!result.ok) {
-        toast.error(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      toast.error(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -67,7 +39,6 @@ export function RoleAssessmentStatusMenu({
           variant="ghost"
           size="icon"
           aria-label="More assessment actions"
-          disabled={isBusy}
           className="cursor-pointer"
         >
           <DotsThree aria-hidden weight="bold" className="size-5" />
@@ -77,7 +48,7 @@ export function RoleAssessmentStatusMenu({
         {status === RoleAssessmentStatus.Draft ? null : (
           <DropdownMenuItem
             className="cursor-pointer"
-            onSelect={() => void handleSetStatus(RoleAssessmentStatus.Draft)}
+            onSelect={() => onStatusChange(RoleAssessmentStatus.Draft)}
           >
             <ArrowCounterClockwise aria-hidden />
             {status === RoleAssessmentStatus.Archived ? "Restore as draft" : "Move to draft"}
@@ -87,7 +58,7 @@ export function RoleAssessmentStatusMenu({
           <DropdownMenuItem
             variant="destructive"
             className="cursor-pointer"
-            onSelect={() => void handleSetStatus(RoleAssessmentStatus.Archived)}
+            onSelect={() => onStatusChange(RoleAssessmentStatus.Archived)}
           >
             <Archive aria-hidden />
             Archive

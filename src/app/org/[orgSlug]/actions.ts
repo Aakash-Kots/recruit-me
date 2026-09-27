@@ -96,6 +96,7 @@ import { createSignedUrl } from "@/server/storage";
 /** Rename the workspace; the slug is fixed for life. */
 export const updateWorkspace = createAuthenticatedAction({
   schema: updateOrganizationSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     updateOrganization({
       organizationId: input.organizationId,
@@ -109,6 +110,7 @@ export const updateWorkspace = createAuthenticatedAction({
 /** Send an email-bound invitation and return the refreshed pending list. */
 export const inviteMember = createAuthenticatedAction({
   schema: inviteMemberSchema,
+  refreshRouter: true,
   handler: async ({ input, user }): Promise<PendingInvitationSummary[]> => {
     const actor = await assertOrganizationRole({
       organizationId: input.organizationId,
@@ -141,6 +143,7 @@ export const inviteMember = createAuthenticatedAction({
 /** Withdraw an invitation that has not been answered. */
 export const cancelInvitation = createAuthenticatedAction({
   schema: invitationIdSchema,
+  refreshRouter: true,
   handler: async ({ input }): Promise<void> => {
     await translateInvitationError(async () => {
       await auth.api.cancelInvitation({
@@ -154,6 +157,7 @@ export const cancelInvitation = createAuthenticatedAction({
 /** Change a member's role. */
 export const changeMemberRole = createAuthenticatedAction({
   schema: updateMemberRoleSchema,
+  refreshRouter: true,
   handler: async ({ input, user }) => {
     const updated = await updateMemberRole({
       organizationId: input.organizationId,
@@ -168,6 +172,7 @@ export const changeMemberRole = createAuthenticatedAction({
 /** Remove someone else from the workspace. */
 export const removeWorkspaceMember = createAuthenticatedAction({
   schema: organizationMemberSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     removeMember({
       organizationId: input.organizationId,
@@ -207,6 +212,7 @@ export const createWorkspaceJoinLink = createAuthenticatedAction({
 /** Stop a join link admitting anyone else. */
 export const revokeWorkspaceJoinLink = createAuthenticatedAction({
   schema: joinLinkIdSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     revokeJoinLink({
       organizationId: input.organizationId,
@@ -231,6 +237,7 @@ export const createWorkspaceRole = createAuthenticatedAction({
 /** Rename a role, rewrite its description, change its category, or open and close it. */
 export const updateWorkspaceRole = createAuthenticatedAction({
   schema: updateRoleSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     updateRole({
       organizationId: input.organizationId,
@@ -246,6 +253,7 @@ export const updateWorkspaceRole = createAuthenticatedAction({
 /** Save which assessments a role keeps and their order. */
 export const saveWorkspaceRoleAssessmentOrder = createAuthenticatedAction({
   schema: setRoleAssessmentOrderSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     setRoleAssessmentOrder({
       organizationId: input.organizationId,
@@ -271,6 +279,7 @@ export const addWorkspaceRoleAssessment = createAuthenticatedAction({
 /** Change how a role gives out one of its assessments. */
 export const updateWorkspaceRoleAssessment = createAuthenticatedAction({
   schema: updateRoleAssessmentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     updateRoleAssessment({
       organizationId: input.organizationId,
@@ -300,6 +309,7 @@ export const signCandidateResumeUrl = createAuthenticatedAction({
 /** Record a lead's outcome, or reopen it. */
 export const setWorkspaceLeadStatus = createAuthenticatedAction({
   schema: setLeadStatusSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     setLeadStatus({
       organizationId: input.organizationId,
@@ -312,6 +322,7 @@ export const setWorkspaceLeadStatus = createAuthenticatedAction({
 /** Write a note on a lead. */
 export const addWorkspaceLeadNote = createAuthenticatedAction({
   schema: addLeadNoteSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     addLeadNote({
       organizationId: input.organizationId,
@@ -324,6 +335,7 @@ export const addWorkspaceLeadNote = createAuthenticatedAction({
 /** Rewrite one of your own notes. */
 export const editWorkspaceLeadNote = createAuthenticatedAction({
   schema: updateLeadNoteSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     updateLeadNote({
       organizationId: input.organizationId,
@@ -336,6 +348,7 @@ export const editWorkspaceLeadNote = createAuthenticatedAction({
 /** Delete one of your own notes. */
 export const removeWorkspaceLeadNote = createAuthenticatedAction({
   schema: leadNoteIdSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     deleteLeadNote({
       organizationId: input.organizationId,
@@ -380,6 +393,7 @@ export const beginGithubInstallation = createAuthenticatedAction({
 /** Uninstall the App from GitHub and mark the workspace disconnected. */
 export const disconnectGithub = createAuthenticatedAction({
   schema: organizationIdSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     disconnectGithubInstallation({
       organizationId: input.organizationId,
@@ -405,6 +419,7 @@ export const saveWorkspaceRoleAssessmentContent = createAuthenticatedAction({
 /** Save the role assessment on screen and make it active in one step. */
 export const publishWorkspaceRoleAssessment = createAuthenticatedAction({
   schema: updateRoleAssessmentContentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     publishRoleAssessment({
       organizationId: input.organizationId,
@@ -420,6 +435,7 @@ export const publishWorkspaceRoleAssessment = createAuthenticatedAction({
 /** Publish, un-publish, archive, or restore a role assessment. */
 export const setWorkspaceRoleAssessmentStatus = createAuthenticatedAction({
   schema: setRoleAssessmentStatusSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     setRoleAssessmentStatus({
       organizationId: input.organizationId,
@@ -477,6 +493,7 @@ export const sendSearchAssessment = createAuthenticatedAction({
 /** Cancel an assessment the workspace issued, freezing it if work had begun. */
 export const cancelWorkspaceAssessment = createAuthenticatedAction({
   schema: cancelAssessmentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     cancelAssessment({
       organizationId: input.organizationId,
@@ -500,6 +517,7 @@ export const rerunWorkspaceAssessmentEval = createAuthenticatedAction({
 /** Close a submitted assessment. */
 export const completeWorkspaceAssessment = createAuthenticatedAction({
   schema: completeAssessmentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     completeAssessment({
       organizationId: input.organizationId,

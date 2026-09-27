@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { submitAssessmentWork } from "@/app/dashboard/actions";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +17,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/shadcn-components/alert-dialog";
-import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -68,9 +68,9 @@ export function SubmitAssessmentForm({
 
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button className="w-fit cursor-pointer" disabled={isSubmitting}>
+          <PrimaryCtaButton className="w-fit cursor-pointer" disabled={isSubmitting}>
             {isSubmitting ? "Submitting…" : "Submit assessment"}
-          </Button>
+          </PrimaryCtaButton>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>

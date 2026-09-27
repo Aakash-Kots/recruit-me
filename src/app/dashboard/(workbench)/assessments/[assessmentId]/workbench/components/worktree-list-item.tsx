@@ -45,6 +45,8 @@ import { useWorkbenchStore } from "@/stores/workbench-store";
 type WorktreeListItemProps = {
   worktree: WorktreeView;
   isActive: boolean;
+  /** A remove is in flight: the row dims and stops taking clicks until it lands or is refused. */
+  isRemoving: boolean;
   /** Null before the repo is linked; without it there is no PR to open. */
   repository: AssessmentRepositoryView | null;
   socket: WorkbenchSocketHandle;
@@ -88,6 +90,7 @@ function RunningAgentIndicator({ worktreeId }: { worktreeId: string }) {
 export function WorktreeListItem({
   worktree,
   isActive,
+  isRemoving,
   repository,
   socket,
   onRemove,
@@ -95,7 +98,8 @@ export function WorktreeListItem({
   const track = useTelemetry();
   const dispatch = useWorkbenchStore((state) => state.dispatch);
 
-  const isReady = worktree.lifecycle === WorktreeLifecycle.Ready;
+  const isReady =
+    worktree.lifecycle === WorktreeLifecycle.Ready && !isRemoving;
   const isFailed = worktree.lifecycle === WorktreeLifecycle.Failed;
   const isMaterializing = worktree.lifecycle === WorktreeLifecycle.Materializing;
   const { git } = worktree;
@@ -168,7 +172,7 @@ export function WorktreeListItem({
           className={cn(
             "group flex items-center gap-1 rounded-md px-2 py-1.5",
             isActive ? "bg-accent" : "hover:bg-accent/50",
-            isMaterializing && "opacity-60",
+            (isMaterializing || isRemoving) && "opacity-60",
           )}
         >
           <button
@@ -178,7 +182,7 @@ export function WorktreeListItem({
             className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 text-left disabled:cursor-default"
           >
             <span className="flex w-full items-center gap-1.5">
-              {isMaterializing ? (
+              {isMaterializing || isRemoving ? (
                 <CircleNotch
                   aria-hidden
                   className="text-muted-foreground size-3 shrink-0 motion-safe:animate-spin"
@@ -191,6 +195,11 @@ export function WorktreeListItem({
                 />
               ) : null}
               <span className="truncate text-sm font-medium">{worktree.name}</span>
+              {isRemoving ? (
+                <span className="text-muted-foreground shrink-0 text-xs">
+                  Removing…
+                </span>
+              ) : null}
               <RunningAgentIndicator worktreeId={worktree.id} />
               {git !== null && git.unpushedCommitCount > 0 ? (
                 <span className="bg-secondary text-secondary-foreground ml-auto shrink-0 rounded-full px-1.5 text-[10px] font-medium">
@@ -262,7 +271,7 @@ export function WorktreeListItem({
             </a>
           </ContextMenuItem>
         )}
-        {worktree.isDefault ? null : (
+        {worktree.isDefault || isRemoving ? null : (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem

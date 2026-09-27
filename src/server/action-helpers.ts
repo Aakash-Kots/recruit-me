@@ -1,4 +1,5 @@
 import "server-only";
+import { refresh } from "next/cache";
 import type { ZodType } from "zod/v4";
 import { getUser } from "@/server/auth";
 import { AppError } from "@/lib/errors/common";
@@ -20,6 +21,8 @@ type AuthenticatedActionHandlerArgs<TInput> = {
 type AuthenticatedActionConfig<TInput, TOutput> = {
   schema: ZodType<TInput>;
   handler: (args: AuthenticatedActionHandlerArgs<TInput>) => Promise<TOutput>;
+  /** Re-render the caller's route in the action's own response, so an optimistic UI settles without a second round trip. */
+  refreshRouter?: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -57,6 +60,7 @@ export function createAuthenticatedAction<TInput, TOutput>(
 
     try {
       const data = await config.handler({ input: parsed.data, user, receivedAt });
+      if (config.refreshRouter) refresh();
       return { ok: true, data };
     } catch (error) {
       if (error instanceof AppError) {

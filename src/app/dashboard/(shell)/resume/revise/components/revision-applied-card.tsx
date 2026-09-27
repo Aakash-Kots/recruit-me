@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { CheckCircle, House } from "@phosphor-icons/react";
 import { AppRoute } from "@/lib/enums/routes";
-import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Card,
   CardContent,
@@ -32,12 +32,12 @@ export function RevisionAppliedCard() {
       </CardHeader>
 
       <CardContent>
-        <Button asChild className="w-fit cursor-pointer">
+        <PrimaryCtaButton asChild className="w-fit cursor-pointer">
           <Link href={AppRoute.Resume}>
             <House weight="fill" />
             Back to resume
           </Link>
-        </Button>
+        </PrimaryCtaButton>
       </CardContent>
     </Card>
   );

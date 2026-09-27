@@ -3,6 +3,7 @@ import { Plus } from "@phosphor-icons/react/ssr";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { Button, buttonVariants } from "@/shadcn-components/button";
 import { BrandMark } from "@/shared-components/brand-mark";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { UserAvatar } from "@/shared-components/user-avatar";
 import { WorkspaceMark } from "@/shared-components/workspace-mark";
 
@@ -29,6 +30,8 @@ const BUTTON_VARIANTS: readonly KitButtonVariant[] = [
 
 const BUTTON_SIZES: readonly KitButtonSize[] = ["default", "sm", "xs"];
 
+const PRIMARY_CTA_SIZES: readonly KitButtonSize[] = ["lg", "default", "sm", "xs"];
+
 const BUTTON_ICON_SIZES: readonly KitButtonSize[] = ["icon", "icon-xs", "icon-sm", "icon-lg"];
 
 const AVATAR_SIZES: readonly AvatarSize[] = Object.values(AvatarSize);
@@ -40,10 +43,19 @@ const KIT_BROKEN_AVATAR_IMAGE_URL = "https://avatars.githubusercontent.com/u/0-b
 /* Component */
 // /////////////////////////////////////////////
 
-/** Every Button variant at three sizes, the icon-only sizes, and a disabled row. */
+/** PrimaryCtaButton at four sizes plus disabled, every Button variant at three sizes, the icon-only sizes, and a disabled row. */
 export function KitButtonsSection() {
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {PRIMARY_CTA_SIZES.map((size) => (
+          <PrimaryCtaButton key={size} size={size}>
+            <Plus />
+            Primary CTA {size}
+          </PrimaryCtaButton>
+        ))}
+        <PrimaryCtaButton disabled>Primary CTA disabled</PrimaryCtaButton>
+      </div>
       <div className="flex flex-col gap-3">
         {BUTTON_SIZES.map((size) => (
           <div key={size} className="flex flex-wrap items-center gap-2">

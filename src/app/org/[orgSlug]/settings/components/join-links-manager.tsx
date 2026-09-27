@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LinkSimple, Prohibit, Warning } from "@phosphor-icons/react";
 import {
@@ -8,6 +8,7 @@ import {
   revokeWorkspaceJoinLink,
 } from "@/app/org/[orgSlug]/actions";
 import { ConfirmActionDialog } from "@/app/org/[orgSlug]/settings/components/confirm-action-dialog";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ORGANIZATION_JOIN_LINK_ROLES,
   ORGANIZATION_ROLE_LABELS,
@@ -30,6 +31,7 @@ import {
 } from "@/shadcn-components/select";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { CopyLinkButton } from "@/shared-components/copy-link-button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   ListBox,
   ListBoxHeader,
@@ -132,7 +134,7 @@ function CreateJoinLinkForm({
           </SelectContent>
         </Select>
       </div>
-      <Button
+      <PrimaryCtaButton
         type="button"
         className="cursor-pointer"
         disabled={isCreating}
@@ -140,7 +142,7 @@ function CreateJoinLinkForm({
       >
         <LinkSimple />
         {isCreating ? "Creating…" : "Create link"}
-      </Button>
+      </PrimaryCtaButton>
     </div>
   );
 }
@@ -185,66 +187,46 @@ function JoinLinkRow({ joinLink, onRevoke }: JoinLinkRowProps) {
 /** Mints, lists, and revokes the workspace's open join links. */
 export function JoinLinksManager({
   organizationId,
-  joinLinks: initialJoinLinks,
+  joinLinks: serverJoinLinks,
 }: JoinLinksManagerProps) {
   const router = useRouter();
-  const [joinLinks, setJoinLinks] = useState(initialJoinLinks);
+  const { state: joinLinks, commit } = useOptimisticAction(serverJoinLinks);
   const [role, setRole] = useState<OrganizationRole>(OrganizationRole.Member);
   const [expirySeconds, setExpirySeconds] = useState(DEFAULT_EXPIRY_SECONDS);
   const [linkToRevoke, setLinkToRevoke] = useState<JoinLinkSummary | null>(null);
-  const [isRevoking, setIsRevoking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
+  const [isCreating, startCreating] = useTransition();
 
-  async function handleCreateJoinLink() {
-    setIsCreating(true);
+  // Not optimistic: the token is minted server-side, so there is nothing to
+  // show until it returns. The refresh runs inside the transition, which keeps
+  // "Creating…" up until the new link is in the list.
+  function handleCreateJoinLink() {
     setErrorMessage(null);
-
-    try {
-      const result = await createWorkspaceJoinLink({
-        organizationId,
-        role,
-        expiresInSeconds: expirySeconds,
-      });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
+    startCreating(async () => {
+      try {
+        const result = await createWorkspaceJoinLink({
+          organizationId,
+          role,
+          expiresInSeconds: expirySeconds,
+        });
+        if (!result.ok) {
+          setErrorMessage(result.error.message);
+          return;
+        }
+        router.refresh();
+      } catch {
+        setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
       }
-      setJoinLinks([result.data, ...joinLinks]);
-      router.refresh();
-    } catch {
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsCreating(false);
-    }
+    });
   }
 
-  async function handleConfirmRevoke(target: JoinLinkSummary) {
-    const previousJoinLinks = joinLinks;
-    setJoinLinks(joinLinks.filter((entry) => entry.id !== target.id));
-    setIsRevoking(true);
-    setErrorMessage(null);
-
-    // A dropped connection rejects instead of returning a failed result, so
-    // both paths roll back.
-    try {
-      const result = await revokeWorkspaceJoinLink({
-        organizationId,
-        joinLinkId: target.id,
-      });
-      if (result.ok) {
-        router.refresh();
-      } else {
-        setJoinLinks(previousJoinLinks);
-        setErrorMessage(result.error.message);
-      }
-    } catch {
-      setJoinLinks(previousJoinLinks);
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsRevoking(false);
-      setLinkToRevoke(null);
-    }
+  function handleConfirmRevoke(target: JoinLinkSummary) {
+    setLinkToRevoke(null);
+    commit({
+      apply: (current) => current.filter((entry) => entry.id !== target.id),
+      action: () =>
+        revokeWorkspaceJoinLink({ organizationId, joinLinkId: target.id }),
+    });
   }
 
   return (
@@ -299,7 +281,7 @@ export function JoinLinksManager({
         cancelLabel="Keep it"
         confirmLabel="Revoke"
         busyConfirmLabel="Revoking…"
-        isBusy={isRevoking}
+        isBusy={false}
         onCancel={() => setLinkToRevoke(null)}
         onConfirm={() => {
           if (linkToRevoke !== null) handleConfirmRevoke(linkToRevoke);

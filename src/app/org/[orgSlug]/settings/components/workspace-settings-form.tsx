@@ -1,18 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Warning } from "@phosphor-icons/react";
 import { updateWorkspace } from "@/app/org/[orgSlug]/actions";
 import { SettingsBoxHeader } from "@/app/org/[orgSlug]/settings/components/settings-box-header";
-import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { ORGANIZATION_NAME_MAX_CHARACTERS } from "@/lib/constants/organizations";
-import { StatusTone } from "@/lib/enums/status";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { Button } from "@/shadcn-components/button";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
-import { AlertBanner } from "@/shared-components/alert-banner";
 import { ListBox, ListBoxFooter } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
@@ -35,32 +31,23 @@ export function WorkspaceSettingsForm({
   name,
   slug,
 }: WorkspaceSettingsFormProps) {
-  const router = useRouter();
   const [draftName, setDraftName] = useState(name);
-  const [savedName, setSavedName] = useState(name);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
+  const {
+    state: savedName,
+    commit,
+    isPending: isSaving,
+  } = useOptimisticAction(name);
 
-  async function handleSubmitWorkspaceName(event: React.FormEvent) {
+  function handleSubmitWorkspaceName(event: React.FormEvent) {
     event.preventDefault();
-    setIsSaving(true);
-    setErrorMessage(null);
-
-    // A dropped connection rejects instead of returning a failed result.
-    try {
-      const result = await updateWorkspace({ organizationId, name: draftName });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
-      }
-      setSavedName(result.data.name);
-      setDraftName(result.data.name);
-      router.refresh();
-    } catch {
-      setErrorMessage(ACTION_FALLBACK_ERROR_MESSAGE);
-    } finally {
-      setIsSaving(false);
-    }
+    const previousName = savedName;
+    const nextName = draftName.trim();
+    setDraftName(nextName);
+    commit({
+      apply: () => nextName,
+      action: () => updateWorkspace({ organizationId, name: nextName }),
+      onError: () => setDraftName(previousName),
+    });
   }
 
   return (
@@ -94,23 +81,16 @@ export function WorkspaceSettingsForm({
         </div>
 
         <ListBoxFooter>
-          <div className="flex w-full flex-col gap-3">
-            {errorMessage === null ? null : (
-              <AlertBanner tone={StatusTone.Red} icon={Warning}>
-                {errorMessage}
-              </AlertBanner>
-            )}
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                size="sm"
-                variant="outline"
-                className="cursor-pointer"
-                disabled={isSaving || draftName.trim() === savedName}
-              >
-                {isSaving ? "Saving…" : "Save"}
-              </Button>
-            </div>
+          <div className="flex w-full justify-end">
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              className="cursor-pointer"
+              disabled={draftName.trim() === savedName}
+            >
+              {isSaving ? "Saving…" : "Save"}
+            </Button>
           </div>
         </ListBoxFooter>
       </form>

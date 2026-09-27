@@ -85,7 +85,7 @@ export function ExampleProfileCard() {
             {EXAMPLE_PROFILE.repositoryNames.map((repositoryName) => (
               <li
                 key={repositoryName}
-                className="border-border rounded-[5px] border px-1.75 py-0.5 font-mono text-xs"
+                className="border-border rounded-sm border px-1.75 py-0.5 font-mono text-xs"
               >
                 {repositoryName}
               </li>

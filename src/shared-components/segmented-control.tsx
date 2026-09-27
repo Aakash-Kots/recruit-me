@@ -96,7 +96,7 @@ function SegmentedControlThumb({ layoutId }: SegmentedControlThumbProps) {
       transition={prefersReducedMotion ? REDUCED_MOTION_TRANSITION : THUMB_TRANSITION}
       // Motion only corrects a style-set radius for the slide's scale, so a class
       // radius would stretch while the thumb moves between options of unequal width.
-      style={{ borderRadius: 9 }}
+      style={{ borderRadius: 9999 }}
       className="bg-segment-thumb border-border inset-shadow-card-highlight absolute inset-0 border shadow-xs inset-shadow-2xs"
     />
   );
@@ -129,7 +129,7 @@ function SegmentedControlItem<T extends string>({
     <ToggleGroupItem
       value={option.value}
       className={cn(
-        "text-muted-foreground hover:text-foreground data-[state=on]:text-foreground relative h-full cursor-pointer rounded-[9px] hover:bg-transparent data-[state=on]:bg-transparent",
+        "text-muted-foreground hover:text-foreground data-[state=on]:text-foreground relative h-full cursor-pointer rounded-full hover:bg-transparent data-[state=on]:bg-transparent",
         ITEM_SIZE_CLASSES[size],
       )}
     >
@@ -171,7 +171,7 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
     : props.value;
 
   const trackClassName = cn(
-    "bg-segment-track border-border rounded-[12px] border p-0.5",
+    "bg-segment-track border-border rounded-full border p-0.5",
     TRACK_SIZE_CLASSES[size],
     isFullWidth && "grid w-full auto-cols-fr grid-flow-col",
   );

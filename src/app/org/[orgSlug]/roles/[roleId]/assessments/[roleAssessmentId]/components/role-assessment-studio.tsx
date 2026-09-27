@@ -1,20 +1,21 @@
 "use client";
 
 import { Check, Warning } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
-import { toast } from "sonner";
-import { publishWorkspaceRoleAssessment } from "@/app/org/[orgSlug]/actions";
+import {
+  publishWorkspaceRoleAssessment,
+  setWorkspaceRoleAssessmentStatus,
+} from "@/app/org/[orgSlug]/actions";
 import { BriefPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview-dialog";
 import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
 import { RoleAssessmentStudioEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-studio-editor";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { useRoleAssessmentAutosave } from "@/hooks/use-role-assessment-autosave";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
   ROLE_ASSESSMENT_STATUS_TONES,
   ROLE_ASSESSMENT_UNTITLED_TITLE,
 } from "@/lib/constants/assessments";
-import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
   BriefAutosaveStatus,
   RoleAssessmentStatus,
@@ -28,6 +29,7 @@ import type {
 } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import { PageHeader } from "@/shared-components/page-header";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatePill } from "@/shared-components/state-pill";
 
 // /////////////////////////////////////////////
@@ -66,7 +68,8 @@ type BriefPublishButtonProps = {
   isIssued: boolean;
   isDirty: boolean;
   isDisabled: boolean;
-  isPublishing: boolean;
+  /** A publish or status change is still being confirmed. */
+  isPending: boolean;
   onPublish: () => void;
 };
 
@@ -136,6 +139,8 @@ function BriefSaveStatus({
 }
 
 // An unissued assessment autosaves, so once it is active there is nothing left to publish.
+// The status flips as soon as Publish is pressed, so only publishing an issued
+// assessment's edits, which waits on the new version, shows it is in flight.
 /** The header's primary action: publish a draft, or publish an issued assessment's edits as a new version. */
 function BriefPublishButton({
   status,
@@ -143,7 +148,7 @@ function BriefPublishButton({
   isIssued,
   isDirty,
   isDisabled,
-  isPublishing,
+  isPending,
   onPublish,
 }: BriefPublishButtonProps) {
   if (status === RoleAssessmentStatus.Archived) return null;
@@ -159,19 +164,21 @@ function BriefPublishButton({
   }
 
   const label =
-    status === RoleAssessmentStatus.Active
-      ? `Publish changes (v${version + 1})`
-      : "Publish";
+    status !== RoleAssessmentStatus.Active
+      ? "Publish"
+      : isPending
+        ? "Publishing…"
+        : `Publish changes (v${version + 1})`;
 
   return (
-    <Button
+    <PrimaryCtaButton
       type="button"
-      disabled={isDisabled || isPublishing}
+      disabled={isDisabled}
       className="cursor-pointer"
       onClick={onPublish}
     >
-      {isPublishing ? "Publishing…" : label}
-    </Button>
+      {label}
+    </PrimaryCtaButton>
   );
 }
 
@@ -188,7 +195,6 @@ export function RoleAssessmentStudio({
   detail,
   tabs,
 }: RoleAssessmentStudioProps) {
-  const router = useRouter();
   const incomingKey = `${detail.roleAssessment.version}:${detail.roleAssessment.status}:${detail.roleAssessment.updatedAt.toISOString()}`;
   const [state, setState] = useState<RoleAssessmentStudioState>(() => ({
     serverKey: incomingKey,
@@ -196,7 +202,6 @@ export function RoleAssessmentStudio({
     draft: toBriefEditorDraft(detail),
     seed: 0,
   }));
-  const [isPublishing, setIsPublishing] = useState(false);
 
   if (incomingKey !== state.serverKey) {
     const isSameContent = !hasUnsavedRoleAssessmentChanges({
@@ -220,6 +225,7 @@ export function RoleAssessmentStudio({
   const isIssued = roleAssessment.firstIssuedAt !== null;
   const isDirty = hasUnsavedRoleAssessmentChanges({ saved, draft });
   const hasTitle = draft.title.trim() !== "";
+  const { state: status, commit, isPending } = useOptimisticAction(roleAssessment.status);
 
   const autosave = useRoleAssessmentAutosave({
     organizationId,
@@ -238,32 +244,39 @@ export function RoleAssessmentStudio({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  async function handlePublish(): Promise<void> {
-    setIsPublishing(true);
-    try {
-      await autosave.flush();
-      const templateRepositoryFullName =
-        draft.templateRepositoryFullName.trim();
-      const result = await publishWorkspaceRoleAssessment({
-        organizationId,
-        roleAssessmentId: roleAssessment.id,
-        title: draft.title,
-        body: draft.body,
-        stackTags: [...draft.stackTags],
-        templateRepositoryFullName:
-          templateRepositoryFullName === "" ? null : templateRepositoryFullName,
-      });
-      if (!result.ok) {
-        toast.error(result.error.message);
-        return;
-      }
-      setState((current) => ({ ...current, saved: result.data }));
-      router.refresh();
-    } catch {
-      toast.error(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsPublishing(false);
-    }
+  function handleStatusChange(next: RoleAssessmentStatus) {
+    commit({
+      apply: () => next,
+      action: () =>
+        setWorkspaceRoleAssessmentStatus({
+          organizationId,
+          roleAssessmentId: roleAssessment.id,
+          status: next,
+        }),
+    });
+  }
+
+  // A pending autosave lands before the publish, so the two never race; the
+  // new version is read from the published copy, not guessed.
+  function handlePublish() {
+    const templateRepositoryFullName = draft.templateRepositoryFullName.trim();
+    commit({
+      apply: () => RoleAssessmentStatus.Active,
+      action: async () => {
+        await autosave.flush();
+        return publishWorkspaceRoleAssessment({
+          organizationId,
+          roleAssessmentId: roleAssessment.id,
+          title: draft.title,
+          body: draft.body,
+          stackTags: [...draft.stackTags],
+          templateRepositoryFullName:
+            templateRepositoryFullName === "" ? null : templateRepositoryFullName,
+        });
+      },
+      onSuccess: (published) =>
+        setState((current) => ({ ...current, saved: published })),
+    });
   }
 
   return (
@@ -273,8 +286,8 @@ export function RoleAssessmentStudio({
         state={
           <>
             <StatePill
-              tone={ROLE_ASSESSMENT_STATUS_TONES[roleAssessment.status]}
-              label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
+              tone={ROLE_ASSESSMENT_STATUS_TONES[status]}
+              label={ROLE_ASSESSMENT_STATUS_LABELS[status]}
             />
             <span className="text-muted-foreground font-mono text-sm">
               v{roleAssessment.version}
@@ -298,18 +311,17 @@ export function RoleAssessmentStudio({
               settings={roleAssessment.settings}
             />
             <BriefPublishButton
-              status={roleAssessment.status}
+              status={status}
               version={roleAssessment.version}
               isIssued={isIssued}
               isDirty={isDirty}
               isDisabled={!hasTitle}
-              isPublishing={isPublishing}
-              onPublish={() => void handlePublish()}
+              isPending={isPending}
+              onPublish={handlePublish}
             />
             <RoleAssessmentStatusMenu
-              organizationId={organizationId}
-              roleAssessmentId={roleAssessment.id}
-              status={roleAssessment.status}
+              status={status}
+              onStatusChange={handleStatusChange}
             />
           </>
         }
@@ -321,7 +333,6 @@ export function RoleAssessmentStudio({
         roleAssessment={roleAssessment}
         draft={draft}
         isIssued={isIssued}
-        isBusy={isPublishing}
         onDraftChange={(update) =>
           setState((current) => ({
             ...current,

@@ -9,10 +9,10 @@ import { AppRoute } from "@/lib/enums/routes";
 import { StatusTone } from "@/lib/enums/status";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Button } from "@/shadcn-components/button";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -66,13 +66,13 @@ export function CreateWorkspaceForm() {
         </AlertBanner>
       ) : null}
 
-      <Button
+      <PrimaryCtaButton
         type="submit"
         className="h-9.5 w-full"
         disabled={isSubmitting || previewSlug === ""}
       >
         {isSubmitting ? "Creating…" : "Create workspace"}
-      </Button>
+      </PrimaryCtaButton>
     </form>
   );
 }

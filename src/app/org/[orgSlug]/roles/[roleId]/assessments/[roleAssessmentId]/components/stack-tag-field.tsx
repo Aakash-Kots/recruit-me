@@ -14,7 +14,6 @@ import { Badge } from "@/shadcn-components/badge";
 
 type StackTagFieldProps = {
   tags: string[];
-  isBusy: boolean;
   onChange: (tags: string[]) => void;
 };
 
@@ -25,7 +24,7 @@ type StackTagFieldProps = {
 // Enter, a comma and leaving the field all commit what was typed, so a tag is
 // never silently dropped; a tag already listed in any casing is not added twice.
 /** Collects the stack a brief is written against as inline chips. */
-export function StackTagField({ tags, isBusy, onChange }: StackTagFieldProps) {
+export function StackTagField({ tags, onChange }: StackTagFieldProps) {
   const [draft, setDraft] = useState("");
   const isFull = tags.length >= ASSESSMENT_BRIEF_MAX_STACK_TAGS;
 
@@ -59,8 +58,7 @@ export function StackTagField({ tags, isBusy, onChange }: StackTagFieldProps) {
           <button
             type="button"
             aria-label={`Remove ${tag}`}
-            disabled={isBusy}
-            className="hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-4 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed"
+            className="hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-4 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px]"
             onClick={() => onChange(tags.filter((candidate) => candidate !== tag))}
           >
             <X aria-hidden className="size-3" />
@@ -74,7 +72,6 @@ export function StackTagField({ tags, isBusy, onChange }: StackTagFieldProps) {
           value={draft}
           maxLength={ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS}
           placeholder={tags.length === 0 ? "Add the stack, e.g. TypeScript" : "Add"}
-          disabled={isBusy}
           className="placeholder:text-muted-foreground/70 h-6 min-w-24 flex-1 bg-transparent text-xs outline-none"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}

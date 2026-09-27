@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { OrgEntryHeading } from "@/app/org/components/org-entry-heading";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Button } from "@/shadcn-components/button";
 import { EntryFrame } from "@/shared-components/entry-frame";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -30,11 +30,11 @@ export function OrgAlreadyMemberState({
         title={`You are already in ${organizationName}`}
         description={description}
       />
-      <Button className="h-9.5 w-full" asChild>
+      <PrimaryCtaButton className="h-9.5 w-full" asChild>
         <Link href={buildOrgRoute({ slug: organizationSlug })}>
           Open workspace
         </Link>
-      </Button>
+      </PrimaryCtaButton>
     </EntryFrame>
   );
 }

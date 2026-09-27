@@ -18,7 +18,6 @@ type TemplateRepositoryFieldProps = {
   organizationId: string;
   /** The saved-or-checked repository, or "" for a blank one. */
   value: string;
-  isBusy: boolean;
   onChange: (value: string) => void;
 };
 
@@ -55,7 +54,6 @@ const REPOSITORY_SOURCE_OPTIONS: readonly RepositorySourceOption[] = [
 export function TemplateRepositoryField({
   organizationId,
   value,
-  isBusy,
   onChange,
 }: TemplateRepositoryFieldProps) {
   const [source, setSource] = useState(
@@ -115,7 +113,6 @@ export function TemplateRepositoryField({
       <span className="text-sm font-medium">Candidates start from</span>
       <RadioGroup
         value={source}
-        disabled={isBusy}
         className="grid gap-2 sm:grid-cols-2"
         onValueChange={(next) => {
           const option = REPOSITORY_SOURCE_OPTIONS.find(
@@ -149,7 +146,6 @@ export function TemplateRepositoryField({
             aria-label="Template repository"
             value={typed}
             placeholder="acme/take-home-template"
-            disabled={isBusy}
             className="font-mono text-sm"
             onChange={(event) => setTyped(event.target.value)}
             onBlur={() => void handleCheck()}

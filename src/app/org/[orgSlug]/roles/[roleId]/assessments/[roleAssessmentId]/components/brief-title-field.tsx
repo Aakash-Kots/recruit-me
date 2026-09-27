@@ -8,7 +8,6 @@ import { ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS } from "@/lib/constants/assessmen
 
 type BriefTitleFieldProps = {
   value: string;
-  isBusy: boolean;
   onChange: (title: string) => void;
 };
 
@@ -17,15 +16,14 @@ type BriefTitleFieldProps = {
 // /////////////////////////////////////////////
 
 /** The brief's title, edited in place as the heading of the page it becomes. */
-export function BriefTitleField({ value, isBusy, onChange }: BriefTitleFieldProps) {
+export function BriefTitleField({ value, onChange }: BriefTitleFieldProps) {
   return (
     <input
       aria-label="Brief title"
       value={value}
       maxLength={ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS}
       placeholder="Name the take-home"
-      disabled={isBusy}
-      className="placeholder:text-muted-foreground/60 w-full bg-transparent text-2xl font-semibold tracking-tight outline-none disabled:opacity-50"
+      className="placeholder:text-muted-foreground/60 w-full bg-transparent text-2xl font-semibold tracking-tight outline-none"
       onChange={(event) => onChange(event.target.value)}
     />
   );

@@ -13,7 +13,6 @@ import type { RoleCategory } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
 import { buildOrgRoleRoute } from "@/lib/helpers/routes/build-org-route";
-import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +26,7 @@ import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Textarea } from "@/shadcn-components/textarea";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { RoleCategoryPicker } from "@/shared-components/role-category-picker";
 
 // /////////////////////////////////////////////
@@ -101,10 +101,10 @@ export function CreateRoleForm({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button" className="cursor-pointer">
+        <PrimaryCtaButton type="button" className="cursor-pointer">
           <Plus aria-hidden />
           New role
-        </Button>
+        </PrimaryCtaButton>
       </DialogTrigger>
 
       <DialogContent>
@@ -157,13 +157,13 @@ export function CreateRoleForm({
           )}
 
           <DialogFooter>
-            <Button
+            <PrimaryCtaButton
               type="submit"
               className="cursor-pointer"
               disabled={isSubmitting || name.trim() === ""}
             >
               {isSubmitting ? "Creating…" : "Create role"}
-            </Button>
+            </PrimaryCtaButton>
           </DialogFooter>
         </form>
       </DialogContent>

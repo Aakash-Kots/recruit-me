@@ -12,6 +12,7 @@ import { AssessmentStatusLabel } from "@/shared-components/assessment-status-lab
 import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
 import { MetadataRow, MetadataSection, MetadataSidebar } from "@/shared-components/metadata-sidebar";
 import { PageHeader } from "@/shared-components/page-header";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatePill } from "@/shared-components/state-pill";
 import { StatusLabel } from "@/shared-components/status-label";
 import { TerminalCaret } from "@/shared-components/terminal-caret";
@@ -119,9 +120,9 @@ export function KitTimelineSection() {
             <Textarea placeholder="Leave a comment" rows={3} />
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">Comments are visible to the workspace.</span>
-              <Button type="button" size="sm">
+              <PrimaryCtaButton type="button" size="sm">
                 Comment
-              </Button>
+              </PrimaryCtaButton>
             </div>
           </form>
         </TimelineComment>

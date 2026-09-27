@@ -33,6 +33,7 @@ import { Button } from "@/shadcn-components/button";
 import { EmptyState } from "@/shared-components/empty-state";
 import { FilterBar } from "@/shared-components/filter-bar";
 import { FilterValueMenu } from "@/shared-components/filter-value-menu";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   ListBox,
   ListBoxHeader,
@@ -164,12 +165,12 @@ export function TrackedCandidates({
           title="No candidates yet"
           description="Send people an assessment from search and they show up here, one row per person."
           action={
-            <Button asChild size="sm" className="cursor-pointer">
+            <PrimaryCtaButton asChild size="sm" className="cursor-pointer">
               <Link href={searchHref}>
                 <MagnifyingGlass aria-hidden />
                 Find candidates
               </Link>
-            </Button>
+            </PrimaryCtaButton>
           }
           placement={EmptyStatePlacement.InBox}
         />

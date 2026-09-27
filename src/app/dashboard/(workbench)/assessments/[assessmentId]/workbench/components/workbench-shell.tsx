@@ -38,12 +38,12 @@ import type {
   WorkbenchChannelRef,
   WorkbenchTerminalSession,
 } from "@/lib/types/workbench";
-import { Button } from "@/shadcn-components/button";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/shadcn-components/resizable";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { ClaudeConnectPanel } from "./claude-connect-panel";
@@ -122,7 +122,7 @@ function StatusScreen({
         {description}
       </span>
       {onRetry === null ? null : (
-        <Button
+        <PrimaryCtaButton
           type="button"
           size="sm"
           className="cursor-pointer"
@@ -130,7 +130,7 @@ function StatusScreen({
           onClick={onRetry}
         >
           {isRetrying ? "Starting…" : "Try again"}
-        </Button>
+        </PrimaryCtaButton>
       )}
     </div>
   );

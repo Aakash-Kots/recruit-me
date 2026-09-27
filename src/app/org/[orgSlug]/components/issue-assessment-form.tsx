@@ -44,6 +44,7 @@ import {
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Select,
   SelectContent,
@@ -465,7 +466,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           )}
 
           <DialogFooter>
-            <Button
+            <PrimaryCtaButton
               type="submit"
               className="cursor-pointer"
               disabled={
@@ -477,7 +478,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
               }
             >
               {isSubmitting ? "Issuing…" : "Issue assessment"}
-            </Button>
+            </PrimaryCtaButton>
           </DialogFooter>
         </form>
       </DialogContent>

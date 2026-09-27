@@ -12,6 +12,7 @@ import { StatusTone } from "@/lib/enums/status";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { Button } from "@/shadcn-components/button";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -73,14 +74,14 @@ export function InvitationResponseForm({
         </AlertBanner>
       ) : null}
       <div className="flex items-center gap-2">
-        <Button
+        <PrimaryCtaButton
           type="button"
           className="h-9.5 flex-1"
           disabled={isPending}
           onClick={handleAccept}
         >
           Accept
-        </Button>
+        </PrimaryCtaButton>
         <Button
           type="button"
           variant="ghost"

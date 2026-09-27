@@ -1,31 +1,21 @@
 "use client";
 
-import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { addWorkspaceRoleAssessment } from "@/app/org/[orgSlug]/actions";
-import { AssessmentSettingsFields } from "@/app/org/[orgSlug]/components/assessment-settings-fields";
+import { AssessmentSetupDialogContent } from "@/app/org/[orgSlug]/components/assessment-setup-dialog-content";
 import {
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   ROLE_ASSESSMENT_UNTITLED_TITLE,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { StatusTone } from "@/lib/enums/status";
-import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
+import { AssessmentSetupStep } from "@/lib/enums/assessments";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
 import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
-import { Button } from "@/shadcn-components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shadcn-components/dialog";
-import { AlertBanner } from "@/shared-components/alert-banner";
+import { Dialog, DialogTrigger } from "@/shadcn-components/dialog";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -54,7 +44,8 @@ export function AddRoleAssessmentDialog({
 }: AddRoleAssessmentDialogProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [settings, setSettings] = useState<RoleAssessmentSettingsDraft>(() =>
+  const [step, setStep] = useState(AssessmentSetupStep.Format);
+  const [draft, setDraft] = useState<RoleAssessmentSettingsDraft>(() =>
     toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
   );
   const [isBusy, setIsBusy] = useState(false);
@@ -63,12 +54,12 @@ export function AddRoleAssessmentDialog({
   function handleOpenChange(nextIsOpen: boolean) {
     setIsOpen(nextIsOpen);
     if (nextIsOpen) return;
-    setSettings(toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS));
+    setStep(AssessmentSetupStep.Format);
+    setDraft(toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS));
     setErrorMessage(null);
   }
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleSubmit(settings: RoleAssessmentSettings) {
     setIsBusy(true);
     setErrorMessage(null);
     try {
@@ -76,7 +67,7 @@ export function AddRoleAssessmentDialog({
         organizationId,
         roleId,
         title: ROLE_ASSESSMENT_UNTITLED_TITLE,
-        settings: toRoleAssessmentSettings(settings),
+        settings,
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);
@@ -97,33 +88,23 @@ export function AddRoleAssessmentDialog({
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
 
-      <DialogContent className="sm:max-w-xl">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Add an assessment</DialogTitle>
-            <DialogDescription>
-              Every attempt is sent with these. Changing them later leaves attempts already
-              sent as they were.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="max-h-[60vh] overflow-y-auto pr-1">
-            <AssessmentSettingsFields value={settings} isBusy={isBusy} onChange={setSettings} />
-          </div>
-
-          {errorMessage === null ? null : (
-            <AlertBanner tone={StatusTone.Red} icon={Warning}>
-              {errorMessage}
-            </AlertBanner>
-          )}
-
-          <DialogFooter>
-            <Button type="submit" disabled={isBusy} className="cursor-pointer">
-              {isBusy ? "Creating…" : "Create and write it"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+      <AssessmentSetupDialogContent
+        step={step}
+        draft={draft}
+        savedFormat={null}
+        title="Add an assessment"
+        timingDescription="Every attempt is sent with these. You can change them later."
+        errorMessage={errorMessage}
+        saveAction={
+          <PrimaryCtaButton type="submit" disabled={isBusy} className="cursor-pointer">
+            {isBusy ? "Creating…" : "Create and write it"}
+          </PrimaryCtaButton>
+        }
+        canSaveEarly={false}
+        onStepChange={setStep}
+        onDraftChange={setDraft}
+        onSave={handleSubmit}
+      />
     </Dialog>
   );
 }

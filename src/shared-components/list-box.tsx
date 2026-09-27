@@ -119,7 +119,7 @@ function ListBoxTabButton({ item }: ListBoxTabButtonProps) {
 /** The bordered container for a list box: header, rows, and footer clip to its corners. */
 export function ListBox({ children }: ListBoxProps) {
   return (
-    <div className="border-border bg-background overflow-hidden rounded-md border">
+    <div className="border-border bg-background overflow-hidden rounded-lg border">
       {children}
     </div>
   );
@@ -169,7 +169,7 @@ export function ListBoxFooter({ children }: ListBoxFooterProps) {
   );
 }
 
-/** A GitHub-style "N Open / N Closed" tab strip of links or client-side toggles. */
+/** An "N Open / N Closed" tab strip of links or client-side toggles. */
 export function ListBoxTabs({ items }: ListBoxTabsProps) {
   return (
     <div className="flex items-center gap-3.5 text-sm">

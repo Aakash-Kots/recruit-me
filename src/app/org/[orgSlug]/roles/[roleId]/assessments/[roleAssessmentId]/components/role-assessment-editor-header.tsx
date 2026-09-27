@@ -1,21 +1,17 @@
 "use client";
 
-import { Warning } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { setWorkspaceRoleAssessmentStatus } from "@/app/org/[orgSlug]/actions";
 import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
   ROLE_ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
-import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import { StatusTone } from "@/lib/enums/status";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
-import { Button } from "@/shadcn-components/button";
-import { AlertBanner } from "@/shared-components/alert-banner";
 import { PageHeader } from "@/shared-components/page-header";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatePill } from "@/shared-components/state-pill";
 
 // /////////////////////////////////////////////
@@ -43,77 +39,54 @@ export function RoleAssessmentEditorHeader({
   canChangeStatus,
   tabs,
 }: RoleAssessmentEditorHeaderProps) {
-  const router = useRouter();
-  const [isBusy, setIsBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { state: status, commit } = useOptimisticAction(roleAssessment.status);
 
-  async function handlePublish() {
-    setIsBusy(true);
-    setErrorMessage(null);
-
-    try {
-      const result = await setWorkspaceRoleAssessmentStatus({
-        organizationId,
-        roleAssessmentId: roleAssessment.id,
-        status: RoleAssessmentStatus.Active,
-      });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
-      }
-
-      router.refresh();
-    } catch {
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsBusy(false);
-    }
+  function handleStatusChange(next: RoleAssessmentStatus) {
+    commit({
+      apply: () => next,
+      action: () =>
+        setWorkspaceRoleAssessmentStatus({
+          organizationId,
+          roleAssessmentId: roleAssessment.id,
+          status: next,
+        }),
+    });
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <PageHeader
-        title={roleAssessment.title}
-        state={
+    <PageHeader
+      title={roleAssessment.title}
+      state={
+        <>
+          <StatePill
+            tone={ROLE_ASSESSMENT_STATUS_TONES[status]}
+            label={ROLE_ASSESSMENT_STATUS_LABELS[status]}
+          />
+          <span className="text-muted-foreground font-mono text-sm">
+            v{roleAssessment.version}
+          </span>
+        </>
+      }
+      actions={
+        canChangeStatus ? (
           <>
-            <StatePill
-              tone={ROLE_ASSESSMENT_STATUS_TONES[roleAssessment.status]}
-              label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
+            {status === RoleAssessmentStatus.Draft ? (
+              <PrimaryCtaButton
+                type="button"
+                className="cursor-pointer"
+                onClick={() => handleStatusChange(RoleAssessmentStatus.Active)}
+              >
+                Publish
+              </PrimaryCtaButton>
+            ) : null}
+            <RoleAssessmentStatusMenu
+              status={status}
+              onStatusChange={handleStatusChange}
             />
-            <span className="text-muted-foreground font-mono text-sm">
-              v{roleAssessment.version}
-            </span>
           </>
-        }
-        actions={
-          canChangeStatus ? (
-            <>
-              {roleAssessment.status === RoleAssessmentStatus.Draft ? (
-                <Button
-                  type="button"
-                  disabled={isBusy}
-                  className="cursor-pointer"
-                  onClick={() => void handlePublish()}
-                >
-                  {isBusy ? "Publishing…" : "Publish"}
-                </Button>
-              ) : null}
-              <RoleAssessmentStatusMenu
-                organizationId={organizationId}
-                roleAssessmentId={roleAssessment.id}
-                status={roleAssessment.status}
-              />
-            </>
-          ) : undefined
-        }
-        tabs={tabs}
-      />
-
-      {errorMessage === null ? null : (
-        <AlertBanner tone={StatusTone.Red} icon={Warning}>
-          {errorMessage}
-        </AlertBanner>
-      )}
-    </div>
+        ) : undefined
+      }
+      tabs={tabs}
+    />
   );
 }

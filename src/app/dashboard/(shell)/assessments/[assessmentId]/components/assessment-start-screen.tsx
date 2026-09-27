@@ -34,6 +34,7 @@ import { Card, CardContent } from "@/shadcn-components/card";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -209,10 +210,10 @@ function StartConfirmDialog({
 
   return (
     <>
-      <Button className="w-fit cursor-pointer" disabled={!isStartable} onClick={handleOpen}>
+      <PrimaryCtaButton className="w-fit cursor-pointer" disabled={!isStartable} onClick={handleOpen}>
         <ClockCountdown />
         Start the {timeLimitMinutes}-minute clock
-      </Button>
+      </PrimaryCtaButton>
       <AlertDialog
         open={isOpen}
         onOpenChange={(open: boolean) => {
@@ -240,9 +241,9 @@ function StartConfirmDialog({
             <AlertDialogCancel className="cursor-pointer" disabled={isStarting}>
               Not yet
             </AlertDialogCancel>
-            <Button className="cursor-pointer" disabled={isStarting} onClick={handleStart}>
+            <PrimaryCtaButton className="cursor-pointer" disabled={isStarting} onClick={handleStart}>
               {isStarting ? "Starting…" : "Start now"}
-            </Button>
+            </PrimaryCtaButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

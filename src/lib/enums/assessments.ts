@@ -117,6 +117,14 @@ export enum AssessmentFormat {
   Timed = "timed",
 }
 
+/** The screens of the assessment setup dialog, in the order they are walked through. */
+export enum AssessmentSetupStep {
+  Format = "format",
+  Timing = "timing",
+  Environment = "environment",
+  Evals = "evals",
+}
+
 // Mirrors the `assessment_collection_reason` pgEnum in schema.ts.
 /** Who collected a submission: the candidate's own submit, or the deadline job at time-up. */
 export enum AssessmentCollectionReason {

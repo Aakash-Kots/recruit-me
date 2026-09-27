@@ -30,9 +30,9 @@ type ConfirmActionDialogProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Closing mid-request would hide whether the action landed, so the dialog
-// holds until the action returns and the caller closes it.
-/** A destructive confirmation that stays open with a busy button while its action runs. */
+// Optimistic callers close it on confirm and pass isBusy false; only an action
+// that can't be optimistic (leaving, which navigates) holds it open while busy.
+/** A destructive confirmation, optionally held open with a busy button while its action runs. */
 export function ConfirmActionDialog({
   isOpen,
   title,

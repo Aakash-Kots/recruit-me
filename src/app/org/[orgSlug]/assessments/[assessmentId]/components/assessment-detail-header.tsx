@@ -1,7 +1,15 @@
-import { GithubLogo } from "@phosphor-icons/react/ssr";
+"use client";
+
+import { GithubLogo } from "@phosphor-icons/react";
 import Link from "next/link";
+import {
+  cancelWorkspaceAssessment,
+  completeWorkspaceAssessment,
+} from "@/app/org/[orgSlug]/actions";
 import { AssessmentActionsMenu } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-actions-menu";
 import { CompleteAssessmentDialog } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/complete-assessment-dialog";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
+import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
 import {
@@ -94,6 +102,8 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
 /* Component */
 // /////////////////////////////////////////////
 
+// The header owns the status so Complete and Cancel flip its pill the moment they
+// are confirmed; the actions refresh the route with the real one.
 /** Who took the assessment, where it stands, and the assessment, role and repository behind it. */
 export function AssessmentDetailHeader({
   orgSlug,
@@ -102,6 +112,32 @@ export function AssessmentDetailHeader({
   isManager,
   canCancel,
 }: AssessmentDetailHeaderProps) {
+  const { state: status, commit } = useOptimisticAction(detail.status);
+  const isCancellable =
+    canCancel && !ASSESSMENT_TERMINAL_STATUSES.includes(status);
+
+  function handleComplete() {
+    commit({
+      apply: () => AssessmentStatus.Completed,
+      action: () =>
+        completeWorkspaceAssessment({
+          organizationId,
+          assessmentId: detail.id,
+        }),
+    });
+  }
+
+  function handleCancel() {
+    commit({
+      apply: () => AssessmentStatus.Cancelled,
+      action: () =>
+        cancelWorkspaceAssessment({
+          organizationId,
+          assessmentId: detail.id,
+        }),
+    });
+  }
+
   return (
     <PageHeader
       title={detail.candidateName}
@@ -114,7 +150,7 @@ export function AssessmentDetailHeader({
       }
       state={
         <AssessmentStatusLabel
-          status={detail.status}
+          status={status}
           isOverdue={detail.isOverdue}
           audience={DashboardAudience.Business}
         />
@@ -140,17 +176,11 @@ export function AssessmentDetailHeader({
               View candidate
             </Link>
           </Button>
-          {detail.status === AssessmentStatus.Submitted ? (
-            <CompleteAssessmentDialog
-              organizationId={organizationId}
-              assessmentId={detail.id}
-            />
+          {status === AssessmentStatus.Submitted ? (
+            <CompleteAssessmentDialog onComplete={handleComplete} />
           ) : null}
-          {canCancel ? (
-            <AssessmentActionsMenu
-              organizationId={organizationId}
-              assessmentId={detail.id}
-            />
+          {isCancellable ? (
+            <AssessmentActionsMenu onCancel={handleCancel} />
           ) : null}
         </>
       }

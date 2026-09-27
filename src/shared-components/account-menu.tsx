@@ -12,6 +12,7 @@ import {
   Sun,
 } from "@phosphor-icons/react";
 import { updateSearchVisibility } from "@/app/dashboard/actions";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { signOut } from "@/lib/auth-client";
 import { AppShellContext } from "@/lib/enums/app-shell";
 import { AvatarSize } from "@/lib/enums/avatar";
@@ -103,23 +104,13 @@ function ThemeRadioGroup() {
 }
 
 function SearchVisibilityItem({ isSearchable }: SearchVisibilityItemProps) {
-  const [isVisible, setIsVisible] = useState(isSearchable);
+  const { state: isVisible, commit } = useOptimisticAction(isSearchable);
 
-  async function handleVisibilityChanged(nextIsVisible: boolean) {
-    // Moved first and rolled back on failure: a checkbox that waits on a round
-    // trip reads as broken, and the only cost of being wrong is one flick back.
-    setIsVisible(nextIsVisible);
-
-    // A dropped connection rejects instead of returning a failed result, so
-    // both paths roll back.
-    try {
-      const result = await updateSearchVisibility({
-        isSearchable: nextIsVisible,
-      });
-      setIsVisible(result.ok ? result.data : !nextIsVisible);
-    } catch {
-      setIsVisible(!nextIsVisible);
-    }
+  function handleVisibilityChanged(nextIsVisible: boolean) {
+    commit({
+      apply: () => nextIsVisible,
+      action: () => updateSearchVisibility({ isSearchable: nextIsVisible }),
+    });
   }
 
   return (

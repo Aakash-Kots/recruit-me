@@ -40,7 +40,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shadcn-components/too
 
 type BriefBodyEditorProps = {
   body: string;
-  isBusy: boolean;
   onChange: (body: string) => void;
 };
 
@@ -69,7 +68,6 @@ type BodyToolbarProps = {
 
 type MissingSectionChipsProps = {
   body: string;
-  isBusy: boolean;
   onAddSection: (definition: BriefSectionDefinition) => void;
 };
 
@@ -226,7 +224,7 @@ function BodyToolbar({ editor, onEditMarkdown }: BodyToolbarProps) {
 }
 
 /** Ghost chips for the canonical sections the body lacks, each explaining itself on hover. */
-function MissingSectionChips({ body, isBusy, onAddSection }: MissingSectionChipsProps) {
+function MissingSectionChips({ body, onAddSection }: MissingSectionChipsProps) {
   const blocks = splitBriefSections(body);
   const missing = ASSESSMENT_BRIEF_SECTIONS.filter(
     (definition) => !blocks.some((block) => block.section === definition.section),
@@ -242,7 +240,6 @@ function MissingSectionChips({ body, isBusy, onAddSection }: MissingSectionChips
               type="button"
               variant="outline"
               size="sm"
-              disabled={isBusy}
               className="text-muted-foreground cursor-pointer rounded-full border-dashed font-normal"
               onClick={() => onAddSection(definition)}
             >
@@ -260,11 +257,10 @@ function MissingSectionChips({ body, isBusy, onAddSection }: MissingSectionChips
 // Uncontrolled underneath: the editor owns its document and reports Markdown out.
 // A body that changes from elsewhere, such as a copilot edit, is loaded back in.
 /** The body as formatted text, capped in height so the page around it stays put. */
-function RichBodyEditor({ body, isBusy, onChange, onEditMarkdown }: RichBodyEditorProps) {
+function RichBodyEditor({ body, onChange, onEditMarkdown }: RichBodyEditorProps) {
   const lastEmittedRef = useRef(body);
   const editor = useEditor({
     immediatelyRender: false,
-    editable: !isBusy,
     content: body,
     contentType: "markdown",
     extensions: [
@@ -306,10 +302,6 @@ function RichBodyEditor({ body, isBusy, onChange, onEditMarkdown }: RichBodyEdit
     editor.commands.setContent(body, { contentType: "markdown", emitUpdate: false });
   }, [editor, body]);
 
-  useEffect(() => {
-    editor?.setEditable(!isBusy);
-  }, [editor, isBusy]);
-
   return (
     <div className="flex flex-col gap-3">
       <div className="border-border focus-within:border-ring focus-within:ring-ring/50 overflow-hidden rounded-lg border transition-[box-shadow] focus-within:ring-[3px]">
@@ -323,7 +315,6 @@ function RichBodyEditor({ body, isBusy, onChange, onEditMarkdown }: RichBodyEdit
       </div>
       <MissingSectionChips
         body={body}
-        isBusy={isBusy}
         onAddSection={(definition) => {
           if (editor !== null) addSectionToEditor(editor, body, definition);
         }}
@@ -339,14 +330,13 @@ function RichBodyEditor({ body, isBusy, onChange, onEditMarkdown }: RichBodyEdit
 // The body is stored as Markdown either way, which is what the copilot edits and
 // the candidate's repository README is written from.
 /** Writes a brief body as formatted text, or as raw Markdown. */
-export function BriefBodyEditor({ body, isBusy, onChange }: BriefBodyEditorProps) {
+export function BriefBodyEditor({ body, onChange }: BriefBodyEditorProps) {
   const [isMarkdown, setIsMarkdown] = useState(false);
 
   if (!isMarkdown) {
     return (
       <RichBodyEditor
         body={body}
-        isBusy={isBusy}
         onChange={onChange}
         onEditMarkdown={() => setIsMarkdown(true)}
       />
@@ -359,7 +349,6 @@ export function BriefBodyEditor({ body, isBusy, onChange }: BriefBodyEditorProps
         aria-label="Brief body in Markdown"
         value={body}
         maxLength={ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS}
-        disabled={isBusy}
         className="max-h-[28rem] min-h-48 overflow-y-auto font-mono text-sm"
         onChange={(event) => onChange(event.target.value)}
       />

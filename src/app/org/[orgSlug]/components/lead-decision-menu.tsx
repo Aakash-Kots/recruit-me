@@ -25,7 +25,6 @@ type LeadDecisionMenuTrigger =
 type LeadDecisionMenuProps = {
   trigger: LeadDecisionMenuTrigger;
   status: LeadStatus;
-  isBusy: boolean;
   onSetStatus: (status: LeadStatus) => void;
 };
 
@@ -37,7 +36,6 @@ type LeadDecisionMenuProps = {
 export function LeadDecisionMenu({
   trigger,
   status,
-  isBusy,
   onSetStatus,
 }: LeadDecisionMenuProps) {
   return (
@@ -48,7 +46,6 @@ export function LeadDecisionMenu({
             type="button"
             variant="ghost"
             size="icon"
-            disabled={isBusy}
             aria-label="Decide on this lead"
             className="size-7 cursor-pointer"
           >
@@ -59,7 +56,6 @@ export function LeadDecisionMenu({
             type="button"
             variant="outline"
             size="sm"
-            disabled={isBusy}
             className="cursor-pointer"
           >
             {trigger.label}

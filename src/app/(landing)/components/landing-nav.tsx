@@ -3,6 +3,7 @@ import { GithubLogo } from "@phosphor-icons/react/ssr";
 import { LANDING_NAV_LINKS } from "@/lib/constants/landing";
 import { AppRoute } from "@/lib/enums/routes";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { ThemeToggle } from "@/shared-components/theme-toggle";
 
 // /////////////////////////////////////////////
@@ -39,9 +40,9 @@ export function LandingNav() {
           <Button size="sm" variant="ghost" asChild>
             <Link href={AppRoute.Login}>Sign in</Link>
           </Button>
-          <Button size="sm" asChild>
+          <PrimaryCtaButton size="sm" asChild>
             <Link href={AppRoute.Signup}>Build my profile</Link>
-          </Button>
+          </PrimaryCtaButton>
         </div>
       </nav>
     </header>
