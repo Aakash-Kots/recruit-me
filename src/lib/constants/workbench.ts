@@ -562,6 +562,11 @@ export const WORKBENCH_PROMPT_SCORE_MAX = 5;
 /** The id prefix of each prompt row in the prompt timeline, followed by its session event id. */
 export const WORKBENCH_PROMPT_ANCHOR_PREFIX = "prompt-";
 
+// A single collapsed transcript or search line stays legible without spending a
+// model's window or a sheet's width on one row, so every snippet is clipped to this.
+/** The most characters of one collapsed activity snippet. */
+export const ACTIVITY_SNIPPET_MAX_CHARS = 240;
+
 // Rendered in rubric order so a reader learns the four questions by repetition.
 /** Display copy for each prompt-quality dimension, in the order they are listed. */
 export const PROMPT_QUALITY_DIMENSION_LABELS: Record<PromptQualityDimensionKey, string> = {

@@ -2,6 +2,7 @@ import { ReasoningEffort } from "@/lib/enums/ai";
 import {
   AiCollaborationDimension,
   AssessmentEval,
+  AssessmentEvalMilestone,
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
   CodeQualityDimension,
@@ -10,6 +11,7 @@ import {
 import type {
   AssessmentEvalCatalogEntry,
   EvalDimensionDefinition,
+  EvalLevelDescriptors,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -37,7 +39,7 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
     label: "Engineering process",
     question: "How did they run the work?",
     description:
-      "Incremental progress, commit hygiene, prioritisation and time management, judged on the commit history.",
+      "Incremental progress, commit hygiene and prioritisation, judged on the commit history.",
   },
   [AssessmentEval.Runnability]: {
     label: "Runnability",
@@ -396,3 +398,70 @@ export const AI_COLLABORATION_DIMENSIONS: readonly EvalDimensionDefinition<AiCol
       ],
     },
   ];
+
+// /////////////////////////////////////////////
+/* Display */
+// /////////////////////////////////////////////
+
+/** The word each level reads as, the same for every eval; the dimension descriptors stay the detail. */
+export const ASSESSMENT_EVAL_LEVEL_LABELS: EvalLevelDescriptors = [
+  "Little evidence",
+  "Developing",
+  "Competent",
+  "Strong",
+  "Exemplary",
+];
+
+// Runnability has no pipeline yet, so it has no contract version to compare against.
+/** The contract version each shipped eval stamps today, which a stored run is stale against. */
+export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Partial<Record<AssessmentEval, number>> = {
+  [AssessmentEval.CodeQuality]: CODE_QUALITY_PROMPT_VERSION,
+  [AssessmentEval.AiCollaboration]: AI_COLLABORATION_PROMPT_VERSION,
+  [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_PROMPT_VERSION,
+};
+
+/** Each shipped eval's dimensions in display order, with the anchored descriptor of each level. */
+export const ASSESSMENT_EVAL_DIMENSIONS: Partial<
+  Record<AssessmentEval, readonly EvalDimensionDefinition<string>[]>
+> = {
+  [AssessmentEval.CodeQuality]: CODE_QUALITY_DIMENSIONS,
+  [AssessmentEval.AiCollaboration]: AI_COLLABORATION_DIMENSIONS,
+  [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_DIMENSIONS,
+};
+
+// Skipped and not-assessable runs show their stored summary sentence; these are
+// the fallback when a hand-edited row has none.
+/** What a sheet says for a run with no verified result to show. */
+export const ASSESSMENT_EVAL_RUN_STATUS_NOTES: Record<
+  Exclude<AssessmentEvalRunStatus, AssessmentEvalRunStatus.Completed>,
+  string
+> = {
+  [AssessmentEvalRunStatus.Pending]: "Queued. Results appear here when the run finishes.",
+  [AssessmentEvalRunStatus.Running]: "Running. Results appear here when the run finishes.",
+  [AssessmentEvalRunStatus.CitationFailed]:
+    "No verified result. The judge's claims could not all be tied to evidence, so nothing was stored.",
+  [AssessmentEvalRunStatus.Failed]: "No result stored. The run ended with an error.",
+  [AssessmentEvalRunStatus.Skipped]: "This eval was skipped for this submission.",
+  [AssessmentEvalRunStatus.NotAssessable]: "This submission could not be judged by this eval.",
+};
+
+/** What a sheet says while AI collaboration waits for late telemetry before judging. */
+export const ASSESSMENT_EVAL_AI_WAITING_NOTE =
+  "Waiting for the last of the session activity to arrive before judging. This can take about 15 minutes after collection.";
+
+/** What a sheet says for a visible eval with no run on the submitted head. */
+export const ASSESSMENT_EVAL_NOT_RUN_NOTE = "This eval has not run for this submission.";
+
+/** The one line every surface showing an eval level carries. */
+export const ASSESSMENT_EVAL_ADVISORY_COPY =
+  "Advisory · model-judged, every claim cited · the human review decides";
+
+/** How each milestone an eval can cite is named beside its time. */
+export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<AssessmentEvalMilestone, string> = {
+  [AssessmentEvalMilestone.Invited]: "Invited",
+  [AssessmentEvalMilestone.Accepted]: "Accepted",
+  [AssessmentEvalMilestone.StartBy]: "Start by",
+  [AssessmentEvalMilestone.Started]: "Started",
+  [AssessmentEvalMilestone.Due]: "Due",
+  [AssessmentEvalMilestone.Submitted]: "Submitted",
+};

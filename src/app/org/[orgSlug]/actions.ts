@@ -37,6 +37,7 @@ import {
   moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
+  rerunAssessmentEvalSchema,
   scheduleCallSchema,
   searchCopilotMentionsSchema,
   setBriefStatusSchema,
@@ -65,6 +66,7 @@ import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
 import { updateBriefEvals } from "@/server/services/assessment-briefs/update-brief-evals";
+import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
 import { cancelCall } from "@/server/services/calls/cancel-call";
@@ -592,6 +594,18 @@ export const cancelWorkspaceAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       assessmentId: input.assessmentId,
+    }),
+});
+
+/** Re-run one eval on an assessment's submitted head, for a workspace manager. */
+export const rerunWorkspaceAssessmentEval = createAuthenticatedAction({
+  schema: rerunAssessmentEvalSchema,
+  handler: ({ input, user }) =>
+    requestAssessmentEvalRerun({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      assessmentId: input.assessmentId,
+      eval: input.eval,
     }),
 });
 

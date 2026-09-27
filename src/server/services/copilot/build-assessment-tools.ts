@@ -14,6 +14,7 @@ import {
   ReasoningEvidenceKind,
   WorkbenchDisclosureKind,
 } from "@/lib/enums/workbench";
+import { summarizeAssessmentEvidence } from "@/lib/helpers/assessment-evals/summarize-assessment-evidence";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
 import {
@@ -36,12 +37,12 @@ import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
+import { resolveAssessmentEvidence } from "@/server/services/assessment-activity/resolve-assessment-evidence";
 import {
   listAssessmentCommitPage,
   loadAssessmentTranscriptWindow,
   requireBehavioralScope,
   requireCopilotAssessment,
-  resolveAssessmentEvidence,
   searchAssessmentActivity,
 } from "@/server/services/copilot/helpers";
 import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
@@ -330,14 +331,17 @@ export function buildAssessmentTools({
     defineTool({
       name: CopilotToolName.ResolveEvidence,
       description:
-        "Resolve a batch of `E:`, `M:`, or `C:` evidence keys to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
+        "Resolve a batch of `E:`, `M:`, `C:`, `P:`, or `T:` evidence keys to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
       inputSchema: resolveEvidenceInputSchema,
-      execute: async (input) =>
-        resolveAssessmentEvidence({
-          scope: await requireBehavioral(input.assessmentId),
+      execute: async (input) => {
+        const { assessmentId } = await requireBehavioral(input.assessmentId);
+        const resolutions = await resolveAssessmentEvidence({
+          assessmentId,
           keys: input.keys,
           database,
-        }),
+        });
+        return resolutions.map(summarizeAssessmentEvidence);
+      },
     }),
     defineTool({
       name: CopilotToolName.SearchActivity,

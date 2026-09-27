@@ -1,5 +1,13 @@
-import type { AssessmentView } from "@/lib/enums/assessments";
+import type { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentDetailSection,
+  type AssessmentView,
+} from "@/lib/enums/assessments";
 import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
+import {
+  ASSESSMENT_DETAIL_SECTION_PARAM,
+  ASSESSMENT_EVAL_PARAM,
+} from "@/lib/constants/assessments";
 import {
   COPILOT_FOCUS_PARAM,
   COPILOT_FOCUS_PARAM_PREFIX,
@@ -77,6 +85,12 @@ type BuildOrgAssessmentRouteInput = {
   assessmentId: string;
   /** Omitted for the detail page, which is the assessment's own page. */
   view?: AssessmentView;
+};
+
+type BuildOrgAssessmentEvalRouteInput = {
+  slug: string;
+  assessmentId: string;
+  eval: AssessmentEval;
 };
 
 type BuildCopilotRouteInput = {
@@ -172,6 +186,19 @@ export function buildOrgAssessmentRoute({
 }: BuildOrgAssessmentRouteInput): string {
   const detail = `${buildOrgRoute({ slug, section: OrgSection.Assessments })}/${encodeURIComponent(assessmentId)}`;
   return view === undefined ? detail : `${detail}/${view}`;
+}
+
+/** The path of an assessment's detail page with one eval's sheet open. */
+export function buildOrgAssessmentEvalRoute({
+  slug,
+  assessmentId,
+  eval: assessmentEval,
+}: BuildOrgAssessmentEvalRouteInput): string {
+  const params = new URLSearchParams({
+    [ASSESSMENT_DETAIL_SECTION_PARAM]: AssessmentDetailSection.Evals,
+    [ASSESSMENT_EVAL_PARAM]: assessmentEval,
+  });
+  return `${buildOrgAssessmentRoute({ slug, assessmentId })}?${params.toString()}`;
 }
 
 // Built by hand rather than through URLSearchParams so the link stays readable as

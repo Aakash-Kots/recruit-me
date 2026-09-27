@@ -1,0 +1,160 @@
+import {
+  ASSESSMENT_EVAL_DIMENSIONS,
+  ASSESSMENT_EVAL_LEVEL_LABELS,
+  ASSESSMENT_EVAL_RUN_STATUS_NOTES,
+} from "@/lib/constants/assessment-evals";
+import {
+  AssessmentEvalRunStatus,
+  EvalCitationKind,
+} from "@/lib/enums/assessment-evals";
+import { buildEvalCodeCitationHref } from "@/lib/helpers/assessment-evals/build-eval-code-citation-href";
+import { isEvalPromptStale } from "@/lib/helpers/assessment-evals/is-eval-prompt-stale";
+import type {
+  AssessmentEvalCitationView,
+  AssessmentEvalClaimView,
+  AssessmentEvalDimensionView,
+  AssessmentEvalRunMeta,
+  AssessmentEvalRunView,
+  EvalCitation,
+  StoredEvalFinding,
+  ToAssessmentEvalRunViewInput,
+} from "@/lib/types/assessment-evals";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Resolve one stored citation for display, linking code, commits and pull requests. */
+function toCitationView(
+  citation: EvalCitation,
+  input: ToAssessmentEvalRunViewInput,
+): AssessmentEvalCitationView {
+  const { headSha, repositoryHtmlUrl, resolutions } = input;
+  if (typeof citation !== "string") {
+    return {
+      kind: EvalCitationKind.Code,
+      ...citation,
+      href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path: citation.path }),
+    };
+  }
+  const resolution = resolutions.get(citation) ?? {
+    kind: EvalCitationKind.Unresolved,
+    key: citation,
+  };
+  switch (resolution.kind) {
+    case EvalCitationKind.Commit:
+      return {
+        ...resolution,
+        href: repositoryHtmlUrl === null ? null : `${repositoryHtmlUrl}/commit/${resolution.sha}`,
+      };
+    case EvalCitationKind.PullRequest:
+      return {
+        ...resolution,
+        href: repositoryHtmlUrl === null ? null : `${repositoryHtmlUrl}/pull/${resolution.number}`,
+      };
+    default:
+      return resolution;
+  }
+}
+
+/** Resolve every citation of each stored strength or concern. */
+function toClaimViews(
+  findings: readonly StoredEvalFinding[] | null,
+  input: ToAssessmentEvalRunViewInput,
+): AssessmentEvalClaimView[] {
+  return (findings ?? []).map((finding) => ({
+    text: finding.text,
+    citations: finding.citations.map((citation) => toCitationView(citation, input)),
+  }));
+}
+
+// Dimensions come from the row, not the enum, so an eval that grades fewer than
+// its enum lists shows only what it graded; unknown keys sort last, unlabelled.
+/** The stored dimensions in the order the eval defines them, with each level's descriptor. */
+function toDimensionViews(input: ToAssessmentEvalRunViewInput): AssessmentEvalDimensionView[] {
+  const definitions = ASSESSMENT_EVAL_DIMENSIONS[input.run.eval] ?? [];
+  const rankOf = (key: string) => {
+    const index = definitions.findIndex((definition) => definition.key === key);
+    return index === -1 ? definitions.length : index;
+  };
+  return [...(input.run.dimensions ?? [])]
+    .sort((left, right) => rankOf(left.key) - rankOf(right.key))
+    .map((dimension) => {
+      const definition = definitions.find((entry) => entry.key === dimension.key);
+      return {
+        key: dimension.key,
+        label: definition?.label ?? dimension.key,
+        level: dimension.level,
+        descriptor: definition?.levelDescriptors[dimension.level - 1] ?? null,
+        rationale: dimension.rationale,
+        citations: dimension.citations.map((citation) => toCitationView(citation, input)),
+      };
+    });
+}
+
+// A completed row without a level or summary breaks R1's store contract, so it
+// reads as failed rather than as a result with nothing in it.
+/** Build the display view of one stored run, resolving every citation it holds. */
+export function toAssessmentEvalRunView(
+  input: ToAssessmentEvalRunViewInput,
+): AssessmentEvalRunView {
+  const { run, headSha, repositoryHtmlUrl, judgedSessionCount } = input;
+  const meta: AssessmentEvalRunMeta = {
+    runId: run.id,
+    attempt: run.attempt,
+    modelId: run.modelId,
+    providerSlug: run.providerSlug,
+    promptVersion: run.promptVersion,
+    startedAt: run.startedAt,
+    completedAt: run.completedAt,
+    baseSha: run.baseSha,
+    wasTruncated: run.wasTruncated,
+    unreviewedPaths: run.unreviewedPaths.map((path) => ({
+      path,
+      href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path }),
+    })),
+    judgedSessionCount,
+  };
+
+  switch (run.status) {
+    case AssessmentEvalRunStatus.Pending:
+    case AssessmentEvalRunStatus.Running:
+      return { ...meta, status: run.status };
+    case AssessmentEvalRunStatus.Completed: {
+      const levelLabel =
+        run.level === null ? undefined : ASSESSMENT_EVAL_LEVEL_LABELS[run.level - 1];
+      if (run.level === null || levelLabel === undefined || run.summary === null) {
+        return {
+          ...meta,
+          status: AssessmentEvalRunStatus.Failed,
+          error: "The stored result is incomplete.",
+        };
+      }
+      return {
+        ...meta,
+        status: run.status,
+        level: run.level,
+        levelLabel,
+        summary: run.summary,
+        dimensions: toDimensionViews(input),
+        strengths: toClaimViews(run.strengths, input),
+        concerns: toClaimViews(run.concerns, input),
+        isPromptStale: isEvalPromptStale({ eval: run.eval, promptVersion: run.promptVersion }),
+      };
+    }
+    case AssessmentEvalRunStatus.CitationFailed:
+    case AssessmentEvalRunStatus.Failed:
+      return {
+        ...meta,
+        status: run.status,
+        error: run.error ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status],
+      };
+    case AssessmentEvalRunStatus.Skipped:
+    case AssessmentEvalRunStatus.NotAssessable:
+      return {
+        ...meta,
+        status: run.status,
+        reason: run.summary ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status],
+      };
+  }
+}

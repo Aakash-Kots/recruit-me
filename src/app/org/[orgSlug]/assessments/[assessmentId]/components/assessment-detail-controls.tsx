@@ -3,6 +3,7 @@
 import { ArrowRight } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useAssessmentDetailUrlState } from "@/hooks/use-assessment-detail-url-state";
+import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import type {
   AssessmentDetailSection,
   AssessmentEvidenceTab,
@@ -14,8 +15,8 @@ import type {
 
 type EvidenceLinkProps = {
   tab: AssessmentEvidenceTab;
-  /** An element id inside that tab to scroll to once it shows. */
-  anchor: string;
+  /** An element id inside that tab to scroll to once it shows, or null for the tab itself. */
+  anchor: string | null;
   children: ReactNode;
 };
 
@@ -23,6 +24,13 @@ type SectionDetailsLinkProps = {
   section: AssessmentDetailSection;
   /** Names the section for screen readers, since every card's link reads "Details". */
   label: string;
+};
+
+type EvalTileButtonProps = {
+  eval: AssessmentEval;
+  /** The tile's full spoken name, since its visible text is split across a meter and lines. */
+  accessibleName: string;
+  children: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -63,6 +71,28 @@ export function SectionDetailsLink({
         aria-hidden
         className="size-3 transition-transform group-hover/details:translate-x-0.5"
       />
+    </button>
+  );
+}
+
+// The whole tile is one button so it never nests a second action; its content
+// stays server-rendered and is passed through as children.
+/** An eval tile in the band, opening that eval's side sheet. */
+export function EvalTileButton({
+  eval: assessmentEval,
+  accessibleName,
+  children,
+}: EvalTileButtonProps) {
+  const { showEval } = useAssessmentDetailUrlState();
+
+  return (
+    <button
+      type="button"
+      aria-label={accessibleName}
+      onClick={() => showEval(assessmentEval)}
+      className="hover:border-foreground/20 focus-visible:ring-ring/50 flex h-full w-full cursor-pointer flex-col gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
+    >
+      {children}
     </button>
   );
 }

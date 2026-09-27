@@ -15,11 +15,13 @@ import type {
   CodeCitationRejection,
   CodeQualityDimension,
   EngineeringProcessDimension,
+  EvalCitationKind,
   EvalEvidenceKind,
   EvidenceKeyRejection,
   ReviewDiffFileStatus,
 } from "@/lib/enums/assessment-evals";
 import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
+import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import type {
   AiCollaborationDigest,
   CodeCitation,
@@ -752,4 +754,253 @@ export type BuildAiCollaborationMessagesInput = {
   inputs: AiCollaborationInputs;
   /** Null on the first attempt. */
   retry: EvidenceKeyRetryFeedback<AiCollaborationDimension> | null;
+};
+
+// /////////////////////////////////////////////
+/* Results display */
+// /////////////////////////////////////////////
+
+/** A prompt the candidate submitted, cited by its `E:` key. */
+export type PromptEvidenceResolution = {
+  kind: EvalCitationKind.Prompt;
+  key: string;
+  eventId: string;
+  text: string;
+  occurredAt: Date;
+};
+
+/** A session event other than a prompt, cited by its `E:` key. */
+export type EventEvidenceResolution = {
+  kind: EvalCitationKind.Event;
+  key: string;
+  eventKind: AssessmentSessionEventKind;
+  occurredAt: Date;
+};
+
+/** One agent transcript entry, cited by its `M:` key and collapsed to a line. */
+export type MessageEvidenceResolution = {
+  kind: EvalCitationKind.Message;
+  key: string;
+  snippet: string;
+};
+
+/** A commit on the assessment's repository, cited by its `C:` key. */
+export type CommitEvidenceResolution = {
+  kind: EvalCitationKind.Commit;
+  key: string;
+  sha: string;
+  /** The commit message's first line. */
+  subject: string;
+};
+
+/** A pull request on the assessment's repository, cited by its `P:` key. */
+export type PullRequestEvidenceResolution = {
+  kind: EvalCitationKind.PullRequest;
+  key: string;
+  number: number;
+  title: string;
+};
+
+/** A milestone the assessment reached, cited by its `T:` key. */
+export type MilestoneEvidenceResolution = {
+  kind: EvalCitationKind.Milestone;
+  key: string;
+  milestone: AssessmentEvalMilestone;
+  at: Date;
+};
+
+/** A key naming no evidence of this assessment: malformed, or deleted since it was cited. */
+export type UnresolvedEvidenceResolution = {
+  kind: EvalCitationKind.Unresolved;
+  key: string;
+};
+
+/** What one evidence key names in an assessment, resolved for display. */
+export type AssessmentEvidenceResolution =
+  | PromptEvidenceResolution
+  | EventEvidenceResolution
+  | MessageEvidenceResolution
+  | CommitEvidenceResolution
+  | PullRequestEvidenceResolution
+  | MilestoneEvidenceResolution
+  | UnresolvedEvidenceResolution;
+
+/** A GitHub link for a citation, null when the assessment has no repository. */
+export type EvalCitationLink = {
+  href: string | null;
+};
+
+/** A code location a code-quality claim cites, linked to the file at the submitted head. */
+export type CodeEvalCitationView = CodeCitation &
+  EvalCitationLink & {
+    kind: EvalCitationKind.Code;
+  };
+
+/** A cited commit, linked to it on GitHub. */
+export type CommitEvalCitationView = CommitEvidenceResolution & EvalCitationLink;
+
+/** A cited pull request, linked to it on GitHub. */
+export type PullRequestEvalCitationView = PullRequestEvidenceResolution & EvalCitationLink;
+
+/** One stored citation, resolved on the server so a sheet renders it without lookups. */
+export type AssessmentEvalCitationView =
+  | CodeEvalCitationView
+  | PromptEvidenceResolution
+  | EventEvidenceResolution
+  | MessageEvidenceResolution
+  | CommitEvalCitationView
+  | PullRequestEvalCitationView
+  | MilestoneEvidenceResolution
+  | UnresolvedEvidenceResolution;
+
+/** One graded dimension of a completed run, in the order its eval defines. */
+export type AssessmentEvalDimensionView = {
+  /** The stored key, shown as the label when the catalog no longer defines it. */
+  key: string;
+  label: string;
+  level: number;
+  /** The anchored text of this level, or null for a dimension the catalog no longer defines. */
+  descriptor: string | null;
+  rationale: string;
+  citations: AssessmentEvalCitationView[];
+};
+
+/** One strength or concern of a completed run, with its resolved citations. */
+export type AssessmentEvalClaimView = {
+  text: string;
+  citations: AssessmentEvalCitationView[];
+};
+
+/** A repository path code quality did not read, linked to the file at the submitted head. */
+export type AssessmentEvalPathView = EvalCitationLink & {
+  path: string;
+};
+
+/** What every run shows whatever its status: the attempt, the model and the eval's scope. */
+export type AssessmentEvalRunMeta = {
+  runId: string;
+  attempt: number;
+  /** The model that actually served the judgement, null before one did. */
+  modelId: string | null;
+  providerSlug: string | null;
+  promptVersion: number | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  /** Code quality only: the merge base it diffed from. */
+  baseSha: string | null;
+  /** Code quality only: whether the diff overflowed the review budget. */
+  wasTruncated: boolean;
+  /** Code quality only: the paths left unread when the diff overflowed. */
+  unreviewedPaths: AssessmentEvalPathView[];
+  /** AI collaboration only: the sessions digested at this attempt; null for other evals. */
+  judgedSessionCount: number | null;
+};
+
+/** A run queued or being judged. */
+export type InFlightEvalRunView = AssessmentEvalRunMeta & {
+  status: AssessmentEvalRunStatus.Pending | AssessmentEvalRunStatus.Running;
+};
+
+/** A run whose judgement verified, the only status that carries a level. */
+export type CompletedEvalRunView = AssessmentEvalRunMeta & {
+  status: AssessmentEvalRunStatus.Completed;
+  level: number;
+  levelLabel: string;
+  summary: string;
+  dimensions: AssessmentEvalDimensionView[];
+  strengths: AssessmentEvalClaimView[];
+  concerns: AssessmentEvalClaimView[];
+  /** Whether the run was judged under an older contract than the eval runs today. */
+  isPromptStale: boolean;
+};
+
+/** A run that ended without a verified result, with what went wrong. */
+export type ErroredEvalRunView = AssessmentEvalRunMeta & {
+  status: AssessmentEvalRunStatus.CitationFailed | AssessmentEvalRunStatus.Failed;
+  error: string;
+};
+
+/** A run settled without a judgement, with the sentence saying why. */
+export type SettledEvalRunView = AssessmentEvalRunMeta & {
+  status: AssessmentEvalRunStatus.Skipped | AssessmentEvalRunStatus.NotAssessable;
+  reason: string;
+};
+
+/** One eval run as the answer board shows it, narrowed by status. */
+export type AssessmentEvalRunView =
+  | InFlightEvalRunView
+  | CompletedEvalRunView
+  | ErroredEvalRunView
+  | SettledEvalRunView;
+
+/** One visible eval and its run on the submitted head, or null when it has not run. */
+export type AssessmentEvalView = {
+  eval: AssessmentEval;
+  label: string;
+  run: AssessmentEvalRunView | null;
+};
+
+/** Every visible eval of one assessment, judged on its submitted head. */
+export type AssessmentEvalBoard = {
+  /** The submitted head the runs judged, or null before the work is collected. */
+  headSha: string | null;
+  evals: AssessmentEvalView[];
+};
+
+/** The stored columns of one run that its display view is built from. */
+export type StoredEvalRunRecord = {
+  id: string;
+  eval: AssessmentEval;
+  status: AssessmentEvalRunStatus;
+  attempt: number;
+  promptVersion: number | null;
+  modelId: string | null;
+  providerSlug: string | null;
+  level: number | null;
+  summary: string | null;
+  dimensions: StoredEvalDimension[] | null;
+  strengths: StoredEvalFinding[] | null;
+  concerns: StoredEvalFinding[] | null;
+  baseSha: string | null;
+  wasTruncated: boolean;
+  unreviewedPaths: string[];
+  error: string | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+};
+
+/** One stored run, and everything its citations and links are resolved against. */
+export type ToAssessmentEvalRunViewInput = {
+  run: StoredEvalRunRecord;
+  headSha: string;
+  repositoryHtmlUrl: string | null;
+  /** Every evidence key the run cites, by key. */
+  resolutions: ReadonlyMap<string, AssessmentEvidenceResolution>;
+  judgedSessionCount: number | null;
+};
+
+/** The visible evals, and the run each has on the submitted head. */
+export type ListAssessmentEvalTilesInput = {
+  visible: readonly AssessmentEval[];
+  runsByEval: ReadonlyMap<AssessmentEval, AssessmentEvalRunView>;
+};
+
+/** A run's eval and the contract version it was judged under. */
+export type IsEvalPromptStaleInput = {
+  eval: AssessmentEval;
+  promptVersion: number | null;
+};
+
+/** A file on the assessment's repository at a commit. */
+export type BuildEvalCodeCitationHrefInput = {
+  repositoryHtmlUrl: string | null;
+  headSha: string;
+  path: string;
+};
+
+/** The answer board's re-runs in flight, the refusals, and the way to request one. */
+export type EvalRerunState = {
+  queuedEvals: readonly AssessmentEval[];
+  rerunErrors: ReadonlyMap<AssessmentEval, string>;
+  requestRerun: (assessmentEval: AssessmentEval) => void;
 };

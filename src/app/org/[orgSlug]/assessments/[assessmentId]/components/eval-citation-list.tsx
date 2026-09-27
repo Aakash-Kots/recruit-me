@@ -1,0 +1,156 @@
+import type { ReactNode } from "react";
+import { EvidenceLink } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
+import { ASSESSMENT_EVAL_MILESTONE_LABELS } from "@/lib/constants/assessment-evals";
+import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
+import { WORKBENCH_PROMPT_ANCHOR_PREFIX } from "@/lib/constants/workbench";
+import { EvalCitationKind } from "@/lib/enums/assessment-evals";
+import { AssessmentEvidenceTab } from "@/lib/enums/assessments";
+import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
+import type { AssessmentEvalCitationView } from "@/lib/types/assessment-evals";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type EvalCitationListProps = {
+  citations: AssessmentEvalCitationView[];
+  displayTimeZone: string;
+};
+
+type EvalCitationItemProps = {
+  citation: AssessmentEvalCitationView;
+  displayTimeZone: string;
+};
+
+type ExternalCitationLinkProps = {
+  href: string | null;
+  children: ReactNode;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+// Without a repository there is nowhere to link, but the citation still reads.
+function ExternalCitationLink({ href, children }: ExternalCitationLinkProps) {
+  if (href === null)
+    return <span className="text-muted-foreground">{children}</span>;
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="text-muted-foreground hover:text-foreground w-fit cursor-pointer transition-colors"
+    >
+      {children}
+    </a>
+  );
+}
+
+function EvalCitationItem({
+  citation,
+  displayTimeZone,
+}: EvalCitationItemProps) {
+  switch (citation.kind) {
+    case EvalCitationKind.Code:
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          <ExternalCitationLink href={citation.href}>
+            <span className="font-mono text-xs break-all">{citation.path}</span>{" "}
+            <span className="font-mono text-xs opacity-70">
+              {citation.hunkHeader}
+            </span>
+          </ExternalCitationLink>
+          <code className="bg-muted line-clamp-3 rounded-md px-2 py-1 font-mono text-xs whitespace-pre-wrap">
+            {citation.quote}
+          </code>
+        </div>
+      );
+    case EvalCitationKind.Prompt:
+      return (
+        <EvidenceLink
+          tab={AssessmentEvidenceTab.Prompts}
+          anchor={`${WORKBENCH_PROMPT_ANCHOR_PREFIX}${citation.eventId}`}
+        >
+          Prompt ·{" "}
+          {formatTimeOfDay({
+            value: citation.occurredAt,
+            timeZone: displayTimeZone,
+          })}{" "}
+          — <q className="text-foreground">{citation.text}</q>
+        </EvidenceLink>
+      );
+    case EvalCitationKind.Event:
+      return (
+        <span className="text-muted-foreground">
+          <span className="font-mono text-xs">{citation.eventKind}</span> ·{" "}
+          {formatTimeOfDay({
+            value: citation.occurredAt,
+            timeZone: displayTimeZone,
+          })}
+        </span>
+      );
+    case EvalCitationKind.Message:
+      return (
+        <EvidenceLink tab={AssessmentEvidenceTab.Transcripts} anchor={null}>
+          Transcript —{" "}
+          <span className="text-foreground">{citation.snippet}</span>
+        </EvidenceLink>
+      );
+    case EvalCitationKind.Commit:
+      return (
+        <ExternalCitationLink href={citation.href}>
+          <span className="font-mono text-xs">
+            {citation.sha.slice(0, SHORT_SHA_LENGTH)}
+          </span>{" "}
+          {citation.subject}
+        </ExternalCitationLink>
+      );
+    case EvalCitationKind.PullRequest:
+      return (
+        <ExternalCitationLink href={citation.href}>
+          #{citation.number} {citation.title}
+        </ExternalCitationLink>
+      );
+    case EvalCitationKind.Milestone:
+      return (
+        <span className="text-muted-foreground">
+          {ASSESSMENT_EVAL_MILESTONE_LABELS[citation.milestone]} ·{" "}
+          {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
+        </span>
+      );
+    case EvalCitationKind.Unresolved:
+      return (
+        <span className="text-muted-foreground">
+          <span className="font-mono text-xs">{citation.key}</span> · not found
+        </span>
+      );
+  }
+}
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+/** The evidence one eval claim cites, each item linked to where it lives. */
+export function EvalCitationList({
+  citations,
+  displayTimeZone,
+}: EvalCitationListProps) {
+  if (citations.length === 0) return null;
+
+  return (
+    <ul className="flex flex-col gap-1.5 border-l pl-3 text-sm">
+      {citations.map((citation, position) => (
+        <li key={position} className="min-w-0">
+          <EvalCitationItem
+            citation={citation}
+            displayTimeZone={displayTimeZone}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

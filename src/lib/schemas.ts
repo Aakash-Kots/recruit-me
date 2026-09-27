@@ -1594,6 +1594,14 @@ export const cancelAssessmentSchema = z.object({
 });
 export type CancelAssessmentInput = z.infer<typeof cancelAssessmentSchema>;
 
+/** A manager's request to re-run one eval on an assessment's submitted head. */
+export const rerunAssessmentEvalSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  eval: z.enum(AssessmentEval),
+});
+export type RerunAssessmentEvalInput = z.infer<typeof rerunAssessmentEvalSchema>;
+
 // The stage move is nullable because the decision about the candidate usually is
 // the outcome of the assessment, but completing without moving them is legitimate.
 /** A workspace completing a submitted assessment, optionally moving the lead. */

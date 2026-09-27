@@ -120,3 +120,37 @@ export enum EvidenceKeyRejection {
   NotShown = "not_shown",
   Unresolved = "unresolved",
 }
+
+// TS-only: how one segment of a level meter draws, derived from a run's level.
+/** One segment of the five-segment meter an eval level is drawn as. */
+export enum EvalMeterSegmentTone {
+  /** At or below the level. */
+  Filled = "filled",
+  /** Above the level. */
+  Track = "track",
+  /** No level exists, which must never look like a low one. */
+  Absent = "absent",
+}
+
+// TS-only: a display size, never stored.
+/** How large an eval level meter draws. */
+export enum EvalLevelMeterSize {
+  /** On an eval tile and in its sheet. */
+  Default = "default",
+  /** Inline beside a chip's label. */
+  Compact = "compact",
+}
+
+// TS-only: resolved on the server for display, never stored.
+/** What one stored eval citation points at once it is resolved against the assessment. */
+export enum EvalCitationKind {
+  Code = "code",
+  Prompt = "prompt",
+  Event = "event",
+  Message = "message",
+  Commit = "commit",
+  PullRequest = "pull_request",
+  Milestone = "milestone",
+  /** A key that no longer names evidence of this assessment. */
+  Unresolved = "unresolved",
+}

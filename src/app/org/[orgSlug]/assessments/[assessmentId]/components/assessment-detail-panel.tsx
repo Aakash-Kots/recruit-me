@@ -13,6 +13,7 @@ import { resolveNextRefreshAt } from "@/lib/helpers/assessments/resolve-next-ref
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspace } from "@/server/organizations";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
+import { loadAssessmentEvals } from "@/server/services/assessment-evals/load-assessment-evals";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
@@ -98,6 +99,8 @@ export async function AssessmentDetailPanel({
             actorUserId: workspace.userId,
             briefId: detail.briefId,
           })}
+          evalsPromise={loadAssessmentEvals(scope)}
+          isManager={isManager}
         />
       </Suspense>
     </div>
