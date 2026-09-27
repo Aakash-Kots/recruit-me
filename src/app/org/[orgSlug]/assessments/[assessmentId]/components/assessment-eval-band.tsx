@@ -1,6 +1,7 @@
 import { ArrowRight, Gauge } from "@phosphor-icons/react/ssr";
 import { EvalTileButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
 import { EvalRunPillLabel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-run-pill-label";
+import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
 import {
   ASSESSMENT_EVAL_ADVISORY_COPY,
   ASSESSMENT_EVAL_LEVEL_LABELS,
@@ -26,6 +27,7 @@ import { EvalLevelMeter } from "@/shared-components/eval-level-meter";
 type AssessmentEvalBandProps = {
   status: AssessmentStatus;
   board: AssessmentEvalBoard;
+  isManager: boolean;
 };
 
 type EvalTileProps = {
@@ -126,7 +128,11 @@ function EvalTile({ view }: EvalTileProps) {
 // A band of equal tiles rather than a fifth board card: evals answer what a model
 // judged, not what happened, and side-by-side tiles never read as a total.
 /** The eval scorecard above the answer board, one tile per visible eval. */
-export function AssessmentEvalBand({ status, board }: AssessmentEvalBandProps) {
+export function AssessmentEvalBand({
+  status,
+  board,
+  isManager,
+}: AssessmentEvalBandProps) {
   if (board.evals.length === 0) return null;
 
   if (ASSESSMENT_LIVE_STATUSES.includes(status)) {
@@ -163,7 +169,12 @@ export function AssessmentEvalBand({ status, board }: AssessmentEvalBandProps) {
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {board.evals.map((view) => (
-          <EvalTile key={view.eval} view={view} />
+          <QueueableEval
+            key={view.eval}
+            view={view}
+            isManager={isManager}
+            render={(shown) => <EvalTile view={shown} />}
+          />
         ))}
       </div>
     </section>

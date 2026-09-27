@@ -100,6 +100,7 @@ export async function AssessmentDetailPanel({
             briefId: detail.briefId,
           })}
           evalsPromise={loadAssessmentEvals(scope)}
+          isManager={isManager}
         />
       </Suspense>
     </div>

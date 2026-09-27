@@ -10,6 +10,8 @@ import {
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
 import { AssessmentEvalBand } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-band";
 import { AssessmentEvalDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-detail";
+import { EvalRerunProvider } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
+import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
 import { AssessmentEvidenceTabs } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-evidence-tabs";
 import { AssessmentSectionSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-section-sheet";
 import {
@@ -61,6 +63,7 @@ type AssessmentDetailBodyProps = {
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
   briefPromise: Promise<AssessmentBriefDetail>;
   evalsPromise: Promise<AssessmentEvalBoard>;
+  isManager: boolean;
 };
 
 type EvidenceSectionProps = {
@@ -224,6 +227,7 @@ export async function AssessmentDetailBody({
   pullRequestsPromise,
   briefPromise,
   evalsPromise,
+  isManager,
 }: AssessmentDetailBodyProps) {
   const [dashboard, pullRequests, brief, evalBoard] = await Promise.all([
     dashboardPromise,
@@ -327,60 +331,78 @@ export async function AssessmentDetailBody({
       : []),
   ];
   return (
-    <div className="flex flex-col gap-10">
-      <AssessmentEvalBand status={detail.status} board={evalBoard} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        {entries.map((entry, position) => (
-          <AssessmentAnswerCardReveal
-            key={entry.section}
-            position={position}
-            isFullWidth={
-              position === entries.length - 1 && entries.length % 2 === 1
-            }
-          >
-            {entry.card}
-          </AssessmentAnswerCardReveal>
-        ))}
-      </div>
-      <section
-        id={ASSESSMENT_EVIDENCE_SECTION_ID}
-        aria-labelledby={`${ASSESSMENT_EVIDENCE_SECTION_ID}-heading`}
-        className="flex scroll-mt-20 flex-col gap-4"
-      >
-        <div className="flex flex-col gap-1">
-          <h2
-            id={`${ASSESSMENT_EVIDENCE_SECTION_ID}-heading`}
-            className="text-base font-semibold"
-          >
-            Evidence
-          </h2>
-          <p className="text-muted-foreground text-sm text-pretty">
-            The raw record behind the cards, one source per tab.
-          </p>
-        </div>
-        <EvidenceSection
-          orgSlug={orgSlug}
-          organizationId={organizationId}
-          detail={detail}
-          dashboard={dashboard}
-          workbench={workbench}
-          brief={brief}
+    <EvalRerunProvider organizationId={organizationId} assessmentId={detail.id}>
+      <div className="flex flex-col gap-10">
+        <AssessmentEvalBand
+          status={detail.status}
+          board={evalBoard}
+          isManager={isManager}
         />
-      </section>
-      <AssessmentSectionSheet
-        panels={[
-          ...entries.flatMap((entry) =>
-            entry.detail === null
-              ? []
-              : [{ section: entry.section, content: entry.detail }],
-          ),
-          ...evalBoard.evals.map((view) => ({
-            section: AssessmentDetailSection.Evals,
-            eval: view.eval,
-            content: <AssessmentEvalDetail view={view} detail={detail} />,
-          })),
-        ]}
-      />
-    </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {entries.map((entry, position) => (
+            <AssessmentAnswerCardReveal
+              key={entry.section}
+              position={position}
+              isFullWidth={
+                position === entries.length - 1 && entries.length % 2 === 1
+              }
+            >
+              {entry.card}
+            </AssessmentAnswerCardReveal>
+          ))}
+        </div>
+        <section
+          id={ASSESSMENT_EVIDENCE_SECTION_ID}
+          aria-labelledby={`${ASSESSMENT_EVIDENCE_SECTION_ID}-heading`}
+          className="flex scroll-mt-20 flex-col gap-4"
+        >
+          <div className="flex flex-col gap-1">
+            <h2
+              id={`${ASSESSMENT_EVIDENCE_SECTION_ID}-heading`}
+              className="text-base font-semibold"
+            >
+              Evidence
+            </h2>
+            <p className="text-muted-foreground text-sm text-pretty">
+              The raw record behind the cards, one source per tab.
+            </p>
+          </div>
+          <EvidenceSection
+            orgSlug={orgSlug}
+            organizationId={organizationId}
+            detail={detail}
+            dashboard={dashboard}
+            workbench={workbench}
+            brief={brief}
+          />
+        </section>
+        <AssessmentSectionSheet
+          panels={[
+            ...entries.flatMap((entry) =>
+              entry.detail === null
+                ? []
+                : [{ section: entry.section, content: entry.detail }],
+            ),
+            ...evalBoard.evals.map((view) => ({
+              section: AssessmentDetailSection.Evals,
+              eval: view.eval,
+              content: (
+                <QueueableEval
+                  view={view}
+                  isManager={isManager}
+                  render={(shown) => (
+                    <AssessmentEvalDetail
+                      view={shown}
+                      detail={detail}
+                      isManager={isManager}
+                    />
+                  )}
+                />
+              ),
+            })),
+          ]}
+        />
+      </div>
+    </EvalRerunProvider>
   );
 }

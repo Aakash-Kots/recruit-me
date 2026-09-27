@@ -997,3 +997,10 @@ export type BuildEvalCodeCitationHrefInput = {
   headSha: string;
   path: string;
 };
+
+/** The answer board's re-runs in flight, the refusals, and the way to request one. */
+export type EvalRerunState = {
+  queuedEvals: readonly AssessmentEval[];
+  rerunErrors: ReadonlyMap<AssessmentEval, string>;
+  requestRerun: (assessmentEval: AssessmentEval) => void;
+};

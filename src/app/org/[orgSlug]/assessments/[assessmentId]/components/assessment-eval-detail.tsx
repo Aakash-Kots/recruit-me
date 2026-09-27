@@ -1,6 +1,7 @@
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
 import { EvalCitationList } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-citation-list";
 import { EvalDimensionChart } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-dimension-chart";
+import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import { EvalRunPillLabel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-run-pill-label";
 import { SectionDisclosure } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/section-disclosure";
 import {
@@ -20,6 +21,7 @@ import {
   AssessmentCollectionReason,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
+import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { pluralize } from "@/lib/helpers/common/pluralize";
@@ -40,6 +42,7 @@ import { EvalLevelMeter } from "@/shared-components/eval-level-meter";
 type AssessmentEvalDetailProps = {
   view: AssessmentEvalView;
   detail: AssessmentBusinessDetail;
+  isManager: boolean;
 };
 
 type EvalAdvisoryHeaderProps = {
@@ -335,6 +338,7 @@ function EvalScope({ eval: assessmentEval, run, detail }: EvalScopeProps) {
 export function AssessmentEvalDetail({
   view,
   detail,
+  isManager,
 }: AssessmentEvalDetailProps) {
   const { run } = view;
   const { displayTimeZone } = detail;
@@ -368,6 +372,16 @@ export function AssessmentEvalDetail({
       {run === null ? null : (
         <EvalScope eval={view.eval} run={run} detail={detail} />
       )}
+      {isManager && isEvalRerunOffered(run) ? (
+        <RerunEvalButton
+          eval={view.eval}
+          label={
+            run?.status === AssessmentEvalRunStatus.Completed
+              ? "Re-run with the current prompt"
+              : "Re-run"
+          }
+        />
+      ) : null}
     </div>
   );
 }
