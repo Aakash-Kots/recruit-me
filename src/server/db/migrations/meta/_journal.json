@@ -442,6 +442,13 @@
       "when": 1790528325868,
       "tag": "0062_sloppy_stick",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1790530878767,
+      "tag": "0063_light_betty_ross",
+      "breakpoints": true
     }
   ]
 }

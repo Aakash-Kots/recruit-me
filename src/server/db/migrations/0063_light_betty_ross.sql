@@ -1,0 +1,1 @@
+ALTER TYPE "public"."copilot_action_kind" ADD VALUE 'set_brief_status';

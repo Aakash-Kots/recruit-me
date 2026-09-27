@@ -229,6 +229,7 @@ export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
   "add_role_assessment",
   "remove_role_assessment",
   "update_role_assessment",
+  "set_brief_status",
 ]);
 
 export const copilotActionStatusEnum = pgEnum("copilot_action_status", [
