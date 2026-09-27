@@ -109,7 +109,7 @@ describe("isEvalPromptStale", () => {
 
 describe("toEvalRunPill", () => {
   test("labels a missing run as not run", () => {
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, label: "Code quality", run: null })).toEqual({
+    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: null })).toEqual({
       tone: StatusTone.Gray,
       label: "Not run",
     });
@@ -117,18 +117,17 @@ describe("toEvalRunPill", () => {
 
   test("words a running AI collaboration run as waiting for late activity", () => {
     const run: AssessmentEvalRunView = { ...RUN_META, status: AssessmentEvalRunStatus.Running };
-    expect(toEvalRunPill({ eval: AssessmentEval.AiCollaboration, label: "", run })?.label).toBe(
+    expect(toEvalRunPill({ eval: AssessmentEval.AiCollaboration, run })?.label).toBe(
       "Waiting for late activity",
     );
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, label: "", run })?.label).toBe("Running");
+    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run })?.label).toBe("Running");
   });
 
   test("shows no pill for a current result and an amber one for a stale result", () => {
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, label: "", run: COMPLETED_RUN })).toBeNull();
+    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: COMPLETED_RUN })).toBeNull();
     expect(
       toEvalRunPill({
         eval: AssessmentEval.CodeQuality,
-        label: "",
         run: { ...COMPLETED_RUN, isPromptStale: true },
       }),
     ).toEqual({ tone: StatusTone.Amber, label: "Older prompt" });
@@ -141,8 +140,8 @@ describe("toEvalRunPill", () => {
       status: AssessmentEvalRunStatus.CitationFailed,
       error: "uncited",
     };
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, label: "", run: failed })?.tone).toBe(StatusTone.Red);
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, label: "", run: citationFailed })?.tone).toBe(
+    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: failed })?.tone).toBe(StatusTone.Red);
+    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: citationFailed })?.tone).toBe(
       StatusTone.Amber,
     );
   });

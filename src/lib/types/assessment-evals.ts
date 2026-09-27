@@ -12,10 +12,12 @@ import type {
   AssessmentEvalMilestone,
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
+  BriefCohortSortKey,
   CodeCitationRejection,
   CodeQualityDimension,
   EngineeringProcessDimension,
   EvalCitationKind,
+  EvalDistributionBucket,
   EvalEvidenceKind,
   EvidenceKeyRejection,
   ReviewDiffFileStatus,
@@ -31,6 +33,7 @@ import type {
   ReasoningOpenThread,
 } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
+import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ReasoningSliceChunk } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -1003,4 +1006,121 @@ export type EvalRerunState = {
   queuedEvals: readonly AssessmentEval[];
   rerunErrors: ReadonlyMap<AssessmentEval, string>;
   requestRerun: (assessmentEval: AssessmentEval) => void;
+};
+
+// /////////////////////////////////////////////
+/* Cohort */
+// /////////////////////////////////////////////
+
+/** A run that carries a level, reduced to what a cohort cell and a state pill read. */
+export type CompletedEvalRunState = {
+  status: AssessmentEvalRunStatus.Completed;
+  level: number;
+  isPromptStale: boolean;
+};
+
+/** A run with no level, reduced to its status. */
+export type UnscoredEvalRunState = {
+  status: Exclude<AssessmentEvalRunStatus, AssessmentEvalRunStatus.Completed>;
+};
+
+/** A run reduced to what a cohort cell and a state pill read. */
+export type EvalRunState = CompletedEvalRunState | UnscoredEvalRunState;
+
+/** An eval and its run's state, or null when it has not run: all a state pill reads. */
+export type ToEvalRunPillInput = {
+  eval: AssessmentEval;
+  run: EvalRunState | null;
+};
+
+/** One stored run of a collected assessment, reduced to what a cohort reads. */
+export type EvalRunLevelRecord = {
+  eval: AssessmentEval;
+  status: AssessmentEvalRunStatus;
+  level: number | null;
+  promptVersion: number | null;
+};
+
+/** One eval of one collected assessment, as a cohort table cell. */
+export type EvalCellSummary = {
+  eval: AssessmentEval;
+  /** False when the eval is off for this assessment. */
+  isVisible: boolean;
+  /** Null when the eval is off, or visible but not run on the submitted head. */
+  run: EvalRunState | null;
+};
+
+/** The table's eval columns, one assessment's visible evals, and its runs on the submitted head. */
+export type ToEvalCellSummariesInput = {
+  columns: readonly AssessmentEval[];
+  visible: readonly AssessmentEval[];
+  runs: readonly EvalRunLevelRecord[];
+};
+
+/** A run's status and stored level, to place in a distribution bucket. */
+export type ToEvalDistributionBucketInput = {
+  status: AssessmentEvalRunStatus;
+  level: number | null;
+};
+
+/** How many of a cohort's runs of one eval ended at one status and level. */
+export type EvalRunCount = {
+  eval: AssessmentEval;
+  status: AssessmentEvalRunStatus;
+  level: number | null;
+  count: number;
+};
+
+/** A cohort's grouped run counts, and how many collected assessments each eval is visible on. */
+export type BucketEvalDistributionsInput = {
+  collectedCount: number;
+  visibleCounts: ReadonlyMap<AssessmentEval, number>;
+  runCounts: readonly EvalRunCount[];
+};
+
+/** One eval's spread across a cohort: its levels, its not-scored buckets, and how many had it off. */
+export type BriefEvalDistribution = {
+  eval: AssessmentEval;
+  label: string;
+  counts: Record<EvalDistributionBucket, number>;
+  /** Collected assessments this eval is not visible on. */
+  offCount: number;
+};
+
+/** Every visible eval's spread, and the largest level count across them for a shared axis. */
+export type BriefEvalDistributions = {
+  collectedCount: number;
+  panels: BriefEvalDistribution[];
+  levelCountMax: number;
+};
+
+/** One collected assessment as a cohort table row, with a cell per eval column. */
+export type BriefCohortRow = {
+  assessment: AssessmentSummary;
+  cells: EvalCellSummary[];
+};
+
+/** Newest collected first. */
+export type CollectedCohortSort = {
+  key: BriefCohortSortKey.Collected;
+};
+
+/** Candidate name, A to Z. */
+export type NameCohortSort = {
+  key: BriefCohortSortKey.Name;
+};
+
+/** One eval's level, highest first. */
+export type EvalCohortSort = {
+  key: BriefCohortSortKey.Eval;
+  eval: AssessmentEval;
+};
+
+/** What a brief's collected-assessment table is sorted by. */
+export type BriefCohortSort = CollectedCohortSort | NameCohortSort | EvalCohortSort;
+
+/** Cohort rows, and the sort to put them in. */
+export type SortCohortRowsInput = {
+  rows: readonly BriefCohortRow[];
+  sort: BriefCohortSort;
 };

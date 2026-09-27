@@ -7,6 +7,7 @@ import {
   AssessmentEvalSettleReason,
   CodeQualityDimension,
   EngineeringProcessDimension,
+  EvalDistributionBucket,
 } from "@/lib/enums/assessment-evals";
 import type {
   AssessmentEvalCatalogEntry,
@@ -452,10 +453,6 @@ export const ASSESSMENT_EVAL_AI_WAITING_NOTE =
 /** What a sheet says for a visible eval with no run on the submitted head. */
 export const ASSESSMENT_EVAL_NOT_RUN_NOTE = "This eval has not run for this submission.";
 
-/** The one line every surface showing an eval level carries. */
-export const ASSESSMENT_EVAL_ADVISORY_COPY =
-  "Advisory · model-judged, every claim cited · the human review decides";
-
 /** How each milestone an eval can cite is named beside its time. */
 export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<AssessmentEvalMilestone, string> = {
   [AssessmentEvalMilestone.Invited]: "Invited",
@@ -465,3 +462,61 @@ export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<AssessmentEvalMilestone, s
   [AssessmentEvalMilestone.Due]: "Due",
   [AssessmentEvalMilestone.Submitted]: "Submitted",
 };
+
+// /////////////////////////////////////////////
+/* Brief cohort */
+// /////////////////////////////////////////////
+
+/** The fewest collected assessments before a brief's level distributions are drawn. */
+export const BRIEF_COHORT_MIN_COLLECTED_FOR_CHARTS = 5;
+
+/** The most collected assessments a brief's cohort table lists, newest first. */
+export const BRIEF_COHORT_TABLE_ROW_LIMIT = 200;
+
+// In flight first, since those still get a level; failures last, since they need a re-run.
+/** How runs with no level order under an eval sort, after every level and before "Not run". */
+export const ASSESSMENT_EVAL_STATUS_SORT_ORDER: readonly AssessmentEvalRunStatus[] = [
+  AssessmentEvalRunStatus.Running,
+  AssessmentEvalRunStatus.Pending,
+  AssessmentEvalRunStatus.NotAssessable,
+  AssessmentEvalRunStatus.Skipped,
+  AssessmentEvalRunStatus.CitationFailed,
+  AssessmentEvalRunStatus.Failed,
+];
+
+/** The level buckets, level 1 first, so a bucket's index plus one is its level. */
+export const EVAL_DISTRIBUTION_LEVEL_BUCKETS: readonly EvalDistributionBucket[] = [
+  EvalDistributionBucket.Level1,
+  EvalDistributionBucket.Level2,
+  EvalDistributionBucket.Level3,
+  EvalDistributionBucket.Level4,
+  EvalDistributionBucket.Level5,
+];
+
+/** The buckets a run with no level lands in, in the order a footnote lists them. */
+export const EVAL_DISTRIBUTION_UNSCORED_BUCKETS: readonly EvalDistributionBucket[] = [
+  EvalDistributionBucket.NotAssessable,
+  EvalDistributionBucket.Skipped,
+  EvalDistributionBucket.CitationsIncomplete,
+  EvalDistributionBucket.Failed,
+  EvalDistributionBucket.Queued,
+  EvalDistributionBucket.NotRun,
+];
+
+/** How each distribution bucket is named, in the words the answer board's pills use. */
+export const EVAL_DISTRIBUTION_BUCKET_LABELS: Record<EvalDistributionBucket, string> = {
+  [EvalDistributionBucket.Level1]: "Level 1",
+  [EvalDistributionBucket.Level2]: "Level 2",
+  [EvalDistributionBucket.Level3]: "Level 3",
+  [EvalDistributionBucket.Level4]: "Level 4",
+  [EvalDistributionBucket.Level5]: "Level 5",
+  [EvalDistributionBucket.NotAssessable]: "Not assessable",
+  [EvalDistributionBucket.Skipped]: "Skipped",
+  [EvalDistributionBucket.CitationsIncomplete]: "Citations incomplete",
+  [EvalDistributionBucket.Failed]: "Failed",
+  [EvalDistributionBucket.Queued]: "Queued",
+  [EvalDistributionBucket.NotRun]: "Not run",
+};
+
+/** What a distribution footnote and table call collected assessments with the eval off. */
+export const EVAL_DISTRIBUTION_OFF_LABEL = "Off";

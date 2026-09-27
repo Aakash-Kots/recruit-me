@@ -1,16 +1,21 @@
 import { notFound } from "next/navigation";
 import { BriefEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor";
 import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-header";
-import { BriefIssuedList } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-issued-list";
 import { BriefPreview } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview";
+import { BriefSectionTabs } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-section-tabs";
 import { EvalToggles } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/eval-toggles";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { BriefView } from "@/lib/enums/assessments";
 import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
-import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgBriefRoute,
+  buildOrgRoute,
+  buildOrgTabRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspaceRole } from "@/server/organizations";
+import { countBriefAssessments } from "@/server/services/assessment-briefs/count-brief-assessments";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
-import { listOrganizationAssessments } from "@/server/services/assessments/list-organization-assessments";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 
 // /////////////////////////////////////////////
@@ -27,7 +32,8 @@ type BriefEditorPanelProps = {
 // /////////////////////////////////////////////
 
 // Stricter than the read services on purpose: `loadBrief` stays member-level so
-// issuing an assessment can read a brief, but authoring one is a manager's job.
+// issuing an assessment can read a brief, but authoring one is a manager's job;
+// a member following a brief link lands on its Insights instead.
 /** Gates access and frames the things a brief is edited into. */
 export async function BriefEditorPanel({
   orgSlug,
@@ -41,10 +47,10 @@ export async function BriefEditorPanel({
   const workspace = await requireWorkspaceRole(
     orgSlug,
     ORGANIZATION_MANAGER_ROLES,
-    briefsRoute,
+    buildOrgBriefRoute({ slug: orgSlug, briefId, view: BriefView.Insights }),
   );
 
-  const [detail, issuedAssessments] = await Promise.all([
+  const [detail, sentCount] = await Promise.all([
     loadBrief({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
@@ -53,7 +59,7 @@ export async function BriefEditorPanel({
       if (error instanceof BriefNotFoundError) notFound();
       throw error;
     }),
-    listOrganizationAssessments({
+    countBriefAssessments({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
       briefId,
@@ -76,6 +82,10 @@ export async function BriefEditorPanel({
       <BriefEditorHeader
         organizationId={workspace.organizationId}
         brief={detail.brief}
+        canChangeStatus
+        tabs={
+          <BriefSectionTabs orgSlug={orgSlug} briefId={briefId} sentCount={sentCount} />
+        }
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -90,8 +100,6 @@ export async function BriefEditorPanel({
             briefId={briefId}
             enabledEvals={detail.brief.enabledEvals}
           />
-
-          <BriefIssuedList orgSlug={orgSlug} assessments={issuedAssessments} />
         </div>
 
         <div className="min-w-0 lg:sticky lg:top-20">

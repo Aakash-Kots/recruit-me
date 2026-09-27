@@ -6,6 +6,7 @@
   "scripts": {
     "postinstall": "bun scripts/dev/copy-pdf-assets.ts",
     "dev": "bun scripts/dev/run-next.ts",
+    "dev:seed": "bun scripts/dev/seed-test-data.ts",
     "build": "next build",
     "start": "next start",
     "server": "bun scripts/dev/run-server.ts",

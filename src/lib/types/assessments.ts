@@ -10,6 +10,8 @@ import type {
   AssessmentStartEligibility,
   AssessmentStatus,
   AssessmentTimeWindowKind,
+  BriefCohortSegment,
+  BriefFunnelOutcome,
   CheckRunConclusion,
   CheckRunStatus,
   PullRequestCiVerdict,
@@ -18,6 +20,11 @@ import type {
   PullRequestState,
 } from "@/lib/enums/assessments";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
+import type {
+  BriefCohortRow,
+  BriefCohortSort,
+  BriefEvalDistributions,
+} from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { StatusTone } from "@/lib/enums/status";
 import type { RoleStageSummary } from "@/lib/types/roles";
@@ -121,6 +128,8 @@ export type AssessmentSummary = {
   status: AssessmentStatus;
   briefId: string;
   briefTitle: string;
+  /** The brief version pinned when the assessment was issued. */
+  briefVersion: number;
   /** The brief's time budget, so active time can be read against it. */
   expectedHours: number;
   candidateName: string;
@@ -851,4 +860,89 @@ export type BriefEditorDraft = {
   startWindowHours: string;
   stackTags: readonly string[];
   templateRepositoryFullName: string;
+};
+
+// /////////////////////////////////////////////
+/* Brief cohort insights types */
+// /////////////////////////////////////////////
+
+/** A brief's assessments, and the instant a lapsed invitation is judged at. */
+export type BucketCohortFunnelInput = {
+  assessments: readonly AssessmentSummary[];
+  now: Date;
+};
+
+/** A brief's assessments counted by outcome and split into the list's segments. */
+export type BriefCohortFunnel = {
+  counts: Record<BriefFunnelOutcome, number>;
+  segments: Record<BriefCohortSegment, AssessmentSummary[]>;
+};
+
+/** The fields of one collected assessment the time tile reads. */
+export type CohortTimeRow = {
+  format: AssessmentFormat;
+  /** Null for a take-home. */
+  timeLimitMinutes: number | null;
+  collectionReason: AssessmentCollectionReason | null;
+  acceptedAt: Date | null;
+  startedAt: Date | null;
+  submittedAt: Date;
+};
+
+/** How a cohort's collected timed assessments used their clock. */
+export type TimedCohortTimeSummary = {
+  collectedCount: number;
+  timeUpCount: number;
+  /** The limit every collected timed assessment shares, or null when versions set different ones. */
+  sharedLimitMinutes: number | null;
+  /** Median minutes used by those who finished early; null when limits differ or nobody did. */
+  medianEarlyFinishMinutes: number | null;
+  /** Median share of the limit used by those who finished early, 0–1; null when nobody did. */
+  medianEarlyFinishShare: number | null;
+};
+
+/** How long a cohort's collected assessments took, by format. */
+export type BriefCohortTimeSummary = {
+  /** Null when no timed assessment was collected. */
+  timed: TimedCohortTimeSummary | null;
+  /** Median milliseconds from accept to submit over collected take-homes; null when none. */
+  medianTurnaroundMs: number | null;
+};
+
+/** One brief version the cohort was issued at, and how many assessments pinned it. */
+export type BriefVersionOption = {
+  version: number;
+  assessmentCount: number;
+};
+
+/** A brief's Insights search params, as the page received them. */
+export type BriefInsightsRawSearchParams = {
+  version: string | undefined;
+  segment: string | undefined;
+  sort: string | undefined;
+};
+
+/** A brief's Insights tab state, read from its search params. */
+export type BriefInsightsUrlState = {
+  /** Null for all versions. */
+  version: number | null;
+  /** Null for the default, which depends on what was collected. */
+  segment: BriefCohortSegment | null;
+  sort: BriefCohortSort;
+};
+
+/** Everything a brief's Insights tab reads, for one version or all of them. */
+export type BriefCohortInsights = {
+  brief: AssessmentBriefSummary;
+  /** Every version the brief was issued at, oldest first, whatever version is in view. */
+  versions: BriefVersionOption[];
+  /** The version in view, or null for all versions. */
+  version: number | null;
+  outcomeCounts: Record<BriefFunnelOutcome, number>;
+  time: BriefCohortTimeSummary;
+  distributions: BriefEvalDistributions;
+  /** The newest collected assessments, up to the table's row limit. */
+  collectedRows: BriefCohortRow[];
+  inProgress: AssessmentSummary[];
+  didNotFinish: AssessmentSummary[];
 };

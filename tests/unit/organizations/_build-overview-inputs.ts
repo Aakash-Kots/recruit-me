@@ -49,6 +49,7 @@ export function buildAssessment({
     status,
     briefId: "brief-1",
     briefTitle: "Rate limiter",
+    briefVersion: 1,
     expectedHours: 4,
     candidateName: `Candidate ${id}`,
     environment: AssessmentEnvironment.Local,

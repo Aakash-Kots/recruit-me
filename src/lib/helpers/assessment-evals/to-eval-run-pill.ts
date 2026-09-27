@@ -1,6 +1,6 @@
 import { AssessmentEval, AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
-import type { AssessmentEvalView } from "@/lib/types/assessment-evals";
+import type { ToEvalRunPillInput } from "@/lib/types/assessment-evals";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
@@ -9,11 +9,11 @@ import type { AssessmentSectionPill } from "@/lib/types/assessments";
 
 // Red, amber and green mean run state here, never level, so a completed run
 // carries no pill unless its prompt is stale.
-/** The pill an eval tile and sheet show for a run's state, or null for a current result. */
+/** The pill an eval tile, sheet or cohort cell shows for a run's state, or null for a current result. */
 export function toEvalRunPill({
   eval: assessmentEval,
   run,
-}: AssessmentEvalView): AssessmentSectionPill | null {
+}: ToEvalRunPillInput): AssessmentSectionPill | null {
   if (run === null) return { tone: StatusTone.Gray, label: "Not run" };
   switch (run.status) {
     case AssessmentEvalRunStatus.Pending:

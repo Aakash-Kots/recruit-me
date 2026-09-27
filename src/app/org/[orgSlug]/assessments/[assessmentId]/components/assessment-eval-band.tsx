@@ -1,11 +1,8 @@
 import { ArrowRight, Gauge } from "@phosphor-icons/react/ssr";
 import { EvalTileButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
-import { EvalRunPillLabel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-run-pill-label";
+import { EvalRunPillLabel } from "@/shared-components/eval-run-pill-label";
 import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
-import {
-  ASSESSMENT_EVAL_ADVISORY_COPY,
-  ASSESSMENT_EVAL_LEVEL_LABELS,
-} from "@/lib/constants/assessment-evals";
+import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
 import {
   ASSESSMENT_COLLECTED_STATUSES,
   ASSESSMENT_LIVE_STATUSES,
@@ -152,21 +149,13 @@ export function AssessmentEvalBand({
       aria-labelledby="assessment-evals-heading"
       className="flex flex-col gap-3"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2
-          id="assessment-evals-heading"
-          className="flex items-center gap-2 text-sm font-medium"
-        >
-          <Gauge
-            aria-hidden
-            className="text-muted-foreground size-4 shrink-0"
-          />
-          Evals
-        </h2>
-        <p className="text-muted-foreground text-xs">
-          {ASSESSMENT_EVAL_ADVISORY_COPY}
-        </p>
-      </div>
+      <h2
+        id="assessment-evals-heading"
+        className="flex items-center gap-2 text-sm font-medium"
+      >
+        <Gauge aria-hidden className="text-muted-foreground size-4 shrink-0" />
+        Evals
+      </h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {board.evals.map((view) => (
           <QueueableEval

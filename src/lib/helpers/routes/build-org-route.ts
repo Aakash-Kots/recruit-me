@@ -2,6 +2,7 @@ import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentDetailSection,
   type AssessmentView,
+  type BriefView,
 } from "@/lib/enums/assessments";
 import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
 import {
@@ -78,6 +79,8 @@ type BuildOrgCandidateRouteInput = {
 type BuildOrgBriefRouteInput = {
   slug: string;
   briefId: string;
+  /** Omitted for the editor, which is the brief's own page. */
+  view?: BriefView;
 };
 
 type BuildOrgAssessmentRouteInput = {
@@ -165,17 +168,19 @@ export function buildOrgCandidateRoute({
   return `${person}?${params.toString()}`;
 }
 
-/** The path of one assessment brief's editor, under the Assessments section's Briefs tab. */
+/** The path of one assessment brief's editor, or one of its nested views, under the Briefs tab. */
 export function buildOrgBriefRoute({
   slug,
   briefId,
+  view,
 }: BuildOrgBriefRouteInput): string {
   const briefsRoute = buildOrgTabRoute({
     slug,
     section: OrgSection.Assessments,
     tab: OrgAssessmentsTab.Briefs,
   });
-  return `${briefsRoute}/${encodeURIComponent(briefId)}`;
+  const editor = `${briefsRoute}/${encodeURIComponent(briefId)}`;
+  return view === undefined ? editor : `${editor}/${view}`;
 }
 
 /** The path of one assessment's business detail page, or one of its nested views. */

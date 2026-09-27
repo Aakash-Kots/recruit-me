@@ -2,10 +2,9 @@ import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessme
 import { EvalCitationList } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-citation-list";
 import { EvalDimensionChart } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-dimension-chart";
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
-import { EvalRunPillLabel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-run-pill-label";
-import { SectionDisclosure } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/section-disclosure";
+import { EvalRunPillLabel } from "@/shared-components/eval-run-pill-label";
+import { SectionDisclosure } from "@/shared-components/section-disclosure";
 import {
-  ASSESSMENT_EVAL_ADVISORY_COPY,
   ASSESSMENT_EVAL_AI_WAITING_NOTE,
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
@@ -45,7 +44,7 @@ type AssessmentEvalDetailProps = {
   isManager: boolean;
 };
 
-type EvalAdvisoryHeaderProps = {
+type EvalRunHeaderProps = {
   view: AssessmentEvalView;
   displayTimeZone: string;
 };
@@ -121,10 +120,10 @@ function listEvalScopeLines({
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function EvalAdvisoryHeader({
+function EvalRunHeader({
   view,
   displayTimeZone,
-}: EvalAdvisoryHeaderProps) {
+}: EvalRunHeaderProps) {
   const pill = toEvalRunPill(view);
   const { run } = view;
   const metaParts =
@@ -143,13 +142,8 @@ function EvalAdvisoryHeader({
         ].filter((part) => part !== null);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}
-        <p className="text-muted-foreground text-xs">
-          {ASSESSMENT_EVAL_ADVISORY_COPY}
-        </p>
-      </div>
+    <div className="flex flex-col items-start gap-2">
+      {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}
       {metaParts.length === 0 ? null : (
         <p className="text-muted-foreground font-mono text-xs">
           {metaParts.join(" · ")}
@@ -345,7 +339,7 @@ export function AssessmentEvalDetail({
 
   return (
     <div className="flex flex-col gap-8">
-      <EvalAdvisoryHeader view={view} displayTimeZone={displayTimeZone} />
+      <EvalRunHeader view={view} displayTimeZone={displayTimeZone} />
       {run?.status === AssessmentEvalRunStatus.Completed ? (
         <>
           <EvalLevelBlock eval={view.eval} run={run} />
