@@ -46,6 +46,7 @@ import {
   ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
 } from "@/lib/constants/assessments";
 import {
+  ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS,
   ASSESSMENT_EVAL_FINDING_MAX_CHARS,
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
   ASSESSMENT_EVAL_MAX_FINDINGS,
@@ -105,6 +106,7 @@ import {
 import {
   AssessmentEval,
   CodeQualityDimension,
+  EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
 import { ChunkType } from "@/lib/enums/chunks";
 import {
@@ -1769,6 +1771,30 @@ export const codeQualityJudgeOutputSchema = buildEvalJudgeOutputSchema({
 });
 export type CodeQualityJudgeOutput = z.infer<
   typeof codeQualityJudgeOutputSchema
+>;
+
+/** An evidence key copied from a row the judge was shown, such as `C:<sha>` or `P:3`. */
+export const evidenceKeyCitationSchema = z
+  .string()
+  .min(3)
+  .max(ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS)
+  .describe("An evidence key exactly as written inside its [brackets].");
+export type EvidenceKeyCitation = z.infer<typeof evidenceKeyCitationSchema>;
+
+// Time management needs to know whether a timed assessment was submitted or
+// collected at time-up, which nothing records yet, so every run is untimed.
+/** What the engineering-process judge returns for an untimed submission. */
+export const untimedEngineeringProcessJudgeOutputSchema =
+  buildEvalJudgeOutputSchema({
+    dimension: z.enum([
+      EngineeringProcessDimension.IncrementalProgress,
+      EngineeringProcessDimension.CommitHygiene,
+      EngineeringProcessDimension.Prioritisation,
+    ]).enum,
+    citation: evidenceKeyCitationSchema,
+  });
+export type UntimedEngineeringProcessJudgeOutput = z.infer<
+  typeof untimedEngineeringProcessJudgeOutputSchema
 >;
 
 // /////////////////////////////////////////////

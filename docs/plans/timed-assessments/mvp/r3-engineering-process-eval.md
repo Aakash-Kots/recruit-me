@@ -73,6 +73,28 @@ Nothing outstanding. R1 ships `settleEvalRun` for a mid-pipeline `skipped` or `n
 - **09c isn't an input,** although 06's source table lists it. The final snapshot lands at least 15 minutes after submit, R3 doesn't wait, and no dimension needs it.
 - **`wasTruncated` stays false.** R1 sets it only inside `code_quality`'s `measure-diff`, and `EvalJudgement` has no truncation field. A commit cap that bites is stated in the judge's coverage block, and so in its summary.
 
+## As built (where the code departs from this doc)
+
+The sections below are the original plan. Where they disagree with this list, the code and this list win.
+
+- **T1 had already shipped `start_by`.** It was on `main` by the time R3 was built, so `T:start_by` is a real milestone. `format`, `time_limit_minutes`, `collection_reason` and `after_deadline` are the fields still waiting.
+- **Everything timed is deferred to T3.** That covers the `time_management` schema, the `<timing>` block and the `(before start)` flag. Nothing records whether a timed assessment was collected at time-up, so no code path could reach them. Every run uses `untimedEngineeringProcessJudgeOutputSchema`, which has three dimensions, and `ENGINEERING_PROCESS_DIMENSIONS` holds only those three. T3 adds the fourth dimension with its descriptors, the timed schema and the timing block.
+- **R1's factory takes `dimension` (an `EnumLike`), not `dimensionKey`.** The untimed schema passes `z.enum([...three values]).enum`.
+- **Verification is a single pass.** The judge collects the cited keys that were shown, asks `resolveEvalEvidenceKeys` which of them don't exist, then runs `verifyEvidenceKeyCitations({ output, shownKeys, unresolvedKeys })` once. Rejection reasons, in order of precedence:
+  - `malformed`;
+  - `not_shown`;
+  - `unresolved`.
+- **The resolver covers all five key kinds** (`C:`, `P:`, `T:`, `E:`, `M:`), so R2 doesn't touch it. Each lookup is scoped to the assessment:
+  - commits and PRs through `assessment_repository`, since `assessment_commit` has no `assessmentId`;
+  - messages through the `assessment_agent_session` join.
+- **Rule 4 lives in the pipeline, not in `resolveEvalEligibility`.** `create-runs` can never know the commit count, so a `countedCandidateCommitCount: null` input would be dead. `create-eval-runs.ts` is unchanged. The workflow settles `skipped` / `no_candidate_commits` through a new `settle-eval-run` activity, which R2 can reuse for `no_captured_prompts`.
+- **Untrusted text uses copilot's quoting.** Copilot's private `quoteUntrusted` moved to `src/lib/helpers/common/quote-untrusted-text.ts` (`JSON.stringify` plus `<` and `>` escaped as `<` and `>`), and copilot imports it from there. This replaces the `</` → `<\/` escaping this doc describes.
+- **`EvalEvidenceRef` is a TS type only.** There is no Zod schema for it, because nothing parses refs from JSON.
+- **`listAssessmentEvalMilestones`** (`src/lib/helpers/assessment-evals/`) lists a row's non-null milestones in lifecycle order. The loader renders from it and the resolver checks `T:` keys against it, so the two can't drift.
+- **The outside-the-submission count is nullable.** When the 250 cap drops older submission commits, the loader can't tell those apart from abandoned-branch commits. Coverage then says the count is unknown instead of overstating it.
+- **Only the most recent commits are kept** when the prompt exceeds the 60k-character budget. The number left out is stated in `<coverage>`.
+- **Check verdicts are words, not symbols:** `passed`, `failed`, `no verdict` or `running`.
+
 ## Pipeline
 
 `workers/workflows/assessment-evals/evaluate-engineering-process.ts` exports `evaluateEngineeringProcessFunction`, with id `"assessment-evals-engineering-process"`:

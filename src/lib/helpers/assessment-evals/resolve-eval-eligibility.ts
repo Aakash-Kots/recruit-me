@@ -25,7 +25,8 @@ export function resolveEvalEligibility(
     };
   }
   if (
-    input.eval === AssessmentEval.CodeQuality &&
+    (input.eval === AssessmentEval.CodeQuality ||
+      input.eval === AssessmentEval.EngineeringProcess) &&
     input.baselineSha === null
   ) {
     return {
