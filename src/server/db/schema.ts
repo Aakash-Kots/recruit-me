@@ -861,35 +861,6 @@ export const roleAssessment = pgTable(
   ],
 );
 
-// Superseded by role_assessment. Kept only until the role-assessment backfill has
-// copied its rows, then dropped.
-export const roleBrief = pgTable(
-  "role_brief",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
-    roleId: text("role_id")
-      .notNull()
-      .references(() => role.id, { onDelete: "cascade" }),
-    briefId: text("brief_id")
-      .notNull()
-      .references(() => assessmentBrief.id, { onDelete: "cascade" }),
-    position: integer("position").notNull(),
-    createdByUserId: text("created_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("role_brief_role_brief_idx").on(table.roleId, table.briefId),
-    index("role_brief_brief_idx").on(table.briefId),
-  ],
-);
-
 export const leadNote = pgTable(
   "lead_note",
   {
@@ -1127,29 +1098,6 @@ export const assessmentBrief = pgTable(
     // provisioning re-checks rather than trusting this column.
     templateRepositoryFullName: text("template_repository_full_name"),
     status: assessmentBriefStatusEnum("status").notNull().default("draft"),
-    // Delivery settings, superseded by role_assessment. Kept only until the
-    // role-assessment backfill has copied them, then dropped.
-    expectedHours: integer("expected_hours")
-      .notNull()
-      .default(ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS),
-    deadlineDays: integer("deadline_days")
-      .notNull()
-      .default(ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS),
-    environment: assessmentEnvironmentEnum("environment")
-      .notNull()
-      .default("local"),
-    format: assessmentFormatEnum("format").notNull().default("take_home"),
-    timeLimitMinutes: integer("time_limit_minutes"),
-    startWindowHours: integer("start_window_hours"),
-    enabledEvals: assessmentEvalEnum("enabled_evals")
-      .array()
-      .notNull()
-      .default([
-        "code_quality",
-        "ai_collaboration",
-        "engineering_process",
-        "runnability",
-      ]),
     // Bumped on any content edit after the first issue; assessments pin it.
     version: integer("version").notNull().default(1),
     // Stamped when a brief is first issued. Non-null is the whole versioning
@@ -1168,10 +1116,6 @@ export const assessmentBrief = pgTable(
     index("assessment_brief_org_status_idx").on(
       table.organizationId,
       table.status,
-    ),
-    check(
-      "assessment_brief_timed_time_limit_check",
-      sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
     ),
   ],
 );
@@ -1202,12 +1146,10 @@ export const assessment = pgTable(
       .notNull()
       .references(() => assessmentBrief.id, { onDelete: "restrict" }),
     briefVersion: integer("brief_version").notNull(),
-    // The role assessment this attempt was issued from. Null only on rows that
-    // predate the column, until the role-assessment backfill runs.
-    roleAssessmentId: text("role_assessment_id").references(
-      () => roleAssessment.id,
-      { onDelete: "restrict" },
-    ),
+    // The role assessment this attempt was issued from.
+    roleAssessmentId: text("role_assessment_id")
+      .notNull()
+      .references(() => roleAssessment.id, { onDelete: "restrict" }),
     status: assessmentStatusEnum("status").notNull().default("invited"),
     // Pinned from the role assessment at issue: its settings can change
     // afterwards, an attempt already sent cannot.
