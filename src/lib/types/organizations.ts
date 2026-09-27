@@ -2,6 +2,8 @@ import type {
   InvitationStatus,
   OrganizationRole,
   OverviewAttentionKind,
+  OverviewSetupStepKey,
+  OverviewSetupStepState,
 } from "@/lib/enums/organizations";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 
@@ -105,4 +107,21 @@ export type OverviewStats = {
   activeCandidateCount: number;
   liveAssessmentCount: number;
   awaitingReviewCount: number;
+};
+
+/** What the overview reads to build its getting-started checklist. */
+export type BuildOverviewSetupStepsInput = {
+  hasRole: boolean;
+  /** A role hosts a published assessment, one that can be sent. */
+  hasActiveRoleAssessment: boolean;
+  isGithubConnected: boolean;
+  hasSentAssessment: boolean;
+  /** Whether the viewer is an owner or admin, who alone can add, send and connect. */
+  isManager: boolean;
+};
+
+/** One row of the overview's getting-started checklist. */
+export type OverviewSetupStep = {
+  key: OverviewSetupStepKey;
+  state: OverviewSetupStepState;
 };

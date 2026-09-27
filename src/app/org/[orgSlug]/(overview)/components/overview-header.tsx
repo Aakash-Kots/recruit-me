@@ -4,7 +4,6 @@ import { CreateRoleForm } from "@/app/org/[orgSlug]/roles/components/create-role
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
-import { pluralize } from "@/lib/helpers/common/pluralize";
 import { buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
 import type { WorkspaceContext } from "@/lib/types/organizations";
 import { Button } from "@/shadcn-components/button";
@@ -17,22 +16,21 @@ import { WorkspaceMark } from "@/shared-components/workspace-mark";
 
 type OverviewHeaderProps = {
   workspace: WorkspaceContext;
-  memberCount: number;
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** The overview's title band: the workspace's mark and name, its size, and the two things most often started here. */
-export function OverviewHeader({ workspace, memberCount }: OverviewHeaderProps) {
+/** The overview's title band: the workspace's mark, name and slug, and the two things most often started here. */
+export function OverviewHeader({ workspace }: OverviewHeaderProps) {
   const slug = workspace.organizationSlug;
 
   return (
     <PageHeader
       title={workspace.organizationName}
       leading={<WorkspaceMark name={workspace.organizationName} size={AvatarSize.Lg} />}
-      meta={`${slug} · ${pluralize(memberCount, "member")}`}
+      meta={slug}
       actions={
         <>
           {ORGANIZATION_MANAGER_ROLES.includes(workspace.role) ? (
