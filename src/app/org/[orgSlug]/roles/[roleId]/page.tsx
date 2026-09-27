@@ -10,10 +10,8 @@ type SearchParamValue = string | string[] | undefined;
 type RolePageProps = {
   params: Promise<{ orgSlug: string; roleId: string }>;
   searchParams: Promise<{
-    status?: SearchParamValue;
     lang?: SearchParamValue;
     q?: SearchParamValue;
-    sort?: SearchParamValue;
     brief?: SearchParamValue;
   }>;
 };
@@ -28,12 +26,12 @@ export const metadata: Metadata = { title: "Role · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** One role's candidates, filtered by decision. */
+/** One role's assessments, and the candidates of whichever one is picked. */
 export default async function RolePage({
   params,
   searchParams,
 }: RolePageProps) {
-  const [{ orgSlug, roleId }, { status, lang, q, sort, brief }] =
+  const [{ orgSlug, roleId }, { lang, q, brief }] =
     await Promise.all([params, searchParams]);
 
   return (
@@ -41,10 +39,8 @@ export default async function RolePage({
       orgSlug={orgSlug}
       roleId={roleId}
       rawSearchParams={{
-        status: Array.isArray(status) ? status[0] : status,
         lang: Array.isArray(lang) ? lang[0] : lang,
         query: Array.isArray(q) ? q[0] : q,
-        sort: Array.isArray(sort) ? sort[0] : sort,
         brief: Array.isArray(brief) ? brief[0] : brief,
       }}
     />

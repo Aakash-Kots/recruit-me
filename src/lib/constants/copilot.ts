@@ -336,8 +336,9 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
   [CopilotToolName.CreateBrief]: "Propose a brief",
   [CopilotToolName.UpdateBrief]: "Propose a brief edit",
-  [CopilotToolName.AddRoleBrief]: "Propose adding a brief to a role",
-  [CopilotToolName.RemoveRoleBrief]: "Propose taking a brief off a role",
+  [CopilotToolName.AddRoleAssessment]: "Propose adding an assessment to a role",
+  [CopilotToolName.RemoveRoleAssessment]: "Propose taking an assessment off a role",
+  [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment settings change",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -375,8 +376,9 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.CompleteAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.CreateBrief]: CopilotToolEffect.Propose,
   [CopilotToolName.UpdateBrief]: CopilotToolEffect.Propose,
-  [CopilotToolName.AddRoleBrief]: CopilotToolEffect.Propose,
-  [CopilotToolName.RemoveRoleBrief]: CopilotToolEffect.Propose,
+  [CopilotToolName.AddRoleAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.RemoveRoleAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.UpdateRoleAssessment]: CopilotToolEffect.Propose,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -417,8 +419,9 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.CompleteAssessment]: CopilotEntityKind.Assessment,
   [CopilotToolName.CreateBrief]: null,
   [CopilotToolName.UpdateBrief]: CopilotEntityKind.Brief,
-  [CopilotToolName.AddRoleBrief]: CopilotEntityKind.Brief,
-  [CopilotToolName.RemoveRoleBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.AddRoleAssessment]: CopilotEntityKind.Brief,
+  [CopilotToolName.RemoveRoleAssessment]: CopilotEntityKind.Brief,
+  [CopilotToolName.UpdateRoleAssessment]: CopilotEntityKind.Brief,
 };
 
 /** The tool argument that carries each entity kind's id. */

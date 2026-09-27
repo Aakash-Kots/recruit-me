@@ -28,31 +28,14 @@ export enum RoleView {
   Settings = "settings",
 }
 
-/** How a role page orders its candidates. */
-export enum RoleLeadSort {
-  Added = "added",
-  Name = "name",
-}
-
 /** Qualifier keys the role filter box understands, matching the search flags. */
 export enum RoleLeadFilterKey {
   Lang = "lang",
 }
 
-/** Which decision a role page's candidate list is narrowed to. */
-export enum RoleCandidatesTab {
-  Active = "active",
-  Hired = "hired",
-  Rejected = "rejected",
-  Withdrawn = "withdrawn",
-  All = "all",
-}
-
-/** Search params that hold a role page's decision tab, filters and sort. */
+/** Search params that hold a role page's filters and selected brief. */
 export enum RoleLeadsSearchParam {
-  Status = "status",
   Lang = "lang",
   Query = "q",
-  Sort = "sort",
   Brief = "brief",
 }

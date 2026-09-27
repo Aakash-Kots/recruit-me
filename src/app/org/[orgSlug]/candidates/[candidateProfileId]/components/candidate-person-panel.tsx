@@ -26,7 +26,7 @@ import { requireWorkspace } from "@/server/organizations";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { loadCandidatePerson } from "@/server/services/candidates/load-candidate-person";
-import { listRoleBriefs } from "@/server/services/roles/list-role-briefs";
+import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { EmptyState } from "@/shared-components/empty-state";
@@ -92,26 +92,26 @@ export async function CandidatePersonPanel({
   });
 
   // Issuing needs a live lead to hang the assessment on, and only a manager
-  // may issue, so everyone else gets no role's briefs read at all.
+  // may issue, so everyone else gets no role's assessments read at all.
   const activeLeads = isManager
     ? person.leads.filter((lead) => lead.status === LeadStatus.Active)
     : [];
-  const roleBriefs =
+  const roleAssessments =
     activeLeads.length === 0
       ? []
-      : await listRoleBriefs({
+      : await listRoleAssessments({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
           roleIds: activeLeads.map((lead) => lead.roleId),
         });
-  const briefsByRoleId = new Map(
-    roleBriefs.map((entry) => [entry.roleId, entry.briefs]),
+  const assessmentsByRoleId = new Map(
+    roleAssessments.map((entry) => [entry.roleId, entry.roleAssessments]),
   );
   const issuableLeads: IssueAssessmentLeadOption[] = activeLeads.map((lead) => ({
     leadId: lead.leadId,
     roleName: lead.roleName,
-    briefs: (briefsByRoleId.get(lead.roleId) ?? []).filter(
-      (brief) => brief.status === AssessmentBriefStatus.Active,
+    roleAssessments: (assessmentsByRoleId.get(lead.roleId) ?? []).filter(
+      (entry) => entry.brief.status === AssessmentBriefStatus.Active,
     ),
   }));
 

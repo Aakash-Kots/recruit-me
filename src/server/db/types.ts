@@ -33,7 +33,7 @@ import type {
   organization,
   organizationJoinLink,
   role,
-  roleBrief,
+  roleAssessment,
   profileChunk,
   profileClaim,
   resume,
@@ -162,7 +162,7 @@ export type Role = InferSelectModel<typeof role>;
 
 export type Lead = InferSelectModel<typeof lead>;
 
-export type RoleBrief = InferSelectModel<typeof roleBrief>;
+export type RoleAssessment = InferSelectModel<typeof roleAssessment>;
 
 export type LeadNote = InferSelectModel<typeof leadNote>;
 

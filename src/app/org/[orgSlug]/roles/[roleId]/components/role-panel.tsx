@@ -52,7 +52,7 @@ export async function RolePanel({
 
   // A role of another workspace and one that never existed are the same
   // answer here, which is what keeps an id from leaking a workspace's contents.
-  const [{ role, briefs, candidates }, availableBriefs] = await Promise.all([
+  const [{ role, roleAssessments, candidates }, availableBriefs] = await Promise.all([
     loadRoleGrid({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
@@ -143,7 +143,7 @@ export async function RolePanel({
         roleId={roleId}
         roleName={role.name}
         roleStatus={role.status}
-        briefs={briefs}
+        roleAssessments={roleAssessments}
         candidates={candidates}
         initialUrlState={readRoleLeadsUrlState(rawSearchParams)}
         searchHref={searchHref}

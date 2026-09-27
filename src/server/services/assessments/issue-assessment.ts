@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
   AssessmentBriefStatus,
@@ -28,6 +28,7 @@ import {
   assessmentBrief,
   assessmentInvitation,
   candidateProfile,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
 import { lockBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
@@ -35,10 +36,7 @@ import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { isUniqueViolation } from "@/server/services/organizations/helpers";
-import {
-  findRoleForOrganization,
-  isBriefOnRole,
-} from "@/server/services/roles/helpers";
+import { findRoleForOrganization } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -62,10 +60,10 @@ type IssueAssessmentInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The brief version is pinned here so the assessment records which edit of the
-// brief this candidate was asked to build. Stamping the brief's firstIssuedAt on
-// the first issue is the versioning trigger: from now on an edit bumps the version.
-/** Issue one of the lead's role's active briefs to the lead, creating an invited assessment. */
+// The brief version and the role assessment's settings are pinned here, so the
+// attempt records what this candidate was asked to build and how. Stamping the
+// brief's firstIssuedAt on the first issue makes later edits bump the version.
+/** Send one of the lead's role's assessments to the lead, creating an invited attempt. */
 export async function issueAssessment({
   organizationId,
   actorUserId,
@@ -112,6 +110,22 @@ export async function issueAssessment({
         throw new RoleClosedError();
       }
 
+      // Shared, so a settings save or a removal waits for this send to land
+      // rather than changing what it pins halfway through.
+      const [hosted] = await transaction
+        .select()
+        .from(roleAssessment)
+        .where(
+          and(
+            eq(roleAssessment.roleId, roleRow.id),
+            eq(roleAssessment.briefId, briefId),
+            isNull(roleAssessment.archivedAt),
+          ),
+        )
+        .limit(1)
+        .for("share");
+      if (!hosted) throw new BriefNotOnRoleError();
+
       const brief = await lockBriefForOrganization({
         organizationId,
         briefId,
@@ -121,14 +135,8 @@ export async function issueAssessment({
       if (brief.status !== AssessmentBriefStatus.Active) {
         throw new BriefNotActiveError("Only an active brief can be issued");
       }
-      const isOnRole = await isBriefOnRole({
-        roleId: roleRow.id,
-        briefId,
-        database: transaction,
-      });
-      if (!isOnRole) throw new BriefNotOnRoleError();
 
-      const format = toAssessmentFormat(brief.format);
+      const format = toAssessmentFormat(hosted.format);
       assertTimedBriefIssuable({ format, hasDueAt: deadlines.dueAt !== null });
 
       if (brief.firstIssuedAt === null) {
@@ -154,11 +162,12 @@ export async function issueAssessment({
           candidateProfileId: leadRow.candidateProfileId,
           briefId,
           briefVersion: brief.version,
-          environment: brief.environment,
+          roleAssessmentId: hosted.id,
+          environment: hosted.environment,
           format,
-          timeLimitMinutes: brief.timeLimitMinutes,
-          startWindowHours: brief.startWindowHours,
-          evals: brief.enabledEvals,
+          timeLimitMinutes: hosted.timeLimitMinutes,
+          startWindowHours: hosted.startWindowHours,
+          evals: hosted.enabledEvals,
           dueAt: deadlines.dueAt,
           issuedByUserId: actorUserId,
         })

@@ -1,9 +1,7 @@
 import { describe, expect, test } from "vitest";
-import {
-  AssessmentEnvironment,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
-import { updateBriefSchema } from "@/lib/schemas";
+import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AssessmentFormat } from "@/lib/enums/assessments";
+import { roleAssessmentSettingsSchema, updateBriefSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -14,18 +12,12 @@ const BRIEF = {
   briefId: "brief-1",
   title: "Build a rate limiter",
   body: "",
-  expectedHours: 4,
-  deadlineDays: 7,
-  environment: AssessmentEnvironment.Local,
-  format: AssessmentFormat.TakeHome,
-  timeLimitMinutes: null,
-  startWindowHours: null,
   stackTags: ["typescript"],
   templateRepositoryFullName: null,
 };
 
-const TIMED_BRIEF = {
-  ...BRIEF,
+const TIMED_SETTINGS = {
+  ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   format: AssessmentFormat.Timed,
   timeLimitMinutes: 90,
 };
@@ -71,28 +63,44 @@ describe("updateBriefSchema", () => {
       ).toBe(false);
     }
   });
+});
+
+describe("roleAssessmentSettingsSchema", () => {
+  test("accepts the default take-home settings", () => {
+    expect(
+      roleAssessmentSettingsSchema.safeParse(ROLE_ASSESSMENT_DEFAULT_SETTINGS).success,
+    ).toBe(true);
+  });
 
   test("refuses expectations outside their range", () => {
+    for (const patch of [{ expectedHours: 0 }, { expectedHours: 41 }, { deadlineDays: 0 }]) {
+      expect(
+        roleAssessmentSettingsSchema.safeParse({ ...ROLE_ASSESSMENT_DEFAULT_SETTINGS, ...patch })
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  test("refuses an eval listed twice", () => {
+    const [firstEval] = ROLE_ASSESSMENT_DEFAULT_SETTINGS.enabledEvals;
+
     expect(
-      updateBriefSchema.safeParse({ ...BRIEF, expectedHours: 0 }).success,
-    ).toBe(false);
-    expect(
-      updateBriefSchema.safeParse({ ...BRIEF, expectedHours: 41 }).success,
-    ).toBe(false);
-    expect(
-      updateBriefSchema.safeParse({ ...BRIEF, deadlineDays: 0 }).success,
+      roleAssessmentSettingsSchema.safeParse({
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        enabledEvals: [firstEval, firstEval],
+      }).success,
     ).toBe(false);
   });
 });
 
-describe("updateBriefSchema timed format", () => {
-  test("accepts a timed brief with a limit and no start window", () => {
-    expect(updateBriefSchema.safeParse(TIMED_BRIEF).success).toBe(true);
+describe("roleAssessmentSettingsSchema timed format", () => {
+  test("accepts a timed assessment with a limit and no start window", () => {
+    expect(roleAssessmentSettingsSchema.safeParse(TIMED_SETTINGS).success).toBe(true);
   });
 
-  test("asks for a time limit on a timed brief without one", () => {
-    const result = updateBriefSchema.safeParse({
-      ...TIMED_BRIEF,
+  test("asks for a time limit on a timed assessment without one", () => {
+    const result = roleAssessmentSettingsSchema.safeParse({
+      ...TIMED_SETTINGS,
       timeLimitMinutes: null,
     });
 
@@ -109,7 +117,7 @@ describe("updateBriefSchema timed format", () => {
     [241, false],
   ])("a %i-minute limit parses: %s", (timeLimitMinutes, isValid) => {
     expect(
-      updateBriefSchema.safeParse({ ...TIMED_BRIEF, timeLimitMinutes })
+      roleAssessmentSettingsSchema.safeParse({ ...TIMED_SETTINGS, timeLimitMinutes })
         .success,
     ).toBe(isValid);
   });
@@ -121,7 +129,7 @@ describe("updateBriefSchema timed format", () => {
     [169, false],
   ])("a %i-hour start window parses: %s", (startWindowHours, isValid) => {
     expect(
-      updateBriefSchema.safeParse({ ...TIMED_BRIEF, startWindowHours })
+      roleAssessmentSettingsSchema.safeParse({ ...TIMED_SETTINGS, startWindowHours })
         .success,
     ).toBe(isValid);
   });

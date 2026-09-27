@@ -44,7 +44,7 @@ import {
   member,
   organization,
   role,
-  roleBrief,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
 
@@ -103,6 +103,15 @@ type SeededCandidate = {
   profileId: string;
   email: string;
   leadId: string;
+};
+
+type SeedBriefInput = {
+  context: SeedContext;
+  brief: SeedBrief;
+  candidates: readonly SeededCandidate[];
+  roleId: string;
+  /** Where the brief sits among the role's assessments. */
+  position: number;
 };
 
 type BuildDimensionsInput = {
@@ -374,7 +383,7 @@ function buildEvalRuns({
 /** Delete every candidate, role and brief an earlier seed run wrote into the workspace. */
 async function resetSeed(organizationId: string): Promise<void> {
   // Candidates first: their profiles cascade to leads, assessments, invitations
-  // and eval runs, which frees the briefs (restrict).
+  // and eval runs, which frees the briefs and role assessments (restrict).
   const seededUsers = await db
     .delete(user)
     .where(like(user.email, `%@${SEED_EMAIL_DOMAIN}`))
@@ -441,26 +450,24 @@ async function seedCandidates(
   }));
 }
 
-/** One brief and an assessment per outcome, with invitations and eval runs; returns the brief's id. */
-async function seedBrief(
-  context: SeedContext,
-  brief: SeedBrief,
-  candidates: readonly SeededCandidate[],
-): Promise<string> {
+// The brief goes on the role as a role assessment carrying its delivery
+// settings, so the role's grid has a column and a new send passes the on-role check.
+/** One brief on the role and an assessment per outcome, with invitations and eval runs. */
+async function seedBrief({
+  context,
+  brief,
+  candidates,
+  roleId,
+  position,
+}: SeedBriefInput): Promise<void> {
   const [briefRow] = await db
     .insert(assessmentBrief)
     .values({
       organizationId: context.organizationId,
       title: brief.title,
       body: brief.body,
-      expectedHours: brief.expectedHours,
-      deadlineDays: TAKE_HOME_DEADLINE_DAYS,
       stackTags: brief.stackTags,
       status: AssessmentBriefStatus.Active,
-      environment: AssessmentEnvironment.Local,
-      format: brief.format,
-      timeLimitMinutes: brief.timeLimitMinutes,
-      startWindowHours: brief.startWindowHours,
       version: brief.version,
       firstIssuedAt: new Date(context.now.getTime() - 30 * DAY_MS),
       createdByUserId: context.ownerUserId,
@@ -468,6 +475,26 @@ async function seedBrief(
     })
     .returning({ id: assessmentBrief.id });
   if (briefRow === undefined) throw new Error(`Failed to insert brief ${brief.title}`);
+
+  const [roleAssessmentRow] = await db
+    .insert(roleAssessment)
+    .values({
+      organizationId: context.organizationId,
+      roleId,
+      briefId: briefRow.id,
+      position,
+      expectedHours: brief.expectedHours,
+      deadlineDays: TAKE_HOME_DEADLINE_DAYS,
+      environment: AssessmentEnvironment.Local,
+      format: brief.format,
+      timeLimitMinutes: brief.timeLimitMinutes,
+      startWindowHours: brief.startWindowHours,
+      createdByUserId: context.ownerUserId,
+    })
+    .returning({ id: roleAssessment.id });
+  if (roleAssessmentRow === undefined) {
+    throw new Error(`Failed to put brief ${brief.title} on the seed role`);
+  }
 
   const isTimed = brief.format === AssessmentFormat.Timed;
   const nowMs = context.now.getTime();
@@ -528,6 +555,7 @@ async function seedBrief(
         leadId: candidate.leadId,
         candidateProfileId: candidate.profileId,
         briefId: briefRow.id,
+        roleAssessmentId: roleAssessmentRow.id,
         briefVersion: outcome.briefVersion,
         status: outcome.status,
         environment: AssessmentEnvironment.Local,
@@ -581,7 +609,6 @@ async function seedBrief(
   console.log(
     `Seeded "${brief.title}": ${rows.length} assessments, ${evalRuns.length} eval runs (brief ${briefRow.id}).`,
   );
-  return briefRow.id;
 }
 
 // /////////////////////////////////////////////
@@ -641,21 +668,9 @@ async function main(): Promise<void> {
   if (roleRow === undefined) throw new Error("Failed to insert the seed role.");
 
   const candidates = await seedCandidates(context, roleRow.id);
-  const briefIds = [
-    await seedBrief(context, TAKE_HOME_BRIEF, candidates),
-    await seedBrief(context, TIMED_BRIEF, candidates),
-  ];
-  // The seeded briefs go on the role too, so its grid has columns and a new
-  // send passes the brief-on-role check.
-  await db.insert(roleBrief).values(
-    briefIds.map((briefId, position) => ({
-      organizationId: workspace.id,
-      roleId: roleRow.id,
-      briefId,
-      position,
-      createdByUserId: owner.userId,
-    })),
-  );
+  for (const [position, brief] of [TAKE_HOME_BRIEF, TIMED_BRIEF].entries()) {
+    await seedBrief({ context, brief, candidates, roleId: roleRow.id, position });
+  }
 
   console.log(`Done. Open /org/${values.org}/assessments/briefs and pick a seeded brief's Insights tab.`);
 }

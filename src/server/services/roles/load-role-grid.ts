@@ -28,14 +28,14 @@ type LoadRoleGridInput = {
 // Eval cells are read for collected assessments only, since nothing runs before
 // submission. Each cell lists that assessment's own visible evals, so an eval
 // switched off for one assessment never shows as a blank for it.
-/** A role's page as a candidate × brief grid, with eval scores on collected assessments. */
+/** A role's page as a candidate × assessment grid, with eval scores on collected assessments. */
 export async function loadRoleGrid({
   organizationId,
   actorUserId,
   roleId,
   database = dbRead,
 }: LoadRoleGridInput): Promise<RoleGrid> {
-  const { role, briefs, candidates } = await loadRoleCandidates({
+  const { role, roleAssessments, candidates } = await loadRoleCandidates({
     organizationId,
     actorUserId,
     roleId,
@@ -73,7 +73,7 @@ export async function loadRoleGrid({
 
   return {
     role,
-    briefs,
-    candidates: buildRoleGridRows({ briefs, candidates, evalsByAssessmentId }),
+    roleAssessments,
+    candidates: buildRoleGridRows({ roleAssessments, candidates, evalsByAssessmentId }),
   };
 }

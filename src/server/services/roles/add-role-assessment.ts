@@ -4,24 +4,26 @@ import {
   BriefNotActiveError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import {
-  findBriefForOrganization,
-  toAssessmentBriefSummary,
-} from "@/server/services/assessment-briefs/helpers";
+import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
-import { appendRoleBrief } from "@/server/services/roles/helpers";
+import {
+  appendRoleAssessment,
+  toRoleAssessmentSummary,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type AddRoleBriefServiceInput = {
+type AddRoleAssessmentServiceInput = {
   organizationId: string;
   actorUserId: string;
   roleId: string;
   briefId: string;
+  settings: RoleAssessmentSettings;
   database?: DbOrTransaction;
 };
 
@@ -29,17 +31,18 @@ type AddRoleBriefServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// One brief rather than the whole list, so an add from the role page can never
-// undo a reorder someone else just saved in settings. A draft may go on; only
-// an archived brief is refused.
-/** Add one brief to the end of a role's list. */
-export async function addRoleBrief({
+// One assessment rather than the whole list, so an add from the role page can
+// never undo a reorder someone else just saved in settings. A draft brief may
+// go on; only an archived one is refused.
+/** Add one brief to the end of a role's assessments, with how the role gives it out. */
+export async function addRoleAssessment({
   organizationId,
   actorUserId,
   roleId,
   briefId,
+  settings,
   database = db,
-}: AddRoleBriefServiceInput): Promise<AssessmentBriefSummary> {
+}: AddRoleAssessmentServiceInput): Promise<RoleAssessmentSummary> {
   await assertOrganizationRole({
     organizationId,
     userId: actorUserId,
@@ -58,13 +61,14 @@ export async function addRoleBrief({
       throw new BriefNotActiveError("An archived brief can't be added to a role");
     }
 
-    await appendRoleBrief({
+    const row = await appendRoleAssessment({
       organizationId,
       actorUserId,
       roleId,
       briefId,
+      settings,
       transaction,
     });
-    return toAssessmentBriefSummary(brief);
+    return toRoleAssessmentSummary({ row, brief });
   });
 }

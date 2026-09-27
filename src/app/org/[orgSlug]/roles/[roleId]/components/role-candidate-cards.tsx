@@ -17,7 +17,7 @@ import { LeadDecisionMenuTriggerKind, LeadStatus } from "@/lib/enums/leads";
 import { cn } from "@/lib/helpers/common/cn";
 import { buildOrgLeadRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
-  RoleBriefColumn,
+  RoleAssessmentSummary,
   RoleGridCandidate,
   RoleGridCell,
 } from "@/lib/types/roles";
@@ -35,7 +35,7 @@ type RoleCandidateCardsProps = {
   orgSlug: string;
   roleName: string;
   /** The assessment every card shows; null while the role has none. */
-  column: RoleBriefColumn | null;
+  roleAssessment: RoleAssessmentSummary | null;
   candidates: RoleGridCandidate[];
   /** False for anyone but a manager, and for everyone once the role is closed. */
   canSend: boolean;
@@ -53,7 +53,7 @@ type CandidateAssessmentProps = {
   orgSlug: string;
   roleName: string;
   leadId: string;
-  column: RoleBriefColumn;
+  roleAssessment: RoleAssessmentSummary;
   cell: RoleGridCell;
   isSendable: boolean;
 };
@@ -74,7 +74,7 @@ type CandidateCardProps = Omit<
 };
 
 type IsCellSendableInput = {
-  column: RoleBriefColumn;
+  roleAssessment: RoleAssessmentSummary;
   cell: RoleGridCell;
   leadStatus: LeadStatus;
 };
@@ -83,12 +83,12 @@ type IsCellSendableInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A brief taken off the role, a draft, or an archived one can't be sent; nor can
-// one the candidate still has open, which the server would refuse as a duplicate.
-function isCellSendable({ column, cell, leadStatus }: IsCellSendableInput): boolean {
+// An assessment taken off the role, or one whose brief is a draft or archived,
+// can't be sent; nor can one the candidate still has open, a duplicate.
+function isCellSendable({ roleAssessment, cell, leadStatus }: IsCellSendableInput): boolean {
   return (
-    column.isAttached &&
-    column.brief.status === AssessmentBriefStatus.Active &&
+    roleAssessment.archivedAt === null &&
+    roleAssessment.brief.status === AssessmentBriefStatus.Active &&
     leadStatus === LeadStatus.Active &&
     (cell.assessment === null ||
       ASSESSMENT_RESENDABLE_STATUSES.includes(cell.assessment.status))
@@ -127,7 +127,7 @@ function CandidateAssessment({
   orgSlug,
   roleName,
   leadId,
-  column,
+  roleAssessment,
   cell,
   isSendable,
 }: CandidateAssessmentProps) {
@@ -136,8 +136,8 @@ function CandidateAssessment({
       organizationId={organizationId}
       trigger={IssueAssessmentTrigger.Inline}
       targetKind={IssueAssessmentTargetKind.Lead}
-      leads={[{ leadId, roleName, briefs: [column.brief] }]}
-      initialBriefId={column.brief.id}
+      leads={[{ leadId, roleName, roleAssessments: [roleAssessment] }]}
+      initialBriefId={roleAssessment.brief.id}
     />
   ) : null;
 
@@ -191,16 +191,18 @@ function CandidateCard({
   organizationId,
   orgSlug,
   roleName,
-  column,
+  roleAssessment,
   canSend,
   entry,
   isBusy,
   onSetStatus,
 }: CandidateCardProps) {
   const cell =
-    column === null
+    roleAssessment === null
       ? undefined
-      : entry.cells.find((candidateCell) => candidateCell.briefId === column.brief.id);
+      : entry.cells.find(
+          (candidateCell) => candidateCell.roleAssessmentId === roleAssessment.id,
+        );
 
   return (
     <Card
@@ -211,15 +213,17 @@ function CandidateCard({
       )}
     >
       <CandidateIdentity orgSlug={orgSlug} entry={entry} />
-      {column === null || cell === undefined ? null : (
+      {roleAssessment === null || cell === undefined ? null : (
         <CandidateAssessment
           organizationId={organizationId}
           orgSlug={orgSlug}
           roleName={roleName}
           leadId={entry.leadId}
-          column={column}
+          roleAssessment={roleAssessment}
           cell={cell}
-          isSendable={canSend && isCellSendable({ column, cell, leadStatus: entry.status })}
+          isSendable={
+            canSend && isCellSendable({ roleAssessment, cell, leadStatus: entry.status })
+          }
         />
       )}
       <CandidateDecision status={entry.status} isBusy={isBusy} onSetStatus={onSetStatus} />

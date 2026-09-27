@@ -31,3 +31,10 @@ export class BriefAlreadyOnRoleError extends AppError {
     super("BRIEF_ALREADY_ON_ROLE", message);
   }
 }
+
+/** No assessment with that id is active on a role of this workspace. */
+export class RoleAssessmentNotFoundError extends AppError {
+  constructor(message = "That assessment isn't on this role") {
+    super("ROLE_ASSESSMENT_NOT_FOUND", message);
+  }
+}

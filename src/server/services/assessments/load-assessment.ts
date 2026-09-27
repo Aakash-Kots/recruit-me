@@ -25,6 +25,7 @@ import {
   lead,
   organization,
   role,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
 import {
@@ -84,9 +85,10 @@ export async function loadBusinessAssessment({
   const [brief] = await database
     .select({
       title: assessmentBrief.title,
-      expectedHours: assessmentBrief.expectedHours,
+      expectedHours: roleAssessment.expectedHours,
     })
     .from(assessmentBrief)
+    .innerJoin(roleAssessment, eq(roleAssessment.id, row.roleAssessmentId))
     .where(eq(assessmentBrief.id, row.briefId))
     .limit(1);
 
@@ -181,10 +183,11 @@ export async function loadCandidateAssessment({
     .select({
       title: assessmentBrief.title,
       body: assessmentBrief.body,
-      expectedHours: assessmentBrief.expectedHours,
-      deadlineDays: assessmentBrief.deadlineDays,
+      expectedHours: roleAssessment.expectedHours,
+      deadlineDays: roleAssessment.deadlineDays,
     })
     .from(assessmentBrief)
+    .innerJoin(roleAssessment, eq(roleAssessment.id, row.roleAssessmentId))
     .where(eq(assessmentBrief.id, row.briefId))
     .limit(1);
   if (!brief) throw new AssessmentNotFoundError();

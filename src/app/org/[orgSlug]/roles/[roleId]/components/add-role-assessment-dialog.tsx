@@ -10,20 +10,27 @@ import {
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import {
-  addWorkspaceRoleBrief,
+  addWorkspaceRoleAssessment,
   createWorkspaceBrief,
 } from "@/app/org/[orgSlug]/actions";
+import { AssessmentSettingsFields } from "@/app/org/[orgSlug]/components/assessment-settings-fields";
 import {
   ASSESSMENT_BRIEF_STATUS_LABELS,
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
-import { describeBriefTimeBudget } from "@/lib/helpers/assessments/describe-brief-meta";
+import { describeBriefMeta } from "@/lib/helpers/assessments/describe-brief-meta";
+import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
+import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
 import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
 import type { ActionResult } from "@/lib/types/api";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import type {
+  AssessmentBriefSummary,
+  RoleAssessmentSettingsDraft,
+} from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -48,6 +55,7 @@ enum AddRoleAssessmentStep {
   Choose = "choose",
   Existing = "existing",
   New = "new",
+  Settings = "settings",
 }
 
 // /////////////////////////////////////////////
@@ -88,6 +96,9 @@ type NewStepProps = {
   onTitleChange: (title: string) => void;
 };
 
+/** The step that picked the brief, which the settings step goes back to and saves for. */
+type BriefStep = AddRoleAssessmentStep.Existing | AddRoleAssessmentStep.New;
+
 type StepFooterProps = {
   submitLabel: string;
   busyLabel: string;
@@ -104,6 +115,7 @@ const STEP_TITLES: Record<AddRoleAssessmentStep, string> = {
   [AddRoleAssessmentStep.Choose]: "Add an assessment",
   [AddRoleAssessmentStep.Existing]: "Use an existing brief",
   [AddRoleAssessmentStep.New]: "Write a new brief",
+  [AddRoleAssessmentStep.Settings]: "How this role gives it out",
 };
 
 const STEP_DESCRIPTIONS: Record<AddRoleAssessmentStep, string> = {
@@ -113,6 +125,18 @@ const STEP_DESCRIPTIONS: Record<AddRoleAssessmentStep, string> = {
     "A draft can go on the role now; it can be sent once it is made active.",
   [AddRoleAssessmentStep.New]:
     "The draft goes on this role straight away, then opens in the editor.",
+  [AddRoleAssessmentStep.Settings]:
+    "Every attempt is sent with these. Changing them later leaves attempts already sent as they were.",
+};
+
+const SETTINGS_SUBMIT_LABELS: Record<BriefStep, string> = {
+  [AddRoleAssessmentStep.Existing]: "Add to role",
+  [AddRoleAssessmentStep.New]: "Create and write it",
+};
+
+const SETTINGS_BUSY_LABELS: Record<BriefStep, string> = {
+  [AddRoleAssessmentStep.Existing]: "Adding…",
+  [AddRoleAssessmentStep.New]: "Creating…",
 };
 
 // /////////////////////////////////////////////
@@ -196,7 +220,7 @@ function ExistingStep({ briefs, selectedBriefId, isBusy, onSelect }: ExistingSte
               ) : null}
             </span>
             <span className="text-muted-foreground font-mono text-xs">
-              {describeBriefTimeBudget(brief).join(" · ")}
+              {describeBriefMeta(brief).join(" · ")}
             </span>
           </span>
         </Label>
@@ -253,8 +277,8 @@ function StepFooter({
 // /////////////////////////////////////////////
 
 // Writing the brief itself stays on its editor page: a new one is only titled
-// here, created already on the role, and handed straight to the editor.
-/** Adds an assessment to a role: an existing brief from the library, or a new draft. */
+// here, created already on the role with its settings, and handed to the editor.
+/** Adds an assessment to a role: an existing brief or a new draft, then how the role gives it out. */
 export function AddRoleAssessmentDialog({
   organizationId,
   orgSlug,
@@ -267,6 +291,10 @@ export function AddRoleAssessmentDialog({
   const [step, setStep] = useState(AddRoleAssessmentStep.Choose);
   const [selectedBriefId, setSelectedBriefId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
+  const [briefStep, setBriefStep] = useState<BriefStep>(AddRoleAssessmentStep.Existing);
+  const [settings, setSettings] = useState<RoleAssessmentSettingsDraft>(() =>
+    toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
+  );
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -276,11 +304,14 @@ export function AddRoleAssessmentDialog({
     setStep(AddRoleAssessmentStep.Choose);
     setSelectedBriefId(null);
     setTitle("");
+    setSettings(toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS));
     setErrorMessage(null);
   }
 
   function handleBack() {
-    setStep(AddRoleAssessmentStep.Choose);
+    setStep(
+      step === AddRoleAssessmentStep.Settings ? briefStep : AddRoleAssessmentStep.Choose,
+    );
     setErrorMessage(null);
   }
 
@@ -306,9 +337,23 @@ export function AddRoleAssessmentDialog({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
 
-    if (step === AddRoleAssessmentStep.Existing && selectedBriefId !== null) {
+    if (step === AddRoleAssessmentStep.Existing || step === AddRoleAssessmentStep.New) {
+      setBriefStep(step);
+      setStep(AddRoleAssessmentStep.Settings);
+      return;
+    }
+
+    if (step !== AddRoleAssessmentStep.Settings) return;
+    const roleSettings = toRoleAssessmentSettings(settings);
+
+    if (briefStep === AddRoleAssessmentStep.Existing && selectedBriefId !== null) {
       const added = await runAction(() =>
-        addWorkspaceRoleBrief({ organizationId, roleId, briefId: selectedBriefId }),
+        addWorkspaceRoleAssessment({
+          organizationId,
+          roleId,
+          briefId: selectedBriefId,
+          settings: roleSettings,
+        }),
       );
       if (added === null) return;
       handleOpenChange(false);
@@ -316,9 +361,13 @@ export function AddRoleAssessmentDialog({
       return;
     }
 
-    if (step === AddRoleAssessmentStep.New) {
+    if (briefStep === AddRoleAssessmentStep.New) {
       const created = await runAction(() =>
-        createWorkspaceBrief({ organizationId, title, roleId }),
+        createWorkspaceBrief({
+          organizationId,
+          title,
+          role: { roleId, settings: roleSettings },
+        }),
       );
       if (created === null) return;
       handleOpenChange(false);
@@ -349,6 +398,15 @@ export function AddRoleAssessmentDialog({
           {step === AddRoleAssessmentStep.New ? (
             <NewStep title={title} isBusy={isBusy} onTitleChange={setTitle} />
           ) : null}
+          {step === AddRoleAssessmentStep.Settings ? (
+            <div className="max-h-[60vh] overflow-y-auto pr-1">
+              <AssessmentSettingsFields
+                value={settings}
+                isBusy={isBusy}
+                onChange={setSettings}
+              />
+            </div>
+          ) : null}
 
           {errorMessage === null ? null : (
             <AlertBanner tone={StatusTone.Red} icon={Warning}>
@@ -358,8 +416,8 @@ export function AddRoleAssessmentDialog({
 
           {step === AddRoleAssessmentStep.Existing ? (
             <StepFooter
-              submitLabel="Add to role"
-              busyLabel="Adding…"
+              submitLabel="Next"
+              busyLabel="Next"
               isBusy={isBusy}
               isSubmittable={selectedBriefId !== null}
               onBack={handleBack}
@@ -367,10 +425,19 @@ export function AddRoleAssessmentDialog({
           ) : null}
           {step === AddRoleAssessmentStep.New ? (
             <StepFooter
-              submitLabel="Create and write it"
-              busyLabel="Creating…"
+              submitLabel="Next"
+              busyLabel="Next"
               isBusy={isBusy}
               isSubmittable={title.trim() !== ""}
+              onBack={handleBack}
+            />
+          ) : null}
+          {step === AddRoleAssessmentStep.Settings ? (
+            <StepFooter
+              submitLabel={SETTINGS_SUBMIT_LABELS[briefStep]}
+              busyLabel={SETTINGS_BUSY_LABELS[briefStep]}
+              isBusy={isBusy}
+              isSubmittable
               onBack={handleBack}
             />
           ) : null}

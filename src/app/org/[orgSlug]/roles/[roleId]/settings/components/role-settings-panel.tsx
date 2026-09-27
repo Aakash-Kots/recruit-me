@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { RoleBriefsEditor } from "@/app/org/[orgSlug]/roles/[roleId]/settings/components/role-briefs-editor";
+import { RoleAssessmentsEditor } from "@/app/org/[orgSlug]/roles/[roleId]/settings/components/role-assessments-editor";
 import { RoleDetailsForm } from "@/app/org/[orgSlug]/roles/[roleId]/settings/components/role-details-form";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgSection } from "@/lib/enums/organizations";
@@ -27,14 +27,14 @@ type RoleSettingsPanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Gates access and frames the forms that edit a role's details and its briefs. */
+/** Gates access and frames the forms that edit a role's details and its assessments. */
 export async function RoleSettingsPanel({
   orgSlug,
   roleId,
 }: RoleSettingsPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
-  const { role, briefs, availableBriefs } = await loadRoleSettings({
+  const { role, roleAssessments, availableBriefs } = await loadRoleSettings({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
     roleId,
@@ -66,16 +66,20 @@ export async function RoleSettingsPanel({
       />
 
       {ORGANIZATION_MANAGER_ROLES.includes(workspace.role) ? (
-        <RoleBriefsEditor
+        <RoleAssessmentsEditor
           canEdit
           orgSlug={orgSlug}
           organizationId={workspace.organizationId}
           roleId={roleId}
-          briefs={briefs}
+          roleAssessments={roleAssessments}
           availableBriefs={availableBriefs}
         />
       ) : (
-        <RoleBriefsEditor canEdit={false} orgSlug={orgSlug} briefs={briefs} />
+        <RoleAssessmentsEditor
+          canEdit={false}
+          orgSlug={orgSlug}
+          roleAssessments={roleAssessments}
+        />
       )}
     </div>
   );

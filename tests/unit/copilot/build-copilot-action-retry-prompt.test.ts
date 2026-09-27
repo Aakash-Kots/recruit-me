@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentFormat,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
@@ -133,6 +138,27 @@ describe("buildCopilotActionRetryPrompt", () => {
       }),
     ).toBe(
       "Mark Priya Shah's Rate limiter assessment for Backend Engineer complete",
+    );
+  });
+
+  test("a role assessment edit lists only the settings that change", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleName: ROLE_NAME,
+        briefTitle: "Rate limiter",
+        settings: {
+          from: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+          to: {
+            ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+            format: AssessmentFormat.Timed,
+            timeLimitMinutes: 90,
+            enabledEvals: [AssessmentEval.CodeQuality],
+          },
+        },
+      }),
+    ).toBe(
+      "On the Backend Engineer role's Rate limiter assessment: make it timed, allow 90 minutes, run these evals: Code quality",
     );
   });
 });

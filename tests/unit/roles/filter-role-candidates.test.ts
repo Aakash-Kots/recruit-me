@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { LeadStatus } from "@/lib/enums/leads";
-import { RoleLeadFilterKey, RoleLeadSort } from "@/lib/enums/roles";
+import { RoleLeadFilterKey } from "@/lib/enums/roles";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import type { RoleCandidate } from "@/lib/types/roles";
@@ -81,25 +81,14 @@ describe("filterRoleCandidates", () => {
     const filtered = filterRoleCandidates({
       candidates: CANDIDATES,
       filter: NO_FILTER,
-      sort: RoleLeadSort.Added,
     });
     expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ben", "lead-ada"]);
-  });
-
-  test("the name sort orders alphabetically", () => {
-    const filtered = filterRoleCandidates({
-      candidates: [BEN, ADA],
-      filter: NO_FILTER,
-      sort: RoleLeadSort.Name,
-    });
-    expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ada", "lead-ben"]);
   });
 
   test("a lang qualifier keeps candidates with any matching language, case-insensitively", () => {
     const filtered = filterRoleCandidates({
       candidates: CANDIDATES,
       filter: { qualifiers: { [RoleLeadFilterKey.Lang]: ["rust"] }, text: "" },
-      sort: RoleLeadSort.Added,
     });
     expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ada"]);
   });
@@ -108,14 +97,13 @@ describe("filterRoleCandidates", () => {
     const filtered = filterRoleCandidates({
       candidates: CANDIDATES,
       filter: { qualifiers: {}, text: "frontend ben" },
-      sort: RoleLeadSort.Added,
     });
     expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ben"]);
   });
 
   test("does not mutate the input list", () => {
     const input = [ADA, BEN];
-    filterRoleCandidates({ candidates: input, filter: NO_FILTER, sort: RoleLeadSort.Added });
+    filterRoleCandidates({ candidates: input, filter: NO_FILTER });
     expect(input).toEqual([ADA, BEN]);
   });
 });

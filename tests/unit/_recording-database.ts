@@ -13,6 +13,7 @@ export enum RecordedOperation {
   Select = "select",
   Insert = "insert",
   Update = "update",
+  Delete = "delete",
 }
 
 // /////////////////////////////////////////////
@@ -125,6 +126,8 @@ export function createRecordingDatabase(respond: QueryResponder): RecordingDatab
       toChain(startQuery(RecordedOperation.Insert, table), record),
     update: (table: Table) =>
       toChain(startQuery(RecordedOperation.Update, table), record),
+    delete: (table: Table) =>
+      toChain(startQuery(RecordedOperation.Delete, table), record),
   } as unknown as DbOrTransaction;
   return {
     database,
@@ -143,4 +146,13 @@ export function echoInsertedRows(query: RecordedQuery): unknown[] {
     id: `${query.table}_${index}`,
     ...value,
   }));
+}
+
+/** The recording database with `transaction` running its callback against the same fake. */
+export function withRecordedTransaction(database: DbOrTransaction): DbOrTransaction {
+  return {
+    ...database,
+    transaction: async (run: (transaction: DbOrTransaction) => Promise<unknown>) =>
+      run(database),
+  } as unknown as DbOrTransaction;
 }

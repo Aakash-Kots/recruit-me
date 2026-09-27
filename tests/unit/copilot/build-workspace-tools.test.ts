@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import {
   COPILOT_BRIEF_BODY_MAX_CHARS,
   COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS,
@@ -22,6 +23,7 @@ import {
   LeadTimelineEntryKind,
 } from "@/lib/enums/leads";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import type {
   AssessmentBriefDetail,
@@ -187,7 +189,7 @@ const SAM_CARD: RoleCandidate = {
 
 const ROLE_CANDIDATES: RoleCandidates = {
   role: OPEN_ROLE,
-  briefs: [],
+  roleAssessments: [],
   candidates: [PRIYA_CARD, SAM_CARD],
 };
 
@@ -245,20 +247,23 @@ const BRIEF_LIST_ITEM: AssessmentBriefListItem = {
   id: "brief_1",
   title: "Payments service",
   status: AssessmentBriefStatus.Active,
-  expectedHours: 4,
-  deadlineDays: 5,
   stackTags: ["go"],
   templateRepositoryFullName: null,
-  environment: AssessmentEnvironment.Workbench,
-  format: AssessmentFormat.TakeHome,
-  timeLimitMinutes: null,
-  startWindowHours: null,
-  enabledEvals: [AssessmentEval.CodeQuality],
   version: 2,
   firstIssuedAt: CREATED_AT,
   updatedAt: CREATED_AT,
   issuedCount: 7,
   liveCount: 2,
+};
+
+const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
+  format: AssessmentFormat.TakeHome,
+  expectedHours: 4,
+  deadlineDays: 5,
+  timeLimitMinutes: null,
+  startWindowHours: null,
+  environment: AssessmentEnvironment.Workbench,
+  enabledEvals: [AssessmentEval.CodeQuality],
 };
 
 const DRAFT_BRIEF_LIST_ITEM: AssessmentBriefListItem = {
@@ -315,6 +320,7 @@ function assessmentSummary(
     leadId: "lead_1",
     status: AssessmentStatus.InProgress,
     briefId: "brief_1",
+    roleAssessmentId: "role_assessment_1",
     briefTitle: "Payments service",
     briefVersion: 1,
     expectedHours: 4,
@@ -468,19 +474,28 @@ describe("buildWorkspaceTools", () => {
   });
 
   describe("get_role", () => {
-    test("projects the role's briefs and candidates in order, with their assessments", async () => {
+    test("projects the role's assessments and candidates in order, with their attempts", async () => {
       loadRoleCandidatesMock.mockResolvedValue({
         ...ROLE_CANDIDATES,
-        briefs: [
-          { brief: BRIEF_LIST_ITEM, isAttached: true },
+        roleAssessments: [
           {
+            id: "role_assessment_1",
+            roleId: "role_1",
+            brief: BRIEF_LIST_ITEM,
+            settings: ROLE_ASSESSMENT_SETTINGS,
+            archivedAt: null,
+          },
+          {
+            id: "role_assessment_old",
+            roleId: "role_1",
             brief: {
               ...BRIEF_LIST_ITEM,
               id: "brief_old",
               title: "Ledger rewrite",
               status: AssessmentBriefStatus.Archived,
             },
-            isAttached: false,
+            settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+            archivedAt: CREATED_AT,
           },
         ],
         candidates: [
@@ -512,18 +527,20 @@ describe("buildWorkspaceTools", () => {
         roleId: "role_1",
         name: "Backend Engineer",
         status: RoleStatus.Open,
-        briefs: [
+        assessments: [
           {
             briefId: "brief_1",
             title: "Payments service",
             status: AssessmentBriefStatus.Active,
-            isOnRole: true,
+            settings: ROLE_ASSESSMENT_SETTINGS,
+            isArchived: false,
           },
           {
             briefId: "brief_old",
             title: "Ledger rewrite",
             status: AssessmentBriefStatus.Archived,
-            isOnRole: false,
+            settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+            isArchived: true,
           },
         ],
         candidates: [
@@ -664,10 +681,6 @@ describe("buildWorkspaceTools", () => {
           briefId: "brief_1",
           title: "Payments service",
           status: AssessmentBriefStatus.Active,
-          expectedHours: 4,
-          deadlineDays: 5,
-          format: AssessmentFormat.TakeHome,
-          timeLimitMinutes: null,
           issuedCount: 7,
           liveCount: 2,
         },
@@ -675,10 +688,6 @@ describe("buildWorkspaceTools", () => {
           briefId: "brief_2",
           title: "Design critique",
           status: AssessmentBriefStatus.Draft,
-          expectedHours: 4,
-          deadlineDays: 5,
-          format: AssessmentFormat.TakeHome,
-          timeLimitMinutes: null,
           issuedCount: 0,
           liveCount: 0,
         },
@@ -717,10 +726,6 @@ describe("buildWorkspaceTools", () => {
         briefId: "brief_1",
         title: "Payments service",
         status: AssessmentBriefStatus.Active,
-        expectedHours: 4,
-        deadlineDays: 5,
-        format: AssessmentFormat.TakeHome,
-        timeLimitMinutes: null,
         stackTags: ["go"],
         version: 2,
         isIssued: true,

@@ -1,14 +1,11 @@
-import {
-  ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
-  ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
-} from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { BriefWriteError } from "@/lib/errors/assessments";
+import type { CreateBriefInput } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentBrief } from "@/server/db/schema";
 import type { AssessmentBrief } from "@/server/db/types";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
-import { appendRoleBrief } from "@/server/services/roles/helpers";
+import { appendRoleAssessment } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,8 +15,8 @@ type CreateBriefServiceInput = {
   organizationId: string;
   actorUserId: string;
   title: string;
-  /** A role the draft goes straight onto, in the same transaction. */
-  roleId?: string;
+  /** A role the draft goes straight onto in the same transaction, and how it gives it out. */
+  role?: CreateBriefInput["role"];
   database?: DbOrTransaction;
 };
 
@@ -34,7 +31,7 @@ export async function createBrief({
   organizationId,
   actorUserId,
   title,
-  roleId,
+  role,
   database = db,
 }: CreateBriefServiceInput): Promise<AssessmentBrief> {
   await assertOrganizationRole({
@@ -51,19 +48,18 @@ export async function createBrief({
         organizationId,
         title,
         body: "",
-        expectedHours: ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
-        deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
         createdByUserId: actorUserId,
       })
       .returning();
     if (!created) throw new BriefWriteError();
 
-    if (roleId !== undefined) {
-      await appendRoleBrief({
+    if (role !== undefined) {
+      await appendRoleAssessment({
         organizationId,
         actorUserId,
-        roleId,
+        roleId: role.roleId,
         briefId: created.id,
+        settings: role.settings,
         transaction,
       });
     }

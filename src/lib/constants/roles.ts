@@ -1,11 +1,8 @@
 import {
-  RoleCandidatesTab,
   RoleLeadFilterKey,
-  RoleLeadSort,
   RoleCategory,
   RoleStatus,
 } from "@/lib/enums/roles";
-import { LeadStatus } from "@/lib/enums/leads";
 import { StatusTone } from "@/lib/enums/status";
 import type { RoleCategoryKeywords } from "@/lib/types/roles";
 import type { StatePillTone } from "@/lib/types/status";
@@ -165,30 +162,6 @@ export const ROLE_STATUS_LABELS: Record<RoleStatus, string> = {
 export const ROLE_STATUS_TONES: Record<RoleStatus, StatePillTone> = {
   [RoleStatus.Open]: StatusTone.Green,
   [RoleStatus.Closed]: StatusTone.Purple,
-};
-
-/** Display copy for each way a role page can order its candidates. */
-export const ROLE_LEAD_SORT_LABELS: Record<RoleLeadSort, string> = {
-  [RoleLeadSort.Added]: "Recently added",
-  [RoleLeadSort.Name]: "Name A–Z",
-};
-
-/** Display copy for each decision tab on a role page, in the order they render. */
-export const ROLE_CANDIDATES_TAB_LABELS: Record<RoleCandidatesTab, string> = {
-  [RoleCandidatesTab.Active]: "Active",
-  [RoleCandidatesTab.Hired]: "Hired",
-  [RoleCandidatesTab.Rejected]: "Rejected",
-  [RoleCandidatesTab.Withdrawn]: "Withdrawn",
-  [RoleCandidatesTab.All]: "All",
-};
-
-/** The decision each tab on a role page narrows to; null shows every candidate. */
-export const ROLE_CANDIDATES_TAB_STATUSES: Record<RoleCandidatesTab, LeadStatus | null> = {
-  [RoleCandidatesTab.Active]: LeadStatus.Active,
-  [RoleCandidatesTab.Hired]: LeadStatus.Hired,
-  [RoleCandidatesTab.Rejected]: LeadStatus.Rejected,
-  [RoleCandidatesTab.Withdrawn]: LeadStatus.Withdrawn,
-  [RoleCandidatesTab.All]: null,
 };
 
 /** Qualifier keys the role filter box parses, in the order they are written back out. */

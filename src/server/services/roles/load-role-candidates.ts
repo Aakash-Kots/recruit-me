@@ -1,21 +1,19 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT } from "@/lib/constants/search-terminal";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
-import { buildRoleBriefColumns } from "@/lib/helpers/roles/build-role-brief-columns";
 import { rankLanguagesByFrequency } from "@/lib/helpers/search/rank-languages-by-frequency";
 import type { LeadCandidateSummary } from "@/lib/types/leads";
 import type { RoleCandidate, RoleCandidates } from "@/lib/types/roles";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { assessment, assessmentBrief, lead } from "@/server/db/schema";
-import { toAssessmentBriefSummary } from "@/server/services/assessment-briefs/helpers";
+import { assessment, lead } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { readLeadCandidateSummaries } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import {
   findRoleForOrganization,
-  readRoleBriefs,
+  readRoleAssessments,
   toRoleSummary,
 } from "@/server/services/roles/helpers";
 import { loadCandidateActivity } from "@/server/services/search/load-candidate-activity";
@@ -37,7 +35,9 @@ type LoadRoleCandidatesInput = {
 
 // Every lead whatever its decision, so the page can switch decision tabs in the
 // browser without a round trip.
-/** One role with its brief columns, every candidate it holds and the assessments issued to each. */
+// An archived role assessment only exists because it has attempts, but those
+// can go with their lead, so one left with none on this role is dropped.
+/** One role with its assessments, every candidate it holds and the attempts sent to each. */
 export async function loadRoleCandidates({
   organizationId,
   actorUserId,
@@ -71,10 +71,15 @@ export async function loadRoleCandidates({
 
   const leadIds = leadRows.map((entry) => entry.leadId);
   const candidateProfileIds = leadRows.map((entry) => entry.candidateProfileId);
-  const [candidates, activity, attachedRows, assessmentRows] = await Promise.all([
+  const [candidates, activity, roleAssessments, assessmentRows] = await Promise.all([
     readLeadCandidateSummaries({ candidateProfileIds, database }),
     loadCandidateActivity({ candidateProfileIds }),
-    readRoleBriefs({ organizationId, roleIds: [roleId], database }),
+    readRoleAssessments({
+      organizationId,
+      roleIds: [roleId],
+      includeArchived: true,
+      database,
+    }),
     leadIds.length === 0
       ? Promise.resolve([])
       : database
@@ -83,25 +88,11 @@ export async function loadRoleCandidates({
           .where(inArray(assessment.leadId, leadIds))
           .orderBy(desc(assessment.updatedAt)),
   ]);
-  const attached = attachedRows.map((entry) => entry.brief);
-  const attachedIds = new Set(attached.map((brief) => brief.id));
-  const detachedBriefIds = [
-    ...new Set(assessmentRows.map((entry) => entry.briefId)),
-  ].filter((briefId) => !attachedIds.has(briefId));
-  const [assessments, detachedBriefRows] = await Promise.all([
-    readAssessmentSummaries({ rows: assessmentRows, database }),
-    detachedBriefIds.length === 0
-      ? Promise.resolve([])
-      : database
-          .select()
-          .from(assessmentBrief)
-          .where(
-            and(
-              eq(assessmentBrief.organizationId, organizationId),
-              inArray(assessmentBrief.id, detachedBriefIds),
-            ),
-          ),
-  ]);
+  const assessments = await readAssessmentSummaries({
+    rows: assessmentRows,
+    database,
+  });
+  const attemptedIds = new Set(assessmentRows.map((entry) => entry.roleAssessmentId));
 
   const candidateById = new Map<string, LeadCandidateSummary>(
     candidates.map((candidate) => [candidate.candidateProfileId, candidate]),
@@ -145,11 +136,9 @@ export async function loadRoleCandidates({
         (entry) => entry.status === LeadStatus.Active,
       ).length,
     }),
-    briefs: buildRoleBriefColumns({
-      attached,
-      issued: detachedBriefRows.map(toAssessmentBriefSummary),
-      assessments,
-    }),
+    roleAssessments: roleAssessments.filter(
+      (entry) => entry.archivedAt === null || attemptedIds.has(entry.id),
+    ),
     candidates: roleCandidates,
   };
 }

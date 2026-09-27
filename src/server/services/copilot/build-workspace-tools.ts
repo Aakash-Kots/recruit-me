@@ -284,10 +284,10 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetRole,
       description:
-        "Read one role: the briefs it gives out (only these can be issued to its leads) and its candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
+        "Read one role: the assessments it gives out, each a brief with how the role sends it (format, time budget, days to submit, environment, evals; only its active ones can be issued to its leads, archived ones just keep what was already sent), and its candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
       inputSchema: getRoleInputSchema,
       execute: async (input): Promise<CopilotRoleDetail> => {
-        const { role, briefs, candidates } = await loadRoleCandidates({
+        const { role, roleAssessments, candidates } = await loadRoleCandidates({
           organizationId,
           actorUserId,
           roleId: input.roleId,
@@ -297,11 +297,12 @@ export function buildWorkspaceTools({
           roleId: role.id,
           name: role.name,
           status: role.status,
-          briefs: briefs.map((column) => ({
-            briefId: column.brief.id,
-            title: column.brief.title,
-            status: column.brief.status,
-            isOnRole: column.isAttached,
+          assessments: roleAssessments.map((entry) => ({
+            briefId: entry.brief.id,
+            title: entry.brief.title,
+            status: entry.brief.status,
+            settings: entry.settings,
+            isArchived: entry.archivedAt !== null,
           })),
           candidates: candidates
             .filter((entry) => input.status === null || entry.status === input.status)
@@ -368,7 +369,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListBriefs,
       description:
-        "List this workspace's assessment briefs with their status, format (take-home or timed), time budget, deadline and how many times each has been issued. Only an active brief on the lead's role can be issued; get_role lists a role's briefs. Pass a status to filter.",
+        "List this workspace's assessment briefs with their status and how many times each has been issued. A brief is content only; how a role gives it out is on the role, which get_role shows. Only an active brief on the lead's role can be issued. Pass a status to filter.",
       inputSchema: listBriefsInputSchema,
       execute: async (input): Promise<CopilotBriefRow[]> => {
         const briefs = await listBriefs({ organizationId, actorUserId, database });
@@ -378,10 +379,6 @@ export function buildWorkspaceTools({
             briefId: entry.id,
             title: entry.title,
             status: entry.status,
-            format: entry.format,
-            timeLimitMinutes: entry.timeLimitMinutes,
-            expectedHours: entry.expectedHours,
-            deadlineDays: entry.deadlineDays,
             issuedCount: entry.issuedCount,
             liveCount: entry.liveCount,
           }));
@@ -390,7 +387,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetBrief,
       description:
-        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline, stack, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
+        "Read one assessment brief: its status, stack, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
       inputSchema: copilotBriefInputSchema,
       execute: async (input): Promise<CopilotBriefDetail> => {
         const detail = await loadBrief({
@@ -408,10 +405,6 @@ export function buildWorkspaceTools({
           briefId: detail.brief.id,
           title: detail.brief.title,
           status: detail.brief.status,
-          format: detail.brief.format,
-          timeLimitMinutes: detail.brief.timeLimitMinutes,
-          expectedHours: detail.brief.expectedHours,
-          deadlineDays: detail.brief.deadlineDays,
           stackTags: detail.brief.stackTags,
           version: detail.brief.version,
           isIssued: detail.brief.firstIssuedAt !== null,

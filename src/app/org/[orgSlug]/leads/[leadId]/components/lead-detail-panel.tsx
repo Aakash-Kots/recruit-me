@@ -18,7 +18,7 @@ import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { requireWorkspace } from "@/server/organizations";
 import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
 import { loadLeadDetail } from "@/server/services/leads/load-lead-detail";
-import { listRoleBriefs } from "@/server/services/roles/list-role-briefs";
+import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -52,22 +52,22 @@ export async function LeadDetailPanel({
   });
 
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
-  const [assessments, roleBriefs] = await Promise.all([
+  const [assessments, roleAssessments] = await Promise.all([
     listLeadAssessments({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
       leadId,
     }),
     isManager
-      ? listRoleBriefs({
+      ? listRoleAssessments({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
           roleIds: [detail.lead.roleId],
         })
       : Promise.resolve([]),
   ]);
-  const activeBriefs = (roleBriefs[0]?.briefs ?? []).filter(
-    (brief) => brief.status === AssessmentBriefStatus.Active,
+  const sendableAssessments = (roleAssessments[0]?.roleAssessments ?? []).filter(
+    (entry) => entry.brief.status === AssessmentBriefStatus.Active,
   );
 
   return (
@@ -100,7 +100,7 @@ export async function LeadDetailPanel({
                     {
                       leadId,
                       roleName: detail.lead.roleName,
-                      briefs: activeBriefs,
+                      roleAssessments: sendableAssessments,
                     },
                   ]}
                 />

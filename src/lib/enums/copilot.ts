@@ -39,8 +39,9 @@ export enum CopilotToolName {
   CompleteAssessment = "complete_assessment",
   CreateBrief = "create_brief",
   UpdateBrief = "update_brief",
-  AddRoleBrief = "add_role_brief",
-  RemoveRoleBrief = "remove_role_brief",
+  AddRoleAssessment = "add_role_assessment",
+  RemoveRoleAssessment = "remove_role_assessment",
+  UpdateRoleAssessment = "update_role_assessment",
 }
 
 // TS-only: a new tool must say whether it only reads or proposes a change, since a
@@ -64,8 +65,9 @@ export enum CopilotActionKind {
   CompleteAssessment = "complete_assessment",
   CreateBrief = "create_brief",
   UpdateBrief = "update_brief",
-  AddRoleBrief = "add_role_brief",
-  RemoveRoleBrief = "remove_role_brief",
+  AddRoleAssessment = "add_role_assessment",
+  RemoveRoleAssessment = "remove_role_assessment",
+  UpdateRoleAssessment = "update_role_assessment",
 }
 
 // DB-backed: mirror of the `copilot_action_status` pgEnum in schema.ts. Expiry is

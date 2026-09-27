@@ -1,12 +1,10 @@
 import { and, count, eq, notInArray } from "drizzle-orm";
 import {
-  ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
-  ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
   ASSESSMENT_BRIEF_EDITOR_NOTES,
-  ASSESSMENT_FORMAT_LABELS,
   ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
   ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_TERMINAL_STATUSES,
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { COPILOT_BRIEF_BODY_MAX_CHARS } from "@/lib/constants/copilot";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
@@ -40,31 +38,38 @@ import {
 } from "@/lib/errors/leads";
 import {
   BriefAlreadyOnRoleError,
+  RoleAssessmentNotFoundError,
   RoleClosedError,
   RoleNotFoundError,
 } from "@/lib/errors/roles";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
-import { resolveBriefTimeBudget } from "@/lib/helpers/assessments/resolve-brief-time-budget";
+import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
+import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
 import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { applyBriefBodyEdits } from "@/lib/helpers/copilot/apply-brief-body-edits";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
+import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
 import {
   addLeadNoteInputSchema,
+  addRoleAssessmentInputSchema,
   copilotAssessmentInputSchema,
-  copilotRoleBriefInputSchema,
+  copilotRoleAssessmentInputSchema,
   createBriefInputSchema,
   createRoleInputSchema,
   issueAssessmentInputSchema,
   setLeadStatusInputSchema,
   shortlistCandidateInputSchema,
   updateBriefInputSchema,
+  updateRoleAssessmentInputSchema,
   updateRoleInputSchema,
+  type AddRoleAssessmentToolInput,
   type CopilotActionInput,
   type CopilotActionPreview,
+  type RoleAssessmentSettings,
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
 import type { CopilotProposalResult } from "@/lib/types/copilot";
@@ -82,8 +87,9 @@ import { loadBusinessAssessment } from "@/server/services/assessments/load-asses
 import { proposeCopilotAction } from "@/server/services/copilot/propose-copilot-action";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import {
+  findActiveRoleAssessment,
   findRoleForOrganization,
-  isBriefOnRole,
+  toRoleAssessmentSummary,
 } from "@/server/services/roles/helpers";
 import { loadRoleSettings } from "@/server/services/roles/load-role-settings";
 
@@ -129,11 +135,17 @@ type ReadRoleBriefTargetInput = {
   database: DbOrTransaction;
 };
 
-// The role and brief a role-brief card links or unlinks.
+// The role and brief a role-assessment card adds, changes or removes.
 type RoleBriefTarget = {
   role: Role;
   brief: AssessmentBrief;
 };
+
+// The delivery fields a proposal names, each null for the default.
+type RoleAssessmentSettingsRequest = Pick<
+  AddRoleAssessmentToolInput,
+  "format" | "expectedHours" | "timeLimitMinutes" | "deadlineDays"
+>;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -176,6 +188,23 @@ async function readRoleBriefTarget({
   if (roleRow === null) throw new RoleNotFoundError();
   if (brief === null) throw new BriefNotFoundError();
   return { role: roleRow, brief };
+}
+
+// Environment and evals are not asked for up front; the recruiter changes them
+// afterwards with update_role_assessment or on the role's settings page.
+/** The settings a proposal gives a role assessment, defaults filled and normalised. */
+function toRequestedRoleAssessmentSettings(
+  request: RoleAssessmentSettingsRequest,
+): RoleAssessmentSettings {
+  return normalizeRoleAssessmentSettings({
+    ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+    format: request.format,
+    expectedHours:
+      request.expectedHours ?? ROLE_ASSESSMENT_DEFAULT_SETTINGS.expectedHours,
+    timeLimitMinutes: request.timeLimitMinutes,
+    deadlineDays:
+      request.deadlineDays ?? ROLE_ASSESSMENT_DEFAULT_SETTINGS.deadlineDays,
+  });
 }
 
 // /////////////////////////////////////////////
@@ -364,7 +393,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.IssueAssessment,
       description:
-        "Propose sending a lead an assessment from an active brief. The brief must be one the lead's role gives out; get_role lists them. Only an Owner or Admin can. Deadlines are in days from confirmation: expiresInDays is how long the invitation stays open (null for the default), dueInDays when the work is due (null to set it from the brief when the candidate accepts). No email is sent. Nothing is issued until the recruiter confirms the card.",
+        "Propose sending a lead one of its role's assessments, from an active brief; get_role lists them. It goes out with the role's settings for that brief (format, time budget, environment, evals). Only an Owner or Admin can. Deadlines are in days from confirmation: expiresInDays is how long the invitation stays open (null for the default), dueInDays when the work is due (null to set it from the role's deadline when the candidate accepts; always null for a timed one). No email is sent. Nothing is issued until the recruiter confirms the card.",
       inputSchema: issueAssessmentInputSchema,
       execute: async (input, context) => {
         await assertOrganizationRole({
@@ -385,13 +414,13 @@ export function buildActionTools({
         if (brief.status !== AssessmentBriefStatus.Active) {
           throw new BriefNotActiveError("Only an active brief can be issued");
         }
-        const isOnRole = await isBriefOnRole({
+        const hosted = await findActiveRoleAssessment({
           roleId: target.lead.roleId,
           briefId: brief.id,
           database,
         });
-        if (!isOnRole) throw new BriefNotOnRoleError();
-        const format = toAssessmentFormat(brief.format);
+        if (hosted === null) throw new BriefNotOnRoleError();
+        const format = toAssessmentFormat(hosted.format);
         // Refused here too, so the recruiter never sees a card bound to fail.
         assertTimedBriefIssuable({
           format,
@@ -431,12 +460,12 @@ export function buildActionTools({
             candidateName: target.candidateName,
             roleName: target.roleName,
             briefTitle: brief.title,
-            expectedHours: brief.expectedHours,
+            expectedHours: hosted.expectedHours,
             expiresInDays,
             dueInDays: input.dueInDays,
-            briefDeadlineDays: brief.deadlineDays,
+            briefDeadlineDays: hosted.deadlineDays,
             briefTimeLimitMinutes:
-              format === AssessmentFormat.Timed ? brief.timeLimitMinutes : null,
+              format === AssessmentFormat.Timed ? hosted.timeLimitMinutes : null,
           },
           summary: `Issue the ${brief.title} assessment to ${target.candidateName} for ${target.roleName}, the invitation open for ${expiresInDays} days`,
         });
@@ -610,7 +639,7 @@ export function buildActionTools({
     }),
     defineTool({
       name: CopilotToolName.CreateBrief,
-      description: `Propose writing a new assessment brief. Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Pass roleId to put it straight on a role. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active brief can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
+      description: `Propose writing a new assessment brief. Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Pass roleId to put it straight on a role as one of its assessments, with the format, time budget and deadline that role gives it out with; without roleId those are ignored. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active brief can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
       inputSchema: createBriefInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -625,22 +654,10 @@ export function buildActionTools({
         if (input.roleId !== null && roleRow === null) {
           throw new RoleNotFoundError();
         }
-        const budget = resolveBriefTimeBudget({
-          format: input.format,
-          expectedHours:
-            input.expectedHours ?? ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
-          timeLimitMinutes: input.timeLimitMinutes,
-          startWindowHours: null,
-        });
-        const deadlineDays =
-          input.deadlineDays ?? ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS;
+        const settings = toRequestedRoleAssessmentSettings(input);
         const brief = {
           title: input.title,
           body: input.body,
-          format: input.format,
-          expectedHours: budget.expectedHours,
-          timeLimitMinutes: budget.timeLimitMinutes,
-          deadlineDays,
           stackTags: input.stackTags,
         };
 
@@ -649,13 +666,14 @@ export function buildActionTools({
           input: {
             kind: CopilotActionKind.CreateBrief,
             ...brief,
-            roleId: roleRow?.id ?? null,
+            role: roleRow === null ? null : { roleId: roleRow.id, settings },
             activate: input.activate,
           },
           preview: {
             kind: CopilotActionKind.CreateBrief,
             ...brief,
-            roleName: roleRow?.name ?? null,
+            role:
+              roleRow === null ? null : { roleName: roleRow.name, settings },
             activate: input.activate,
           },
           summary: `${input.activate ? "Create and activate" : "Create the draft"} brief ${input.title}${roleRow === null ? "" : ` on ${roleRow.name}`}`,
@@ -665,7 +683,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.UpdateBrief,
       description:
-        "Propose editing an assessment brief. Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_brief's body and appearing there once; pass a whole body only when get_brief showed all of it. If the brief has been sent, saving makes a new version and sent assessments keep theirs. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose editing an assessment brief's title, body or stack tags. Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_brief's body and appearing there once; pass a whole body only when get_brief showed all of it. How a role gives the brief out is not part of the brief; use update_role_assessment for that. If the brief has been sent, saving makes a new version and sent assessments keep theirs. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateBriefInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -688,21 +706,6 @@ export function buildActionTools({
           input.bodyEdits === null
             ? (input.body ?? current.body)
             : applyBriefBodyEdits({ body: current.body, edits: input.bodyEdits });
-        const currentFormat = toAssessmentFormat(current.format);
-        const nextFormat = input.format ?? currentFormat;
-        const requestedTimeLimit =
-          input.timeLimitMinutes ?? current.timeLimitMinutes;
-        if (nextFormat === AssessmentFormat.Timed && requestedTimeLimit === null) {
-          throw new CopilotBriefEditError(
-            "A timed brief needs a time limit; pass timeLimitMinutes.",
-          );
-        }
-        const budget = resolveBriefTimeBudget({
-          format: nextFormat,
-          expectedHours: input.expectedHours ?? current.expectedHours,
-          timeLimitMinutes: requestedTimeLimit,
-          startWindowHours: current.startWindowHours,
-        });
 
         // Undefined marks a field left alone, as update_role does.
         const title =
@@ -710,19 +713,6 @@ export function buildActionTools({
             ? input.title
             : undefined;
         const body = nextBody !== current.body ? nextBody : undefined;
-        const format = nextFormat !== currentFormat ? nextFormat : undefined;
-        const expectedHours =
-          budget.expectedHours !== current.expectedHours
-            ? budget.expectedHours
-            : undefined;
-        const timeLimitMinutes =
-          budget.timeLimitMinutes !== current.timeLimitMinutes
-            ? budget.timeLimitMinutes
-            : undefined;
-        const deadlineDays =
-          input.deadlineDays !== null && input.deadlineDays !== current.deadlineDays
-            ? input.deadlineDays
-            : undefined;
         const stackTags =
           input.stackTags !== null &&
           input.stackTags.join("\n") !== current.stackTags.join("\n")
@@ -731,10 +721,6 @@ export function buildActionTools({
         if (
           title === undefined &&
           body === undefined &&
-          format === undefined &&
-          expectedHours === undefined &&
-          timeLimitMinutes === undefined &&
-          deadlineDays === undefined &&
           stackTags === undefined
         ) {
           throw new CopilotActionNoChangeError(
@@ -745,18 +731,6 @@ export function buildActionTools({
         const changes = [
           title === undefined ? null : `retitle it ${title}`,
           body === undefined ? null : "edit its body",
-          format === undefined
-            ? null
-            : `make it ${ASSESSMENT_FORMAT_LABELS[format].toLowerCase()}`,
-          expectedHours === undefined
-            ? null
-            : `expect ${pluralize(expectedHours, "hour")}`,
-          timeLimitMinutes === undefined || timeLimitMinutes === null
-            ? null
-            : `allow ${pluralize(timeLimitMinutes, "minute")}`,
-          deadlineDays === undefined
-            ? null
-            : `give ${pluralize(deadlineDays, "day")} to submit`,
           stackTags === undefined ? null : "retag its stack",
         ].filter((change) => change !== null);
         return propose({
@@ -766,10 +740,6 @@ export function buildActionTools({
             briefId: current.id,
             title,
             body,
-            format,
-            expectedHours,
-            timeLimitMinutes,
-            deadlineDays,
             stackTags,
           },
           preview: {
@@ -779,20 +749,6 @@ export function buildActionTools({
             bumpsVersion: current.firstIssuedAt !== null,
             title: title === undefined ? null : { from: current.title, to: title },
             body: body === undefined ? null : { from: current.body, to: body },
-            format:
-              format === undefined ? null : { from: currentFormat, to: format },
-            expectedHours:
-              expectedHours === undefined
-                ? null
-                : { from: current.expectedHours, to: expectedHours },
-            timeLimitMinutes:
-              timeLimitMinutes === undefined
-                ? null
-                : { from: current.timeLimitMinutes, to: timeLimitMinutes },
-            deadlineDays:
-              deadlineDays === undefined
-                ? null
-                : { from: current.deadlineDays, to: deadlineDays },
             stackTags:
               stackTags === undefined
                 ? null
@@ -803,10 +759,10 @@ export function buildActionTools({
       },
     }),
     defineTool({
-      name: CopilotToolName.AddRoleBrief,
+      name: CopilotToolName.AddRoleAssessment,
       description:
-        "Propose adding a brief to a role, so the role can send it to its candidates. A draft may go on but can only be sent once it is active; an archived brief cannot. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
-      inputSchema: copilotRoleBriefInputSchema,
+        "Propose a role giving out a brief as one of its assessments, so it can send it to its candidates, and how: take-home or timed, the time budget and the days to submit. Environment and evals start at the defaults; change them afterwards with update_role_assessment. A draft brief may go on but can only be sent once it is active; an archived brief cannot. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+      inputSchema: addRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
         const target = await readRoleBriefTarget({
@@ -819,35 +775,38 @@ export function buildActionTools({
         if (briefStatus === AssessmentBriefStatus.Archived) {
           throw new BriefNotActiveError("An archived brief can't be added to a role");
         }
-        const isOnRole = await isBriefOnRole({
+        const existing = await findActiveRoleAssessment({
           roleId: target.role.id,
           briefId: target.brief.id,
           database,
         });
-        if (isOnRole) throw new BriefAlreadyOnRoleError();
+        if (existing !== null) throw new BriefAlreadyOnRoleError();
+        const settings = toRequestedRoleAssessmentSettings(input);
 
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.AddRoleBrief,
+            kind: CopilotActionKind.AddRoleAssessment,
             roleId: target.role.id,
             briefId: target.brief.id,
+            settings,
           },
           preview: {
-            kind: CopilotActionKind.AddRoleBrief,
+            kind: CopilotActionKind.AddRoleAssessment,
             roleName: target.role.name,
             briefTitle: target.brief.title,
             briefStatus,
+            settings,
           },
-          summary: `Add ${target.brief.title} to ${target.role.name}`,
+          summary: `Add ${target.brief.title} to ${target.role.name} as ${describeAssessmentTimeBudget(settings).join(", ")}`,
         });
       },
     }),
     defineTool({
-      name: CopilotToolName.RemoveRoleBrief,
+      name: CopilotToolName.UpdateRoleAssessment,
       description:
-        "Propose taking a brief off a role, so the role stops sending it. Assessments already sent from it on the role are kept. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
-      inputSchema: copilotRoleBriefInputSchema,
+        "Propose changing how a role gives out one of its assessments: format, expected hours, time limit, days to submit, start window, environment or evals. Pass only what changes; null leaves a setting as it is. Assessments already sent keep the settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+      inputSchema: updateRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
         const target = await readRoleBriefTarget({
@@ -856,35 +815,97 @@ export function buildActionTools({
           briefId: input.briefId,
           database,
         });
-        const isOnRole = await isBriefOnRole({
+        const row = await findActiveRoleAssessment({
           roleId: target.role.id,
           briefId: target.brief.id,
           database,
         });
-        if (!isOnRole) throw new BriefNotOnRoleError();
+        if (row === null) throw new RoleAssessmentNotFoundError();
+
+        const current = toRoleAssessmentSummary({ row, brief: target.brief })
+          .settings;
+        const format = input.format ?? current.format;
+        const timeLimitMinutes =
+          input.timeLimitMinutes ?? current.timeLimitMinutes;
+        if (format === AssessmentFormat.Timed && timeLimitMinutes === null) {
+          throw new CopilotBriefEditError(
+            "A timed assessment needs a time limit; pass timeLimitMinutes.",
+          );
+        }
+        const next = normalizeRoleAssessmentSettings({
+          format,
+          expectedHours: input.expectedHours ?? current.expectedHours,
+          deadlineDays: input.deadlineDays ?? current.deadlineDays,
+          timeLimitMinutes,
+          startWindowHours: input.startWindowHours ?? current.startWindowHours,
+          environment: input.environment ?? current.environment,
+          enabledEvals:
+            input.enabledEvals === null
+              ? current.enabledEvals
+              : [...new Set(input.enabledEvals)],
+        });
+        const changes = describeRoleAssessmentChanges({
+          from: current,
+          to: next,
+        });
+        if (changes.length === 0) {
+          throw new CopilotActionNoChangeError(
+            `${target.role.name} already gives out ${target.brief.title} that way`,
+          );
+        }
+
+        return propose({
+          callId: context.callId,
+          input: {
+            kind: CopilotActionKind.UpdateRoleAssessment,
+            roleAssessmentId: row.id,
+            settings: next,
+          },
+          preview: {
+            kind: CopilotActionKind.UpdateRoleAssessment,
+            roleName: target.role.name,
+            briefTitle: target.brief.title,
+            settings: { from: current, to: next },
+          },
+          summary: `On ${target.role.name}'s ${target.brief.title} assessment: ${changes.join(", ")}`,
+        });
+      },
+    }),
+    defineTool({
+      name: CopilotToolName.RemoveRoleAssessment,
+      description:
+        "Propose taking an assessment off a role, so the role stops sending that brief. If any were already sent from it they are kept and it is archived rather than deleted. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+      inputSchema: copilotRoleAssessmentInputSchema,
+      execute: async (input, context) => {
+        await assertManager();
+        const target = await readRoleBriefTarget({
+          organizationId,
+          roleId: input.roleId,
+          briefId: input.briefId,
+          database,
+        });
+        const row = await findActiveRoleAssessment({
+          roleId: target.role.id,
+          briefId: target.brief.id,
+          database,
+        });
+        if (row === null) throw new BriefNotOnRoleError();
 
         const [sent] = await database
           .select({ total: count() })
           .from(assessment)
-          .innerJoin(lead, eq(lead.id, assessment.leadId))
-          .where(
-            and(
-              eq(assessment.organizationId, organizationId),
-              eq(assessment.briefId, target.brief.id),
-              eq(lead.roleId, target.role.id),
-            ),
-          );
+          .where(eq(assessment.roleAssessmentId, row.id));
         const sentCount = sent?.total ?? 0;
 
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.RemoveRoleBrief,
+            kind: CopilotActionKind.RemoveRoleAssessment,
             roleId: target.role.id,
             briefId: target.brief.id,
           },
           preview: {
-            kind: CopilotActionKind.RemoveRoleBrief,
+            kind: CopilotActionKind.RemoveRoleAssessment,
             roleName: target.role.name,
             briefTitle: target.brief.title,
             sentCount,

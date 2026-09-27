@@ -40,6 +40,7 @@ export function buildAssessment({
     leadId: "lead-1",
     status,
     briefId: "brief-1",
+    roleAssessmentId: "role-assessment-1",
     briefTitle: "Rate limiter",
     briefVersion: 1,
     expectedHours: 4,

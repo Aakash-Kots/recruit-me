@@ -9,25 +9,28 @@ import {
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { roleAssessment } from "@/server/db/schema";
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
 
 const {
   lockAssessmentForCandidateMock,
   readAssessmentClockMock,
-  findBriefForOrganizationMock,
   transitionAssessmentMock,
   inngestSendMock,
+  fromMock,
+  limitMock,
   transaction,
 } = vi.hoisted(() => {
-  const limit = vi.fn(async () => [{ id: "gh_1" }]);
+  const limit = vi.fn();
   const where = vi.fn(() => ({ limit }));
   const from = vi.fn(() => ({ where }));
   return {
     lockAssessmentForCandidateMock: vi.fn(),
     readAssessmentClockMock: vi.fn(),
-    findBriefForOrganizationMock: vi.fn(),
     transitionAssessmentMock: vi.fn(),
     inngestSendMock: vi.fn(),
+    fromMock: from,
+    limitMock: limit,
     transaction: { select: vi.fn(() => ({ from })) },
   };
 });
@@ -42,9 +45,6 @@ vi.mock("@/server/db/client", () => ({
 vi.mock("@/server/services/assessments/helpers", () => ({
   lockAssessmentForCandidate: lockAssessmentForCandidateMock,
   readAssessmentClock: readAssessmentClockMock,
-}));
-vi.mock("@/server/services/assessment-briefs/helpers", () => ({
-  findBriefForOrganization: findBriefForOrganizationMock,
 }));
 vi.mock("@/server/services/assessments/transition-assessment", () => ({
   transitionAssessment: transitionAssessmentMock,
@@ -63,6 +63,7 @@ const LOCKED_TAKE_HOME = {
   id: ASSESSMENT_ID,
   organizationId: "org_1",
   briefId: "brief_1",
+  roleAssessmentId: "ra_1",
   candidateProfileId: "cand_1",
   status: AssessmentStatus.Invited,
   environment: AssessmentEnvironment.Local,
@@ -93,9 +94,12 @@ describe("acceptAssessment", () => {
         timeZone: "UTC",
       },
     });
-    findBriefForOrganizationMock
+    fromMock.mockClear();
+    // The GitHub link is read first, then a take-home's role assessment.
+    limitMock
       .mockReset()
-      .mockResolvedValue({ deadlineDays: 7 });
+      .mockResolvedValueOnce([{ id: "gh_1" }])
+      .mockResolvedValueOnce([{ deadlineDays: 3 }]);
     transitionAssessmentMock.mockReset().mockResolvedValue({});
     inngestSendMock.mockReset().mockResolvedValue(undefined);
   });
@@ -109,7 +113,7 @@ describe("acceptAssessment", () => {
       requestedAt: REQUESTED_AT,
     });
 
-    expect(findBriefForOrganizationMock).not.toHaveBeenCalled();
+    expect(fromMock).not.toHaveBeenCalledWith(roleAssessment);
     expect(transitionAssessmentMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: AssessmentStatus.Accepted,
@@ -141,7 +145,7 @@ describe("acceptAssessment", () => {
     ]);
   });
 
-  test("still fixes a take-home's due date from the brief, with no start-by", async () => {
+  test("fixes a take-home's due date from its role assessment's window, with no start-by", async () => {
     lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_TAKE_HOME);
 
     await acceptAssessment({
@@ -150,13 +154,11 @@ describe("acceptAssessment", () => {
       requestedAt: REQUESTED_AT,
     });
 
-    expect(findBriefForOrganizationMock).toHaveBeenCalledWith(
-      expect.objectContaining({ briefId: "brief_1" }),
-    );
+    expect(fromMock).toHaveBeenCalledWith(roleAssessment);
     const [transition] = transitionAssessmentMock.mock.calls[0] ?? [];
     expect(transition).toMatchObject({
       to: AssessmentStatus.Accepted,
-      dueAt: expect.any(Date),
+      dueAt: new Date("2026-09-23T11:00:00.000Z"),
     });
     expect(transition).not.toHaveProperty("startBy");
     expect(inngestSendMock).toHaveBeenCalledWith([

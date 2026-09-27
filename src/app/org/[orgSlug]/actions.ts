@@ -14,7 +14,7 @@ import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
   addLeadNoteSchema,
-  addRoleBriefSchema,
+  addRoleAssessmentSchema,
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
   completeAssessmentSchema,
@@ -38,9 +38,9 @@ import {
   setBriefStatusSchema,
   sendSearchAssessmentSchema,
   setLeadStatusSchema,
-  setRoleBriefsSchema,
-  updateBriefEvalsSchema,
+  setRoleAssessmentOrderSchema,
   updateBriefSchema,
+  updateRoleAssessmentSchema,
   updateLeadNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
@@ -59,7 +59,6 @@ import { sendAssessmentFromSearch } from "@/server/services/assessments/send-ass
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
-import { updateBriefEvals } from "@/server/services/assessment-briefs/update-brief-evals";
 import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
@@ -82,8 +81,9 @@ import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
-import { addRoleBrief } from "@/server/services/roles/add-role-brief";
-import { setRoleBriefs } from "@/server/services/roles/set-role-briefs";
+import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
+import { setRoleAssessmentOrder } from "@/server/services/roles/set-role-assessment-order";
+import { updateRoleAssessment } from "@/server/services/roles/update-role-assessment";
 import { updateRole } from "@/server/services/roles/update-role";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
@@ -244,27 +244,40 @@ export const updateWorkspaceRole = createAuthenticatedAction({
     }),
 });
 
-/** Save the ordered list of briefs a role gives out. */
-export const saveWorkspaceRoleBriefs = createAuthenticatedAction({
-  schema: setRoleBriefsSchema,
+/** Save which assessments a role keeps and their order. */
+export const saveWorkspaceRoleAssessmentOrder = createAuthenticatedAction({
+  schema: setRoleAssessmentOrderSchema,
   handler: ({ input, user }) =>
-    setRoleBriefs({
+    setRoleAssessmentOrder({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleId: input.roleId,
-      briefIds: input.briefIds,
+      roleAssessmentIds: input.roleAssessmentIds,
     }),
 });
 
-/** Add one brief to the end of a role's list. */
-export const addWorkspaceRoleBrief = createAuthenticatedAction({
-  schema: addRoleBriefSchema,
+/** Add one brief to the end of a role's assessments, with how the role gives it out. */
+export const addWorkspaceRoleAssessment = createAuthenticatedAction({
+  schema: addRoleAssessmentSchema,
   handler: ({ input, user }) =>
-    addRoleBrief({
+    addRoleAssessment({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleId: input.roleId,
       briefId: input.briefId,
+      settings: input.settings,
+    }),
+});
+
+/** Change how a role gives out one of its assessments. */
+export const updateWorkspaceRoleAssessment = createAuthenticatedAction({
+  schema: updateRoleAssessmentSchema,
+  handler: ({ input, user }) =>
+    updateRoleAssessment({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleAssessmentId: input.roleAssessmentId,
+      settings: input.settings,
     }),
 });
 
@@ -383,11 +396,11 @@ export const createWorkspaceBrief = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       title: input.title,
-      roleId: input.roleId,
+      role: input.role,
     }),
 });
 
-/** Save a brief's prose and expectations. */
+/** Save a brief's content. */
 export const saveWorkspaceBrief = createAuthenticatedAction({
   schema: updateBriefSchema,
   handler: ({ input, user }) =>
@@ -397,14 +410,8 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
       briefId: input.briefId,
       title: input.title,
       body: input.body,
-      expectedHours: input.expectedHours,
-      deadlineDays: input.deadlineDays,
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
-      environment: input.environment,
-      format: input.format,
-      timeLimitMinutes: input.timeLimitMinutes,
-      startWindowHours: input.startWindowHours,
     }),
 });
 
@@ -417,18 +424,6 @@ export const setWorkspaceBriefStatus = createAuthenticatedAction({
       actorUserId: user.id,
       briefId: input.briefId,
       status: input.status,
-    }),
-});
-
-/** Choose which platform evals a brief's future assessments are judged by. */
-export const saveWorkspaceBriefEvals = createAuthenticatedAction({
-  schema: updateBriefEvalsSchema,
-  handler: ({ input, user }) =>
-    updateBriefEvals({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      briefId: input.briefId,
-      enabledEvals: input.enabledEvals,
     }),
 });
 

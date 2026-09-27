@@ -16,7 +16,7 @@ import { searchQuerySchema } from "@/lib/schemas";
 import type { SendAssessmentContext } from "@/lib/types/roles";
 import type { SearchTerminalLine } from "@/lib/types/search-terminal";
 import { requireWorkspace } from "@/server/organizations";
-import { listRoleBriefs } from "@/server/services/roles/list-role-briefs";
+import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 import { listRoles } from "@/server/services/roles/list-roles";
 
 // /////////////////////////////////////////////
@@ -68,18 +68,21 @@ export async function SearchTerminalShell({
         })
       ).filter((role) => role.status === RoleStatus.Open)
     : [];
-  const roleBriefs =
+  const roleAssessments =
     openRoles.length === 0
       ? []
-      : await listRoleBriefs({
+      : await listRoleAssessments({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
           roleIds: openRoles.map((role) => role.id),
         });
-  const briefsByRoleId = new Map(
-    roleBriefs.map((entry) => [
+  const assessmentsByRoleId = new Map(
+    roleAssessments.map((entry) => [
       entry.roleId,
-      entry.briefs.filter((brief) => brief.status === AssessmentBriefStatus.Active),
+      entry.roleAssessments.filter(
+        (roleAssessment) =>
+          roleAssessment.brief.status === AssessmentBriefStatus.Active,
+      ),
     ]),
   );
   const sendAssessment: SendAssessmentContext = {
@@ -87,8 +90,10 @@ export async function SearchTerminalShell({
     orgSlug,
     canSend,
     roles: openRoles.flatMap((role) => {
-      const briefs = briefsByRoleId.get(role.id) ?? [];
-      return briefs.length === 0 ? [] : [{ id: role.id, name: role.name, briefs }];
+      const sendable = assessmentsByRoleId.get(role.id) ?? [];
+      return sendable.length === 0
+        ? []
+        : [{ id: role.id, name: role.name, roleAssessments: sendable }];
     }),
   };
 

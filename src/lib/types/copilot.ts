@@ -2,7 +2,6 @@ import type {
   AssessmentBriefStatus,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
-  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import type { ClaimVerdict } from "@/lib/enums/claims";
@@ -36,6 +35,7 @@ import type {
   CopilotMessagePayload,
   CopilotServerFrame,
   CopilotThreadCursor,
+  RoleAssessmentSettings,
 } from "@/lib/schemas";
 import type {
   AssessmentMetrics,
@@ -573,22 +573,24 @@ export type CopilotRoleCandidate = {
   addedAt: string;
 };
 
-/** One brief a role's grid shows, as `get_role` returns it. */
-export type CopilotRoleBrief = {
+/** One assessment a role hosts, as `get_role` returns it. */
+export type CopilotRoleAssessment = {
   briefId: string;
   title: string;
   status: AssessmentBriefStatus;
-  /** False for a brief taken off the role that still has assessments on it; it cannot be issued. */
-  isOnRole: boolean;
+  /** How this role gives the brief out. */
+  settings: RoleAssessmentSettings;
+  /** Taken off the role while it had attempts; it keeps them but cannot be issued. */
+  isArchived: boolean;
 };
 
-/** One role, the briefs it gives out and the candidates it holds, as `get_role` returns it. */
+/** One role, the assessments it hosts and the candidates it holds, as `get_role` returns it. */
 export type CopilotRoleDetail = {
   roleId: string;
   name: string;
   status: RoleStatus;
-  /** The role's briefs in its order, then any taken off it that still have assessments. */
-  briefs: CopilotRoleBrief[];
+  /** Active assessments in the role's order, then archived ones that have attempts. */
+  assessments: CopilotRoleAssessment[];
   /** Most recently added first. */
   candidates: CopilotRoleCandidate[];
 };
@@ -634,11 +636,6 @@ export type CopilotBriefRow = {
   briefId: string;
   title: string;
   status: AssessmentBriefStatus;
-  format: AssessmentFormat;
-  /** Minutes of working time from Start; null for a take-home. */
-  timeLimitMinutes: number | null;
-  expectedHours: number;
-  deadlineDays: number;
   issuedCount: number;
   liveCount: number;
 };
@@ -648,11 +645,6 @@ export type CopilotBriefDetail = {
   briefId: string;
   title: string;
   status: AssessmentBriefStatus;
-  format: AssessmentFormat;
-  /** Minutes of working time from Start; null for a take-home. */
-  timeLimitMinutes: number | null;
-  expectedHours: number;
-  deadlineDays: number;
   stackTags: string[];
   version: number;
   /** It has been sent to someone, so an edit makes a new version. */

@@ -28,24 +28,32 @@ The chain is **Role → Stages → Lead → Assessment**, and the brief is picke
 
 ## Target model
 
-**Role → Briefs (many-to-many) → Candidates → Assessments → Decision**
+**Role → Role assessments → Attempts → Decision**, with each role assessment pointing at a reusable brief.
+
+```text
+role ──< role_assessment >── assessment_brief   (reusable content: title, body, stack tags, template repo, status, version)
+              │
+              └──< assessment                   (one candidate's attempt)
+```
 
 - **Role**: name, description, category, open/closed. Unchanged.
-- **`role_brief`** (new join table): which briefs a role gives out. A role can have several (a take-home and a timed one, say), and a brief can sit on several roles.
+- **`role_assessment`** (new): one assessment a role hosts. It points at a brief and owns the **delivery settings**: format, time limit, start window, expected hours, days to submit, environment and evals. A role can host several (a take-home and a timed one, say), and one brief can be hosted by several roles, each with its own settings. Removing one that has attempts archives it (`archivedAt`); removing one with none deletes it. Adding the brief again brings the archived row back.
+- **Brief**: reusable content only. It still keys Insights cohorts, the one-open-copy index, content versioning and provisioning.
+- **Assessment**: the existing table, one row per attempt. It carries `roleAssessmentId` (NOT NULL, restrict) and pins the settings it was sent with. The UI calls a row an attempt.
 - **Lead**: stays as the candidate × role join that assessments already hang off. It loses `currentStageId`. The UI calls it a candidate, and the table keeps its name.
 - **Decision**: the existing `lead.status` (active / hired / rejected / withdrawn). It's the only manual state left.
 - **Progress**: read off `assessment.status`, never set by hand.
-- **Every assessment still belongs to a role**: through its lead, and the issue check makes the brief one the role gives out.
+- **Every assessment belongs to a role assessment**: issuing looks up the role's active `role_assessment` for (lead's role, brief) and refuses when there is none.
 
 ### The role page
 
-A grid: **one row per candidate, one column per attached brief**. Each cell is that candidate's assessment of that brief: status, then eval scores once completed, and it links to the assessment. Empty cells offer "Send". The decision sits in the last column.
+A grid: **one row per candidate, one column per role assessment**. Each cell is that candidate's assessment of that brief: status, then eval scores once completed, and it links to the assessment. Empty cells offer "Send". The decision sits in the last column.
 
 The header offers **Invite**: emails plus one of the role's briefs. The invite-by-email path doesn't exist yet, so Invite ships with `assessment-invitations/04-invite-by-email.md`, which should offer only the role's briefs.
 
 ### Search
 
-Search moves out of the Candidates tabs and becomes its own route, in a secondary sidebar group. The result card's control becomes **Send assessment**: pick a role, then one of that role's briefs. That creates the lead if there isn't one and issues the assessment. Search is one way in, alongside invite by email.
+Search moves out of the Candidates tabs and becomes its own route, in a secondary sidebar group. The result card's control becomes **Send assessment**: pick a role, then one of that role's assessments. That creates the lead if there isn't one and issues the assessment. Search is one way in, alongside invite by email.
 
 ---
 
@@ -55,7 +63,7 @@ Search moves out of the Candidates tabs and becomes its own route, in a secondar
 |---|---|---|---|
 | 1 | `refactor(search): move candidate search to its own sidebar tool` | None | Nothing; can start now |
 | 2 | `refactor(roles): remove role pipelines` | Yes | Calls removal merged (both edit `role_stage_kind` and the default ladder) |
-| 3 | `feat(roles): role briefs and the role assessment grid` | Yes, plus an ops backfill | 2 |
+| 3 | `feat(roles): role assessments and the role assessment grid` | Yes, two phases with an ops backfill between | 2 |
 | 4 | `feat(roles): add an assessment from the role page`: see [04-add-assessment-from-role.md](04-add-assessment-from-role.md) | None | 3 |
 
 PR 1 touches only routing and navigation, so it can land in any order with the calls removal. The one overlap is the nav helper: calls removal deletes the Calls item from the same list, so whichever lands second rebases.
@@ -134,32 +142,36 @@ Delete schema and code in one PR, so `tsc` catches every reference.
    ```
 2. `db:generate`, then `db:migrate`.
 
-### PR 3: role briefs and the role assessment grid
+### PR 3: role assessments and the role assessment grid
 
-**Schema:** `role_brief`:
-- `id`, `organizationId` (denormalised like `lead`), `roleId` → `role` cascade, `briefId` → `assessment_brief` cascade, `position`, `createdAt`, `createdByUserId`.
-- Unique on `(roleId, briefId)`.
+First built as an anemic `role_brief` join (role, brief, position) with the settings still on the brief. It was reworked before merging into `role_assessment` (decision 6).
 
-Detaching a brief deletes the row only. Assessments already issued keep their `briefId` and stay visible in the grid (see decision 3).
+**Schema:** `role_assessment`:
+- `id`, `organizationId` (denormalised like `lead`), `roleId` → `role` cascade, `briefId` → `assessment_brief` cascade, `position`, `createdAt`, `updatedAt`, `createdByUserId`, `archivedAt`.
+- The delivery settings, moved off `assessment_brief`: `format`, `timeLimitMinutes`, `startWindowHours`, `expectedHours`, `deadlineDays`, `environment`, `enabledEvals`, with the timed time-limit check.
+- Unique on `(roleId, briefId)`, archived rows included, so re-adding a brief unarchives its row.
+- `assessment.roleAssessmentId` → `role_assessment` restrict, NOT NULL.
+
+**Migration:** two phases, because the settings have to be copied before the brief's columns can go.
+1. Add `role_assessment` (renamed from `role_brief`) with the settings columns and a nullable `assessment.roleAssessmentId`. A one-shot `ops:backfill-role-assessments` then copies each brief's settings onto its rows, adds an archived row for every (role, brief) pair that has attempts but no row, and sets `assessment.roleAssessmentId`.
+2. Drop the settings columns from `assessment_brief`, make `roleAssessmentId` NOT NULL, and delete the backfill script.
 
 **Services:**
-- `setRoleBriefs`: manager role. Saves a role's whole ordered brief list in one go (add, remove, reorder), in place of separate attach and detach services. A brief being added must be active; one archived after it was added stays until removed.
-- `issueAssessment` adds a guard inside its transaction: the brief must be attached to the lead's role, else it throws a new `BriefNotOnRoleError`. The invite-by-email path gets the same guard.
-- `loadRoleGrid`: the role's briefs in order, its leads, and each lead's latest assessment per brief (by issue time). The existing partial unique index already allows only one open assessment per brief and candidate.
+- `addRoleAssessment`, `updateRoleAssessment`, `removeRoleAssessment` and `setRoleAssessmentOrder` (reorder and remove only): manager role. A removal archives a row with attempts and deletes one without, then closes the position gap.
+- `issueAssessment` keeps its `(leadId, briefId)` input. Inside its transaction it share-locks the role's active `role_assessment` for that brief, else it throws `BriefNotOnRoleError`, and pins the settings and `roleAssessmentId` from it. The invite-by-email path gets the same guard.
+- Live reads of the settings (the take-home deadline at acceptance, expected hours on summaries and detail pages) join `role_assessment` through `assessment.roleAssessmentId`.
+- `loadRoleGrid`: the role's active assessments in order, then archived ones that have attempts, its leads, and each lead's latest attempt per role assessment (by issue time).
 - `sendAssessmentFromSearch`: find or create the lead (`LeadSource.Search`), then issue, in one transaction. An existing lead is reused whatever its decision.
 
 **UI:**
-- The role page grid. Invite is deferred to invitations 04 (see The role page).
-- Role settings gain an "Assessments" section to add, remove and reorder briefs from the library, saved with one button.
-- Only managers can send (grid cells, search) or edit a role's briefs; everyone else sees the grid and a read-only list.
-- The issue form, wherever it's opened from a lead, lists only that role's briefs.
+- The role page cards (see [04-add-assessment-from-role.md](04-add-assessment-from-role.md)). Invite is deferred to invitations 04 (see The role page).
+- A manager edits a role assessment's settings from its card or header (**Settings**). The brief editor holds content only.
+- Role settings gain an "Assessments" section to reorder and remove, saved with one button; adding opens the same dialog as the role page.
+- Only managers can send (cards, search) or change a role's assessments; everyone else sees them read-only.
+- The issue form, wherever it's opened from a lead, lists only that role's assessments whose brief is active.
 - The search result card: Send assessment.
 
-**Copilot:** `issue_assessment` proposals are held to the same guard. The tool description should say the brief must be one of the role's.
-
-**Backfill:** add `ops:backfill-role-briefs`, following `ops:backfill-role-categories`. It attaches to each role every brief already issued to one of its leads, with a `--dry-run` flag. Roles with no assessments start empty.
-
-**Before migrating:** `db:generate`, `db:migrate`, then `bun run ops:backfill-role-briefs --dry-run`, then the real run.
+**Copilot:** `add_role_assessment`, `update_role_assessment` and `remove_role_assessment` proposals. `issue_assessment` is held to the same guard, and its preview reads the role assessment's settings.
 
 ---
 
@@ -169,9 +181,10 @@ Detaching a brief deletes the row only. Assessments already issued keep their `b
 |---|---|---|---|
 | 1 | Keep decision history once `lead_stage_transition` goes? It currently also records every hired/rejected/withdrawn change | Drop it. A lead gets about one decision, and the timeline shows the current decision with `lead.updatedAt`. If history matters, rename the table to a status-only `lead_status_change` rather than dropping it | **Decided** 2026-09-26: dropped |
 | 2 | Copilot action rows holding the removed kinds | Delete them before migrating. They're proposals, not records of work done; the lead and role rows they touched are unaffected | **Decided** 2026-09-26 |
-| 3 | The grid's columns: attached briefs only, or every brief that has an assessment on this role? | Attached briefs, plus a trailing column for any detached brief that still has assessments, so detaching never hides someone's work | **Decided** 2026-09-26: trailing "Not on role" columns, with no Send |
-| 4 | Role ↔ brief cardinality | Many-to-many through `role_brief` | **Decided** 2026-09-26 |
+| 3 | The grid's columns: attached briefs only, or every brief that has an assessment on this role? | Attached briefs, plus a trailing column for any detached brief that still has assessments, so detaching never hides someone's work | **Decided** 2026-09-26: trailing "Not on role" columns, with no Send. Superseded 2026-09-27 by decision 6: an archived role assessment keeps its column, labelled Archived |
+| 4 | Role ↔ brief cardinality | Many-to-many through `role_brief` | **Decided** 2026-09-26. Superseded 2026-09-27 by decision 6 |
 | 5 | Search | Kept, as a secondary sidebar tool that can send an assessment | **Decided** 2026-09-26 |
+| 6 | Should a role hold briefs, or assessments that point at briefs? | Assessments. `role_assessment` owns all delivery settings, so one brief can be timed for one role and a take-home for another. The brief stays as reusable content; attempts point at their role assessment. Removing one with attempts archives it | **Decided** 2026-09-27 |
 
 ## Out of scope
 

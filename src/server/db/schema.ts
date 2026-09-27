@@ -16,6 +16,10 @@ import {
   uniqueIndex,
   vector,
 } from "drizzle-orm/pg-core";
+import {
+  ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
+  ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
+} from "@/lib/constants/assessments";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
@@ -222,8 +226,9 @@ export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
   "complete_assessment",
   "create_brief",
   "update_brief",
-  "add_role_brief",
-  "remove_role_brief",
+  "add_role_assessment",
+  "remove_role_assessment",
+  "update_role_assessment",
 ]);
 
 export const copilotActionStatusEnum = pgEnum("copilot_action_status", [
@@ -783,11 +788,13 @@ export const lead = pgTable(
   ],
 );
 
-// The briefs a role gives out, in the order its page shows them. `position` is
-// contiguous from 0 and rewritten whole on every save, so it carries no unique
-// index. Detaching deletes the row only: issued assessments keep their brief.
-export const roleBrief = pgTable(
-  "role_brief",
+// The assessments a role hosts: a brief plus how this role gives it out. The
+// same brief can be timed on one role and a take-home on another. Active rows
+// hold a `position` contiguous from 0, rewritten whole on every save, so it
+// carries no unique index. Removing one that has attempts archives it instead,
+// because attempts point at it; re-adding the brief unarchives the same row.
+export const roleAssessment = pgTable(
+  "role_assessment",
   {
     id: text("id")
       .primaryKey()
@@ -802,14 +809,55 @@ export const roleBrief = pgTable(
       .notNull()
       .references(() => assessmentBrief.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
+    expectedHours: integer("expected_hours")
+      .notNull()
+      .default(ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS),
+    deadlineDays: integer("deadline_days")
+      .notNull()
+      .default(ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS),
+    // Where the candidate works.
+    environment: assessmentEnvironmentEnum("environment")
+      .notNull()
+      .default("local"),
+    // Take-home or timed. A timed assessment's `expectedHours` is derived from
+    // its time limit and its `deadlineDays` is never read.
+    format: assessmentFormatEnum("format").notNull().default("take_home"),
+    // Working minutes from Start; required when timed, null for a take-home.
+    timeLimitMinutes: integer("time_limit_minutes"),
+    // Hours after accepting by which a timed assessment must be started; null
+    // means the invitation expiry is the limit.
+    startWindowHours: integer("start_window_hours"),
+    // Every eval on by default, including ones whose pipeline has not shipped,
+    // so an eval that lands later runs for assessments nobody has touched.
+    enabledEvals: assessmentEvalEnum("enabled_evals")
+      .array()
+      .notNull()
+      .default([
+        "code_quality",
+        "ai_collaboration",
+        "engineering_process",
+        "runnability",
+      ]),
+    archivedAt: timestamp("archived_at"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (table) => [
-    uniqueIndex("role_brief_role_brief_idx").on(table.roleId, table.briefId),
-    index("role_brief_brief_idx").on(table.briefId),
+    uniqueIndex("role_assessment_role_brief_idx").on(
+      table.roleId,
+      table.briefId,
+    ),
+    index("role_assessment_brief_idx").on(table.briefId),
+    check(
+      "role_assessment_timed_time_limit_check",
+      sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
+    ),
   ],
 );
 
@@ -1029,9 +1077,10 @@ export const githubAppInstallation = pgTable("github_app_installation", {
 /* Assessment tables */
 // /////////////////////////////////////////////
 
-// What a workspace asks candidates to build: authored once, issued many times.
-// Editing a brief that has been issued bumps `version` rather than rewriting
-// what an assessment was sent with.
+// What a workspace asks candidates to build: authored once, hosted by any number
+// of roles through role_assessment, which owns how it is given out. Editing a
+// brief that has been issued bumps `version` rather than rewriting what an
+// assessment was sent with.
 export const assessmentBrief = pgTable(
   "assessment_brief",
   {
@@ -1043,39 +1092,13 @@ export const assessmentBrief = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     body: text("body").notNull(),
-    expectedHours: integer("expected_hours").notNull(),
-    deadlineDays: integer("deadline_days").notNull(),
     stackTags: text("stack_tags").array().notNull().default([]),
     // Validated against the installation when it is saved, so a typo fails at
     // authoring. GitHub can un-template or archive it afterwards, so
     // provisioning re-checks rather than trusting this column.
     templateRepositoryFullName: text("template_repository_full_name"),
     status: assessmentBriefStatusEnum("status").notNull().default("draft"),
-    // Where the candidate works. Defaulting to local is what leaves every
-    // existing brief unchanged with no backfill.
-    environment: assessmentEnvironmentEnum("environment")
-      .notNull()
-      .default("local"),
-    // Take-home or timed. A timed brief's `expectedHours` is derived from its
-    // time limit and its `deadlineDays` is never read.
-    format: assessmentFormatEnum("format").notNull().default("take_home"),
-    // Working minutes from Start; required when timed, null for a take-home.
-    timeLimitMinutes: integer("time_limit_minutes"),
-    // Hours after accepting by which a timed assessment must be started; null
-    // means the invitation expiry is the limit.
-    startWindowHours: integer("start_window_hours"),
-    // Every eval on by default, including ones whose pipeline has not shipped,
-    // so an eval that lands later runs for briefs nobody has touched.
-    enabledEvals: assessmentEvalEnum("enabled_evals")
-      .array()
-      .notNull()
-      .default([
-        "code_quality",
-        "ai_collaboration",
-        "engineering_process",
-        "runnability",
-      ]),
-    // Bumped on any edit after the first issue; assessments pin it.
+    // Bumped on any content edit after the first issue; assessments pin it.
     version: integer("version").notNull().default(1),
     // Stamped when a brief is first issued. Non-null is the whole versioning
     // trigger: an edit after it bumps the version.
@@ -1094,14 +1117,11 @@ export const assessmentBrief = pgTable(
       table.organizationId,
       table.status,
     ),
-    check(
-      "assessment_brief_timed_time_limit_check",
-      sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
-    ),
   ],
 );
 
-// An issued brief: one candidate, one lead, one workspace. Every milestone is a
+// One candidate's attempt at a role's assessment: one candidate, one lead, one
+// workspace. Every milestone is a
 // timestamp column rather than an event log, because the milestones are exactly
 // what the company is allowed to see and a column per milestone keeps that
 // visible set legible in the schema.
@@ -1126,17 +1146,21 @@ export const assessment = pgTable(
       .notNull()
       .references(() => assessmentBrief.id, { onDelete: "restrict" }),
     briefVersion: integer("brief_version").notNull(),
+    // The role assessment this attempt was issued from.
+    roleAssessmentId: text("role_assessment_id")
+      .notNull()
+      .references(() => roleAssessment.id, { onDelete: "restrict" }),
     status: assessmentStatusEnum("status").notNull().default("invited"),
-    // Pinned from the brief at issue: the brief can change afterwards, an
-    // assessment already sent cannot.
+    // Pinned from the role assessment at issue: its settings can change
+    // afterwards, an attempt already sent cannot.
     environment: assessmentEnvironmentEnum("environment")
       .notNull()
       .default("local"),
-    // Pinned from the brief at issue, with the time limit and start window.
+    // Pinned from the role assessment at issue, with the time limit and start window.
     format: assessmentFormatEnum("format").notNull().default("take_home"),
     timeLimitMinutes: integer("time_limit_minutes"),
     startWindowHours: integer("start_window_hours"),
-    // Pinned from the brief at issue, like environment. The all-evals default
+    // Pinned from the role assessment at issue, like environment. The all-evals default
     // is what lets assessments issued before the toggle existed be evaluated.
     evals: assessmentEvalEnum("evals")
       .array()
@@ -1176,6 +1200,7 @@ export const assessment = pgTable(
     index("assessment_org_status_idx").on(table.organizationId, table.status),
     index("assessment_candidate_idx").on(table.candidateProfileId),
     index("assessment_lead_idx").on(table.leadId),
+    index("assessment_role_assessment_idx").on(table.roleAssessmentId),
     index("assessment_due_status_idx").on(table.status, table.dueAt),
     // One open copy of a brief per candidate across every role of the
     // workspace; a closed one frees the slot, so retakes stay possible. Dated

@@ -16,15 +16,16 @@ The page also drops its candidates × briefs table, which got cramped and scroll
 
 ### Role page layout
 
-How the page looks depends on how many assessments the role has (the attached briefs, plus any "Not on role" briefs that still hold work):
+How the page looks depends on how many assessments the role has (its active role assessments, plus any archived ones that still hold attempts):
 
 - **None:** a standalone empty state, "No assessments on this role yet", with an **Add assessment** button. Candidates who are already on the role are still listed below it, without an assessment on their cards.
 - **One:** no brief cards. One muted line names the brief (linking to it) and shows its format and hours on the left and its counts on the right. The candidate cards follow.
 - **Two or more:** a wrapping grid of selectable brief cards (`sm:grid-cols-2 lg:grid-cols-3`), in role order. Each card shows:
   - the title;
-  - the format and hours (`describeBriefTimeBudget`);
-  - a Draft or Not on role label, when one applies;
-  - the counts, as "N sent · N open · N submitted" (`countRoleBriefProgress`);
+  - the role assessment's format, hours and environment (`describeAssessmentSettings`);
+  - a Draft or Archived label, when one applies;
+  - the counts, as "N sent · N open · N submitted" (`countRoleAssessmentProgress`);
+  - for managers, a **Settings** icon that opens the role assessment settings dialog (not on archived ones);
   - an icon link to the brief.
 
   Clicking a card selects it and gives it a `ring-primary` border. The selection is kept in `?brief=` through the page's `replaceState` URL state, and the first card is the default. For managers, a dashed **+ Add assessment** tile comes last.
@@ -51,7 +52,7 @@ All of them open the same dialog.
 
 ### The dialog (`roles/[roleId]/components/add-role-assessment-dialog.tsx`)
 
-It's a shadcn `Dialog` in two steps.
+It's a shadcn `Dialog` in three steps: choose, pick or title the brief, then settings.
 
 **Step 1: choose.** Two large option buttons side by side. Each is a `rounded-lg border` button with an icon, a title and a single line of copy, plus `cursor-pointer` and a hover/focus ring:
 
@@ -67,21 +68,27 @@ It's a shadcn `Dialog` in two steps.
 ```
 
 **Step 2a: existing.**
-- A list of the workspace's briefs that aren't on this role. Each shows its title, its format and hours (`describeBriefTimeBudget`), and a Draft label for drafts.
-- Pick one, then click **Add to role**. The dialog closes and the page refreshes with the new brief.
+- A list of the workspace's briefs that aren't on this role. Each shows its title, its version and last update (`describeBriefMeta`), and a Draft label for drafts.
+- Pick one, then click **Next** to go to settings.
 - A **Back** button returns to step 1.
 - If every brief is already on the role, the list is replaced with copy pointing to "Write a new brief".
 
 **Step 2b: new.**
-- A title input and a **Create and write it** button. This creates a draft brief already on the role, then goes to the brief editor.
+- A title input and **Next** to go to settings.
 - It reuses the fields and validation from `create-brief-form.tsx`.
+
+**Step 3: settings.** How this role gives the assessment out, in the shared `AssessmentSettingsFields` (`components/assessment-settings-fields.tsx`): format, time limit and start window or hours and days, environment, and evals. It starts from `ROLE_ASSESSMENT_DEFAULT_SETTINGS`. **Back** returns to step 2.
+- From an existing brief, **Add to role** adds the role assessment; the dialog closes and the page refreshes.
+- From a new brief, **Create and write it** creates a draft brief already on the role with these settings, then goes to the brief editor.
+
+The same fields are in the role assessment settings dialog (`role-assessment-settings-dialog.tsx`), which saves through `updateWorkspaceRoleAssessment`. Attempts already sent keep the settings they were sent with.
 
 ### Drafts can sit on a role
 
-- `setRoleBriefs` and the new add path refuse only **archived** briefs. They no longer refuse everything that isn't active.
-- A draft brief shows a Draft `StatusLabel`, like the "Not on role" label, and its candidate cards have no Send until the brief is made active. `isCellSendable` already requires Active, so no change is needed there.
+- The add path refuses only **archived** briefs. It no longer refuses everything that isn't active.
+- A draft brief shows a Draft `StatusLabel`, like the Archived label, and its candidate cards have no Send until the brief is made active. `isCellSendable` already requires Active, so no change is needed there.
 - Every send picker (lead page, person page, search) already filters to active briefs, so drafts never become sendable.
-- Role settings' **Add a brief** dropdown lists drafts too.
+- Role settings' **Add assessment** button opens the same dialog, which lists drafts too.
 
 ### Copy
 
@@ -89,18 +96,18 @@ On role surfaces, say "assessment" rather than "brief": the button, the dialog t
 
 ## Services and actions
 
-- **`addRoleBrief`** (`services/roles/add-role-brief.ts`, new):
+- **`addRoleAssessment`** (`services/roles/add-role-assessment.ts`, new):
   - Manager only.
-  - Appends one brief at the end of the role's list.
-  - Refuses an archived brief, and a brief already on the role (a unique violation maps to a new `BriefAlreadyOnRoleError`).
-  - It's a single-brief add rather than a `setRoleBriefs` call, so it can't clobber a concurrent edit in settings.
-- **`createBrief`** takes an optional `roleId`. When it's given, the brief and its `role_brief` row are written in one transaction. The append logic is shared with `addRoleBrief` through `services/roles/helpers.ts`.
+  - Appends one role assessment, with its settings, at the end of the role's list. An archived row for the same brief is brought back with the new settings.
+  - Refuses an archived brief, and a brief the role already hosts (`BriefAlreadyOnRoleError`).
+  - It's a single add rather than a whole-list save, so it can't clobber a concurrent edit in settings.
+- **`createBrief`** takes an optional `role: { roleId, settings }`. When it's given, the brief and its `role_assessment` row are written in one transaction. The append logic is shared with `addRoleAssessment` through `services/roles/helpers.ts`.
 - **Available briefs:**
   - The role page loads the briefs not on this role, excluding archived ones, for managers only.
   - `loadRoleSettings` does the same.
   - Extract `readAvailableRoleBriefs` into `services/roles/helpers.ts` so the two share it.
-- **Actions** (`src/app/org/[orgSlug]/actions.ts`): `addWorkspaceRoleBrief`, and `createWorkspaceBrief` gains `roleId`.
-- **Schemas** (`src/lib/schemas.ts`): `addRoleBriefSchema`, and `createBriefSchema` gains `roleId` as optional.
+- **Actions** (`src/app/org/[orgSlug]/actions.ts`): `addWorkspaceRoleAssessment`, `updateWorkspaceRoleAssessment`, and `createWorkspaceBrief` gains `role`.
+- **Schemas** (`src/lib/schemas.ts`): `roleAssessmentSettingsSchema`, `addRoleAssessmentSchema`, `updateRoleAssessmentSchema`, and `createBriefSchema` gains an optional `role`.
 
 ## Out of scope
 
@@ -110,11 +117,14 @@ On role surfaces, say "assessment" rather than "brief": the button, the dialog t
 ## Verify
 
 - `bun run check`, plus unit tests for:
-  - `addRoleBrief` position and refusals;
-  - `setRoleBriefs` accepting drafts and refusing archived briefs.
+  - `addRoleAssessment` position, unarchiving and refusals;
+  - `updateRoleAssessment` normalising settings and refusing archived rows;
+  - `removeRoleAssessment` archiving with attempts and deleting without.
 - By hand:
-  - **Existing brief:** from a role with no assessments, click **Add assessment**, then **Use an existing brief**. Pick a draft; the single-brief line shows Draft and no candidate card has Send. Make the brief active; Send appears.
-  - **New brief:** **Write a new brief** lands on the editor, and the brief is already on the role.
+  - **Existing brief:** from a role with no assessments, click **Add assessment**, then **Use an existing brief**. Pick a draft, set it timed on the settings step, and add it; the card shows Draft and the time limit, and no candidate card has Send. Make the brief active; Send appears.
+  - **Same brief, second role:** add it to another role as a take-home; each role sends its own format.
+  - **New brief:** **Write a new brief**, then settings, lands on the editor, and the brief is already on the role.
+  - **Settings:** change a role assessment's settings from its card; attempts already sent keep theirs.
   - **Two or more briefs:** the cards show, clicking one switches the candidate cards and updates `?brief=`, and reloading keeps the selection. With four or more, the cards wrap instead of scrolling sideways.
   - **Non-manager:** sees no **Add assessment** button and no dashed tile.
   - **Assessments page:** Live/Closed and the Insights lists render as cards and link to each assessment.

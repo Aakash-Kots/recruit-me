@@ -1,11 +1,12 @@
 "use client";
 
 import type { Icon } from "@phosphor-icons/react";
-import { ArrowDown, ArrowUp, ClipboardText, Trash, Warning } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, ClipboardText, Plus, Trash, Warning } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { saveWorkspaceRoleBriefs } from "@/app/org/[orgSlug]/actions";
+import { saveWorkspaceRoleAssessmentOrder } from "@/app/org/[orgSlug]/actions";
+import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import {
   ASSESSMENT_BRIEF_STATUS_LABELS,
   ASSESSMENT_BRIEF_STATUS_TONES,
@@ -15,17 +16,11 @@ import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
-import { describeBriefTimeBudget } from "@/lib/helpers/assessments/describe-brief-meta";
+import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shadcn-components/select";
 import {
   Tooltip,
   TooltipContent,
@@ -46,32 +41,34 @@ import { StatusLabel } from "@/shared-components/status-label";
 /* Types */
 // /////////////////////////////////////////////
 
-type RoleBriefsEditableProps = {
+type RoleAssessmentsEditableProps = {
   canEdit: true;
   orgSlug: string;
   organizationId: string;
   roleId: string;
-  /** The role's briefs in its order. */
-  briefs: AssessmentBriefSummary[];
-  /** Non-archived briefs not on the role yet. */
+  /** The role's active assessments in its order. */
+  roleAssessments: RoleAssessmentSummary[];
+  /** Non-archived briefs the role does not give out. */
   availableBriefs: AssessmentBriefSummary[];
 };
 
-type RoleBriefsReadOnlyProps = {
+type RoleAssessmentsReadOnlyProps = {
   canEdit: false;
   orgSlug: string;
-  briefs: AssessmentBriefSummary[];
+  roleAssessments: RoleAssessmentSummary[];
 };
 
-type RoleBriefsEditorProps = RoleBriefsEditableProps | RoleBriefsReadOnlyProps;
+type RoleAssessmentsEditorProps =
+  | RoleAssessmentsEditableProps
+  | RoleAssessmentsReadOnlyProps;
 
-type RoleBriefSummaryProps = {
+type RoleAssessmentRowSummaryProps = {
   orgSlug: string;
-  brief: AssessmentBriefSummary;
+  roleAssessment: RoleAssessmentSummary;
   position: number;
 };
 
-type RoleBriefRowFieldsProps = RoleBriefSummaryProps & {
+type RoleAssessmentRowFieldsProps = RoleAssessmentRowSummaryProps & {
   isFirst: boolean;
   isLast: boolean;
   isBusy: boolean;
@@ -79,17 +76,11 @@ type RoleBriefRowFieldsProps = RoleBriefSummaryProps & {
   onRemove: () => void;
 };
 
-type BriefIconButtonProps = {
+type RowIconButtonProps = {
   label: string;
   icon: Icon;
   isDisabled: boolean;
   onClick: () => void;
-};
-
-type AddBriefSelectProps = {
-  briefs: AssessmentBriefSummary[];
-  isBusy: boolean;
-  onAdd: (brief: AssessmentBriefSummary) => void;
 };
 
 // /////////////////////////////////////////////
@@ -98,12 +89,12 @@ type AddBriefSelectProps = {
 
 // The label doubles as the tooltip, so sighted and screen-reader users are told
 // the same thing about a button that has no visible text.
-function BriefIconButton({
+function RowIconButton({
   label,
   icon: IconComponent,
   isDisabled,
   onClick,
-}: BriefIconButtonProps) {
+}: RowIconButtonProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -126,7 +117,13 @@ function BriefIconButton({
 
 // A brief archived after it was added stays on the role until removed, so its
 // status is called out: it shows in the grid but can no longer be sent.
-function RoleBriefSummary({ orgSlug, brief, position }: RoleBriefSummaryProps) {
+function RoleAssessmentRowSummary({
+  orgSlug,
+  roleAssessment,
+  position,
+}: RoleAssessmentRowSummaryProps) {
+  const { brief } = roleAssessment;
+
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <span className="text-muted-foreground w-5 shrink-0 text-right font-mono text-xs">
@@ -148,38 +145,38 @@ function RoleBriefSummary({ orgSlug, brief, position }: RoleBriefSummaryProps) {
           )}
         </div>
         <span className="text-muted-foreground font-mono text-xs">
-          {describeBriefTimeBudget(brief).join(" · ")}
+          {describeAssessmentSettings(roleAssessment.settings).join(" · ")}
         </span>
       </div>
     </div>
   );
 }
 
-function RoleBriefRowFields({
+function RoleAssessmentRowFields({
   isFirst,
   isLast,
   isBusy,
   onMove,
   onRemove,
   ...summary
-}: RoleBriefRowFieldsProps) {
+}: RoleAssessmentRowFieldsProps) {
   return (
     <ListBoxRow>
-      <RoleBriefSummary {...summary} />
+      <RoleAssessmentRowSummary {...summary} />
       <div className="flex shrink-0 items-center">
-        <BriefIconButton
-          label="Move brief earlier"
+        <RowIconButton
+          label="Move assessment earlier"
           icon={ArrowUp}
           isDisabled={isBusy || isFirst}
           onClick={() => onMove(-1)}
         />
-        <BriefIconButton
-          label="Move brief later"
+        <RowIconButton
+          label="Move assessment later"
           icon={ArrowDown}
           isDisabled={isBusy || isLast}
           onClick={() => onMove(1)}
         />
-        <BriefIconButton
+        <RowIconButton
           label="Remove from role"
           icon={Trash}
           isDisabled={isBusy}
@@ -190,93 +187,74 @@ function RoleBriefRowFields({
   );
 }
 
-// Held at no value so the placeholder returns after every pick, ready for the next.
-function AddBriefSelect({ briefs, isBusy, onAdd }: AddBriefSelectProps) {
-  return (
-    <Select
-      value=""
-      disabled={isBusy || briefs.length === 0}
-      onValueChange={(briefId) => {
-        const brief = briefs.find((entry) => entry.id === briefId);
-        if (brief) onAdd(brief);
-      }}
-    >
-      <SelectTrigger className="w-56 cursor-pointer" size="sm">
-        <SelectValue
-          placeholder={briefs.length === 0 ? "No other briefs" : "Add a brief"}
-        />
-      </SelectTrigger>
-      <SelectContent>
-        {briefs.map((brief) => (
-          <SelectItem key={brief.id} value={brief.id} className="cursor-pointer">
-            {brief.status === AssessmentBriefStatus.Draft
-              ? `${brief.title} (${ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]})`
-              : brief.title}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function RoleBriefsEmpty() {
+function RoleAssessmentsEmpty() {
   return (
     <EmptyState
       icon={ClipboardText}
-      title="No briefs on this role yet"
-      description="Add the briefs this role's candidates are assessed with. Each one becomes a card on the role page."
+      title="No assessments on this role yet"
+      description="Add the assessments this role's candidates are sent. Each one becomes a card on the role page."
       placement={EmptyStatePlacement.InBox}
     />
   );
 }
 
-/** The role's briefs for someone who cannot change them. */
-function RoleBriefsReadOnly({ orgSlug, briefs }: RoleBriefsReadOnlyProps) {
+/** The role's assessments for someone who cannot change them. */
+function RoleAssessmentsReadOnly({
+  orgSlug,
+  roleAssessments,
+}: RoleAssessmentsReadOnlyProps) {
   return (
     <ListBox>
       <ListBoxHeader
         variant={ListBoxHeaderVariant.Title}
         title="Assessments"
-        count={briefs.length}
+        count={roleAssessments.length}
       />
-      {briefs.length === 0 ? (
-        <RoleBriefsEmpty />
+      {roleAssessments.length === 0 ? (
+        <RoleAssessmentsEmpty />
       ) : (
         <ListBoxRows>
-          {briefs.map((brief, index) => (
-            <ListBoxRow key={brief.id}>
-              <RoleBriefSummary orgSlug={orgSlug} brief={brief} position={index + 1} />
+          {roleAssessments.map((roleAssessment, index) => (
+            <ListBoxRow key={roleAssessment.id}>
+              <RoleAssessmentRowSummary
+                orgSlug={orgSlug}
+                roleAssessment={roleAssessment}
+                position={index + 1}
+              />
             </ListBoxRow>
           ))}
         </ListBoxRows>
       )}
-      <ListBoxFooter>Only an owner or admin can change a role&apos;s briefs.</ListBoxFooter>
+      <ListBoxFooter>
+        Only an owner or admin can change a role&apos;s assessments.
+      </ListBoxFooter>
     </ListBox>
   );
 }
 
-/** Edits the whole ordered list of a role's briefs, saved in one go. */
-function RoleBriefsEditable({
+// Adding goes through the dialog, which saves straight away and refreshes the
+// page; the fresh list then replaces any unsaved reorder or removal here.
+/** Edits the order of a role's assessments and which it keeps, saved in one go. */
+function RoleAssessmentsEditable({
   orgSlug,
   organizationId,
   roleId,
-  briefs,
+  roleAssessments,
   availableBriefs,
-}: RoleBriefsEditableProps) {
+}: RoleAssessmentsEditableProps) {
   const router = useRouter();
-  const [rows, setRows] = useState<AssessmentBriefSummary[]>(briefs);
+  const [rows, setRows] = useState<RoleAssessmentSummary[]>(roleAssessments);
+  const [serverRows, setServerRows] = useState(roleAssessments);
+  if (serverRows !== roleAssessments) {
+    setServerRows(roleAssessments);
+    setRows(roleAssessments);
+  }
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // A brief removed in this edit can be put straight back unless it has been
-  // archived since: the server refuses to add an archived brief.
-  const rowIds = new Set(rows.map((row) => row.id));
-  const addable = [...briefs, ...availableBriefs].filter(
-    (brief) =>
-      !rowIds.has(brief.id) && brief.status !== AssessmentBriefStatus.Archived,
-  );
   const isDirty =
-    rows.map((row) => row.id).join() !== briefs.map((brief) => brief.id).join();
+    rows.map((row) => row.id).join() !==
+    roleAssessments.map((roleAssessment) => roleAssessment.id).join();
 
   function handleMove(index: number, offset: number) {
     const target = index + offset;
@@ -298,10 +276,10 @@ function RoleBriefsEditable({
     setErrorMessage(null);
 
     try {
-      const result = await saveWorkspaceRoleBriefs({
+      const result = await saveWorkspaceRoleAssessmentOrder({
         organizationId,
         roleId,
-        briefIds: rows.map((row) => row.id),
+        roleAssessmentIds: rows.map((row) => row.id),
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);
@@ -324,14 +302,14 @@ function RoleBriefsEditable({
       />
 
       {rows.length === 0 ? (
-        <RoleBriefsEmpty />
+        <RoleAssessmentsEmpty />
       ) : (
         <ListBoxRows>
           {rows.map((row, index) => (
-            <RoleBriefRowFields
+            <RoleAssessmentRowFields
               key={row.id}
               orgSlug={orgSlug}
-              brief={row}
+              roleAssessment={row}
               position={index + 1}
               isFirst={index === 0}
               isLast={index === rows.length - 1}
@@ -352,10 +330,23 @@ function RoleBriefsEditable({
       )}
 
       <ListBoxFooter>
-        <AddBriefSelect
-          briefs={addable}
-          isBusy={isBusy}
-          onAdd={(brief) => setRows([...rows, brief])}
+        <AddRoleAssessmentDialog
+          organizationId={organizationId}
+          orgSlug={orgSlug}
+          roleId={roleId}
+          availableBriefs={availableBriefs}
+          trigger={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isBusy || isDirty}
+              className="cursor-pointer"
+            >
+              <Plus aria-hidden />
+              Add assessment
+            </Button>
+          }
         />
         <Button
           type="button"
@@ -375,13 +366,13 @@ function RoleBriefsEditable({
 /* Component */
 // /////////////////////////////////////////////
 
-// Removing a brief only takes it off the role: assessments already sent with it
-// keep their column on the role page, marked as no longer on the role.
-/** The briefs a role assesses with, editable by a manager and read-only for everyone else. */
-export function RoleBriefsEditor(props: RoleBriefsEditorProps) {
+// Removing one with attempts archives it rather than deleting it: those attempts
+// keep their column on the role page, marked archived.
+/** The assessments a role gives out, editable by a manager and read-only for everyone else. */
+export function RoleAssessmentsEditor(props: RoleAssessmentsEditorProps) {
   return props.canEdit ? (
-    <RoleBriefsEditable {...props} />
+    <RoleAssessmentsEditable {...props} />
   ) : (
-    <RoleBriefsReadOnly {...props} />
+    <RoleAssessmentsReadOnly {...props} />
   );
 }

@@ -1,18 +1,14 @@
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import {
-  AssessmentBriefStatus,
-  AssessmentEnvironment,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
+import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { LeadStatus } from "@/lib/enums/leads";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
-import type { RoleCandidate } from "@/lib/types/roles";
+import type { RoleAssessmentSummary, RoleCandidate } from "@/lib/types/roles";
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** One brief with test defaults: an active take-home. */
+/** One brief with test defaults: an active, never-issued first version. */
 export function buildRoleBrief(
   overrides: Partial<AssessmentBriefSummary> = {},
 ): AssessmentBriefSummary {
@@ -20,18 +16,25 @@ export function buildRoleBrief(
     id: "brief-1",
     title: "Rate limiter",
     status: AssessmentBriefStatus.Active,
-    expectedHours: 4,
-    deadlineDays: 5,
     stackTags: [],
     templateRepositoryFullName: null,
-    environment: AssessmentEnvironment.Local,
-    format: AssessmentFormat.TakeHome,
-    timeLimitMinutes: null,
-    startWindowHours: null,
-    enabledEvals: [AssessmentEval.CodeQuality],
     version: 1,
     firstIssuedAt: null,
     updatedAt: new Date("2026-09-01T00:00:00Z"),
+    ...overrides,
+  };
+}
+
+/** One of a role's assessments with test defaults: an active take-home of the default brief. */
+export function buildRoleAssessment(
+  overrides: Partial<RoleAssessmentSummary> = {},
+): RoleAssessmentSummary {
+  return {
+    id: "role-assessment-1",
+    roleId: "role-1",
+    brief: buildRoleBrief(),
+    settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+    archivedAt: null,
     ...overrides,
   };
 }

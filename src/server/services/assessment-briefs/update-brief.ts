@@ -1,11 +1,6 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import type {
-  AssessmentEnvironment,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
-import { resolveBriefTimeBudget } from "@/lib/helpers/assessments/resolve-brief-time-budget";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentBrief } from "@/server/db/schema";
@@ -27,14 +22,8 @@ type UpdateBriefServiceInput = {
   briefId: string;
   title: string;
   body: string;
-  expectedHours: number;
-  deadlineDays: number;
   stackTags: string[];
   templateRepositoryFullName: string | null;
-  environment: AssessmentEnvironment;
-  format: AssessmentFormat;
-  timeLimitMinutes: number | null;
-  startWindowHours: number | null;
   database?: DbOrTransaction;
 };
 
@@ -44,21 +33,15 @@ type UpdateBriefServiceInput = {
 
 // Editing a brief that has already gone out to somebody bumps its version, so an
 // assessment can tell it was issued against an earlier edit.
-/** Save a brief's prose and expectations, versioning it if it has been issued. */
+/** Save a brief's content, versioning it if it has been issued. */
 export async function updateBrief({
   organizationId,
   actorUserId,
   briefId,
   title,
   body,
-  expectedHours,
-  deadlineDays,
   stackTags,
   templateRepositoryFullName,
-  environment,
-  format,
-  timeLimitMinutes,
-  startWindowHours,
   database = db,
 }: UpdateBriefServiceInput): Promise<AssessmentBriefDetail> {
   await assertOrganizationRole({
@@ -108,17 +91,8 @@ export async function updateBrief({
       .set({
         title,
         body,
-        ...resolveBriefTimeBudget({
-          format,
-          expectedHours,
-          timeLimitMinutes,
-          startWindowHours,
-        }),
-        deadlineDays,
         stackTags,
         templateRepositoryFullName: nextTemplateRepositoryFullName,
-        environment,
-        format,
         version: nextVersion,
       })
       .where(eq(assessmentBrief.id, briefId))

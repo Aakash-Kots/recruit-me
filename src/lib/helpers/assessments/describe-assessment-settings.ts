@@ -1,0 +1,39 @@
+import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
+import { AssessmentFormat } from "@/lib/enums/assessments";
+import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { pluralize } from "@/lib/helpers/common/pluralize";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// A timed assessment's hours and days are derived or unused, so its time budget
+// is the limit and when it must be started.
+/** How long a role assessment's work takes and how long a candidate has for it, in display order. */
+export function describeAssessmentTimeBudget(
+  settings: RoleAssessmentSettings,
+): string[] {
+  if (
+    settings.format === AssessmentFormat.Timed &&
+    settings.timeLimitMinutes !== null
+  ) {
+    return [
+      `${settings.timeLimitMinutes} min timed`,
+      settings.startWindowHours === null
+        ? "start before invite expires"
+        : `start within ${describeStartWindow(settings.startWindowHours)}`,
+    ];
+  }
+  return [`~${settings.expectedHours}h`, pluralize(settings.deadlineDays, "day")];
+}
+
+/** A role assessment's time budget then where the candidate works, in display order. */
+export function describeAssessmentSettings(
+  settings: RoleAssessmentSettings,
+): string[] {
+  return [
+    ...describeAssessmentTimeBudget(settings),
+    ASSESSMENT_ENVIRONMENT_LABELS[settings.environment],
+  ];
+}

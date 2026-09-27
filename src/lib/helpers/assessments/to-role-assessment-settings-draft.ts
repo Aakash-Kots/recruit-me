@@ -1,0 +1,23 @@
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
+
+// /////////////////////////////////////////////
+/* Helper */
+// /////////////////////////////////////////////
+
+/** Saved settings as the settings fields hold them, numbers as strings and nulls as empty. */
+export function toRoleAssessmentSettingsDraft(
+  settings: RoleAssessmentSettings,
+): RoleAssessmentSettingsDraft {
+  return {
+    format: settings.format,
+    expectedHours: String(settings.expectedHours),
+    deadlineDays: String(settings.deadlineDays),
+    timeLimitMinutes:
+      settings.timeLimitMinutes === null ? "" : String(settings.timeLimitMinutes),
+    startWindowHours:
+      settings.startWindowHours === null ? "" : String(settings.startWindowHours),
+    environment: settings.environment,
+    enabledEvals: settings.enabledEvals,
+  };
+}

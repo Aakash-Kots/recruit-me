@@ -25,10 +25,12 @@ import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type { IssueAssessmentLeadOption } from "@/lib/types/candidates";
 import type { SearchAssessmentSent } from "@/lib/types/leads";
-import type { SendAssessmentRoleOption } from "@/lib/types/roles";
+import type {
+  RoleAssessmentSummary,
+  SendAssessmentRoleOption,
+} from "@/lib/types/roles";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -57,7 +59,7 @@ import {
 type IssueAssessmentFormBaseProps = {
   organizationId: string;
   trigger: IssueAssessmentTrigger;
-  /** Preselects a brief, as a grid cell does for its own column. */
+  /** Preselects an assessment by its brief, as a grid cell does for its own column. */
   initialBriefId?: string;
 };
 
@@ -82,7 +84,7 @@ type IssueAssessmentFormProps = IssueToLeadProps | SendToRoleProps;
 type IssueAssessmentTargetOption = {
   id: string;
   roleName: string;
-  briefs: AssessmentBriefSummary[];
+  roleAssessments: RoleAssessmentSummary[];
 };
 
 // Takes button props because the dialog trigger slots its handlers onto it.
@@ -119,8 +121,8 @@ const TRIGGER_LABELS: Record<IssueAssessmentTrigger, string> = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A target whose role gives out no active brief has nothing to pick, so it is
-// left out rather than offered with an empty brief list.
+// A target whose role gives out no active assessment has nothing to pick, so it
+// is left out rather than offered with an empty list.
 function toTargetOptions(
   props: IssueAssessmentFormProps,
 ): IssueAssessmentTargetOption[] {
@@ -129,14 +131,14 @@ function toTargetOptions(
       ? props.leads.map((lead) => ({
           id: lead.leadId,
           roleName: lead.roleName,
-          briefs: lead.briefs,
+          roleAssessments: lead.roleAssessments,
         }))
       : props.roles.map((role) => ({
           id: role.id,
           roleName: role.name,
-          briefs: role.briefs,
+          roleAssessments: role.roleAssessments,
         }));
-  return options.filter((option) => option.briefs.length > 0);
+  return options.filter((option) => option.roleAssessments.length > 0);
 }
 
 // /////////////////////////////////////////////
@@ -218,9 +220,9 @@ function StartByPreview({
 // /////////////////////////////////////////////
 
 // The due date is optional here: left blank, provisioning derives it from the
-// chosen brief's deadline at acceptance, which is the common case; a timed brief
-// has none. The role picker only shows when there is more than one to pick.
-/** Issue one of a role's active briefs to a candidate, opening a dialog to pick which. */
+// chosen assessment's deadline at acceptance, which is the common case; a timed
+// one has none. The role picker only shows when there is more than one to pick.
+/** Send one of a role's assessments to a candidate, opening a dialog to pick which. */
 export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   const { organizationId, trigger, initialBriefId = "" } = props;
   const router = useRouter();
@@ -237,11 +239,14 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const briefs = targets.find((target) => target.id === targetId)?.briefs ?? [];
-  const selectedBrief = briefs.find((brief) => brief.id === briefId);
+  const roleAssessments =
+    targets.find((target) => target.id === targetId)?.roleAssessments ?? [];
+  const selectedSettings = roleAssessments.find(
+    (entry) => entry.brief.id === briefId,
+  )?.settings;
   const timedLimitMinutes =
-    selectedBrief?.format === AssessmentFormat.Timed
-      ? selectedBrief.timeLimitMinutes
+    selectedSettings?.format === AssessmentFormat.Timed
+      ? selectedSettings.timeLimitMinutes
       : null;
 
   // Bounds and the default are captured once, at the instant the dialog opens,
@@ -265,7 +270,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
     );
   }
 
-  // A brief picked for one role may not be on the next, so the pick resets.
+  // An assessment picked for one role may not be on the next, so the pick resets.
   function handleTargetChange(nextTargetId: string) {
     setTargetId(nextTargetId);
     setBriefId("");
@@ -336,7 +341,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   if (targets.length === 0) {
     return (
       <p className="text-muted-foreground text-sm text-pretty">
-        Add an active brief to the role in its settings to issue an assessment.
+        Add an assessment with an active brief to the role to issue one.
       </p>
     );
   }
@@ -380,19 +385,19 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           ) : null}
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-brief">Brief</Label>
+            <Label htmlFor="assessment-brief">Assessment</Label>
             <Select value={briefId} onValueChange={setBriefId}>
               <SelectTrigger id="assessment-brief" className="cursor-pointer">
-                <SelectValue placeholder="Choose a brief" />
+                <SelectValue placeholder="Choose an assessment" />
               </SelectTrigger>
               <SelectContent>
-                {briefs.map((brief) => (
+                {roleAssessments.map((entry) => (
                   <SelectItem
-                    key={brief.id}
-                    value={brief.id}
+                    key={entry.id}
+                    value={entry.brief.id}
                     className="cursor-pointer"
                   >
-                    {brief.title}
+                    {entry.brief.title}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -422,10 +427,10 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
             />
           </div>
 
-          {timedLimitMinutes !== null && selectedBrief ? (
+          {timedLimitMinutes !== null && selectedSettings ? (
             <StartByPreview
               timeLimitMinutes={timedLimitMinutes}
-              startWindowHours={selectedBrief.startWindowHours}
+              startWindowHours={selectedSettings.startWindowHours}
               acceptedAt={openedAt}
               invitationExpiresAtLocal={invitationExpiresAtLocal}
               timeZone={timeZone}

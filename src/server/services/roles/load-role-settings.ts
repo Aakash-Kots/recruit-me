@@ -8,7 +8,7 @@ import { assertOrganizationMember } from "@/server/services/organizations/assert
 import {
   findRoleForOrganization,
   readAvailableRoleBriefs,
-  readRoleBriefs,
+  readRoleAssessments,
   toRoleSummary,
 } from "@/server/services/roles/helpers";
 
@@ -27,7 +27,7 @@ type LoadRoleSettingsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** One role as its settings page edits it, with its briefs and the ones it could add. */
+/** One role as its settings page edits it, with its active assessments and the briefs it could add. */
 export async function loadRoleSettings({
   organizationId,
   actorUserId,
@@ -47,18 +47,23 @@ export async function loadRoleSettings({
   });
   if (!row) throw new RoleNotFoundError();
 
-  const [[activeLeads], attached, availableBriefs] = await Promise.all([
+  const [[activeLeads], roleAssessments, availableBriefs] = await Promise.all([
     database
       .select({ total: count() })
       .from(lead)
       .where(and(eq(lead.roleId, roleId), eq(lead.status, LeadStatus.Active))),
-    readRoleBriefs({ organizationId, roleIds: [roleId], database }),
+    readRoleAssessments({
+      organizationId,
+      roleIds: [roleId],
+      includeArchived: false,
+      database,
+    }),
     readAvailableRoleBriefs({ organizationId, roleId, database }),
   ]);
 
   return {
     role: toRoleSummary({ row, activeLeadCount: activeLeads?.total ?? 0 }),
-    briefs: attached.map((entry) => entry.brief),
+    roleAssessments,
     availableBriefs,
   };
 }
