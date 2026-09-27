@@ -32,6 +32,15 @@ export enum CodeQualityDimension {
   Testing = "testing",
 }
 
+// TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
+/** One dimension the engineering-process eval grades the candidate's history on. */
+export enum EngineeringProcessDimension {
+  IncrementalProgress = "incremental_progress",
+  CommitHygiene = "commit_hygiene",
+  Prioritisation = "prioritisation",
+  TimeManagement = "time_management",
+}
+
 // TS-only: a run settled for a reason stores the reason's fixed sentence in `summary`.
 /** Why a run was settled `skipped` or `not_assessable` without a judgement. */
 export enum AssessmentEvalSettleReason {
@@ -39,6 +48,7 @@ export enum AssessmentEvalSettleReason {
   NoBaseline = "no_baseline",
   NoReviewableFiles = "no_reviewable_files",
   CompareUnavailable = "compare_unavailable",
+  NoCandidateCommits = "no_candidate_commits",
 }
 
 // TS-only: a verification outcome fed back to the judge on a retry, never stored.
@@ -61,4 +71,32 @@ export enum ReviewDiffFileStatus {
   Copied = "copied",
   Changed = "changed",
   Unchanged = "unchanged",
+}
+
+// TS-only: eval-scoped evidence kinds beside `ReasoningEvidenceKind`, which the
+// reasoning graph, copilot and graph UI read and so must not widen.
+/** A kind of evidence only an eval cites: a pull request or an assessment milestone. */
+export enum EvalEvidenceKind {
+  PullRequest = "pull_request",
+  Milestone = "milestone",
+}
+
+// TS-only: the body of a `T:` evidence key. Completed and closed come after
+// collection, so they are not evidence of how the work was run.
+/** A server-recorded moment in an assessment's life that an eval can cite. */
+export enum AssessmentEvalMilestone {
+  Invited = "invited",
+  Accepted = "accepted",
+  StartBy = "start_by",
+  Started = "started",
+  Due = "due",
+  Submitted = "submitted",
+}
+
+// TS-only: a verification outcome fed back to the judge on a retry, never stored.
+/** Why an evidence-key citation did not check out. */
+export enum EvidenceKeyRejection {
+  Malformed = "malformed",
+  NotShown = "not_shown",
+  Unresolved = "unresolved",
 }

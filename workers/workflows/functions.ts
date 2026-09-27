@@ -1,5 +1,6 @@
 import type { InngestFunction } from "inngest";
 import { evaluateCodeQualityFunction } from "./assessment-evals/evaluate-code-quality";
+import { evaluateEngineeringProcessFunction } from "./assessment-evals/evaluate-engineering-process";
 import { runEvalsFunction } from "./assessment-evals/run-evals";
 import { reconcileAssessmentActivityFunction } from "./assessment-activity/reconcile-activity";
 import { downgradeAssessmentCollaboratorFunction } from "./assessments/downgrade-collaborator";
@@ -25,6 +26,7 @@ import { snapshotReasoningFunction } from "./workbench/snapshot-reasoning";
 // Add functions here as they are created — one import per function, no globbing.
 export const functions: InngestFunction.Any[] = [
   evaluateCodeQualityFunction,
+  evaluateEngineeringProcessFunction,
   runEvalsFunction,
   reconcileAssessmentActivityFunction,
   downgradeAssessmentCollaboratorFunction,

@@ -8,6 +8,7 @@ import {
   CopilotMessageStatus,
   CopilotToolEffect,
 } from "@/lib/enums/copilot";
+import { quoteUntrustedText } from "@/lib/helpers/common/quote-untrusted-text";
 import { wrapToolResultForModel } from "@/lib/helpers/copilot/format-tool-result";
 import { toCopilotActionDisplayStatus } from "@/lib/helpers/copilot/to-copilot-action-display-status";
 import type {
@@ -105,19 +106,12 @@ function toTurns(
   }, []);
 }
 
-// JSON-quoting escapes quotes and newlines, and angle brackets are escaped on top so
-// a candidate-chosen name can never close the fence it sits in.
-/** Quote untrusted text as a JSON string that cannot contain a markup tag. */
-function quoteUntrusted(text: string): string {
-  return JSON.stringify(text).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
-}
-
 /** Render a user turn's pinned entities as a fenced block the model reads as data. */
 function toPinnedContext(focus: readonly CopilotEntity[]): string {
   const lines = focus.map((entity) => {
     const sublabel =
-      entity.sublabel === null ? "" : ` sublabel=${quoteUntrusted(entity.sublabel)}`;
-    return `- ${entity.kind} id=${quoteUntrusted(entity.id)} label=${quoteUntrusted(entity.label)}${sublabel}`;
+      entity.sublabel === null ? "" : ` sublabel=${quoteUntrustedText(entity.sublabel)}`;
+    return `- ${entity.kind} id=${quoteUntrustedText(entity.id)} label=${quoteUntrustedText(entity.label)}${sublabel}`;
   });
   return `<pinned_context note="${PINNED_CONTEXT_NOTE}">\n${lines.join("\n")}\n</pinned_context>`;
 }
@@ -357,7 +351,7 @@ export function buildCopilotMessages(
 ): ToolCompletionMessage[] {
   const system: ToolCompletionMessage = {
     role: "system",
-    content: `You help a recruiter at the workspace ${quoteUntrusted(input.organizationName)} understand and manage their hiring, using the tools provided. Tools that change anything only propose the change; nothing happens until the recruiter confirms its card.\n\n${SYSTEM_PROMPT_RULES}`,
+    content: `You help a recruiter at the workspace ${quoteUntrustedText(input.organizationName)} understand and manage their hiring, using the tools provided. Tools that change anything only propose the change; nothing happens until the recruiter confirms its card.\n\n${SYSTEM_PROMPT_RULES}`,
   };
   const turns = toTurns(input.history).flatMap((turn) =>
     turnToMessages(turn, input.now),

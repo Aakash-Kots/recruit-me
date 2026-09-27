@@ -4,6 +4,7 @@ import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
   CodeQualityDimension,
+  EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
 import type {
   AssessmentEvalCatalogEntry,
@@ -49,6 +50,7 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
 /** The evals with a shipped pipeline: the only ones a brief can toggle or a run can be created for. */
 export const ASSESSMENT_EVALS_AVAILABLE: readonly AssessmentEval[] = [
   AssessmentEval.CodeQuality,
+  AssessmentEval.EngineeringProcess,
 ];
 
 // /////////////////////////////////////////////
@@ -88,6 +90,8 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "Every changed file was generated, vendored or binary, so there was no hand-written code to judge.",
   [AssessmentEvalSettleReason.CompareUnavailable]:
     "GitHub could not compare the submitted commit with the starting commit.",
+  [AssessmentEvalSettleReason.NoCandidateCommits]:
+    "No commits by the candidate were found in the submission.",
 };
 
 /** Retries per eval function run. */
@@ -139,6 +143,9 @@ export const ASSESSMENT_EVAL_TIMEOUT_MS = 180_000;
 
 /** The reasoning effort requested of an eval judge's fallback model. */
 export const ASSESSMENT_EVAL_REASONING_EFFORT = ReasoningEffort.Medium;
+
+/** The most characters of one evidence-key citation. */
+export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 
 // /////////////////////////////////////////////
 /* Code quality */
@@ -201,6 +208,78 @@ export const CODE_QUALITY_DIMENSIONS: readonly EvalDimensionDefinition<CodeQuali
         "The core behaviour is tested. Edge and failure cases are thin.",
         "Behaviour-focused tests cover the main path, edge cases and failures, and they are readable as specifications.",
         "The tests would catch a realistic regression. They are well-targeted, fast and deterministic, and they cover the risky parts first.",
+      ],
+    },
+  ];
+
+// /////////////////////////////////////////////
+/* Engineering process */
+// /////////////////////////////////////////////
+
+/** Bumped when the engineering-process contract changes, so results stay comparable by version. */
+export const ENGINEERING_PROCESS_PROMPT_VERSION = 1;
+
+/** The most submission commits sent to the judge; the most recent are kept. */
+export const ASSESSMENT_EVAL_PROCESS_MAX_COMMITS = 250;
+
+/** Commits per page when listing a submission through GitHub's compare. */
+export const ASSESSMENT_EVAL_PROCESS_COMPARE_PAGE_SIZE = 100;
+
+/** The most characters of the history turn; commit lines are dropped oldest-first to fit. */
+export const ASSESSMENT_EVAL_PROCESS_MAX_CHARS = 60_000;
+
+/** The most characters of one commit message, pull request title, branch name or check name. */
+export const ASSESSMENT_EVAL_PROCESS_TEXT_MAX_CHARS = 200;
+
+/** The wait between checks that a submission's commits have been ingested. */
+export const ASSESSMENT_EVAL_PROCESS_COMMIT_POLL_MS = 30_000;
+
+/** The most ingestion checks before judging with whatever commits have arrived. */
+export const ASSESSMENT_EVAL_PROCESS_COMMIT_POLL_ROUNDS = 10;
+
+/** The fewest consecutive commits whose close commit times suggest a rebase or squash. */
+export const ASSESSMENT_EVAL_PROCESS_REWRITE_RUN_MIN = 3;
+
+/** The widest commit-time spread of a run that suggests a rebase or squash. */
+export const ASSESSMENT_EVAL_PROCESS_REWRITE_WINDOW_MS = 60_000;
+
+// A level describes how the work was run, judged from the history, never how
+// much work there was. Time management joins these once a timed submission
+// records whether it was submitted or collected at time-up.
+/** The engineering-process dimensions graded on every submission, with each level's descriptor. */
+export const ENGINEERING_PROCESS_DIMENSIONS: readonly EvalDimensionDefinition<EngineeringProcessDimension>[] =
+  [
+    {
+      key: EngineeringProcessDimension.IncrementalProgress,
+      label: "Incremental progress",
+      levelDescriptors: [
+        "One commit, or a burst at the end, holds all the work, with no visible working state before submission.",
+        "A few large commits, and the intermediate states are mostly unfinished or broken (failing checks, \"wip\").",
+        "Several steps, but uneven: some commits are coherent increments, others bundle large unfinished changes.",
+        "The work lands in steps, each leaving the project coherent, and checks pass at most of them.",
+        "Each commit is a small working increment on the last. A thin working slice appears early, with features layered on it, and failures are fixed in the next commit rather than piled up.",
+      ],
+    },
+    {
+      key: EngineeringProcessDimension.CommitHygiene,
+      label: "Commit hygiene",
+      levelDescriptors: [
+        "Messages are empty or meaningless (\"update\", \"asdf\"), unrelated changes are mixed, and generated or secret-like files are committed.",
+        "Messages name the area but not the change, and commits often mix concerns.",
+        "Messages mostly say what changed. Some commits mix concerns or carry noise (formatting mixed with logic).",
+        "Messages say what changed and usually why, each commit has one concern, and generated output is left out.",
+        "The history reads as a narrative a reviewer could follow commit by commit: clear, consistent messages, focused diffs, and pull requests (if used) scoped to one change.",
+      ],
+    },
+    {
+      key: EngineeringProcessDimension.Prioritisation,
+      label: "Prioritisation",
+      levelDescriptors: [
+        "Early effort goes to scaffolding, tooling or polish, and the brief's core requirement is missing or comes last.",
+        "The core is attempted, but only after significant time on secondary work.",
+        "The core comes early but alongside secondary work, so neither is finished first.",
+        "The core requirement is built first, and secondary features and polish follow once it works.",
+        "The order tracks value and risk: the riskiest core piece first, then the rest by what the brief weighs most. Anything left out is visibly a scoped decision (a pull request note or commit message), not an accident.",
       ],
     },
   ];

@@ -48,6 +48,28 @@ describe("resolveEvalEligibility", () => {
     });
   });
 
+  test("makes engineering process not assessable without a baseline", () => {
+    expect(
+      resolveEvalEligibility({
+        ...BASE_INPUT,
+        eval: AssessmentEval.EngineeringProcess,
+        baselineSha: null,
+      }),
+    ).toEqual({
+      status: AssessmentEvalRunStatus.NotAssessable,
+      reason: AssessmentEvalSettleReason.NoBaseline,
+    });
+  });
+
+  test.each([AssessmentEval.AiCollaboration, AssessmentEval.Runnability])(
+    "leaves %s pending without a baseline",
+    (evalKey) => {
+      expect(
+        resolveEvalEligibility({ ...BASE_INPUT, eval: evalKey, baselineSha: null }),
+      ).toEqual({ status: AssessmentEvalRunStatus.Pending });
+    },
+  );
+
   test("leaves a submission with work in it pending", () => {
     expect(resolveEvalEligibility(BASE_INPUT)).toEqual({
       status: AssessmentEvalRunStatus.Pending,
