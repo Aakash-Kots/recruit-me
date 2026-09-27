@@ -456,6 +456,13 @@
       "when": 1790532831012,
       "tag": "0064_careful_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1790532860986,
+      "tag": "0065_bored_sleeper",
+      "breakpoints": true
     }
   ]
 }
