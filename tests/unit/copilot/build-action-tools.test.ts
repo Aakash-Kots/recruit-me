@@ -1409,10 +1409,10 @@ describe("buildActionTools", () => {
       );
     });
 
-    test.each([
+    test.each<[string, Partial<WorkspaceRows>, ErrorClass]>([
       ["role", { roles: [] }, RoleNotFoundError],
       ["brief", { briefs: [] }, BriefNotFoundError],
-    ] as const)("refuses a %s the workspace does not own", async (_name, rows, errorClass) => {
+    ])("refuses a %s the workspace does not own", async (_name, rows, errorClass) => {
       await expectRefusal(
         runTool({ roleBriefs: [], ...rows }, CopilotToolName.AddRoleBrief, input),
         errorClass,

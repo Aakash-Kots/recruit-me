@@ -60,6 +60,7 @@ const {
   loadCandidateResumeMock,
   listOrganizationAssessmentsMock,
   compareCopilotSubjectsMock,
+  readBriefRolesMock,
 } = vi.hoisted(() => ({
   listRolesMock: vi.fn(),
   loadRoleCandidatesMock: vi.fn(),
@@ -72,6 +73,7 @@ const {
   loadCandidateResumeMock: vi.fn(),
   listOrganizationAssessmentsMock: vi.fn(),
   compareCopilotSubjectsMock: vi.fn(),
+  readBriefRolesMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -107,6 +109,9 @@ vi.mock("@/server/services/assessments/list-organization-assessments", () => ({
 }));
 vi.mock("@/server/services/copilot/compare-copilot-subjects", () => ({
   compareCopilotSubjects: compareCopilotSubjectsMock,
+}));
+vi.mock("@/server/services/roles/helpers", () => ({
+  readBriefRoles: readBriefRolesMock,
 }));
 
 // /////////////////////////////////////////////
@@ -400,6 +405,9 @@ describe("buildWorkspaceTools", () => {
     loadCandidateResumeMock.mockReset();
     listOrganizationAssessmentsMock.mockReset().mockResolvedValue([]);
     compareCopilotSubjectsMock.mockReset();
+    readBriefRolesMock
+      .mockReset()
+      .mockResolvedValue([{ roleId: "role_1", name: "Backend Engineer" }]);
   });
 
   test("registers the ten read tools", () => {
@@ -688,7 +696,7 @@ describe("buildWorkspaceTools", () => {
   });
 
   describe("get_brief", () => {
-    test("projects the brief with its whole short body", async () => {
+    test("projects the brief with its roles and whole short body", async () => {
       const detail = await toolNamed(CopilotToolName.GetBrief).execute(
         { briefId: "brief_1" },
         CONTEXT,
@@ -700,6 +708,11 @@ describe("buildWorkspaceTools", () => {
         briefId: "brief_1",
         database: DATABASE,
       });
+      expect(readBriefRolesMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        briefId: "brief_1",
+        database: DATABASE,
+      });
       expect(detail).toEqual({
         briefId: "brief_1",
         title: "Payments service",
@@ -708,6 +721,10 @@ describe("buildWorkspaceTools", () => {
         deadlineDays: 5,
         format: AssessmentFormat.TakeHome,
         timeLimitMinutes: null,
+        stackTags: ["go"],
+        version: 2,
+        isIssued: true,
+        roles: [{ roleId: "role_1", name: "Backend Engineer" }],
         body: "Build a ledger.",
         bodyTruncated: false,
       });
