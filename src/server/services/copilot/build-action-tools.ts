@@ -22,7 +22,6 @@ import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
   AssessmentInvalidTransitionError,
-  AssessmentReviewIncompleteError,
   BriefNotActiveError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
@@ -77,7 +76,6 @@ import {
 } from "@/server/db/schema";
 import type { Lead } from "@/server/db/types";
 import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
-import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { proposeCopilotAction } from "@/server/services/copilot/propose-copilot-action";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -684,7 +682,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.CompleteAssessment,
       description:
-        "Propose closing a submitted assessment once one reviewer has scored every rubric criterion, optionally moving the lead to another stage of its role in the same step. Take the stage id from get_lead. Nothing changes until the recruiter confirms the card.",
+        "Propose closing a submitted assessment, optionally moving the lead to another stage of its role in the same step. Take the stage id from get_lead. Nothing changes until the recruiter confirms the card.",
       inputSchema: completeAssessmentInputSchema,
       execute: async (input, context) => {
         const detail = await loadBusinessAssessment({
@@ -696,17 +694,6 @@ export function buildActionTools({
         if (detail.status !== AssessmentStatus.Submitted) {
           throw new AssessmentInvalidTransitionError(
             `Only a submitted assessment can be completed; this one is ${ASSESSMENT_STATUS_LABELS[detail.status].toLowerCase()}`,
-          );
-        }
-        const review = await loadAssessmentHumanReview({
-          organizationId,
-          actorUserId,
-          assessmentId: detail.id,
-          database,
-        });
-        if (!review.hasCompleteScoreSet) {
-          throw new AssessmentReviewIncompleteError(
-            "One reviewer must score every rubric criterion before it can be completed",
           );
         }
 

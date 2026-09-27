@@ -31,21 +31,7 @@ export class TemplateRepositoryInvalidError extends AppError {
   }
 }
 
-/** The submitted rubric would leave nothing meaningful to score against. */
-export class RubricInvalidError extends AppError {
-  constructor(message = "A rubric needs at least one criterion") {
-    super("RUBRIC_INVALID", message);
-  }
-}
-
-/** The edit names a criterion that is not in the brief's current version. */
-export class RubricCriterionNotFoundError extends AppError {
-  constructor(message = "That criterion no longer exists") {
-    super("RUBRIC_CRITERION_NOT_FOUND", message);
-  }
-}
-
-/** The brief or its criteria could not be written. */
+/** The brief could not be written. */
 export class BriefWriteError extends AppError {
   constructor(message = "Could not save the brief") {
     super("BRIEF_WRITE_FAILED", message);
@@ -79,15 +65,6 @@ export class AssessmentGithubNotLinkedError extends AppError {
 export class AssessmentProvisioningError extends AppError {
   constructor(message = "Could not provision the assessment repository") {
     super("ASSESSMENT_PROVISIONING_FAILED", message);
-  }
-}
-
-// Read as one reviewer having covered every criterion, not as some rows
-// existing: two reviewers each scoring half is not a completed review.
-/** No single reviewer has scored every criterion of the pinned rubric. */
-export class AssessmentReviewIncompleteError extends AppError {
-  constructor(message = "Score every criterion before completing") {
-    super("ASSESSMENT_REVIEW_INCOMPLETE", message);
   }
 }
 

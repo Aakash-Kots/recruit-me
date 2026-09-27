@@ -27,9 +27,6 @@ function describeTimeBudget(brief: AssessmentBriefSummary): string[] {
 export function describeBriefMeta(brief: AssessmentBriefSummary): string[] {
   return [
     ...describeTimeBudget(brief),
-    brief.criterionCount === 1
-      ? "1 rubric criterion"
-      : `${brief.criterionCount} rubric criteria`,
     ASSESSMENT_ENVIRONMENT_LABELS[brief.environment],
     `v${brief.version}`,
     `updated ${formatCalendarDate(brief.updatedAt)}`,

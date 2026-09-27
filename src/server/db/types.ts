@@ -7,13 +7,11 @@ import type {
   assessmentCheckRun,
   assessmentCommit,
   assessmentEvalRun,
-  assessmentHumanReview,
   assessmentInvitation,
   assessmentPullRequest,
   assessmentPullRequestReview,
   assessmentReasoningSnapshot,
   assessmentRepository,
-  assessmentRubricCriterion,
   assessmentSandbox,
   assessmentPrompt,
   assessmentWorkbenchMetrics,
@@ -93,10 +91,6 @@ export type GithubAppInstallation = InferSelectModel<
 
 export type AssessmentBrief = InferSelectModel<typeof assessmentBrief>;
 
-export type AssessmentRubricCriterion = InferSelectModel<
-  typeof assessmentRubricCriterion
->;
-
 export type Assessment = InferSelectModel<typeof assessment>;
 
 export type AssessmentInvitation = InferSelectModel<
@@ -148,10 +142,6 @@ export type AssessmentPullRequestReview = InferSelectModel<
 >;
 
 export type AssessmentCheckRun = InferSelectModel<typeof assessmentCheckRun>;
-
-export type AssessmentHumanReview = InferSelectModel<
-  typeof assessmentHumanReview
->;
 
 export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;
 

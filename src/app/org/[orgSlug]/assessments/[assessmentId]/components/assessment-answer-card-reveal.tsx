@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import { ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS } from "@/lib/constants/assessments";
+import { cn } from "@/lib/helpers/common/cn";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 
 // /////////////////////////////////////////////
@@ -12,6 +13,8 @@ import { BlurFade } from "@/shadcn-components/blur-fade";
 type AssessmentAnswerCardRevealProps = {
   /** The card's place on the board, counting from 0, which sets its delay. */
   position: number;
+  /** Spans both board columns, so an odd card out never leaves an empty cell. */
+  isFullWidth: boolean;
   children: ReactNode;
 };
 
@@ -24,10 +27,12 @@ type AssessmentAnswerCardRevealProps = {
 /** Fade one answer card up as the overview loads, a beat after the one before it. */
 export function AssessmentAnswerCardReveal({
   position,
+  isFullWidth,
   children,
 }: AssessmentAnswerCardRevealProps) {
   const prefersReducedMotion = useReducedMotion();
-  if (prefersReducedMotion) return <div className="grid">{children}</div>;
+  const className = cn("grid", isFullWidth && "lg:col-span-2");
+  if (prefersReducedMotion) return <div className={className}>{children}</div>;
 
   return (
     // The grid wrapper lets the card stretch to its row's height, so paired
@@ -36,7 +41,7 @@ export function AssessmentAnswerCardReveal({
       direction="up"
       offset={8}
       delay={position * ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS}
-      className="grid"
+      className={className}
     >
       {children}
     </BlurFade>

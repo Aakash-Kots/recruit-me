@@ -30,7 +30,6 @@ function buildBrief(
     startWindowHours: null,
     enabledEvals: [AssessmentEval.CodeQuality],
     version: 1,
-    criterionCount: 5,
     firstIssuedAt: null,
     updatedAt: new Date("2026-09-12T12:00:00Z"),
   };

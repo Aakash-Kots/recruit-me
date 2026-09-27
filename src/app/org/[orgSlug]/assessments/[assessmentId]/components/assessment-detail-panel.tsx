@@ -16,7 +16,6 @@ import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
-import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { RefreshAtInstant } from "@/shared-components/refresh-at-instant";
@@ -94,7 +93,6 @@ export async function AssessmentDetailPanel({
           detail={detail}
           dashboardPromise={loadBusinessAssessmentDashboard(scope)}
           pullRequestsPromise={listAssessmentPullRequestViews(scope)}
-          boardPromise={loadAssessmentHumanReview(scope)}
           briefPromise={loadBrief({
             organizationId: workspace.organizationId,
             actorUserId: workspace.userId,

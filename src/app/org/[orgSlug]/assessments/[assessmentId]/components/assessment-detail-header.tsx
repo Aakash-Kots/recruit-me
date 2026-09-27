@@ -1,12 +1,8 @@
 import { GithubLogo } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { AssessmentActionsMenu } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-actions-menu";
-import { SectionSheetButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
-import {
-  AssessmentDetailSection,
-  AssessmentStatus,
-  DashboardAudience,
-} from "@/lib/enums/assessments";
+import { CompleteAssessmentDialog } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/complete-assessment-dialog";
+import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
 import {
   buildOrgBriefRoute,
@@ -76,7 +72,7 @@ function LeadStage({ orgSlug, detail }: LeadStageProps) {
 }
 
 // Brief, version, role, stage and repository on one line: what was asked, which
-// rubric scores it, what it is for, where the candidate stands, and where the code lives.
+// edit of it was sent, what it is for, where the candidate stands, and where the code lives.
 function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -174,9 +170,11 @@ export function AssessmentDetailHeader({
             </Link>
           </Button>
           {detail.status === AssessmentStatus.Submitted ? (
-            <SectionSheetButton section={AssessmentDetailSection.Review}>
-              Score
-            </SectionSheetButton>
+            <CompleteAssessmentDialog
+              organizationId={organizationId}
+              assessmentId={detail.id}
+              stages={detail.stages}
+            />
           ) : null}
           {canCancel ? (
             <AssessmentActionsMenu

@@ -1,12 +1,8 @@
-import { and, count, desc, eq, notInArray, sql } from "drizzle-orm";
+import { count, desc, eq, notInArray, sql } from "drizzle-orm";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import type { AssessmentBriefListItem } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import {
-  assessment,
-  assessmentBrief,
-  assessmentRubricCriterion,
-} from "@/server/db/schema";
+import { assessment, assessmentBrief } from "@/server/db/schema";
 import { toAssessmentBriefSummary } from "@/server/services/assessment-briefs/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -24,7 +20,7 @@ type ListBriefsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Every brief in a workspace, newest first, with its rubric size and how often it has been sent. */
+/** Every brief in a workspace, newest first, with how often it has been sent. */
 export async function listBriefs({
   organizationId,
   actorUserId,
@@ -43,25 +39,6 @@ export async function listBriefs({
     .orderBy(desc(assessmentBrief.createdAt));
   if (rows.length === 0) return [];
 
-  // Joined on the version as well as the id, because superseded generations of
-  // a rubric stay in the table and would otherwise be counted too.
-  const criterionCounts = await database
-    .select({ briefId: assessmentRubricCriterion.briefId, total: count() })
-    .from(assessmentRubricCriterion)
-    .innerJoin(
-      assessmentBrief,
-      and(
-        eq(assessmentBrief.id, assessmentRubricCriterion.briefId),
-        eq(assessmentBrief.version, assessmentRubricCriterion.briefVersion),
-      ),
-    )
-    .where(eq(assessmentBrief.organizationId, organizationId))
-    .groupBy(assessmentRubricCriterion.briefId);
-
-  const criterionCountByBrief = new Map(
-    criterionCounts.map((row) => [row.briefId, row.total]),
-  );
-
   const issueCounts = await database
     .select({
       briefId: assessment.briefId,
@@ -79,10 +56,7 @@ export async function listBriefs({
   return rows.map((row) => {
     const issueCount = issueCountsByBrief.get(row.id);
     return {
-      ...toAssessmentBriefSummary({
-        row,
-        criterionCount: criterionCountByBrief.get(row.id) ?? 0,
-      }),
+      ...toAssessmentBriefSummary(row),
       issuedCount: issueCount?.issued ?? 0,
       liveCount: issueCount?.live ?? 0,
     };

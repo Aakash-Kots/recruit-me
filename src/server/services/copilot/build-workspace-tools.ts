@@ -48,7 +48,6 @@ import type { LeadTimelineEntry } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
-import { findHumanReviewedAssessmentIds } from "@/server/services/assessments/helpers";
 import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
 import { listOrganizationAssessments } from "@/server/services/assessments/list-organization-assessments";
 import { listWorkspaceCandidates } from "@/server/services/candidates/list-workspace-candidates";
@@ -419,7 +418,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetBrief,
       description:
-        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline, the start of its body and its rubric headings.",
+        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline and the start of its body.",
       inputSchema: copilotBriefInputSchema,
       execute: async (input): Promise<CopilotBriefDetail> => {
         const detail = await loadBrief({
@@ -438,7 +437,6 @@ export function buildWorkspaceTools({
           deadlineDays: detail.brief.deadlineDays,
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),
           bodyTruncated: detail.body.length > COPILOT_BRIEF_BODY_MAX_CHARS,
-          rubricHeadings: detail.criteria.map((criterion) => criterion.title),
         };
       },
     }),
@@ -558,7 +556,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListAssessments,
       description:
-        "List this workspace's assessments, most recent activity first, each with its candidate, brief, status, environment, due date and whether a reviewer has scored it. Filter by status, brief, activity in the last N days, or needsHumanReview for submitted work nobody has scored yet.",
+        "List this workspace's assessments, most recent activity first, each with its candidate, brief, status, environment, due date and submission time. Filter by status, brief, or activity in the last N days.",
       inputSchema: listAssessmentsInputSchema,
       execute: async (input): Promise<CopilotAssessmentList> => {
         const assessments = await listOrganizationAssessments({
@@ -570,17 +568,12 @@ export function buildWorkspaceTools({
             input.updatedWithinDays === null
               ? undefined
               : new Date(now.getTime() - input.updatedWithinDays * MS_PER_DAY),
-          needsHumanReview: input.needsHumanReview ?? false,
           database,
         });
         const page = assessments.slice(
           0,
           input.limit ?? COPILOT_LIST_LIMIT_DEFAULT,
         );
-        const reviewedIds = await findHumanReviewedAssessmentIds({
-          assessmentIds: page.map((entry) => entry.id),
-          database,
-        });
         return {
           assessments: page.map((entry) => ({
             assessmentId: entry.id,
@@ -592,7 +585,6 @@ export function buildWorkspaceTools({
             dueAt: entry.dueAt?.toISOString() ?? null,
             isOverdue: entry.isOverdue,
             submittedAt: entry.milestones.submittedAt?.toISOString() ?? null,
-            hasHumanReview: reviewedIds.has(entry.id),
             updatedAt: entry.updatedAt.toISOString(),
           })),
           totalCount: assessments.length,

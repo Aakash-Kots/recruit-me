@@ -490,9 +490,9 @@ export function BriefEditor({ organizationId, detail }: BriefEditorProps) {
 
         {detail.brief.firstIssuedAt === null ? null : (
           <AlertBanner tone={StatusTone.Gray} icon={Info}>
-            This brief has been issued. Saving creates version{" "}
-            {detail.brief.version + 1}; assessments already sent keep version{" "}
-            {detail.brief.version}.
+            This brief has been issued. Saving makes it version{" "}
+            {detail.brief.version + 1}; assessments already sent stay marked as
+            version {detail.brief.version} but read the new text.
           </AlertBanner>
         )}
       </div>

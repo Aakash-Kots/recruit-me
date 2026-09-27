@@ -684,7 +684,6 @@ export type CopilotBriefDetail = {
   deadlineDays: number;
   body: string;
   bodyTruncated: boolean;
-  rubricHeadings: string[];
 };
 
 /** Where a candidate stands in one role, as the candidate tools list it. */
@@ -846,8 +845,6 @@ export type CopilotAssessmentRow = {
   dueAt: string | null;
   isOverdue: boolean;
   submittedAt: string | null;
-  /** Whether any reviewer has scored it yet. */
-  hasHumanReview: boolean;
   updatedAt: string;
 };
 

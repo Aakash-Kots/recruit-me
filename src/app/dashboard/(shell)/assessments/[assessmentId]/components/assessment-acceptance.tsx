@@ -172,8 +172,8 @@ export function AssessmentAcceptance({
       )}
 
       <p className="text-muted-foreground text-sm text-pretty">
-        Using AI tools is expected. The rubric asks about your reasoning, so be
-        ready to explain the choices behind what you submit.
+        Using AI tools is expected. How you work with them counts, so be ready
+        to explain the choices behind what you submit.
       </p>
 
       {timedFormat === null ? null : (

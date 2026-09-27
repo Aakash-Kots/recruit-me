@@ -22,7 +22,6 @@ import { requireWorkspace } from "@/server/organizations";
 import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
-import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
 import { loadCandidatePerson } from "@/server/services/candidates/load-candidate-person";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
@@ -47,15 +46,6 @@ type StartAssessmentReadsInput = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const REVIEWABLE_ASSESSMENT_STATUSES: readonly AssessmentStatus[] = [
-  AssessmentStatus.Submitted,
-  AssessmentStatus.Completed,
-];
-
-// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
@@ -69,9 +59,6 @@ function startAssessmentReads({
   return {
     assessment,
     dashboard: loadBusinessAssessmentDashboard(input),
-    review: REVIEWABLE_ASSESSMENT_STATUSES.includes(assessment.status)
-      ? loadAssessmentHumanReview(input)
-      : null,
   };
 }
 
@@ -163,7 +150,7 @@ export async function CandidatePersonPanel({
               <EmptyState
                 icon={ClipboardText}
                 title="No assessments yet"
-                description="Issued assessments show their progress and review here."
+                description="Issued assessments show their progress here."
                 placement={EmptyStatePlacement.InBox}
               />
             </ListBox>

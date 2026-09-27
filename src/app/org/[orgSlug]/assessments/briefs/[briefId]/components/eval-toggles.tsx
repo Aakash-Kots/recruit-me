@@ -126,8 +126,7 @@ export function EvalToggles({
         <div className="flex min-w-0 flex-col py-1">
           <h2 className="text-sm font-semibold">Evals</h2>
           <p className="text-muted-foreground text-xs text-pretty">
-            Platform-standard judgements run on every submission, alongside
-            your rubric.
+            Platform-standard judgements run on every submission.
           </p>
         </div>
       </ListBoxHeader>

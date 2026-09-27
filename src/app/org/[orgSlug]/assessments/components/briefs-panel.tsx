@@ -50,7 +50,7 @@ export async function BriefsPanel({ orgSlug }: BriefsPanelProps) {
           <EmptyState
             icon={ClipboardText}
             title="No briefs yet"
-            description="A brief is the project you ask candidates to build, and the rubric you will score it against. Write one, then send it to a lead."
+            description="A brief is the project you ask candidates to build. Write one, then send it to a lead."
             action={createBriefForm}
             placement={EmptyStatePlacement.InBox}
           />

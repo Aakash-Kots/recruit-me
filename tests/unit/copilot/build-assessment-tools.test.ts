@@ -100,10 +100,10 @@ function toolNamed(
 // /////////////////////////////////////////////
 
 describe("buildAssessmentTools", () => {
-  test("registers all eleven tools regardless of any assessment", () => {
+  test("registers all ten tools regardless of any assessment", () => {
     const { tools } = buildTools([]);
 
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(10);
     expect(
       tools.some((tool) => tool.name === CopilotToolName.SearchWorkspace),
     ).toBe(false);

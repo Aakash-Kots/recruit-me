@@ -1252,10 +1252,10 @@ export const assessmentBrief = pgTable(
         "engineering_process",
         "runnability",
       ]),
-    // Bumped on any edit after the first issue; criteria and assessments pin it.
+    // Bumped on any edit after the first issue; assessments pin it.
     version: integer("version").notNull().default(1),
     // Stamped when a brief is first issued. Non-null is the whole versioning
-    // trigger: an edit after it copies the criteria forward under a new version.
+    // trigger: an edit after it bumps the version.
     firstIssuedAt: timestamp("first_issued_at"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
@@ -1274,35 +1274,6 @@ export const assessmentBrief = pgTable(
     check(
       "assessment_brief_timed_time_limit_check",
       sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
-    ),
-  ],
-);
-
-// Rows rather than a JSON blob on the brief, because scoring joins on the
-// criterion id. A row is never rewritten across versions: an edit to an issued
-// brief inserts a whole new generation, so every reader must filter by
-// `briefVersion` as well as `briefId`.
-export const assessmentRubricCriterion = pgTable(
-  "assessment_rubric_criterion",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    briefId: text("brief_id")
-      .notNull()
-      .references(() => assessmentBrief.id, { onDelete: "cascade" }),
-    briefVersion: integer("brief_version").notNull(),
-    title: text("title").notNull(),
-    description: text("description").notNull(),
-    // Summing to whatever the company likes; shares are normalized at read time.
-    weight: integer("weight").notNull(),
-    position: integer("position").notNull(),
-  },
-  (table) => [
-    uniqueIndex("assessment_rubric_criterion_brief_version_position_idx").on(
-      table.briefId,
-      table.briefVersion,
-      table.position,
     ),
   ],
 );
@@ -2311,42 +2282,6 @@ export const assessmentCheckRun = pgTable(
       table.assessmentRepositoryId,
       table.headSha,
     ),
-  ],
-);
-
-// One row per reviewer per criterion, so two reviewers disagreeing stays visible
-// rather than collapsing into an average nobody wrote. The criterion reference
-// restricts on delete: a score whose criterion vanished cannot be read back.
-export const assessmentHumanReview = pgTable(
-  "assessment_human_review",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    reviewerUserId: text("reviewer_user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    criterionId: text("criterion_id")
-      .notNull()
-      .references(() => assessmentRubricCriterion.id, { onDelete: "restrict" }),
-    score: integer("score").notNull(),
-    comment: text("comment"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex("assessment_human_review_assessment_reviewer_criterion_idx").on(
-      table.assessmentId,
-      table.reviewerUserId,
-      table.criterionId,
-    ),
-    index("assessment_human_review_assessment_idx").on(table.assessmentId),
   ],
 );
 

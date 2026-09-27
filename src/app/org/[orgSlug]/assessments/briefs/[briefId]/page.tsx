@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Brief · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** One brief: its prose, its rubric, and what a candidate would read. */
+/** One brief: its prose, its evals, and what a candidate would read. */
 export default async function BriefPage({ params }: BriefPageProps) {
   const { orgSlug, briefId } = await params;
 

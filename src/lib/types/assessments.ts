@@ -30,13 +30,6 @@ import type {
 /* Types */
 // /////////////////////////////////////////////
 
-/** One criterion of the rubric every new brief is seeded with. */
-export type DefaultRubricCriterion = {
-  title: string;
-  description: string;
-  weight: number;
-};
-
 // The company name is interpolated at render rather than stored, so one entry
 // serves every workspace.
 /** One version of what a candidate is told the company will and will not see. */
@@ -53,17 +46,6 @@ export type TemplateRepositoryCheck = {
   ownerLogin: string;
   isPrivate: boolean;
   defaultBranch: string;
-};
-
-/** One rubric criterion as the editor and the score sheets render it. */
-export type RubricCriterionView = {
-  id: string;
-  title: string;
-  description: string;
-  weight: number;
-  position: number;
-  /** The weight as a fraction of the rubric's total, between 0 and 1. */
-  weightShare: number;
 };
 
 /** One brief as the list page renders it. */
@@ -84,7 +66,6 @@ export type AssessmentBriefSummary = {
   /** The evals pinned onto every assessment issued from here on. */
   enabledEvals: AssessmentEval[];
   version: number;
-  criterionCount: number;
   /** Null until the brief has been issued at least once; editing then versions. */
   firstIssuedAt: Date | null;
   updatedAt: Date;
@@ -111,7 +92,6 @@ export type AssessmentTabCounts = {
 export type AssessmentBriefDetail = {
   brief: AssessmentBriefSummary;
   body: string;
-  criteria: RubricCriterionView[];
 };
 
 // The six milestone timestamps, exactly the set the disclosure promises the
@@ -238,7 +218,6 @@ export type AssessmentTimeWindow = {
 
 /** What decides which sections of the assessment detail page render. */
 export type ListAssessmentDetailSectionsInput = {
-  status: AssessmentStatus;
   workbench: AvailableWorkbenchDisclosure | null;
 };
 
@@ -717,49 +696,6 @@ export type AssessmentDashboardBehavioral = {
 export type AssessmentDashboard =
   | AssessmentDashboardV1
   | AssessmentDashboardBehavioral;
-
-// /////////////////////////////////////////////
-/* Human review read models */
-// /////////////////////////////////////////////
-
-/** One reviewer's score against one criterion. */
-export type AssessmentHumanReviewScore = {
-  criterionId: string;
-  score: number;
-  comment: string | null;
-};
-
-// A weighted mean is null unless the reviewer covered every criterion: the
-// shares sum to less than one otherwise, so a partial mean reads low.
-/** One reviewer's whole sheet. */
-export type AssessmentHumanReviewSummary = {
-  reviewerUserId: string;
-  reviewerName: string;
-  scores: readonly AssessmentHumanReviewScore[];
-  weightedScore: number | null;
-  isComplete: boolean;
-};
-
-/** Everything the review page renders: the rubric, every sheet, and the actor's own. */
-export type AssessmentHumanReviewBoard = {
-  criteria: readonly RubricCriterionView[];
-  reviewers: readonly AssessmentHumanReviewSummary[];
-  /** The signed-in reviewer's own scores, seeding the form. */
-  ownScores: readonly AssessmentHumanReviewScore[];
-  /** The mean of the complete sheets, or null when no sheet is complete. */
-  overallWeightedMean: number | null;
-  /** Whether some single reviewer covered every criterion, which gates completion. */
-  hasCompleteScoreSet: boolean;
-};
-
-/** One rubric criterion's mean score across every reviewer who scored it. */
-export type RubricCriterionMean = {
-  criterionId: string;
-  title: string;
-  /** Null when nobody has scored the criterion yet. */
-  mean: number | null;
-  scoredCount: number;
-};
 
 // /////////////////////////////////////////////
 /* Clock and invitation types */

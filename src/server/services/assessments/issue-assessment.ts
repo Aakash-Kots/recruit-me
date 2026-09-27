@@ -58,10 +58,9 @@ type IssueAssessmentInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The brief version is pinned here so a later edit to the brief cannot change
-// what this candidate was asked to build or scored against. Stamping the brief's
-// firstIssuedAt on the first issue is the PR-05 versioning trigger: from now on
-// an edit copies the rubric forward under a new version rather than rewriting it.
+// The brief version is pinned here so the assessment records which edit of the
+// brief this candidate was asked to build. Stamping the brief's firstIssuedAt on
+// the first issue is the versioning trigger: from now on an edit bumps the version.
 /** Issue an active brief to a lead, creating an invited assessment. */
 export async function issueAssessment({
   organizationId,

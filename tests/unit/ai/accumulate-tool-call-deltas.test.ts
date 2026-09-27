@@ -59,13 +59,13 @@ describe("accumulateToolCallDeltas", () => {
       [fragment(0, { id: "call_a", name: "list_commits", args: "{}" })],
     );
     const second = accumulateToolCallDeltas(first, [
-      fragment(1, { id: "call_b", name: "get_human_review", args: "{}" }),
+      fragment(1, { id: "call_b", name: "get_pull_requests", args: "{}" }),
     ]);
 
     expect(second).toHaveLength(2);
     expect(second[1]).toEqual({
       id: "call_b",
-      name: "get_human_review",
+      name: "get_pull_requests",
       arguments: "{}",
     });
   });
