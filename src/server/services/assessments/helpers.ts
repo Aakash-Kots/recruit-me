@@ -28,6 +28,7 @@ import {
   assessmentRepository,
   candidateProfile,
   githubAppInstallation,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
 import type {
@@ -338,14 +339,22 @@ export async function readAssessmentSummaries({
   ];
 
   const briefRows = await database
-    .select({
-      id: assessmentBrief.id,
-      title: assessmentBrief.title,
-      expectedHours: assessmentBrief.expectedHours,
-    })
+    .select({ id: assessmentBrief.id, title: assessmentBrief.title })
     .from(assessmentBrief)
     .where(inArray(assessmentBrief.id, briefIds));
   const briefById = new Map(briefRows.map((row) => [row.id, row] as const));
+
+  const hostedRows = await database
+    .select({ id: roleAssessment.id, expectedHours: roleAssessment.expectedHours })
+    .from(roleAssessment)
+    .where(
+      inArray(roleAssessment.id, [
+        ...new Set(rows.map((row) => row.roleAssessmentId)),
+      ]),
+    );
+  const expectedHoursById = new Map(
+    hostedRows.map((row) => [row.id, row.expectedHours] as const),
+  );
 
   const candidateRows = await database
     .select({ id: candidateProfile.id, name: user.name })
@@ -381,7 +390,8 @@ export async function readAssessmentSummaries({
       briefId: row.briefId,
       briefTitle: brief?.title ?? "",
       briefVersion: row.briefVersion,
-      expectedHours: brief?.expectedHours ?? 0,
+      roleAssessmentId: row.roleAssessmentId,
+      expectedHours: expectedHoursById.get(row.roleAssessmentId) ?? 0,
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
       environment: toAssessmentEnvironment(row.environment),
       format,

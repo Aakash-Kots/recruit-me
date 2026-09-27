@@ -24,6 +24,15 @@ export class BriefNotActiveError extends AppError {
   }
 }
 
+// Issuing is held to the role's briefs, so every assessment on a role is one of
+// the briefs that role gives out when it was issued.
+/** The brief is not one the lead's role gives out. */
+export class BriefNotOnRoleError extends AppError {
+  constructor(message = "That brief isn't one this role gives out") {
+    super("BRIEF_NOT_ON_ROLE", message);
+  }
+}
+
 /** The template repository cannot be used to generate assessment repositories. */
 export class TemplateRepositoryInvalidError extends AppError {
   constructor(message = "That template repository cannot be used") {

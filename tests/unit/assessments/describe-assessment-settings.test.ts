@@ -1,0 +1,73 @@
+import { describe, expect, test } from "vitest";
+import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AssessmentEnvironment, AssessmentFormat } from "@/lib/enums/assessments";
+import {
+  describeAssessmentSettings,
+  describeAssessmentTimeBudget,
+} from "@/lib/helpers/assessments/describe-assessment-settings";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Fixtures */
+// /////////////////////////////////////////////
+
+const TAKE_HOME: RoleAssessmentSettings = {
+  ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  expectedHours: 6,
+  deadlineDays: 7,
+  environment: AssessmentEnvironment.Workbench,
+};
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("describeAssessmentSettings", () => {
+  test("lists hours, days and environment", () => {
+    expect(describeAssessmentSettings(TAKE_HOME)).toEqual([
+      "~6h",
+      "7 days",
+      "Browser workbench",
+    ]);
+  });
+
+  test("names the candidate's own machine for local assessments", () => {
+    const settings = describeAssessmentSettings({
+      ...TAKE_HOME,
+      environment: AssessmentEnvironment.Local,
+    });
+
+    expect(settings[2]).toBe("Their own machine");
+  });
+});
+
+describe("describeAssessmentTimeBudget", () => {
+  test("uses the singular for one day", () => {
+    expect(describeAssessmentTimeBudget({ ...TAKE_HOME, deadlineDays: 1 })).toEqual([
+      "~6h",
+      "1 day",
+    ]);
+  });
+
+  test("states a timed limit and start window in place of hours and days", () => {
+    expect(
+      describeAssessmentTimeBudget({
+        ...TAKE_HOME,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 90,
+        startWindowHours: 72,
+      }),
+    ).toEqual(["90 min timed", "start within 3 days"]);
+  });
+
+  test("falls back to the invitation expiry when a timed one has no window", () => {
+    expect(
+      describeAssessmentTimeBudget({
+        ...TAKE_HOME,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 60,
+        startWindowHours: null,
+      }),
+    ).toEqual(["60 min timed", "start before invite expires"]);
+  });
+});

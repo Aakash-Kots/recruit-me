@@ -13,7 +13,7 @@ describe("readCandidatesUrlState", () => {
       readCandidatesUrlState({
         scope: undefined,
         role: undefined,
-        stage: undefined,
+        status: undefined,
         query: undefined,
       }),
     ).toEqual({ scope: CandidateLeadScope.Active, query: "" });
@@ -24,23 +24,23 @@ describe("readCandidatesUrlState", () => {
       readCandidatesUrlState({
         scope: "archived",
         role: undefined,
-        stage: undefined,
+        status: undefined,
         query: undefined,
       }).scope,
     ).toBe(CandidateLeadScope.Active);
   });
 
-  test("folds the role and stage params into the filter box query", () => {
+  test("folds the role and status params into the filter box query", () => {
     expect(
       readCandidatesUrlState({
         scope: CandidateLeadScope.All,
         role: "backend,platform",
-        stage: "take-home",
+        status: "hired",
         query: "ada",
       }),
     ).toEqual({
       scope: CandidateLeadScope.All,
-      query: "role=backend,platform stage=take-home ada",
+      query: "role=backend,platform status=hired ada",
     });
   });
 });
@@ -55,14 +55,14 @@ describe("buildCandidatesSearchParams", () => {
   test("round-trips through readCandidatesUrlState", () => {
     const urlState = {
       scope: CandidateLeadScope.All,
-      query: "role=backend stage=take-home,offer ada",
+      query: "role=backend status=hired,rejected ada",
     };
     const params = new URLSearchParams(buildCandidatesSearchParams(urlState));
     expect(
       readCandidatesUrlState({
         scope: params.get("scope") ?? undefined,
         role: params.get("role") ?? undefined,
-        stage: params.get("stage") ?? undefined,
+        status: params.get("status") ?? undefined,
         query: params.get("q") ?? undefined,
       }),
     ).toEqual(urlState);

@@ -20,12 +20,12 @@ import type {
 export function readCandidatesUrlState({
   scope,
   role,
-  stage,
+  status,
   query,
 }: CandidatesRawSearchParams): CandidatesUrlState {
   const rawQuery = [
     role === undefined ? "" : `${CandidatesFilterKey.Role}=${role}`,
-    stage === undefined ? "" : `${CandidatesFilterKey.Stage}=${stage}`,
+    status === undefined ? "" : `${CandidatesFilterKey.Status}=${status}`,
     query ?? "",
   ].join(" ");
 

@@ -1,4 +1,8 @@
-import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import {
+  LeadAssessmentMilestone,
+  LeadSource,
+  LeadStatus,
+} from "@/lib/enums/leads";
 import { StatusTone } from "@/lib/enums/status";
 import type { StatePillTone } from "@/lib/types/status";
 
@@ -29,14 +33,23 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   [LeadSource.Copilot]: "Copilot",
 };
 
-// A lead in any of these has left the board; it is listed under Closed and
-// cannot be moved until it is reopened.
-/** The statuses that end a lead's run through a role. */
+/** The decisions that end a lead's run through a role. */
 export const LEAD_TERMINAL_STATUSES: readonly LeadStatus[] = [
   LeadStatus.Hired,
   LeadStatus.Rejected,
   LeadStatus.Withdrawn,
 ];
+
+/** Past-tense copy for each assessment step a lead's timeline marks. */
+export const LEAD_ASSESSMENT_MILESTONE_LABELS: Record<
+  LeadAssessmentMilestone,
+  string
+> = {
+  [LeadAssessmentMilestone.Sent]: "sent",
+  [LeadAssessmentMilestone.Started]: "started",
+  [LeadAssessmentMilestone.Submitted]: "submitted",
+  [LeadAssessmentMilestone.Completed]: "completed",
+};
 
 /** Longest note body accepted, in characters. */
 export const LEAD_NOTE_MAX_CHARACTERS = 4000;

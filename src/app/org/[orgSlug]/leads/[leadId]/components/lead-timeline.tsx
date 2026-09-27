@@ -1,38 +1,76 @@
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import Link from "next/link";
+import {
+  LEAD_ASSESSMENT_MILESTONE_LABELS,
+  LEAD_STATUS_LABELS,
+} from "@/lib/constants/leads";
 import { LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/leads";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
-import type { LeadTransitionEntry } from "@/lib/types/leads";
+import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import type { LeadTimelineEntry } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type LeadTimelineProps = {
-  entries: LeadTransitionEntry[];
+  orgSlug: string;
+  entries: LeadTimelineEntry[];
+};
+
+type LeadTimelineEntryLineProps = {
+  orgSlug: string;
+  entry: LeadTimelineEntry;
 };
 
 // /////////////////////////////////////////////
-/* Helpers */
+/* Sub-components */
 // /////////////////////////////////////////////
 
-// A stage can be deleted long after the move that went through it, and the
-// history is kept rather than rewritten, so the name is sometimes gone.
-/** A stage name, or what to call one that no longer exists. */
-function toStageLabel(stageName: string | null): string {
-  return stageName ?? "a removed stage";
-}
-
-/** What one move or outcome says happened. */
-function toEntryDescription(entry: LeadTransitionEntry): string {
+function LeadTimelineEntryLine({ orgSlug, entry }: LeadTimelineEntryLineProps) {
   switch (entry.kind) {
     case LeadTimelineEntryKind.Created:
-      return `Added to ${toStageLabel(entry.stageName)}`;
-    case LeadTimelineEntryKind.StageChanged:
-      return `${toStageLabel(entry.fromStageName)} → ${toStageLabel(entry.toStageName)}`;
+      return (
+        <>
+          <span className="text-sm">Added to the role</span>
+          <span className="text-muted-foreground font-mono text-xs">
+            {entry.actorName ?? "Someone no longer in the workspace"} ·{" "}
+            {formatCalendarDate(entry.occurredAt)}
+          </span>
+        </>
+      );
+    case LeadTimelineEntryKind.Assessment:
+      return (
+        <>
+          <span className="text-sm">
+            <Link
+              href={buildOrgAssessmentRoute({
+                slug: orgSlug,
+                assessmentId: entry.assessmentId,
+              })}
+              className="hover:text-primary cursor-pointer transition-colors"
+            >
+              {entry.briefTitle}
+            </Link>{" "}
+            assessment {LEAD_ASSESSMENT_MILESTONE_LABELS[entry.milestone]}
+          </span>
+          <span className="text-muted-foreground font-mono text-xs">
+            {formatCalendarDate(entry.occurredAt)}
+          </span>
+        </>
+      );
     case LeadTimelineEntryKind.StatusChanged:
-      return entry.status === LeadStatus.Active
-        ? "Reopened"
-        : `Marked ${LEAD_STATUS_LABELS[entry.status].toLowerCase()}`;
+      return (
+        <>
+          <span className="text-sm">
+            {entry.status === LeadStatus.Active
+              ? "Reopened"
+              : `Marked ${LEAD_STATUS_LABELS[entry.status].toLowerCase()}`}
+          </span>
+          <span className="text-muted-foreground font-mono text-xs">
+            {formatCalendarDate(entry.occurredAt)}
+          </span>
+        </>
+      );
   }
 }
 
@@ -40,19 +78,15 @@ function toEntryDescription(entry: LeadTransitionEntry): string {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Every move and outcome on this lead, newest first. */
-export function LeadTimeline({ entries }: LeadTimelineProps) {
+/** When the lead was added, each assessment step it reached, and its decision, newest first. */
+export function LeadTimeline({ orgSlug, entries }: LeadTimelineProps) {
   if (entries.length === 0) return null;
 
   return (
     <ol className="flex flex-col gap-3">
       {entries.map((entry) => (
         <li key={entry.id} className="flex flex-col gap-0.5">
-          <span className="text-sm">{toEntryDescription(entry)}</span>
-          <span className="text-muted-foreground font-mono text-xs">
-            {entry.actorName ?? "Someone no longer in the workspace"} ·{" "}
-            {formatCalendarDate(entry.occurredAt)}
-          </span>
+          <LeadTimelineEntryLine orgSlug={orgSlug} entry={entry} />
         </li>
       ))}
     </ol>

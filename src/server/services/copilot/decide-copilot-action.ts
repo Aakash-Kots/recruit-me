@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays } from "date-fns";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import {
@@ -9,9 +9,15 @@ import {
   CopilotActionStatus,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { LeadSource } from "@/lib/enums/leads";
-import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import {
+  AssessmentNotFoundError,
+  BriefNotFoundError,
+} from "@/lib/errors/assessments";
 import { AppError } from "@/lib/errors/common";
 import {
   CopilotActionNotFoundError,
@@ -19,8 +25,12 @@ import {
   CopilotReadOnlyError,
 } from "@/lib/errors/copilot";
 import { LeadNotFoundError } from "@/lib/errors/leads";
-import { RoleNotFoundError } from "@/lib/errors/roles";
+import {
+  RoleAssessmentNotFoundError,
+  RoleNotFoundError,
+} from "@/lib/errors/roles";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
@@ -31,8 +41,21 @@ import type {
   CopilotActionView,
 } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { copilotAction } from "@/server/db/schema";
-import type { Assessment, Role } from "@/server/db/types";
+import {
+  assessmentBrief,
+  copilotAction,
+  roleAssessment,
+} from "@/server/db/schema";
+import type {
+  Assessment,
+  AssessmentBrief,
+  Role,
+  RoleAssessment,
+} from "@/server/db/types";
+import { createBrief } from "@/server/services/assessment-briefs/create-brief";
+import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
+import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
+import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
 import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
@@ -44,15 +67,16 @@ import {
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
-import { moveLead } from "@/server/services/leads/move-lead";
 import { setLeadStatus } from "@/server/services/leads/set-lead-status";
+import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
 import { createRole } from "@/server/services/roles/create-role";
 import {
   findRoleForOrganization,
-  listRoleStageSummaries,
+  toRoleAssessmentSummary,
 } from "@/server/services/roles/helpers";
+import { removeRoleAssessment } from "@/server/services/roles/remove-role-assessment";
 import { updateRole } from "@/server/services/roles/update-role";
-import { updateRoleStages } from "@/server/services/roles/update-role-stages";
+import { updateRoleAssessment } from "@/server/services/roles/update-role-assessment";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -100,6 +124,20 @@ type AssertRoleUnchangedInput = {
   database: DbOrTransaction;
 };
 
+type AssertBriefUnchangedInput = {
+  organizationId: string;
+  briefId: string;
+  preview: CopilotActionPreview;
+  database: DbOrTransaction;
+};
+
+type AssertRoleAssessmentUnchangedInput = {
+  organizationId: string;
+  roleAssessmentId: string;
+  preview: CopilotActionPreview;
+  database: DbOrTransaction;
+};
+
 type AssertAssessmentUnchangedInput = {
   organizationId: string;
   assessmentId: string;
@@ -133,9 +171,9 @@ async function readCopilotAction({
   return toCopilotActionView(row);
 }
 
-// The services would happily apply a move from wherever the lead now stands, which
+// The service would happily apply a status from wherever the lead now stands, which
 // is not the change the recruiter was shown, so the card's snapshot is checked first.
-/** Refuse a move, status change or completing move whose lead no longer matches the card. */
+/** Refuse a status change whose lead no longer matches the card. */
 async function assertLeadUnchanged({
   organizationId,
   leadId,
@@ -144,15 +182,6 @@ async function assertLeadUnchanged({
 }: AssertLeadUnchangedInput): Promise<void> {
   const row = await findLeadForOrganization({ organizationId, leadId, database });
   if (row === null) throw new LeadNotFoundError();
-  if (
-    (preview.kind === CopilotActionKind.MoveLeadStage ||
-      preview.kind === CopilotActionKind.CompleteAssessment) &&
-    row.currentStageId !== preview.fromStage.id
-  ) {
-    throw new CopilotActionStaleError(
-      `${preview.candidateName} has moved since this was proposed`,
-    );
-  }
   if (
     preview.kind === CopilotActionKind.SetLeadStatus &&
     toLeadStatus(row.status) !== preview.fromStatus
@@ -165,7 +194,7 @@ async function assertLeadUnchanged({
 
 // A role edit names only the fields it changes, so only those are checked: an edit
 // to another field since the proposal is kept, not reverted to the card's view.
-/** Refuse a role or stage edit whose role no longer matches the card, returning the row. */
+/** Refuse a role edit whose role no longer matches the card, returning the row. */
 async function assertRoleUnchanged({
   organizationId,
   roleId,
@@ -189,23 +218,70 @@ async function assertRoleUnchanged({
       );
     }
   }
-  if (preview.kind === CopilotActionKind.EditRoleStages) {
-    const stages = await listRoleStageSummaries({ roleId, database });
+  return row;
+}
+
+// Like a role edit, only the fields the card changes are checked, so an edit made
+// in the brief editor meanwhile to anything else is kept.
+/** Refuse a brief edit whose brief no longer matches the card, returning the row. */
+async function assertBriefUnchanged({
+  organizationId,
+  briefId,
+  preview,
+  database,
+}: AssertBriefUnchangedInput): Promise<AssessmentBrief> {
+  const row = await findBriefForOrganization({ organizationId, briefId, database });
+  if (row === null) throw new BriefNotFoundError();
+  if (preview.kind === CopilotActionKind.UpdateBrief) {
     const isStale =
-      stages.length !== preview.before.length ||
-      stages.some(
-        (stage, index) =>
-          stage.id !== preview.before[index]?.id ||
-          stage.name !== preview.before[index]?.name ||
-          stage.kind !== preview.before[index]?.kind,
-      );
+      (preview.title !== null && row.title !== preview.title.from) ||
+      (preview.body !== null && row.body !== preview.body.from) ||
+      (preview.stackTags !== null &&
+        row.stackTags.join("\n") !== preview.stackTags.from.join("\n"));
     if (isStale) {
       throw new CopilotActionStaleError(
-        `${preview.roleName}'s stages have changed since this was proposed`,
+        `${preview.briefTitle} has been edited since this was proposed`,
       );
     }
   }
   return row;
+}
+
+// The input carries the whole next settings, so any change since the card was
+// drawn would be overwritten, and every setting is checked rather than the changed ones.
+/** Refuse a role assessment edit whose settings no longer match the card, returning the row. */
+async function assertRoleAssessmentUnchanged({
+  organizationId,
+  roleAssessmentId,
+  preview,
+  database,
+}: AssertRoleAssessmentUnchangedInput): Promise<RoleAssessment> {
+  const [found] = await database
+    .select({ row: roleAssessment, brief: assessmentBrief })
+    .from(roleAssessment)
+    .innerJoin(assessmentBrief, eq(assessmentBrief.id, roleAssessment.briefId))
+    .where(
+      and(
+        eq(roleAssessment.id, roleAssessmentId),
+        eq(roleAssessment.organizationId, organizationId),
+        isNull(roleAssessment.archivedAt),
+      ),
+    )
+    .limit(1);
+  if (found === undefined) throw new RoleAssessmentNotFoundError();
+  if (preview.kind === CopilotActionKind.UpdateRoleAssessment) {
+    const current = toRoleAssessmentSummary(found).settings;
+    const drift = describeRoleAssessmentChanges({
+      from: preview.settings.from,
+      to: current,
+    });
+    if (drift.length > 0) {
+      throw new CopilotActionStaleError(
+        `${preview.briefTitle} on ${preview.roleName} has been changed since this was proposed`,
+      );
+    }
+  }
+  return found.row;
 }
 
 /** Refuse a cancel or completion whose assessment no longer matches the card, returning the row. */
@@ -230,20 +306,13 @@ async function assertAssessmentUnchanged({
       `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
     );
   }
-  if (preview.kind === CopilotActionKind.CompleteAssessment) {
-    if (status !== AssessmentStatus.Submitted) {
-      throw new CopilotActionStaleError(
-        `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
-      );
-    }
-    if (preview.toStage !== null) {
-      await assertLeadUnchanged({
-        organizationId,
-        leadId: row.leadId,
-        preview,
-        database,
-      });
-    }
+  if (
+    preview.kind === CopilotActionKind.CompleteAssessment &&
+    status !== AssessmentStatus.Submitted
+  ) {
+    throw new CopilotActionStaleError(
+      `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
+    );
   }
   return row;
 }
@@ -261,21 +330,6 @@ async function executeCopilotAction({
   database,
 }: ExecuteCopilotActionInput): Promise<CopilotActionOutcome> {
   switch (input.kind) {
-    case CopilotActionKind.MoveLeadStage:
-      await assertLeadUnchanged({
-        organizationId,
-        leadId: input.leadId,
-        preview,
-        database,
-      });
-      await moveLead({
-        organizationId,
-        actorUserId,
-        leadId: input.leadId,
-        toStageId: input.toStageId,
-        database,
-      });
-      return { kind: input.kind, leadId: input.leadId };
     case CopilotActionKind.SetLeadStatus:
       await assertLeadUnchanged({
         organizationId,
@@ -370,22 +424,6 @@ async function executeCopilotAction({
       });
       return { kind: input.kind, roleId: row.id };
     }
-    case CopilotActionKind.EditRoleStages:
-      await assertRoleUnchanged({
-        organizationId,
-        roleId: input.roleId,
-        preview,
-        database,
-      });
-      await updateRoleStages({
-        organizationId,
-        actorUserId,
-        roleId: input.roleId,
-        stages: input.stages,
-        reassignments: input.reassignments,
-        database,
-      });
-      return { kind: input.kind, roleId: input.roleId };
     case CopilotActionKind.CancelAssessment:
       await assertAssessmentUnchanged({
         organizationId,
@@ -413,7 +451,6 @@ async function executeCopilotAction({
         organizationId,
         actorUserId,
         assessmentId: input.assessmentId,
-        toStageId: input.toStageId,
         database,
       });
       return {
@@ -421,6 +458,108 @@ async function executeCopilotAction({
         assessmentId: input.assessmentId,
         leadId: row.leadId,
       };
+    }
+    case CopilotActionKind.CreateBrief: {
+      // The service starts every brief empty and titled, so the body lands in a
+      // second write, and activating waits until the body is there.
+      const created = await createBrief({
+        organizationId,
+        actorUserId,
+        title: input.title,
+        role: input.role ?? undefined,
+        database,
+      });
+      await updateBrief({
+        organizationId,
+        actorUserId,
+        briefId: created.id,
+        title: input.title,
+        body: input.body,
+        stackTags: input.stackTags,
+        templateRepositoryFullName: null,
+        database,
+      });
+      const status = input.activate
+        ? (
+            await setBriefStatus({
+              organizationId,
+              actorUserId,
+              briefId: created.id,
+              status: AssessmentBriefStatus.Active,
+              database,
+            })
+          ).status
+        : AssessmentBriefStatus.Draft;
+      return {
+        kind: input.kind,
+        briefId: created.id,
+        status,
+        roleId: input.role?.roleId ?? null,
+      };
+    }
+    case CopilotActionKind.UpdateBrief: {
+      const row = await assertBriefUnchanged({
+        organizationId,
+        briefId: input.briefId,
+        preview,
+        database,
+      });
+      const updated = await updateBrief({
+        organizationId,
+        actorUserId,
+        briefId: row.id,
+        title: input.title ?? row.title,
+        body: input.body ?? row.body,
+        stackTags: input.stackTags ?? row.stackTags,
+        templateRepositoryFullName: row.templateRepositoryFullName,
+        database,
+      });
+      return {
+        kind: input.kind,
+        briefId: row.id,
+        version: updated.brief.version,
+      };
+    }
+    case CopilotActionKind.AddRoleAssessment:
+      await addRoleAssessment({
+        organizationId,
+        actorUserId,
+        roleId: input.roleId,
+        briefId: input.briefId,
+        settings: input.settings,
+        database,
+      });
+      return { kind: input.kind, roleId: input.roleId, briefId: input.briefId };
+    case CopilotActionKind.RemoveRoleAssessment: {
+      const removed = await removeRoleAssessment({
+        organizationId,
+        actorUserId,
+        roleId: input.roleId,
+        briefId: input.briefId,
+        database,
+      });
+      return {
+        kind: input.kind,
+        roleId: input.roleId,
+        briefId: input.briefId,
+        isArchived: removed.isArchived,
+      };
+    }
+    case CopilotActionKind.UpdateRoleAssessment: {
+      const row = await assertRoleAssessmentUnchanged({
+        organizationId,
+        roleAssessmentId: input.roleAssessmentId,
+        preview,
+        database,
+      });
+      await updateRoleAssessment({
+        organizationId,
+        actorUserId,
+        roleAssessmentId: row.id,
+        settings: input.settings,
+        database,
+      });
+      return { kind: input.kind, roleId: row.roleId, briefId: row.briefId };
     }
   }
 }

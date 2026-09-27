@@ -71,6 +71,9 @@ export const COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS = 500;
 /** Longest a brief body gets in `get_brief` before it is clipped. */
 export const COPILOT_BRIEF_BODY_MAX_CHARS = 4_000;
 
+/** Most find-and-replace edits one `update_brief` proposal may carry. */
+export const COPILOT_BRIEF_MAX_BODY_EDITS = 20;
+
 // Enough for a full career history; a resume past it is clipped with a note.
 /** Longest serialised resume `get_candidate_resume` returns before it is clipped. */
 export const COPILOT_RESUME_MAX_CHARS = 8_000;
@@ -129,7 +132,7 @@ export const COPILOT_COMPARE_FIELD_LABELS: Record<CopilotCompareField, string> =
   [CopilotCompareField.AgentSessionCount]: "Agent sessions",
   [CopilotCompareField.PromptCount]: "Prompts",
   [CopilotCompareField.TerminalCommandCount]: "Terminal commands",
-  [CopilotCompareField.Roles]: "Roles and stages",
+  [CopilotCompareField.Roles]: "Roles",
   [CopilotCompareField.AssessmentsIssued]: "Assessments issued",
   [CopilotCompareField.AssessmentsSubmitted]: "Assessments submitted",
   [CopilotCompareField.LatestAssessmentStatus]: "Latest assessment status",
@@ -314,7 +317,7 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.ResolveEvidence]: "Resolve evidence",
   [CopilotToolName.SearchActivity]: "Search activity",
   [CopilotToolName.ListRoles]: "List roles",
-  [CopilotToolName.GetRolePipeline]: "Read a role's pipeline",
+  [CopilotToolName.GetRole]: "Read a role's candidates",
   [CopilotToolName.GetLead]: "Read a lead",
   [CopilotToolName.ListBriefs]: "List briefs",
   [CopilotToolName.GetBrief]: "Read a brief",
@@ -323,16 +326,19 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.GetCandidateResume]: "Read a resume",
   [CopilotToolName.ListAssessments]: "List assessments",
   [CopilotToolName.Compare]: "Compare side by side",
-  [CopilotToolName.MoveLeadStage]: "Propose a stage move",
   [CopilotToolName.SetLeadStatus]: "Propose a status change",
   [CopilotToolName.AddLeadNote]: "Propose a note",
   [CopilotToolName.CreateRole]: "Propose a role",
   [CopilotToolName.ShortlistCandidate]: "Propose a shortlist",
   [CopilotToolName.IssueAssessment]: "Propose an assessment",
   [CopilotToolName.UpdateRole]: "Propose a role edit",
-  [CopilotToolName.EditRoleStages]: "Propose stage changes",
   [CopilotToolName.CancelAssessment]: "Propose a cancellation",
   [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
+  [CopilotToolName.CreateBrief]: "Propose a brief",
+  [CopilotToolName.UpdateBrief]: "Propose a brief edit",
+  [CopilotToolName.AddRoleAssessment]: "Propose adding an assessment to a role",
+  [CopilotToolName.RemoveRoleAssessment]: "Propose taking an assessment off a role",
+  [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment settings change",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -351,7 +357,7 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.ResolveEvidence]: CopilotToolEffect.Read,
   [CopilotToolName.SearchActivity]: CopilotToolEffect.Read,
   [CopilotToolName.ListRoles]: CopilotToolEffect.Read,
-  [CopilotToolName.GetRolePipeline]: CopilotToolEffect.Read,
+  [CopilotToolName.GetRole]: CopilotToolEffect.Read,
   [CopilotToolName.GetLead]: CopilotToolEffect.Read,
   [CopilotToolName.ListBriefs]: CopilotToolEffect.Read,
   [CopilotToolName.GetBrief]: CopilotToolEffect.Read,
@@ -360,16 +366,19 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.GetCandidateResume]: CopilotToolEffect.Read,
   [CopilotToolName.ListAssessments]: CopilotToolEffect.Read,
   [CopilotToolName.Compare]: CopilotToolEffect.Read,
-  [CopilotToolName.MoveLeadStage]: CopilotToolEffect.Propose,
   [CopilotToolName.SetLeadStatus]: CopilotToolEffect.Propose,
   [CopilotToolName.AddLeadNote]: CopilotToolEffect.Propose,
   [CopilotToolName.CreateRole]: CopilotToolEffect.Propose,
   [CopilotToolName.ShortlistCandidate]: CopilotToolEffect.Propose,
   [CopilotToolName.IssueAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.UpdateRole]: CopilotToolEffect.Propose,
-  [CopilotToolName.EditRoleStages]: CopilotToolEffect.Propose,
   [CopilotToolName.CancelAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.CompleteAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.CreateBrief]: CopilotToolEffect.Propose,
+  [CopilotToolName.UpdateBrief]: CopilotToolEffect.Propose,
+  [CopilotToolName.AddRoleAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.RemoveRoleAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.UpdateRoleAssessment]: CopilotToolEffect.Propose,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -391,7 +400,7 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.ResolveEvidence]: CopilotEntityKind.Assessment,
   [CopilotToolName.SearchActivity]: CopilotEntityKind.Assessment,
   [CopilotToolName.ListRoles]: null,
-  [CopilotToolName.GetRolePipeline]: CopilotEntityKind.Role,
+  [CopilotToolName.GetRole]: CopilotEntityKind.Role,
   [CopilotToolName.GetLead]: CopilotEntityKind.Lead,
   [CopilotToolName.ListBriefs]: null,
   [CopilotToolName.GetBrief]: CopilotEntityKind.Brief,
@@ -400,16 +409,19 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.GetCandidateResume]: CopilotEntityKind.Candidate,
   [CopilotToolName.ListAssessments]: null,
   [CopilotToolName.Compare]: null,
-  [CopilotToolName.MoveLeadStage]: CopilotEntityKind.Lead,
   [CopilotToolName.SetLeadStatus]: CopilotEntityKind.Lead,
   [CopilotToolName.AddLeadNote]: CopilotEntityKind.Lead,
   [CopilotToolName.CreateRole]: null,
   [CopilotToolName.ShortlistCandidate]: CopilotEntityKind.Role,
   [CopilotToolName.IssueAssessment]: CopilotEntityKind.Lead,
   [CopilotToolName.UpdateRole]: CopilotEntityKind.Role,
-  [CopilotToolName.EditRoleStages]: CopilotEntityKind.Role,
   [CopilotToolName.CancelAssessment]: CopilotEntityKind.Assessment,
   [CopilotToolName.CompleteAssessment]: CopilotEntityKind.Assessment,
+  [CopilotToolName.CreateBrief]: null,
+  [CopilotToolName.UpdateBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.AddRoleAssessment]: CopilotEntityKind.Brief,
+  [CopilotToolName.RemoveRoleAssessment]: CopilotEntityKind.Brief,
+  [CopilotToolName.UpdateRoleAssessment]: CopilotEntityKind.Brief,
 };
 
 /** The tool argument that carries each entity kind's id. */

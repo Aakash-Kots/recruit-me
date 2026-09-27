@@ -13,7 +13,6 @@ import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { PageHeader } from "@/shared-components/page-header";
-import { StageIndicator } from "@/shared-components/stage-indicator";
 import { UserAvatar } from "@/shared-components/user-avatar";
 
 // /////////////////////////////////////////////
@@ -36,43 +35,12 @@ type HeaderMetaProps = {
   isManager: boolean;
 };
 
-type LeadStageProps = {
-  orgSlug: string;
-  detail: AssessmentBusinessDetail;
-};
-
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Stage lives on the lead, not the assessment, so this is where the candidate
-// stands now rather than where they stood when the work was issued.
-function LeadStage({ orgSlug, detail }: LeadStageProps) {
-  const stageIndex = detail.stages.findIndex(
-    (stage) => stage.id === detail.currentStageId,
-  );
-  const stage = detail.stages[stageIndex];
-  if (stage === undefined) return null;
-
-  return (
-    <>
-      <span aria-hidden>·</span>
-      <Link
-        href={buildOrgLeadRoute({ slug: orgSlug, leadId: detail.leadId })}
-        className="hover:text-foreground cursor-pointer transition-colors"
-      >
-        <StageIndicator
-          stageName={stage.name}
-          stageIndex={stageIndex + 1}
-          stageCount={detail.stages.length}
-        />
-      </Link>
-    </>
-  );
-}
-
-// Brief, version, role, stage and repository on one line: what was asked, which
-// edit of it was sent, what it is for, where the candidate stands, and where the code lives.
+// Brief, version, role and repository on one line: what was asked, which edit
+// of it was sent, what it is for, and where the code lives.
 function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -99,7 +67,6 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
           </Link>
         </>
       )}
-      <LeadStage orgSlug={orgSlug} detail={detail} />
       {detail.repository === null ? null : (
         <>
           <span aria-hidden>·</span>
@@ -123,7 +90,7 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Who took the assessment, where it and the candidate stand, and the brief, role and repository behind it. */
+/** Who took the assessment, where it stands, and the brief, role and repository behind it. */
 export function AssessmentDetailHeader({
   orgSlug,
   organizationId,
@@ -173,7 +140,6 @@ export function AssessmentDetailHeader({
             <CompleteAssessmentDialog
               organizationId={organizationId}
               assessmentId={detail.id}
-              stages={detail.stages}
             />
           ) : null}
           {canCancel ? (

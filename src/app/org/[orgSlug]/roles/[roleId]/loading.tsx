@@ -5,7 +5,7 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 /* Component */
 // /////////////////////////////////////////////
 
-/** Placeholder shaped like the role header, filter bar and lead rows while the board loads. */
+/** Placeholder shaped like the role header, filter bar and candidate rows while the list loads. */
 export default function RoleLoading() {
   return (
     <div className="flex w-full flex-col gap-6">

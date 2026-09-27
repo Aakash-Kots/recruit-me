@@ -5,7 +5,7 @@
 /** Qualifier keys the tracked candidates filter box understands. */
 export enum CandidatesFilterKey {
   Role = "role",
-  Stage = "stage",
+  Status = "status",
 }
 
 /** Which of a candidate's leads the tracked list counts: only active ones, or every one. */
@@ -18,7 +18,7 @@ export enum CandidateLeadScope {
 export enum CandidatesSearchParam {
   Scope = "scope",
   Role = "role",
-  Stage = "stage",
+  Status = "status",
   Query = "q",
 }
 

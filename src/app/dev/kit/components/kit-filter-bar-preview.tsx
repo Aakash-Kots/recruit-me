@@ -13,33 +13,33 @@ import { SegmentedControl } from "@/shared-components/segmented-control";
 
 /** Qualifier keys the kit's FilterBar demo understands. */
 enum KitFilterKey {
-  Stage = "stage",
+  Status = "status",
   Lang = "lang",
 }
 
 /** The two views the kit's view toggle demo switches between. */
 enum KitLeadsView {
   List = "list",
-  Board = "board",
+  Grid = "grid",
 }
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-const KIT_FILTER_BAR_INITIAL_QUERY = "stage=screening,offer lang=go queue";
+const KIT_FILTER_BAR_INITIAL_QUERY = "status=hired,rejected lang=go queue";
 const KIT_FILTER_QUALIFIER_KEYS = Object.values(KitFilterKey);
 
 const KIT_LEADS_VIEW_OPTIONS: readonly SegmentedControlOption<KitLeadsView>[] = [
   { value: KitLeadsView.List, label: "List" },
-  { value: KitLeadsView.Board, label: "Board" },
+  { value: KitLeadsView.Grid, label: "Grid" },
 ];
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** FilterBar wired to parseFilterQuery, with a live readout and a List/Board toggle. */
+/** FilterBar wired to parseFilterQuery, with a live readout and a List/Grid toggle. */
 export function KitFilterBarSection() {
   const [query, setQuery] = useState(KIT_FILTER_BAR_INITIAL_QUERY);
   const [view, setView] = useState<KitLeadsView>(KitLeadsView.List);

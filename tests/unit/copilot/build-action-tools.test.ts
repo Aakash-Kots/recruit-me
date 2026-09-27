@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS } from "@/lib/constants/assessments";
-import { COPILOT_ACTION_TTL_MS } from "@/lib/constants/copilot";
 import {
-  DEFAULT_ROLE_STAGES,
-  ROLE_CATEGORY_LABELS,
-} from "@/lib/constants/roles";
+  ASSESSMENT_ENVIRONMENT_LABELS,
+  ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+} from "@/lib/constants/assessments";
+import {
+  COPILOT_ACTION_TTL_MS,
+  COPILOT_BRIEF_BODY_MAX_CHARS,
+} from "@/lib/constants/copilot";
+import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
+  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
@@ -18,39 +24,40 @@ import {
 } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
   AssessmentInvalidTransitionError,
   BriefNotActiveError,
   BriefNotFoundError,
+  BriefNotOnRoleError,
 } from "@/lib/errors/assessments";
-import { AppError, ValidationError } from "@/lib/errors/common";
+import { AppError } from "@/lib/errors/common";
 import {
   CopilotActionNoChangeError,
+  CopilotBriefEditError,
   CopilotEntityNotFoundError,
 } from "@/lib/errors/copilot";
 import {
   LeadAlreadyInRoleError,
   LeadCandidateNotSearchableError,
-  LeadNotActiveError,
   LeadNotFoundError,
 } from "@/lib/errors/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import {
+  BriefAlreadyOnRoleError,
+  RoleAssessmentNotFoundError,
   RoleClosedError,
   RoleNotFoundError,
-  RoleStageHasLeadsError,
-  RoleStageNotFoundError,
 } from "@/lib/errors/roles";
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 import type {
-  RoleSettings,
-  RoleSettingsStage,
-  RoleStageSummary,
-} from "@/lib/types/roles";
+  RoleAssessmentSettings,
+  UpdateRoleAssessmentToolInput,
+} from "@/lib/schemas";
+import type { RoleSummary } from "@/lib/types/roles";
 import {
   assessment,
   assessmentBrief,
@@ -60,13 +67,14 @@ import {
   lead,
   member,
   role,
-  roleStage,
+  roleAssessment,
 } from "@/server/db/schema";
 import type {
   AssessmentBrief,
   Lead,
   OrganizationMember,
   Role,
+  RoleAssessment,
 } from "@/server/db/types";
 import { buildActionTools } from "@/server/services/copilot/build-action-tools";
 import {
@@ -96,17 +104,11 @@ vi.mock("@/server/services/assessments/load-assessment", () => ({
 type LeadTargetRow = {
   lead: Pick<
     Lead,
-    | "id"
-    | "organizationId"
-    | "roleId"
-    | "candidateProfileId"
-    | "currentStageId"
-    | "status"
+    "id" | "organizationId" | "roleId" | "candidateProfileId" | "status"
   >;
   candidateName: string;
   roleName: string;
   roleStatus: RoleStatus;
-  stageName: string;
 };
 
 type RoleRow = Pick<Role, "id" | "organizationId" | "name" | "status">;
@@ -119,7 +121,7 @@ type CandidateRow = {
 type ExistingLeadRow = {
   roleId: string;
   roleName: string;
-  stageName: string;
+  status: LeadStatus;
 };
 
 type MemberRow = Pick<OrganizationMember, "organizationId" | "userId" | "role">;
@@ -130,24 +132,49 @@ type BriefRow = Pick<
   | "organizationId"
   | "title"
   | "status"
+  | "body"
+  | "stackTags"
+  | "version"
+  | "firstIssuedAt"
+>;
+
+type RoleAssessmentRow = Pick<
+  RoleAssessment,
+  | "id"
+  | "organizationId"
+  | "roleId"
+  | "briefId"
+  | "format"
   | "expectedHours"
   | "deadlineDays"
+  | "timeLimitMinutes"
+  | "startWindowHours"
+  | "environment"
+  | "enabledEvals"
+  | "archivedAt"
 >;
 
 type IdRow = {
   id: string;
 };
 
+type CountRow = {
+  total: number;
+};
+
 // What each table answers; a test overrides only the rows its case turns on.
 type WorkspaceRows = {
   leadTargets: LeadTargetRow[];
-  stages: RoleStageSummary[];
   roles: RoleRow[];
   candidates: CandidateRow[];
   existingLeads: ExistingLeadRow[];
   members: MemberRow[];
   briefs: BriefRow[];
+  /** The role's active assessment of the brief; empty stands in for a brief the role does not give out. */
+  roleAssessments: RoleAssessmentRow[];
   openAssessments: IdRow[];
+  /** Assessments already sent from a role assessment. */
+  sentAssessments: CountRow[];
   toolRows: IdRow[];
 };
 
@@ -159,6 +186,8 @@ type BuiltTools = {
 type RunningTool = BuiltTools & {
   result: Promise<unknown>;
 };
+
+type RoleAssessmentEditChange = Partial<UpdateRoleAssessmentToolInput>;
 
 type ErrorClass = new (...args: never[]) => AppError;
 
@@ -175,27 +204,10 @@ const LEAD_ID = "lead_1";
 const ROLE_ID = "role_1";
 const PROFILE_ID = "prof_1";
 const BRIEF_ID = "brief_1";
-const SOURCED_STAGE_ID = "stage_sourced";
-const INTRO_STAGE_ID = "stage_intro";
 
 const NOW = new Date("2026-09-26T12:00:00.000Z");
 
 const CONTEXT: ToolExecutionContext = { callId: CALL_ID };
-
-const STAGES: RoleStageSummary[] = [
-  {
-    id: SOURCED_STAGE_ID,
-    name: "Sourced",
-    kind: RoleStageKind.Sourced,
-    position: 1000,
-  },
-  {
-    id: INTRO_STAGE_ID,
-    name: "Screening",
-    kind: RoleStageKind.Screening,
-    position: 2000,
-  },
-];
 
 const LEAD_TARGET: LeadTargetRow = {
   lead: {
@@ -203,13 +215,11 @@ const LEAD_TARGET: LeadTargetRow = {
     organizationId: ORGANIZATION_ID,
     roleId: ROLE_ID,
     candidateProfileId: PROFILE_ID,
-    currentStageId: SOURCED_STAGE_ID,
     status: LeadStatus.Active,
   },
   candidateName: "Priya Shah",
   roleName: "Backend Engineer",
   roleStatus: RoleStatus.Open,
-  stageName: "Sourced",
 };
 
 const OPEN_ROLE: RoleRow = {
@@ -224,45 +234,93 @@ const ACTIVE_BRIEF: BriefRow = {
   organizationId: ORGANIZATION_ID,
   title: "Payments service",
   status: AssessmentBriefStatus.Active,
+  body: "Build a payments service.\n\n## Requirements\n\nIdempotent charges.",
+  stackTags: ["TypeScript", "Postgres"],
+  version: 2,
+  firstIssuedAt: new Date("2026-09-20T12:00:00.000Z"),
+};
+
+const ROLE_ASSESSMENT_ID = "role_assessment_1";
+
+const HOSTED_SETTINGS: RoleAssessmentSettings = {
+  format: AssessmentFormat.TakeHome,
   expectedHours: 4,
   deadlineDays: 5,
+  timeLimitMinutes: null,
+  startWindowHours: null,
+  environment: AssessmentEnvironment.Local,
+  enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+};
+
+const HOSTED_ROLE_ASSESSMENT: RoleAssessmentRow = {
+  id: ROLE_ASSESSMENT_ID,
+  organizationId: ORGANIZATION_ID,
+  roleId: ROLE_ID,
+  briefId: BRIEF_ID,
+  ...HOSTED_SETTINGS,
+  archivedAt: null,
 };
 
 const ASSESSMENT_ID = "asm_1";
-const ONSITE_STAGE_ID = "stage_onsite";
 
-// Sourced holds leads, Screening is empty, so deleting each tests both paths.
-const SETTINGS_STAGES: RoleSettingsStage[] = [
-  { ...STAGES[0]!, leadCount: 2 },
-  { ...STAGES[1]!, leadCount: 0 },
+const PLAIN_MEMBERS: MemberRow[] = [
   {
-    id: ONSITE_STAGE_ID,
-    name: "Onsite",
-    kind: RoleStageKind.Custom,
-    position: 3000,
-    leadCount: 1,
+    organizationId: ORGANIZATION_ID,
+    userId: ACTOR_ID,
+    role: OrganizationRole.Member,
   },
 ];
 
-const ROLE_SETTINGS: RoleSettings = {
-  role: {
-    id: ROLE_ID,
-    name: "Backend Engineer",
-    description: "Payments platform",
-    status: RoleStatus.Open,
-    category: RoleCategory.Engineering,
-    stageCount: 3,
-    activeLeadCount: 3,
-    createdAt: NOW,
-  },
-  stages: SETTINGS_STAGES,
+const NEW_BRIEF_INPUT = {
+  title: "Rate limiter",
+  body: "Build a rate limiter.",
+  format: AssessmentFormat.TakeHome,
+  expectedHours: null,
+  timeLimitMinutes: null,
+  deadlineDays: null,
+  stackTags: ["Go"],
+  roleId: ROLE_ID,
+  activate: false,
 };
 
-const KEEP_ALL_STAGES = SETTINGS_STAGES.map((stage) => ({
-  id: stage.id,
-  name: stage.name,
-  kind: stage.kind,
-}));
+const BRIEF_EDIT_INPUT = {
+  briefId: BRIEF_ID,
+  title: null,
+  body: null,
+  bodyEdits: null,
+  stackTags: null,
+};
+
+const ROLE_ASSESSMENT_INPUT = { roleId: ROLE_ID, briefId: BRIEF_ID };
+
+const ADD_ROLE_ASSESSMENT_INPUT = {
+  ...ROLE_ASSESSMENT_INPUT,
+  format: AssessmentFormat.TakeHome,
+  expectedHours: null,
+  timeLimitMinutes: null,
+  deadlineDays: null,
+};
+
+const ROLE_ASSESSMENT_EDIT_INPUT = {
+  ...ROLE_ASSESSMENT_INPUT,
+  format: null,
+  expectedHours: null,
+  timeLimitMinutes: null,
+  deadlineDays: null,
+  startWindowHours: null,
+  environment: null,
+  enabledEvals: null,
+};
+
+const ROLE_SUMMARY: RoleSummary = {
+  id: ROLE_ID,
+  name: "Backend Engineer",
+  description: "Payments platform",
+  status: RoleStatus.Open,
+  category: RoleCategory.Engineering,
+  activeLeadCount: 3,
+  createdAt: NOW,
+};
 
 const ASSESSMENT_DETAIL = {
   id: ASSESSMENT_ID,
@@ -273,13 +331,10 @@ const ASSESSMENT_DETAIL = {
   environment: AssessmentEnvironment.Workbench,
   roleId: ROLE_ID,
   roleName: "Backend Engineer",
-  currentStageId: SOURCED_STAGE_ID,
-  stages: STAGES,
 } as AssessmentBusinessDetail;
 
 const DEFAULT_ROWS: WorkspaceRows = {
   leadTargets: [LEAD_TARGET],
-  stages: STAGES,
   roles: [OPEN_ROLE],
   candidates: [{ name: "Priya Shah", isSearchable: true }],
   existingLeads: [],
@@ -291,7 +346,9 @@ const DEFAULT_ROWS: WorkspaceRows = {
     },
   ],
   briefs: [ACTIVE_BRIEF],
+  roleAssessments: [HOSTED_ROLE_ASSESSMENT],
   openAssessments: [],
+  sentAssessments: [{ total: 0 }],
   toolRows: [{ id: TOOL_MESSAGE_ID }],
 };
 
@@ -313,12 +370,17 @@ function buildTools(overrides: Partial<WorkspaceRows> = {}): BuiltTools {
             ? rows.leadTargets
             : rows.existingLeads,
       ],
-      [roleStage, rows.stages],
       [role, rows.roles],
       [candidateProfile, rows.candidates],
       [member, rows.members],
       [assessmentBrief, rows.briefs],
-      [assessment, rows.openAssessments],
+      [roleAssessment, rows.roleAssessments],
+      // The open-assessment read takes one row; the sent count is unbounded.
+      [
+        assessment,
+        (query) =>
+          query.limit === undefined ? rows.sentAssessments : rows.openAssessments,
+      ],
       [copilotMessage, rows.toolRows],
     ]),
   );
@@ -435,101 +497,6 @@ describe("buildActionTools", () => {
     });
   });
 
-  describe("move_lead_stage", () => {
-    test("stores a pending move labelled from the database", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.MoveLeadStage, {
-        leadId: LEAD_ID,
-        toStageId: INTRO_STAGE_ID,
-      });
-
-      await expect(result).resolves.toEqual(
-        proposalResult(
-          "Move Priya Shah from Sourced to Screening on Backend Engineer",
-        ),
-      );
-      expect(expectOnePendingAction(fake)).toMatchObject({
-        kind: CopilotActionKind.MoveLeadStage,
-        input: {
-          kind: CopilotActionKind.MoveLeadStage,
-          leadId: LEAD_ID,
-          toStageId: INTRO_STAGE_ID,
-        },
-        preview: {
-          kind: CopilotActionKind.MoveLeadStage,
-          candidateName: "Priya Shah",
-          roleName: "Backend Engineer",
-          fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-          toStage: { id: INTRO_STAGE_ID, name: "Screening" },
-        },
-      });
-    });
-
-    test("reads the lead scoped to the workspace", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.MoveLeadStage, {
-        leadId: LEAD_ID,
-        toStageId: INTRO_STAGE_ID,
-      });
-      await result;
-
-      const leadQuery = fake.queries.find((query) => query.from === lead);
-      expect(renderCondition(leadQuery?.where).params).toEqual([
-        LEAD_ID,
-        ORGANIZATION_ID,
-      ]);
-    });
-
-    test("refuses a lead id from another workspace", async () => {
-      await expectRefusal(
-        runTool(
-          { leadTargets: [] },
-          CopilotToolName.MoveLeadStage,
-          { leadId: "lead_foreign", toStageId: INTRO_STAGE_ID },
-        ),
-        LeadNotFoundError,
-      );
-    });
-
-    test("refuses to move a lead that is no longer active", async () => {
-      await expectRefusal(
-        runTool(
-          {
-            leadTargets: [
-              {
-                ...LEAD_TARGET,
-                lead: { ...LEAD_TARGET.lead, status: LeadStatus.Rejected },
-              },
-            ],
-          },
-          CopilotToolName.MoveLeadStage,
-          { leadId: LEAD_ID, toStageId: INTRO_STAGE_ID },
-        ),
-        LeadNotActiveError,
-      );
-    });
-
-    test("refuses a stage that belongs to another role", async () => {
-      await expectRefusal(
-        runTool(
-          {},
-          CopilotToolName.MoveLeadStage,
-          { leadId: LEAD_ID, toStageId: "stage_other_role" },
-        ),
-        RoleStageNotFoundError,
-      );
-    });
-
-    test("refuses a move to the stage the lead already stands in", async () => {
-      await expectRefusal(
-        runTool(
-          {},
-          CopilotToolName.MoveLeadStage,
-          { leadId: LEAD_ID, toStageId: SOURCED_STAGE_ID },
-        ),
-        CopilotActionNoChangeError,
-      );
-    });
-  });
-
   describe("set_lead_status", () => {
     test("stores a pending outcome with the status the lead had", async () => {
       const { fake, result } = runTool({}, CopilotToolName.SetLeadStatus, {
@@ -551,11 +518,24 @@ describe("buildActionTools", () => {
           kind: CopilotActionKind.SetLeadStatus,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          stageName: "Sourced",
           fromStatus: LeadStatus.Active,
           toStatus: LeadStatus.Rejected,
         },
       });
+    });
+
+    test("reads the lead scoped to the workspace", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.SetLeadStatus, {
+        leadId: LEAD_ID,
+        status: LeadStatus.Rejected,
+      });
+      await result;
+
+      const leadQuery = fake.queries.find((query) => query.from === lead);
+      expect(renderCondition(leadQuery?.where).params).toEqual([
+        LEAD_ID,
+        ORGANIZATION_ID,
+      ]);
     });
 
     test("words reopening a closed lead as a reopen", async () => {
@@ -639,7 +619,7 @@ describe("buildActionTools", () => {
   });
 
   describe("create_role", () => {
-    test("guesses a missing category and lists the default stages", async () => {
+    test("guesses a missing category", async () => {
       const { fake, result } = runTool({}, CopilotToolName.CreateRole, {
         name: "Platform Engineer",
         description: null,
@@ -648,7 +628,7 @@ describe("buildActionTools", () => {
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          `Create the ${ROLE_CATEGORY_LABELS[RoleCategory.Engineering]} role Platform Engineer with the default stages`,
+          `Create the ${ROLE_CATEGORY_LABELS[RoleCategory.Engineering]} role Platform Engineer`,
         ),
       );
       expect(expectOnePendingAction(fake)).toMatchObject({
@@ -665,7 +645,6 @@ describe("buildActionTools", () => {
           description: null,
           category: RoleCategory.Engineering,
           categoryGuessed: true,
-          stageNames: DEFAULT_ROLE_STAGES.map((stage) => stage.name),
         },
       });
     });
@@ -686,11 +665,15 @@ describe("buildActionTools", () => {
   });
 
   describe("shortlist_candidate", () => {
-    test("stores a pending shortlist into the first stage with the other leads", async () => {
+    test("stores a pending shortlist with the candidate's other leads", async () => {
       const { fake, result } = runTool(
         {
           existingLeads: [
-            { roleId: "role_2", roleName: "Staff Engineer", stageName: "Offer" },
+            {
+              roleId: "role_2",
+              roleName: "Staff Engineer",
+              status: LeadStatus.Rejected,
+            },
           ],
         },
         CopilotToolName.ShortlistCandidate,
@@ -698,7 +681,7 @@ describe("buildActionTools", () => {
       );
 
       await expect(result).resolves.toEqual(
-        proposalResult("Shortlist Priya Shah into Backend Engineer at Sourced"),
+        proposalResult("Shortlist Priya Shah into Backend Engineer"),
       );
       expect(expectOnePendingAction(fake)).toMatchObject({
         kind: CopilotActionKind.ShortlistCandidate,
@@ -711,8 +694,9 @@ describe("buildActionTools", () => {
           kind: CopilotActionKind.ShortlistCandidate,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          firstStageName: "Sourced",
-          otherLeads: [{ roleName: "Staff Engineer", stageName: "Offer" }],
+          otherLeads: [
+            { roleName: "Staff Engineer", status: LeadStatus.Rejected },
+          ],
         },
       });
     });
@@ -766,7 +750,11 @@ describe("buildActionTools", () => {
         runTool(
           {
             existingLeads: [
-              { roleId: ROLE_ID, roleName: "Backend Engineer", stageName: "Sourced" },
+              {
+                roleId: ROLE_ID,
+                roleName: "Backend Engineer",
+                status: LeadStatus.Active,
+              },
             ],
           },
           CopilotToolName.ShortlistCandidate,
@@ -908,6 +896,22 @@ describe("buildActionTools", () => {
       },
     );
 
+    test("refuses a brief not on the lead's role", async () => {
+      await expectRefusal(
+        runTool(
+          { roleAssessments: [] },
+          CopilotToolName.IssueAssessment,
+          {
+            leadId: LEAD_ID,
+            briefId: BRIEF_ID,
+            expiresInDays: null,
+            dueInDays: null,
+          },
+        ),
+        BriefNotOnRoleError,
+      );
+    });
+
     test("refuses work due before the invitation lapses", async () => {
       await expectRefusal(
         runTool(
@@ -949,7 +953,9 @@ describe("buildActionTools", () => {
 
   describe("update_role", () => {
     beforeEach(() => {
-      loadRoleSettingsMock.mockReset().mockResolvedValue(ROLE_SETTINGS);
+      loadRoleSettingsMock
+        .mockReset()
+        .mockResolvedValue({ role: ROLE_SUMMARY, briefs: [], availableBriefs: [] });
     });
 
     test("stores only the fields that change, with from and to on the card", async () => {
@@ -1028,134 +1034,6 @@ describe("buildActionTools", () => {
           status: null,
         }),
         RoleNotFoundError,
-      );
-    });
-  });
-
-  describe("edit_role_stages", () => {
-    beforeEach(() => {
-      loadRoleSettingsMock.mockReset().mockResolvedValue(ROLE_SETTINGS);
-    });
-
-    test("adds a stage and deletes an empty one without moving anybody", async () => {
-      const stages = [
-        KEEP_ALL_STAGES[0],
-        { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
-        KEEP_ALL_STAGES[2],
-      ];
-      const { fake, result } = runTool({}, CopilotToolName.EditRoleStages, {
-        roleId: ROLE_ID,
-        stages,
-        reassignments: [],
-      });
-
-      await expect(result).resolves.toEqual(
-        proposalResult(
-          "Set Backend Engineer's stages to Sourced → Take-home → Onsite",
-        ),
-      );
-      const values = expectOnePendingAction(fake);
-      expect(values.input).toEqual({
-        kind: CopilotActionKind.EditRoleStages,
-        roleId: ROLE_ID,
-        stages,
-        reassignments: [],
-      });
-      expect(values.preview).toEqual({
-        kind: CopilotActionKind.EditRoleStages,
-        roleName: "Backend Engineer",
-        before: KEEP_ALL_STAGES,
-        after: stages,
-        removals: [
-          {
-            stage: { id: INTRO_STAGE_ID, name: "Screening" },
-            leadCount: 0,
-            movesTo: null,
-          },
-        ],
-      });
-    });
-
-    test("carries a deleted stage's leads to the kept stage named for them", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.EditRoleStages, {
-        roleId: ROLE_ID,
-        stages: [KEEP_ALL_STAGES[0], KEEP_ALL_STAGES[1]],
-        reassignments: [{ fromStageId: ONSITE_STAGE_ID, toStageId: INTRO_STAGE_ID }],
-      });
-      await result;
-
-      const values = expectOnePendingAction(fake);
-      expect(values.input).toMatchObject({
-        reassignments: [{ fromStageId: ONSITE_STAGE_ID, toStageId: INTRO_STAGE_ID }],
-      });
-      expect(values.preview).toMatchObject({
-        removals: [
-          {
-            stage: { id: ONSITE_STAGE_ID, name: "Onsite" },
-            leadCount: 1,
-            movesTo: { id: INTRO_STAGE_ID, name: "Screening" },
-          },
-        ],
-      });
-    });
-
-    test("refuses deleting a stage that holds leads without a place to move them", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [KEEP_ALL_STAGES[0], KEEP_ALL_STAGES[1]],
-          reassignments: [],
-        }),
-        RoleStageHasLeadsError,
-      );
-    });
-
-    test("refuses moving leads into a stage that is itself being deleted", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [KEEP_ALL_STAGES[0]],
-          reassignments: [
-            { fromStageId: ONSITE_STAGE_ID, toStageId: INTRO_STAGE_ID },
-          ],
-        }),
-        RoleStageHasLeadsError,
-      );
-    });
-
-    test("refuses a kept stage id the role does not have", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [
-            ...KEEP_ALL_STAGES,
-            { id: "stage_foreign", name: "Elsewhere", kind: RoleStageKind.Custom },
-          ],
-          reassignments: [],
-        }),
-        RoleStageNotFoundError,
-      );
-    });
-
-    test("refuses the same kept stage twice", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [...KEEP_ALL_STAGES, KEEP_ALL_STAGES[0]],
-          reassignments: [],
-        }),
-        ValidationError,
-      );
-    });
-
-    test("refuses a list identical to the current one", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: KEEP_ALL_STAGES,
-          reassignments: [],
-        }),
-        CopilotActionNoChangeError,
       );
     });
   });
@@ -1249,44 +1127,26 @@ describe("buildActionTools", () => {
       loadBusinessAssessmentMock.mockReset().mockResolvedValue(ASSESSMENT_DETAIL);
     });
 
-    test("stores a pending completion that moves the lead on", async () => {
+    test("stores a pending completion labelled from the assessment", async () => {
       const { fake, result } = runTool({}, CopilotToolName.CompleteAssessment, {
         assessmentId: ASSESSMENT_ID,
-        toStageId: INTRO_STAGE_ID,
       });
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          "Complete Priya Shah's Payments service assessment and move them to Screening on Backend Engineer",
+          "Complete Priya Shah's Payments service assessment for Backend Engineer",
         ),
       );
       const values = expectOnePendingAction(fake);
       expect(values.input).toEqual({
         kind: CopilotActionKind.CompleteAssessment,
         assessmentId: ASSESSMENT_ID,
-        toStageId: INTRO_STAGE_ID,
       });
       expect(values.preview).toEqual({
         kind: CopilotActionKind.CompleteAssessment,
         candidateName: "Priya Shah",
         roleName: "Backend Engineer",
         briefTitle: "Payments service",
-        fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-        toStage: { id: INTRO_STAGE_ID, name: "Screening" },
-      });
-    });
-
-    test("leaves the lead where it is when no stage is given", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.CompleteAssessment, {
-        assessmentId: ASSESSMENT_ID,
-        toStageId: null,
-      });
-
-      await expect(result).resolves.toEqual(
-        proposalResult("Complete Priya Shah's Payments service assessment"),
-      );
-      expect(expectOnePendingAction(fake).preview).toMatchObject({
-        toStage: null,
       });
     });
 
@@ -1299,47 +1159,544 @@ describe("buildActionTools", () => {
       await expectRefusal(
         runTool({}, CopilotToolName.CompleteAssessment, {
           assessmentId: ASSESSMENT_ID,
-          toStageId: null,
         }),
         AssessmentInvalidTransitionError,
       );
     });
+  });
 
-    test("refuses a stage outside the lead's role", async () => {
+  describe("create_brief", () => {
+    test("stores a pending draft on the role with the default settings", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.CreateBrief, NEW_BRIEF_INPUT);
+
+      await expect(result).resolves.toEqual(
+        proposalResult("Create the draft brief Rate limiter on Backend Engineer"),
+      );
+      const values = expectOnePendingAction(fake);
+      const brief = {
+        title: "Rate limiter",
+        body: "Build a rate limiter.",
+        stackTags: ["Go"],
+      };
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.CreateBrief,
+        ...brief,
+        role: { roleId: ROLE_ID, settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS },
+        activate: false,
+      });
+      expect(values.preview).toEqual({
+        kind: CopilotActionKind.CreateBrief,
+        ...brief,
+        role: {
+          roleName: "Backend Engineer",
+          settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        },
+        activate: false,
+      });
+    });
+
+    test("derives a timed role assessment's hours from its time limit", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.CreateBrief, {
+        ...NEW_BRIEF_INPUT,
+        format: AssessmentFormat.Timed,
+        expectedHours: 8,
+        timeLimitMinutes: 90,
+        activate: true,
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult("Create and activate brief Rate limiter on Backend Engineer"),
+      );
+      expect(expectOnePendingAction(fake).preview).toMatchObject({
+        role: {
+          settings: {
+            format: AssessmentFormat.Timed,
+            expectedHours: 2,
+            timeLimitMinutes: 90,
+          },
+        },
+        activate: true,
+      });
+    });
+
+    test("without a role it carries no settings", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.CreateBrief, {
+        ...NEW_BRIEF_INPUT,
+        roleId: null,
+        deadlineDays: 9,
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult("Create the draft brief Rate limiter"),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toMatchObject({ role: null });
+      expect(values.preview).toMatchObject({ role: null });
+    });
+
+    test("drops a time limit passed for a take-home", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.CreateBrief, {
+        ...NEW_BRIEF_INPUT,
+        timeLimitMinutes: 60,
+      });
+      await result;
+
+      expect(expectOnePendingAction(fake).input).toMatchObject({
+        role: { settings: { timeLimitMinutes: null } },
+      });
+    });
+
+    test("refuses a role the workspace does not own", async () => {
       await expectRefusal(
-        runTool({}, CopilotToolName.CompleteAssessment, {
-          assessmentId: ASSESSMENT_ID,
-          toStageId: "stage_foreign",
-        }),
-        RoleStageNotFoundError,
+        runTool({ roles: [] }, CopilotToolName.CreateBrief, NEW_BRIEF_INPUT),
+        RoleNotFoundError,
       );
     });
 
-    test("refuses a move to the stage the lead is already in", async () => {
+    test("refuses a member who is not an Owner or Admin", async () => {
       await expectRefusal(
-        runTool({}, CopilotToolName.CompleteAssessment, {
-          assessmentId: ASSESSMENT_ID,
-          toStageId: SOURCED_STAGE_ID,
+        runTool({ members: PLAIN_MEMBERS }, CopilotToolName.CreateBrief, NEW_BRIEF_INPUT),
+        OrganizationRoleRequiredError,
+      );
+    });
+
+    test("its input refuses a timed role assessment without a time limit", () => {
+      const { tools } = buildTools();
+      const parsed = toolNamed(tools, CopilotToolName.CreateBrief).inputSchema.safeParse({
+        ...NEW_BRIEF_INPUT,
+        format: AssessmentFormat.Timed,
+      });
+
+      expect(parsed.success).toBe(false);
+    });
+  });
+
+  describe("update_brief", () => {
+    test("stores a body edit with the whole before and after", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.UpdateBrief, {
+        ...BRIEF_EDIT_INPUT,
+        bodyEdits: [
+          { find: "Idempotent charges.", replace: "Idempotent charges and refunds." },
+        ],
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult("On Payments service: edit its body"),
+      );
+      const editedBody =
+        "Build a payments service.\n\n## Requirements\n\nIdempotent charges and refunds.";
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.UpdateBrief,
+        briefId: BRIEF_ID,
+        body: editedBody,
+      });
+      expect(values.preview).toEqual({
+        kind: CopilotActionKind.UpdateBrief,
+        briefTitle: "Payments service",
+        version: 2,
+        bumpsVersion: true,
+        title: null,
+        body: { from: ACTIVE_BRIEF.body, to: editedBody },
+        stackTags: null,
+      });
+    });
+
+    test("carries only the fields that change", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.UpdateBrief, {
+        ...BRIEF_EDIT_INPUT,
+        title: "Payments service",
+        stackTags: ["TypeScript"],
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult("On Payments service: retag its stack"),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.UpdateBrief,
+        briefId: BRIEF_ID,
+        stackTags: ["TypeScript"],
+      });
+      expect(values.preview).toMatchObject({
+        title: null,
+        body: null,
+        stackTags: { from: ["TypeScript", "Postgres"], to: ["TypeScript"] },
+      });
+    });
+
+    test("a brief never sent keeps its version", async () => {
+      const { fake, result } = runTool(
+        { briefs: [{ ...ACTIVE_BRIEF, firstIssuedAt: null }] },
+        CopilotToolName.UpdateBrief,
+        { ...BRIEF_EDIT_INPUT, title: "Payments API" },
+      );
+      await result;
+
+      expect(expectOnePendingAction(fake).preview).toMatchObject({
+        bumpsVersion: false,
+        title: { from: "Payments service", to: "Payments API" },
+      });
+    });
+
+    test.each([
+      ["is not in the brief", "Refunds."],
+      ["appears more than once", "service"],
+    ])("refuses an edit whose find text %s", async (_reason, find) => {
+      await expectRefusal(
+        runTool(
+          { briefs: [{ ...ACTIVE_BRIEF, body: "A service. Another service." }] },
+          CopilotToolName.UpdateBrief,
+          { ...BRIEF_EDIT_INPUT, bodyEdits: [{ find, replace: "x" }] },
+        ),
+        CopilotBriefEditError,
+      );
+    });
+
+    test("refuses a whole-body rewrite of a brief longer than get_brief shows", async () => {
+      await expectRefusal(
+        runTool(
+          {
+            briefs: [
+              { ...ACTIVE_BRIEF, body: "a".repeat(COPILOT_BRIEF_BODY_MAX_CHARS + 1) },
+            ],
+          },
+          CopilotToolName.UpdateBrief,
+          { ...BRIEF_EDIT_INPUT, body: "A shorter brief." },
+        ),
+        CopilotBriefEditError,
+      );
+    });
+
+    test("refuses an edit that changes nothing", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.UpdateBrief, {
+          ...BRIEF_EDIT_INPUT,
+          title: "Payments service",
+          stackTags: ["TypeScript", "Postgres"],
         }),
         CopilotActionNoChangeError,
       );
     });
 
-    test("refuses moving a lead that is no longer active", async () => {
+    test("refuses a brief the workspace does not own", async () => {
+      await expectRefusal(
+        runTool({ briefs: [] }, CopilotToolName.UpdateBrief, {
+          ...BRIEF_EDIT_INPUT,
+          title: "Payments API",
+        }),
+        BriefNotFoundError,
+      );
+    });
+
+    test("refuses a member who is not an Owner or Admin", async () => {
+      await expectRefusal(
+        runTool({ members: PLAIN_MEMBERS }, CopilotToolName.UpdateBrief, {
+          ...BRIEF_EDIT_INPUT,
+          title: "Payments API",
+        }),
+        OrganizationRoleRequiredError,
+      );
+    });
+  });
+
+  describe("add_role_assessment", () => {
+    test("stores a pending add with the settings asked for and the default environment and evals", async () => {
+      const { fake, result } = runTool(
+        {
+          roleAssessments: [],
+          briefs: [{ ...ACTIVE_BRIEF, status: AssessmentBriefStatus.Draft }],
+        },
+        CopilotToolName.AddRoleAssessment,
+        { ...ADD_ROLE_ASSESSMENT_INPUT, expectedHours: 6, deadlineDays: 7 },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult("Add Payments service to Backend Engineer as ~6h, 7 days"),
+      );
+      const settings: RoleAssessmentSettings = {
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        expectedHours: 6,
+        deadlineDays: 7,
+      };
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.AddRoleAssessment,
+        roleId: ROLE_ID,
+        briefId: BRIEF_ID,
+        settings,
+      });
+      expect(values.preview).toEqual({
+        kind: CopilotActionKind.AddRoleAssessment,
+        roleName: "Backend Engineer",
+        briefTitle: "Payments service",
+        briefStatus: AssessmentBriefStatus.Draft,
+        settings,
+      });
+    });
+
+    test("derives a timed one's hours from its time limit", async () => {
+      const { fake, result } = runTool(
+        { roleAssessments: [] },
+        CopilotToolName.AddRoleAssessment,
+        {
+          ...ADD_ROLE_ASSESSMENT_INPUT,
+          format: AssessmentFormat.Timed,
+          timeLimitMinutes: 90,
+        },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "Add Payments service to Backend Engineer as 90 min timed, start before invite expires",
+        ),
+      );
+      expect(expectOnePendingAction(fake).input).toMatchObject({
+        settings: {
+          format: AssessmentFormat.Timed,
+          expectedHours: 2,
+          timeLimitMinutes: 90,
+        },
+      });
+    });
+
+    test("its input refuses a timed one without a time limit", () => {
+      const { tools } = buildTools();
+      const parsed = toolNamed(
+        tools,
+        CopilotToolName.AddRoleAssessment,
+      ).inputSchema.safeParse({
+        ...ADD_ROLE_ASSESSMENT_INPUT,
+        format: AssessmentFormat.Timed,
+      });
+
+      expect(parsed.success).toBe(false);
+    });
+
+    test("refuses an archived brief", async () => {
       await expectRefusal(
         runTool(
           {
-            leadTargets: [
-              {
-                ...LEAD_TARGET,
-                lead: { ...LEAD_TARGET.lead, status: LeadStatus.Rejected },
-              },
-            ],
+            roleAssessments: [],
+            briefs: [{ ...ACTIVE_BRIEF, status: AssessmentBriefStatus.Archived }],
           },
-          CopilotToolName.CompleteAssessment,
-          { assessmentId: ASSESSMENT_ID, toStageId: INTRO_STAGE_ID },
+          CopilotToolName.AddRoleAssessment,
+          ADD_ROLE_ASSESSMENT_INPUT,
         ),
-        LeadNotActiveError,
+        BriefNotActiveError,
+      );
+    });
+
+    test("refuses a brief already on the role", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.AddRoleAssessment, ADD_ROLE_ASSESSMENT_INPUT),
+        BriefAlreadyOnRoleError,
+      );
+    });
+
+    test.each<[string, Partial<WorkspaceRows>, ErrorClass]>([
+      ["role", { roles: [] }, RoleNotFoundError],
+      ["brief", { briefs: [] }, BriefNotFoundError],
+    ])("refuses a %s the workspace does not own", async (_name, rows, errorClass) => {
+      await expectRefusal(
+        runTool(
+          { roleAssessments: [], ...rows },
+          CopilotToolName.AddRoleAssessment,
+          ADD_ROLE_ASSESSMENT_INPUT,
+        ),
+        errorClass,
+      );
+    });
+
+    test("refuses a member who is not an Owner or Admin", async () => {
+      await expectRefusal(
+        runTool(
+          { roleAssessments: [], members: PLAIN_MEMBERS },
+          CopilotToolName.AddRoleAssessment,
+          ADD_ROLE_ASSESSMENT_INPUT,
+        ),
+        OrganizationRoleRequiredError,
+      );
+    });
+  });
+
+  describe("update_role_assessment", () => {
+    test("stores the whole next settings, with from and to on the card", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.UpdateRoleAssessment, {
+        ...ROLE_ASSESSMENT_EDIT_INPUT,
+        deadlineDays: 10,
+        environment: AssessmentEnvironment.Workbench,
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          `On Backend Engineer's Payments service assessment: give 10 days to submit, run it on ${ASSESSMENT_ENVIRONMENT_LABELS[AssessmentEnvironment.Workbench].toLowerCase()}`,
+        ),
+      );
+      const next: RoleAssessmentSettings = {
+        ...HOSTED_SETTINGS,
+        deadlineDays: 10,
+        environment: AssessmentEnvironment.Workbench,
+      };
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleAssessmentId: ROLE_ASSESSMENT_ID,
+        settings: next,
+      });
+      expect(values.preview).toEqual({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleName: "Backend Engineer",
+        briefTitle: "Payments service",
+        settings: { from: HOSTED_SETTINGS, to: next },
+      });
+    });
+
+    test("making it timed derives the hours from the time limit", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.UpdateRoleAssessment, {
+        ...ROLE_ASSESSMENT_EDIT_INPUT,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 120,
+      });
+      await result;
+
+      expect(expectOnePendingAction(fake).preview).toMatchObject({
+        settings: {
+          from: { format: AssessmentFormat.TakeHome, expectedHours: 4 },
+          to: {
+            format: AssessmentFormat.Timed,
+            expectedHours: 2,
+            timeLimitMinutes: 120,
+          },
+        },
+      });
+    });
+
+    test("stores a new evals list once each", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.UpdateRoleAssessment, {
+        ...ROLE_ASSESSMENT_EDIT_INPUT,
+        enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.CodeQuality],
+      });
+      await result;
+
+      expect(expectOnePendingAction(fake).input).toMatchObject({
+        settings: { enabledEvals: [AssessmentEval.CodeQuality] },
+      });
+    });
+
+    test("refuses making it timed without a time limit", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.UpdateRoleAssessment, {
+          ...ROLE_ASSESSMENT_EDIT_INPUT,
+          format: AssessmentFormat.Timed,
+        }),
+        CopilotBriefEditError,
+      );
+    });
+
+    test.each<[string, RoleAssessmentEditChange]>([
+      ["a setting it already has", { deadlineDays: 5 }],
+      [
+        "the same evals in another order",
+        {
+          enabledEvals: [AssessmentEval.AiCollaboration, AssessmentEval.CodeQuality],
+        },
+      ],
+    ])("refuses %s as no change", async (_name, change) => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.UpdateRoleAssessment, {
+          ...ROLE_ASSESSMENT_EDIT_INPUT,
+          ...change,
+        }),
+        CopilotActionNoChangeError,
+      );
+    });
+
+    test("refuses a brief the role does not give out", async () => {
+      await expectRefusal(
+        runTool(
+          { roleAssessments: [] },
+          CopilotToolName.UpdateRoleAssessment,
+          { ...ROLE_ASSESSMENT_EDIT_INPUT, deadlineDays: 10 },
+        ),
+        RoleAssessmentNotFoundError,
+      );
+    });
+
+    test("refuses a member who is not an Owner or Admin", async () => {
+      await expectRefusal(
+        runTool(
+          { members: PLAIN_MEMBERS },
+          CopilotToolName.UpdateRoleAssessment,
+          { ...ROLE_ASSESSMENT_EDIT_INPUT, deadlineDays: 10 },
+        ),
+        OrganizationRoleRequiredError,
+      );
+    });
+  });
+
+  describe("remove_role_assessment", () => {
+    test("stores a pending removal with the assessments it keeps", async () => {
+      const { fake, result } = runTool(
+        { sentAssessments: [{ total: 3 }] },
+        CopilotToolName.RemoveRoleAssessment,
+        ROLE_ASSESSMENT_INPUT,
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "Take Payments service off Backend Engineer, keeping the 3 assessments already sent",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.RemoveRoleAssessment,
+        roleId: ROLE_ID,
+        briefId: BRIEF_ID,
+      });
+      expect(values.preview).toEqual({
+        kind: CopilotActionKind.RemoveRoleAssessment,
+        roleName: "Backend Engineer",
+        briefTitle: "Payments service",
+        sentCount: 3,
+      });
+    });
+
+    test("counts only the attempts on this role assessment", async () => {
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.RemoveRoleAssessment,
+        ROLE_ASSESSMENT_INPUT,
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult("Take Payments service off Backend Engineer"),
+      );
+      const sentQuery = fake.queries.find(
+        (query) => query.from === assessment && query.limit === undefined,
+      );
+      expect(renderCondition(sentQuery?.where).params).toEqual([ROLE_ASSESSMENT_ID]);
+    });
+
+    test("refuses a brief that is not on the role", async () => {
+      await expectRefusal(
+        runTool(
+          { roleAssessments: [] },
+          CopilotToolName.RemoveRoleAssessment,
+          ROLE_ASSESSMENT_INPUT,
+        ),
+        BriefNotOnRoleError,
+      );
+    });
+
+    test("refuses a member who is not an Owner or Admin", async () => {
+      await expectRefusal(
+        runTool(
+          { members: PLAIN_MEMBERS },
+          CopilotToolName.RemoveRoleAssessment,
+          ROLE_ASSESSMENT_INPUT,
+        ),
+        OrganizationRoleRequiredError,
       );
     });
   });

@@ -1,8 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
-import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type { DbOrTransaction } from "@/server/db/client";
 import { assessmentBrief } from "@/server/db/schema";
@@ -76,15 +73,8 @@ export function toAssessmentBriefSummary(
     id: row.id,
     title: row.title,
     status: toAssessmentBriefStatus(row.status),
-    expectedHours: row.expectedHours,
-    deadlineDays: row.deadlineDays,
     stackTags: row.stackTags,
     templateRepositoryFullName: row.templateRepositoryFullName,
-    environment: toAssessmentEnvironment(row.environment),
-    format: toAssessmentFormat(row.format),
-    timeLimitMinutes: row.timeLimitMinutes,
-    startWindowHours: row.startWindowHours,
-    enabledEvals: toAssessmentEvals(row.enabledEvals),
     version: row.version,
     firstIssuedAt: row.firstIssuedAt,
     updatedAt: row.updatedAt,

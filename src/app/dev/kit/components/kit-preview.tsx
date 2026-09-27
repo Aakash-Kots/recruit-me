@@ -18,7 +18,6 @@ import { KitSection } from "@/app/dev/kit/components/kit-section";
 import { KitSegmentedControlSection } from "@/app/dev/kit/components/kit-segmented-control-preview";
 import {
   KitColorRuleSection,
-  KitStageIndicatorSection,
   KitStatePillsSection,
   KitStatusLabelsSection,
 } from "@/app/dev/kit/components/kit-status-preview";
@@ -54,10 +53,6 @@ export function KitPreview() {
 
       <KitSection filePath="src/shared-components/state-pill.tsx" title="State pills">
         <KitStatePillsSection />
-      </KitSection>
-
-      <KitSection filePath="src/shared-components/stage-indicator.tsx" title="Stage indicator">
-        <KitStageIndicatorSection />
       </KitSection>
 
       <KitSection filePath="src/shadcn-components/button.tsx" title="Buttons">

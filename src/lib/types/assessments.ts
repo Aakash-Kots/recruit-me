@@ -27,7 +27,6 @@ import type {
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { StatusTone } from "@/lib/enums/status";
-import type { RoleStageSummary } from "@/lib/types/roles";
 import type {
   AvailableWorkbenchDisclosure,
   WorkbenchDisclosure,
@@ -55,23 +54,15 @@ export type TemplateRepositoryCheck = {
   defaultBranch: string;
 };
 
+// Content only: how it is given out (format, time budget, environment, evals)
+// belongs to each role that hosts it.
 /** One brief as the list page renders it. */
 export type AssessmentBriefSummary = {
   id: string;
   title: string;
   status: AssessmentBriefStatus;
-  expectedHours: number;
-  deadlineDays: number;
   stackTags: string[];
   templateRepositoryFullName: string | null;
-  environment: AssessmentEnvironment;
-  format: AssessmentFormat;
-  /** Minutes of working time from Start; null for a take-home. */
-  timeLimitMinutes: number | null;
-  /** Hours after accepting a timed assessment by which it must be started; null means the invitation expiry. */
-  startWindowHours: number | null;
-  /** The evals pinned onto every assessment issued from here on. */
-  enabledEvals: AssessmentEval[];
   version: number;
   /** Null until the brief has been issued at least once; editing then versions. */
   firstIssuedAt: Date | null;
@@ -127,14 +118,16 @@ export type AssessmentSummary = {
   leadId: string;
   status: AssessmentStatus;
   briefId: string;
+  /** The role assessment this attempt was issued from. */
+  roleAssessmentId: string;
   briefTitle: string;
   /** The brief version pinned when the assessment was issued. */
   briefVersion: number;
-  /** The brief's time budget, so active time can be read against it. */
+  /** The role assessment's time budget, so active time can be read against it. */
   expectedHours: number;
   candidateName: string;
   environment: AssessmentEnvironment;
-  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
@@ -159,13 +152,13 @@ export type AssessmentBusinessDetail = {
   briefId: string;
   briefTitle: string;
   briefVersion: number;
-  /** The brief's time budget, or null when the brief row is gone. */
+  /** The role assessment's time budget, or null when the brief row is gone. */
   expectedHours: number | null;
   candidateName: string;
   candidateImage: string | null;
   disclosureVersion: number | null;
   environment: AssessmentEnvironment;
-  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
@@ -186,12 +179,9 @@ export type AssessmentBusinessDetail = {
   invitation: AssessmentInvitationView | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** The role the lead sits in, so completion can offer its stages. */
+  /** The role the lead sits in. */
   roleId: string;
   roleName: string;
-  /** The lead's stage right now, which completing the assessment may have moved. */
-  currentStageId: string | null;
-  stages: RoleStageSummary[];
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */
@@ -338,7 +328,7 @@ export type AssessmentCandidateSummary = {
   status: AssessmentStatus;
   workspaceName: string;
   briefTitle: string;
-  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
@@ -364,9 +354,9 @@ export type AssessmentCandidateDetail = {
   invitationExpiresAt: Date | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** Where the work happens, pinned from the brief when the assessment was issued. */
+  /** Where the work happens, pinned from the role assessment when the attempt was issued. */
   environment: AssessmentEnvironment;
-  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   /** Minutes of working time from Start, pinned at issue; null for a take-home. */
   timeLimitMinutes: number | null;
@@ -840,26 +830,25 @@ export type CandidateAssessmentGroups = {
   closed: AssessmentCandidateSummary[];
 };
 
-/** A brief's timed fields as saved, both null for a take-home. */
-export type TimedBriefFields = {
-  timeLimitMinutes: number | null;
-  startWindowHours: number | null;
-};
-
-// Numbers stay as typed strings, the way the inputs hold them, so a cleared
-// field reads as a change rather than as zero.
 /** The brief editor's unsaved field values. */
 export type BriefEditorDraft = {
   title: string;
   body: string;
-  expectedHours: string;
-  deadlineDays: string;
-  environment: AssessmentEnvironment;
-  format: AssessmentFormat;
-  timeLimitMinutes: string;
-  startWindowHours: string;
   stackTags: readonly string[];
   templateRepositoryFullName: string;
+};
+
+// Numbers stay as typed strings, the way the inputs hold them, so a cleared
+// field reads as a change rather than as zero.
+/** A role assessment's settings as the settings fields hold them before saving. */
+export type RoleAssessmentSettingsDraft = {
+  format: AssessmentFormat;
+  expectedHours: string;
+  deadlineDays: string;
+  timeLimitMinutes: string;
+  startWindowHours: string;
+  environment: AssessmentEnvironment;
+  enabledEvals: readonly AssessmentEval[];
 };
 
 // /////////////////////////////////////////////

@@ -42,7 +42,6 @@ import { ResumeSuggestionSeverity } from "@/lib/enums/resume-revision";
 import { StatusTone } from "@/lib/enums/status";
 import { cn } from "@/lib/helpers/common/cn";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
-import { StageIndicator } from "@/shared-components/stage-indicator";
 import { StatePill } from "@/shared-components/state-pill";
 import { StatusLabel } from "@/shared-components/status-label";
 
@@ -240,18 +239,6 @@ export function KitStatePillsSection() {
       <StatePill tone={StatusTone.Purple} label="Hired" icon={CheckCircle} />
       <StatePill tone={StatusTone.Red} label="Rejected" />
       <StatePill tone={StatusTone.Gray} label="Withdrawn" />
-    </div>
-  );
-}
-
-/** StageIndicator at the first, middle and last position of a role, plus a custom stage name. */
-export function KitStageIndicatorSection() {
-  return (
-    <div className="flex flex-col gap-2">
-      <StageIndicator stageName="Sourced" stageIndex={1} stageCount={4} />
-      <StageIndicator stageName="Final interview" stageIndex={3} stageCount={4} />
-      <StageIndicator stageName="Offer" stageIndex={4} stageCount={4} />
-      <StageIndicator stageName="Take-home debrief" stageIndex={2} stageCount={5} />
     </div>
   );
 }

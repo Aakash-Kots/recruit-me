@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { RoleLeadSort, RoleLeadsView } from "@/lib/enums/roles";
 import { readRoleLeadsUrlState } from "@/lib/helpers/roles/read-role-leads-url-state";
 import type { RoleLeadsRawSearchParams } from "@/lib/types/roles";
 
@@ -15,11 +14,9 @@ type BuildRawSearchParamsInput = Partial<RoleLeadsRawSearchParams>;
 
 function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLeadsRawSearchParams {
   return {
-    view: undefined,
-    stage: undefined,
     lang: undefined,
     query: undefined,
-    sort: undefined,
+    brief: undefined,
     ...overrides,
   };
 }
@@ -29,33 +26,25 @@ function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLe
 // /////////////////////////////////////////////
 
 describe("readRoleLeadsUrlState", () => {
-  test("all params undefined falls back to List, an empty query, and DaysInStage", () => {
+  test("all params undefined falls back to an empty query and no brief", () => {
     expect(readRoleLeadsUrlState(buildRawSearchParams())).toEqual({
-      view: RoleLeadsView.List,
       query: "",
-      sort: RoleLeadSort.DaysInStage,
+      briefId: null,
     });
   });
 
-  test("an unrecognized view falls back to List", () => {
-    const state = readRoleLeadsUrlState(buildRawSearchParams({ view: "bogus" }));
-    expect(state.view).toBe(RoleLeadsView.List);
+  test("a brief param selects that brief, and an empty one selects none", () => {
+    expect(readRoleLeadsUrlState(buildRawSearchParams({ brief: "brief_2" })).briefId).toBe("brief_2");
+    expect(readRoleLeadsUrlState(buildRawSearchParams({ brief: "" })).briefId).toBeNull();
   });
 
-  test("an unrecognized sort falls back to DaysInStage", () => {
-    const state = readRoleLeadsUrlState(buildRawSearchParams({ sort: "bogus" }));
-    expect(state.sort).toBe(RoleLeadSort.DaysInStage);
+  test("lang and query compose into one filter box string", () => {
+    const state = readRoleLeadsUrlState(buildRawSearchParams({ lang: "go,rust", query: "text" }));
+    expect(state.query).toBe("lang=go,rust text");
   });
 
-  test("stage, lang and query compose into one filter box string", () => {
-    const state = readRoleLeadsUrlState(
-      buildRawSearchParams({ stage: "a,b", lang: "go", query: "text" }),
-    );
-    expect(state.query).toBe("stage=a,b lang=go text");
-  });
-
-  test("a half-typed stage= is omitted from the composed query", () => {
-    const state = readRoleLeadsUrlState(buildRawSearchParams({ stage: "", lang: "go" }));
-    expect(state.query).toBe("lang=go");
+  test("a half-typed lang= is omitted from the composed query", () => {
+    const state = readRoleLeadsUrlState(buildRawSearchParams({ lang: "", query: "text" }));
+    expect(state.query).toBe("text");
   });
 });

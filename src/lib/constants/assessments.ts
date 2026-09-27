@@ -15,7 +15,9 @@ import {
   PullRequestSizeBucket,
   PullRequestState,
 } from "@/lib/enums/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type {
   AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
@@ -46,7 +48,7 @@ export const ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS = 1;
 /** Most hours a brief may claim to take. */
 export const ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS = 40;
 
-/** Expected hours a new brief starts with. */
+/** Expected hours a new role assessment starts with. */
 export const ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS = 4;
 
 /** Fewest days a candidate may be given to submit. */
@@ -55,7 +57,7 @@ export const ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS = 1;
 /** Most days a candidate may be given to submit. */
 export const ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS = 30;
 
-/** Days to the deadline a new brief starts with. */
+/** Days to the deadline a new role assessment starts with. */
 export const ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS = 7;
 
 /** Shortest working time a timed brief may set, in minutes. */
@@ -64,11 +66,24 @@ export const ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES = 30;
 /** Longest working time a timed brief may set, in minutes. */
 export const ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES = 240;
 
-/** Working time a brief starts with when it is switched to timed, in minutes. */
+/** Working time a role assessment starts with when it is switched to timed, in minutes. */
 export const ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES = 90;
 
-/** One-click time limits offered in the brief editor, in minutes. */
+/** One-click time limits offered in the assessment settings, in minutes. */
 export const ASSESSMENT_TIMED_TIME_LIMIT_PRESETS: readonly number[] = [60, 90, 120, 180];
+
+// Every eval is on, including ones whose pipeline has not shipped, matching the
+// column default, so an eval that lands later runs for attempts nobody touched.
+/** How a role gives out a brief until someone chooses otherwise. */
+export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
+  format: AssessmentFormat.TakeHome,
+  expectedHours: ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
+  deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
+  timeLimitMinutes: null,
+  startWindowHours: null,
+  environment: AssessmentEnvironment.Local,
+  enabledEvals: Object.values(AssessmentEval),
+};
 
 /** Shortest start window a timed brief may set, in hours. */
 export const ASSESSMENT_MIN_START_WINDOW_HOURS = 1;
@@ -288,6 +303,15 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION =
 /** The assessment statuses that are terminal. */
 export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Completed,
+  AssessmentStatus.Declined,
+  AssessmentStatus.Expired,
+  AssessmentStatus.Cancelled,
+];
+
+// Completed is left out: it ended in a result, so sending the brief again would
+// assess the same person twice rather than retry an assessment that never ran.
+/** The terminal statuses after which the same brief can be sent to the candidate again. */
+export const ASSESSMENT_RESENDABLE_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Declined,
   AssessmentStatus.Expired,
   AssessmentStatus.Cancelled,

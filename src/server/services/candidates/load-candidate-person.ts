@@ -1,8 +1,8 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { RESUME_CONTENT_TYPE_FORMATS } from "@/lib/constants/resume";
+import type { AssessmentStatus } from "@/lib/enums/assessments";
 import { CandidateNotFoundError } from "@/lib/errors/candidates";
 import { orderCandidateAssessments } from "@/lib/helpers/assessments/order-candidate-assessments";
-import { computeDaysInStage } from "@/lib/helpers/leads/compute-days-in-stage";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import type {
   CandidatePersonDetail,
@@ -15,16 +15,11 @@ import {
   lead,
   leadNote,
   role,
-  roleStage,
   resume,
   user,
 } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import { readStageOrderByRole } from "@/server/services/candidates/helpers";
-import {
-  findLatestTransitionsByLeadId,
-  readLeadCandidateSummaries,
-} from "@/server/services/leads/helpers";
+import { readLeadCandidateSummaries } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { loadCandidateEvidence } from "@/server/services/search/load-candidate-evidence";
 
@@ -36,8 +31,6 @@ type LoadCandidatePersonInput = {
   organizationId: string;
   actorUserId: string;
   candidateProfileId: string;
-  /** Passed in rather than read, so a page renders the same twice. */
-  now: Date;
   database?: DbOrTransaction;
 };
 
@@ -94,7 +87,6 @@ export async function loadCandidatePerson({
   organizationId,
   actorUserId,
   candidateProfileId,
-  now,
   database = dbRead,
 }: LoadCandidatePersonInput): Promise<CandidatePersonDetail> {
   await assertOrganizationMember({
@@ -108,16 +100,12 @@ export async function loadCandidatePerson({
       leadId: lead.id,
       roleId: lead.roleId,
       roleName: role.name,
-      stageId: lead.currentStageId,
-      stageName: roleStage.name,
       status: lead.status,
       ownerName: user.name,
-      createdAt: lead.createdAt,
       updatedAt: lead.updatedAt,
     })
     .from(lead)
     .innerJoin(role, eq(role.id, lead.roleId))
-    .innerJoin(roleStage, eq(roleStage.id, lead.currentStageId))
     .leftJoin(user, eq(user.id, lead.ownerUserId))
     .where(
       and(
@@ -131,8 +119,6 @@ export async function loadCandidatePerson({
   const leadIds = leadRows.map((row) => row.leadId);
   const [
     candidates,
-    stageIdsByRoleId,
-    movedAtByLeadId,
     noteCountRows,
     latestNoteRows,
     assessmentRows,
@@ -141,11 +127,6 @@ export async function loadCandidatePerson({
     candidateResume,
   ] = await Promise.all([
     readLeadCandidateSummaries({ candidateProfileIds: [candidateProfileId], database }),
-    readStageOrderByRole({
-      roleIds: [...new Set(leadRows.map((row) => row.roleId))],
-      database,
-    }),
-    findLatestTransitionsByLeadId({ leadIds, database }),
     database
       .select({ leadId: leadNote.leadId, noteCount: count() })
       .from(leadNote)
@@ -194,30 +175,29 @@ export async function loadCandidatePerson({
     rows: assessmentRows,
     database,
   });
+  // The first summary seen per lead, reading newest first, is its latest.
+  const latestAssessmentStatusByLeadId = [...assessments]
+    .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())
+    .reduce(
+      (latest, entry) =>
+        latest.has(entry.leadId) ? latest : latest.set(entry.leadId, entry.status),
+      new Map<string, AssessmentStatus>(),
+    );
 
   return {
     candidate,
     githubLogin: githubRows[0]?.login ?? null,
-    leads: leadRows.map((row) => {
-      const stageIds = stageIdsByRoleId.get(row.roleId) ?? [];
-      return {
-        leadId: row.leadId,
-        roleId: row.roleId,
-        roleName: row.roleName,
-        stageName: row.stageName,
-        stageIndex: stageIds.indexOf(row.stageId) + 1,
-        stageCount: stageIds.length,
-        status: toLeadStatus(row.status),
-        updatedAt: row.updatedAt,
-        ownerName: row.ownerName,
-        daysInStage: computeDaysInStage({
-          enteredAt: movedAtByLeadId.get(row.leadId) ?? row.createdAt,
-          now,
-        }),
-        noteCount: noteCountByLeadId.get(row.leadId) ?? 0,
-        latestNote: latestNoteByLeadId.get(row.leadId) ?? null,
-      };
-    }),
+    leads: leadRows.map((row) => ({
+      leadId: row.leadId,
+      roleId: row.roleId,
+      roleName: row.roleName,
+      status: toLeadStatus(row.status),
+      latestAssessmentStatus: latestAssessmentStatusByLeadId.get(row.leadId) ?? null,
+      updatedAt: row.updatedAt,
+      ownerName: row.ownerName,
+      noteCount: noteCountByLeadId.get(row.leadId) ?? 0,
+      latestNote: latestNoteByLeadId.get(row.leadId) ?? null,
+    })),
     assessments: orderCandidateAssessments(assessments),
     evidence,
     resume: candidateResume,

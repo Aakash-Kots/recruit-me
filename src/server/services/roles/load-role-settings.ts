@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import type { RoleSettings } from "@/lib/types/roles";
@@ -7,7 +7,8 @@ import { lead } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import {
   findRoleForOrganization,
-  listRoleStageSummaries,
+  readAvailableRoleBriefs,
+  readRoleAssessments,
   toRoleSummary,
 } from "@/server/services/roles/helpers";
 
@@ -26,7 +27,7 @@ type LoadRoleSettingsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** One role and its stages, with what deleting each stage would displace. */
+/** One role as its settings page edits it, with its active assessments and the briefs it could add. */
 export async function loadRoleSettings({
   organizationId,
   actorUserId,
@@ -46,39 +47,23 @@ export async function loadRoleSettings({
   });
   if (!row) throw new RoleNotFoundError();
 
-  // Grouped by stage and status at once: the editor needs the per-stage total
-  // across every status, and the header needs the active total.
-  const [stages, leadCounts] = await Promise.all([
-    listRoleStageSummaries({ roleId, database }),
+  const [[activeLeads], roleAssessments, availableBriefs] = await Promise.all([
     database
-      .select({
-        stageId: lead.currentStageId,
-        status: lead.status,
-        total: count(),
-      })
+      .select({ total: count() })
       .from(lead)
-      .where(eq(lead.roleId, roleId))
-      .groupBy(lead.currentStageId, lead.status),
+      .where(and(eq(lead.roleId, roleId), eq(lead.status, LeadStatus.Active))),
+    readRoleAssessments({
+      organizationId,
+      roleIds: [roleId],
+      includeArchived: false,
+      database,
+    }),
+    readAvailableRoleBriefs({ organizationId, roleId, database }),
   ]);
 
-  const leadCountByStage = leadCounts.reduce(
-    (totals, entry) =>
-      totals.set(entry.stageId, (totals.get(entry.stageId) ?? 0) + entry.total),
-    new Map<string, number>(),
-  );
-  const activeLeadCount = leadCounts
-    .filter((entry) => entry.status === LeadStatus.Active)
-    .reduce((total, entry) => total + entry.total, 0);
-
   return {
-    role: toRoleSummary({
-      row,
-      stageCount: stages.length,
-      activeLeadCount,
-    }),
-    stages: stages.map((stage) => ({
-      ...stage,
-      leadCount: leadCountByStage.get(stage.id) ?? 0,
-    })),
+    role: toRoleSummary({ row, activeLeadCount: activeLeads?.total ?? 0 }),
+    roleAssessments,
+    availableBriefs,
   };
 }

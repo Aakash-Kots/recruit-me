@@ -52,8 +52,7 @@ function OpenRoleRow({ orgSlug, role }: OpenRoleRowProps) {
         {role.name}
       </Link>
       <span className="text-muted-foreground shrink-0 text-xs">
-        {pluralize(role.activeLeadCount, "active lead")} ·{" "}
-        {pluralize(role.stageCount, "stage")}
+        {pluralize(role.activeLeadCount, "active lead")}
       </span>
     </ListBoxRow>
   );
@@ -92,7 +91,7 @@ export function OpenRolesBox({
         <EmptyState
           icon={Kanban}
           title="No open roles"
-          description="A role is one position you are hiring for. Start one to move candidates through its hiring pipeline."
+          description="A role is one position you are hiring for. Start one to shortlist candidates and assess them for it."
           action={
             <CreateRoleForm organizationId={organizationId} orgSlug={orgSlug} />
           }

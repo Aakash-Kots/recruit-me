@@ -1,67 +1,43 @@
 "use client";
 
 import {
-  CaretDown,
-  Check,
-  Circle,
+  ClipboardText,
   FunnelSimple,
+  GearSix,
   MagnifyingGlass,
+  Plus,
   UsersThree,
   Warning,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  moveWorkspaceLead,
-  setWorkspaceLeadStatus,
-} from "@/app/org/[orgSlug]/actions";
-import { RoleFilterBar } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-filter-bar";
-import { RoleLeadList } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-lead-list";
-import { StageColumn } from "@/app/org/[orgSlug]/roles/[roleId]/components/stage-column";
-import {
-  ROLE_LEAD_FILTER_KEYS,
-  ROLE_LEAD_SORT_LABELS,
-} from "@/lib/constants/roles";
+import { setWorkspaceLeadStatus } from "@/app/org/[orgSlug]/actions";
+import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
+import { RoleAssessmentCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-cards";
+import { RoleAssessmentHeader } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-header";
+import { RoleAssessmentSettingsDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-settings-dialog";
+import { RoleCandidateCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidate-cards";
+import { ROLE_LEAD_FILTER_KEYS } from "@/lib/constants/roles";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import type { LeadStatus } from "@/lib/enums/leads";
-import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
-import {
-  RoleLeadFilterKey,
-  RoleLeadSort,
-  RoleLeadsView,
-  RoleStatus,
-} from "@/lib/enums/roles";
+import { RoleStatus } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
-import { toFilterToken } from "@/lib/helpers/common/to-filter-token";
-import { toggleFilterQueryValue } from "@/lib/helpers/common/toggle-filter-query-value";
 import { buildRoleLeadsSearchParams } from "@/lib/helpers/roles/build-role-leads-search-params";
-import { filterBoardStages } from "@/lib/helpers/roles/filter-board-stages";
-import { listRoleLeadRows } from "@/lib/helpers/roles/list-role-lead-rows";
+import { countRoleAssessmentProgress } from "@/lib/helpers/roles/count-role-assessment-progress";
+import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import type { ActionResult } from "@/lib/types/api";
-import type { FilterValueMenuProps } from "@/lib/types/filter-query";
+import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type {
-  BoardStage,
+  RoleAssessmentSummary,
+  RoleGridCandidate,
   RoleLeadsUrlState,
 } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/shadcn-components/dropdown-menu";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { EmptyState } from "@/shared-components/empty-state";
-import { FilterValueMenu } from "@/shared-components/filter-value-menu";
-import {
-  ListBox,
-  ListBoxHeader,
-  ListBoxTabs,
-} from "@/shared-components/list-box";
+import { FilterBar } from "@/shared-components/filter-bar";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -70,31 +46,27 @@ import {
 type RoleLeadsProps = {
   organizationId: string;
   orgSlug: string;
+  roleId: string;
+  roleName: string;
   roleStatus: RoleStatus;
-  stages: BoardStage[];
+  roleAssessments: RoleAssessmentSummary[];
+  candidates: RoleGridCandidate[];
   initialUrlState: RoleLeadsUrlState;
   searchHref: string;
-  closedHref: string;
+  /** Briefs a manager could add to the role; null for anyone who cannot add or send. */
+  availableBriefs: AssessmentBriefSummary[] | null;
 };
 
-type SortMenuProps = {
-  sort: RoleLeadSort;
-  onSortChange: (sort: RoleLeadSort) => void;
-};
-
-type RoleLeadsBoxHeaderProps = {
-  activeCount: number;
-  activeHref: string;
-  closedHref: string;
-  stageMenu: FilterValueMenuProps;
-  languageMenu: FilterValueMenuProps;
-  /** Null in the Board view, where columns keep the service order. */
-  sortMenu: SortMenuProps | null;
+type NoAssessmentsNoticeProps = {
+  organizationId: string;
+  orgSlug: string;
+  roleId: string;
+  availableBriefs: AssessmentBriefSummary[] | null;
 };
 
 type CommitLeadChangeInput = {
   leadId: string;
-  nextStages: BoardStage[];
+  nextCandidates: RoleGridCandidate[];
   runAction: () => Promise<ActionResult<unknown>>;
 };
 
@@ -109,70 +81,39 @@ const LEAD_CHANGE_UNREACHABLE_MESSAGE =
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function SortMenu({ sort, onSortChange }: SortMenuProps) {
+function NoAssessmentsNotice({
+  organizationId,
+  orgSlug,
+  roleId,
+  availableBriefs,
+}: NoAssessmentsNoticeProps) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="cursor-pointer">
-          Sort: {ROLE_LEAD_SORT_LABELS[sort].toLowerCase()}
-          <CaretDown aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={sort}
-          onValueChange={(value) => {
-            const nextSort = Object.values(RoleLeadSort).find((entry) => entry === value);
-            if (nextSort !== undefined) onSortChange(nextSort);
-          }}
-        >
-          {Object.values(RoleLeadSort).map((option) => (
-            <DropdownMenuRadioItem key={option} value={option} className="cursor-pointer">
-              {ROLE_LEAD_SORT_LABELS[option]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function RoleLeadsBoxHeader({
-  activeCount,
-  activeHref,
-  closedHref,
-  stageMenu,
-  languageMenu,
-  sortMenu,
-}: RoleLeadsBoxHeaderProps) {
-  return (
-    <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
-      <ListBoxTabs
-        items={[
-          {
-            kind: ListBoxTabKind.Link,
-            label: "Active",
-            count: activeCount,
-            href: activeHref,
-            isActive: true,
-            icon: Circle,
-          },
-          {
-            kind: ListBoxTabKind.Link,
-            label: "Closed",
-            href: closedHref,
-            isActive: false,
-            icon: Check,
-          },
-        ]}
-      />
-      <div className="flex flex-wrap items-center justify-end gap-0.5">
-        <FilterValueMenu {...stageMenu} />
-        <FilterValueMenu {...languageMenu} />
-        {sortMenu === null ? null : <SortMenu {...sortMenu} />}
-      </div>
-    </ListBoxHeader>
+    <EmptyState
+      icon={ClipboardText}
+      title="No assessments on this role yet"
+      description={
+        availableBriefs === null
+          ? "A manager adds the assessments this role's candidates are sent."
+          : "Add a brief from your library or write a new one to start sending."
+      }
+      action={
+        availableBriefs === null ? undefined : (
+          <AddRoleAssessmentDialog
+            organizationId={organizationId}
+            orgSlug={orgSlug}
+            roleId={roleId}
+            availableBriefs={availableBriefs}
+            trigger={
+              <Button size="sm" className="cursor-pointer">
+                <Plus aria-hidden />
+                Add assessment
+              </Button>
+            }
+          />
+        )
+      }
+      placement={EmptyStatePlacement.Standalone}
+    />
   );
 }
 
@@ -180,21 +121,30 @@ function RoleLeadsBoxHeader({
 /* Component */
 // /////////////////////////////////////////////
 
-// Moved on screen first and rolled back on failure: a move is almost always
-// accepted, and waiting for a round trip to redraw a column reads as a stall.
-/** A role's active leads as a List or a Board over one shared state, with browser-side filters. */
+// A decision is applied on screen first and rolled back on failure: it is almost
+// always accepted, and waiting for a round trip to redraw the row reads as a stall.
+// A refresh (after a send or a decision) replaces the rows with the server's.
+/** A role's assessment cards, or one picked assessment's candidates with browser-side filters in their own view. */
 export function RoleLeads({
   organizationId,
   orgSlug,
+  roleId,
+  roleName,
   roleStatus,
-  stages: initialStages,
+  roleAssessments,
+  candidates: initialCandidates,
   initialUrlState,
   searchHref,
-  closedHref,
+  availableBriefs,
 }: RoleLeadsProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [stages, setStages] = useState(initialStages);
+  const [candidates, setCandidates] = useState(initialCandidates);
+  const [serverCandidates, setServerCandidates] = useState(initialCandidates);
+  if (serverCandidates !== initialCandidates) {
+    setServerCandidates(initialCandidates);
+    setCandidates(initialCandidates);
+  }
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [urlState, setUrlState] = useState(initialUrlState);
@@ -206,102 +156,64 @@ export function RoleLeads({
   const hasFilters =
     filter.text.length > 0 ||
     ROLE_LEAD_FILTER_KEYS.some((key) => (filter.qualifiers[key] ?? []).length > 0);
-  const visibleStages = filterBoardStages({ stages, filter });
-  const visibleLeadCount = visibleStages.reduce((count, stage) => count + stage.leads.length, 0);
-  const totalLeadCount = stages.reduce((count, stage) => count + stage.leads.length, 0);
-  const stageSummaries = stages.map(({ leads: _leads, ...stage }) => stage);
-  const languageOptions = [
-    ...new Set(stages.flatMap((stage) => stage.leads.flatMap((lead) => lead.languages))),
-  ].sort((left, right) => left.localeCompare(right));
-  const search = buildRoleLeadsSearchParams(urlState);
-  const currentHref = search.length === 0 ? pathname : `${pathname}?${search}`;
+  const visibleCandidates = filterRoleCandidates({ candidates, filter });
   const isOpen = roleStatus === RoleStatus.Open;
+  // A stale or foreign ?brief= selects nothing, which leaves the cards to pick from.
+  const selectedAssessment =
+    roleAssessments.find((entry) => entry.brief.id === urlState.briefId) ?? null;
 
   // replaceState rather than router.replace: the page reads its search params,
-  // so a router navigation would reload the board on every keystroke.
+  // so a router navigation would reload the role on every keystroke.
   function updateUrlState(nextUrlState: RoleLeadsUrlState) {
     setUrlState(nextUrlState);
     const nextSearch = buildRoleLeadsSearchParams(nextUrlState);
     window.history.replaceState(null, "", nextSearch.length === 0 ? pathname : `${pathname}?${nextSearch}`);
   }
 
-  function toggleQualifier(key: RoleLeadFilterKey, value: string) {
-    updateUrlState({
-      ...urlState,
-      query: toggleFilterQueryValue({
-        query: urlState.query,
-        qualifierKeys: ROLE_LEAD_FILTER_KEYS,
-        key,
-        value,
-      }),
-    });
-  }
-
   // A rejected action (a dropped connection) rolls back like a refused one, so
   // the screen never keeps a change the server never saw.
-  async function commitLeadChange({ leadId, nextStages, runAction }: CommitLeadChangeInput) {
-    const previousStages = stages;
-    setStages(nextStages);
+  async function commitLeadChange({ leadId, nextCandidates, runAction }: CommitLeadChangeInput) {
+    const previousCandidates = candidates;
+    setCandidates(nextCandidates);
     setBusyLeadId(leadId);
     setErrorMessage(null);
 
     try {
       const result = await runAction();
       if (!result.ok) {
-        setStages(previousStages);
+        setCandidates(previousCandidates);
         setErrorMessage(result.error.message);
         return;
       }
       router.refresh();
     } catch {
-      setStages(previousStages);
+      setCandidates(previousCandidates);
       setErrorMessage(LEAD_CHANGE_UNREACHABLE_MESSAGE);
     } finally {
       setBusyLeadId(null);
     }
   }
 
-  async function handleMove(leadId: string, toStageId: string) {
-    const moved = stages.flatMap((stage) => stage.leads).find((lead) => lead.leadId === leadId);
-    if (moved === undefined) return;
-
-    await commitLeadChange({
-      leadId,
-      // The move restarts the stage clock, as the lead page counts it.
-      nextStages: stages.map((stage) => {
-        const remainingLeads = stage.leads.filter((lead) => lead.leadId !== leadId);
-        return {
-          ...stage,
-          leads: stage.id === toStageId ? [...remainingLeads, { ...moved, daysInStage: 0 }] : remainingLeads,
-        };
-      }),
-      runAction: () => moveWorkspaceLead({ organizationId, leadId, toStageId }),
-    });
-  }
-
   async function handleSetStatus(leadId: string, status: LeadStatus) {
-    // A terminal status takes the lead off both views; it is still reachable
-    // from the Closed list and from its own page.
     await commitLeadChange({
       leadId,
-      nextStages: stages.map((stage) => ({
-        ...stage,
-        leads: stage.leads.filter((lead) => lead.leadId !== leadId),
-      })),
+      nextCandidates: candidates.map((entry) =>
+        entry.leadId === leadId ? { ...entry, status, updatedAt: new Date() } : entry,
+      ),
       runAction: () => setWorkspaceLeadStatus({ organizationId, leadId, status }),
     });
   }
 
-  function renderBody() {
-    if (urlState.view === RoleLeadsView.List && totalLeadCount === 0) {
+  function renderCandidateList() {
+    if (candidates.length === 0) {
       return (
         <EmptyState
           icon={UsersThree}
-          title="No active leads"
+          title="No candidates yet"
           description={
             isOpen
-              ? "Shortlist people from search and they land here, in the first stage."
-              : "This role is closed, so it takes no new leads."
+              ? "Send people an assessment from search and they land here."
+              : "This role is closed, so it takes no new candidates."
           }
           action={
             isOpen ? (
@@ -313,16 +225,16 @@ export function RoleLeads({
               </Button>
             ) : undefined
           }
-          placement={EmptyStatePlacement.InBox}
+          placement={EmptyStatePlacement.Standalone}
         />
       );
     }
 
-    if (hasFilters && visibleLeadCount === 0) {
+    if (hasFilters && visibleCandidates.length === 0) {
       return (
         <EmptyState
           icon={FunnelSimple}
-          title="No leads match these filters"
+          title="No candidates match these filters"
           description="Remove a qualifier or clear the filter box to see everyone again."
           action={
             <Button
@@ -334,90 +246,109 @@ export function RoleLeads({
               Clear filters
             </Button>
           }
-          placement={EmptyStatePlacement.InBox}
+          placement={EmptyStatePlacement.Standalone}
         />
       );
     }
 
-    if (urlState.view === RoleLeadsView.List) {
-      return (
-        <RoleLeadList
-          orgSlug={orgSlug}
-          rows={listRoleLeadRows({ stages: visibleStages, sort: urlState.sort })}
-          stages={stageSummaries}
-          busyLeadId={busyLeadId}
-          onMove={handleMove}
-          onSetStatus={handleSetStatus}
-        />
-      );
-    }
-
-    // Scrolls sideways rather than wrapping. Containment and `relative` keep the
-    // columns and their sr-only text from widening the page past the scroller.
     return (
-      <div className="relative flex gap-3 overflow-x-auto p-3 [contain:inline-size]">
-        {visibleStages.map((stage, index) => (
-          <StageColumn
-            key={stage.id}
-            orgSlug={orgSlug}
-            stage={stage}
-            stageIndex={index + 1}
-            stages={stageSummaries}
-            busyLeadId={busyLeadId}
-            onMove={handleMove}
-            onSetStatus={handleSetStatus}
-          />
-        ))}
+      <RoleCandidateCards
+        organizationId={organizationId}
+        orgSlug={orgSlug}
+        roleName={roleName}
+        roleAssessment={selectedAssessment}
+        candidates={visibleCandidates}
+        canSend={availableBriefs !== null && isOpen}
+        busyLeadId={busyLeadId}
+        onSetStatus={handleSetStatus}
+      />
+    );
+  }
+
+  function renderCandidates() {
+    return (
+      <>
+        <FilterBar
+          query={urlState.query}
+          onQueryChange={(query) => updateUrlState({ ...urlState, query })}
+          placeholder="Filter candidates, e.g. lang=go"
+          qualifierKeys={ROLE_LEAD_FILTER_KEYS}
+        />
+
+        {errorMessage === null ? null : (
+          <AlertBanner
+            tone={StatusTone.Red}
+            icon={Warning}
+            onDismiss={() => setErrorMessage(null)}
+          >
+            {errorMessage}
+          </AlertBanner>
+        )}
+
+        {renderCandidateList()}
+      </>
+    );
+  }
+
+  // Each view is keyed so switching remounts it, which replays the fade-in.
+  if (selectedAssessment !== null) {
+    return (
+      <div
+        key={selectedAssessment.id}
+        className="animate-in fade-in-0 flex flex-col gap-4 duration-300"
+      >
+        <RoleAssessmentHeader
+          orgSlug={orgSlug}
+          roleAssessment={selectedAssessment}
+          progress={countRoleAssessmentProgress({
+            candidates,
+            roleAssessmentId: selectedAssessment.id,
+          })}
+          onBack={() => updateUrlState({ ...urlState, briefId: null })}
+          settingsAction={
+            availableBriefs === null || selectedAssessment.archivedAt !== null ? null : (
+              <RoleAssessmentSettingsDialog
+                organizationId={organizationId}
+                roleAssessment={selectedAssessment}
+                trigger={
+                  <Button variant="outline" size="sm" className="cursor-pointer">
+                    <GearSix aria-hidden />
+                    Settings
+                  </Button>
+                }
+              />
+            )
+          }
+        />
+        {renderCandidates()}
       </div>
     );
   }
 
+  // A role with no assessments has no cards to pick, so its candidates show straight away.
   return (
-    <div className="flex flex-col gap-4">
-      <RoleFilterBar
-        query={urlState.query}
-        onQueryChange={(query) => updateUrlState({ ...urlState, query })}
-        view={urlState.view}
-        onViewChange={(view) => updateUrlState({ ...urlState, view })}
-      />
-
-      {errorMessage === null ? null : (
-        <AlertBanner
-          tone={StatusTone.Red}
-          icon={Warning}
-          onDismiss={() => setErrorMessage(null)}
-        >
-          {errorMessage}
-        </AlertBanner>
-      )}
-
-      <ListBox>
-        <RoleLeadsBoxHeader
-          activeCount={visibleLeadCount}
-          activeHref={currentHref}
-          closedHref={closedHref}
-          stageMenu={{
-            label: "Stage",
-            emptyLabel: "No stages",
-            options: stageSummaries.map((stage) => stage.name),
-            selectedTokens: (filter.qualifiers[RoleLeadFilterKey.Stage] ?? []).map(toFilterToken),
-            onToggle: (option) => toggleQualifier(RoleLeadFilterKey.Stage, option),
-          }}
-          languageMenu={{
-            label: "Language",
-            emptyLabel: "No languages on these leads",
-            options: languageOptions,
-            selectedTokens: (filter.qualifiers[RoleLeadFilterKey.Lang] ?? []).map(toFilterToken),
-            onToggle: (option) => toggleQualifier(RoleLeadFilterKey.Lang, option),
-          }}
-          sortMenu={
-            urlState.view === RoleLeadsView.List
-              ? { sort: urlState.sort, onSortChange: (sort) => updateUrlState({ ...urlState, sort }) }
-              : null
-          }
+    <div key="assessments" className="animate-in fade-in-0 flex flex-col gap-4 duration-300">
+      {roleAssessments.length === 0 ? (
+        <>
+          <NoAssessmentsNotice
+            organizationId={organizationId}
+            orgSlug={orgSlug}
+            roleId={roleId}
+            availableBriefs={availableBriefs}
+          />
+          {renderCandidates()}
+        </>
+      ) : (
+        <RoleAssessmentCards
+          organizationId={organizationId}
+          orgSlug={orgSlug}
+          roleId={roleId}
+          roleAssessments={roleAssessments}
+          candidates={candidates}
+          onSelectBrief={(briefId) => updateUrlState({ ...urlState, briefId })}
+          availableBriefs={availableBriefs}
         />
-        {renderBody()}
-      </ListBox>
+      )}
     </div>
   );
 }

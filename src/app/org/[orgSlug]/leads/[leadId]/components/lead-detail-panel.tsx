@@ -6,15 +6,19 @@ import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-no
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  IssueAssessmentTargetKind,
+  IssueAssessmentTrigger,
+} from "@/lib/enums/assessments";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { requireWorkspace } from "@/server/organizations";
-import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
 import { loadLeadDetail } from "@/server/services/leads/load-lead-detail";
+import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -42,28 +46,28 @@ export async function LeadDetailPanel({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
     leadId,
-    now: new Date(),
   }).catch((error: unknown) => {
     if (error instanceof LeadNotFoundError) notFound();
     throw error;
   });
 
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
-  const [assessments, briefs] = await Promise.all([
+  const [assessments, roleAssessments] = await Promise.all([
     listLeadAssessments({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
       leadId,
     }),
     isManager
-      ? listBriefs({
+      ? listRoleAssessments({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
+          roleIds: [detail.lead.roleId],
         })
       : Promise.resolve([]),
   ]);
-  const activeBriefs = briefs.filter(
-    (brief) => brief.status === AssessmentBriefStatus.Active,
+  const sendableAssessments = (roleAssessments[0]?.roleAssessments ?? []).filter(
+    (entry) => entry.brief.status === AssessmentBriefStatus.Active,
   );
 
   return (
@@ -73,7 +77,6 @@ export async function LeadDetailPanel({
         orgSlug={orgSlug}
         lead={detail.lead}
         candidate={detail.candidate}
-        stages={detail.stages}
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -91,10 +94,15 @@ export async function LeadDetailPanel({
               {isManager ? (
                 <IssueAssessmentForm
                   organizationId={workspace.organizationId}
+                  trigger={IssueAssessmentTrigger.Primary}
+                  targetKind={IssueAssessmentTargetKind.Lead}
                   leads={[
-                    { leadId, roleName: detail.lead.roleName },
+                    {
+                      leadId,
+                      roleName: detail.lead.roleName,
+                      roleAssessments: sendableAssessments,
+                    },
                   ]}
-                  briefs={activeBriefs}
                 />
               ) : null}
               {assessments.length === 0 ? (
@@ -118,7 +126,7 @@ export async function LeadDetailPanel({
           <Card>
             <CardContent className="flex flex-col gap-3">
               <h2 className="text-sm font-medium">Timeline</h2>
-              <LeadTimeline entries={detail.timeline} />
+              <LeadTimeline orgSlug={orgSlug} entries={detail.timeline} />
             </CardContent>
           </Card>
 

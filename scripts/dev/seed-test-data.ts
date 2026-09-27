@@ -15,7 +15,6 @@ import {
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
 } from "@/lib/constants/assessment-evals";
 import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
-import { DEFAULT_ROLE_STAGES, ROLE_STAGE_POSITION_STEP } from "@/lib/constants/roles";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -32,7 +31,7 @@ import {
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { LeadSource, LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { StoredEvalDimension, StoredEvalFinding } from "@/lib/types/assessment-evals";
 import { db } from "@/server/db/client";
 import {
@@ -45,7 +44,7 @@ import {
   member,
   organization,
   role,
-  roleStage,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
 
@@ -104,6 +103,15 @@ type SeededCandidate = {
   profileId: string;
   email: string;
   leadId: string;
+};
+
+type SeedBriefInput = {
+  context: SeedContext;
+  brief: SeedBrief;
+  candidates: readonly SeededCandidate[];
+  roleId: string;
+  /** Where the brief sits among the role's assessments. */
+  position: number;
 };
 
 type BuildDimensionsInput = {
@@ -375,7 +383,7 @@ function buildEvalRuns({
 /** Delete every candidate, role and brief an earlier seed run wrote into the workspace. */
 async function resetSeed(organizationId: string): Promise<void> {
   // Candidates first: their profiles cascade to leads, assessments, invitations
-  // and eval runs, which frees the briefs (restrict) and the stages (restrict).
+  // and eval runs, which frees the briefs and role assessments (restrict).
   const seededUsers = await db
     .delete(user)
     .where(like(user.email, `%@${SEED_EMAIL_DOMAIN}`))
@@ -398,11 +406,10 @@ async function resetSeed(organizationId: string): Promise<void> {
   );
 }
 
-/** The candidates' users, profiles and leads on one role, spread across its stages. */
+/** The candidates' users, profiles and leads on one role. */
 async function seedCandidates(
   context: SeedContext,
   roleId: string,
-  stageIds: readonly string[],
 ): Promise<SeededCandidate[]> {
   const users = CANDIDATES.map((candidate) => ({
     id: crypto.randomUUID(),
@@ -423,13 +430,11 @@ async function seedCandidates(
   }));
   await db.insert(candidateProfile).values(profiles);
 
-  // Collected candidates sit further along; the open ones sit at the take-home.
   const leads = profiles.map((profile, index) => ({
     id: crypto.randomUUID(),
     organizationId: context.organizationId,
     roleId,
     candidateProfileId: profile.id,
-    currentStageId: stageIds[Math.min(stageIds.length - 1, index < 3 ? 3 : 2)] ?? "",
     status: LeadStatus.Active,
     source: LeadSource.Manual,
     ownerUserId: context.ownerUserId,
@@ -445,26 +450,24 @@ async function seedCandidates(
   }));
 }
 
-/** One brief and an assessment per outcome, with invitations and eval runs. */
-async function seedBrief(
-  context: SeedContext,
-  brief: SeedBrief,
-  candidates: readonly SeededCandidate[],
-): Promise<void> {
+// The brief goes on the role as a role assessment carrying its delivery
+// settings, so the role's grid has a column and a new send passes the on-role check.
+/** One brief on the role and an assessment per outcome, with invitations and eval runs. */
+async function seedBrief({
+  context,
+  brief,
+  candidates,
+  roleId,
+  position,
+}: SeedBriefInput): Promise<void> {
   const [briefRow] = await db
     .insert(assessmentBrief)
     .values({
       organizationId: context.organizationId,
       title: brief.title,
       body: brief.body,
-      expectedHours: brief.expectedHours,
-      deadlineDays: TAKE_HOME_DEADLINE_DAYS,
       stackTags: brief.stackTags,
       status: AssessmentBriefStatus.Active,
-      environment: AssessmentEnvironment.Local,
-      format: brief.format,
-      timeLimitMinutes: brief.timeLimitMinutes,
-      startWindowHours: brief.startWindowHours,
       version: brief.version,
       firstIssuedAt: new Date(context.now.getTime() - 30 * DAY_MS),
       createdByUserId: context.ownerUserId,
@@ -472,6 +475,26 @@ async function seedBrief(
     })
     .returning({ id: assessmentBrief.id });
   if (briefRow === undefined) throw new Error(`Failed to insert brief ${brief.title}`);
+
+  const [roleAssessmentRow] = await db
+    .insert(roleAssessment)
+    .values({
+      organizationId: context.organizationId,
+      roleId,
+      briefId: briefRow.id,
+      position,
+      expectedHours: brief.expectedHours,
+      deadlineDays: TAKE_HOME_DEADLINE_DAYS,
+      environment: AssessmentEnvironment.Local,
+      format: brief.format,
+      timeLimitMinutes: brief.timeLimitMinutes,
+      startWindowHours: brief.startWindowHours,
+      createdByUserId: context.ownerUserId,
+    })
+    .returning({ id: roleAssessment.id });
+  if (roleAssessmentRow === undefined) {
+    throw new Error(`Failed to put brief ${brief.title} on the seed role`);
+  }
 
   const isTimed = brief.format === AssessmentFormat.Timed;
   const nowMs = context.now.getTime();
@@ -532,6 +555,7 @@ async function seedBrief(
         leadId: candidate.leadId,
         candidateProfileId: candidate.profileId,
         briefId: briefRow.id,
+        roleAssessmentId: roleAssessmentRow.id,
         briefVersion: outcome.briefVersion,
         status: outcome.status,
         environment: AssessmentEnvironment.Local,
@@ -643,27 +667,10 @@ async function main(): Promise<void> {
     .returning({ id: role.id });
   if (roleRow === undefined) throw new Error("Failed to insert the seed role.");
 
-  const stages = await db
-    .insert(roleStage)
-    .values(
-      DEFAULT_ROLE_STAGES.map((stage, index) => ({
-        roleId: roleRow.id,
-        name: stage.name,
-        kind: stage.kind,
-        position: (index + 1) * ROLE_STAGE_POSITION_STEP,
-      })),
-    )
-    .returning({ id: roleStage.id, kind: roleStage.kind, position: roleStage.position });
-  const stageIds = [...stages]
-    .sort((left, right) => left.position - right.position)
-    .map((stage) => stage.id);
-  if (!stages.some((stage) => stage.kind === RoleStageKind.Assessment)) {
-    throw new Error("Default stages have no assessment stage.");
+  const candidates = await seedCandidates(context, roleRow.id);
+  for (const [position, brief] of [TAKE_HOME_BRIEF, TIMED_BRIEF].entries()) {
+    await seedBrief({ context, brief, candidates, roleId: roleRow.id, position });
   }
-
-  const candidates = await seedCandidates(context, roleRow.id, stageIds);
-  await seedBrief(context, TAKE_HOME_BRIEF, candidates);
-  await seedBrief(context, TIMED_BRIEF, candidates);
 
   console.log(`Done. Open /org/${values.org}/assessments/briefs and pick a seeded brief's Insights tab.`);
 }

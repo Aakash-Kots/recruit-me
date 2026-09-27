@@ -1,10 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  AssessmentBriefStatus,
-  AssessmentEnvironment,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
 import type {
   AssessmentBriefDetail,
@@ -20,15 +15,8 @@ const SAVED: AssessmentBriefDetail = {
     id: "brief-1",
     title: "Build a job queue",
     status: AssessmentBriefStatus.Draft,
-    expectedHours: 4,
-    deadlineDays: 7,
     stackTags: ["TypeScript", "Postgres"],
     templateRepositoryFullName: null,
-    environment: AssessmentEnvironment.Local,
-    format: AssessmentFormat.TakeHome,
-    timeLimitMinutes: null,
-    startWindowHours: null,
-    enabledEvals: [AssessmentEval.CodeQuality],
     version: 1,
     firstIssuedAt: null,
     updatedAt: new Date("2026-09-12T12:00:00Z"),
@@ -39,31 +27,8 @@ const SAVED: AssessmentBriefDetail = {
 const UNTOUCHED_DRAFT: BriefEditorDraft = {
   title: "Build a job queue",
   body: "Build it.",
-  expectedHours: "4",
-  deadlineDays: "7",
-  environment: AssessmentEnvironment.Local,
-  format: AssessmentFormat.TakeHome,
-  timeLimitMinutes: "",
-  startWindowHours: "",
   stackTags: ["TypeScript", "Postgres"],
   templateRepositoryFullName: "",
-};
-
-const SAVED_TIMED: AssessmentBriefDetail = {
-  ...SAVED,
-  brief: {
-    ...SAVED.brief,
-    format: AssessmentFormat.Timed,
-    timeLimitMinutes: 90,
-    startWindowHours: null,
-  },
-};
-
-const UNTOUCHED_TIMED_DRAFT: BriefEditorDraft = {
-  ...UNTOUCHED_DRAFT,
-  format: AssessmentFormat.Timed,
-  timeLimitMinutes: "90",
-  startWindowHours: "",
 };
 
 // /////////////////////////////////////////////
@@ -80,14 +45,9 @@ describe("hasUnsavedBriefChanges", () => {
   test.each<[string, Partial<BriefEditorDraft>]>([
     ["title", { title: "Build a cache" }],
     ["body", { body: "Build it well." }],
-    ["expected hours", { expectedHours: "5" }],
-    ["cleared expected hours", { expectedHours: "" }],
-    ["days to submit", { deadlineDays: "3" }],
-    ["environment", { environment: AssessmentEnvironment.Workbench }],
     ["an added tag", { stackTags: ["TypeScript", "Postgres", "Redis"] }],
     ["reordered tags", { stackTags: ["Postgres", "TypeScript"] }],
     ["template repository", { templateRepositoryFullName: "acme/template" }],
-    ["format", { format: AssessmentFormat.Timed, timeLimitMinutes: "90" }],
   ])("reads a changed %s as unsaved", (_, patch) => {
     expect(
       hasUnsavedBriefChanges({
@@ -95,40 +55,6 @@ describe("hasUnsavedBriefChanges", () => {
         draft: { ...UNTOUCHED_DRAFT, ...patch },
       }),
     ).toBe(true);
-  });
-
-  test("reads an untouched timed draft with no start window as saved", () => {
-    expect(
-      hasUnsavedBriefChanges({
-        saved: SAVED_TIMED,
-        draft: UNTOUCHED_TIMED_DRAFT,
-      }),
-    ).toBe(false);
-  });
-
-  test.each<[string, Partial<BriefEditorDraft>]>([
-    ["time limit", { timeLimitMinutes: "120" }],
-    ["start window", { startWindowHours: "48" }],
-  ])("reads a changed timed %s as unsaved", (_, patch) => {
-    expect(
-      hasUnsavedBriefChanges({
-        saved: SAVED_TIMED,
-        draft: { ...UNTOUCHED_TIMED_DRAFT, ...patch },
-      }),
-    ).toBe(true);
-  });
-
-  test("ignores leftover timed values on a take-home draft", () => {
-    expect(
-      hasUnsavedBriefChanges({
-        saved: SAVED,
-        draft: {
-          ...UNTOUCHED_DRAFT,
-          timeLimitMinutes: "90",
-          startWindowHours: "24",
-        },
-      }),
-    ).toBe(false);
   });
 
   test("ignores whitespace the save trims from the title", () => {

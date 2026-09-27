@@ -4,7 +4,10 @@ import { PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import { addDays } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { issueLeadAssessment } from "@/app/org/[orgSlug]/actions";
+import {
+  issueLeadAssessment,
+  sendSearchAssessment,
+} from "@/app/org/[orgSlug]/actions";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import {
   ASSESSMENT_FORMAT_LABELS,
@@ -12,13 +15,22 @@ import {
   ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
 } from "@/lib/constants/assessments";
-import { AssessmentFormat } from "@/lib/enums/assessments";
+import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
+import {
+  AssessmentFormat,
+  IssueAssessmentTargetKind,
+  IssueAssessmentTrigger,
+} from "@/lib/enums/assessments";
 import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type { IssueAssessmentLeadOption } from "@/lib/types/candidates";
+import type { SearchAssessmentSent } from "@/lib/types/leads";
+import type {
+  RoleAssessmentSummary,
+  SendAssessmentRoleOption,
+} from "@/lib/types/roles";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -44,12 +56,40 @@ import {
 /* Types */
 // /////////////////////////////////////////////
 
-type IssueAssessmentFormProps = {
+type IssueAssessmentFormBaseProps = {
   organizationId: string;
+  trigger: IssueAssessmentTrigger;
+  /** Preselects an assessment by its brief, as a grid cell does for its own column. */
+  initialBriefId?: string;
+};
+
+type IssueToLeadProps = IssueAssessmentFormBaseProps & {
+  targetKind: IssueAssessmentTargetKind.Lead;
   /** The candidate's active leads; the first is chosen unless the sender picks another. */
   leads: IssueAssessmentLeadOption[];
-  /** The workspace's active briefs, the only ones that can be issued. */
-  briefs: AssessmentBriefSummary[];
+};
+
+type SendToRoleProps = IssueAssessmentFormBaseProps & {
+  targetKind: IssueAssessmentTargetKind.Role;
+  candidateProfileId: string;
+  /** Open roles; the first is chosen unless the sender picks another. */
+  roles: SendAssessmentRoleOption[];
+  /** Called with the lead the assessment went to, which may have just been created. */
+  onSent: (sent: SearchAssessmentSent) => void;
+};
+
+type IssueAssessmentFormProps = IssueToLeadProps | SendToRoleProps;
+
+/** A lead or a role, normalised so the pickers treat both alike. */
+type IssueAssessmentTargetOption = {
+  id: string;
+  roleName: string;
+  roleAssessments: RoleAssessmentSummary[];
+};
+
+// Takes button props because the dialog trigger slots its handlers onto it.
+type IssueAssessmentOpenerProps = React.ComponentProps<"button"> & {
+  trigger: IssueAssessmentTrigger;
 };
 
 type DeadlinePreviewProps = {
@@ -68,8 +108,67 @@ type StartByPreviewProps = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const TRIGGER_LABELS: Record<IssueAssessmentTrigger, string> = {
+  [IssueAssessmentTrigger.Primary]: "Issue assessment",
+  [IssueAssessmentTrigger.Outline]: "Send assessment",
+  [IssueAssessmentTrigger.Inline]: "Send",
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// A target whose role gives out no active assessment has nothing to pick, so it
+// is left out rather than offered with an empty list.
+function toTargetOptions(
+  props: IssueAssessmentFormProps,
+): IssueAssessmentTargetOption[] {
+  const options =
+    props.targetKind === IssueAssessmentTargetKind.Lead
+      ? props.leads.map((lead) => ({
+          id: lead.leadId,
+          roleName: lead.roleName,
+          roleAssessments: lead.roleAssessments,
+        }))
+      : props.roles.map((role) => ({
+          id: role.id,
+          roleName: role.name,
+          roleAssessments: role.roleAssessments,
+        }));
+  return options.filter((option) => option.roleAssessments.length > 0);
+}
+
+// /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+/** The control that opens the dialog, weighted for where it sits. */
+function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps) {
+  if (trigger === IssueAssessmentTrigger.Inline) {
+    return (
+      <Button {...props} type="button" variant="ghost" size="xs" className="cursor-pointer">
+        <PaperPlaneTilt aria-hidden />
+        {TRIGGER_LABELS[trigger]}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      {...props}
+      type="button"
+      variant={trigger === IssueAssessmentTrigger.Outline ? "outline" : "default"}
+      size={trigger === IssueAssessmentTrigger.Outline ? "sm" : "default"}
+      className="w-fit cursor-pointer"
+    >
+      <PaperPlaneTilt aria-hidden />
+      {TRIGGER_LABELS[trigger]}
+    </Button>
+  );
+}
 
 // Rounds the same way the server does, so what a sender previews before
 // sending matches what the invitation actually stores.
@@ -121,19 +220,17 @@ function StartByPreview({
 // /////////////////////////////////////////////
 
 // The due date is optional here: left blank, provisioning derives it from the
-// chosen brief's deadline at acceptance, which is the common case; a timed brief
-// has none. The role picker only shows when the candidate is in more than one.
-/** Issue an active brief to one of a candidate's leads, opening a dialog to pick which. */
-export function IssueAssessmentForm({
-  organizationId,
-  leads,
-  briefs,
-}: IssueAssessmentFormProps) {
+// chosen assessment's deadline at acceptance, which is the common case; a timed
+// one has none. The role picker only shows when there is more than one to pick.
+/** Send one of a role's assessments to a candidate, opening a dialog to pick which. */
+export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
+  const { organizationId, trigger, initialBriefId = "" } = props;
   const router = useRouter();
   const timeZone = useLocalTimeZone();
+  const targets = toTargetOptions(props);
   const [isOpen, setIsOpen] = useState(false);
-  const [leadId, setLeadId] = useState(leads[0]?.leadId ?? "");
-  const [briefId, setBriefId] = useState("");
+  const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
+  const [briefId, setBriefId] = useState(initialBriefId);
   const [dueAtLocal, setDueAtLocal] = useState("");
   const [invitationExpiresAtLocal, setInvitationExpiresAtLocal] = useState("");
   const [invitationMinLocal, setInvitationMinLocal] = useState("");
@@ -142,10 +239,14 @@ export function IssueAssessmentForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const selectedBrief = briefs.find((brief) => brief.id === briefId);
+  const roleAssessments =
+    targets.find((target) => target.id === targetId)?.roleAssessments ?? [];
+  const selectedSettings = roleAssessments.find(
+    (entry) => entry.brief.id === briefId,
+  )?.settings;
   const timedLimitMinutes =
-    selectedBrief?.format === AssessmentFormat.Timed
-      ? selectedBrief.timeLimitMinutes
+    selectedSettings?.format === AssessmentFormat.Timed
+      ? selectedSettings.timeLimitMinutes
       : null;
 
   // Bounds and the default are captured once, at the instant the dialog opens,
@@ -169,10 +270,16 @@ export function IssueAssessmentForm({
     );
   }
 
+  // An assessment picked for one role may not be on the next, so the pick resets.
+  function handleTargetChange(nextTargetId: string) {
+    setTargetId(nextTargetId);
+    setBriefId("");
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (
-      leadId === "" ||
+      targetId === "" ||
       briefId === "" ||
       invitationExpiresAtLocal === "" ||
       timeZone === null
@@ -183,9 +290,8 @@ export function IssueAssessmentForm({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const result = await issueLeadAssessment({
+    const deadlines = {
       organizationId,
-      leadId,
       briefId,
       dueAt:
         timedLimitMinutes !== null || dueAtLocal === ""
@@ -193,26 +299,49 @@ export function IssueAssessmentForm({
           : new Date(dueAtLocal).toISOString(),
       invitationExpiresAt: new Date(invitationExpiresAtLocal).toISOString(),
       timeZone,
-    });
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
+    };
+
+    // The action rejects, rather than returning !ok, when the request never
+    // reaches the server; without the catch the button would stay "Issuing…".
+    try {
+      if (props.targetKind === IssueAssessmentTargetKind.Lead) {
+        const result = await issueLeadAssessment({ ...deadlines, leadId: targetId });
+        if (!result.ok) {
+          setErrorMessage(result.error.message);
+          return;
+        }
+        router.refresh();
+      } else {
+        const result = await sendSearchAssessment({
+          ...deadlines,
+          roleId: targetId,
+          candidateProfileId: props.candidateProfileId,
+        });
+        if (!result.ok) {
+          setErrorMessage(result.error.message);
+          return;
+        }
+        props.onSent(result.data);
+      }
+    } catch {
+      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
       return;
+    } finally {
+      setIsSubmitting(false);
     }
 
     setIsOpen(false);
-    setBriefId("");
+    setBriefId(initialBriefId);
     setDueAtLocal("");
     setInvitationExpiresAtLocal("");
     setInvitationMinLocal("");
     setInvitationMaxLocal("");
-    router.refresh();
   }
 
-  if (briefs.length === 0) {
+  if (targets.length === 0) {
     return (
       <p className="text-muted-foreground text-sm text-pretty">
-        Publish a brief to issue an assessment.
+        Add an assessment with an active brief to the role to issue one.
       </p>
     );
   }
@@ -220,10 +349,7 @@ export function IssueAssessmentForm({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button" className="w-fit cursor-pointer">
-          <PaperPlaneTilt aria-hidden />
-          Issue assessment
-        </Button>
+        <IssueAssessmentOpener trigger={trigger} />
       </DialogTrigger>
 
       <DialogContent>
@@ -236,21 +362,21 @@ export function IssueAssessmentForm({
             </DialogDescription>
           </DialogHeader>
 
-          {leads.length > 1 ? (
+          {targets.length > 1 ? (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="assessment-lead">Role</Label>
-              <Select value={leadId} onValueChange={setLeadId}>
-                <SelectTrigger id="assessment-lead" className="cursor-pointer">
+              <Label htmlFor="assessment-target">Role</Label>
+              <Select value={targetId} onValueChange={handleTargetChange}>
+                <SelectTrigger id="assessment-target" className="cursor-pointer">
                   <SelectValue placeholder="Choose a role" />
                 </SelectTrigger>
                 <SelectContent>
-                  {leads.map((lead) => (
+                  {targets.map((target) => (
                     <SelectItem
-                      key={lead.leadId}
-                      value={lead.leadId}
+                      key={target.id}
+                      value={target.id}
                       className="cursor-pointer"
                     >
-                      {lead.roleName}
+                      {target.roleName}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -259,19 +385,19 @@ export function IssueAssessmentForm({
           ) : null}
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-brief">Brief</Label>
+            <Label htmlFor="assessment-brief">Assessment</Label>
             <Select value={briefId} onValueChange={setBriefId}>
               <SelectTrigger id="assessment-brief" className="cursor-pointer">
-                <SelectValue placeholder="Choose a brief" />
+                <SelectValue placeholder="Choose an assessment" />
               </SelectTrigger>
               <SelectContent>
-                {briefs.map((brief) => (
+                {roleAssessments.map((entry) => (
                   <SelectItem
-                    key={brief.id}
-                    value={brief.id}
+                    key={entry.id}
+                    value={entry.brief.id}
                     className="cursor-pointer"
                   >
-                    {brief.title}
+                    {entry.brief.title}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -301,10 +427,10 @@ export function IssueAssessmentForm({
             />
           </div>
 
-          {timedLimitMinutes !== null && selectedBrief ? (
+          {timedLimitMinutes !== null && selectedSettings ? (
             <StartByPreview
               timeLimitMinutes={timedLimitMinutes}
-              startWindowHours={selectedBrief.startWindowHours}
+              startWindowHours={selectedSettings.startWindowHours}
               acceptedAt={openedAt}
               invitationExpiresAtLocal={invitationExpiresAtLocal}
               timeZone={timeZone}
@@ -345,7 +471,7 @@ export function IssueAssessmentForm({
               className="cursor-pointer"
               disabled={
                 isSubmitting ||
-                leadId === "" ||
+                targetId === "" ||
                 briefId === "" ||
                 invitationExpiresAtLocal === "" ||
                 timeZone === null

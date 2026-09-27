@@ -49,7 +49,6 @@ vi.mock("@/server/services/candidates/load-candidate-person", () => ({
 
 const ORGANIZATION_ID = "org_1";
 const ACTOR_ID = "usr_recruiter";
-const NOW = new Date("2026-09-26T12:00:00.000Z");
 const DATABASE = { name: "read replica" } as unknown as DbOrTransaction;
 const SUBMITTED_AT = new Date("2026-09-24T09:00:00.000Z");
 
@@ -149,7 +148,6 @@ describe("compareCopilotSubjects", () => {
       kind: CopilotCompareKind.Assessment,
       ids: ["asm_v1", "asm_v2"],
       fields: null,
-      now: NOW,
       database: DATABASE,
     });
 
@@ -166,7 +164,6 @@ describe("compareCopilotSubjects", () => {
       kind: CopilotCompareKind.Assessment,
       ids: ["asm_v2", "asm_v1"],
       fields: null,
-      now: NOW,
       database: DATABASE,
     });
 
@@ -199,7 +196,6 @@ describe("compareCopilotSubjects", () => {
       kind: CopilotCompareKind.Assessment,
       ids: ["asm_v2", "asm_v1"],
       fields: [CopilotCompareField.CommitCount, CopilotCompareField.Status],
-      now: NOW,
       database: DATABASE,
     });
 
@@ -224,8 +220,7 @@ describe("compareCopilotSubjects", () => {
         kind: CopilotCompareKind.Assessment,
         ids: ["asm_v2", "asm_foreign"],
         fields: null,
-        now: NOW,
-        database: DATABASE,
+          database: DATABASE,
       }),
     ).rejects.toThrow("No assessment with that id");
     expect(loadBusinessAssessmentMock).not.toHaveBeenCalled();
@@ -246,12 +241,15 @@ describe("compareCopilotSubjects", () => {
                 leads: [
                   {
                     roleName: "Backend Engineer",
-                    stageName: "Onsite",
-                    stageIndex: 3,
-                    stageCount: 5,
-                    daysInStage: 2,
                     status: LeadStatus.Active,
+                    latestAssessmentStatus: AssessmentStatus.Submitted,
                     updatedAt: new Date("2026-09-20T00:00:00.000Z"),
+                  } as CandidatePersonDetail["leads"][number],
+                  {
+                    roleName: "Platform Engineer",
+                    status: LeadStatus.Rejected,
+                    latestAssessmentStatus: null,
+                    updatedAt: new Date("2026-09-18T00:00:00.000Z"),
                   } as CandidatePersonDetail["leads"][number],
                 ],
                 assessments: [latest],
@@ -266,7 +264,6 @@ describe("compareCopilotSubjects", () => {
       kind: CopilotCompareKind.Candidate,
       ids: ["prof_1", "prof_2"],
       fields: null,
-      now: NOW,
       database: DATABASE,
     });
 
@@ -276,7 +273,8 @@ describe("compareCopilotSubjects", () => {
     ]);
     expect(cellsFor(comparison.rows, CopilotCompareField.Roles)).toEqual([
       {
-        value: "Backend Engineer: Onsite (stage 3 of 5, 2 days), active",
+        value:
+          "Backend Engineer: active · assessment submitted; Platform Engineer: rejected",
         note: null,
       },
       { value: null, note: "In no roles." },

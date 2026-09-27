@@ -1,11 +1,13 @@
 import { GithubLogo } from "@phosphor-icons/react/ssr";
 import { CandidateResumeDialog } from "@/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-resume-dialog";
 import { IssueAssessmentForm } from "@/app/org/[orgSlug]/components/issue-assessment-form";
+import {
+  IssueAssessmentTargetKind,
+  IssueAssessmentTrigger,
+} from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
-import { LeadStatus } from "@/lib/enums/leads";
 import { describeCandidateNextStep } from "@/lib/helpers/candidates/describe-candidate-next-step";
 import { buildCandidateFacts } from "@/lib/helpers/search/build-candidate-facts";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type {
   CandidatePersonDetail,
   IssueAssessmentLeadOption,
@@ -21,8 +23,8 @@ import { UserAvatar } from "@/shared-components/user-avatar";
 type CandidatePersonHeaderProps = {
   organizationId: string;
   person: CandidatePersonDetail;
-  /** Active briefs the viewer may issue; empty for members who cannot issue. */
-  issuableBriefs: AssessmentBriefSummary[];
+  /** Active leads with their role's active briefs; empty for members who cannot issue. */
+  issuableLeads: IssueAssessmentLeadOption[];
   now: Date;
 };
 
@@ -30,13 +32,11 @@ type CandidatePersonHeaderProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Issuing needs a live lead to hang the assessment on, so a person whose every
-// lead has closed gets no issue button.
 /** Who the candidate is, the next thing pending on them, and the resume and issue actions. */
 export function CandidatePersonHeader({
   organizationId,
   person,
-  issuableBriefs,
+  issuableLeads,
   now,
 }: CandidatePersonHeaderProps) {
   const { candidate, githubLogin, resume } = person;
@@ -50,9 +50,6 @@ export function CandidatePersonHeader({
     assessment: person.assessments[0] ?? null,
     now,
   });
-  const issuableLeads: IssueAssessmentLeadOption[] = person.leads
-    .filter((lead) => lead.status === LeadStatus.Active)
-    .map((lead) => ({ leadId: lead.leadId, roleName: lead.roleName }));
 
   return (
     <PageHeader
@@ -91,11 +88,12 @@ export function CandidatePersonHeader({
               resume={resume}
             />
           )}
-          {issuableBriefs.length === 0 || issuableLeads.length === 0 ? null : (
+          {issuableLeads.length === 0 ? null : (
             <IssueAssessmentForm
               organizationId={organizationId}
+              trigger={IssueAssessmentTrigger.Primary}
+              targetKind={IssueAssessmentTargetKind.Lead}
               leads={issuableLeads}
-              briefs={issuableBriefs}
             />
           )}
         </>

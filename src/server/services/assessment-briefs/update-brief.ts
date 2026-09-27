@@ -1,9 +1,5 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import {
-  type AssessmentEnvironment,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
 import type { AssessmentBriefDetail } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -26,61 +22,10 @@ type UpdateBriefServiceInput = {
   briefId: string;
   title: string;
   body: string;
-  expectedHours: number;
-  deadlineDays: number;
   stackTags: string[];
   templateRepositoryFullName: string | null;
-  environment: AssessmentEnvironment;
-  format: AssessmentFormat;
-  timeLimitMinutes: number | null;
-  startWindowHours: number | null;
   database?: DbOrTransaction;
 };
-
-type StoredTimeBudgetInput = {
-  format: AssessmentFormat;
-  expectedHours: number;
-  timeLimitMinutes: number | null;
-  startWindowHours: number | null;
-};
-
-type StoredTimeBudget = {
-  expectedHours: number;
-  timeLimitMinutes: number | null;
-  startWindowHours: number | null;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const MINUTES_PER_HOUR = 60;
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// Written here rather than trusted from the client, so the stored row is
-// consistent whatever was left in the hidden inputs. A timed brief keeps a
-// whole-hour `expectedHours` so lists and the copilot still read a number.
-function resolveStoredTimeBudget({
-  format,
-  expectedHours,
-  timeLimitMinutes,
-  startWindowHours,
-}: StoredTimeBudgetInput): StoredTimeBudget {
-  if (format !== AssessmentFormat.Timed) {
-    return { expectedHours, timeLimitMinutes: null, startWindowHours: null };
-  }
-  return {
-    expectedHours:
-      timeLimitMinutes === null
-        ? expectedHours
-        : Math.ceil(timeLimitMinutes / MINUTES_PER_HOUR),
-    timeLimitMinutes,
-    startWindowHours,
-  };
-}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -88,21 +33,15 @@ function resolveStoredTimeBudget({
 
 // Editing a brief that has already gone out to somebody bumps its version, so an
 // assessment can tell it was issued against an earlier edit.
-/** Save a brief's prose and expectations, versioning it if it has been issued. */
+/** Save a brief's content, versioning it if it has been issued. */
 export async function updateBrief({
   organizationId,
   actorUserId,
   briefId,
   title,
   body,
-  expectedHours,
-  deadlineDays,
   stackTags,
   templateRepositoryFullName,
-  environment,
-  format,
-  timeLimitMinutes,
-  startWindowHours,
   database = db,
 }: UpdateBriefServiceInput): Promise<AssessmentBriefDetail> {
   await assertOrganizationRole({
@@ -152,17 +91,8 @@ export async function updateBrief({
       .set({
         title,
         body,
-        ...resolveStoredTimeBudget({
-          format,
-          expectedHours,
-          timeLimitMinutes,
-          startWindowHours,
-        }),
-        deadlineDays,
         stackTags,
         templateRepositoryFullName: nextTemplateRepositoryFullName,
-        environment,
-        format,
         version: nextVersion,
       })
       .where(eq(assessmentBrief.id, briefId))

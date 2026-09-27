@@ -2,29 +2,18 @@
 
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import {
-  ASSESSMENT_EVAL_CATALOG,
-  ASSESSMENT_EVAL_LEVEL_LABELS,
-} from "@/lib/constants/assessment-evals";
+import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import {
   type AssessmentEval,
-  AssessmentEvalRunStatus,
   BriefCohortSortKey,
-  EvalLevelMeterSize,
 } from "@/lib/enums/assessment-evals";
 import { AssessmentCollectionReason } from "@/lib/enums/assessments";
 import { sortCohortRows } from "@/lib/helpers/assessment-evals/sort-cohort-rows";
-import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
-import {
-  buildOrgAssessmentEvalRoute,
-  buildOrgAssessmentRoute,
-} from "@/lib/helpers/routes/build-org-route";
+import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
   BriefCohortRow,
   BriefCohortSort,
-  EvalCellSummary,
 } from "@/lib/types/assessment-evals";
 import { Badge } from "@/shadcn-components/badge";
 import {
@@ -35,8 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shadcn-components/table";
-import { EvalLevelMeter } from "@/shared-components/eval-level-meter";
-import { EvalRunPillLabel } from "@/shared-components/eval-run-pill-label";
+import { EvalCellValue } from "@/shared-components/eval-cell-value";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -62,17 +50,6 @@ type SortableHeadProps = {
   /** Name sorts A to Z; every other column sorts highest or newest first. */
   isAscending: boolean;
   onSort: () => void;
-};
-
-type EvalCellProps = {
-  orgSlug: string;
-  assessmentId: string;
-  cell: EvalCellSummary;
-};
-
-type EvalCellLinkProps = {
-  href: string;
-  children: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -108,55 +85,6 @@ function SortableHead({ label, isActive, isAscending, onSort }: SortableHeadProp
         {isActive ? <Caret aria-hidden className="size-3" /> : null}
       </button>
     </TableHead>
-  );
-}
-
-function EvalCellLink({ href, children }: EvalCellLinkProps) {
-  return (
-    <Link
-      href={href}
-      className="focus-visible:ring-ring/50 flex w-fit cursor-pointer items-center gap-2 rounded-sm outline-none hover:underline focus-visible:ring-[3px]"
-    >
-      {children}
-    </Link>
-  );
-}
-
-// A completed run reads as its meter and numeral; anything else reads as the
-// same pill the answer board shows, so a cell and the board never disagree.
-function EvalCell({ orgSlug, assessmentId, cell }: EvalCellProps) {
-  if (!cell.isVisible) {
-    return (
-      <span className="text-muted-foreground">
-        <span aria-hidden>—</span>
-        <span className="sr-only">Off</span>
-      </span>
-    );
-  }
-
-  const href = buildOrgAssessmentEvalRoute({
-    slug: orgSlug,
-    assessmentId,
-    eval: cell.eval,
-  });
-  const view = { eval: cell.eval, run: cell.run };
-  const pill = toEvalRunPill(view);
-  if (cell.run?.status !== AssessmentEvalRunStatus.Completed) {
-    return (
-      <EvalCellLink href={href}>
-        {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}
-      </EvalCellLink>
-    );
-  }
-
-  const { level } = cell.run;
-  return (
-    <EvalCellLink href={href}>
-      <EvalLevelMeter level={level} size={EvalLevelMeterSize.Compact} />
-      <span className="font-mono text-sm tabular-nums">{level}</span>
-      <span className="sr-only">{ASSESSMENT_EVAL_LEVEL_LABELS[level - 1]}</span>
-      {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}
-    </EvalCellLink>
   );
 }
 
@@ -246,7 +174,7 @@ export function BriefCohortTable({
               ) : null}
               {cells.map((cell) => (
                 <TableCell key={cell.eval}>
-                  <EvalCell orgSlug={orgSlug} assessmentId={assessment.id} cell={cell} />
+                  <EvalCellValue orgSlug={orgSlug} assessmentId={assessment.id} cell={cell} />
                 </TableCell>
               ))}
             </TableRow>

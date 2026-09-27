@@ -2,10 +2,8 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// Mirrors the `lead_status` pgEnum in schema.ts. An outcome is a status rather
-// than a final column, so "hired" does not have to be a stage every role
-// carries and a rejected lead keeps the stage it was rejected from.
-/** Where a lead stands, independently of which stage it sits in. */
+// Mirrors the `lead_status` pgEnum in schema.ts.
+/** The decision on a lead: still being assessed, or closed one way or another. */
 export enum LeadStatus {
   Active = "active",
   Hired = "hired",
@@ -24,12 +22,20 @@ export enum LeadSource {
 /** What one entry of a lead's timeline records. */
 export enum LeadTimelineEntryKind {
   Created = "created",
-  StageChanged = "stage_changed",
+  Assessment = "assessment",
   StatusChanged = "status_changed",
 }
 
-/** Whether the move-lead menu opens from an icon button or a labelled button. */
-export enum MoveLeadMenuTriggerKind {
+/** Which step of an assessment a lead timeline entry marks. */
+export enum LeadAssessmentMilestone {
+  Sent = "sent",
+  Started = "started",
+  Submitted = "submitted",
+  Completed = "completed",
+}
+
+/** How a lead decision menu opens: a bare icon in a row, or a labelled button in a header. */
+export enum LeadDecisionMenuTriggerKind {
   Icon = "icon",
   Labelled = "labelled",
 }

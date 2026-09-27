@@ -21,12 +21,11 @@ import {
   AssessmentInvalidTransitionError,
   AssessmentInvitationExpiredError,
   AssessmentNotFoundError,
-  BriefNotFoundError,
 } from "@/lib/errors/assessments";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { githubAccount } from "@/server/db/schema";
+import { githubAccount, roleAssessment } from "@/server/db/schema";
 import type { Assessment } from "@/server/db/types";
-import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
 import {
   lockAssessmentForCandidate,
   readAssessmentClock,
@@ -64,25 +63,26 @@ type AcceptedDeadline = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Reads the brief's current window rather than the version pinned at issue.
-/** A take-home's due date: the pinned date, or the brief's window from acceptance. */
+// Reads the role assessment's current window, so a settings change made after
+// issue still applies to an invitation not yet accepted.
+/** A take-home's due date: the pinned date, or the role assessment's window from acceptance. */
 async function resolveTakeHomeDueAt({
   locked,
   acceptedAt,
   timeZone,
   database,
 }: ResolveTakeHomeDueAtInput): Promise<Date> {
-  const brief = await findBriefForOrganization({
-    organizationId: locked.organizationId,
-    briefId: locked.briefId,
-    database,
-  });
-  if (!brief) throw new BriefNotFoundError();
+  const [hosted] = await database
+    .select({ deadlineDays: roleAssessment.deadlineDays })
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, locked.roleAssessmentId))
+    .limit(1);
+  if (!hosted) throw new RoleAssessmentNotFoundError();
 
   const dueAt = resolveAcceptedDueAt({
     pinnedDueAt: locked.dueAt,
     acceptedAt,
-    deadlineDays: brief.deadlineDays,
+    deadlineDays: hosted.deadlineDays,
     timeZone,
   });
 
@@ -107,7 +107,7 @@ async function resolveTakeHomeDueAt({
 // The GitHub check is a gate, not a side effect: without a login to invite there
 // is nobody to provision the repository for, so the assessment stays invited and
 // the candidate is sent to link first. A take-home's deadline is fixed at
-// acceptance from the brief's window unless the company pinned an absolute date
+// acceptance from the role assessment's window unless the company pinned a date
 // at issue; a timed assessment instead gets the instant it must be started by.
 /** Accept an invitation, then enqueue provisioning and, for a timed row, its start-window expiry. */
 export async function acceptAssessment({

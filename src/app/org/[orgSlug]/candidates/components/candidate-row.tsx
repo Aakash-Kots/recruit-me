@@ -1,21 +1,22 @@
 import Link from "next/link";
+import { CandidateAssessmentLink } from "@/app/org/[orgSlug]/components/candidate-assessment-link";
+import {
+  ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
+  ASSESSMENT_STATUS_TONES,
+} from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
 import { DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { LeadStatus } from "@/lib/enums/leads";
 import {
-  buildOrgAssessmentRoute,
   buildOrgCandidateRoute,
   buildOrgLeadRoute,
 } from "@/lib/helpers/routes/build-org-route";
-import type { AssessmentSummary } from "@/lib/types/assessments";
 import type {
   WorkspaceCandidate,
   WorkspaceCandidateLead,
 } from "@/lib/types/candidates";
-import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { ListBoxRow } from "@/shared-components/list-box";
-import { StageIndicator } from "@/shared-components/stage-indicator";
 import { StatusLabel } from "@/shared-components/status-label";
 import { UserAvatar } from "@/shared-components/user-avatar";
 
@@ -33,11 +34,6 @@ type CandidateLeadLineProps = {
   lead: WorkspaceCandidateLead;
 };
 
-type CandidateAssessmentLinkProps = {
-  orgSlug: string;
-  assessment: AssessmentSummary;
-};
-
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
@@ -52,12 +48,19 @@ function CandidateLeadLine({ orgSlug, lead }: CandidateLeadLineProps) {
         <span className="text-muted-foreground w-36 shrink-0 truncate font-mono text-xs">
           {lead.roleName}
         </span>
-        <span className="min-w-0 flex-1">
-          <StageIndicator
-            stageName={lead.stageName}
-            stageIndex={lead.stageIndex}
-            stageCount={lead.stageCount}
-          />
+        <span className="flex min-w-0 flex-1 items-center">
+          {lead.latestAssessmentStatus === null ? (
+            <span className="text-muted-foreground text-xs">No assessment yet</span>
+          ) : (
+            <StatusLabel
+              tone={ASSESSMENT_STATUS_TONES[DashboardAudience.Business][lead.latestAssessmentStatus]}
+              label={
+                ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][
+                  lead.latestAssessmentStatus
+                ]
+              }
+            />
+          )}
         </span>
         {lead.status === LeadStatus.Active ? null : (
           <StatusLabel
@@ -67,23 +70,6 @@ function CandidateLeadLine({ orgSlug, lead }: CandidateLeadLineProps) {
         )}
       </Link>
     </li>
-  );
-}
-
-function CandidateAssessmentLink({ orgSlug, assessment }: CandidateAssessmentLinkProps) {
-  return (
-    <Link
-      href={buildOrgAssessmentRoute({ slug: orgSlug, assessmentId: assessment.id })}
-      aria-label={`Assessment: ${assessment.briefTitle}`}
-      title={assessment.briefTitle}
-      className="focus-visible:ring-ring/50 cursor-pointer rounded-full outline-none focus-visible:ring-[3px]"
-    >
-      <AssessmentStatusLabel
-        status={assessment.status}
-        isOverdue={assessment.isOverdue}
-        audience={DashboardAudience.Business}
-      />
-    </Link>
   );
 }
 

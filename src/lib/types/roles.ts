@@ -1,13 +1,17 @@
 import type {
   RoleLeadFilterKey,
-  RoleLeadSort,
-  RoleLeadsView,
   RoleCategory,
-  RoleStageKind,
   RoleStatus,
 } from "@/lib/enums/roles";
+import type { LeadStatus } from "@/lib/enums/leads";
+import type { EvalCellSummary } from "@/lib/types/assessment-evals";
+import type {
+  AssessmentBriefSummary,
+  AssessmentSummary,
+} from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
-import type { BoardLead } from "@/lib/types/leads";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type { LeadCandidateSummary } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,20 +23,6 @@ export type RoleCategoryKeywords = {
   keywords: readonly string[];
 };
 
-/** One stage of the process every new role starts with. */
-export type DefaultRoleStage = {
-  name: string;
-  kind: RoleStageKind;
-};
-
-/** One stage as anything that renders a stage picker needs it. */
-export type RoleStageSummary = {
-  id: string;
-  name: string;
-  kind: RoleStageKind;
-  position: number;
-};
-
 /** One role as the list page renders it. */
 export type RoleSummary = {
   id: string;
@@ -40,84 +30,171 @@ export type RoleSummary = {
   description: string | null;
   status: RoleStatus;
   category: RoleCategory;
-  stageCount: number;
-  /** Active leads only, because closed ones have left the board. */
+  /** Active leads only, because a decided one is no longer being assessed. */
   activeLeadCount: number;
   createdAt: Date;
 };
 
-// The count spans every status, not just active: a stage still holding a
-// rejected lead cannot be deleted either, and the editor has to say so.
-/** One stage in the editor, with what a delete would have to move. */
-export type RoleSettingsStage = RoleStageSummary & {
-  leadCount: number;
+/** One candidate a role holds, with the decision and every assessment issued to them. */
+export type RoleCandidate = {
+  leadId: string;
+  candidate: LeadCandidateSummary;
+  /** Most common first, from the candidate's commit activity. */
+  languages: string[];
+  status: LeadStatus;
+  /** Newest first. */
+  assessments: AssessmentSummary[];
+  createdAt: Date;
+  updatedAt: Date;
 };
 
-/** Everything the settings page edits. */
-export type RoleSettings = {
-  role: RoleSummary;
-  stages: RoleSettingsStage[];
-};
-
-/** One board column: a stage and the active leads standing in it. */
-export type BoardStage = RoleStageSummary & {
-  leads: BoardLead[];
-};
-
-/** The board as one payload, so the page renders from a single read. */
-export type RoleBoard = {
-  role: RoleSummary;
-  stages: BoardStage[];
-};
-
-/** One role as the search page's shortlist picker lists it. */
-export type ShortlistRoleOption = {
+// An archived one was removed from the role while it had attempts; it keeps its
+// column and its attempts but takes no new sends.
+/** One assessment a role hosts: a brief plus how this role gives it out. */
+export type RoleAssessmentSummary = {
   id: string;
+  roleId: string;
+  brief: AssessmentBriefSummary;
+  settings: RoleAssessmentSettings;
+  /** Null while the role gives it out. */
+  archivedAt: Date | null;
+};
+
+/** A role page as one payload, so it renders from a single read. */
+export type RoleCandidates = {
+  role: RoleSummary;
+  /** Active assessments in the role's order, then archived ones that have attempts. */
+  roleAssessments: RoleAssessmentSummary[];
+  /** Every candidate whatever the decision, most recently added first. */
+  candidates: RoleCandidate[];
+};
+
+/** A role by id and name, for a list that names the roles something is on. */
+export type RoleName = {
+  roleId: string;
   name: string;
 };
 
-// One object rather than three props, because it is drilled from the search
+/** The assessments one role gives out, in the role's order. */
+export type RoleAssessments = {
+  roleId: string;
+  roleAssessments: RoleAssessmentSummary[];
+};
+
+/** One role as its settings page edits it. */
+export type RoleSettings = {
+  role: RoleSummary;
+  /** Active assessments, in the role's order. */
+  roleAssessments: RoleAssessmentSummary[];
+  /** Non-archived briefs of the workspace the role does not give out, newest first. */
+  availableBriefs: AssessmentBriefSummary[];
+};
+
+/** Whether removing a role assessment archived it, because it had attempts, or deleted it. */
+export type RemovedRoleAssessment = {
+  isArchived: boolean;
+};
+
+/** One candidate × role assessment cell of a role's grid. */
+export type RoleGridCell = {
+  roleAssessmentId: string;
+  /** The latest attempt at this role assessment, or null for none. */
+  assessment: AssessmentSummary | null;
+  /** The latest assessment's visible evals once collected; empty before that. */
+  evals: EvalCellSummary[];
+};
+
+/** One row of a role's grid: the candidate plus one cell per role assessment. */
+export type RoleGridCandidate = RoleCandidate & {
+  /** Aligned to the grid's role assessments. */
+  cells: RoleGridCell[];
+};
+
+/** A role's grid page as one payload. */
+export type RoleGrid = {
+  role: RoleSummary;
+  roleAssessments: RoleAssessmentSummary[];
+  candidates: RoleGridCandidate[];
+};
+
+/** How far a role's candidates have got with one of its assessments. */
+export type RoleAssessmentProgress = {
+  /** Candidates sent this assessment at least once. */
+  sentCount: number;
+  /** Latest assessment still waiting on the candidate: invited through in progress. */
+  openCount: number;
+  /** Latest assessment handed in, whether or not it has been completed since. */
+  submittedCount: number;
+};
+
+/** A role's candidates and the role assessment to count their progress on. */
+export type CountRoleAssessmentProgressInput = {
+  candidates: RoleGridCandidate[];
+  roleAssessmentId: string;
+};
+
+/** A role's columns and candidates, plus each collected attempt's eval cells. */
+export type BuildRoleGridRowsInput = {
+  roleAssessments: RoleAssessmentSummary[];
+  candidates: RoleCandidate[];
+  evalsByAssessmentId: Map<string, EvalCellSummary[]>;
+};
+
+/** One active role_assessment row, by id, at its position. */
+export type PositionedRoleAssessment = {
+  id: string;
+  position: number;
+};
+
+/** A role's active rows and the ids it should keep, in order. */
+export type DiffRoleAssessmentOrderInput = {
+  current: PositionedRoleAssessment[];
+  nextIds: string[];
+};
+
+/** The writes that turn a role's active assessments into the next order. */
+export type RoleAssessmentOrderDiff = {
+  /** Row ids to take off the role, archiving any with attempts. */
+  removes: string[];
+  updates: PositionedRoleAssessment[];
+};
+
+/** One open role the search page can send an assessment for, with its sendable assessments. */
+export type SendAssessmentRoleOption = {
+  id: string;
+  name: string;
+  /** Those whose brief is active, in the role's order. */
+  roleAssessments: RoleAssessmentSummary[];
+};
+
+// One object rather than several props, because it is drilled from the search
 // shell down through the buffer and the card to the control that uses it.
-/** Everything the shortlist control needs to put someone into a role. */
-export type ShortlistContext = {
+/** Everything the search control needs to send someone an assessment. */
+export type SendAssessmentContext = {
   organizationId: string;
   orgSlug: string;
-  roles: ShortlistRoleOption[];
+  /** False hides the control, since only a manager can send. */
+  canSend: boolean;
+  /** Open roles with at least one sendable assessment. */
+  roles: SendAssessmentRoleOption[];
 };
 
-/** One row of a role's List view: a lead with where its stage sits in the role. */
-export type RoleLeadRow = {
-  lead: BoardLead;
-  stage: RoleStageSummary;
-  /** 1-based ordinal in the role's stage order, not the gapped DB position. */
-  stageIndex: number;
-  stageCount: number;
-};
-
-/** The view, filter box query and sort a role page holds in its URL. */
+/** The filter box query and selected brief a role page holds in its URL. */
 export type RoleLeadsUrlState = {
-  view: RoleLeadsView;
   query: string;
-  sort: RoleLeadSort;
+  /** The brief whose candidates are shown; null shows the brief cards alone. */
+  briefId: string | null;
 };
 
 /** Raw search param values for a role page, before defaults are applied. */
 export type RoleLeadsRawSearchParams = {
-  view: string | undefined;
-  stage: string | undefined;
   lang: string | undefined;
   query: string | undefined;
-  sort: string | undefined;
+  brief: string | undefined;
 };
 
-/** Input to narrow a board's leads to those a parsed filter query matches. */
-export type FilterBoardStagesInput = {
-  stages: BoardStage[];
+/** Input to narrow and order a role's candidates for the page. */
+export type FilterRoleCandidatesInput<T extends RoleCandidate> = {
+  candidates: T[];
   filter: ParsedFilterQuery<RoleLeadFilterKey>;
-};
-
-/** Input to flatten a board into sorted List view rows. */
-export type ListRoleLeadRowsInput = {
-  stages: BoardStage[];
-  sort: RoleLeadSort;
 };

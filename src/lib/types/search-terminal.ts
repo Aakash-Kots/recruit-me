@@ -145,7 +145,7 @@ export type SearchTerminalDispatch =
   | { kind: TerminalDispatchKind.Command; action: SearchTerminalAction }
   | { kind: TerminalDispatchKind.ToggleEvidence; lineId: string }
   | {
-      kind: TerminalDispatchKind.ShortlistLead;
+      kind: TerminalDispatchKind.AddLead;
       lineId: string;
       lead: CandidateLeadSummary;
     };

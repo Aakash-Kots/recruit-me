@@ -1,0 +1,30 @@
+import { AssessmentFormat } from "@/lib/enums/assessments";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const MINUTES_PER_HOUR = 60;
+
+// /////////////////////////////////////////////
+/* Helper */
+// /////////////////////////////////////////////
+
+// A take-home keeps no timed fields, and a timed one keeps a whole-hour
+// `expectedHours` so lists and the copilot still read a number.
+/** The settings a role assessment is stored with, whatever was left in the fields its format ignores. */
+export function normalizeRoleAssessmentSettings(
+  settings: RoleAssessmentSettings,
+): RoleAssessmentSettings {
+  if (settings.format !== AssessmentFormat.Timed) {
+    return { ...settings, timeLimitMinutes: null, startWindowHours: null };
+  }
+  return {
+    ...settings,
+    expectedHours:
+      settings.timeLimitMinutes === null
+        ? settings.expectedHours
+        : Math.ceil(settings.timeLimitMinutes / MINUTES_PER_HOUR),
+  };
+}

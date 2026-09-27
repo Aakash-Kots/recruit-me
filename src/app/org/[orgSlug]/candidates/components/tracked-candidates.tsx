@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { CandidateRow } from "@/app/org/[orgSlug]/candidates/components/candidate-row";
 import { CANDIDATES_FILTER_KEYS } from "@/lib/constants/candidates";
+import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import {
   CandidateLeadScope,
   CandidatesFilterKey,
@@ -109,11 +110,11 @@ function TrackedCandidatesBoxHeader({
           onToggle={(option) => onToggleQualifier(CandidatesFilterKey.Role, option)}
         />
         <FilterValueMenu
-          label="Stage"
-          emptyLabel="No stages"
-          options={options.stageNames}
-          selectedTokens={(filter.qualifiers[CandidatesFilterKey.Stage] ?? []).map(toFilterToken)}
-          onToggle={(option) => onToggleQualifier(CandidatesFilterKey.Stage, option)}
+          label="Status"
+          emptyLabel="No statuses"
+          options={options.statuses.map((status) => LEAD_STATUS_LABELS[status])}
+          selectedTokens={(filter.qualifiers[CandidatesFilterKey.Status] ?? []).map(toFilterToken)}
+          onToggle={(option) => onToggleQualifier(CandidatesFilterKey.Status, option)}
         />
       </div>
     </ListBoxHeader>
@@ -160,8 +161,8 @@ export function TrackedCandidates({
       return (
         <EmptyState
           icon={UsersThree}
-          title="No tracked candidates"
-          description="Shortlist people from search into a role and they show up here, one row per person."
+          title="No candidates yet"
+          description="Send people an assessment from search and they show up here, one row per person."
           action={
             <Button asChild size="sm" className="cursor-pointer">
               <Link href={searchHref}>
@@ -221,7 +222,7 @@ export function TrackedCandidates({
       <FilterBar
         query={urlState.query}
         onQueryChange={(query) => updateUrlState({ ...urlState, query })}
-        placeholder="Filter candidates, e.g. role=backend stage=take-home"
+        placeholder="Filter candidates, e.g. role=backend status=hired"
         qualifierKeys={CANDIDATES_FILTER_KEYS}
       />
 

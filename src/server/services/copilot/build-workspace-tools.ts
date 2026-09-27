@@ -6,7 +6,10 @@ import {
   COPILOT_RESUME_DESCRIPTION_MAX_CHARS,
   COPILOT_RESUME_MAX_CHARS,
 } from "@/lib/constants/copilot";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import {
+  LEAD_ASSESSMENT_MILESTONE_LABELS,
+  LEAD_STATUS_LABELS,
+} from "@/lib/constants/leads";
 import { CopilotToolName } from "@/lib/enums/copilot";
 import { LeadTimelineEntryKind } from "@/lib/enums/leads";
 import { toComparableText } from "@/lib/helpers/common/to-comparable-text";
@@ -16,7 +19,7 @@ import {
   copilotBriefInputSchema,
   copilotCandidateInputSchema,
   copilotLeadInputSchema,
-  getRolePipelineInputSchema,
+  getRoleInputSchema,
   listAssessmentsInputSchema,
   listBriefsInputSchema,
   listCandidatesInputSchema,
@@ -37,10 +40,10 @@ import type {
   CopilotComparison,
   CopilotLeadDetail,
   CopilotLeadTimelineRow,
-  CopilotRolePipeline,
+  CopilotRoleDetail,
   CopilotRoleRow,
 } from "@/lib/types/copilot";
-import type { LeadTransitionEntry } from "@/lib/types/leads";
+import type { LeadTimelineEntry } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
@@ -54,14 +57,15 @@ import {
   loadCandidateResumeForOrganization,
   type OrganizationCandidateResume,
 } from "@/server/services/resume/load-candidate-resume-for-organization";
+import { readBriefRoles } from "@/server/services/roles/helpers";
 import { listRoles } from "@/server/services/roles/list-roles";
-import { loadRoleBoard } from "@/server/services/roles/load-role-board";
+import { loadRoleCandidates } from "@/server/services/roles/load-role-candidates";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-// `now` is the turn's one clock, so days-in-stage agrees across every read in a turn.
+// `now` is the turn's one clock, so every read in a turn agrees on the time.
 type BuildWorkspaceToolsInput = {
   organizationId: string;
   actorUserId: string;
@@ -94,10 +98,8 @@ function toCandidateLead(entry: WorkspaceCandidateLead): CopilotCandidateLead {
     leadId: entry.leadId,
     roleId: entry.roleId,
     roleName: entry.roleName,
-    stageName: entry.stageName,
-    stageIndex: entry.stageIndex,
-    stageCount: entry.stageCount,
     status: entry.status,
+    latestAssessmentStatus: entry.latestAssessmentStatus,
     updatedAt: entry.updatedAt.toISOString(),
   };
 }
@@ -226,23 +228,22 @@ function toCopilotResume(
 }
 
 /** One lead-history entry as a line of text. */
-function toTimelineRow(entry: LeadTransitionEntry): CopilotLeadTimelineRow {
-  const base = {
-    occurredAt: entry.occurredAt.toISOString(),
-    actorName: entry.actorName,
-  };
+function toTimelineRow(entry: LeadTimelineEntry): CopilotLeadTimelineRow {
+  const occurredAt = entry.occurredAt.toISOString();
   switch (entry.kind) {
     case LeadTimelineEntryKind.Created:
-      return { ...base, text: `Added at ${entry.stageName ?? "a deleted stage"}` };
-    case LeadTimelineEntryKind.StageChanged:
+      return { occurredAt, actorName: entry.actorName, text: "Added to the role" };
+    case LeadTimelineEntryKind.Assessment:
       return {
-        ...base,
-        text: `Moved from ${entry.fromStageName ?? "a deleted stage"} to ${entry.toStageName ?? "a deleted stage"}`,
+        occurredAt,
+        actorName: null,
+        text: `${entry.briefTitle} assessment ${LEAD_ASSESSMENT_MILESTONE_LABELS[entry.milestone]}`,
       };
     case LeadTimelineEntryKind.StatusChanged:
       return {
-        ...base,
-        text: `Marked ${LEAD_STATUS_LABELS[entry.status]} at ${entry.stageName ?? "a deleted stage"}`,
+        occurredAt,
+        actorName: null,
+        text: `Marked ${LEAD_STATUS_LABELS[entry.status]}`,
       };
   }
 }
@@ -264,7 +265,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListRoles,
       description:
-        "List this workspace's roles with their status, category, stage count and active lead count, newest first. Pass a status to see only open or closed roles.",
+        "List this workspace's roles with their status, category and active lead count, newest first. Pass a status to see only open or closed roles.",
       inputSchema: listRolesInputSchema,
       execute: async (input): Promise<CopilotRoleRow[]> => {
         const roles = await listRoles({ organizationId, actorUserId, database });
@@ -275,53 +276,55 @@ export function buildWorkspaceTools({
             name: entry.name,
             category: entry.category,
             status: entry.status,
-            stageCount: entry.stageCount,
             activeLeadCount: entry.activeLeadCount,
             createdAt: entry.createdAt.toISOString(),
           }));
       },
     }),
     defineTool({
-      name: CopilotToolName.GetRolePipeline,
+      name: CopilotToolName.GetRole,
       description:
-        "Read one role's stages in board order, each with its id and the active leads standing in it and how many days they have been there. Use it to find a lead's id or a stage's id before proposing a move. Pass stalledForDays to see only leads stuck at least that long.",
-      inputSchema: getRolePipelineInputSchema,
-      execute: async (input): Promise<CopilotRolePipeline> => {
-        const board = await loadRoleBoard({
+        "Read one role: the assessments it gives out, each a brief with how the role sends it (format, time budget, days to submit, environment, evals; only its active ones can be issued to its leads, archived ones just keep what was already sent), and its candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
+      inputSchema: getRoleInputSchema,
+      execute: async (input): Promise<CopilotRoleDetail> => {
+        const { role, roleAssessments, candidates } = await loadRoleCandidates({
           organizationId,
           actorUserId,
           roleId: input.roleId,
-          now,
           database,
         });
         return {
-          roleId: board.role.id,
-          name: board.role.name,
-          status: board.role.status,
-          stages: board.stages.map((stage) => ({
-            stageId: stage.id,
-            name: stage.name,
-            kind: stage.kind,
-            leads: stage.leads
-              .filter(
-                (entry) =>
-                  input.stalledForDays === null ||
-                  entry.daysInStage >= input.stalledForDays,
-              )
-              .map((entry) => ({
-                leadId: entry.leadId,
-                candidateProfileId: entry.candidate.candidateProfileId,
-                candidateName: entry.candidate.name,
-                daysInStage: entry.daysInStage,
-              })),
+          roleId: role.id,
+          name: role.name,
+          status: role.status,
+          assessments: roleAssessments.map((entry) => ({
+            briefId: entry.brief.id,
+            title: entry.brief.title,
+            status: entry.brief.status,
+            settings: entry.settings,
+            isArchived: entry.archivedAt !== null,
           })),
+          candidates: candidates
+            .filter((entry) => input.status === null || entry.status === input.status)
+            .map((entry) => ({
+              leadId: entry.leadId,
+              candidateProfileId: entry.candidate.candidateProfileId,
+              candidateName: entry.candidate.name,
+              status: entry.status,
+              assessments: entry.assessments.map((summary) => ({
+                assessmentId: summary.id,
+                briefTitle: summary.briefTitle,
+                status: summary.status,
+              })),
+              addedAt: entry.createdAt.toISOString(),
+            })),
         };
       },
     }),
     defineTool({
       name: CopilotToolName.GetLead,
       description:
-        "Read one lead, a candidate in one role: its stage and status, every stage of the role with ids, its history, recent notes, and assessments still in progress.",
+        "Read one lead, a candidate in one role: its decision, its history, recent notes, and assessments still in progress.",
       inputSchema: copilotLeadInputSchema,
       execute: async (input): Promise<CopilotLeadDetail> => {
         const [detail, assessments] = await Promise.all([
@@ -329,7 +332,6 @@ export function buildWorkspaceTools({
             organizationId,
             actorUserId,
             leadId: input.leadId,
-            now,
             database,
           }),
           listLeadAssessments({
@@ -347,15 +349,6 @@ export function buildWorkspaceTools({
           candidateName: detail.candidate.name,
           headline: detail.candidate.headline,
           status: detail.lead.status,
-          currentStage: {
-            stageId: detail.lead.currentStage.id,
-            name: detail.lead.currentStage.name,
-          },
-          stages: detail.stages.map((stage) => ({
-            stageId: stage.id,
-            name: stage.name,
-          })),
-          daysInStage: detail.lead.daysInStage,
           timeline: detail.timeline.map(toTimelineRow),
           notes: detail.notes.map((note) => ({
             authorName: note.authorName,
@@ -376,7 +369,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListBriefs,
       description:
-        "List this workspace's assessment briefs with their status, format (take-home or timed), time budget, deadline and how many times each has been issued. Only an active brief can be issued. Pass a status to filter.",
+        "List this workspace's assessment briefs with their status and how many times each has been issued. A brief is content only; how a role gives it out is on the role, which get_role shows. Only an active brief on the lead's role can be issued. Pass a status to filter.",
       inputSchema: listBriefsInputSchema,
       execute: async (input): Promise<CopilotBriefRow[]> => {
         const briefs = await listBriefs({ organizationId, actorUserId, database });
@@ -386,10 +379,6 @@ export function buildWorkspaceTools({
             briefId: entry.id,
             title: entry.title,
             status: entry.status,
-            format: entry.format,
-            timeLimitMinutes: entry.timeLimitMinutes,
-            expectedHours: entry.expectedHours,
-            deadlineDays: entry.deadlineDays,
             issuedCount: entry.issuedCount,
             liveCount: entry.liveCount,
           }));
@@ -398,7 +387,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetBrief,
       description:
-        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline and the start of its body.",
+        "Read one assessment brief: its status, stack, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
       inputSchema: copilotBriefInputSchema,
       execute: async (input): Promise<CopilotBriefDetail> => {
         const detail = await loadBrief({
@@ -407,14 +396,19 @@ export function buildWorkspaceTools({
           briefId: input.briefId,
           database,
         });
+        const roles = await readBriefRoles({
+          organizationId,
+          briefId: detail.brief.id,
+          database,
+        });
         return {
           briefId: detail.brief.id,
           title: detail.brief.title,
           status: detail.brief.status,
-          format: detail.brief.format,
-          timeLimitMinutes: detail.brief.timeLimitMinutes,
-          expectedHours: detail.brief.expectedHours,
-          deadlineDays: detail.brief.deadlineDays,
+          stackTags: detail.brief.stackTags,
+          version: detail.brief.version,
+          isIssued: detail.brief.firstIssuedAt !== null,
+          roles,
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),
           bodyTruncated: detail.body.length > COPILOT_BRIEF_BODY_MAX_CHARS,
         };
@@ -423,7 +417,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListCandidates,
       description:
-        "List the candidates this workspace tracks, most recently active first, each with every role they are in (stage i of n and status) and their latest assessment, paged by cursor. Filter by text in their name or headline, by role, or by lead status.",
+        "List the candidates this workspace tracks, most recently active first, each with every role they are in (decision and latest assessment status) and their latest assessment, paged by cursor. Filter by text in their name or headline, by role, or by lead status.",
       inputSchema: listCandidatesInputSchema,
       execute: async (input): Promise<CopilotCandidatePage> => {
         const candidates = await listWorkspaceCandidates({
@@ -471,14 +465,13 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetCandidate,
       description:
-        "Read one tracked candidate: every lead on them (role, stage, days there, owner, newest note), every assessment this workspace issued them, their GitHub login, whether a resume is on file, and the claim verdicts search reached about their resume.",
+        "Read one tracked candidate: every lead on them (role, decision, latest assessment status, owner, newest note), every assessment this workspace issued them, their GitHub login, whether a resume is on file, and the claim verdicts search reached about their resume.",
       inputSchema: copilotCandidateInputSchema,
       execute: async (input): Promise<CopilotCandidateDetail> => {
         const person = await loadCandidatePerson({
           organizationId,
           actorUserId,
           candidateProfileId: input.candidateProfileId,
-          now,
           database,
         });
         return {
@@ -491,7 +484,6 @@ export function buildWorkspaceTools({
           leads: person.leads.map((entry) => ({
             ...toCandidateLead(entry),
             ownerName: entry.ownerName,
-            daysInStage: entry.daysInStage,
             noteCount: entry.noteCount,
             latestNote:
               entry.latestNote === null
@@ -581,7 +573,6 @@ export function buildWorkspaceTools({
           kind: input.kind,
           ids: input.ids,
           fields: input.fields,
-          now,
           database,
         }),
     }),

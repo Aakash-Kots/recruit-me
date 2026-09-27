@@ -27,6 +27,7 @@ export function buildCohortAssessment({
     leadId: "lead-1",
     status: AssessmentStatus.Invited,
     briefId: "brief-1",
+    roleAssessmentId: "role-assessment-1",
     briefTitle: "Rate limiter",
     briefVersion: 1,
     expectedHours: 4,

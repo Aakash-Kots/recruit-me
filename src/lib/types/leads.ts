@@ -1,6 +1,11 @@
-import type { LeadSource, LeadStatus, LeadTimelineEntryKind } from "@/lib/enums/leads";
+import type {
+  LeadAssessmentMilestone,
+  LeadSource,
+  LeadStatus,
+  LeadTimelineEntryKind,
+} from "@/lib/enums/leads";
 import type { SearchTerminalEvidence, SearchTerminalRepository, SearchTerminalVerdict } from "@/lib/schemas";
-import type { RoleStageSummary } from "@/lib/types/roles";
+import type { AssessmentSummary } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -21,77 +26,68 @@ export type LeadCandidateSummary = {
   isSearchable: boolean;
 };
 
-/** One card on the board. */
-export type BoardLead = {
-  leadId: string;
-  candidate: LeadCandidateSummary;
-  /** Most common first, from the candidate's commit activity. */
-  languages: string[];
-  daysInStage: number;
-};
-
-/** One row of the closed list: a lead that reached a terminal status. */
-export type ClosedLead = {
-  leadId: string;
-  candidate: LeadCandidateSummary;
-  status: LeadStatus;
-  /** Null when the stage it was closed in has since been deleted. */
-  stageName: string | null;
-  closedAt: Date;
-};
-
 /** One of a candidate's leads in this workspace, as the search stream carries it. */
 export type CandidateLeadSummary = {
   leadId: string;
   candidateProfileId: string;
   roleId: string;
   roleName: string;
-  stageName: string;
   status: LeadStatus;
 };
 
-/** One transition row as the database yields it, before it becomes an entry. */
-export type LeadTransitionRow = {
-  id: string;
-  fromStageName: string | null;
-  toStageName: string | null;
-  leadStatus: LeadStatus;
-  movedByName: string | null;
-  movedAt: Date;
+/** An assessment sent from search, with the lead it went to (new or existing). */
+export type SearchAssessmentSent = {
+  lead: CandidateLeadSummary;
+  assessment: AssessmentSummary;
 };
 
 type LeadTimelineEntryBase = {
   id: string;
   occurredAt: Date;
-  /** Null once the person who did it has left the workspace. */
+};
+
+/** The lead entering its role. */
+export type LeadCreatedEntry = LeadTimelineEntryBase & {
+  kind: LeadTimelineEntryKind.Created;
+  /** Null once the person who added them has left the workspace. */
   actorName: string | null;
 };
 
-/** The lead entering its role for the first time. */
-export type LeadCreatedEntry = LeadTimelineEntryBase & {
-  kind: LeadTimelineEntryKind.Created;
-  stageName: string | null;
+/** One step an assessment issued to the lead reached. */
+export type LeadAssessmentEntry = LeadTimelineEntryBase & {
+  kind: LeadTimelineEntryKind.Assessment;
+  assessmentId: string;
+  briefTitle: string;
+  milestone: LeadAssessmentMilestone;
 };
 
-/** A move between two stages. */
-export type LeadStageChangedEntry = LeadTimelineEntryBase & {
-  kind: LeadTimelineEntryKind.StageChanged;
-  fromStageName: string | null;
-  toStageName: string | null;
-};
-
-/** An outcome recorded without leaving the stage it happened in. */
+// Only the current decision is known, so it is dated by the lead's last update.
+/** The decision the lead is closed with. */
 export type LeadStatusChangedEntry = LeadTimelineEntryBase & {
   kind: LeadTimelineEntryKind.StatusChanged;
-  stageName: string | null;
   status: LeadStatus;
 };
 
-/** The entries a transition row becomes, every one of them a line of text. */
-export type LeadTransitionEntry =
+/** One line of a lead's history. */
+export type LeadTimelineEntry =
   | LeadCreatedEntry
-  | LeadStageChangedEntry
+  | LeadAssessmentEntry
   | LeadStatusChangedEntry;
+
+/** The lead row as its timeline reads it. */
+export type LeadTimelineLead = {
+  leadId: string;
+  status: LeadStatus;
+  createdByName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+/** Input to lay a lead's history out as one list. */
+export type BuildLeadTimelineInput = {
+  lead: LeadTimelineLead;
+  assessments: AssessmentSummary[];
+};
 
 /** One note on a lead, with the author resolved for display. */
 export type LeadNoteView = {
@@ -111,9 +107,7 @@ export type LeadHeaderSummary = {
   roleName: string;
   status: LeadStatus;
   source: LeadSource;
-  currentStage: RoleStageSummary;
   ownerName: string | null;
-  daysInStage: number;
   createdAt: Date;
 };
 
@@ -123,11 +117,9 @@ export type LeadHeaderSummary = {
 export type LeadDetail = {
   lead: LeadHeaderSummary;
   candidate: LeadCandidateSummary;
-  /** Every stage of the lead's role, so the move menu can be built. */
-  stages: RoleStageSummary[];
   verdicts: SearchTerminalVerdict[];
   repositories: SearchTerminalRepository[];
   citedEvidence: SearchTerminalEvidence[];
-  timeline: LeadTransitionEntry[];
+  timeline: LeadTimelineEntry[];
   notes: LeadNoteView[];
 };

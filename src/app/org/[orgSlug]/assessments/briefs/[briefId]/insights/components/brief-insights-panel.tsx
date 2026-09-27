@@ -7,7 +7,10 @@ import { BriefCohortList } from "@/app/org/[orgSlug]/assessments/briefs/[briefId
 import { BriefCohortTiles } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-cohort-tiles";
 import { BriefEvalDistributions } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-eval-distributions";
 import { BriefInsightsReveal } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-insights-reveal";
-import { AssessmentListRow } from "@/app/org/[orgSlug]/assessments/components/assessment-list-row";
+import {
+  AssessmentListCard,
+  AssessmentListCards,
+} from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { BriefCohortSegment, BriefFunnelOutcome } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
@@ -24,7 +27,7 @@ import { requireWorkspace } from "@/server/organizations";
 import { loadBriefCohortInsights } from "@/server/services/assessment-briefs/load-brief-cohort-insights";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { EmptyState } from "@/shared-components/empty-state";
-import { ListBox, ListBoxRows } from "@/shared-components/list-box";
+import { ListBox } from "@/shared-components/list-box";
 import { RefreshAtInstant } from "@/shared-components/refresh-at-instant";
 
 // /////////////////////////////////////////////
@@ -48,23 +51,25 @@ type CohortSegmentListProps = {
 // /////////////////////////////////////////////
 
 function CohortSegmentList({ orgSlug, assessments, emptyMessage }: CohortSegmentListProps) {
+  if (assessments.length === 0) {
+    return (
+      <p className="border-border text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
+        {emptyMessage}
+      </p>
+    );
+  }
+
   return (
-    <ListBox>
-      {assessments.length === 0 ? (
-        <p className="text-muted-foreground p-4 text-sm">{emptyMessage}</p>
-      ) : (
-        <ListBoxRows>
-          {assessments.map((assessment) => (
-            <AssessmentListRow
-              key={assessment.id}
-              orgSlug={orgSlug}
-              assessment={assessment}
-              hasBriefTitle={false}
-            />
-          ))}
-        </ListBoxRows>
-      )}
-    </ListBox>
+    <AssessmentListCards>
+      {assessments.map((assessment) => (
+        <AssessmentListCard
+          key={assessment.id}
+          orgSlug={orgSlug}
+          assessment={assessment}
+          hasBriefTitle={false}
+        />
+      ))}
+    </AssessmentListCards>
   );
 }
 

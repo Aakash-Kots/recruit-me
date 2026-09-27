@@ -1,9 +1,7 @@
-import { DEFAULT_ROLE_STAGES } from "@/lib/constants/roles";
 import type { RoleCategory } from "@/lib/enums/roles";
 import { RoleWriteError } from "@/lib/errors/roles";
-import { repositionStages } from "@/lib/helpers/roles/reposition-stages";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { role, roleStage } from "@/server/db/schema";
+import { role } from "@/server/db/schema";
 import type { Role } from "@/server/db/types";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -24,7 +22,7 @@ type CreateRoleServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Open a role in a workspace, already carrying the default stages. */
+/** Open a role in a workspace. */
 export async function createRole({
   organizationId,
   actorUserId,
@@ -39,28 +37,17 @@ export async function createRole({
     database,
   });
 
-  return database.transaction(async (transaction) => {
-    const [created] = await transaction
-      .insert(role)
-      .values({
-        organizationId,
-        name,
-        description,
-        category,
-        createdByUserId: actorUserId,
-      })
-      .returning();
-    if (!created) throw new RoleWriteError();
+  const [created] = await database
+    .insert(role)
+    .values({
+      organizationId,
+      name,
+      description,
+      category,
+      createdByUserId: actorUserId,
+    })
+    .returning();
+  if (!created) throw new RoleWriteError();
 
-    await transaction.insert(roleStage).values(
-      repositionStages([...DEFAULT_ROLE_STAGES]).map((stage) => ({
-        roleId: created.id,
-        name: stage.name,
-        kind: stage.kind,
-        position: stage.position,
-      })),
-    );
-
-    return created;
-  });
+  return created;
 }

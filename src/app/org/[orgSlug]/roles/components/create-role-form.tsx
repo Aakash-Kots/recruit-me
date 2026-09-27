@@ -44,7 +44,7 @@ type CreateRoleFormProps = {
 
 // Field ids come from useId so a page can render this more than once, as the
 // roles list does in its header and its empty state.
-/** Names a role and opens its board once the stages exist. */
+/** Names a role and opens its page once it exists. */
 export function CreateRoleForm({
   organizationId,
   orgSlug,
@@ -112,8 +112,8 @@ export function CreateRoleForm({
           <DialogHeader>
             <DialogTitle>New role</DialogTitle>
             <DialogDescription>
-              One role per opening. Its hiring pipeline starts with a standard set
-              of stages you can rename later.
+              One role per opening. Shortlist candidates into it and assess
+              them from its page.
             </DialogDescription>
           </DialogHeader>
 

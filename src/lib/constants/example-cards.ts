@@ -42,14 +42,14 @@ export const EXAMPLE_SEARCH: ExampleSearch = {
       score: "0.87",
     },
   ],
-  pipelineSegments: [
-    { stageName: "Sourced", leadCount: 4 },
-    { stageName: "Screen", leadCount: 3 },
-    { stageName: "Interview", leadCount: 2 },
-    { stageName: "Assessment", leadCount: 4 },
-    { stageName: "Offer", leadCount: 1 },
+  assessmentSegments: [
+    { statusLabel: "Invited", candidateCount: 4 },
+    { statusLabel: "Accepted", candidateCount: 2 },
+    { statusLabel: "In progress", candidateCount: 3 },
+    { statusLabel: "Awaiting review", candidateCount: 4 },
+    { statusLabel: "Completed", candidateCount: 1 },
   ],
-  pipelineSummary: "14 leads · 4 in assessment · 1 offer",
+  assessmentSummary: "14 candidates · 4 awaiting review · 1 completed",
 };
 
 /** Section labels down the left of both example cards. */
@@ -57,11 +57,11 @@ export const EXAMPLE_CARD_SECTION_LABELS = {
   github: "GitHub",
   resume: "Resume",
   verified: "Verified",
-  pipeline: "Pipeline",
+  assessments: "Assessments",
 } as const;
 
 /** The accessible name of the example profile card's contribution strip. */
 export const EXAMPLE_CONTRIBUTION_GRAPH_LABEL = "Example contribution graph";
 
-/** The accessible name of the example search card's pipeline bar. */
-export const EXAMPLE_PIPELINE_BAR_LABEL = "Example pipeline, leads per stage";
+/** The accessible name of the example search card's role bar. */
+export const EXAMPLE_ASSESSMENT_BAR_LABEL = "Example role, candidates per assessment status";

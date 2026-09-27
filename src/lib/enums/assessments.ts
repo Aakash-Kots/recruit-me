@@ -273,3 +273,20 @@ export enum BriefInsightsSearchParam {
   Segment = "segment",
   Sort = "sort",
 }
+
+// TS-only: the dialog is one component behind a page button, a grid cell link
+// and a search card control, which each need a different weight of opener.
+/** How the issue-assessment dialog's opening control looks. */
+export enum IssueAssessmentTrigger {
+  Primary = "primary",
+  Outline = "outline",
+  Inline = "inline",
+}
+
+// TS-only: a lead already exists on the lead and person pages and the grid;
+// from search the role may not hold the candidate yet.
+/** What an assessment is issued against: an existing lead, or a role and candidate. */
+export enum IssueAssessmentTargetKind {
+  Lead = "lead",
+  Role = "role",
+}

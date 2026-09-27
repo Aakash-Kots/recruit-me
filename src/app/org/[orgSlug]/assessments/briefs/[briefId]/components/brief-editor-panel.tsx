@@ -3,7 +3,6 @@ import { BriefEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/co
 import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-header";
 import { BriefPreview } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview";
 import { BriefSectionTabs } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-section-tabs";
-import { EvalToggles } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/eval-toggles";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { BriefView } from "@/lib/enums/assessments";
 import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
@@ -89,16 +88,10 @@ export async function BriefEditorPanel({
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="min-w-0">
           <BriefEditor
             organizationId={workspace.organizationId}
             detail={detail}
-          />
-
-          <EvalToggles
-            organizationId={workspace.organizationId}
-            briefId={briefId}
-            enabledEvals={detail.brief.enabledEvals}
           />
         </div>
 

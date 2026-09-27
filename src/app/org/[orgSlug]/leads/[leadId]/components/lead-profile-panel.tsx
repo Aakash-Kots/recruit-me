@@ -1,8 +1,8 @@
 import { Warning } from "@phosphor-icons/react/ssr";
-import { CandidateCardRepositories } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-repositories";
-import { CandidateCardSection } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-card-section";
-import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-evidence-links";
-import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/candidates/(index)/search/components/candidate-detail-verdicts";
+import { CandidateCardRepositories } from "@/app/org/[orgSlug]/search/components/candidate-card-repositories";
+import { CandidateCardSection } from "@/app/org/[orgSlug]/search/components/candidate-card-section";
+import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/search/components/candidate-detail-evidence-links";
+import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/search/components/candidate-detail-verdicts";
 import { buildCandidateFacts } from "@/lib/helpers/search/build-candidate-facts";
 import type {
   SearchTerminalEvidence,

@@ -373,26 +373,49 @@ describe("reduceSearchTerminal", () => {
     });
   });
 
-  test("shortlisting appends the lead to that card and no other", () => {
+  test("adding a lead appends it to that card and no other", () => {
     const withResults = applyResults(buildState(), [
       buildResult("a"),
       buildResult("b"),
     ]);
     const next = reduceSearchTerminal(withResults, {
-      kind: TerminalDispatchKind.ShortlistLead,
+      kind: TerminalDispatchKind.AddLead,
       lineId: "1:result:a",
       lead: {
         leadId: "ld-1",
         candidateProfileId: "a",
         roleId: "pl-1",
         roleName: "Backend hire",
-        stageName: "Sourced",
         status: LeadStatus.Active,
       },
     });
 
     expect(next.lines[0]).toMatchObject({ id: "1:result:a", leads: [{ leadId: "ld-1" }] });
     expect(next.lines[1]).toMatchObject({ id: "1:result:b", leads: [] });
+  });
+
+  test("adding a lead the card already shows replaces it rather than doubling it", () => {
+    const lead = {
+      leadId: "ld-1",
+      candidateProfileId: "a",
+      roleId: "pl-1",
+      roleName: "Backend hire",
+      status: LeadStatus.Rejected,
+    };
+    const withLead = reduceSearchTerminal(
+      applyResults(buildState(), [buildResult("a")]),
+      { kind: TerminalDispatchKind.AddLead, lineId: "1:result:a", lead },
+    );
+    const next = reduceSearchTerminal(withLead, {
+      kind: TerminalDispatchKind.AddLead,
+      lineId: "1:result:a",
+      lead: { ...lead, roleName: "Backend engineer" },
+    });
+
+    // toMatchObject holds arrays to their exact length, so a doubled lead fails.
+    expect(next.lines[0]).toMatchObject({
+      leads: [{ leadId: "ld-1", roleName: "Backend engineer" }],
+    });
   });
 
   test("clear empties the buffer and any expansions with it", () => {

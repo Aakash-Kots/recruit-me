@@ -301,7 +301,7 @@ Reader       Waiting for Dana's confirmation · expires in 23 hours
 
 Each is a `CopilotActionKind` value, a tool, a preflight and an executor. The exhaustive executor `switch` and the card's `Record`s make `tsc` list every site to fill.
 
-- Create a brief draft; edit a brief or rubric (the edit bumps the version once issued).
+- ~~Create a brief draft; edit a brief (the edit bumps the version once issued).~~ Done: `create_brief`, `update_brief`, `add_role_assessment`, `update_role_assessment` and `remove_role_assessment`. Rubrics were removed with human review.
 - Cancel an assessment (fires `INNGEST_EVENT_ASSESSMENT_FREEZE`; irreversible).
 - Close or edit a role; edit stages (deletes stages; partly irreversible).
 - Invite a workspace member. `inviteMember` runs Better Auth with `headers()`, so it needs a Hono-safe service first.

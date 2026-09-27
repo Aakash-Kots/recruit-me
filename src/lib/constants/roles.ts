@@ -1,60 +1,21 @@
 import {
   RoleLeadFilterKey,
-  RoleLeadSort,
-  RoleLeadsView,
   RoleCategory,
-  RoleStageKind,
   RoleStatus,
 } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
-import type {
-  DefaultRoleStage,
-  RoleCategoryKeywords,
-} from "@/lib/types/roles";
+import type { RoleCategoryKeywords } from "@/lib/types/roles";
 import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-// A recognisable default rather than an empty board: a workspace that has to
-// invent its own process before it can shortlist anybody never shortlists.
-/** The stages every new role is created with, in order. */
-export const DEFAULT_ROLE_STAGES: readonly DefaultRoleStage[] = [
-  { name: "Sourced", kind: RoleStageKind.Sourced },
-  { name: "Screening", kind: RoleStageKind.Screening },
-  { name: "Take-home", kind: RoleStageKind.Assessment },
-  { name: "Final interview", kind: RoleStageKind.Custom },
-  { name: "Offer", kind: RoleStageKind.Offer },
-];
-
-// Spaced rather than contiguous so a stage can be dropped between two others
-// without rewriting every row that follows it.
-/** The gap left between two adjacent stage positions. */
-export const ROLE_STAGE_POSITION_STEP = 1000;
-
 /** Longest role name accepted, in characters. */
 export const ROLE_NAME_MAX_CHARACTERS = 80;
 
 /** Longest role description accepted, in characters. */
 export const ROLE_DESCRIPTION_MAX_CHARACTERS = 500;
-
-/** Longest stage name accepted, in characters. */
-export const ROLE_STAGE_NAME_MAX_CHARACTERS = 40;
-
-// A board is read across, so a process nobody could scan is a process nobody
-// will keep current.
-/** Most stages one role may hold. */
-export const ROLE_STAGE_MAX_COUNT = 20;
-
-/** Display copy for each stage kind. */
-export const ROLE_STAGE_KIND_LABELS: Record<RoleStageKind, string> = {
-  [RoleStageKind.Sourced]: "Sourced",
-  [RoleStageKind.Screening]: "Screening",
-  [RoleStageKind.Assessment]: "Assessment",
-  [RoleStageKind.Offer]: "Offer",
-  [RoleStageKind.Custom]: "Custom",
-};
 
 /** Display copy for each role category. */
 export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
@@ -201,19 +162,6 @@ export const ROLE_STATUS_LABELS: Record<RoleStatus, string> = {
 export const ROLE_STATUS_TONES: Record<RoleStatus, StatePillTone> = {
   [RoleStatus.Open]: StatusTone.Green,
   [RoleStatus.Closed]: StatusTone.Purple,
-};
-
-/** Display copy for each way the List view can order leads. */
-export const ROLE_LEAD_SORT_LABELS: Record<RoleLeadSort, string> = {
-  [RoleLeadSort.DaysInStage]: "Days in stage",
-  [RoleLeadSort.Name]: "Name A–Z",
-  [RoleLeadSort.StageOrder]: "Stage order",
-};
-
-/** Display copy for each role leads view. */
-export const ROLE_LEADS_VIEW_LABELS: Record<RoleLeadsView, string> = {
-  [RoleLeadsView.List]: "List",
-  [RoleLeadsView.Board]: "Board",
 };
 
 /** Qualifier keys the role filter box parses, in the order they are written back out. */

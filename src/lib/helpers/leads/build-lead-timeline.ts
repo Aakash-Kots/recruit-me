@@ -1,53 +1,75 @@
-import { LeadTimelineEntryKind } from "@/lib/enums/leads";
-import type { LeadTransitionEntry, LeadTransitionRow } from "@/lib/types/leads";
+import {
+  LeadAssessmentMilestone,
+  LeadStatus,
+  LeadTimelineEntryKind,
+} from "@/lib/enums/leads";
+import type { AssessmentSummary } from "@/lib/types/assessments";
+import type {
+  BuildLeadTimelineInput,
+  LeadAssessmentEntry,
+  LeadTimelineEntry,
+} from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The three transition kinds are read off the two stage ends rather than
-// stored: a row with no from-stage is the lead arriving, a row whose ends
-// differ is a move, and a row whose ends are equal is an outcome in place.
-/** What one transition row actually says happened. */
-function toTransitionEntry(row: LeadTransitionRow): LeadTransitionEntry {
-  const base = {
-    id: row.id,
-    occurredAt: row.movedAt,
-    actorName: row.movedByName,
-  };
+/** One entry per step an assessment has reached, skipping the ones it has not. */
+function toAssessmentEntries(
+  assessment: AssessmentSummary,
+): LeadAssessmentEntry[] {
+  const { invitedAt, startedAt, submittedAt, completedAt } =
+    assessment.milestones;
+  const reached = [
+    { milestone: LeadAssessmentMilestone.Sent, occurredAt: invitedAt },
+    { milestone: LeadAssessmentMilestone.Started, occurredAt: startedAt },
+    { milestone: LeadAssessmentMilestone.Submitted, occurredAt: submittedAt },
+    { milestone: LeadAssessmentMilestone.Completed, occurredAt: completedAt },
+  ];
 
-  if (row.fromStageName === null) {
-    return {
-      ...base,
-      kind: LeadTimelineEntryKind.Created,
-      stageName: row.toStageName,
-    };
-  }
-
-  if (row.fromStageName === row.toStageName) {
-    return {
-      ...base,
-      kind: LeadTimelineEntryKind.StatusChanged,
-      stageName: row.toStageName,
-      status: row.leadStatus,
-    };
-  }
-
-  return {
-    ...base,
-    kind: LeadTimelineEntryKind.StageChanged,
-    fromStageName: row.fromStageName,
-    toStageName: row.toStageName,
-  };
+  return reached.flatMap(({ milestone, occurredAt }) =>
+    occurredAt === null
+      ? []
+      : [
+          {
+            id: `${assessment.id}:${milestone}`,
+            kind: LeadTimelineEntryKind.Assessment,
+            occurredAt,
+            assessmentId: assessment.id,
+            briefTitle: assessment.briefTitle,
+            milestone,
+          },
+        ],
+  );
 }
 
-/** Turn a lead's moves and outcomes into one list, newest first. */
-export function buildLeadTimeline(
-  transitions: LeadTransitionRow[],
-): LeadTransitionEntry[] {
-  return transitions
-    .map(toTransitionEntry)
-    .sort(
-      (left, right) => right.occurredAt.getTime() - left.occurredAt.getTime(),
-    );
+/** Turn a lead's arrival, its assessments and its decision into one list, newest first. */
+export function buildLeadTimeline({
+  lead,
+  assessments,
+}: BuildLeadTimelineInput): LeadTimelineEntry[] {
+  const decision: LeadTimelineEntry[] =
+    lead.status === LeadStatus.Active
+      ? []
+      : [
+          {
+            id: `${lead.leadId}:status`,
+            kind: LeadTimelineEntryKind.StatusChanged,
+            occurredAt: lead.updatedAt,
+            status: lead.status,
+          },
+        ];
+
+  return [
+    {
+      id: `${lead.leadId}:created`,
+      kind: LeadTimelineEntryKind.Created,
+      occurredAt: lead.createdAt,
+      actorName: lead.createdByName,
+    } satisfies LeadTimelineEntry,
+    ...assessments.flatMap(toAssessmentEntries),
+    ...decision,
+  ].sort(
+    (left, right) => right.occurredAt.getTime() - left.occurredAt.getTime(),
+  );
 }

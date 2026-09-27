@@ -9,12 +9,12 @@ import {
 import { COPILOT_HISTORY_PAGE_SIZE } from "@/lib/constants/copilot";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RESUME_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/resume";
-import { LeadSource } from "@/lib/enums/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
   addLeadNoteSchema,
+  addRoleAssessmentSchema,
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
   completeAssessmentSchema,
@@ -31,21 +31,20 @@ import {
   loadCopilotThreadSchema,
   loadBusinessAgentTranscriptPageSchema,
   mintCopilotAccessSchema,
-  moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
   rerunAssessmentEvalSchema,
   searchCopilotMentionsSchema,
   setBriefStatusSchema,
+  sendSearchAssessmentSchema,
   setLeadStatusSchema,
-  shortlistCandidateSchema,
-  updateBriefEvalsSchema,
+  setRoleAssessmentOrderSchema,
   updateBriefSchema,
+  updateRoleAssessmentSchema,
   updateLeadNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
   updateRoleSchema,
-  updateRoleStagesSchema,
   validateTemplateRepositorySchema,
 } from "@/lib/schemas";
 import type { GithubInstallStart } from "@/lib/types/github-app";
@@ -56,10 +55,10 @@ import { auth } from "@/server/auth-config";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
 import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
+import { sendAssessmentFromSearch } from "@/server/services/assessments/send-assessment-from-search";
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
-import { updateBriefEvals } from "@/server/services/assessment-briefs/update-brief-evals";
 import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
@@ -69,9 +68,7 @@ import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
-import { createLead } from "@/server/services/leads/create-lead";
 import { deleteLeadNote } from "@/server/services/leads/delete-lead-note";
-import { moveLead } from "@/server/services/leads/move-lead";
 import { setLeadStatus } from "@/server/services/leads/set-lead-status";
 import { updateLeadNote } from "@/server/services/leads/update-lead-note";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
@@ -84,8 +81,10 @@ import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
+import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
+import { setRoleAssessmentOrder } from "@/server/services/roles/set-role-assessment-order";
+import { updateRoleAssessment } from "@/server/services/roles/update-role-assessment";
 import { updateRole } from "@/server/services/roles/update-role";
-import { updateRoleStages } from "@/server/services/roles/update-role-stages";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
@@ -217,7 +216,7 @@ export const revokeWorkspaceJoinLink = createAuthenticatedAction({
     }),
 });
 
-/** Open a new role, already carrying the default stages. */
+/** Open a new role. */
 export const createWorkspaceRole = createAuthenticatedAction({
   schema: createRoleSchema,
   handler: ({ input, user }) =>
@@ -245,29 +244,40 @@ export const updateWorkspaceRole = createAuthenticatedAction({
     }),
 });
 
-/** Save a role's whole stage list: adds, renames, reorders and deletes. */
-export const saveWorkspaceRoleStages = createAuthenticatedAction({
-  schema: updateRoleStagesSchema,
+/** Save which assessments a role keeps and their order. */
+export const saveWorkspaceRoleAssessmentOrder = createAuthenticatedAction({
+  schema: setRoleAssessmentOrderSchema,
   handler: ({ input, user }) =>
-    updateRoleStages({
+    setRoleAssessmentOrder({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleId: input.roleId,
-      stages: input.stages,
-      reassignments: input.reassignments,
+      roleAssessmentIds: input.roleAssessmentIds,
     }),
 });
 
-/** Put a candidate found in search into a role as a new lead. */
-export const shortlistCandidate = createAuthenticatedAction({
-  schema: shortlistCandidateSchema,
+/** Add one brief to the end of a role's assessments, with how the role gives it out. */
+export const addWorkspaceRoleAssessment = createAuthenticatedAction({
+  schema: addRoleAssessmentSchema,
   handler: ({ input, user }) =>
-    createLead({
+    addRoleAssessment({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleId: input.roleId,
-      candidateProfileId: input.candidateProfileId,
-      source: LeadSource.Search,
+      briefId: input.briefId,
+      settings: input.settings,
+    }),
+});
+
+/** Change how a role gives out one of its assessments. */
+export const updateWorkspaceRoleAssessment = createAuthenticatedAction({
+  schema: updateRoleAssessmentSchema,
+  handler: ({ input, user }) =>
+    updateRoleAssessment({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleAssessmentId: input.roleAssessmentId,
+      settings: input.settings,
     }),
 });
 
@@ -286,18 +296,6 @@ export const signCandidateResumeUrl = createAuthenticatedAction({
       signedUrl: await createSignedUrl(storageKey, RESUME_SIGNED_URL_TTL_SECONDS),
     };
   },
-});
-
-/** Move a lead to another stage of its own role. */
-export const moveWorkspaceLead = createAuthenticatedAction({
-  schema: moveLeadSchema,
-  handler: ({ input, user }) =>
-    moveLead({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      leadId: input.leadId,
-      toStageId: input.toStageId,
-    }),
 });
 
 /** Record a lead's outcome, or reopen it. */
@@ -390,7 +388,7 @@ export const disconnectGithub = createAuthenticatedAction({
     }),
 });
 
-/** Start a draft brief in this workspace. */
+/** Start a draft brief in this workspace, optionally already on a role. */
 export const createWorkspaceBrief = createAuthenticatedAction({
   schema: createBriefSchema,
   handler: ({ input, user }) =>
@@ -398,10 +396,11 @@ export const createWorkspaceBrief = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       title: input.title,
+      role: input.role,
     }),
 });
 
-/** Save a brief's prose and expectations. */
+/** Save a brief's content. */
 export const saveWorkspaceBrief = createAuthenticatedAction({
   schema: updateBriefSchema,
   handler: ({ input, user }) =>
@@ -411,14 +410,8 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
       briefId: input.briefId,
       title: input.title,
       body: input.body,
-      expectedHours: input.expectedHours,
-      deadlineDays: input.deadlineDays,
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
-      environment: input.environment,
-      format: input.format,
-      timeLimitMinutes: input.timeLimitMinutes,
-      startWindowHours: input.startWindowHours,
     }),
 });
 
@@ -431,18 +424,6 @@ export const setWorkspaceBriefStatus = createAuthenticatedAction({
       actorUserId: user.id,
       briefId: input.briefId,
       status: input.status,
-    }),
-});
-
-/** Choose which platform evals a brief's future assessments are judged by. */
-export const saveWorkspaceBriefEvals = createAuthenticatedAction({
-  schema: updateBriefEvalsSchema,
-  handler: ({ input, user }) =>
-    updateBriefEvals({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      briefId: input.briefId,
-      enabledEvals: input.enabledEvals,
     }),
 });
 
@@ -476,6 +457,22 @@ export const issueLeadAssessment = createAuthenticatedAction({
     }),
 });
 
+/** Send a role's brief to a candidate found in search, adding them to the role if needed. */
+export const sendSearchAssessment = createAuthenticatedAction({
+  schema: sendSearchAssessmentSchema,
+  handler: ({ input, user }) =>
+    sendAssessmentFromSearch({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleId: input.roleId,
+      candidateProfileId: input.candidateProfileId,
+      briefId: input.briefId,
+      dueAt: input.dueAt === null ? null : new Date(input.dueAt),
+      invitationExpiresAt: new Date(input.invitationExpiresAt),
+      timeZone: input.timeZone,
+    }),
+});
+
 /** Cancel an assessment the workspace issued, freezing it if work had begun. */
 export const cancelWorkspaceAssessment = createAuthenticatedAction({
   schema: cancelAssessmentSchema,
@@ -499,9 +496,7 @@ export const rerunWorkspaceAssessmentEval = createAuthenticatedAction({
     }),
 });
 
-// The stage move rides along because the decision about the candidate usually is
-// the outcome of the assessment, so the two are one submit.
-/** Close a submitted assessment and, when it decided one, move the lead. */
+/** Close a submitted assessment. */
 export const completeWorkspaceAssessment = createAuthenticatedAction({
   schema: completeAssessmentSchema,
   handler: ({ input, user }) =>
@@ -509,7 +504,6 @@ export const completeWorkspaceAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       assessmentId: input.assessmentId,
-      toStageId: input.toStageId,
     }),
 });
 

@@ -352,14 +352,23 @@ export function reduceSearchTerminal(
     case TerminalDispatchKind.ToggleEvidence:
       return toggleEvidence(state, dispatch.lineId);
 
-    // Appended to the line the card was rendered from rather than refetched:
-    // the server has already named the stage the lead landed in.
-    case TerminalDispatchKind.ShortlistLead:
+    // Set on the line the card was rendered from rather than refetched. Sending
+    // to a role that already holds them reuses that lead, so it is replaced.
+    case TerminalDispatchKind.AddLead:
       return {
         ...state,
         lines: state.lines.map((line) =>
           line.id === dispatch.lineId && line.kind === TerminalLineKind.Result
-            ? { ...line, leads: [...line.leads, dispatch.lead] }
+            ? {
+                ...line,
+                leads: line.leads.some(
+                  (lead) => lead.leadId === dispatch.lead.leadId,
+                )
+                  ? line.leads.map((lead) =>
+                      lead.leadId === dispatch.lead.leadId ? dispatch.lead : lead,
+                    )
+                  : [...line.leads, dispatch.lead],
+              }
             : line,
         ),
       };

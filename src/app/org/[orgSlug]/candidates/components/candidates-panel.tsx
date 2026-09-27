@@ -1,7 +1,7 @@
 import { TrackedCandidates } from "@/app/org/[orgSlug]/candidates/components/tracked-candidates";
-import { OrgCandidatesTab, OrgSection } from "@/lib/enums/organizations";
+import { OrgSection } from "@/lib/enums/organizations";
 import { readCandidatesUrlState } from "@/lib/helpers/candidates/read-candidates-url-state";
-import { buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import type { CandidatesRawSearchParams } from "@/lib/types/candidates";
 import { requireWorkspace } from "@/server/organizations";
 import { listWorkspaceCandidates } from "@/server/services/candidates/list-workspace-candidates";
@@ -35,10 +35,9 @@ export async function CandidatesPanel({
       orgSlug={workspace.organizationSlug}
       candidates={candidates}
       initialUrlState={readCandidatesUrlState(rawSearchParams)}
-      searchHref={buildOrgTabRoute({
+      searchHref={buildOrgRoute({
         slug: workspace.organizationSlug,
-        section: OrgSection.Candidates,
-        tab: OrgCandidatesTab.Search,
+        section: OrgSection.Search,
       })}
     />
   );

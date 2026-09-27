@@ -72,19 +72,26 @@ const EMPTY_TILE_VALUE = "—";
 /* Helpers */
 // /////////////////////////////////////////////
 
-function describeStageTile(leads: readonly CandidatePersonLead[]): KpiTileContent {
+// An active lead is waiting on its assessment, so that is what the tile names;
+// a decided one is summed up by the decision.
+function describeStatusTile(leads: readonly CandidatePersonLead[]): KpiTileContent {
   const lead = pickHeadlineLead(leads);
   if (lead === null) return { value: EMPTY_TILE_VALUE, detail: null };
 
   const otherRoleCount = leads.length - 1;
   const detail = [
     lead.roleName,
-    pluralize(lead.daysInStage, "day"),
     otherRoleCount === 0 ? null : pluralize(otherRoleCount, "more role"),
   ].filter((part): part is string => part !== null);
 
+  if (lead.status !== LeadStatus.Active) {
+    return { value: LEAD_STATUS_LABELS[lead.status], detail: detail.join(" · ") };
+  }
   return {
-    value: lead.status === LeadStatus.Active ? lead.stageName : LEAD_STATUS_LABELS[lead.status],
+    value:
+      lead.latestAssessmentStatus === null
+        ? "Not assessed yet"
+        : ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][lead.latestAssessmentStatus],
     detail: detail.join(" · "),
   };
 }
@@ -193,7 +200,7 @@ function describeProfileTile(verdicts: readonly SearchTerminalVerdict[]): KpiTil
 
 // Every tile describes the person, reading the headline assessment rather than
 // whichever one is focused, so refocusing the card below never moves the strip.
-/** Where the person stands: furthest stage, headline assessment, AI workflow and profile signal. */
+/** Where the person stands: headline lead status, headline assessment, AI workflow and profile signal. */
 export async function CandidatePersonKpiStrip({
   person,
   headline,
@@ -201,7 +208,7 @@ export async function CandidatePersonKpiStrip({
 }: CandidatePersonKpiStripProps) {
   const dashboard = headline === null ? null : await headline.dashboard;
 
-  const stage = describeStageTile(person.leads);
+  const status = describeStatusTile(person.leads);
   const assessmentTile =
     headline === null
       ? { value: EMPTY_TILE_VALUE, detail: "None issued" }
@@ -214,7 +221,7 @@ export async function CandidatePersonKpiStrip({
 
   return (
     <GlassmorphicCardGrid columns={4}>
-      <GlassmorphicCard variant={GlassmorphicCardVariant.Metric} label="Stage" {...stage} />
+      <GlassmorphicCard variant={GlassmorphicCardVariant.Metric} label="Status" {...status} />
       <GlassmorphicCard
         variant={GlassmorphicCardVariant.Metric}
         label="Assessment"
