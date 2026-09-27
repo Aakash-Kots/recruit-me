@@ -38,10 +38,6 @@ import type {
   SessionEventPayload,
   SubagentTypeCounts,
 } from "@/lib/schemas";
-import type {
-  StoredEvalDimension,
-  StoredEvalFinding,
-} from "@/lib/types/assessment-evals";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
@@ -234,7 +230,6 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "recruiter_assessment_chat",
   "claim_triage",
   "copilot",
-  "assessment_eval",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
@@ -288,6 +283,7 @@ export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
 export const assessmentStatusEnum = pgEnum("assessment_status", [
   "invited",
   "accepted",
+  "ready",
   "in_progress",
   "submitted",
   "completed",
@@ -316,26 +312,6 @@ export const assessmentFormatEnum = pgEnum("assessment_format", [
   "take_home",
   "timed",
 ]);
-
-export const assessmentEvalEnum = pgEnum("assessment_eval", [
-  "code_quality",
-  "ai_collaboration",
-  "engineering_process",
-  "runnability",
-]);
-
-export const assessmentEvalRunStatusEnum = pgEnum(
-  "assessment_eval_run_status",
-  [
-    "pending",
-    "running",
-    "completed",
-    "citation_failed",
-    "failed",
-    "skipped",
-    "not_assessable",
-  ],
-);
 
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
 
@@ -1229,17 +1205,6 @@ export const assessmentBrief = pgTable(
     // Hours after accepting by which a timed assessment must be started; null
     // means the invitation expiry is the limit.
     startWindowHours: integer("start_window_hours"),
-    // Every eval on by default, including ones whose pipeline has not shipped,
-    // so an eval that lands later runs for briefs nobody has touched.
-    enabledEvals: assessmentEvalEnum("enabled_evals")
-      .array()
-      .notNull()
-      .default([
-        "code_quality",
-        "ai_collaboration",
-        "engineering_process",
-        "runnability",
-      ]),
     // Bumped on any edit after the first issue; criteria and assessments pin it.
     version: integer("version").notNull().default(1),
     // Stamped when a brief is first issued. Non-null is the whole versioning
@@ -1330,17 +1295,6 @@ export const assessment = pgTable(
     format: assessmentFormatEnum("format").notNull().default("take_home"),
     timeLimitMinutes: integer("time_limit_minutes"),
     startWindowHours: integer("start_window_hours"),
-    // Pinned from the brief at issue, like environment. The all-evals default
-    // is what lets assessments issued before the toggle existed be evaluated.
-    evals: assessmentEvalEnum("evals")
-      .array()
-      .notNull()
-      .default([
-        "code_quality",
-        "ai_collaboration",
-        "engineering_process",
-        "runnability",
-      ]),
     disclosureVersion: integer("disclosure_version"),
     // A timed assessment has none until the candidate presses Start.
     dueAt: timestamp("due_at"),
@@ -1374,8 +1328,10 @@ export const assessment = pgTable(
     // duplicate, and validating the index against them would fail.
     uniqueIndex("assessment_open_brief_candidate_idx")
       .on(table.candidateProfileId, table.briefId)
+      // Names the closed statuses, so a status added in the same migration
+      // (`ready`) is covered without the predicate naming it.
       .where(
-        sql`status in ('invited', 'accepted', 'in_progress', 'submitted') and invited_at >= timestamp '2026-09-15 00:00:00'`,
+        sql`status not in ('completed', 'declined', 'expired', 'cancelled') and invited_at >= timestamp '2026-09-15 00:00:00'`,
       ),
     // Never names a status added in a later migration: drizzle applies every
     // pending migration in one transaction, and Postgres refuses a new enum
@@ -1997,54 +1953,6 @@ export const assessmentReasoningSnapshot = pgTable(
       table.assessmentId,
       table.status,
     ),
-  ],
-);
-
-// One row per eval per submitted head. A re-run resets the row and bumps
-// `attempt` rather than inserting, so only the latest attempt is kept and every
-// late write is guarded on the attempt it belongs to.
-export const assessmentEvalRun = pgTable(
-  "assessment_eval_run",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    eval: assessmentEvalEnum("eval").notNull(),
-    headSha: text("head_sha").notNull(),
-    // The merge base actually diffed, which need not be the stored baseline.
-    baseSha: text("base_sha"),
-    status: assessmentEvalRunStatusEnum("status").notNull(),
-    attempt: integer("attempt").notNull().default(1),
-    promptVersion: integer("prompt_version"),
-    // What served the judgement, never the requested constant.
-    modelId: text("model_id"),
-    providerSlug: text("provider_slug"),
-    // 1–5, set only on a completed run.
-    level: integer("level"),
-    // The model's summary, or the fixed sentence of a settled run.
-    summary: text("summary"),
-    dimensions: jsonb("dimensions").$type<StoredEvalDimension[]>(),
-    strengths: jsonb("strengths").$type<StoredEvalFinding[]>(),
-    concerns: jsonb("concerns").$type<StoredEvalFinding[]>(),
-    wasTruncated: boolean("was_truncated").notNull().default(false),
-    unreviewedPaths: text("unreviewed_paths").array().notNull().default([]),
-    error: text("error"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    startedAt: timestamp("started_at"),
-    completedAt: timestamp("completed_at"),
-  },
-  (table) => [
-    // The idempotency key: a replayed or re-sent orchestration inserts nothing.
-    uniqueIndex("assessment_eval_run_assessment_eval_head_uq").on(
-      table.assessmentId,
-      table.eval,
-      table.headSha,
-    ),
-    index("assessment_eval_run_assessment_idx").on(table.assessmentId),
-    index("assessment_eval_run_eval_status_idx").on(table.eval, table.status),
   ],
 );
 
