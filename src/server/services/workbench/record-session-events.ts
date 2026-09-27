@@ -12,6 +12,7 @@ import { correctEventOccurredAt } from "@/lib/helpers/workbench/correct-event-oc
 import { isTelemetryIngestOpen } from "@/lib/helpers/workbench/is-telemetry-ingest-open";
 import type { SessionEventInput } from "@/lib/schemas";
 import type {
+  ResolvedEventRefs,
   SessionEventEmitter,
   SessionEventIngestResult,
 } from "@/lib/types/workbench";
@@ -22,7 +23,6 @@ import {
   assessmentSessionEvent,
   assessmentWorktree,
 } from "@/server/db/schema";
-import type { Assessment } from "@/server/db/types";
 import { findAssessmentForCandidate } from "@/server/services/assessments/helpers";
 
 // /////////////////////////////////////////////
@@ -37,24 +37,44 @@ type RecordSessionEventsInput = {
   receivedAt: Date;
   /** Events the edge already rejected at parse time, folded into the result. */
   preRejectedCount: number;
+  /** Ids the caller already proved belong to the assessment, so they skip the lookup. */
+  resolvedRefs?: ResolvedEventRefs;
   database?: DbOrTransaction;
 };
 
-type FindEmitterAssessmentInput = {
+type FindOpenEmitterAssessmentInput = {
   emitter: SessionEventEmitter;
+  receivedAt: Date;
   database: DbOrTransaction;
+};
+
+// What the insert needs from the assessment once its window is known to be open.
+type OpenEmitterAssessment = {
+  assessmentId: string;
+  acceptedAt: Date | null;
 };
 
 type FindKnownWorktreeIdsInput = {
   assessmentId: string;
   events: SessionEventInput[];
+  resolvedWorktreeIds: ReadonlySet<string>;
   database: DbOrTransaction;
 };
 
 type FindKnownAgentSessionIdsInput = {
   assessmentId: string;
   events: SessionEventInput[];
+  resolvedAgentSessionIds: ReadonlySet<string>;
   database: DbOrTransaction;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const NO_RESOLVED_REFS: ResolvedEventRefs = {
+  agentSessionIds: new Set(),
+  worktreeIds: new Set(),
 };
 
 // /////////////////////////////////////////////
@@ -62,26 +82,45 @@ type FindKnownAgentSessionIdsInput = {
 // /////////////////////////////////////////////
 
 // For the browser the candidate join is the authorization; the daemon's bearer
-// token already tied its sandbox to this assessment.
-async function findEmitterAssessment({
+// token already tied its sandbox to this assessment. The harness's auth already
+// loaded the row and checked it, so it costs no query. Null means the window closed.
+async function findOpenEmitterAssessment({
   emitter,
+  receivedAt,
   database,
-}: FindEmitterAssessmentInput): Promise<Assessment | null> {
-  if (emitter.source === SessionEventSource.Browser) {
-    return findAssessmentForCandidate({
-      userId: emitter.userId,
-      assessmentId: emitter.assessmentId,
-      database,
-    });
+}: FindOpenEmitterAssessmentInput): Promise<OpenEmitterAssessment | null> {
+  if (emitter.source === SessionEventSource.Harness) {
+    return { assessmentId: emitter.assessmentId, acceptedAt: emitter.acceptedAt };
   }
 
-  const [row] = await database
-    .select()
-    .from(assessment)
-    .where(eq(assessment.id, emitter.assessmentId))
-    .limit(1);
+  const row =
+    emitter.source === SessionEventSource.Browser
+      ? await findAssessmentForCandidate({
+          userId: emitter.userId,
+          assessmentId: emitter.assessmentId,
+          database,
+        })
+      : (
+          await database
+            .select()
+            .from(assessment)
+            .where(eq(assessment.id, emitter.assessmentId))
+            .limit(1)
+        )[0];
+  if (
+    !row ||
+    !isInstrumentedEnvironment(toAssessmentEnvironment(row.environment))
+  ) {
+    throw new AssessmentNotFoundError();
+  }
 
-  return row ?? null;
+  const isOpen = isTelemetryIngestOpen({
+    status: toAssessmentStatus(row.status),
+    submittedAt: row.submittedAt,
+    closedAt: row.closedAt,
+    receivedAt,
+  });
+  return isOpen ? { assessmentId: row.id, acceptedAt: row.acceptedAt } : null;
 }
 
 // Deleted worktrees still count: their rows stay, and an event from just
@@ -89,14 +128,15 @@ async function findEmitterAssessment({
 async function findKnownWorktreeIds({
   assessmentId,
   events,
+  resolvedWorktreeIds,
   database,
 }: FindKnownWorktreeIdsInput): Promise<Set<string>> {
   const worktreeIds = [
     ...new Set(
       events.flatMap((event) => (event.worktreeId ? [event.worktreeId] : [])),
     ),
-  ];
-  if (worktreeIds.length === 0) return new Set();
+  ].filter((id) => !resolvedWorktreeIds.has(id));
+  if (worktreeIds.length === 0) return new Set(resolvedWorktreeIds);
 
   const rows = await database
     .select({ id: assessmentWorktree.id })
@@ -108,7 +148,7 @@ async function findKnownWorktreeIds({
       ),
     );
 
-  return new Set(rows.map((row) => row.id));
+  return new Set([...resolvedWorktreeIds, ...rows.map((row) => row.id)]);
 }
 
 // A foreign agent session id is dropped rather than trusted, so an event can
@@ -116,6 +156,7 @@ async function findKnownWorktreeIds({
 async function findKnownAgentSessionIds({
   assessmentId,
   events,
+  resolvedAgentSessionIds,
   database,
 }: FindKnownAgentSessionIdsInput): Promise<Set<string>> {
   const agentSessionIds = [
@@ -124,8 +165,8 @@ async function findKnownAgentSessionIds({
         event.agentSessionId ? [event.agentSessionId] : [],
       ),
     ),
-  ];
-  if (agentSessionIds.length === 0) return new Set();
+  ].filter((id) => !resolvedAgentSessionIds.has(id));
+  if (agentSessionIds.length === 0) return new Set(resolvedAgentSessionIds);
 
   const rows = await database
     .select({ id: assessmentAgentSession.id })
@@ -137,7 +178,7 @@ async function findKnownAgentSessionIds({
       ),
     );
 
-  return new Set(rows.map((row) => row.id));
+  return new Set([...resolvedAgentSessionIds, ...rows.map((row) => row.id)]);
 }
 
 // /////////////////////////////////////////////
@@ -153,23 +194,11 @@ export async function recordSessionEvents({
   sentAt,
   receivedAt,
   preRejectedCount,
+  resolvedRefs = NO_RESOLVED_REFS,
   database = db,
 }: RecordSessionEventsInput): Promise<SessionEventIngestResult> {
-  const row = await findEmitterAssessment({ emitter, database });
-  if (
-    !row ||
-    !isInstrumentedEnvironment(toAssessmentEnvironment(row.environment))
-  ) {
-    throw new AssessmentNotFoundError();
-  }
-
-  const isOpen = isTelemetryIngestOpen({
-    status: toAssessmentStatus(row.status),
-    submittedAt: row.submittedAt,
-    closedAt: row.closedAt,
-    receivedAt,
-  });
-  if (!isOpen) {
+  const open = await findOpenEmitterAssessment({ emitter, receivedAt, database });
+  if (!open) {
     return {
       acceptedCount: 0,
       duplicateCount: 0,
@@ -178,8 +207,18 @@ export async function recordSessionEvents({
   }
 
   const [knownWorktreeIds, knownAgentSessionIds] = await Promise.all([
-    findKnownWorktreeIds({ assessmentId: row.id, events, database }),
-    findKnownAgentSessionIds({ assessmentId: row.id, events, database }),
+    findKnownWorktreeIds({
+      assessmentId: open.assessmentId,
+      events,
+      resolvedWorktreeIds: resolvedRefs.worktreeIds,
+      database,
+    }),
+    findKnownAgentSessionIds({
+      assessmentId: open.assessmentId,
+      events,
+      resolvedAgentSessionIds: resolvedRefs.agentSessionIds,
+      database,
+    }),
   ]);
   // An event referencing an agent session survives only when that session is
   // this assessment's; a foreign or unknown id is dropped, never inserted.
@@ -199,12 +238,12 @@ export async function recordSessionEvents({
   }
 
   // Only an instrumented assessment reaches here, and one is always accepted first.
-  const acceptedAt = row.acceptedAt ?? receivedAt;
+  const acceptedAt = open.acceptedAt ?? receivedAt;
   const inserted = await database
     .insert(assessmentSessionEvent)
     .values(
       survivors.map((event) => ({
-        assessmentId: row.id,
+        assessmentId: open.assessmentId,
         sandboxId:
           emitter.source === SessionEventSource.Daemon ? emitter.sandboxId : null,
         worktreeId: event.worktreeId,

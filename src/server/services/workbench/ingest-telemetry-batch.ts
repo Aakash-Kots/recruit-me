@@ -4,6 +4,7 @@ import {
   SessionEventSource,
 } from "@/lib/enums/workbench";
 import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text";
+import { shouldRecordWorkbenchPrompts } from "@/lib/helpers/workbench/should-record-workbench-prompts";
 import type {
   AgentTranscriptEntryInput,
   HarnessSessionInput,
@@ -157,12 +158,17 @@ export async function ingestTelemetryBatch({
         )
       : transcript;
 
+    const ensuredRefs = [...providerToDbId.values()];
     const result = await recordSessionEvents({
       emitter,
       events: preparedEvents,
       sentAt,
       receivedAt,
       preRejectedCount,
+      resolvedRefs: {
+        agentSessionIds: new Set(ensuredRefs.map((ref) => ref.agentSessionId)),
+        worktreeIds: new Set(ensuredRefs.map((ref) => ref.worktreeId)),
+      },
       database: tx,
     });
     await recordAgentTranscript({
@@ -179,7 +185,14 @@ export async function ingestTelemetryBatch({
     });
     // Prompt rows are materialized here, not scored: the judge runs once per
     // session after submission, when the whole conversation is in.
-    await recordWorkbenchPrompts({ assessmentId, database: tx });
+    if (
+      shouldRecordWorkbenchPrompts({
+        acceptedCount: result.acceptedCount,
+        events: preparedEvents,
+      })
+    ) {
+      await recordWorkbenchPrompts({ assessmentId, database: tx });
+    }
     return result;
   });
 

@@ -8,6 +8,7 @@ import {
 import { deriveSessionTitle } from "@/lib/helpers/workbench/derive-session-title";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import type { AgentTranscriptEntry, AgentTranscriptEntryInput } from "@/lib/schemas";
+import type { TranscriptSessionState } from "@/lib/types/workbench";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentAgentMessage,
@@ -23,7 +24,26 @@ import {
 type RecordAgentTranscriptInput = {
   sandboxAssessmentId: string;
   entries: AgentTranscriptEntryInput[];
+  /** Sessions the caller holds under its lock, which skip the session and newest-row reads. */
+  knownSessions?: ReadonlyMap<string, TranscriptSessionState>;
   database?: DbOrTransaction;
+};
+
+type FindTranscriptSessionsInput = {
+  sandboxAssessmentId: string;
+  referencedIds: string[];
+  knownSessions: ReadonlyMap<string, TranscriptSessionState>;
+  database: DbOrTransaction;
+};
+
+// Only the caller's lock-held max can prove where a batch lands, so a fetched row
+// carries just what the rollup update reads.
+type TranscriptSessionRow = Pick<TranscriptSessionState, "status" | "title">;
+
+type InsertedTranscriptRow = {
+  ordinal: number;
+  occurredAt: Date;
+  payload: AgentTranscriptEntry;
 };
 
 type SessionRollup = {
@@ -63,9 +83,7 @@ function deriveSessionStatus(entry: AgentTranscriptEntry): AgentSessionStatus {
 
 // Every rollup is folded from the inserted rows alone, so replaying a batch that
 // conflicts on every ordinal inserts nothing and moves no counter.
-function foldSessionRollup(
-  rows: { ordinal: number; occurredAt: Date; payload: AgentTranscriptEntry }[],
-): SessionRollup {
+function foldSessionRollup(rows: InsertedTranscriptRow[]): SessionRollup {
   const ordered = [...rows].sort((a, b) => a.ordinal - b.ordinal);
   const rollup: SessionRollup = {
     turnDelta: 0,
@@ -98,6 +116,37 @@ function foldSessionRollup(
   }, rollup);
 }
 
+// Sessions the caller already holds skip the read; any others are looked up,
+// scoped to the assessment, so a foreign id never resolves.
+async function findTranscriptSessions({
+  sandboxAssessmentId,
+  referencedIds,
+  knownSessions,
+  database,
+}: FindTranscriptSessionsInput): Promise<Map<string, TranscriptSessionRow>> {
+  const unknownIds = referencedIds.filter((id) => !knownSessions.has(id));
+  const sessionRows =
+    unknownIds.length === 0
+      ? []
+      : await database
+          .select({
+            id: assessmentAgentSession.id,
+            status: assessmentAgentSession.status,
+            title: assessmentAgentSession.title,
+          })
+          .from(assessmentAgentSession)
+          .where(
+            and(
+              eq(assessmentAgentSession.assessmentId, sandboxAssessmentId),
+              inArray(assessmentAgentSession.id, unknownIds),
+            ),
+          );
+  return new Map<string, TranscriptSessionRow>([
+    ...knownSessions,
+    ...sessionRows.map((row) => [row.id, row] as const),
+  ]);
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -108,25 +157,18 @@ function foldSessionRollup(
 export async function recordAgentTranscript({
   sandboxAssessmentId,
   entries,
+  knownSessions: callerSessions = new Map(),
   database = db,
 }: RecordAgentTranscriptInput): Promise<void> {
   if (entries.length === 0) return;
 
   const referencedIds = [...new Set(entries.map((entry) => entry.agentSessionId))];
-  const sessionRows = await database
-    .select({
-      id: assessmentAgentSession.id,
-      status: assessmentAgentSession.status,
-      title: assessmentAgentSession.title,
-    })
-    .from(assessmentAgentSession)
-    .where(
-      and(
-        eq(assessmentAgentSession.assessmentId, sandboxAssessmentId),
-        inArray(assessmentAgentSession.id, referencedIds),
-      ),
-    );
-  const knownSessions = new Map(sessionRows.map((row) => [row.id, row]));
+  const knownSessions = await findTranscriptSessions({
+    sandboxAssessmentId,
+    referencedIds,
+    knownSessions: callerSessions,
+    database,
+  });
 
   const known = entries.filter((entry) => knownSessions.has(entry.agentSessionId));
   if (known.length === 0) return;
@@ -168,13 +210,24 @@ export async function recordAgentTranscript({
       toAgentSessionStatus(session.status) === AgentSessionStatus.Closed;
 
     // The whole table decides status, not just this batch, so an out-of-order
-    // batch never regresses a session past a row with a higher ordinal.
-    const [newest] = await database
-      .select({ payload: assessmentAgentMessage.payload })
-      .from(assessmentAgentMessage)
-      .where(eq(assessmentAgentMessage.agentSessionId, agentSessionId))
-      .orderBy(desc(assessmentAgentMessage.ordinal))
-      .limit(1);
+    // batch never regresses a session past a row with a higher ordinal. When the
+    // caller's lock-held max proves this batch is on top, its own newest row is.
+    const insertedNewest = rows.reduce((top, row) =>
+      row.ordinal > top.ordinal ? row : top,
+    );
+    const callerState = callerSessions.get(agentSessionId);
+    const isBatchNewest =
+      callerState !== undefined &&
+      (callerState.priorMaxOrdinal === null ||
+        insertedNewest.ordinal > callerState.priorMaxOrdinal);
+    const [newest] = isBatchNewest
+      ? [insertedNewest]
+      : await database
+          .select({ payload: assessmentAgentMessage.payload })
+          .from(assessmentAgentMessage)
+          .where(eq(assessmentAgentMessage.agentSessionId, agentSessionId))
+          .orderBy(desc(assessmentAgentMessage.ordinal))
+          .limit(1);
 
     await database
       .update(assessmentAgentSession)

@@ -77,6 +77,8 @@ export type AuthenticatedHarness = {
   isCaptureCommitted: boolean;
   /** The disclosure the candidate accepted, which bounds the hook events ingest keeps. */
   disclosureVersion: AssessmentDisclosureVersion;
+  /** When the candidate accepted, the floor for correcting an event's clock. */
+  acceptedAt: Date | null;
 };
 
 /** The assessment a verified setup token lets the install one-liner connect. */

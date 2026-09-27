@@ -35,6 +35,7 @@ type FakeAssessmentRow = {
   submittedAt: Date | null;
   closedAt: Date | null;
   disclosureVersion: number | null;
+  acceptedAt: Date | null;
 };
 
 type FakeJoinedRow = {
@@ -48,6 +49,7 @@ type FakeJoinedRow = {
 
 const ASSESSMENT_ID = "asm_1";
 const SUBMITTED_AT = new Date("2026-09-12T10:00:00.000Z");
+const ACCEPTED_AT = new Date("2026-09-12T08:00:00.000Z");
 const CAPTURE_SETTINGS_SHA = "a1b2c3d";
 const REPO_TOKEN_TTL_MS = 60 * 60 * 1000;
 
@@ -84,6 +86,7 @@ function rowOf(overrides: Partial<FakeAssessmentRow> = {}): FakeAssessmentRow {
     submittedAt: null,
     closedAt: null,
     disclosureVersion: AssessmentDisclosureVersion.V5,
+    acceptedAt: ACCEPTED_AT,
     ...overrides,
   };
 }
@@ -112,7 +115,20 @@ describe("authenticateHarness", () => {
       purpose: HarnessTokenPurpose.Push,
       isCaptureCommitted: false,
       disclosureVersion: AssessmentDisclosureVersion.V5,
+      acceptedAt: ACCEPTED_AT,
     });
+  });
+
+  test("an assessment with no acceptedAt carries null through", async () => {
+    const pushToken = await mintPushToken();
+
+    const harness = await authenticateHarness({
+      pushToken,
+      receivedAt: new Date(),
+      database: fakeDatabase([rowOf({ acceptedAt: null })]),
+    });
+
+    expect(harness.acceptedAt).toBeNull();
   });
 
   test("a submitted assessment inside the grace window is authenticated", async () => {
@@ -136,6 +152,7 @@ describe("authenticateHarness", () => {
       purpose: HarnessTokenPurpose.Push,
       isCaptureCommitted: false,
       disclosureVersion: AssessmentDisclosureVersion.V5,
+      acceptedAt: ACCEPTED_AT,
     });
   });
 
@@ -203,6 +220,7 @@ describe("authenticateHarness", () => {
       purpose: HarnessTokenPurpose.Repo,
       isCaptureCommitted: true,
       disclosureVersion: AssessmentDisclosureVersion.V5,
+      acceptedAt: ACCEPTED_AT,
     });
   });
 

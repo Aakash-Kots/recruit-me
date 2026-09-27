@@ -1048,13 +1048,31 @@ export type SessionEventIngestResult = {
 };
 
 // The browser join is a candidate's authorization; the daemon and harness both
-// name an assessment their bearer token already proved, differing only in whether
-// a sandbox row backs the events.
+// name an assessment their bearer token already proved. The harness arm is built
+// only from an AuthenticatedHarness, which already proved the environment and window.
 /** The authenticated origin of a telemetry batch, tagged by its event source. */
 export type SessionEventEmitter =
   | { source: SessionEventSource.Browser; userId: string; assessmentId: string }
   | { source: SessionEventSource.Daemon; sandboxId: string; assessmentId: string }
-  | { source: SessionEventSource.Harness; assessmentId: string };
+  | {
+      source: SessionEventSource.Harness;
+      assessmentId: string;
+      acceptedAt: Date | null;
+    };
+
+/** Session and worktree ids this transaction already proved belong to the assessment. */
+export type ResolvedEventRefs = {
+  agentSessionIds: ReadonlySet<string>;
+  worktreeIds: ReadonlySet<string>;
+};
+
+/** A session row the caller holds under its lock, and its max ordinal before this write. */
+export type TranscriptSessionState = {
+  status: string;
+  title: string;
+  /** Null when the session had no transcript rows yet. */
+  priorMaxOrdinal: number | null;
+};
 
 /** The events of a batch that parsed, beside how many did not. */
 export type PartitionedSessionEvents = {
@@ -1260,10 +1278,22 @@ export type SessionEventKindCount = {
   count: number;
 };
 
-/** How many of an assessment's session events one source accounts for. */
-export type SessionEventSourceCount = {
-  source: SessionEventSource;
-  count: number;
+/** The two columns of a stored event that say which source reported what. */
+export type EventSourceRow = {
+  source: string;
+  kind: string;
+};
+
+/** What a telemetry write accepted, to decide whether it needs the 09b prompt write. */
+export type ShouldRecordWorkbenchPromptsInput = {
+  acceptedCount: number;
+  events: readonly SessionEventInput[];
+};
+
+/** Which sources reported at all, and which reported a heartbeat. */
+export type EventSourcePresence = {
+  presentSources: SessionEventSource[];
+  heartbeatSources: SessionEventSource[];
 };
 
 /** One stored session event as the business event log renders it. */

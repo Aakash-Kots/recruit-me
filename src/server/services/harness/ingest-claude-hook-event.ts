@@ -19,6 +19,7 @@ import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event"
 import { shouldIngestClaudeHookEvent } from "@/lib/helpers/harness/should-ingest-claude-hook-event";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
 import { toSubagentSessionPatch } from "@/lib/helpers/harness/to-subagent-session-patch";
+import { shouldRecordWorkbenchPrompts } from "@/lib/helpers/workbench/should-record-workbench-prompts";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics } from "@/lib/types/harness";
@@ -52,6 +53,8 @@ type IngestClaudeHookEventInput = {
   provider: AgentProviderKind;
   /** The disclosure the candidate accepted, which bounds what is kept. */
   disclosureVersion: AssessmentDisclosureVersion;
+  /** When the candidate accepted, as the harness auth already loaded it. */
+  acceptedAt: Date | null;
 };
 
 type ComputeStopMetricsInput = {
@@ -332,6 +335,7 @@ export async function ingestClaudeHookEvent({
   receivedAt,
   provider,
   disclosureVersion,
+  acceptedAt,
 }: IngestClaudeHookEventInput): Promise<SessionEventIngestResult> {
   if (!shouldIngestClaudeHookEvent({ event, disclosureVersion })) {
     return NOTHING_INGESTED;
@@ -397,11 +401,15 @@ export async function ingestClaudeHookEvent({
     });
 
     const ingest = await recordSessionEvents({
-      emitter: { source: SessionEventSource.Harness, assessmentId },
+      emitter: { source: SessionEventSource.Harness, assessmentId, acceptedAt },
       events: mapped.sessionEvents,
       sentAt: receivedAt,
       receivedAt,
       preRejectedCount: 0,
+      resolvedRefs: {
+        agentSessionIds: new Set([session.id]),
+        worktreeIds: new Set([session.worktreeId]),
+      },
       database: tx,
     });
 
@@ -410,13 +418,20 @@ export async function ingestClaudeHookEvent({
         .select({ value: max(assessmentAgentMessage.ordinal) })
         .from(assessmentAgentMessage)
         .where(eq(assessmentAgentMessage.agentSessionId, session.id));
-      const base = (maxRow?.value ?? -1) + 1;
+      const priorMaxOrdinal = maxRow?.value ?? null;
+      const base = (priorMaxOrdinal ?? -1) + 1;
       await recordAgentTranscript({
         sandboxAssessmentId: assessmentId,
         entries: mapped.transcriptEntries.map((entry) => ({
           ...entry,
           ordinal: base + entry.ordinal,
         })),
+        knownSessions: new Map([
+          [
+            session.id,
+            { status: session.status, title: session.title, priorMaxOrdinal },
+          ],
+        ]),
         database: tx,
       });
     }
@@ -450,7 +465,14 @@ export async function ingestClaudeHookEvent({
       });
     }
 
-    await recordWorkbenchPrompts({ assessmentId, database: tx });
+    if (
+      shouldRecordWorkbenchPrompts({
+        acceptedCount: ingest.acceptedCount,
+        events: mapped.sessionEvents,
+      })
+    ) {
+      await recordWorkbenchPrompts({ assessmentId, database: tx });
+    }
     return ingest;
   });
 

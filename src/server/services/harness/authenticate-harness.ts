@@ -88,5 +88,6 @@ export async function authenticateHarness({
     purpose: verified.purpose,
     isCaptureCommitted: captureSettingsSha !== null,
     disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
+    acceptedAt: row.acceptedAt,
   };
 }
