@@ -380,6 +380,7 @@ export async function readAssessmentSummaries({
       status,
       briefId: row.briefId,
       briefTitle: brief?.title ?? "",
+      briefVersion: row.briefVersion,
       expectedHours: brief?.expectedHours ?? 0,
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
       environment: toAssessmentEnvironment(row.environment),

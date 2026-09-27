@@ -18,7 +18,9 @@ These docs were first written before any eval existed. They were rebased on the 
 | R3 `engineering_process` | Merged | 0235065 |
 | R2 `ai_collaboration` | Merged | b523d38 |
 | R4a / R4b `runnability` | **Deferred** | — |
-| A1, A2, A3 | Not started | — |
+| A1 eval band and sheets | Merged | 60b8edf |
+| A2 brief insights | Built, not merged | — |
+| A3 | Not started | — |
 
 What that means for this series:
 
@@ -31,7 +33,7 @@ What that means for this series:
 
 - **No aggregate model score, anywhere** (README constraint 4).
   - Every chart shows evals side by side, never summed or averaged across evals.
-- **Advisory copy** appears on every surface that shows eval levels.
+- **No advisory line.** The "Advisory · model-judged…" line was removed from every surface on 2026-09-26; no analytics PR brings it back.
 - **Company only.** No candidate route or loader selects from `assessment_eval_run`.
 - **Visible evals are `assessment.evals ∩ ASSESSMENT_EVALS_AVAILABLE`, in catalog order.**
   - `assessment.evals` defaults to all four evals (`schema.ts`, `assessment.evals`), so assessments issued today pin runnability. Without the intersection it would read "Not run" forever.
@@ -67,18 +69,22 @@ What that means for this series:
 
 ## A2 — Brief cohort insights
 
-`feat(assessments): brief cohort insights`. Depends on A1 (the chart install and level constants).
+`feat(assessments): brief cohort insights`. Depends on A1 (merged).
+
+Scoped down on 2026-09-26 around one question, "is this brief working?". The A2 doc lists what was cut and why.
 
 - **Where:** an **Insights** tab on the brief page, served by a new `briefs/[briefId]/insights/` route.
-- **Charts:**
-  - **Funnel:** issued → accepted → started → collected, with expired and cancelled drop-offs. Timed briefs show "started"; take-homes skip it.
-  - **Per-eval level distribution:** one small chart per visible eval, with levels 1–5 plus not assessable. The charts are not stacked into a total.
-  - **Time used vs limit** (timed): a distribution of minutes used, marking who was collected at time-up and who submitted early.
-  - **Candidate × eval table:** sortable by any eval, with the human weighted score in its own column. Each row links to the answer board.
-- **Brief versions.** Assessments pin `briefVersion`, and the tab filters by version. Evals don't change with the brief, but the task does.
+  - Members can read it; the editor stays manager-only and redirects members to Insights.
+  - The editor's "Sent" list moves here.
+- **Sections**, fading in top to bottom on load (`BlurFade`, with a reduced-motion opt-out):
+  - **Tiles:** Sent, Collected, In progress, and Time used (timed: time-up share and median early finish) or Turnaround (take-home: median accepted → submitted).
+  - **Didn't finish:** one line: declined, lapsed, expired, cancelled.
+  - **Per-eval level distribution:** one small chart per visible eval, levels 1–5 only, plus a footnote of non-zero not-assessable / skipped / other counts. The charts are not stacked into a total.
+  - **Assessment list:** Collected / In progress / Didn't finish segments. Collected rows carry one eval meter per visible eval, sortable by one eval at a time. Each row links to the answer board.
+- **Brief versions.** Assessments pin `briefVersion`, and the tab filters by version. The filter appears only when there is more than one version. Evals don't change with the brief, but the task does.
 - **Service and helpers.**
   - Service: `src/server/services/assessment-briefs/load-brief-cohort-insights.ts`.
-  - Pure bucketing helpers in `src/lib/helpers/assessment-evals/`, with tests.
+  - Pure bucketing helpers in `src/lib/helpers/assessment-evals/` and `src/lib/helpers/assessments/`, with tests.
   - The loader aggregates in SQL where it can (`count … group by eval, status, level`), never across evals.
 
 ## A3 — Candidate comparison by eval

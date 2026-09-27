@@ -1,13 +1,14 @@
 "use client";
 
-import { Kanban, ListBullets } from "@phosphor-icons/react";
+import { type Icon, Kanban, ListBullets } from "@phosphor-icons/react";
 import {
   ROLE_LEAD_FILTER_KEYS,
   ROLE_LEADS_VIEW_LABELS,
 } from "@/lib/constants/roles";
 import { RoleLeadsView } from "@/lib/enums/roles";
-import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
+import { SegmentedControlSelection } from "@/lib/enums/segmented-control";
 import { FilterBar } from "@/shared-components/filter-bar";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,6 +19,15 @@ type RoleFilterBarProps = {
   onQueryChange: (query: string) => void;
   view: RoleLeadsView;
   onViewChange: (view: RoleLeadsView) => void;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const ROLE_LEADS_VIEW_ICONS: Record<RoleLeadsView, Icon> = {
+  [RoleLeadsView.List]: ListBullets,
+  [RoleLeadsView.Board]: Kanban,
 };
 
 // /////////////////////////////////////////////
@@ -38,26 +48,17 @@ export function RoleFilterBar({
       placeholder="Filter leads, e.g. stage=take-home lang=go"
       qualifierKeys={ROLE_LEAD_FILTER_KEYS}
       trailing={
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
+        <SegmentedControl
+          selection={SegmentedControlSelection.Single}
+          ariaLabel="Leads view"
           value={view}
-          onValueChange={(value) => {
-            const nextView = Object.values(RoleLeadsView).find((entry) => entry === value);
-            if (nextView !== undefined) onViewChange(nextView);
-          }}
-          aria-label="Leads view"
-        >
-          <ToggleGroupItem value={RoleLeadsView.List} className="cursor-pointer">
-            <ListBullets aria-hidden />
-            {ROLE_LEADS_VIEW_LABELS[RoleLeadsView.List]}
-          </ToggleGroupItem>
-          <ToggleGroupItem value={RoleLeadsView.Board} className="cursor-pointer">
-            <Kanban aria-hidden />
-            {ROLE_LEADS_VIEW_LABELS[RoleLeadsView.Board]}
-          </ToggleGroupItem>
-        </ToggleGroup>
+          onValueChange={onViewChange}
+          options={Object.values(RoleLeadsView).map((entry) => ({
+            value: entry,
+            label: ROLE_LEADS_VIEW_LABELS[entry],
+            icon: ROLE_LEADS_VIEW_ICONS[entry],
+          }))}
+        />
       }
     />
   );

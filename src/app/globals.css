@@ -20,6 +20,8 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  /* The 1px inner sheen along a raised surface's top edge. */
+  --color-card-highlight: var(--card-highlight);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -60,6 +62,10 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
 
+  /* Segmented control: a sunken track with a raised thumb on the chosen option. */
+  --color-segment-track: var(--segment-track);
+  --color-segment-thumb: var(--segment-thumb);
+
   /* Status labels and pills; see the colour rule in the kit. */
   --color-status-green: var(--status-green);
   --color-status-green-muted: var(--status-green-muted);
@@ -89,6 +95,8 @@
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
+  /* A white card on a white page has no edge to catch light. */
+  --card-highlight: transparent;
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
 
@@ -136,6 +144,11 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+
+  /* The segmented control's track sinks and its thumb rises; dark swaps the two,
+     since there muted sits above the page rather than below it. */
+  --segment-track: var(--muted);
+  --segment-thumb: var(--background);
 
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to
@@ -197,21 +210,22 @@
 }
 
 .dark {
-  /* A dark gray page rather than near-black; every raised surface steps up
-     from it so cards and menus still read as lifted. */
+  /* A dark gray page rather than near-black; raised surfaces step up from it
+     only slightly, leaving the border and top highlight to read as the lift. */
   --background: oklch(0.18 0 0); /* #121212 */
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.29 0 0); /* #2b2b2b */
+  --card: oklch(0.22 0 0); /* #1b1b1b */
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.29 0 0); /* #2b2b2b */
+  --card-highlight: oklch(1 0 0 / 5%);
+  --popover: oklch(0.25 0 0); /* #222222 */
   --popover-foreground: oklch(0.985 0 0);
 
   --primary: oklch(0.695 0.181 145.621); /* #3fb950 */
   --primary-foreground: oklch(0.18 0.036 153.786); /* #04160a */
 
-  --secondary: oklch(0.32 0 0); /* #333333 */
+  --secondary: oklch(0.27 0 0); /* #262626 */
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.32 0 0); /* #333333 */
+  --muted: oklch(0.27 0 0); /* #262626 */
   --muted-foreground: oklch(0.74 0 0);
 
   --accent: oklch(0.33 0.06 150); /* #1c3e24 */
@@ -223,7 +237,7 @@
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.695 0.181 145.621); /* #3fb950 */
 
-  --glass: oklch(0.29 0 0 / 55%);
+  --glass: oklch(0.24 0 0 / 60%);
   --glass-border: oklch(1 0 0 / 8%);
   --glass-highlight: oklch(1 0 0 / 12%);
 
@@ -241,6 +255,9 @@
 
   /* The sidebar shares the page surface; its border alone divides the two. */
   --sidebar: var(--background);
+
+  --segment-track: var(--background);
+  --segment-thumb: var(--muted);
 
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to

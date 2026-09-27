@@ -13,7 +13,6 @@ A role gathers candidates who may have taken different briefs. The evals are pla
 Analytics README rules that apply here:
 - There is no aggregate. No column sums, averages or ranks across evals, and there is no "overall" sort.
 - `not_assessable` and `skipped` show as labelled cells, never blanks.
-- Advisory copy sits above the matrix.
 - It is company only. The role page is already org-member-gated.
 
 ## Depends on
@@ -32,7 +31,7 @@ Analytics README rules that apply here:
 2. **Constants** in `src/lib/constants/assessment-evals.ts`:
    - `ASSESSMENT_EVAL_CATALOG` (R1): labels and catalog order;
    - `ASSESSMENT_EVAL_LEVEL_LABELS` (A1): 1 "Little evidence" … 5 "Exemplary";
-   - `ASSESSMENT_EVAL_ADVISORY_COPY` and `ASSESSMENT_EVAL_RUN_STATUS_NOTES` (A1).
+   - `ASSESSMENT_EVAL_RUN_STATUS_NOTES` (A1).
 3. **`EvalLevelMeter`** (`src/shared-components/eval-level-meter.tsx`) in the mini size A1 uses for `CandidateEvalChips`, plus `buildEvalMeterSegments`. The matrix cells reuse it unchanged.
 4. **`toEvalRunPill`** and **`isEvalPromptStale`** (`src/lib/helpers/assessment-evals/`) for every non-completed or stale cell and chip.
 5. **The eval sheet** (`AssessmentDetailSection.Evals`, `ASSESSMENT_EVAL_PARAM`) as the cell link target. The link is built with A1's `buildOrgAssessmentEvalRoute`.
@@ -76,7 +75,7 @@ Found while writing the first draft:
 ```
 ┌ Role name                                                         [Settings] ┐
 │ [Search leads…                           ]            [List|Board|Compare]   │
-│ Model evals are advisory. Read the evidence. Different briefs: tasks differ. │
+│ Different briefs: the evals ask the same questions, but the tasks differ.    │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Active 9 | Closed          Stage ▾   Language ▾                              │
 ├──────────────────────────────────────────────────────────────────────────────┤
@@ -109,7 +108,7 @@ Found while writing the first draft:
   - Order: level descending, then statuses in `ASSESSMENT_EVAL_STATUS_SORT_ORDER` (A2), then off. Ties go to the more recently collected, then to the name.
   - With `compareBy = null`, rows follow stage order, then name.
   - There is never a sort across evals.
-- **Cross-brief caveat.** When the visible rows span more than one `briefId`, the advisory line adds "Different briefs: the evals ask the same questions, but the tasks differ." This comes from `hasMixedBriefs`.
+- **Cross-brief caveat.** When the visible rows span more than one `briefId`, a caveat line above the matrix reads "Different briefs: the evals ask the same questions, but the tasks differ." This comes from `hasMixedBriefs`.
 - **Empty state.** When no visible lead has a snapshot, the view shows the existing `EmptyState` in the box: "No collected assessments on these leads yet."
 - **Accessibility:**
   - This is a real `<table>` with `<th scope="col">`, and the matrix is its own table twin.
@@ -129,7 +128,7 @@ Found while writing the first draft:
   - No level colours and no `StatusTone` on level chips, so they cannot read as good or bad statuses.
 - **`lead-card.tsx`:** a chip row under the language labels, only when `lead.evalSnapshot !== null`.
 - **`role-lead-list.tsx`:** a chips column hidden below `lg`, placed before the `StageIndicator`. Empty when there is no snapshot.
-- **Tooltip** on the chip row: "Latest collected: {brief} v{n}, {date}. Model evals are advisory."
+- **Tooltip** on the chip row: "Latest collected: {brief} v{n}, {date}."
 
 ## Data
 
@@ -145,7 +144,8 @@ Lives in `src/server/services/assessment-evals/helpers.ts`, beside A2's `readLat
      - ordered by `leadId`, `desc(submittedAt)`, `desc(id)`.
      - It selects `id`, `leadId`, `briefId`, `briefVersion`, `evals` (pinned), `submissionHeadSha`, `submittedAt`, `format` and `collectionReason`.
      - The pattern already exists in `list-workspace-candidates.ts`.
-  2. `readLatestEvalRunsByAssessmentId` (A2), where `headSha = submissionHeadSha`, folded with `toEvalCellSummaries({ visible: listVisibleAssessmentEvals(evals), runs })`.
+  2. `readLatestEvalRunsByAssessmentId` (A2), where `headSha = submissionHeadSha`, folded with `toEvalCellSummaries({ columns, visible: listVisibleAssessmentEvals(evals), runs })`, where `columns` are the table's eval columns.
+     - A2's reader returns `eval, status, level, promptVersion` only. The cell tooltip needs the run's `summary`, so A3 adds it to `EvalRunLevelRecord` and the reader's select, and carries it through `EvalRunState`.
 - It returns early with an empty map when `leadIds` is empty.
 - **Types.**
   - `LeadEvalSnapshot` (in `src/lib/types/assessment-evals.ts`):

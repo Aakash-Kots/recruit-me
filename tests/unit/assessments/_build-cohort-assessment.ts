@@ -1,0 +1,54 @@
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import type { AssessmentMilestones, AssessmentSummary } from "@/lib/types/assessments";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type BuildCohortAssessmentInput = Partial<Omit<AssessmentSummary, "milestones">> & {
+  milestones?: Partial<AssessmentMilestones>;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** One assessment of a brief's cohort with test defaults: an invited take-home. */
+export function buildCohortAssessment({
+  milestones,
+  ...overrides
+}: BuildCohortAssessmentInput = {}): AssessmentSummary {
+  return {
+    id: "assessment-1",
+    leadId: "lead-1",
+    status: AssessmentStatus.Invited,
+    briefId: "brief-1",
+    briefTitle: "Rate limiter",
+    briefVersion: 1,
+    expectedHours: 4,
+    candidateName: "Ada Park",
+    environment: AssessmentEnvironment.Local,
+    format: AssessmentFormat.TakeHome,
+    dueAt: null,
+    startBy: null,
+    isOverdue: false,
+    collectionReason: null,
+    invitationExpiresAt: null,
+    displayTimeZone: "UTC",
+    updatedAt: new Date("2026-09-01T00:00:00Z"),
+    ...overrides,
+    milestones: {
+      invitedAt: new Date("2026-09-01T00:00:00Z"),
+      acceptedAt: null,
+      startedAt: null,
+      submittedAt: null,
+      completedAt: null,
+      closedAt: null,
+      ...milestones,
+    },
+  };
+}

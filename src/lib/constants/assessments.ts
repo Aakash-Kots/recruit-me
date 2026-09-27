@@ -7,6 +7,8 @@ import {
   AssessmentFormat,
   AssessmentStatus,
   AssessmentTimeWindowKind,
+  BriefCohortSegment,
+  BriefFunnelOutcome,
   CheckRunConclusion,
   DashboardAudience,
   PullRequestCiVerdict,
@@ -585,6 +587,9 @@ export const ASSESSMENT_EVAL_PARAM = "eval";
 /** How long each answer card waits after the one before it as the overview loads. */
 export const ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS = 0.07;
 
+/** How long each section of a brief's Insights tab waits after the one before it as the tab loads. */
+export const BRIEF_INSIGHTS_ENTRANCE_STEP_SECONDS = 0.06;
+
 /** The id of the evidence section below the answer cards, so a link can land on it. */
 export const ASSESSMENT_EVIDENCE_SECTION_ID = "evidence";
 
@@ -619,3 +624,34 @@ export const ASSESSMENT_TIMED_WINDOW_START_LABEL = "Started";
 
 /** What the end of a timed assessment's time bar is labelled. */
 export const ASSESSMENT_TIMED_WINDOW_END_LABEL = "Time up";
+
+/** How each cohort outcome reads on a brief's Insights tab. */
+export const BRIEF_FUNNEL_OUTCOME_LABELS: Record<BriefFunnelOutcome, string> = {
+  [BriefFunnelOutcome.Declined]: "Declined",
+  [BriefFunnelOutcome.InvitationLapsed]: "Invitation lapsed",
+  [BriefFunnelOutcome.ExpiredUncollected]: "Expired",
+  [BriefFunnelOutcome.CancelledBeforeCollection]: "Cancelled before collection",
+  [BriefFunnelOutcome.AwaitingAccept]: "Not accepted",
+  [BriefFunnelOutcome.AwaitingStart]: "Not started",
+  [BriefFunnelOutcome.Working]: "Working",
+  [BriefFunnelOutcome.Collected]: "Collected",
+};
+
+/** Which list segment each cohort outcome falls in. */
+export const BRIEF_FUNNEL_OUTCOME_SEGMENTS: Record<BriefFunnelOutcome, BriefCohortSegment> = {
+  [BriefFunnelOutcome.Declined]: BriefCohortSegment.DidNotFinish,
+  [BriefFunnelOutcome.InvitationLapsed]: BriefCohortSegment.DidNotFinish,
+  [BriefFunnelOutcome.ExpiredUncollected]: BriefCohortSegment.DidNotFinish,
+  [BriefFunnelOutcome.CancelledBeforeCollection]: BriefCohortSegment.DidNotFinish,
+  [BriefFunnelOutcome.AwaitingAccept]: BriefCohortSegment.InProgress,
+  [BriefFunnelOutcome.AwaitingStart]: BriefCohortSegment.InProgress,
+  [BriefFunnelOutcome.Working]: BriefCohortSegment.InProgress,
+  [BriefFunnelOutcome.Collected]: BriefCohortSegment.Collected,
+};
+
+/** How each list segment of a brief's Insights tab is labelled. */
+export const BRIEF_COHORT_SEGMENT_LABELS: Record<BriefCohortSegment, string> = {
+  [BriefCohortSegment.Collected]: "Collected",
+  [BriefCohortSegment.InProgress]: "In progress",
+  [BriefCohortSegment.DidNotFinish]: "Didn't finish",
+};

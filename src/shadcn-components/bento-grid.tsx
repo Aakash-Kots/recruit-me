@@ -46,7 +46,7 @@ const BentoCard = ({
   <div
     key={name}
     className={cn(
-      "group border-border bg-card relative col-span-3 flex transform-gpu flex-col justify-between overflow-hidden rounded-xl border shadow-sm",
+      "group border-border bg-card relative col-span-3 flex transform-gpu flex-col justify-between overflow-hidden rounded-xl border shadow-sm inset-shadow-2xs inset-shadow-card-highlight",
       className,
     )}
     {...props}

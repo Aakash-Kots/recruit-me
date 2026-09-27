@@ -367,6 +367,7 @@ function assessmentSummary(
     status: AssessmentStatus.InProgress,
     briefId: "brief_1",
     briefTitle: "Payments service",
+    briefVersion: 1,
     expectedHours: 4,
     candidateName: "Priya Shah",
     environment: AssessmentEnvironment.Workbench,

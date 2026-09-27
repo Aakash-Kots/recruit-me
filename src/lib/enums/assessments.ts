@@ -237,3 +237,40 @@ export enum AssessmentEvidenceTab {
   Brief = "brief",
   Signals = "signals",
 }
+
+// TS-only: derived from status, the invitation clock and `submittedAt`, never stored.
+/** Where one assessment of a brief's cohort ended up, or where it stands now. */
+export enum BriefFunnelOutcome {
+  Declined = "declined",
+  /** Still `invited`, but the invitation's `expiresAt` has passed. */
+  InvitationLapsed = "invitation_lapsed",
+  ExpiredUncollected = "expired_uncollected",
+  CancelledBeforeCollection = "cancelled_before_collection",
+  AwaitingAccept = "awaiting_accept",
+  /** Timed only: accepted, not yet started. */
+  AwaitingStart = "awaiting_start",
+  Working = "working",
+  /** `submittedAt` is set, whatever the status is now. */
+  Collected = "collected",
+}
+
+// TS-only: the values double as the Insights list's `?segment=` values.
+/** One segment of a brief's assessment list on its Insights tab. */
+export enum BriefCohortSegment {
+  Collected = "collected",
+  InProgress = "in_progress",
+  DidNotFinish = "did_not_finish",
+}
+
+/** Sub-pages nested under one brief, as the last path segment of each. */
+export enum BriefView {
+  Insights = "insights",
+}
+
+// TS-only: the search params a brief's Insights tab keeps its state in.
+/** One search param of a brief's Insights tab. */
+export enum BriefInsightsSearchParam {
+  Version = "version",
+  Segment = "segment",
+  Sort = "sort",
+}

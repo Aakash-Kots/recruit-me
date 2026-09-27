@@ -2,7 +2,7 @@
 
 import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { setWorkspaceBriefStatus } from "@/app/org/[orgSlug]/actions";
 import {
   ASSESSMENT_BRIEF_STATUS_LABELS,
@@ -24,6 +24,9 @@ import { StatePill } from "@/shared-components/state-pill";
 type BriefEditorHeaderProps = {
   organizationId: string;
   brief: AssessmentBriefSummary;
+  /** Members read the brief's Insights but can't publish, un-publish or archive it. */
+  canChangeStatus: boolean;
+  tabs: ReactNode | undefined;
 };
 
 type BriefStatusActionsProps = {
@@ -89,6 +92,8 @@ function BriefStatusActions({
 export function BriefEditorHeader({
   organizationId,
   brief,
+  canChangeStatus,
+  tabs,
 }: BriefEditorHeaderProps) {
   const router = useRouter();
   const [isBusy, setIsBusy] = useState(false);
@@ -133,12 +138,15 @@ export function BriefEditorHeader({
           </>
         }
         actions={
-          <BriefStatusActions
-            status={brief.status}
-            isBusy={isBusy}
-            onSetStatus={handleSetStatus}
-          />
+          canChangeStatus ? (
+            <BriefStatusActions
+              status={brief.status}
+              isBusy={isBusy}
+              onSetStatus={handleSetStatus}
+            />
+          ) : undefined
         }
+        tabs={tabs}
       />
 
       {errorMessage === null ? null : (

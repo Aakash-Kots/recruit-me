@@ -1,6 +1,5 @@
 import { Skeleton } from "@/shadcn-components/skeleton";
 import { ListBox } from "@/shared-components/list-box";
-import { SkeletonRows } from "@/shared-components/skeleton-rows";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -26,12 +25,6 @@ export default function BriefLoading() {
               <Skeleton aria-hidden className="h-9 w-full rounded-md motion-reduce:animate-none" />
             </div>
           </ListBox>
-          <SkeletonRows
-            rowCount={3}
-            hasAvatar={false}
-            hasTrailingLabel={false}
-            hasHeader
-          />
         </div>
 
         <ListBox>

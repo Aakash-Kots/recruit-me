@@ -1,6 +1,6 @@
 import { HourglassMedium } from "@phosphor-icons/react/ssr";
 import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
-import type { AssessmentEvalView } from "@/lib/types/assessment-evals";
+import type { ToEvalRunPillInput } from "@/lib/types/assessment-evals";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
 import { StatusLabel } from "@/shared-components/status-label";
 
@@ -9,7 +9,7 @@ import { StatusLabel } from "@/shared-components/status-label";
 // /////////////////////////////////////////////
 
 type EvalRunPillLabelProps = {
-  view: AssessmentEvalView;
+  view: ToEvalRunPillInput;
   pill: AssessmentSectionPill;
 };
 

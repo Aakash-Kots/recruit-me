@@ -154,3 +154,29 @@ export enum EvalCitationKind {
   /** A key that no longer names evidence of this assessment. */
   Unresolved = "unresolved",
 }
+
+// TS-only: a cohort count's column, derived from a run's status and level.
+/** One bucket of a brief's per-eval level distribution. */
+export enum EvalDistributionBucket {
+  Level1 = "level_1",
+  Level2 = "level_2",
+  Level3 = "level_3",
+  Level4 = "level_4",
+  Level5 = "level_5",
+  NotAssessable = "not_assessable",
+  Skipped = "skipped",
+  CitationsIncomplete = "citations_incomplete",
+  Failed = "failed",
+  /** Pending or running, including AI collaboration's wait for late activity. */
+  Queued = "queued",
+  /** The eval is visible on the assessment but has no run on the submitted head. */
+  NotRun = "not_run",
+}
+
+// TS-only: `?sort=` holds one of these, or an `AssessmentEval` value for `Eval`.
+/** What a brief's collected-assessment table is sorted by. */
+export enum BriefCohortSortKey {
+  Collected = "collected",
+  Name = "name",
+  Eval = "eval",
+}
