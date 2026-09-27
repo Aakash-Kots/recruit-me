@@ -8,6 +8,8 @@ import type { AssessmentCommitNode } from "@/lib/types/github";
 type ToAssessmentCommitInput = {
   node: AssessmentCommitNode;
   candidateGithubLogin: string;
+  /** Whether the push that brought this commit arrived after a timed deadline. */
+  isAfterDeadline: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -22,6 +24,7 @@ type ToAssessmentCommitInput = {
 export function toAssessmentCommit({
   node,
   candidateGithubLogin,
+  isAfterDeadline,
 }: ToAssessmentCommitInput): IngestedAssessmentCommit {
   const authorLogin = node.author?.user?.login ?? null;
 
@@ -40,5 +43,6 @@ export function toAssessmentCommit({
       authorLogin.toLowerCase() === candidateGithubLogin.toLowerCase(),
     isBaseline: false,
     isMergeCommit: node.parents.totalCount > 1,
+    isAfterDeadline,
   };
 }

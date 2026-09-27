@@ -1,4 +1,6 @@
 import { and, eq } from "drizzle-orm";
+import { AssessmentFormat } from "@/lib/enums/assessments";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import type {
   AssessmentActivityContext,
   AssessmentPullRequestRef,
@@ -57,6 +59,8 @@ function selectActivityContext(database: DbOrTransaction) {
       candidateGithubLogin: githubAccount.login,
       baselineSha: assessmentRepository.baselineSha,
       captureSettingsSha: assessmentRepository.captureSettingsSha,
+      format: assessment.format,
+      dueAt: assessment.dueAt,
     })
     .from(assessmentRepository)
     .innerJoin(assessment, eq(assessment.id, assessmentRepository.assessmentId))
@@ -80,6 +84,8 @@ function toActivityContext(row: {
   candidateGithubLogin: string;
   baselineSha: string | null;
   captureSettingsSha: string | null;
+  format: string;
+  dueAt: Date | null;
 }): AssessmentActivityContext {
   const [ownerLogin = "", repositoryName = ""] = row.fullName.split("/");
 
@@ -93,6 +99,12 @@ function toActivityContext(row: {
     candidateGithubLogin: row.candidateGithubLogin,
     baselineSha: row.baselineSha,
     captureSettingsSha: row.captureSettingsSha,
+    // Carried as ISO because the context crosses Inngest steps as JSON.
+    timedDueAt:
+      toAssessmentFormat(row.format) === AssessmentFormat.Timed &&
+      row.dueAt !== null
+        ? row.dueAt.toISOString()
+        : null,
   };
 }
 

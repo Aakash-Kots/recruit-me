@@ -154,7 +154,7 @@ Both functions:
 - use `cancelOn: [{ event: INNGEST_EVENT_ASSESSMENT_FREEZE, match: "data.assessmentId" }]`;
 - have an `onFailure` that only logs `[assessments-enforce-deadline]` or `[assessments-expire-unstarted]` with the assessment id. It never writes, so it can't overwrite a completed run's state.
 
-Freeze fires on every submit, collect and cancel, so `cancelOn` saves a wake. It is an optimisation only: both jobs re-read and verify.
+Freeze fires on every submit, collect and cancel, so `cancelOn` saves a wake. It is an optimisation only: both jobs re-read and verify. A job's own freeze send lands in its last step, so a run that acted may show as cancelled rather than completed in the dashboard; the row is what to check.
 
 Both jobs are verifying jobs. The service re-reads the row and acts only if the event still describes it.
 
@@ -170,7 +170,7 @@ Both jobs are verifying jobs. The service re-reads the row and acts only if the 
   1. `findAssessmentById`.
   2. Decide with the pure `resolve-deadline-collection.ts`.
   3. On `Act`, call `collectAssessment({ reason: TimeExpired })`. A cancel that wins the race surfaces as `AssessmentInvalidTransitionError`, which is caught and returned as `AlreadySettled`.
-  4. On `NotYetDue`, throw a plain retriable error. A wake that is milliseconds early because of clock skew lands after the target on its first retry.
+  4. On `NotYetDue`, throw `AssessmentDeadlineJobEarlyError`, which `toInngestError` leaves retriable. A wake that is milliseconds early because of clock skew lands after the target on its first retry.
 
 `resolveDeadlineCollection({ status, format, collectionReason, rowDueAt, eventDueAt, now })` decides, in this order:
 - **`Stale`**: the row is not timed, or its `dueAt` differs from the event's (a defensive guard, since the MVP has no extensions);

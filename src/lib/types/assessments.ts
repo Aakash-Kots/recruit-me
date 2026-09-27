@@ -1,5 +1,7 @@
 import type {
   AssessmentBriefStatus,
+  AssessmentCollectionReason,
+  AssessmentDeadlineJob,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
@@ -175,6 +177,8 @@ export type AssessmentBusinessDetail = {
   isOverdue: boolean;
   /** The default branch's head at submit, or null before submission. */
   submissionHeadSha: string | null;
+  /** Whether the submitted head is the platform's baseline, so the candidate pushed nothing. */
+  isEmptySubmission: boolean;
   provisioningError: string | null;
   milestones: AssessmentMilestones;
   repository: AssessmentRepositoryView | null;
@@ -231,6 +235,8 @@ export type DescribeDeliveryInput = {
   timeWindow: AssessmentTimeWindow | null;
   /** The commit the candidate submitted, or null before submission. */
   submittedCommit: AssessmentSubmittedCommitView | null;
+  /** Whether that commit is the baseline, so nothing was pushed. */
+  isEmptySubmission: boolean;
 };
 
 /** The final commit an assessment was submitted at, linked to GitHub. */
@@ -258,6 +264,56 @@ export type ResolveStartEligibilityInput = {
 export type SubmittedAssessment = {
   submittedAt: Date;
   submissionHeadSha: string;
+  collectionReason: AssessmentCollectionReason;
+};
+
+/** What deciding whether a woken deadline job collects the work reads. */
+export type ResolveDeadlineCollectionInput = {
+  status: AssessmentStatus;
+  format: AssessmentFormat;
+  collectionReason: AssessmentCollectionReason | null;
+  rowDueAt: Date | null;
+  /** The deadline the job was scheduled for, from its event. */
+  eventDueAt: Date;
+  now: Date;
+};
+
+/** What deciding whether a woken start-window job expires the row reads. */
+export type ResolveUnstartedExpiryInput = {
+  status: AssessmentStatus;
+  format: AssessmentFormat;
+  rowStartBy: Date | null;
+  /** The start-by the job was scheduled for, from its event. */
+  eventStartBy: Date;
+  now: Date;
+};
+
+/** A timed row whose job should have closed it by now, and the instant it keys on. */
+export type StuckTimedAssessment =
+  | {
+      assessmentId: string;
+      job: AssessmentDeadlineJob.EnforceDeadline;
+      dueAt: Date;
+    }
+  | {
+      assessmentId: string;
+      job: AssessmentDeadlineJob.ExpireUnstarted;
+      startBy: Date;
+    };
+
+/** A timed deadline and the instant the server received a push. */
+export type IsCommitAfterDeadlineInput = {
+  /** ISO; null for a take-home or a timed row that has not started. */
+  timedDueAt: string | null;
+  /** Null when the commit arrived by reconcile, with no delivery to time it. */
+  receivedAt: Date | null;
+};
+
+/** A submitted head and the platform's last commit before the candidate's. */
+export type IsEmptySubmissionInput = {
+  submissionHeadSha: string | null;
+  /** Null when the baseline is unknown, which never reads as empty. */
+  baselineSha: string | null;
 };
 
 /** The short status an answer card shows in its corner. */
@@ -403,6 +459,8 @@ export type AssessmentActivityContext = {
   baselineSha: string | null;
   /** The committed capture settings commit, or null when capture is not committed. */
   captureSettingsSha: string | null;
+  /** A started timed row's deadline as ISO; null for a take-home or before Start. */
+  timedDueAt: string | null;
 };
 
 // What a reconcile needs to know about what is already stored: which refs to
@@ -436,6 +494,8 @@ export type IngestedAssessmentCommit = {
   isCandidateAuthored: boolean;
   isBaseline: boolean;
   isMergeCommit: boolean;
+  /** Pushed at or after a timed deadline, by the server's receipt of the push. */
+  isAfterDeadline: boolean;
 };
 
 // Null when the source object carried none: `pulls.list` returns a summary

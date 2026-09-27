@@ -48,6 +48,11 @@ type FindAssessmentForCandidateInput = {
   database: DbOrTransaction;
 };
 
+type FindAssessmentByIdInput = {
+  assessmentId: string;
+  database: DbOrTransaction;
+};
+
 type FindAssessmentRepositoryInput = {
   assessmentId: string;
   database: DbOrTransaction;
@@ -89,6 +94,22 @@ type AssessmentGithubContext = {
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+// Unscoped: for jobs acting on an event they were sent, never for a request. The
+// caller has already authorised, or is the platform itself.
+/** One assessment by id alone, or null when there is no such row. */
+export async function findAssessmentById({
+  assessmentId,
+  database,
+}: FindAssessmentByIdInput): Promise<Assessment | null> {
+  const [row] = await database
+    .select()
+    .from(assessment)
+    .where(eq(assessment.id, assessmentId))
+    .limit(1);
+
+  return row ?? null;
+}
 
 // Scoped by organization rather than by id alone, so an assessment id guessed
 // from another workspace reads as missing rather than as forbidden.

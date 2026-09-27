@@ -18,6 +18,7 @@ function commitAt(sha: string, isoDate: string): IngestedAssessmentCommit {
     isCandidateAuthored: true,
     isBaseline: false,
     isMergeCommit: false,
+    isAfterDeadline: false,
   };
 }
 

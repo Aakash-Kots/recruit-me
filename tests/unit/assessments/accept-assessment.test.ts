@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  INNGEST_EVENT_ASSESSMENT_PROVISION,
+  INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
+} from "@/lib/constants/inngest-events";
+import {
   AssessmentClockState,
   AssessmentEnvironment,
   AssessmentFormat,
@@ -30,7 +34,7 @@ const {
 
 vi.mock("@/server/db/client", () => ({
   db: {
-    transaction: async (run: (tx: typeof transaction) => Promise<void>) =>
+    transaction: async (run: (tx: typeof transaction) => Promise<unknown>) =>
       run(transaction),
   },
   dbRead: {},
@@ -115,6 +119,28 @@ describe("acceptAssessment", () => {
     );
   });
 
+  test("a timed accept also opens the start window's expiry job", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_TIMED);
+
+    await acceptAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      requestedAt: REQUESTED_AT,
+    });
+
+    expect(inngestSendMock).toHaveBeenCalledWith([
+      expect.objectContaining({ name: INNGEST_EVENT_ASSESSMENT_PROVISION }),
+      {
+        id: `assessment-start-window-${ASSESSMENT_ID}`,
+        name: INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
+        data: {
+          assessmentId: ASSESSMENT_ID,
+          startBy: "2026-09-23T11:00:00.000Z",
+        },
+      },
+    ]);
+  });
+
   test("still fixes a take-home's due date from the brief, with no start-by", async () => {
     lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_TAKE_HOME);
 
@@ -133,5 +159,8 @@ describe("acceptAssessment", () => {
       dueAt: expect.any(Date),
     });
     expect(transition).not.toHaveProperty("startBy");
+    expect(inngestSendMock).toHaveBeenCalledWith([
+      expect.objectContaining({ name: INNGEST_EVENT_ASSESSMENT_PROVISION }),
+    ]);
   });
 });

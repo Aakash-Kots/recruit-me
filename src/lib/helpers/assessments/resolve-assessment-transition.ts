@@ -18,10 +18,12 @@ const ALLOWED_TRANSITIONS: Record<AssessmentStatus, readonly AssessmentStatus[]>
     [AssessmentStatus.Accepted]: [
       AssessmentStatus.InProgress,
       AssessmentStatus.Ready,
+      AssessmentStatus.Expired,
       AssessmentStatus.Cancelled,
     ],
     [AssessmentStatus.Ready]: [
       AssessmentStatus.InProgress,
+      AssessmentStatus.Expired,
       AssessmentStatus.Cancelled,
     ],
     [AssessmentStatus.InProgress]: [

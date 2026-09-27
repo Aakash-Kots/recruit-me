@@ -130,6 +130,12 @@ export const ASSESSMENT_DEADLINE_ENFORCED_FROM = new Date(
   "2026-09-19T00:00:00.000Z",
 );
 
+// Tolerance for a request already in flight at the deadline, not extra working
+// time: a submit received inside it still counts, and the deadline job only
+// collects once it has passed, so the two never both act.
+/** How long after a timed deadline or start-by the server still honours a request, in milliseconds. */
+export const ASSESSMENT_DEADLINE_GRACE_MS = 2 * 60 * 1000;
+
 /** The time zone assumed for assessments with no invitation row. */
 export const ASSESSMENT_LEGACY_TIME_ZONE = "UTC";
 
@@ -425,6 +431,11 @@ export const ASSESSMENT_PROVISION_RETRIES = 3;
 
 /** Attempts the freeze workflow makes before it fails. */
 export const ASSESSMENT_FREEZE_RETRIES = 3;
+
+// High because a deadline job that gives up leaves a timed assessment open past
+// its clock, and every attempt re-reads the row before acting.
+/** Attempts the deadline and start-window jobs make before they fail. */
+export const ASSESSMENT_DEADLINE_JOB_RETRIES = 20;
 
 /** The permission a candidate collaborator is invited with while working. */
 export const ASSESSMENT_COLLABORATOR_WORKING_PERMISSION = "push";

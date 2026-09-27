@@ -44,6 +44,7 @@ export async function upsertAssessmentCommits({
         isCandidateAuthored: commit.isCandidateAuthored,
         isBaseline: commit.isBaseline,
         isMergeCommit: commit.isMergeCommit,
+        afterDeadline: commit.isAfterDeadline,
       })),
     )
     .onConflictDoUpdate({
@@ -60,6 +61,8 @@ export async function upsertAssessmentCommits({
         // computes false, which must not undo what an unbounded walk got right.
         isBaseline: sql`${assessmentCommit.isBaseline} or excluded.is_baseline`,
         isMergeCommit: sql`excluded.is_merge_commit`,
+        // afterDeadline is left out: the first push to bring a commit decides it,
+        // and a later walk that re-sees the commit must not clear or set it.
       },
     });
 

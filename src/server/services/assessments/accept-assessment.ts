@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
-import { INNGEST_EVENT_ASSESSMENT_PROVISION } from "@/lib/constants/inngest-events";
+import {
+  INNGEST_EVENT_ASSESSMENT_PROVISION,
+  INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
+} from "@/lib/constants/inngest-events";
 import {
   AssessmentClockState,
   AssessmentFormat,
@@ -106,14 +109,14 @@ async function resolveTakeHomeDueAt({
 // the candidate is sent to link first. A take-home's deadline is fixed at
 // acceptance from the brief's window unless the company pinned an absolute date
 // at issue; a timed assessment instead gets the instant it must be started by.
-/** Accept an invitation, then enqueue repository provisioning. */
+/** Accept an invitation, then enqueue provisioning and, for a timed row, its start-window expiry. */
 export async function acceptAssessment({
   userId,
   assessmentId,
   requestedAt,
   database = db,
 }: AcceptAssessmentInput): Promise<void> {
-  await database.transaction(async (transaction) => {
+  const { startBy } = await database.transaction(async (transaction) => {
     const locked = await lockAssessmentForCandidate({
       userId,
       assessmentId,
@@ -173,13 +176,26 @@ export async function acceptAssessment({
       milestoneAt: requestedAt,
       database: transaction,
     });
+    return deadline;
   });
 
   // Sent after the row is committed so a replay of the run never races the write
-  // it depends on. The id dedupes a double-accept into one provisioning run.
-  await inngest.send({
-    id: `assessment-provision-${assessmentId}`,
-    name: INNGEST_EVENT_ASSESSMENT_PROVISION,
-    data: { assessmentId },
-  });
+  // it depends on. The ids dedupe a double-accept into one run of each; a timed
+  // row also starts the job that expires it if nobody presses Start.
+  await inngest.send([
+    {
+      id: `assessment-provision-${assessmentId}`,
+      name: INNGEST_EVENT_ASSESSMENT_PROVISION,
+      data: { assessmentId },
+    },
+    ...(startBy === undefined
+      ? []
+      : [
+          {
+            id: `assessment-start-window-${assessmentId}`,
+            name: INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED as typeof INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
+            data: { assessmentId, startBy: startBy.toISOString() },
+          },
+        ]),
+  ]);
 }

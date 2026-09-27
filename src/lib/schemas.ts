@@ -4267,6 +4267,15 @@ export const assessmentStartedEventSchema = z.object({
 });
 export type AssessmentStartedEvent = z.infer<typeof assessmentStartedEventSchema>;
 
+/** Payload for a timed assessment's start window, with the instant it closes. */
+export const assessmentStartWindowOpenedEventSchema = z.object({
+  assessmentId: z.string(),
+  startBy: z.iso.datetime(),
+});
+export type AssessmentStartWindowOpenedEvent = z.infer<
+  typeof assessmentStartWindowOpenedEventSchema
+>;
+
 /** Payload for recomputing one assessment's workbench metrics rollup. */
 export const workbenchMetricsRollupEventSchema = z.object({
   assessmentId: z.string(),

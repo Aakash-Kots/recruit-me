@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentClockState } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { isEmptySubmission } from "@/lib/helpers/assessments/is-empty-submission";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
@@ -139,6 +140,10 @@ export async function loadBusinessAssessment({
     startBy: row.startBy,
     isOverdue: clock === AssessmentClockState.DeadlinePassed,
     submissionHeadSha: row.submissionHeadSha,
+    isEmptySubmission: isEmptySubmission({
+      submissionHeadSha: row.submissionHeadSha,
+      baselineSha: repository?.baselineSha ?? null,
+    }),
     provisioningError: row.provisioningError,
     milestones: toAssessmentMilestones(row),
     repository: repository ? toAssessmentRepositoryView(repository) : null,
