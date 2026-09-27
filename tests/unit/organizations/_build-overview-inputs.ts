@@ -1,4 +1,8 @@
-import { AssessmentEnvironment, AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { CallKind, CallStatus } from "@/lib/enums/calls";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { WorkspaceCallRow } from "@/lib/types/calls";
@@ -48,9 +52,11 @@ export function buildAssessment({
     expectedHours: 4,
     candidateName: `Candidate ${id}`,
     environment: AssessmentEnvironment.Local,
+    format: AssessmentFormat.TakeHome,
     dueAt,
     startBy,
     isOverdue,
+    collectionReason: null,
     invitationExpiresAt,
     displayTimeZone: "UTC",
     milestones: {

@@ -1,12 +1,15 @@
 import { GitCommit, GithubLogo } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
+import { AssessmentCountdown } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-countdown";
 import { OwnHarnessSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section";
 import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
 import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
+import { TimedSubmissionReceipt } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/timed-submission-receipt";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentFormat,
   AssessmentRepositoryStatus,
   AssessmentStatus,
   DashboardAudience,
@@ -43,6 +46,12 @@ type AssessmentProgressProps = {
   dashboard: AssessmentDashboard | null;
   /** Non-null only for an own-harness assessment the candidate can connect to. */
   harnessActivity: HarnessActivity | null;
+  /** The server's clock when it rendered, which a timed countdown counts against. */
+  serverNow: Date;
+};
+
+type AssessmentProgressHeaderProps = {
+  detail: AssessmentCandidateDetail;
 };
 
 type CandidateWorkbenchSectionProps = {
@@ -53,6 +62,32 @@ type CandidateWorkbenchSectionProps = {
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+// A timed row's end is the countdown's to show, so only a take-home keeps the due date here.
+function AssessmentProgressHeader({ detail }: AssessmentProgressHeaderProps) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-muted-foreground text-xs">
+        {detail.workspaceName}
+      </span>
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {detail.briefTitle}
+        </h1>
+        <AssessmentStatusLabel
+          status={detail.status}
+          isOverdue={detail.isOverdue}
+          audience={DashboardAudience.Candidate}
+        />
+      </div>
+      {detail.dueAt === null || detail.format === AssessmentFormat.Timed ? null : (
+        <span className="text-muted-foreground font-mono text-xs">
+          Due {formatCalendarDate(detail.dueAt)}
+        </span>
+      )}
+    </div>
+  );
+}
 
 // The candidate sees the same panel as the workspace, but only once the work is
 // out of their hands: before submission the resolver returns PendingSubmission,
@@ -120,7 +155,30 @@ export function AssessmentProgress({
   detail,
   dashboard,
   harnessActivity,
+  serverNow,
 }: AssessmentProgressProps) {
+  const isTimed = detail.format === AssessmentFormat.Timed;
+
+  // A collected timed assessment shows only its receipt: no tiles or commit card.
+  if (
+    isTimed &&
+    detail.collectionReason !== null &&
+    detail.submittedAt !== null
+  ) {
+    return (
+      <div className="flex flex-col gap-6">
+        <AssessmentProgressHeader detail={detail} />
+        <TimedSubmissionReceipt
+          collectionReason={detail.collectionReason}
+          submittedAt={detail.submittedAt}
+          submissionHeadSha={detail.submissionHeadSha}
+          repositoryHtmlUrl={detail.repository?.htmlUrl ?? null}
+          displayTimeZone={detail.displayTimeZone}
+        />
+      </div>
+    );
+  }
+
   const isAwaitingRepository =
     detail.status === AssessmentStatus.Accepted && detail.repository === null;
   const isAwaitingInvite =
@@ -135,26 +193,17 @@ export function AssessmentProgress({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">
-          {detail.workspaceName}
-        </span>
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {detail.briefTitle}
-          </h1>
-          <AssessmentStatusLabel
-            status={detail.status}
-            isOverdue={detail.isOverdue}
-            audience={DashboardAudience.Candidate}
-          />
-        </div>
-        {detail.dueAt === null ? null : (
-          <span className="text-muted-foreground font-mono text-xs">
-            Due {formatCalendarDate(detail.dueAt)}
-          </span>
-        )}
-      </div>
+      {isTimed &&
+      detail.status === AssessmentStatus.InProgress &&
+      detail.dueAt !== null ? (
+        <AssessmentCountdown
+          dueAt={detail.dueAt}
+          serverNow={serverNow}
+          displayTimeZone={detail.displayTimeZone}
+        />
+      ) : null}
+
+      <AssessmentProgressHeader detail={detail} />
 
       {isAwaitingRepository ? (
         <Alert>

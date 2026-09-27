@@ -1,9 +1,15 @@
 import type { Octokit } from "@octokit/rest";
 import { and, eq, inArray } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
-import { AssessmentClockState } from "@/lib/enums/assessments";
+import type {
+  AssessmentClockState,
+  AssessmentCollectionReason,
+} from "@/lib/enums/assessments";
+import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
+import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -298,6 +304,17 @@ export function toAssessmentMilestones(row: Assessment): AssessmentMilestones {
   };
 }
 
+// An uncollected row has no reason yet; a collected one whose column predates
+// the reason reads as submitted.
+/** Who collected an assessment's submission, or null while it is uncollected. */
+export function readAssessmentCollectionReason(
+  row: Assessment,
+): AssessmentCollectionReason | null {
+  return row.submittedAt === null
+    ? null
+    : toAssessmentCollectionReason(row.collectionReason);
+}
+
 /** Flatten a repository row into the shape both dashboards render. */
 export function toAssessmentRepositoryView(
   row: AssessmentRepository,
@@ -360,6 +377,7 @@ export async function readAssessmentSummaries({
 
   return rows.map((row) => {
     const status = toAssessmentStatus(row.status);
+    const format = toAssessmentFormat(row.format);
     const invitation = invitationByAssessmentId.get(row.id) ?? null;
     const brief = briefById.get(row.briefId);
     return {
@@ -371,14 +389,18 @@ export async function readAssessmentSummaries({
       expectedHours: brief?.expectedHours ?? 0,
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
       environment: toAssessmentEnvironment(row.environment),
+      format,
       dueAt: row.dueAt,
       startBy: row.startBy,
-      isOverdue:
-        resolveAssessmentClock({
+      isOverdue: isAssessmentOverdue({
+        format,
+        clock: resolveAssessmentClock({
           assessment: { status, dueAt: row.dueAt, startBy: row.startBy },
           invitation,
           now,
-        }) === AssessmentClockState.DeadlinePassed,
+        }),
+      }),
+      collectionReason: readAssessmentCollectionReason(row),
       invitationExpiresAt: invitation?.expiresAt ?? null,
       displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
       milestones: toAssessmentMilestones(row),

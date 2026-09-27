@@ -1,4 +1,5 @@
 import {
+  AssessmentFormat,
   AssessmentStatus,
   AssessmentTimeWindowKind,
 } from "@/lib/enums/assessments";
@@ -28,14 +29,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The working window opens at acceptance, not the first commit, because that is
-// where the due date is counted from.
+// The working window opens where the due date is counted from: acceptance for a
+// take-home, Start for a timed assessment. Never the first commit.
 function resolveWindowBounds({
   assessment,
   now,
 }: BuildAssessmentTimeWindowInput): WindowBounds | null {
-  const { status, milestones, dueAt, invitationExpiresAt } = assessment;
-  const { acceptedAt, submittedAt } = milestones;
+  const { status, format, milestones, dueAt, invitationExpiresAt } = assessment;
+  const { submittedAt } = milestones;
+  const windowOpenedAt =
+    format === AssessmentFormat.Timed
+      ? milestones.startedAt
+      : milestones.acceptedAt;
 
   switch (status) {
     case AssessmentStatus.Invited:
@@ -49,21 +54,21 @@ function resolveWindowBounds({
           };
     case AssessmentStatus.Accepted:
     case AssessmentStatus.InProgress:
-      return acceptedAt === null || dueAt === null
+      return windowOpenedAt === null || dueAt === null
         ? null
         : {
             kind: AssessmentTimeWindowKind.Working,
-            startAt: acceptedAt,
+            startAt: windowOpenedAt,
             endAt: dueAt,
             markerAt: now,
           };
     case AssessmentStatus.Submitted:
     case AssessmentStatus.Completed:
-      return acceptedAt === null || dueAt === null || submittedAt === null
+      return windowOpenedAt === null || dueAt === null || submittedAt === null
         ? null
         : {
             kind: AssessmentTimeWindowKind.Delivered,
-            startAt: acceptedAt,
+            startAt: windowOpenedAt,
             endAt: dueAt,
             markerAt: submittedAt,
           };
@@ -96,6 +101,7 @@ export function buildAssessmentTimeWindow(
 
   return {
     kind,
+    format: input.assessment.format,
     startAt,
     endAt,
     markerAt,

@@ -9,6 +9,7 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgSection } from "@/lib/enums/organizations";
 import { StatusTone } from "@/lib/enums/status";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { resolveNextRefreshAt } from "@/lib/helpers/assessments/resolve-next-refresh-at";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspace } from "@/server/organizations";
 import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
@@ -18,6 +19,7 @@ import { loadBusinessAssessment } from "@/server/services/assessments/load-asses
 import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { RefreshAtInstant } from "@/shared-components/refresh-at-instant";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -53,9 +55,14 @@ export async function AssessmentDetailPanel({
 
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
   const isTerminal = ASSESSMENT_TERMINAL_STATUSES.includes(detail.status);
+  const serverNow = new Date();
 
   return (
     <div className="flex w-full flex-col gap-6">
+      <RefreshAtInstant
+        instant={resolveNextRefreshAt({ assessment: detail, now: serverNow })}
+        serverNow={serverNow}
+      />
       <BreadcrumbTrailSetter
         items={[
           {

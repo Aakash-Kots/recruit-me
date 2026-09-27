@@ -1,5 +1,6 @@
 import type {
   AssessmentBriefStatus,
+  AssessmentClockState,
   AssessmentCollectionReason,
   AssessmentDeadlineJob,
   AssessmentDisclosureVersion,
@@ -144,10 +145,14 @@ export type AssessmentSummary = {
   expectedHours: number;
   candidateName: string;
   environment: AssessmentEnvironment;
+  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  format: AssessmentFormat;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
   startBy: Date | null;
   isOverdue: boolean;
+  /** Who collected the submission; null before it is collected. */
+  collectionReason: AssessmentCollectionReason | null;
   /** Null for a legacy assessment issued before invitations had an expiry. */
   invitationExpiresAt: Date | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
@@ -171,6 +176,8 @@ export type AssessmentBusinessDetail = {
   candidateImage: string | null;
   disclosureVersion: number | null;
   environment: AssessmentEnvironment;
+  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  format: AssessmentFormat;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
   startBy: Date | null;
@@ -179,6 +186,10 @@ export type AssessmentBusinessDetail = {
   submissionHeadSha: string | null;
   /** Whether the submitted head is the platform's baseline, so the candidate pushed nothing. */
   isEmptySubmission: boolean;
+  /** Who collected the submission; null before it is collected. */
+  collectionReason: AssessmentCollectionReason | null;
+  /** Commits the server received after a timed deadline, inside the grace. */
+  afterDeadlineCommitCount: number;
   provisioningError: string | null;
   milestones: AssessmentMilestones;
   repository: AssessmentRepositoryView | null;
@@ -198,7 +209,7 @@ export type AssessmentBusinessDetail = {
 export type BuildAssessmentTimeWindowInput = {
   assessment: Pick<
     AssessmentSummary,
-    "status" | "milestones" | "dueAt" | "invitationExpiresAt"
+    "status" | "format" | "milestones" | "dueAt" | "invitationExpiresAt"
   >;
   /** When each counted pull request was opened, in any order. */
   pullRequestOpenedAts: readonly Date[];
@@ -208,6 +219,8 @@ export type BuildAssessmentTimeWindowInput = {
 /** An assessment's deadline window, with a marker for now or for the submission. */
 export type AssessmentTimeWindow = {
   kind: AssessmentTimeWindowKind;
+  /** A timed window runs from Start to time-up rather than from acceptance to the due date. */
+  format: AssessmentFormat;
   startAt: Date;
   endAt: Date;
   /** Now while the window runs, the submission once it is delivered. */
@@ -232,6 +245,9 @@ export type ListAssessmentDetailSectionsInput = {
 /** What describing an assessment's delivery reads. */
 export type DescribeDeliveryInput = {
   status: AssessmentStatus;
+  format: AssessmentFormat;
+  /** Who collected the submission; null before it is collected. */
+  collectionReason: AssessmentCollectionReason | null;
   timeWindow: AssessmentTimeWindow | null;
   /** The commit the candidate submitted, or null before submission. */
   submittedCommit: AssessmentSubmittedCommitView | null;
@@ -334,6 +350,8 @@ export type AssessmentCandidateSummary = {
   status: AssessmentStatus;
   workspaceName: string;
   briefTitle: string;
+  /** Take-home or timed, pinned from the brief when the assessment was issued. */
+  format: AssessmentFormat;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
   startBy: Date | null;
@@ -368,6 +386,11 @@ export type AssessmentCandidateDetail = {
   startWindowHours: number | null;
   /** The instant a timed assessment must be started by, stamped at accept. */
   startBy: Date | null;
+  /** When the candidate pressed Start on a timed assessment; null before, and for a take-home. */
+  startedAt: Date | null;
+  submittedAt: Date | null;
+  /** Who collected the submission; null before it is collected. */
+  collectionReason: AssessmentCollectionReason | null;
   /** Whether Start can be pressed now, judged when the page was read. */
   startEligibility: AssessmentStartEligibility;
   /** The disclosure the candidate is shown before accepting. */
@@ -776,6 +799,46 @@ export type IsDeadlinePassedInput = {
 /** A `dueAt` to check against the enforcement cutoff. */
 export type IsDeadlineEnforcedInput = {
   dueAt: Date;
+};
+
+/** What finding the next instant the server's answer about an assessment changes reads. */
+export type ResolveNextRefreshAtInput = {
+  assessment: Pick<AssessmentSummary, "status" | "format" | "dueAt" | "startBy">;
+  /** The server's clock, so skew on the reader's machine never shifts the answer. */
+  now: Date;
+};
+
+/** Every assessment on a list and the server's clock, to find when any of them next changes. */
+export type ResolveEarliestRefreshAtInput = {
+  assessments: ResolveNextRefreshAtInput["assessment"][];
+  now: Date;
+};
+
+/** A timed assessment's deadline and the instant to judge its countdown at. */
+export type ResolveCountdownStageInput = {
+  dueAt: Date;
+  now: Date;
+};
+
+/** What deciding whether an assessment reads as overdue reads. */
+export type IsAssessmentOverdueInput = {
+  format: AssessmentFormat;
+  clock: AssessmentClockState;
+};
+
+/** What a list row's timed timing line reads. */
+export type DescribeAssessmentListTimingInput = {
+  assessment: Pick<
+    AssessmentSummary,
+    | "status"
+    | "format"
+    | "dueAt"
+    | "milestones"
+    | "collectionReason"
+    | "displayTimeZone"
+  >;
+  /** Null before the reader's clock is known, which leaves out anything relative to now. */
+  now: Date | null;
 };
 
 /** What a sender requests when setting an invitation's expiry and optional due date. */

@@ -9,6 +9,7 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { resolveNextRefreshAt } from "@/lib/helpers/assessments/resolve-next-refresh-at";
 import type { AssessmentDashboard } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
 import { requireUser } from "@/server/auth";
@@ -17,6 +18,7 @@ import { loadCandidateAssessment } from "@/server/services/assessments/load-asse
 import { loadHarnessActivity } from "@/server/services/harness/load-harness-activity";
 import { AssessmentVisibilityDisclosure } from "@/shared-components/assessment-visibility-disclosure";
 import { MarkdownContent } from "@/shared-components/markdown-content";
+import { RefreshAtInstant } from "@/shared-components/refresh-at-instant";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -44,10 +46,20 @@ export async function CandidateAssessmentPanel({
     if (error instanceof AssessmentNotFoundError) notFound();
     throw error;
   });
+  const serverNow = new Date();
+  // Mounted in every branch, so a ready row flips to expired and a running one
+  // to its receipt without a reload.
+  const refreshAtInstant = (
+    <RefreshAtInstant
+      instant={resolveNextRefreshAt({ assessment: detail, now: serverNow })}
+      serverNow={serverNow}
+    />
+  );
 
   if (detail.status === AssessmentStatus.Invited) {
     return (
       <div className="flex w-full flex-col gap-6">
+        {refreshAtInstant}
         <AssessmentAcceptance
           assessmentId={detail.id}
           workspaceName={detail.workspaceName}
@@ -91,6 +103,7 @@ export async function CandidateAssessmentPanel({
   ) {
     return (
       <div className="flex w-full flex-col gap-6">
+        {refreshAtInstant}
         <AssessmentStartScreen
           assessmentId={detail.id}
           workspaceName={detail.workspaceName}
@@ -127,10 +140,12 @@ export async function CandidateAssessmentPanel({
 
   return (
     <div className="flex w-full flex-col gap-6">
+      {refreshAtInstant}
       <AssessmentProgress
         detail={detail}
         dashboard={dashboard}
         harnessActivity={harnessActivity}
+        serverNow={serverNow}
       />
     </div>
   );

@@ -189,6 +189,15 @@ export enum AssessmentListState {
   Closed = "closed",
 }
 
+// TS-only: derived from a timed assessment's due date and the server's clock.
+/** How close a running timed assessment is to time-up, which decides its countdown's message. */
+export enum AssessmentCountdownStage {
+  Running = "running",
+  Warning = "warning",
+  Urgent = "urgent",
+  TimeUp = "time_up",
+}
+
 // TS-only: derived from an assessment's status, never stored.
 /** Which deadline an assessment's time bar measures, and whether it is still running. */
 export enum AssessmentTimeWindowKind {

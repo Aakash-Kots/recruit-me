@@ -5,6 +5,8 @@ import {
   GitCommit,
   GitMerge,
   GitPullRequest,
+  PaperPlaneTilt,
+  Timer,
 } from "@phosphor-icons/react/ssr";
 import { AssessmentAnswerCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-answer-card";
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
@@ -12,7 +14,9 @@ import { PullRequestTable } from "@/app/org/[orgSlug]/assessments/[assessmentId]
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
   AssessmentAnswerCardVariant,
+  AssessmentCollectionReason,
   AssessmentDetailSection,
+  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -63,6 +67,11 @@ type MilestoneRow = {
 
 type SubmittedCommitRowProps = {
   commit: AssessmentSubmittedCommitView;
+};
+
+type TimedCollectionRowsProps = {
+  collectionReason: AssessmentCollectionReason;
+  afterDeadlineCommitCount: number;
 };
 
 type DeliveryFactsProps = {
@@ -146,6 +155,45 @@ function SubmittedCommitRow({ commit }: SubmittedCommitRowProps) {
         </span>
       </a>
     </ListBoxRow>
+  );
+}
+
+// Commits pushed inside the grace are still collected; the count says how much
+// of the submission landed after the clock ran out.
+function TimedCollectionRows({
+  collectionReason,
+  afterDeadlineCommitCount,
+}: TimedCollectionRowsProps) {
+  const isTimeUpCollection =
+    collectionReason === AssessmentCollectionReason.TimeExpired;
+  const CollectionIcon = isTimeUpCollection ? Timer : PaperPlaneTilt;
+
+  return (
+    <>
+      <ListBoxRow>
+        <CollectionIcon
+          aria-hidden
+          className="text-muted-foreground size-4 shrink-0"
+        />
+        <span className="text-sm">
+          {isTimeUpCollection
+            ? "Collected at time-up"
+            : "Submitted by the candidate"}
+        </span>
+      </ListBoxRow>
+      {afterDeadlineCommitCount === 0 ? null : (
+        <ListBoxRow>
+          <GitCommit
+            aria-hidden
+            className="text-muted-foreground size-4 shrink-0"
+          />
+          <span className="text-sm">
+            {pluralize(afterDeadlineCommitCount, "commit")} pushed after
+            time-up
+          </span>
+        </ListBoxRow>
+      )}
+    </>
   );
 }
 
@@ -244,6 +292,13 @@ export function AssessmentDeliveredDetail({
               ) : (
                 <SubmittedCommitRow commit={submittedCommit} />
               )}
+              {detail.format === AssessmentFormat.Timed &&
+              detail.collectionReason !== null ? (
+                <TimedCollectionRows
+                  collectionReason={detail.collectionReason}
+                  afterDeadlineCommitCount={detail.afterDeadlineCommitCount}
+                />
+              ) : null}
             </ListBoxRows>
             {hasFacts ? <DeliveryFacts metrics={metrics} /> : null}
           </ListBox>

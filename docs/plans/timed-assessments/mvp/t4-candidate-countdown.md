@@ -60,6 +60,17 @@ What it does **not** ship:
   This PR fixes that. Until it merges, every time-up collection reads as late.
 - **`isOverdue` flips during the grace.** `readAssessmentClock` returns `DeadlinePassed` for an `in_progress` row past `dueAt`, so a timed row reads "Overdue" until the job collects it. A timed row is never overdue: it is collected.
 
+### Deltas found while building it
+
+These came up against merged code (f176c84), and what shipped follows them:
+1. **T1 put `format` only on the candidate detail.** This PR adds it to `AssessmentSummary`, `AssessmentBusinessDetail`, `AssessmentCandidateSummary` (which `isAssessmentOverdue` reads), and `AssessmentTimeWindow`.
+2. **`candidate-current-assessment.tsx` needs no edit.** It passes the whole summary into `buildAssessmentTimeWindow`, so `format` arrives on its own. Only `assessment-detail-body.tsx` builds the input by hand.
+3. **A candidate can submit inside the grace.** `submit-assessment.ts` allows it until `dueAt + grace`, which gives reason `Submitted` with `submittedAt > dueAt`. The Delivered card reads "{submission}, at time-up." with a green "On time" pill, and the list reads "Submitted at time-up".
+4. **The time-window bar mislabelled timed rows.** It read "Accepted {date}" and turned red inside the grace. A timed window reads "Started {time of day}" and "Time up {date time}", and never sets `isLate`: a timed row is collected, not late. The candidate person page gets this too.
+5. **`isAssessmentOverdue` also clears "Overdue" from a `ready` row past `startBy`**, since `resolveAssessmentClock` returns `DeadlinePassed` for it. The start screen already shows its own closed-window notice. `accept-assessment.ts`'s `DeadlinePassed` check is a guard, not a display, and is unchanged.
+6. **`AssessmentCountdown` lives in the candidate page's `components/`.** It has a single consumer. `RefreshAtInstant` stays in `shared-components/`, because three surfaces mount it.
+7. **The company lists refresh themselves too.** `assessments-panel.tsx` and `brief-issued-list.tsx` each mount one `RefreshAtInstant` at the soonest instant across their rows, using a new `resolve-earliest-refresh-at.ts`.
+
 ## Clock plumbing
 
 ### `useServerNow`
@@ -105,9 +116,9 @@ New pure helper `src/lib/helpers/assessments/resolve-countdown-stage.ts`. Signat
 
 ## Candidate surfaces
 
-### `AssessmentCountdown` (shared)
+### `AssessmentCountdown`
 
-New file `src/shared-components/assessment-countdown.tsx`, a `"use client"` component. Signature: `AssessmentCountdown({ dueAt, serverNow })`.
+New file `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-countdown.tsx`, a `"use client"` component. Signature: `AssessmentCountdown({ dueAt, serverNow, displayTimeZone })`.
 - It ticks `useServerNow` every second and shows `formatCountdown(seconds)` with a Phosphor `Timer` icon. It renders "--:--" until mounted.
 - A `sticky top-0` bar (`bg-background/95 border-b backdrop-blur`) with the time left and the wall-clock end (`formatDateTime`). Below them, by stage:
   - **`Running`:** "The clock can't be paused. Your last pushed commit on the default branch when time runs out is your submission."
@@ -175,7 +186,7 @@ So a timed row inside the grace never shows "Overdue".
 - **`build-assessment-time-window.ts`:** `BuildAssessmentTimeWindowInput.assessment` also picks `format`.
   - For timed rows, the `Working` and `Delivered` windows start at `milestones.startedAt` instead of `acceptedAt`, and return null while it is unset.
   - `dayNumber` and `dayCount` stay as computed (1 of 1). `describeDelivery` doesn't use them for timed rows.
-  - `candidate-current-assessment.tsx` and `assessment-detail-body.tsx` pass `format`; `tsc` finds both.
+  - `assessment-detail-body.tsx` passes `format`; `candidate-current-assessment.tsx` already passes the whole summary.
 - **`describe-delivery.ts`:** `DescribeDeliveryInput` gains `format` and `collectionReason`. For timed rows:
 
 | Window | Headline | Pill |
@@ -201,20 +212,21 @@ None. Every column this PR reads comes from T1–T3.
 | File | Change |
 |---|---|
 | `src/hooks/use-server-now.ts`, `src/hooks/use-refresh-at-instant.ts` | **new** |
-| `src/shared-components/refresh-at-instant.tsx`, `src/shared-components/assessment-countdown.tsx` | **new** |
-| `src/lib/helpers/assessments/resolve-next-refresh-at.ts`, `resolve-countdown-stage.ts`, `describe-assessment-list-timing.ts`, `is-assessment-overdue.ts` | **new**, pure |
+| `src/shared-components/refresh-at-instant.tsx` | **new** |
+| `src/lib/helpers/assessments/resolve-next-refresh-at.ts`, `resolve-earliest-refresh-at.ts`, `resolve-countdown-stage.ts`, `describe-assessment-list-timing.ts`, `is-assessment-overdue.ts` | **new**, pure |
 | `src/lib/helpers/common/format-time-of-day.ts` | **new**, pure |
 | `src/lib/enums/assessments.ts` | `AssessmentCountdownStage` |
-| `src/lib/constants/assessments.ts` | `ASSESSMENT_COUNTDOWN_WARNING_MS`, `ASSESSMENT_COUNTDOWN_URGENT_MS`, `ASSESSMENT_BOUNDARY_POLL_MS` |
+| `src/lib/constants/assessments.ts` | `ASSESSMENT_COUNTDOWN_WARNING_MS`, `ASSESSMENT_COUNTDOWN_URGENT_MS`, `ASSESSMENT_BOUNDARY_POLL_MS`, the two timed bar labels |
 | `src/lib/types/assessments.ts` | the fields above; hook and helper input types |
 | `src/lib/helpers/assessments/build-assessment-time-window.ts`, `describe-delivery.ts` | timed windows and copy |
-| `src/server/services/assessments/load-assessment.ts`, `helpers.ts` (`readAssessmentSummaries`) | new fields, `isAssessmentOverdue`, late-commit count |
+| `src/server/services/assessments/load-assessment.ts`, `helpers.ts` (`readAssessmentSummaries`), `list-candidate-assessments.ts` | new fields, `isAssessmentOverdue`, late-commit count |
 | `src/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-assessment-panel.tsx`, `assessment-progress.tsx` | refresh, countdown, receipt-only submitted state |
-| `src/app/dashboard/(shell)/assessments/[assessmentId]/components/timed-submission-receipt.tsx` | **new** |
+| `src/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-countdown.tsx`, `timed-submission-receipt.tsx` | **new** |
 | `src/app/org/[orgSlug]/assessments/components/assessment-list-row.tsx` | timed meta |
+| `src/app/org/[orgSlug]/assessments/components/assessments-panel.tsx`, `briefs/[briefId]/components/brief-issued-list.tsx` | list refresh |
 | `src/app/org/[orgSlug]/assessments/components/assessment-list-timing.tsx` | **new** |
 | `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-panel.tsx`, `assessment-detail-body.tsx`, `assessment-delivered-section.tsx` | refresh, reason, late count |
-| `src/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-current-assessment.tsx` | pass `format` |
+| `src/shared-components/assessment-time-window-bar.tsx` | timed labels, never late |
 
 ## Verification
 
@@ -242,7 +254,7 @@ None. Every column this PR reads comes from T1–T3.
    5. The company list shows "Started … · N minutes left", then "Collected at time-up". The detail page's Delivered card reads "collected at time-up" with a gray pill. A commit pushed inside the grace shows "1 commit pushed after time-up".
    6. A take-home's candidate and company pages look exactly as before.
 
-## Open questions
+## Decisions
 
-- **Should the Submit card hide at `TimeUp`?** It stays visible here, because the server grace still accepts a submit and hiding it would race the candidate's click. Hiding it would read cleaner.
-- **Should take-homes get `RefreshAtInstant` at `dueAt`**, to flip "Overdue" live? It is harmless but out of MVP scope; 02c brings a take-home job anyway.
+- **The Submit card stays visible at `TimeUp`.** The server grace still accepts a submit, and hiding it would race the candidate's click.
+- **Take-homes get no `RefreshAtInstant` at `dueAt`.** It would be harmless but is out of MVP scope; 02c brings a take-home job anyway.
