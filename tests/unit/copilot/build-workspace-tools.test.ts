@@ -12,6 +12,7 @@ import {
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { CallKind } from "@/lib/enums/calls";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 import { CopilotCompareKind, CopilotToolName } from "@/lib/enums/copilot";
@@ -297,6 +298,7 @@ const BRIEF_LIST_ITEM: AssessmentBriefListItem = {
   format: AssessmentFormat.TakeHome,
   timeLimitMinutes: null,
   startWindowHours: null,
+  enabledEvals: [AssessmentEval.CodeQuality],
   version: 2,
   criterionCount: 3,
   firstIssuedAt: CREATED_AT,

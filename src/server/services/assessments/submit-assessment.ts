@@ -1,5 +1,6 @@
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
@@ -93,8 +94,9 @@ export async function submitAssessment({
   });
 
   // Freeze and reconcile are independent: the repository stops accepting pushes
-  // while the reconcile reads back whatever the deliveries missed. An instrumented
-  // submission also scores its prompts, now that the conversation is complete.
+  // while the reconcile reads back whatever the deliveries missed. The evals judge
+  // the submitted head. An instrumented submission also scores its prompts, now
+  // that the conversation is complete.
   await inngest.send([
     {
       id: `assessment-freeze-${assessmentId}`,
@@ -105,6 +107,11 @@ export async function submitAssessment({
       id: `assessment-reconcile-${assessmentId}-submit`,
       name: INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
       data: { assessmentId },
+    },
+    {
+      id: `evals-${assessmentId}-${submissionHeadSha}`,
+      name: INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
+      data: { assessmentId, headSha: submissionHeadSha },
     },
     ...(isInstrumentedEnvironment(toAssessmentEnvironment(found.environment))
       ? [

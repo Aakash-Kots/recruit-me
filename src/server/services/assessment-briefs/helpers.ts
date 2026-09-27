@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { normalizeRubricWeights } from "@/lib/helpers/assessments/normalize-rubric-weights";
 import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
@@ -173,6 +174,7 @@ export function toAssessmentBriefSummary({
     format: toAssessmentFormat(row.format),
     timeLimitMinutes: row.timeLimitMinutes,
     startWindowHours: row.startWindowHours,
+    enabledEvals: toAssessmentEvals(row.enabledEvals),
     version: row.version,
     criterionCount,
     firstIssuedAt: row.firstIssuedAt,

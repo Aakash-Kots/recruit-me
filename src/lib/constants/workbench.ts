@@ -471,59 +471,6 @@ export const WORKBENCH_LIST_FILES_MAX = 10_000;
 /** The most changed files one diff summary lists before it reports truncation. */
 export const WORKBENCH_DIFF_MAX_FILES = 500;
 
-// One decision about what is noise in a diff; the business review PR names
-// ASSESSMENT_REVIEW_IGNORED_PATHS for the same purpose and the two should converge.
-/** Path fragments and extensions the diff panel drops as generated or vendored. */
-export const WORKBENCH_DIFF_IGNORED_PATHS: readonly string[] = [
-  "node_modules/",
-  "dist/",
-  "build/",
-  ".next/",
-  "coverage/",
-  "vendor/",
-  ".git/",
-  "bun.lock",
-  "bun.lockb",
-  "package-lock.json",
-  "yarn.lock",
-  "pnpm-lock.yaml",
-  "Cargo.lock",
-  "poetry.lock",
-  "composer.lock",
-  "Gemfile.lock",
-];
-
-/** File extensions the diff panel treats as binary and never renders inline. */
-export const WORKBENCH_DIFF_BINARY_EXTENSIONS: readonly string[] = [
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".gif",
-  ".webp",
-  ".ico",
-  ".bmp",
-  ".pdf",
-  ".zip",
-  ".gz",
-  ".tar",
-  ".woff",
-  ".woff2",
-  ".ttf",
-  ".otf",
-  ".eot",
-  ".mp4",
-  ".mov",
-  ".mp3",
-  ".wav",
-  ".wasm",
-  ".class",
-  ".jar",
-  ".so",
-  ".dylib",
-  ".dll",
-  ".exe",
-];
-
 /** How long the diff refresh coalesces its many triggers before it recomputes. */
 export const WORKBENCH_DIFF_REFRESH_DEBOUNCE_MS = 400;
 

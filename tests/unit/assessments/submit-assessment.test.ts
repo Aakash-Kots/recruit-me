@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
@@ -114,12 +115,13 @@ describe("submitAssessment", () => {
     expect(submitted.submissionHeadSha).toBe(HEAD_SHA);
   });
 
-  test("a local submission freezes and reconciles without scoring", async () => {
+  test("a local submission freezes, reconciles and requests evals without scoring", async () => {
     await submitAssessment({ userId: USER_ID, assessmentId: ASSESSMENT_ID });
 
     expect(sentEventNames()).toEqual([
       INNGEST_EVENT_ASSESSMENT_FREEZE,
       INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+      INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
     ]);
   });
 
@@ -134,6 +136,7 @@ describe("submitAssessment", () => {
     expect(sentEventNames()).toEqual([
       INNGEST_EVENT_ASSESSMENT_FREEZE,
       INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+      INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
       INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
     ]);
   });

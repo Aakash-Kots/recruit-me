@@ -14,6 +14,7 @@ import type {
   PullRequestSizeBucket,
   PullRequestState,
 } from "@/lib/enums/assessments";
+import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { StatusTone } from "@/lib/enums/status";
 import type { RoleStageSummary } from "@/lib/types/roles";
@@ -77,6 +78,8 @@ export type AssessmentBriefSummary = {
   timeLimitMinutes: number | null;
   /** Hours after accepting a timed assessment by which it must be started; null means the invitation expiry. */
   startWindowHours: number | null;
+  /** The evals pinned onto every assessment issued from here on. */
+  enabledEvals: AssessmentEval[];
   version: number;
   criterionCount: number;
   /** Null until the brief has been issued at least once; editing then versions. */
