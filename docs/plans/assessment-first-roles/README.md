@@ -111,9 +111,12 @@ Delete schema and code in one PR, so `tsc` catches every reference.
 - `setLeadStatus` stops writing transition rows (see decision 1).
 - `completeAssessment` loses `toStageId`, so completion only completes. `loadAssessment` stops loading stages.
 - Copilot: remove the two stage action tools and their cases in `decide-copilot-action`, `build-copilot-messages` and `build-copilot-action-retry-prompt`. Remove `toStageId` from the `complete_assessment` proposal schema.
+- Copilot: `get_role_pipeline` becomes `get_role`, backed by the new `loadRoleCandidates`. It returns the role and every candidate with their decision and assessments, and takes an optional decision filter instead of `stalledForDays`.
 
 **UI:**
 - The role page becomes a plain candidate list for now: candidate, their assessments with status, and the decision. PR 3 turns it into the grid.
+- Decision tabs (Active · Hired · Rejected · Withdrawn · All, with counts) replace the Active/Closed link tabs. Deciding on a lead updates its row in place.
+- Wherever a stage was shown (candidates list, person page, search shortlist badge), show the decision plus the latest assessment status instead.
 - Delete:
   - the stage columns, lead card, stage editor, move-lead menu, `StageIndicator`, and the stage parts of the lead and assessment headers;
   - the `closed/` route, because the list filters by decision instead;
@@ -122,7 +125,12 @@ Delete schema and code in one PR, so `tsc` catches every reference.
 - The lead timeline is built from lead creation, assessment milestones and notes.
 
 **Before migrating** (the user runs these):
-1. Decline or let expire any **pending** copilot actions of kind `move_lead_stage` or `edit_role_stages`. Check whether confirmed or dismissed rows of those kinds exist: dropping an enum value fails while rows hold it, so they have to be deleted or the values kept. See decision 2.
+1. Delete the copilot rows that hold the removed kinds or tool names (decision 2). Dropping an enum value fails while rows hold it, and stored tool rows would be replayed to the model as calls to tools that no longer exist:
+   ```sql
+   DELETE FROM copilot_action WHERE kind IN ('move_lead_stage', 'edit_role_stages');
+   DELETE FROM copilot_message WHERE payload->>'kind' = 'tool'
+     AND payload->>'name' IN ('get_role_pipeline', 'move_lead_stage', 'edit_role_stages');
+   ```
 2. `db:generate`, then `db:migrate`.
 
 ### PR 3: role briefs and the role assessment grid
@@ -157,8 +165,8 @@ Detaching a brief deletes the row only. Assessments already issued keep their `b
 
 | # | Question | Recommendation | Status |
 |---|---|---|---|
-| 1 | Keep decision history once `lead_stage_transition` goes? It currently also records every hired/rejected/withdrawn change | Drop it. A lead gets about one decision, and the timeline shows the current decision with `lead.updatedAt`. If history matters, rename the table to a status-only `lead_status_change` rather than dropping it | Open |
-| 2 | Copilot action rows holding the removed kinds | Delete them before migrating. They're proposals, not records of work done; the lead and role rows they touched are unaffected | Open |
+| 1 | Keep decision history once `lead_stage_transition` goes? It currently also records every hired/rejected/withdrawn change | Drop it. A lead gets about one decision, and the timeline shows the current decision with `lead.updatedAt`. If history matters, rename the table to a status-only `lead_status_change` rather than dropping it | **Decided** 2026-09-26: dropped |
+| 2 | Copilot action rows holding the removed kinds | Delete them before migrating. They're proposals, not records of work done; the lead and role rows they touched are unaffected | **Decided** 2026-09-26 |
 | 3 | The grid's columns: attached briefs only, or every brief that has an assessment on this role? | Attached briefs, plus a trailing column for any detached brief that still has assessments, so detaching never hides someone's work | Open |
 | 4 | Role ↔ brief cardinality | Many-to-many through `role_brief` | **Decided** 2026-09-26 |
 | 5 | Search | Kept, as a secondary sidebar tool that can send an assessment | **Decided** 2026-09-26 |
