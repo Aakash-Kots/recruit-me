@@ -230,6 +230,7 @@ export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
   "remove_role_assessment",
   "update_role_assessment",
   "set_brief_status",
+  "set_role_assessment_status",
 ]);
 
 export const copilotActionStatusEnum = pgEnum("copilot_action_status", [
@@ -248,6 +249,12 @@ export const githubInstallationStatusEnum = pgEnum(
   "github_installation_status",
   ["active", "suspended", "removed"],
 );
+
+export const roleAssessmentStatusEnum = pgEnum("role_assessment_status", [
+  "draft",
+  "active",
+  "archived",
+]);
 
 export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
   "draft",
@@ -809,6 +816,13 @@ export const roleAssessment = pgTable(
     briefId: text("brief_id")
       .notNull()
       .references(() => assessmentBrief.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    stackTags: text("stack_tags").array().notNull().default([]),
+    templateRepositoryFullName: text("template_repository_full_name"),
+    status: roleAssessmentStatusEnum("status").notNull().default("draft"),
+    version: integer("version").notNull().default(1),
+    firstIssuedAt: timestamp("first_issued_at"),
     position: integer("position").notNull(),
     expectedHours: integer("expected_hours")
       .notNull()
@@ -855,6 +869,11 @@ export const roleAssessment = pgTable(
       table.briefId,
     ),
     index("role_assessment_brief_idx").on(table.briefId),
+    index("role_assessment_role_status_idx").on(table.roleId, table.status),
+    index("role_assessment_org_status_idx").on(
+      table.organizationId,
+      table.status,
+    ),
     check(
       "role_assessment_timed_time_limit_check",
       sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
@@ -1151,6 +1170,7 @@ export const assessment = pgTable(
     roleAssessmentId: text("role_assessment_id")
       .notNull()
       .references(() => roleAssessment.id, { onDelete: "restrict" }),
+    roleAssessmentVersion: integer("role_assessment_version").notNull(),
     status: assessmentStatusEnum("status").notNull().default("invited"),
     // Pinned from the role assessment at issue: its settings can change
     // afterwards, an attempt already sent cannot.
@@ -1207,6 +1227,11 @@ export const assessment = pgTable(
     // workspace; a closed one frees the slot, so retakes stay possible. Dated
     // from this rule's release: assessments issued before it may sit open in
     // duplicate, and validating the index against them would fail.
+    uniqueIndex("assessment_open_role_assessment_candidate_idx")
+      .on(table.candidateProfileId, table.roleAssessmentId)
+      .where(
+        sql`status not in ('completed', 'declined', 'expired', 'cancelled')`,
+      ),
     uniqueIndex("assessment_open_brief_candidate_idx")
       .on(table.candidateProfileId, table.briefId)
       // Names the closed statuses, so a status added in the same migration

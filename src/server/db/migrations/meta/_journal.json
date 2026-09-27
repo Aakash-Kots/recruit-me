@@ -449,6 +449,13 @@
       "when": 1790530878767,
       "tag": "0063_light_betty_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1790532831012,
+      "tag": "0064_careful_patch",
+      "breakpoints": true
     }
   ]
 }
