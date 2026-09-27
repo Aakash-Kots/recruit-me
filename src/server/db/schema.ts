@@ -318,6 +318,11 @@ export const assessmentFormatEnum = pgEnum("assessment_format", [
   "timed",
 ]);
 
+export const assessmentCollectionReasonEnum = pgEnum(
+  "assessment_collection_reason",
+  ["submitted", "time_expired"],
+);
+
 export const assessmentEvalEnum = pgEnum("assessment_eval", [
   "code_quality",
   "ai_collaboration",
@@ -1354,6 +1359,9 @@ export const assessment = pgTable(
     completedAt: timestamp("completed_at"),
     closedAt: timestamp("closed_at"),
     submissionHeadSha: text("submission_head_sha"),
+    // Who collected the work: the candidate, or the deadline job. Null on rows
+    // submitted before collection was recorded, which read as a submit.
+    collectionReason: assessmentCollectionReasonEnum("collection_reason"),
     provisioningError: text("provisioning_error"),
     issuedByUserId: text("issued_by_user_id").references(() => user.id, {
       onDelete: "set null",
@@ -1921,6 +1929,9 @@ export const assessmentCommit = pgTable(
     // GitHub computes a merge commit's diff against its first parent, so counting
     // it double-counts the branch it merged.
     isMergeCommit: boolean("is_merge_commit").notNull().default(false),
+    // Pushed at or after a timed assessment's deadline, judged by the server's
+    // receipt of the push; written once, on first sighting.
+    afterDeadline: boolean("after_deadline").notNull().default(false),
   },
   (table) => [
     uniqueIndex("assessment_commit_repo_sha_idx").on(
