@@ -33,8 +33,6 @@ import type {
   CopilotActionPreview,
   CopilotMessagePayload,
   ParsedResume,
-  ReasoningGraph,
-  ReasoningOpenThread,
   ResumeRevisionDraft,
   SessionEventPayload,
   SubagentTypeCounts,
@@ -48,11 +46,7 @@ import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
 import type { WebhookDeliveryPayload } from "@/lib/types/webhooks";
-import type {
-  PromptQualityDimensions,
-  ReasoningSessionWatermarks,
-  WorkbenchMetrics,
-} from "@/lib/types/workbench";
+import type { PromptQualityDimensions } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -470,17 +464,6 @@ export const agentMessageRoleEnum = pgEnum("agent_message_role", [
 export const promptScoreStatusEnum = pgEnum("prompt_score_status", [
   "pending",
   "scored",
-  "failed",
-]);
-
-export const reasoningSnapshotTriggerEnum = pgEnum("reasoning_snapshot_trigger", [
-  "scheduled",
-  "final",
-]);
-
-export const reasoningSnapshotStatusEnum = pgEnum("reasoning_snapshot_status", [
-  "pending",
-  "completed",
   "failed",
 ]);
 
@@ -1918,75 +1901,6 @@ export const assessmentCommit = pgTable(
     index("assessment_commit_repo_committed_at_idx").on(
       table.assessmentRepositoryId,
       table.committedAt,
-    ),
-  ],
-);
-
-// One row per reasoning run, append-only. The graph is cumulative: each row holds
-// every node so far, and the next run is handed this row's graph to extend, so a
-// reader takes the latest completed row and older rows are the audit time series.
-// Watermarks are per source because the three sources have no shared clock.
-export const assessmentReasoningSnapshot = pgTable(
-  "assessment_reasoning_snapshot",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    sequence: integer("sequence").notNull(),
-    previousSnapshotId: text("previous_snapshot_id").references(
-      (): AnyPgColumn => assessmentReasoningSnapshot.id,
-      { onDelete: "set null" },
-    ),
-    trigger: reasoningSnapshotTriggerEnum("trigger").notNull(),
-    status: reasoningSnapshotStatusEnum("status").notNull().default("pending"),
-    isFinal: boolean("is_final").notNull().default(false),
-
-    graph: jsonb("graph").$type<ReasoningGraph>().notNull(),
-    narrative: text("narrative").notNull().default(""),
-    openThreads: jsonb("open_threads")
-      .$type<ReasoningOpenThread[]>()
-      .notNull(),
-
-    // Events by receivedAt, transcripts by per-session ordinal, commits by SHA set
-    // plus an integer anchor: three clocks, so three watermarks.
-    throughEventReceivedAt: timestamp("through_event_received_at"),
-    sessionWatermarks: jsonb("session_watermarks")
-      .$type<ReasoningSessionWatermarks>()
-      .notNull(),
-    coveredCommitShas: text("covered_commit_shas").array().notNull(),
-    countedCommitCount: integer("counted_commit_count").notNull().default(0),
-
-    // A frozen copy of the live metrics row at claim time, so every snapshot is a
-    // self-contained point in the analytics time series. Null before the first rollup.
-    metricsSnapshot: jsonb("metrics_snapshot").$type<WorkbenchMetrics | null>(),
-
-    promptVersion: integer("prompt_version").notNull(),
-    // What served the last chunk, never the requested constant.
-    modelId: text("model_id"),
-    chunkCount: integer("chunk_count").notNull().default(0),
-    addedNodeCount: integer("added_node_count").notNull().default(0),
-    droppedNodeCount: integer("dropped_node_count").notNull().default(0),
-    droppedRefCount: integer("dropped_ref_count").notNull().default(0),
-    carriedOverRemainder: boolean("carried_over_remainder")
-      .notNull()
-      .default(false),
-    error: text("error"),
-    claimedAt: timestamp("claimed_at").notNull().defaultNow(),
-    completedAt: timestamp("completed_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    // The race guard: two workers that both compute max+1 cannot both insert.
-    uniqueIndex("assessment_reasoning_snapshot_sequence_idx").on(
-      table.assessmentId,
-      table.sequence,
-    ),
-    index("assessment_reasoning_snapshot_assessment_status_idx").on(
-      table.assessmentId,
-      table.status,
     ),
   ],
 );
