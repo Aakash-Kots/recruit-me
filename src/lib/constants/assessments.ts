@@ -310,6 +310,12 @@ export const ASSESSMENT_MIRRORED_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Completed,
 ];
 
+/** The statuses at which the candidate's work has been collected for review. */
+export const ASSESSMENT_COLLECTED_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Submitted,
+  AssessmentStatus.Completed,
+];
+
 /** Display copy for each assessment status. */
 export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
   [AssessmentStatus.Invited]: "Invited",

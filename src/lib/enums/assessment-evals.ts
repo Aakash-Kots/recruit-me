@@ -132,6 +132,15 @@ export enum EvalMeterSegmentTone {
   Absent = "absent",
 }
 
+// TS-only: a display size, never stored.
+/** How large an eval level meter draws. */
+export enum EvalLevelMeterSize {
+  /** On an eval tile and in its sheet. */
+  Default = "default",
+  /** Inline beside a chip's label. */
+  Compact = "compact",
+}
+
 // TS-only: resolved on the server for display, never stored.
 /** What one stored eval citation points at once it is resolved against the assessment. */
 export enum EvalCitationKind {

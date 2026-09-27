@@ -8,6 +8,8 @@ import {
   AssessmentDeliveredCard,
   AssessmentDeliveredDetail,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
+import { AssessmentEvalBand } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-band";
+import { AssessmentEvalDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-detail";
 import { AssessmentEvidenceTabs } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-evidence-tabs";
 import { AssessmentSectionSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-section-sheet";
 import {
@@ -30,6 +32,7 @@ import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrume
 import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-assessment-detail-sections";
 import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available-workbench";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import type { AssessmentEvalBoard } from "@/lib/types/assessment-evals";
 import type {
   AssessmentBriefDetail,
   AssessmentBusinessDetail,
@@ -57,6 +60,7 @@ type AssessmentDetailBodyProps = {
   dashboardPromise: Promise<AssessmentDashboard>;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
   briefPromise: Promise<AssessmentBriefDetail>;
+  evalsPromise: Promise<AssessmentEvalBoard>;
 };
 
 type EvidenceSectionProps = {
@@ -70,7 +74,7 @@ type EvidenceSectionProps = {
 
 /** One answer card on the board, with the detail its sheet opens onto, if any. */
 type AnswerBoardEntry = {
-  section: AssessmentDetailSection;
+  section: Exclude<AssessmentDetailSection, AssessmentDetailSection.Evals>;
   card: ReactNode;
   detail: ReactNode | null;
 };
@@ -219,11 +223,13 @@ export async function AssessmentDetailBody({
   dashboardPromise,
   pullRequestsPromise,
   briefPromise,
+  evalsPromise,
 }: AssessmentDetailBodyProps) {
-  const [dashboard, pullRequests, brief] = await Promise.all([
+  const [dashboard, pullRequests, brief, evalBoard] = await Promise.all([
     dashboardPromise,
     pullRequestsPromise,
     briefPromise,
+    evalsPromise,
   ]);
   const now = new Date();
   const workbench = pickAvailableWorkbench(dashboard);
@@ -287,7 +293,7 @@ export async function AssessmentDetailBody({
       ),
     },
     ...(showsProcess
-      ? [
+      ? ([
           {
             section: AssessmentDetailSection.Approach,
             card: (
@@ -317,11 +323,12 @@ export async function AssessmentDetailBody({
                 />
               ),
           },
-        ]
+        ] satisfies AnswerBoardEntry[])
       : []),
   ];
   return (
     <div className="flex flex-col gap-10">
+      <AssessmentEvalBand status={detail.status} board={evalBoard} />
       <div className="grid gap-4 lg:grid-cols-2">
         {entries.map((entry, position) => (
           <AssessmentAnswerCardReveal
@@ -361,11 +368,18 @@ export async function AssessmentDetailBody({
         />
       </section>
       <AssessmentSectionSheet
-        panels={entries.flatMap((entry) =>
-          entry.detail === null
-            ? []
-            : [{ section: entry.section, content: entry.detail }],
-        )}
+        panels={[
+          ...entries.flatMap((entry) =>
+            entry.detail === null
+              ? []
+              : [{ section: entry.section, content: entry.detail }],
+          ),
+          ...evalBoard.evals.map((view) => ({
+            section: AssessmentDetailSection.Evals,
+            eval: view.eval,
+            content: <AssessmentEvalDetail view={view} detail={detail} />,
+          })),
+        ]}
       />
     </div>
   );
