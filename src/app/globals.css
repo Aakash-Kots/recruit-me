@@ -135,12 +135,13 @@
   --contrib-3: oklch(0.627 0.157 148.345); /* #30a14e */
   --contrib-4: oklch(0.478 0.112 150.024); /* #216e39 */
   /* The sidebar aliases the app's tokens so it tracks both themes without a
-     second palette; only its surface is its own, a subtle gray under the page. */
-  --sidebar: oklch(0.985 0 0);
+     second palette. Its surface is the canvas the page card floats on, so it
+     and its hover fill sit a step below the card with a faint green cast. */
+  --sidebar: oklch(0.975 0.003 150);
   --sidebar-foreground: var(--card-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--muted);
+  --sidebar-accent: oklch(0.94 0.004 150);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
@@ -253,8 +254,9 @@
   --contrib-3: oklch(0.637 0.178 146.245); /* #26a641 */
   --contrib-4: oklch(0.762 0.212 145.617); /* #39d353 */
 
-  /* The sidebar shares the page surface; its border alone divides the two. */
-  --sidebar: var(--background);
+  /* The canvas drops a step below the page card; hover lifts back above it. */
+  --sidebar: oklch(0.15 0 0);
+  --sidebar-accent: oklch(0.22 0 0);
 
   --segment-track: var(--background);
   --segment-thumb: var(--muted);

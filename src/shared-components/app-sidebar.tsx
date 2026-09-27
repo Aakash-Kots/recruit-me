@@ -102,44 +102,41 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Settings]: Gear,
 };
 
+// The icon grows to 18px beside a label but keeps the primitive's 16px in the
+// collapsed rail, whose 32px buttons leave no room for more.
+const NAV_BUTTON_CLASS_NAME =
+  "h-9 cursor-pointer transition-colors [&>svg]:size-4.5 group-data-[collapsible=icon]:[&>svg]:size-4 [&>svg]:text-muted-foreground data-[active=true]:bg-accent data-[active=true]:hover:bg-accent data-[active=true]:text-accent-foreground data-[active=true]:hover:text-accent-foreground data-[active=true]:font-medium data-[active=true]:[&>svg]:text-primary";
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
 function NavGroupSection({ group, pathname, onNavigate }: NavGroupSectionProps) {
   return (
-    <SidebarGroup className="py-1">
+    <SidebarGroup className="py-1.5">
       {group.label === null ? null : (
-        <SidebarGroupLabel className="font-mono tracking-wider uppercase">
-          {group.label}
-        </SidebarGroupLabel>
+        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
       )}
       <SidebarGroupContent>
-        <SidebarMenu className="gap-px">
+        <SidebarMenu className="gap-0.5">
           {group.items.map((item) => {
             const isActive = isNavItemActive(pathname, item);
             const ItemIcon = NAV_ICONS[item.icon];
 
             return (
               <SidebarMenuItem key={item.href}>
-                {isActive ? (
-                  <span
-                    aria-hidden
-                    className="bg-primary absolute inset-y-1.5 -left-2 w-0.75 rounded-r-sm group-data-[collapsible=icon]:hidden"
-                  />
-                ) : null}
                 <SidebarMenuButton
                   asChild
                   isActive={isActive}
                   tooltip={item.label}
-                  className="data-[active=true]:bg-background data-[active=true]:ring-border [&>svg]:text-muted-foreground data-[active=true]:[&>svg]:text-foreground cursor-pointer data-[active=true]:font-semibold data-[active=true]:ring-1 data-[active=true]:ring-inset"
+                  className={NAV_BUTTON_CLASS_NAME}
                 >
                   <Link
                     href={item.href}
                     aria-current={isActive ? "page" : undefined}
                     onClick={onNavigate}
                   >
-                    <ItemIcon />
+                    <ItemIcon weight={isActive ? "fill" : "regular"} />
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
@@ -168,7 +165,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
   );
 
   return (
-    <SidebarGroup className="py-1">
+    <SidebarGroup className="py-1.5">
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton
@@ -176,7 +173,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
             size="lg"
             isActive={isActive}
             tooltip="Copilot (⌘J)"
-            className="border-border data-[active=true]:bg-background data-[active=true]:ring-border cursor-pointer border data-[active=true]:font-semibold data-[active=true]:ring-1 data-[active=true]:ring-inset"
+            className="bg-background ring-border data-[active=true]:bg-accent data-[active=true]:hover:bg-accent data-[active=true]:text-accent-foreground data-[active=true]:hover:text-accent-foreground cursor-pointer shadow-xs ring-1 transition-colors data-[active=true]:font-medium data-[active=true]:shadow-none data-[active=true]:ring-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:data-[active=true]:bg-accent group-data-[collapsible=icon]:shadow-none group-data-[collapsible=icon]:ring-0"
           >
             <Link
               href={copilotHref}
@@ -184,7 +181,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
               onClick={onNavigate}
             >
               <Sparkle weight="fill" className="text-primary" />
-              <span className="flex-1">Copilot</span>
+              <span className="flex-1 group-data-[collapsible=icon]:hidden">Copilot</span>
               <kbd
                 aria-hidden="true"
                 className="border-border text-muted-foreground shrink-0 rounded-sm border px-1.5 text-xs group-data-[collapsible=icon]:hidden"
@@ -196,7 +193,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
           {isActive ? null : (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-md motion-reduce:hidden"
+              className="pointer-events-none absolute inset-0 rounded-md group-data-[collapsible=icon]:hidden motion-reduce:hidden"
             >
               <BorderBeam
                 size={40}
@@ -219,12 +216,10 @@ function CandidateWorkspacesGroup({
   onNavigate,
 }: CandidateWorkspacesGroupProps) {
   return (
-    <SidebarGroup className="py-1">
-      <SidebarGroupLabel className="font-mono tracking-wider uppercase">
-        Workspaces
-      </SidebarGroupLabel>
+    <SidebarGroup className="py-1.5">
+      <SidebarGroupLabel>Workspaces</SidebarGroupLabel>
       <SidebarGroupContent>
-        <SidebarMenu className="gap-px">
+        <SidebarMenu className="gap-0.5">
           {pendingInvitations.map((invitation) => {
             const label = `Join ${invitation.organizationName}`;
             return (
@@ -232,7 +227,7 @@ function CandidateWorkspacesGroup({
                 <SidebarMenuButton
                   asChild
                   tooltip={label}
-                  className="[&>svg]:text-muted-foreground cursor-pointer"
+                  className={NAV_BUTTON_CLASS_NAME}
                 >
                   <Link
                     href={buildOrgInvitationRoute({ invitationId: invitation.id })}
@@ -249,7 +244,7 @@ function CandidateWorkspacesGroup({
             <SidebarMenuButton
               asChild
               tooltip="Create a workspace"
-              className="[&>svg]:text-muted-foreground cursor-pointer"
+              className={NAV_BUTTON_CLASS_NAME}
             >
               <Link href={AppRoute.OrgNew} onClick={onNavigate}>
                 <Plus />
@@ -274,7 +269,7 @@ export function AppSidebar(props: AppSidebarProps) {
   const closeMobileSidebar = () => setOpenMobile(false);
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
         {props.context === AppShellContext.Candidate ? (
           <WorkspaceSwitcher
@@ -316,7 +311,7 @@ export function AppSidebar(props: AppSidebarProps) {
         ) : null}
       </SidebarContent>
 
-      <SidebarFooter className="border-sidebar-border border-t">
+      <SidebarFooter>
         {props.context === AppShellContext.Candidate ? (
           <AccountMenu
             context={AppShellContext.Candidate}

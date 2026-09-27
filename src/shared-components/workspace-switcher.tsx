@@ -68,7 +68,7 @@ function SwitcherTriggerLabel({ title, subtitle }: SwitcherTriggerLabelProps) {
     <span className="grid min-w-0 flex-1 text-left leading-tight">
       <span className="truncate font-semibold">{title}</span>
       {subtitle === null ? null : (
-        <span className="text-muted-foreground truncate font-mono text-xs">
+        <span className="text-muted-foreground truncate text-xs">
           {subtitle}
         </span>
       )}
@@ -115,7 +115,7 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              className="border-sidebar-border bg-background data-[state=open]:bg-sidebar-accent cursor-pointer border group-data-[collapsible=icon]:border-transparent"
+              className="data-[state=open]:bg-sidebar-accent cursor-pointer"
             >
               {isCandidate ? (
                 <>
