@@ -136,6 +136,17 @@ export const ASSESSMENT_DEADLINE_ENFORCED_FROM = new Date(
 /** How long after a timed deadline or start-by the server still honours a request, in milliseconds. */
 export const ASSESSMENT_DEADLINE_GRACE_MS = 2 * 60 * 1000;
 
+/** Time left at which a timed assessment's countdown warns the candidate to push, in milliseconds. */
+export const ASSESSMENT_COUNTDOWN_WARNING_MS = 15 * 60 * 1000;
+
+/** Time left at which a timed assessment's countdown turns urgent, in milliseconds. */
+export const ASSESSMENT_COUNTDOWN_URGENT_MS = 5 * 60 * 1000;
+
+// The deadline job needs a few seconds after it wakes, so a refresh that lands
+// first sees the old status and asks again after this long.
+/** How often a page past a timed boundary re-asks the server until the status moves, in milliseconds. */
+export const ASSESSMENT_BOUNDARY_POLL_MS = 10 * 1000;
+
 /** The time zone assumed for assessments with no invitation row. */
 export const ASSESSMENT_LEGACY_TIME_ZONE = "UTC";
 
@@ -664,3 +675,9 @@ export const ASSESSMENT_TIME_WINDOW_END_LABELS: Record<AssessmentTimeWindowKind,
   [AssessmentTimeWindowKind.Working]: "Due",
   [AssessmentTimeWindowKind.Delivered]: "Due",
 };
+
+/** What the start of a timed assessment's time bar is labelled, since its clock runs from Start. */
+export const ASSESSMENT_TIMED_WINDOW_START_LABEL = "Started";
+
+/** What the end of a timed assessment's time bar is labelled. */
+export const ASSESSMENT_TIMED_WINDOW_END_LABEL = "Time up";

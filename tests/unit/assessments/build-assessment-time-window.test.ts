@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  AssessmentFormat,
   AssessmentStatus,
   AssessmentTimeWindowKind,
 } from "@/lib/enums/assessments";
@@ -23,6 +24,7 @@ const DUE_AT = new Date("2026-09-30T11:00:00Z");
 
 const IN_PROGRESS: WindowAssessment = {
   status: AssessmentStatus.InProgress,
+  format: AssessmentFormat.TakeHome,
   milestones: {
     invitedAt: INVITED_AT,
     acceptedAt: ACCEPTED_AT,
@@ -113,6 +115,7 @@ describe("buildAssessmentTimeWindow", () => {
     const window = buildAssessmentTimeWindow({
       assessment: {
         status: AssessmentStatus.Invited,
+        format: AssessmentFormat.TakeHome,
         milestones: {
           ...IN_PROGRESS.milestones,
           acceptedAt: null,
@@ -149,6 +152,48 @@ describe("buildAssessmentTimeWindow", () => {
         assessment: { ...IN_PROGRESS, status: AssessmentStatus.Cancelled },
         pullRequestOpenedAts: [],
         now,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("buildAssessmentTimeWindow for a timed assessment", () => {
+  const startedAt = new Date("2026-09-23T14:00:00Z");
+  const timedDueAt = new Date("2026-09-23T15:30:00Z");
+  const timed: WindowAssessment = {
+    ...IN_PROGRESS,
+    format: AssessmentFormat.Timed,
+    milestones: { ...IN_PROGRESS.milestones, startedAt },
+    dueAt: timedDueAt,
+  };
+
+  test("runs from Start rather than acceptance, and says it is timed", () => {
+    expect(
+      buildAssessmentTimeWindow({
+        assessment: timed,
+        pullRequestOpenedAts: [],
+        now: new Date("2026-09-23T14:45:00Z"),
+      }),
+    ).toMatchObject({
+      kind: AssessmentTimeWindowKind.Working,
+      format: AssessmentFormat.Timed,
+      startAt: startedAt,
+      endAt: timedDueAt,
+      elapsedFraction: 0.5,
+      dayNumber: 1,
+      dayCount: 1,
+    });
+  });
+
+  test("has no window before Start is stamped", () => {
+    expect(
+      buildAssessmentTimeWindow({
+        assessment: {
+          ...timed,
+          milestones: { ...timed.milestones, startedAt: null },
+        },
+        pullRequestOpenedAts: [],
+        now: new Date("2026-09-23T14:45:00Z"),
       }),
     ).toBeNull();
   });

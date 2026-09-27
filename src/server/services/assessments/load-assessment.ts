@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
-import { AssessmentClockState } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { isEmptySubmission } from "@/lib/helpers/assessments/is-empty-submission";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
@@ -19,6 +19,7 @@ import type {
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentBrief,
+  assessmentCommit,
   candidateProfile,
   githubAccount,
   lead,
@@ -31,6 +32,7 @@ import {
   findAssessmentForOrganization,
   findAssessmentRepository,
   readAssessmentClock,
+  readAssessmentCollectionReason,
   toAssessmentMilestones,
   toAssessmentRepositoryView,
 } from "@/server/services/assessments/helpers";
@@ -116,12 +118,24 @@ export async function loadBusinessAssessment({
     : [];
 
   const repository = await findAssessmentRepository({ assessmentId, database });
+  const [lateCommits] = repository
+    ? await database
+        .select({ total: count() })
+        .from(assessmentCommit)
+        .where(
+          and(
+            eq(assessmentCommit.assessmentRepositoryId, repository.id),
+            eq(assessmentCommit.afterDeadline, true),
+          ),
+        )
+    : [];
   const { clock, invitation } = await readAssessmentClock({
     row,
     now: new Date(),
     database,
   });
   const status = toAssessmentStatus(row.status);
+  const format = toAssessmentFormat(row.format);
 
   return {
     id: row.id,
@@ -136,14 +150,17 @@ export async function loadBusinessAssessment({
     candidateImage: candidate?.image ?? null,
     disclosureVersion: row.disclosureVersion,
     environment: toAssessmentEnvironment(row.environment),
+    format,
     dueAt: row.dueAt,
     startBy: row.startBy,
-    isOverdue: clock === AssessmentClockState.DeadlinePassed,
+    isOverdue: isAssessmentOverdue({ format, clock }),
     submissionHeadSha: row.submissionHeadSha,
     isEmptySubmission: isEmptySubmission({
       submissionHeadSha: row.submissionHeadSha,
       baselineSha: repository?.baselineSha ?? null,
     }),
+    collectionReason: readAssessmentCollectionReason(row),
+    afterDeadlineCommitCount: lateCommits?.total ?? 0,
     provisioningError: row.provisioningError,
     milestones: toAssessmentMilestones(row),
     repository: repository ? toAssessmentRepositoryView(repository) : null,
@@ -208,6 +225,7 @@ export async function loadCandidateAssessment({
   });
   const status = toAssessmentStatus(row.status);
   const environment = toAssessmentEnvironment(row.environment);
+  const format = toAssessmentFormat(row.format);
 
   return {
     id: row.id,
@@ -218,14 +236,17 @@ export async function loadCandidateAssessment({
     expectedHours: brief.expectedHours,
     deadlineDays: brief.deadlineDays,
     dueAt: row.dueAt,
-    isOverdue: clock === AssessmentClockState.DeadlinePassed,
+    isOverdue: isAssessmentOverdue({ format, clock }),
     invitationExpiresAt: invitation?.expiresAt ?? null,
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     environment,
-    format: toAssessmentFormat(row.format),
+    format,
     timeLimitMinutes: row.timeLimitMinutes,
     startWindowHours: row.startWindowHours,
     startBy: row.startBy,
+    startedAt: row.startedAt,
+    submittedAt: row.submittedAt,
+    collectionReason: readAssessmentCollectionReason(row),
     startEligibility: resolveStartEligibility({
       status,
       startBy: row.startBy,

@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
+import { AssessmentListTiming } from "@/app/org/[orgSlug]/assessments/components/assessment-list-timing";
+import {
+  AssessmentFormat,
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -27,10 +32,12 @@ export function AssessmentListRow({
   assessment,
   hasBriefTitle,
 }: AssessmentListRowProps) {
+  const isTimed = assessment.format === AssessmentFormat.Timed;
+  // A timed row's due instant is its timing line's to show, with the time left.
   const deadline =
     assessment.status === AssessmentStatus.Ready && assessment.startBy !== null
       ? `start by ${formatCalendarDate(assessment.startBy)}`
-      : assessment.dueAt === null
+      : assessment.dueAt === null || isTimed
         ? null
         : `due ${formatCalendarDate(assessment.dueAt)}`;
   const meta = [hasBriefTitle ? assessment.briefTitle : null, deadline].filter(
@@ -54,6 +61,7 @@ export function AssessmentListRow({
             {meta.join(" · ")}
           </span>
         )}
+        {isTimed ? <AssessmentListTiming assessment={assessment} /> : null}
       </div>
       <AssessmentStatusLabel
         status={assessment.status}

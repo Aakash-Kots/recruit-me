@@ -243,6 +243,7 @@ export async function AssessmentDetailBody({
   const timeWindow = buildAssessmentTimeWindow({
     assessment: {
       status: detail.status,
+      format: detail.format,
       milestones: detail.milestones,
       dueAt: detail.dueAt,
       invitationExpiresAt: detail.invitation?.expiresAt ?? null,
@@ -277,6 +278,8 @@ export async function AssessmentDetailBody({
         <AssessmentDeliveredCard
           delivery={describeDelivery({
             status: detail.status,
+            format: detail.format,
+            collectionReason: detail.collectionReason,
             timeWindow,
             submittedCommit,
             isEmptySubmission: detail.isEmptySubmission,

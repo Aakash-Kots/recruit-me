@@ -376,9 +376,11 @@ function assessmentSummary(
     expectedHours: 4,
     candidateName: "Priya Shah",
     environment: AssessmentEnvironment.Workbench,
+    format: AssessmentFormat.TakeHome,
     dueAt: new Date("2026-10-01T17:00:00.000Z"),
     startBy: null,
     isOverdue: false,
+    collectionReason: null,
     invitationExpiresAt: null,
     displayTimeZone: "Europe/London",
     milestones: {

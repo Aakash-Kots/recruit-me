@@ -1,11 +1,17 @@
 import {
   ASSESSMENT_TIME_WINDOW_END_LABELS,
   ASSESSMENT_TIME_WINDOW_START_LABELS,
+  ASSESSMENT_TIMED_WINDOW_END_LABEL,
+  ASSESSMENT_TIMED_WINDOW_START_LABEL,
 } from "@/lib/constants/assessments";
-import { AssessmentTimeWindowKind } from "@/lib/enums/assessments";
+import {
+  AssessmentFormat,
+  AssessmentTimeWindowKind,
+} from "@/lib/enums/assessments";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
 import type { AssessmentTimeWindow } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
@@ -36,17 +42,23 @@ export function AssessmentTimeWindowBar({
     isOverrun,
     pullRequestFractions,
   } = timeWindow;
-  const isLate = isOverrun && kind !== AssessmentTimeWindowKind.Delivered;
+  const isTimed = timeWindow.format === AssessmentFormat.Timed;
+  // A timed window runs out rather than runs late: the server collects at time-up.
+  const isLate =
+    !isTimed && isOverrun && kind !== AssessmentTimeWindowKind.Delivered;
+  const startLabel = isTimed
+    ? `${ASSESSMENT_TIMED_WINDOW_START_LABEL} ${formatTimeOfDay({ value: startAt, timeZone: displayTimeZone })}`
+    : `${ASSESSMENT_TIME_WINDOW_START_LABELS[kind]} ${formatCalendarDate(startAt)}`;
+  const endLabel = isTimed
+    ? ASSESSMENT_TIMED_WINDOW_END_LABEL
+    : ASSESSMENT_TIME_WINDOW_END_LABELS[kind];
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-xs">
-        <span>
-          {ASSESSMENT_TIME_WINDOW_START_LABELS[kind]}{" "}
-          {formatCalendarDate(startAt)}
-        </span>
+        <span>{startLabel}</span>
         <span className={cn(isLate && "text-destructive")}>
-          {ASSESSMENT_TIME_WINDOW_END_LABELS[kind]}{" "}
+          {endLabel}{" "}
           {formatDateTime({ value: endAt, timeZone: displayTimeZone })}
         </span>
       </div>
