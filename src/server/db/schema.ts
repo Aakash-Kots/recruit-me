@@ -818,7 +818,7 @@ export const roleAssessment = pgTable(
     // Where the candidate works.
     environment: assessmentEnvironmentEnum("environment")
       .notNull()
-      .default("local"),
+      .default("own_harness"),
     // Take-home or timed. A timed assessment's `expectedHours` is derived from
     // its time limit and its `deadlineDays` is never read.
     format: assessmentFormatEnum("format").notNull().default("take_home"),

@@ -435,6 +435,13 @@
       "when": 1790500576423,
       "tag": "0061_wealthy_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1790528325868,
+      "tag": "0062_sloppy_stick",
+      "breakpoints": true
     }
   ]
 }

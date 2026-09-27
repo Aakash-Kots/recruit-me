@@ -1,0 +1,1 @@
+ALTER TABLE "role_assessment" ALTER COLUMN "environment" SET DEFAULT 'own_harness';
