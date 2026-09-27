@@ -6,8 +6,14 @@
 /* Maps CSS vars onto Tailwind utilities. `inline` keeps the var() reference
    live at the use site so `.dark` overrides resolve without regenerating. */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
+
+  /* The UI leans on small text, so the smallest step gets half a pixel and both
+     small steps get looser lines. */
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm--line-height: 1.375rem;
 
   /* Remapped from shadcn's formula so buttons, inputs and boxes share 6px and
      menus get 8px, matching the GitHub look. */
@@ -135,12 +141,13 @@
   --contrib-3: oklch(0.627 0.157 148.345); /* #30a14e */
   --contrib-4: oklch(0.478 0.112 150.024); /* #216e39 */
   /* The sidebar aliases the app's tokens so it tracks both themes without a
-     second palette; only its surface is its own, a subtle gray under the page. */
-  --sidebar: oklch(0.985 0 0);
+     second palette. Its surface is the canvas the page card floats on, so it
+     and its hover fill sit a step below the card with a faint green cast. */
+  --sidebar: oklch(0.975 0.003 150);
   --sidebar-foreground: var(--card-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--muted);
+  --sidebar-accent: oklch(0.94 0.004 150);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
@@ -253,8 +260,9 @@
   --contrib-3: oklch(0.637 0.178 146.245); /* #26a641 */
   --contrib-4: oklch(0.762 0.212 145.617); /* #39d353 */
 
-  /* The sidebar shares the page surface; its border alone divides the two. */
-  --sidebar: var(--background);
+  /* The canvas drops a step below the page card; hover lifts back above it. */
+  --sidebar: oklch(0.15 0 0);
+  --sidebar-accent: oklch(0.22 0 0);
 
   --segment-track: var(--background);
   --segment-thumb: var(--muted);
@@ -321,6 +329,13 @@
 
   body {
     @apply bg-background text-foreground;
+    /* Inter's open digits (ss01) and single-storey a (cv11) read cleaner in dense data. */
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.015em;
   }
 }
 

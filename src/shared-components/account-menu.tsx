@@ -188,7 +188,7 @@ export function AccountMenu(props: AccountMenuProps) {
               />
               <span className="grid min-w-0 flex-1 text-left leading-tight">
                 <span className="truncate font-semibold">{account.name}</span>
-                <span className="text-muted-foreground truncate font-mono text-xs">
+                <span className="text-muted-foreground truncate text-xs">
                   {account.email}
                 </span>
               </span>

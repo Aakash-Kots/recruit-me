@@ -74,7 +74,7 @@ export async function CopilotPanel({
   return (
     <div
       data-layout="full-bleed"
-      className="flex h-[calc(100svh-3.25rem)] flex-col"
+      className="flex h-[calc(100svh-3.25rem)] flex-col md:h-[calc(100svh-4.25rem-2px)]"
     >
       <BreadcrumbTrailSetter items={COPILOT_BREADCRUMBS} />
       {/* Keyed by thread so opening another tab or History row always starts a clean

@@ -73,7 +73,9 @@ export function AppShell(props: AppShellProps) {
           activeWorkspace={props.activeWorkspace}
         />
       )}
-      <SidebarInset className="min-w-0">
+      {/* On desktop the page is a card that scrolls inside itself, so its rounded
+          top edge and the sticky header stay put over the sidebar canvas. */}
+      <SidebarInset className="md:border-border min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:border">
         <AppShellHeader navGroups={navGroups} root={root} />
         <div className="flex-1 px-4 py-6 has-data-[layout=full-bleed]:p-0 sm:px-6">
           <div className="mx-auto w-full max-w-[120rem] has-data-[layout=full-bleed]:max-w-none">
