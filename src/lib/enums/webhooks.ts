@@ -7,7 +7,6 @@
 /** Who sent a logged webhook delivery. */
 export enum WebhookProvider {
   Github = "github",
-  CalCom = "cal_com",
 }
 
 /** Mirrors the `webhook_delivery_status` pgEnum. */

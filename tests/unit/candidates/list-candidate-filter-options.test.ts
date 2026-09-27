@@ -17,14 +17,14 @@ const CANDIDATES = [
     name: "Ada Lovelace",
     leads: [
       buildLead({ leadId: "ada-1", roleName: "Platform", stageName: "Take-home" }),
-      buildLead({ leadId: "ada-2", roleName: "Backend", stageName: "Intro call" }),
+      buildLead({ leadId: "ada-2", roleName: "Backend", stageName: "Phone screen" }),
     ],
   }),
   buildWorkspaceCandidate({
     id: "grace",
     name: "Grace Hopper",
     leads: [
-      buildLead({ leadId: "grace-1", roleName: "Backend", stageName: "Intro call" }),
+      buildLead({ leadId: "grace-1", roleName: "Backend", stageName: "Phone screen" }),
       buildLead({
         leadId: "grace-2",
         roleName: "Design",
@@ -49,7 +49,7 @@ describe("listCandidateFilterOptions", () => {
       }),
     ).toEqual({
       roleNames: ["Backend", "Platform"],
-      stageNames: ["Intro call", "Take-home"],
+      stageNames: ["Phone screen", "Take-home"],
     });
   });
 

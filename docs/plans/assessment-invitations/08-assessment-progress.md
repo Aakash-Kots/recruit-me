@@ -310,7 +310,6 @@ Steps:
 ```ts
 export const webhookProviderEnum = pgEnum("webhook_provider", [
   "github",
-  "cal_com",
   "resend",
 ]);
 

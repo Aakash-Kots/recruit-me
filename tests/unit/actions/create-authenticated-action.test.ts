@@ -16,11 +16,11 @@ vi.mock("@/server/auth", () => ({
 /* Constants */
 // /////////////////////////////////////////////
 
-const MEETING_LINK_MESSAGE = "That does not look like a meeting link";
+const PORTFOLIO_LINK_MESSAGE = "That does not look like a portfolio link";
 
-const MEETING_LINK_SCHEMA = z.object({
+const PORTFOLIO_LINK_SCHEMA = z.object({
   label: z.string().min(1, "Give the link a name"),
-  url: z.url(MEETING_LINK_MESSAGE),
+  url: z.url(PORTFOLIO_LINK_MESSAGE),
 });
 
 // /////////////////////////////////////////////
@@ -33,47 +33,47 @@ describe("createAuthenticatedAction", () => {
   });
 
   test("a validation failure carries the schema's message, not the issue JSON", async () => {
-    const saveMeetingLink = createAuthenticatedAction({
-      schema: MEETING_LINK_SCHEMA,
+    const savePortfolioLink = createAuthenticatedAction({
+      schema: PORTFOLIO_LINK_SCHEMA,
       handler: async ({ input }) => input,
     });
 
-    const result = await saveMeetingLink({ label: "Room", url: "not a url" });
+    const result = await savePortfolioLink({ label: "Portfolio", url: "not a url" });
 
     expect(result).toEqual({
       ok: false,
-      error: { code: "VALIDATION_ERROR", message: MEETING_LINK_MESSAGE },
+      error: { code: "VALIDATION_ERROR", message: PORTFOLIO_LINK_MESSAGE },
     });
   });
 
   test("with several failures, every issue's message is named", async () => {
-    const saveMeetingLink = createAuthenticatedAction({
-      schema: MEETING_LINK_SCHEMA,
+    const savePortfolioLink = createAuthenticatedAction({
+      schema: PORTFOLIO_LINK_SCHEMA,
       handler: async ({ input }) => input,
     });
 
-    const result = await saveMeetingLink({ label: "", url: "not a url" });
+    const result = await savePortfolioLink({ label: "", url: "not a url" });
 
     expect(result).toEqual({
       ok: false,
       error: {
         code: "VALIDATION_ERROR",
-        message: `Give the link a name. ${MEETING_LINK_MESSAGE}`,
+        message: `Give the link a name. ${PORTFOLIO_LINK_MESSAGE}`,
       },
     });
   });
 
   test("valid input reaches the handler", async () => {
-    const saveMeetingLink = createAuthenticatedAction({
-      schema: MEETING_LINK_SCHEMA,
+    const savePortfolioLink = createAuthenticatedAction({
+      schema: PORTFOLIO_LINK_SCHEMA,
       handler: async ({ input }) => input.label,
     });
 
-    const result = await saveMeetingLink({
-      label: "Room",
-      url: "https://zoom.us/j/1",
+    const result = await savePortfolioLink({
+      label: "Portfolio",
+      url: "https://example.com/portfolio",
     });
 
-    expect(result).toEqual({ ok: true, data: "Room" });
+    expect(result).toEqual({ ok: true, data: "Portfolio" });
   });
 });

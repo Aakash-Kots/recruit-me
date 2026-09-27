@@ -1,6 +1,6 @@
 # Company review and admin pages
 
-This doc covers the workspace pages where a company writes briefs, reviews assessments, reads the workbench event log, lists calls, and manages members and settings. None of these pages has its own storyboard frame, so each is translated with the patterns in `storyboard.html#kit`, and the assessment detail page borrows the issue-style layout from `storyboard.html#lead`. Research comes from `trace/04-company-review-admin.md`, checked against the source.
+This doc covers the workspace pages where a company writes briefs, reviews assessments, reads the workbench event log, and manages members and settings. None of these pages has its own storyboard frame, so each is translated with the patterns in `storyboard.html#kit`, and the assessment detail page borrows the issue-style layout from `storyboard.html#lead`. Research comes from `trace/04-company-review-admin.md`, checked against the source.
 
 Every page here sits inside the shared sidebar shell and gets a breadcrumb header from it. Where a page has a "Back to …" link today, the breadcrumb replaces it.
 
@@ -12,9 +12,8 @@ Every page here sits inside the shared sidebar shell and gets a breadcrumb heade
 | 2 | `ui-briefs` | `/briefs` list box, `/briefs/[briefId]` editor with preview, `loading.tsx` for both | `ui-kit`, `ui-shell` |
 | 3 | `ui-assessment-review` | `/assessments` list box, `/assessments/[assessmentId]` issue-style detail page, `loading.tsx` for both | 1 |
 | 4 | `ui-assessment-events` | `/assessments/[assessmentId]/events` as a terminal log with filter bar and pagination | `ui-kit`, `ui-shell` |
-| 5 | `ui-calls-list` | `/calls` list box with status labels | `ui-kit`, `ui-shell` |
-| 6 | `ui-members` | `/members`: member list, invitations and join links as three list boxes | `ui-kit`, `ui-shell` |
-| 7 | `ui-settings` | `/settings`: General, Meeting links and GitHub boxes | `ui-kit`, `ui-shell` |
+| 5 | `ui-members` | `/members`: member list, invitations and join links as three list boxes | `ui-kit`, `ui-shell` |
+| 6 | `ui-settings` | `/settings`: General and GitHub boxes | `ui-kit`, `ui-shell` |
 
 ## Decisions needed
 
@@ -359,49 +358,6 @@ Setup: workbench assessment (c) from the detail page with events from all three 
 
 ---
 
-## `/org/[orgSlug]/calls` — Calls
-
-### Today
-A server panel lists every call in the workspace in two cards: "Open" (status Scheduled) and "Closed out" (everything else, reversed so the latest is first), each with its own empty copy. A row shows "<kind> with <candidate>" linking to the lead, the pipeline, local date and time, duration, a "Join" external link while scheduled, and a status badge. Scheduling, rescheduling, completing and cancelling all live on the lead page.
-Key files: `calls/page.tsx`, `calls/components/calls-panel.tsx`, shared `local-date-time.tsx`.
-
-### Calls
-| Call | Kind | Source | In the new UI |
-|---|---|---|---|
-| `requireWorkspace` | RSC read | `src/server/organizations.ts` | kept |
-| `listOrganizationCalls` | RSC read | `src/server/services/calls/list-organization-calls.ts` | kept |
-| "Join" → `call.meetingUrl` | external link | `calls-panel.tsx` | kept |
-
-### Target
-Kit patterns: page header, list box with open/closed toggle, status labels (call row in the kit), empty state.
-- **Page header:** "Calls". Crumbs: `workspace / Calls`.
-- **One list box.** Header toggle: "N Open · N Closed out", client-side, defaulting to Open.
-- **Row:** a video icon; "Technical call with Maya Okafor" linking to the lead; meta line (mono, muted) with pipeline · local date and time · "45 minutes" · participant names · "scheduled by <name>" when present. On the right: "Join" as a small button with a new-tab icon (Scheduled only) and a status label: Scheduled green; a Scheduled call whose end time (`scheduledAt` + `durationMinutes`) has passed shows amber "No outcome" (same rule as the overview's "Needs your attention"); Completed purple; No-show red; Cancelled gray. Closed rows with a `summary` show it as a two-line muted clamp.
-- **Empty per toggle:** today's copy ("No calls are booked. Schedule one from a lead." / "Nothing has been closed out yet.").
-- **`loading.tsx`:** skeleton rows.
-
-### Changes
-- **UI work:** List box and client toggle over the two arrays already split in `calls-panel.tsx`. Render `participants`, `scheduledByName` and `summary`, which `CallView` already carries. Compute "No outcome" at render from the call's end time (`scheduledAt` + `durationMinutes`), not from `scheduledAt` alone. Order unchanged.
-- **Later:** completing or cancelling a call from this list: completion's move-lead step needs pipeline stages that `listOrganizationCalls` doesn't return, and both are lead-page flows today.
-
-### Bugs closed
-None.
-
-### QA
-Setup: calls in Scheduled (future), Scheduled whose end time has passed, Scheduled still within its duration (start time passed, end time not yet), Completed with a summary, Cancelled and No-show, across two pipelines; one call whose scheduler has left the workspace; a member account.
-1. [ ] Open `/calls` → Open selected; counts correct.
-2. [ ] Future scheduled call → green Scheduled label and a Join button that opens the meeting URL in a new tab.
-3. [ ] Scheduled call whose end time (`scheduledAt` + `durationMinutes`) has passed → amber "No outcome" and Join still offered; a scheduled call still within its duration (start passed, end not yet) stays green Scheduled.
-4. [ ] Row title links to the lead page.
-5. [ ] Meta line shows pipeline, local time (UTC first paint, then local), duration pluralised, participants and "scheduled by"; the departed scheduler's call omits "scheduled by".
-6. [ ] Closed out → rows latest first; Completed purple with summary, No-show red, Cancelled gray; no Join buttons.
-7. [ ] Empty Open and empty Closed each show their copy.
-8. [ ] As a member → same page.
-9. [ ] Throttle the network → skeleton rows.
-10. [ ] Both themes checked; keyboard focus visible on the toggle, row links and Join; no console errors.
-
----
-
 ## `/org/[orgSlug]/members` — Members
 
 ### Today
@@ -494,14 +450,13 @@ Setup: workspace with two owners (O1, O2), one admin (A), two members (M1, M2); 
 ## `/org/[orgSlug]/settings` — Settings
 
 ### Today
-Owners and admins only; members are redirected to the workspace root, and the sidebar hides the link for them. Three cards: General (rename the workspace; the URL is read-only); Meeting links (add a link with name, URL and service; per row Make default, inline Edit with Save or Cancel, and Delete with a confirm dialog; the default first, then alphabetical); and GitHub (install facts or "Not connected.", "Connect GitHub" or "Reconfigure on GitHub", which sends the whole page to GitHub, and "Disconnect" with a confirm dialog). A `?github=` outcome from the setup route shows as an alert whenever the param is present.
-Key files: `settings/page.tsx`, `src/app/org/[orgSlug]/components/settings-panel.tsx`, `workspace-settings-form.tsx`, `call-link-editor.tsx`, `github-installation-panel.tsx`; the return route is `src/app/api/github/setup/route.ts`.
+Owners and admins only; members are redirected to the workspace root, and the sidebar hides the link for them. Two cards: General (rename the workspace; the URL is read-only) and GitHub (install facts or "Not connected.", "Connect GitHub" or "Reconfigure on GitHub", which sends the whole page to GitHub, and "Disconnect" with a confirm dialog). A `?github=` outcome from the setup route shows as an alert whenever the param is present.
+Key files: `settings/page.tsx`, `src/app/org/[orgSlug]/components/settings-panel.tsx`, `workspace-settings-form.tsx`, `github-installation-panel.tsx`; the return route is `src/app/api/github/setup/route.ts`.
 
 | Action | Owner | Admin | Member |
 |---|---|---|---|
 | Open settings, see the nav link | yes | yes | redirected; link hidden |
 | Rename workspace | yes | yes | — |
-| Add, edit, make default, delete meeting links | yes | yes | — |
 | Connect, reconfigure, disconnect GitHub | yes | yes | — |
 
 ### Calls
@@ -509,29 +464,18 @@ Key files: `settings/page.tsx`, `src/app/org/[orgSlug]/components/settings-panel
 |---|---|---|---|
 | `requireWorkspaceRole(slug, ORGANIZATION_MANAGER_ROLES)` | RSC read | `src/server/organizations.ts` | kept |
 | Member sent to `/org/[orgSlug]` | redirect | `src/server/organizations.ts` | kept |
-| `listCallLinks` | RSC read | `src/server/services/calls/list-call-links.ts` | kept |
 | `findGithubInstallation` | RSC read | `src/server/services/github-app/find-installation.ts` | kept |
 | `toGithubConnectOutcome(searchParams.github)` | RSC read | `settings/page.tsx` | kept |
 | `updateWorkspace` → `updateOrganization` | server action | `actions.ts` | kept |
-| `saveCallLink` → `upsertCallLink` | server action | `actions.ts` | kept |
-| `makeCallLinkDefault` → `setDefaultCallLink` | server action | `actions.ts` | kept |
-| `removeCallLink` → `deleteCallLink` | server action | `actions.ts` | kept |
 | `beginGithubInstallation` (signs state, sets nonce cookie) | server action | `actions.ts` | kept |
 | `window.location.assign(installUrl)` to GitHub | redirect | `github-installation-panel.tsx` | kept |
 | GitHub returns to `/api/github/setup`, which redirects to settings with `?github=` | API route | `src/app/api/github/setup/route.ts` | kept |
 | `disconnectGithub` → `disconnectGithubInstallation` | server action | `actions.ts` | kept |
 
 ### Target
-Kit patterns: page header, settings-form boxes (header row with title and description, body, footer row with actions), list box for meeting links, banners, status labels. The one primary button is "Connect GitHub"; Save buttons use the bordered default.
+Kit patterns: page header, settings-form boxes (header row with title and description, body, footer row with actions), banners, status labels. The one primary button is "Connect GitHub"; Save buttons use the bordered default.
 - **Page header:** "Settings". Crumbs: `workspace / Settings`.
 - **Box "General":** Name input; URL as a read-only mono input. Footer: error alert and "Save", disabled until the trimmed name differs from the saved one.
-- **List box "Meeting links":**
-  - Header with title and description.
-  - First section: the add form (Name, Link, Service) with "Save link", disabled until name and link are filled.
-  - Rows: label with a "Default" tag label, then mono `Zoom · https://…`. Actions: "Make default" (hidden on the default), "Edit", "Delete" (`danger`, confirm dialog).
-  - Edit turns the row into the same three fields with Save and Cancel.
-  - Empty row: "No meeting links saved".
-  - The error alert sits under the add form.
 - **Box "GitHub":**
   - Outcome banner at the top: Connected green, RequestPending amber, StateMissing and Failed red. It is dismissible, and on mount it clears `?github=` with `router.replace`, so a reload doesn't repeat it.
   - Body: "Not connected." or the installation facts: account login, status label (Connected green, Suspended on GitHub amber, Uninstalled on GitHub red), mono `Organization · installation 123`, and granted permissions as mono `contents: write` tags.
@@ -539,41 +483,31 @@ Kit patterns: page header, settings-form boxes (header row with title and descri
 
 ### Changes
 - **UI work:**
-  - Restyle the three cards as kit boxes.
-  - In `CallLinkRow`, keep the row in edit mode until `saveCallLink` succeeds. Today it closes before the result, and a failed edit loses the typed values.
+  - Restyle the two cards as kit boxes.
   - Map outcome and installation status to banner and label colours per the status rule. RequestPending is amber, not destructive.
   - Clear the `github` param after showing the banner.
   - The confirm dialogs keep a busy state until their action resolves.
 - **Later:** none.
 
 ### Bugs closed
-UI-014 (meeting-link edit closes before save returns) and UI-015 (GitHub "approval pending" shown as an error). Also fixes the outcome banner repeating on reload.
+UI-015 (GitHub "approval pending" shown as an error). Also fixes the outcome banner repeating on reload.
 
 ### QA
-Setup: an owner and an admin; a member; a GitHub App in test mode with an org you can install on (and one where install needs owner approval); two or more meeting links, one default.
+Setup: an owner and an admin; a member; a GitHub App in test mode with an org you can install on (and one where install needs owner approval).
 1. [ ] As a member, the sidebar has no Settings link; visiting `/settings` redirects to `/org/[orgSlug]`.
 2. [ ] As the owner, General shows the name and the read-only URL; "Save" disabled.
 3. [ ] Change the name → "Save" enabled → "Saving…" → saved; button disables again; the switcher and breadcrumb show the new name after refresh.
 4. [ ] Change the name to only surrounding spaces of the same name → "Save" stays disabled.
 5. [ ] Clear the name and save → red alert; typed value stays.
 6. [ ] Try to edit the URL field → read-only.
-7. [ ] Meeting links: "Save link" disabled until name and link filled; save → row appears in order (default first, then A–Z); add form clears.
-8. [ ] Save a link with an invalid URL → red alert; form keeps values.
-9. [ ] "Make default" on another link → Default tag moves at once and the list reorders; reload confirms. Failure → previous default restored, alert shown.
-10. [ ] "Edit" → fields prefilled; Save disabled if name or link blank; "Cancel" restores the row unchanged.
-11. [ ] "Edit" → change the link → Save → row updates; reload confirms.
-12. [ ] "Edit" → enter an invalid URL → Save → alert shows and the row stays in edit mode with the typed values (fixed behaviour).
-13. [ ] "Delete" → dialog "Forget this link?" → "Keep it" closes, no change → "Delete" → row removed; reload confirms. Failure → row returns, alert shown.
-14. [ ] No links → "No meeting links saved".
-15. [ ] While any link action is busy, row buttons disable.
-16. [ ] GitHub not connected: "Not connected." and "Connect GitHub"; no Disconnect.
-17. [ ] "Connect GitHub" → busy → browser goes to GitHub's install page; complete the install → back on settings with a green banner; the URL no longer has `?github=`; reload shows no banner.
-18. [ ] Connected: account login, green Connected label, account type and installation id, permissions listed; button reads "Reconfigure on GitHub".
-19. [ ] Install on an account that needs owner approval → amber banner with the pending copy.
-20. [ ] Visit `/settings?github=failed` and `?github=state_missing` → red banners with their copy; `?github=nonsense` → no banner.
-21. [ ] Dismiss a banner → it hides.
-22. [ ] Suspend the App on GitHub (webhook updates status) → amber "Suspended on GitHub" label; "Connect" reads "Connect GitHub"; Disconnect still offered.
-23. [ ] "Disconnect" → dialog names the account → "Keep it" closes → "Disconnect" → busy → "Not connected." and the App is uninstalled on GitHub. Failure → red alert, facts unchanged.
-24. [ ] `beginGithubInstallation` failure (stop the network) → red alert; button re-enabled.
-25. [ ] As an admin → every step above behaves the same.
-26. [ ] Both themes checked; keyboard focus visible on every input, Select, row action, banner dismiss and dialog button; no console errors.
+7. [ ] GitHub not connected: "Not connected." and "Connect GitHub"; no Disconnect.
+8. [ ] "Connect GitHub" → busy → browser goes to GitHub's install page; complete the install → back on settings with a green banner; the URL no longer has `?github=`; reload shows no banner.
+9. [ ] Connected: account login, green Connected label, account type and installation id, permissions listed; button reads "Reconfigure on GitHub".
+10. [ ] Install on an account that needs owner approval → amber banner with the pending copy.
+11. [ ] Visit `/settings?github=failed` and `?github=state_missing` → red banners with their copy; `?github=nonsense` → no banner.
+12. [ ] Dismiss a banner → it hides.
+13. [ ] Suspend the App on GitHub (webhook updates status) → amber "Suspended on GitHub" label; "Connect" reads "Connect GitHub"; Disconnect still offered.
+14. [ ] "Disconnect" → dialog names the account → "Keep it" closes → "Disconnect" → busy → "Not connected." and the App is uninstalled on GitHub. Failure → red alert, facts unchanged.
+15. [ ] `beginGithubInstallation` failure (stop the network) → red alert; button re-enabled.
+16. [ ] As an admin → every step above behaves the same.
+17. [ ] Both themes checked; keyboard focus visible on every input, button, banner dismiss and dialog control; no console errors.

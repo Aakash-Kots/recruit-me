@@ -11,7 +11,7 @@ describe("toFilterToken", () => {
   });
 
   test("collapses a run of spaces into a single dash", () => {
-    expect(toFilterToken("Intro call")).toBe("intro-call");
+    expect(toFilterToken("Phone screen")).toBe("phone-screen");
   });
 
   test("collapses a run of commas into a single dash", () => {

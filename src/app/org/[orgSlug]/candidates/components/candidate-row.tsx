@@ -1,6 +1,4 @@
-import { VideoCamera } from "@phosphor-icons/react";
 import Link from "next/link";
-import { CALL_KIND_LABELS } from "@/lib/constants/calls";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
 import { DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
@@ -13,12 +11,10 @@ import {
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type {
   WorkspaceCandidate,
-  WorkspaceCandidateCall,
   WorkspaceCandidateLead,
 } from "@/lib/types/candidates";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { ListBoxRow } from "@/shared-components/list-box";
-import { LocalDateTime } from "@/shared-components/local-date-time";
 import { StageIndicator } from "@/shared-components/stage-indicator";
 import { StatusLabel } from "@/shared-components/status-label";
 import { UserAvatar } from "@/shared-components/user-avatar";
@@ -40,10 +36,6 @@ type CandidateLeadLineProps = {
 type CandidateAssessmentLinkProps = {
   orgSlug: string;
   assessment: AssessmentSummary;
-};
-
-type CandidateNextCallProps = {
-  call: WorkspaceCandidateCall;
 };
 
 // /////////////////////////////////////////////
@@ -95,22 +87,13 @@ function CandidateAssessmentLink({ orgSlug, assessment }: CandidateAssessmentLin
   );
 }
 
-function CandidateNextCall({ call }: CandidateNextCallProps) {
-  return (
-    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-      <VideoCamera aria-hidden className="size-3.5 shrink-0" />
-      {CALL_KIND_LABELS[call.kind]} · <LocalDateTime value={call.scheduledAt} />
-    </span>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** One tracked person: who they are, their latest assessment and next call, and a line per lead. */
+/** One tracked person: who they are, their latest assessment, and a line per lead. */
 export function CandidateRow({ orgSlug, entry }: CandidateRowProps) {
-  const { candidate, leads, latestAssessment, nextCall } = entry;
+  const { candidate, leads, latestAssessment } = entry;
   const facts = [candidate.headline, candidate.location].filter(
     (fact): fact is string => fact !== null && fact.length > 0,
   );
@@ -139,7 +122,6 @@ export function CandidateRow({ orgSlug, entry }: CandidateRowProps) {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-3">
-            {nextCall === null ? null : <CandidateNextCall call={nextCall} />}
             {latestAssessment === null ? null : (
               <CandidateAssessmentLink orgSlug={orgSlug} assessment={latestAssessment} />
             )}

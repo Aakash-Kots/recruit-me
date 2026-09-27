@@ -156,7 +156,7 @@ components/
 
 **The PR table links to GitHub.** The company already has access to the repository; the platform shows the shape and points at the substance.
 
-Completing a review (`complete-assessment.ts`) requires at least one full set of human scores, transitions `submitted → completed`, and offers the same optional lead stage move that completing a call does.
+Completing a review (`complete-assessment.ts`) requires at least one full set of human scores, transitions `submitted → completed`, and offers an optional lead stage move in the same step, so the decision and the move are one act.
 
 Candidate — `src/app/dashboard/assessments/[assessmentId]/components/assessment-progress.tsx` grows a "What Acme can see right now" panel that renders the same tiles from the same loader, so the disclosure is demonstrably the same data. Human scores are not shown to the candidate in this PR; `08` decides both kinds together.
 

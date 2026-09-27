@@ -4,7 +4,7 @@
 
 The CRM. A workspace creates pipelines with stages it names itself, shortlists candidates from search into them, moves leads between stages, and keeps notes. A lead page shows everything the workspace knows about a person in one place, including the verdicts and repositories the search pipeline already computed.
 
-This is the container every later PR attaches to: a call belongs to a lead, an assessment belongs to a lead.
+This is the container every later PR attaches to: an assessment belongs to a lead, and so does a mirrored email thread.
 
 ## Depends on
 
@@ -30,19 +30,18 @@ A **pipeline** is one hiring process. It has ordered stages, each with a `kind` 
 export enum PipelineStageKind {
   Sourced = "sourced",
   Screening = "screening",
-  Call = "call",
   Assessment = "assessment",
   Offer = "offer",
   Custom = "custom",
 }
 ```
 
-The kind is what `03-calls.md` and `06-assessment-lifecycle.md` read to offer the right action on a lead card: a lead in a `Call` stage gets "Log a call"; one in an `Assessment` stage gets "Send a take-home". Kinds do not restrict — a call can be logged from any stage — they only decide what is offered first.
+The kind is what `06-assessment-lifecycle.md` reads to offer the right action on a lead card: a lead in an `Assessment` stage gets "Send a take-home". Kinds do not restrict — a take-home can be sent from any stage — they only decide what is offered first.
 
 Every new pipeline is seeded with a default ladder the company can rename, reorder, or delete:
 
 ```text
-Sourced → Intro call (call) → Take-home (assessment) → Final call (call) → Offer (offer)
+Sourced (sourced) → Screening (screening) → Take-home (assessment) → Final interview (custom) → Offer (offer)
 ```
 
 ### Leads have a status, separately from a stage
@@ -119,7 +118,7 @@ export const lead = pgTable(
 
 Choices worth recording:
 
-**`organizationId` is denormalized onto `lead`** even though `pipeline` carries it. Every read on the lead page, every call, every assessment scopes by organization first, and `assertOrganizationMember` then a join through `pipeline` on every query is the kind of thing that gets skipped once. The unique index on `(pipelineId, candidateProfileId)` means one person is one lead per pipeline; they may be a lead in several pipelines of the same workspace.
+**`organizationId` is denormalized onto `lead`** even though `pipeline` carries it. Every read on the lead page, every note, every assessment scopes by organization first, and `assertOrganizationMember` then a join through `pipeline` on every query is the kind of thing that gets skipped once. The unique index on `(pipelineId, candidateProfileId)` means one person is one lead per pipeline; they may be a lead in several pipelines of the same workspace.
 
 **`currentStageId` restricts delete.** Deleting a stage with leads in it must be an explicit "move these N leads to…" in the UI, not a cascade that silently empties a column.
 
@@ -177,7 +176,7 @@ src/app/org/[orgSlug]/
     ├── page.tsx
     └── components/
         ├── lead-header.tsx               status, stage, owner
-        ├── lead-timeline.tsx             transitions; calls and assessments join in 03 and 06
+        ├── lead-timeline.tsx             stage and status transitions
         ├── lead-notes.tsx
         └── lead-profile-panel.tsx        reuses the candidate-card family from search
 ```
@@ -252,7 +251,7 @@ Optimistic UI on move and status, per `.claude/rules/code-style.md`, rolling bac
 
 ## Open questions
 
-- **Does the candidate see anything?** Not in this PR. The first candidate-visible artefact is a call (`03`) or an assessment (`06`). Recorded in the README.
+- **Does the candidate see anything?** Not in this PR. The first candidate-visible artefact is an assessment (`06`). Recorded in the README.
 - **Should notes support mentions or be plain text?** Plain text. Mentions imply notifications, which imply a provider.
 - **Pipeline templates across workspaces?** The default ladder is the only template. A "copy stages from another pipeline" action is cheap and probably wanted.
 - **What does a workspace see of a candidate who opted out after being shortlisted?** The lead row stays; the profile panel says they withdrew. Whether notes should be frozen at that point is a retention decision for `09`.

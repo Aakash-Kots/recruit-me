@@ -27,7 +27,6 @@ export function buildWorkspaceNavGroups(
     slug,
     section: OrgSection.Assessments,
   });
-  const callsRoute = buildOrgRoute({ slug, section: OrgSection.Calls });
   const settingsRoute = buildOrgRoute({ slug, section: OrgSection.Settings });
 
   return [
@@ -63,12 +62,6 @@ export function buildWorkspaceNavGroups(
           href: assessmentsRoute,
           icon: AppNavIcon.Assessments,
           match: { type: AppNavMatch.Prefix, prefixes: [assessmentsRoute] },
-        },
-        {
-          label: "Calls",
-          href: callsRoute,
-          icon: AppNavIcon.Calls,
-          match: { type: AppNavMatch.Prefix, prefixes: [callsRoute] },
         },
       ],
     },

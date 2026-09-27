@@ -20,14 +20,11 @@ import {
   roleStage,
   user,
 } from "@/server/db/schema";
-import { readLeadCallViews } from "@/server/services/calls/helpers";
-import { listCallLinks } from "@/server/services/calls/list-call-links";
 import {
   findLatestTransitionsByLeadId,
   readLeadCandidateSummaries,
 } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
-import { listOrganizationMembers } from "@/server/services/organizations/list-organization-members";
 import { listRoleStageSummaries } from "@/server/services/roles/helpers";
 import { loadCandidateEvidence } from "@/server/services/search/load-candidate-evidence";
 
@@ -148,33 +145,21 @@ export async function loadLeadDetail({
     throw new LeadNotFoundError();
   }
 
-  const [
-    candidates,
-    stages,
-    evidence,
-    transitions,
-    notes,
-    movedAt,
-    calls,
-    callLinks,
-    members,
-  ] = await Promise.all([
-    readLeadCandidateSummaries({
-      candidateProfileIds: [row.candidateProfileId],
-      database,
-    }),
-    listRoleStageSummaries({ roleId: row.roleId, database }),
-    loadCandidateEvidence({
-      candidateProfileId: row.candidateProfileId,
-      database,
-    }),
-    readLeadTransitions({ leadId, database }),
-    readLeadNotes({ leadId, database }),
-    findLatestTransitionsByLeadId({ leadIds: [leadId], database }),
-    readLeadCallViews({ leadId, database }),
-    listCallLinks({ organizationId, actorUserId, database }),
-    listOrganizationMembers({ organizationId, actorUserId, database }),
-  ]);
+  const [candidates, stages, evidence, transitions, notes, movedAt] =
+    await Promise.all([
+      readLeadCandidateSummaries({
+        candidateProfileIds: [row.candidateProfileId],
+        database,
+      }),
+      listRoleStageSummaries({ roleId: row.roleId, database }),
+      loadCandidateEvidence({
+        candidateProfileId: row.candidateProfileId,
+        database,
+      }),
+      readLeadTransitions({ leadId, database }),
+      readLeadNotes({ leadId, database }),
+      findLatestTransitionsByLeadId({ leadIds: [leadId], database }),
+    ]);
 
   const candidate = candidates[0];
   if (!candidate) throw new LeadNotFoundError();
@@ -202,9 +187,7 @@ export async function loadLeadDetail({
     candidate,
     stages,
     ...evidence,
-    timeline: buildLeadTimeline({ transitions, calls, now }),
+    timeline: buildLeadTimeline(transitions),
     notes,
-    callLinks,
-    members,
   };
 }

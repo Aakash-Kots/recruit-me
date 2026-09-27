@@ -217,10 +217,6 @@ async function readCandidateColumns({
           latest === null
             ? missing("No assessment issued.")
             : known(`${latest.briefTitle}: ${latest.status}`),
-        [CopilotCompareField.NextCall]:
-          person.nextCall === null
-            ? missing("No call booked.")
-            : known(person.nextCall.scheduledAt.toISOString()),
         [CopilotCompareField.LastActivity]: Number.isFinite(lastActivityMs)
           ? known(new Date(lastActivityMs).toISOString())
           : missing("No activity recorded."),

@@ -24,7 +24,7 @@ The one approved data addition is the GitHub avatar from the session user's `ima
 | [`02-public-auth-onboarding.md`](./02-public-auth-onboarding.md) | `/`, `/login`, `/signup`, 404, `/org`, `/org/new`, `/org/join/[token]`, `/org/invitations/[invitationId]` |
 | [`03-candidate.md`](./03-candidate.md) | Every `/dashboard` page, including the workbench |
 | [`04-company-core.md`](./04-company-core.md) | `/org/[orgSlug]` overview, search, pipelines, pipeline, closed leads, pipeline settings, lead |
-| [`05-company-review-admin.md`](./05-company-review-admin.md) | Briefs, brief editor, assessments, assessment review, events, calls, members, settings |
+| [`05-company-review-admin.md`](./05-company-review-admin.md) | Briefs, brief editor, assessments, assessment review, events, members, settings |
 
 Each page section has: Today, Calls (every read, action and transport the page uses), Target, Changes (UI work and Later), Bugs closed, and a QA click-through checklist.
 
@@ -65,7 +65,7 @@ The foundation goes first. After `ui-shell` lands, the four page tracks can run 
 | 2a. Public and auth | `ui-auth-form` → `ui-signup-audience` → `ui-landing`; `ui-org-entry` after `ui-auth-form` | 02 |
 | 2b. Candidate | `ui-candidate-lists` → `ui-candidate-profile` → `ui-candidate-github-resume` → `ui-candidate-resume-revise` → `ui-candidate-assessment` → `ui-workbench-chrome` | 03 |
 | 2c. Company core | `ui-org-pipelines` → `ui-pipeline-views` → `ui-lead-page` → `ui-org-overview` → `ui-org-search` | 04 |
-| 2d. Company review and admin | `ui-assessment-evidence` → `ui-assessment-review`; `ui-briefs`, `ui-assessment-events`, `ui-calls-list`, `ui-members`, `ui-settings` | 05 |
+| 2d. Company review and admin | `ui-assessment-evidence` → `ui-assessment-review`; `ui-briefs`, `ui-assessment-events`, `ui-members`, `ui-settings` | 05 |
 
 Cross-doc dependencies:
 - `ui-candidate-github-resume` (03) depends on `ui-auth-form` (02), which owns `github-auth-button.tsx`.
@@ -136,7 +136,7 @@ A wave starts once every slice it depends on has merged into `ui-overhaul`.
 | 1 | `ui-tokens` |
 | 2 | `ui-kit` |
 | 3 | `ui-shell`, `ui-auth-form` |
-| 4a | `ui-org-pipelines`, `ui-pipeline-views`, `ui-org-search`, `ui-assessment-evidence`, `ui-briefs`, `ui-assessment-events`, `ui-calls-list` |
+| 4a | `ui-org-pipelines`, `ui-pipeline-views`, `ui-org-search`, `ui-assessment-evidence`, `ui-briefs`, `ui-assessment-events` |
 | 4b | `ui-members`, `ui-settings`, `ui-candidate-lists`, `ui-candidate-github-resume`, `ui-signup-audience`, `ui-org-entry`, `ui-workbench-header` |
 | 5 | `ui-lead-page`, `ui-org-overview`, `ui-assessment-review`, `ui-candidate-profile`, `ui-candidate-resume-revise`, `ui-candidate-assessment`, `ui-landing`, `ui-workbench-chrome` |
 

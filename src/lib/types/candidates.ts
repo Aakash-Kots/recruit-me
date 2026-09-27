@@ -1,4 +1,3 @@
-import type { CallKind } from "@/lib/enums/calls";
 import type {
   CandidateLeadScope,
   CandidatesFilterKey,
@@ -35,21 +34,12 @@ export type WorkspaceCandidateLead = {
   updatedAt: Date;
 };
 
-/** The next booked call with a tracked candidate. */
-export type WorkspaceCandidateCall = {
-  callId: string;
-  leadId: string;
-  kind: CallKind;
-  scheduledAt: Date;
-};
-
 /** One person a workspace is tracking, with every lead it holds on them. */
 export type WorkspaceCandidate = {
   candidate: LeadCandidateSummary;
   /** Most recently updated first. */
   leads: WorkspaceCandidateLead[];
   latestAssessment: AssessmentSummary | null;
-  nextCall: WorkspaceCandidateCall | null;
 };
 
 /** The tracked candidates list's scope and filter box query, as held in the URL. */
@@ -124,7 +114,6 @@ export type CandidatePersonDetail = {
   leads: CandidatePersonLead[];
   /** Every assessment this workspace issued them, unfinished first, then most recently updated. */
   assessments: AssessmentSummary[];
-  nextCall: WorkspaceCandidateCall | null;
   evidence: CandidateEvidence;
   resume: CandidatePersonResume | null;
 };
@@ -142,10 +131,9 @@ export type PickSelectedAssessmentInput = {
   requestedAssessmentId: string | undefined;
 };
 
-/** What `describeCandidateNextStep` reads: the headline assessment, the next call, and now. */
+/** What `describeCandidateNextStep` reads: the headline assessment and now. */
 export type DescribeCandidateNextStepInput = {
   assessment: AssessmentSummary | null;
-  nextCall: WorkspaceCandidateCall | null;
   now: Date;
 };
 

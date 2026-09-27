@@ -24,13 +24,12 @@ export enum RoleCategory {
 }
 
 // Mirrors the `role_stage_kind` pgEnum in schema.ts. The kind is what later
-// features attach to — a call stage is where a scheduled call belongs — so a
-// renamed stage keeps meaning something to the rest of the product.
+// features attach to, so a renamed stage keeps meaning something to the rest
+// of the product.
 /** What kind of step one stage of a role is. */
 export enum RoleStageKind {
   Sourced = "sourced",
   Screening = "screening",
-  Call = "call",
   Assessment = "assessment",
   Offer = "offer",
   Custom = "custom",

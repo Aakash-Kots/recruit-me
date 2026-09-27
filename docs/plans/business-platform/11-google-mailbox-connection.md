@@ -8,9 +8,9 @@ Nothing user-visible ships beyond a *Connect Gmail* card in workspace settings a
 
 ## Depends on
 
-`01-organizations.md` (membership, the settings shell, the role check) and `10-cal-com-scheduling.md` for exactly one file: `src/server/lib/crypto/encrypt-secret.ts` and the `INTEGRATION_ENCRYPTION_KEY` it reads.
+`01-organizations.md` (membership, the settings shell, the role check). Nothing else.
 
-The dependency is on a crypto module, not on Cal.com. If `11` lands first it brings that module and `10` becomes its second caller.
+This PR owns one module the rest of the platform can reuse: `src/server/lib/crypto/encrypt-secret.ts` and the `INTEGRATION_ENCRYPTION_KEY` it reads (see *Credentials are sealed at rest*). The workbench's `05-claude-credential.md` seals with the same helper; whichever lands first brings the module and the other becomes its second caller.
 
 **Nothing depends on `11`.** A deployment that never connects a mailbox behaves exactly as `02` shipped it.
 
@@ -18,7 +18,7 @@ The dependency is on a crypto module, not on Cal.com. If `11` lands first it bri
 
 ## Why reading a mailbox is admissible when sending is not
 
-`03` and `09` both record a hard "no email provider" line, and this PR does not cross it. Reading a mailbox someone already owns is a different *category* of dependency from sending mail as the workspace, in six ways rather than `10`'s four.
+`09` records a hard "no email provider" line, and this PR does not cross it. Reading a mailbox someone already owns is a different *category* of dependency from sending mail as the workspace, in six ways.
 
 | | Sending email (still refused) | Reading a connected mailbox (this PR) |
 |---|---|---|
@@ -29,11 +29,11 @@ The dependency is on a crypto module, not on Cal.com. If `11` lands first it bri
 | Who is exposed | Every candidate the platform holds an address for | The connecting member, over the messages `12`'s query selects |
 | Reversal | Rip out the call sites `09` enumerates | Revoke in Google, delete this PR; every lead reads exactly as `02` shipped it |
 
-The test this PR and `12` have to keep passing, in the shape `10` set: **every row they write is a row a member could have pasted into a lead note.**
+The test this PR and `12` have to keep passing, the same one any opt-in integration has to pass: **every row they write is a row a member could have pasted into a lead note.**
 
 Two concessions belong in this section, or the table above is a sales pitch rather than an argument.
 
-**The environment-variable row is a real loss.** `10` could say "none required" because the credentials were per workspace and pasted by a member. A Google OAuth client is a deployment-wide registration, so `11` cannot. The mitigation is that both variables are `.optional()` in `src/env.ts` and one boolean, `isMailboxConnectionAvailable()`, gates every surface that mentions the feature. `04` could make its six variables required, because the assessment track does not exist without them. `11` cannot, because `02`'s lead page must keep working without them.
+**The environment-variable row is a real loss.** An integration whose credentials a member pastes into workspace settings could say "none required", because everything it needs arrives per workspace. A Google OAuth client is a deployment-wide registration, so `11` cannot. The mitigation is that both variables are `.optional()` in `src/env.ts` and one boolean, `isMailboxConnectionAvailable()`, gates every surface that mentions the feature. `04` could make its six variables required, because the assessment track does not exist without them. `11` cannot, because `02`'s lead page must keep working without them.
 
 **`09`'s notification gap is unchanged, and `gmail.send` is never requested.** A reader will notice that sending is one scope away. It is — and asking for it later is a re-consent campaign across every connected member, the same one-way door `02-github-ingestion.md` recorded and README Constraint 3 refused for GitHub. **The scope list is the enforcement mechanism**, which is why there is exactly one scope and why it is settled here rather than in `12`.
 
@@ -43,7 +43,7 @@ Two concessions belong in this section, or the table above is a sales pitch rath
 
 The obvious design is `socialProviders.google` with `gmail.readonly` added, or `linkSocial` with extra scopes. Four arguments against, strongest last:
 
-- **`account` stores tokens in plaintext.** `account.accessToken` and `account.refreshToken` are bare `text`. `10` had just established that a long-lived third-party credential is sealed at rest, and a Gmail refresh token is strictly worse than a Cal.com API key: it reads private correspondence and it lasts until revoked. Routing it into `account` silently downgrades a posture one doc old. Encrypting `account` instead means a Better Auth `databaseHooks` seal/open pair on a table the framework reads and writes on the sign-in path.
+- **`account` stores tokens in plaintext.** `account.accessToken` and `account.refreshToken` are bare `text`. This PR establishes that a long-lived third-party credential is sealed at rest, and a Gmail refresh token is the strongest case for it: it reads private correspondence and it lasts until revoked. Routing it into `account` stores the platform's most sensitive credential in the one place the posture does not reach. Encrypting `account` instead means a Better Auth `databaseHooks` seal/open pair on a table the framework reads and writes on the sign-in path.
 - **It couples sign-in to mailbox scopes.** Once "sign in with Google" and "mirror my mail" are the same row, disconnecting one threatens the other, and widening scopes later re-prompts everyone who signs in.
 - **`accountLinking: { allowDifferentEmails: true }`.** That table's stated invariant is that its address *may* differ from the user's. The connected mailbox address is `12`'s dedup key and its matching key, so it has to be an authoritative fact about which mailbox was read.
 - **Multiplicity.** `account` is effectively one Google account per user, platform-wide. What is needed is per `(member, workspace)`: a fractional recruiter mirrors one mailbox into three startups, and a founder in two workspaces may want it in one and not the other. `account` can express neither.
@@ -100,7 +100,7 @@ settings ──► "Connect Gmail" ──► beginMailboxConnection      signs s
 
 `users.getProfile` is still mandatory, for three different reasons:
 
-1. **It is the only authoritative source of the connected address.** Taking it from `user.email` is exactly the mistake `allowDifferentEmails: true` warns about, and `10` already refused to trust an address the platform did not observe. This address is `12`'s dedup and matching key.
+1. **It is the only authoritative source of the connected address.** Taking it from `user.email` is exactly the mistake `allowDifferentEmails: true` warns about: an address the platform did not observe is not evidence of which mailbox it read. This address is `12`'s dedup and matching key.
 2. **It is the liveness check.** The member is told "connected" only after a real Gmail read succeeded, never on the strength of a token exchange.
 3. **It supplies the first `historyId`.** A connection stored without a watermark either syncs nothing or syncs everything.
 
@@ -112,19 +112,19 @@ One refusal mirrors `GithubInstallationAlreadyConnectedError`: the same address 
 
 **Connect is gated on `assertOrganizationMember`. Disconnect is gated on "self, or `owner`/`admin`."**
 
-This diverges from `04` and `10`, which gate connecting an integration on `owner | admin`, and the divergence is deliberate rather than an oversight. The credential belongs to the member, not the workspace: an owner cannot connect a mailbox on someone else's behalf, because nobody can consent for them — but an owner must be able to stop the mirror when that person leaves the company. The asymmetry follows from who the grant is about.
+This diverges from `04`, which gates connecting the GitHub App on `owner | admin`, and the divergence is deliberate rather than an oversight. The credential belongs to the member, not the workspace: an owner cannot connect a mailbox on someone else's behalf, because nobody can consent for them — but an owner must be able to stop the mirror when that person leaves the company. The asymmetry follows from who the grant is about.
 
 ---
 
 ## Schema changes
 
-### A separate table, not a relaxed `organization_integration`
+### A per-member table, not a generic `organization_integration`
 
-Three arguments, and the third is the one that settles it.
+The tempting shape is one workspace-wide integrations table with a `provider` column, ready for whatever is connected next. Three arguments against, and the third is the one that settles it.
 
-1. **`organization_integration`'s one-per-workspace shape is structural, not incidental.** `endpointToken` is globally unique and identifies the workspace in a URL; `bookingUrl` and `externalEventTypeId` are workspace settings; `encryptedPreviousWebhookSecret` and its expiry exist for a rotation window OAuth does not have. Relaxing the unique index to `(organizationId, provider, userId)` makes `userId` nullable-and-meaningful, which is a discriminated union pretending to be a column.
-2. **A mailbox has a sync lifecycle Cal.com does not** — a cursor, a floor, a label, a last error. `04` accepted exactly this kind of sparseness on `webhook_delivery` and priced it honestly, but it bought one recovery cron, one purge, and one runbook shared across providers. Here sharing buys nothing: the connect flow differs (OAuth versus paste-a-key), the credential differs, the read path differs (poll versus webhook), and the authorization differs (member versus owner).
-3. **The cascade rules are opposites.** `organization_integration.connectedByUserId` is `set null`, because a workspace's Cal.com key outlives the person who pasted it. **A member's Gmail grant must not outlive the member.**
+1. **A workspace integration's one-per-workspace shape is structural, not incidental.** A webhook-style integration carries a globally unique endpoint token that identifies the workspace in a URL, workspace-level settings, and a previous signing secret kept for a rotation window OAuth does not have. Widening its unique index to `(organizationId, provider, userId)` makes `userId` nullable-and-meaningful, which is a discriminated union pretending to be a column.
+2. **A mailbox has a sync lifecycle a webhook integration does not** — a cursor, a floor, a label, a last error. `04` accepted exactly this kind of sparseness on `webhook_delivery` and priced it honestly, but it bought one recovery cron, one purge, and one runbook shared across callers. Here sharing buys nothing: the connect flow differs (OAuth versus paste-a-key), the credential differs, the read path differs (poll versus webhook), and the authorization differs (member versus owner).
+3. **The cascade rules are opposites.** `github_app_installation.connectedByUserId` is `set null`, because a workspace's installation outlives the person who clicked Install. **A member's Gmail grant must not outlive the member.**
 
 ```ts
 export const memberMailboxConnection = pgTable(
@@ -132,9 +132,9 @@ export const memberMailboxConnection = pgTable(
   {
     id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     // The cascade edge. Removing someone from a workspace revokes their grant,
-    // which is the opposite of organization_integration.connectedByUserId's
-    // `set null`: a workspace's Cal.com key outlives the person who pasted it,
-    // and a member's Gmail grant must not outlive the member.
+    // which is the opposite of github_app_installation.connectedByUserId's
+    // `set null`: a workspace's installation outlives the person who installed
+    // it, and a member's Gmail grant must not outlive the member.
     memberId: text("member_id")
       .notNull()
       .references(() => member.id, { onDelete: "cascade" }),
@@ -190,12 +190,27 @@ export const memberMailboxConnection = pgTable(
 
 New enums, each declared twice per the repo rule (`pgEnum` here, TS enum in `src/lib/enums/mailbox.ts`):
 
-- **`mailbox_provider`** — `["gmail"]`. A single-value enum on day one, exactly as `10`'s `integration_provider` is `["cal_com"]`. It exists so `12`'s ingestion switches on a provider rather than assuming Gmail; Microsoft Graph is the obvious second, and `12`'s schema is provider-neutral by construction because it keys on RFC 5322 headers.
+- **`mailbox_provider`** — `["gmail"]`. A single-value enum on day one, exactly as `04`'s `webhook_provider` is `["github"]`. It exists so `12`'s ingestion switches on a provider rather than assuming Gmail; Microsoft Graph is the obvious second, and `12`'s schema is provider-neutral by construction because it keys on RFC 5322 headers.
 - **`mailbox_connection_status`** — `["active", "reauth_required", "disconnected"]`. Three states, each load-bearing: `reauth_required` is the one `invalid_grant` writes and the only one that renders a banner. A `paused` state is an open question, not a column.
 
 `src/lib/enums/mailbox.ts` also carries two TS-only enums with no `pgEnum`: `MailboxScope` (which `grantedScopes` types, mirroring `04`'s `GithubGrantedPermissions`) and `MailboxConnectOutcome` (the `?mailbox=` values, mirroring `GithubConnectOutcome`).
 
 > After editing `schema.ts`, tell the user to run `bun run db:generate` and then `bun run db:migrate`.
+
+---
+
+## Credentials are sealed at rest
+
+**This is a posture change worth naming.** It is the first place this series holds a long-lived third-party credential on a member's behalf. `04` deliberately avoided it — GitHub installation tokens expire in an hour and are minted per call, never stored. A Gmail refresh token is a bearer credential with no expiry short of revocation, which is strictly worse, and it is why `member_mailbox_connection` seals it rather than following `organizationJoinLink`'s plaintext precedent.
+
+`src/server/lib/crypto/encrypt-secret.ts` is the module, and this PR specifies it:
+
+- **AES-256-GCM via `node:crypto`.** A fresh random IV per seal; ciphertext, IV and auth tag stored as one base64 string, so a column is one `text` and never a triple that can drift.
+- **`encryptSecret` / `decryptSecret`**, and nothing else exported. A tampered tag throws rather than returning garbage.
+- **Keyed on `INTEGRATION_ENCRYPTION_KEY`** — 32 bytes, base64, in the `server` section of `src/env.ts`. It is not derived from `BETTER_AUTH_SECRET`: a separate key rotates independently, and deriving it would make rotating the auth secret also a credential re-encryption.
+- **Never returned to a client, never widened to a view model.** Services open the ciphertext inside the activity that uses the token and nowhere else.
+
+The module is deliberately provider-neutral. Any later integration that stores a long-lived credential seals it here rather than growing its own helper.
 
 ---
 
@@ -254,7 +269,7 @@ One module-level `LRUCache` keyed on `connectionId`, max 15000, **TTL 55 minutes
 
 `src/server/github/install-state.ts` already does exactly what this flow needs: HMAC-SHA256 over a base64url JSON payload keyed on `BETTER_AUTH_SECRET`, versioned, TTL-bounded, length-checked before `timingSafeEqual`. A Google copy would be that file with one constant changed.
 
-So it is **extracted** to `src/server/lib/oauth/signed-state.ts`, parameterized on a version constant and a payload shape, and `install-state.ts` is refactored onto it — the move `04` made with `resolve-rate-limit-reset.ts`, which was extracted from `graphql-client.ts` and the client refactored onto it. The payoff is a tripwire rather than tidiness: **`tests/unit/github-app/install-state.test.ts` must pass unmodified**, and `04`'s verification step 4 must still pass. That is `10`'s "re-run `03`'s eight steps" in a different shape.
+So it is **extracted** to `src/server/lib/oauth/signed-state.ts`, parameterized on a version constant and a payload shape, and `install-state.ts` is refactored onto it — the move `04` made with `resolve-rate-limit-reset.ts`, which was extracted from `graphql-client.ts` and the client refactored onto it. The payoff is a tripwire rather than tidiness: **`tests/unit/github-app/install-state.test.ts` must pass unmodified**, and `04`'s verification step 4 must still pass. An extraction that needs its existing test rewritten has changed behaviour, and that is checkable rather than a matter of review.
 
 ---
 
@@ -270,7 +285,7 @@ src/app/org/[orgSlug]/components/
   mailbox-reauth-banner.tsx               rendered only for a reauth_required connection
 ```
 
-With the environment variables unset, `isMailboxConnectionAvailable()` is false and none of the above renders — no card, no disabled button, no "connect Gmail to enable" panel on a working surface. That is `10`'s constraint 2 taken literally.
+With the environment variables unset, `isMailboxConnectionAvailable()` is false and none of the above renders — no card, no disabled button, no "connect Gmail to enable" panel on a working surface. A workspace that never connects a mailbox is not a second-class citizen of its own product, and the chrome must not suggest otherwise.
 
 The panel lists **every** connection in the workspace, not just the reader's. The mirror writes into shared workspace data, so who mirrored a thread has to be visible to the people reading it. The tension is named in *Open questions*.
 
@@ -288,6 +303,7 @@ The panel lists **every** connection in the workspace, not just the reader's. Th
 | `src/lib/types/mailbox.ts`, `src/lib/schemas.ts` | connection view models; the callback and token-response schemas |
 | `src/lib/constants/mailbox.ts` | **new** — scope, state TTL and version, cookie name, token cache TTL |
 | `src/lib/helpers/mailbox/to-granted-scopes.ts` | **new** — pure; mirrors `to-granted-permissions.ts` |
+| `src/server/lib/crypto/encrypt-secret.ts` | **new unless already shipped** — AES-256-GCM `encryptSecret` / `decryptSecret`; `INTEGRATION_ENCRYPTION_KEY` in `src/env.ts` alongside it |
 | `src/server/lib/oauth/signed-state.ts` | **new** — extracted from `install-state.ts`, which is refactored onto it |
 | `src/server/google/{oauth-client,gmail-client,mailbox-auth,to-gmail-error}.ts` | **new** |
 | `src/server/services/mailbox/*.ts` | **new** |
@@ -332,7 +348,7 @@ GOOGLE_MAILBOX_CLIENT_SECRET: z.string().min(1).optional(),
 
 Named `GOOGLE_MAILBOX_*` rather than `GOOGLE_CLIENT_*` for the reason `04` separated `GITHUB_APP_CLIENT_ID` from `GITHUB_CLIENT_ID`: a future "Sign in with Google" gets the unprefixed pair, and the two must never be the same client. The redirect URI is derived from `NEXT_PUBLIC_APP_URL` rather than becoming a third variable, but it has to be registered verbatim in the Cloud console, and development and production get **two separate clients**, for the same reason `04` registered two Apps.
 
-`INTEGRATION_ENCRYPTION_KEY` is `10`'s variable; this PR is its second consumer.
+`INTEGRATION_ENCRYPTION_KEY` is the key `encrypt-secret.ts` reads (see *Credentials are sealed at rest*). It is not a mailbox variable and is not counted in the table above: it seals every long-lived credential the platform holds, and the workbench's credential escrow already requires it. If this PR lands first, it adds the variable to the `server` section.
 
 `.env.example` gains a `# --- Google mailbox (optional) ---` section carrying the console checklist — create a project, enable the Gmail API, configure the consent screen as External, add the restricted scope, add test users, create a Web application client, add the redirect URI — which is the analogue of `04`'s App-registration steps and belongs in the repo rather than a wiki.
 
@@ -361,7 +377,7 @@ Named `GOOGLE_MAILBOX_*` rather than `GOOGLE_CLIENT_*` for the reason `04` separ
 ## Rejected alternatives
 
 - **Better Auth's Google social provider, or `linkSocial` with extra scopes.** Plaintext tokens on the sign-in path, coupled consent, and one account per user.
-- **Relaxing `organization_integration` to hold both.** A nullable-and-meaningful `userId`, and opposite cascade rules.
+- **A generic workspace-wide `organization_integration` table.** A nullable-and-meaningful `userId`, and opposite cascade rules.
 - **`googleapis`.** Twenty megabytes and a retry policy that fights Inngest.
 - **`google-auth-library` alone.** It solves the part that is already trivial, and caches in the wrong place.
 - **`gmail.metadata`.** Narrower on paper, worse in practice: no `q`, so no narrow query.
@@ -374,7 +390,7 @@ Named `GOOGLE_MAILBOX_*` rather than `GOOGLE_CLIENT_*` for the reason `04` separ
 ## Verification
 
 1. `bun run check` passes; `db:generate` emits **one table and two enums**.
-2. With `GOOGLE_MAILBOX_*` unset, confirm there is no Connect card, no banner, and no upsell anywhere in the workspace — and that settings renders exactly as `10` left it.
+2. With `GOOGLE_MAILBOX_*` unset, confirm there is no Connect card, no banner, and no upsell anywhere in the workspace — and that settings renders exactly as `01` left it.
 3. Connect as a signed-in member; confirm one row, `status = active`, a sealed refresh token that is unreadable in the database, and that no server component ships the ciphertext or a token to the client — check the network payload, not just the render.
 4. Sign in with a Better Auth email that differs from the Google account's address; confirm the stored `emailAddress` is **Google's**.
 5. Un-tick the Gmail scope on the consent screen; confirm `MailboxScopeDeniedError`, an outcome banner, and **no row**.

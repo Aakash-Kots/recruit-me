@@ -24,7 +24,6 @@ export const ORGANIZATION_RESERVED_SLUGS: readonly string[] = [
   "search",
   "roles",
   "leads",
-  "calls",
   "briefs",
 ];
 
@@ -73,6 +72,3 @@ export const OVERVIEW_OPEN_ROLES_LIMIT = 5;
 
 /** Most members the overview's aside lists before pointing at Settings. */
 export const OVERVIEW_MEMBERS_LIMIT = 6;
-
-/** How many days ahead the overview counts scheduled calls. */
-export const OVERVIEW_CALL_WINDOW_DAYS = 7;

@@ -112,7 +112,6 @@ tx:
     plan.closingConflictIds non-empty                          ─► AccountTransferConflictClosingError
  8  leads:   move   ─► UPDATE lead SET candidate_profile_id = A.profile WHERE id = L_B
              merge  ─► UPDATE lead_note SET lead_id = L_A WHERE lead_id = L_B
-                       UPDATE call      SET lead_id = L_A WHERE lead_id = L_B
  9  assessments, each:
              cancel ─► transitionAssessment(invited → cancelled)  (04: deletes the link, nulls currentLinkIdentifier)
              then   ─► UPDATE assessment SET candidate_profile_id = A.profile, lead_id = target lead
@@ -162,14 +161,14 @@ For each lead `L_B` of B, in pipeline `P`:
 
 | A in `P`? | Action | Why |
 |---|---|---|
-| no | Repoint `L_B.candidateProfileId` to A | Stage, status, notes, calls, transitions and assessments stay on the same row. Safe under `lead_pipeline_candidate_idx`, because A's profile is locked, so no lead for A can appear in `P` mid-transaction |
-| yes (`L_A`) | Merge into `L_A`: notes and calls move, assessments point at `L_A`, `L_B` is deleted | The unique `(pipelineId, candidateProfileId)` allows one lead |
+| no | Repoint `L_B.candidateProfileId` to A | Stage, status, notes, transitions and assessments stay on the same row. Safe under `lead_pipeline_candidate_idx`, because A's profile is locked, so no lead for A can appear in `P` mid-transaction |
+| yes (`L_A`) | Merge into `L_A`: notes move, assessments point at `L_A`, `L_B` is deleted | The unique `(pipelineId, candidateProfileId)` allows one lead |
 
 **On merge, `L_A` keeps its stage and status. B's stage transitions are dropped with `L_B`.** Justification:
 
 - `L_A`'s stage is where the company actually put this person. B's lead was almost always created seconds before by the invite (`LeadSource.Invite`, first stage).
 - Moving B's transitions into `L_A` would corrupt `L_A`'s history. `buildLeadTimeline` reads every `fromStageId = null` row as "Created", so the lead would show two creations. `findLatestTransitionsByLeadId` takes `max(movedAt)`, so "days in stage" would restart from a move that never happened to `L_A`.
-- Notes and calls are people's words and meetings; they move. `call.leadId` cascades, so a call left on `L_B` would be deleted with it.
+- Notes are people's words; they move. `lead_note.leadId` cascades, so a note left on `L_B` would be deleted with it.
 - A rejected or withdrawn `L_A` is not reopened (Open question 1).
 
 ### Assessments: move or cancel
@@ -390,9 +389,9 @@ What deleting B cascades, which is why B goes last:
 
 | From | Cascades to |
 |---|---|
-| `user` B | `session`, `account` (none, guarded), `member` (none, guarded), `invitation.inviterId`, `call_participant`, `assessment_human_review.reviewerUserId` (none for a non-member), `candidate_email_alias.userId`, `candidate_profile` |
+| `user` B | `session`, `account` (none, guarded), `member` (none, guarded), `invitation.inviterId`, `assessment_human_review.reviewerUserId` (none for a non-member), `candidate_email_alias.userId`, `candidate_profile` |
 | `candidate_profile` B | **`lead`**, **`assessment`**, `github_account` (none for a guest), `candidate_agent_credential`, `resume` (→ experience, skills, education, projects, certifications, links), `resume_revision`, `profile_claim` (→ `claim_evidence`), `profile_chunk`; `github_import_item.candidateProfileId` set null |
-| `lead` | **`lead_note`**, **`lead_stage_transition`**, **`call`** (→ `call_participant`), **`assessment`** |
+| `lead` | **`lead_note`**, **`lead_stage_transition`**, **`assessment`** |
 | `assessment` | `assessment_invitation`, `assessment_repository`, sandboxes, worktrees, session events, agent sessions, prompts, metrics, human reviews (none exist before Accept) |
 
 The bold rows are the ones this PR moves before the delete.
@@ -462,7 +461,7 @@ src/app/dashboard/(shell)/assessments/
 
 **A pure planner.** Move-versus-merge, cancel-versus-repoint, alias emails and redirect are decided by `planAccountTransfer` over plain rows. The service only locks, reads and applies. Invariants 10 and 12 become unit tests.
 
-**Merge keeps `L_A`'s stage, status and history; notes and calls move.** See "Leads: move or merge".
+**Merge keeps `L_A`'s stage, status and history; notes move.** See "Leads: move or merge".
 
 **The cancelled copy is kept, owned by A.** The company sent it and should still see it. Leaving it on B would cascade it away.
 
@@ -506,7 +505,7 @@ src/app/dashboard/(shell)/assessments/
 4. Click it. Confirm an `account_transfer` row holds a hash (not the cookie value), and the `account_transfer` cookie is httpOnly, Lax, path `/assessments/transfer`, and expires in 15 minutes. After GitHub, you land on `/dashboard/assessments/<id>?transfer=linked` signed in as A, in `ready_to_accept`.
 5. DB: the assessment and lead belong to A's profile. `accountTransferredAt` is set, `currentLinkIdentifier` is null, and its `verification` row is gone. A `candidate_email_alias` row exists for `x@example.com` pointing at A. Rows for user B, B's profile and B's sessions are gone.
 6. Reload `/assessments/transfer` (cookie gone) ⇒ `no_cookie` banner. Replay the old cookie value by hand ⇒ `used`.
-7. Merge: A already a lead in pipeline P with a note, B's lead in P has a note and a scheduled call. After transfer, one lead remains in P with both notes and the call. `L_A`'s stage and status are unchanged, and its timeline shows one "Created".
+7. Merge: A already a lead in pipeline P with a note, B's lead in P has a note. After transfer, one lead remains in P with both notes. `L_A`'s stage and status are unchanged, and its timeline shows one "Created".
 8. Conflict: A has K open. B is invited to K via another pipeline. After transfer, B's copy is `cancelled`, owned by A, with `accountTransferredAt` set, and the redirect goes to A's copy. Only one open K exists for A. The Inngest dev server shows `assessment/invitation.closed` for B's copy, and its pending invitation expiry run shows Cancelled (or, with the send blocked in a dev build, wakes later and returns `Stale`). A moved, non-conflicting `invited` copy's expiry run is still scheduled with its original `deadlineAt`.
 9. Company sends K2 to `x@example.com` ⇒ resolution `email_alias`, assessment on A. The email arrives at `x@example.com`, and its link signs in as A.
 10. Expired token: set `expiresAt` in the past before returning from GitHub ⇒ `expired`, nothing moved, B still exists.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-The email a workspace has exchanged with a candidate shows up where the rest of the relationship already lives: on the lead's timeline, readable in full, alongside the stage moves and the calls. A workspace-wide surface answers the question no lead page can — *which candidates has nobody replied to.*
+The email a workspace has exchanged with a candidate shows up where the rest of the relationship already lives: on the lead's timeline, readable in full, alongside the stage moves. A workspace-wide surface answers the question no lead page can — *which candidates has nobody replied to.*
 
 `12` mirrored the mail. This is where a person reads it, and where the platform states what it keeps, for how long, and who can see it.
 
@@ -27,9 +27,9 @@ Four properties, each with the failure mode it accepts:
 
 ## Who this makes the conversation visible to
 
-`03` established the series' precedent: **"a call is the first thing a candidate can see"**, because creating one makes the lead visible to them — they need the link. The naive analogue would be that mirroring a thread makes the lead visible too. **This doc rejects that**, and the reasoning is the part worth keeping.
+The series' precedent is that a candidate learns they are a lead only when something requires their participation: **an assessment is the first thing a candidate can see**, because issuing one makes the lead visible to them — they have to accept it. The naive analogue would be that mirroring a thread makes the lead visible too. **This doc rejects that**, and the reasoning is the part worth keeping.
 
-**The candidate already has this email.** Same words, same timestamps, same participants, sitting in their own Sent or Inbox. `03`'s rule was *need*, not *existence*: the candidate is told about a call because they cannot attend one they do not know about. Correspondence fails that test completely — they were a party to it.
+**The candidate already has this email.** Same words, same timestamps, same participants, sitting in their own Sent or Inbox. The rule is *need*, not *existence*: the candidate is told about an assessment because they cannot complete one they do not know about. Correspondence fails that test completely — they were a party to it.
 
 **So name what actually changes, because something does.** Two things, and only one of them is serious.
 
@@ -88,9 +88,9 @@ These are `13`'s constraints on `12`, written as checkable facts rather than exp
 
 | Service | Notes |
 |---|---|
-| `helpers.ts` | `readLeadThreadSummaries` and `attachThreadParticipants`. Helpers rather than services, on the reasoning `03`'s execution notes gave for having no `list-lead-calls.ts`: a one-line forward is a wrapper. Two batched reads, mirroring `readLeadCallViews` and `readCallParticipants`; never one read per thread. |
+| `helpers.ts` | `readLeadThreadSummaries` and `attachThreadParticipants`. Helpers rather than services: a service that only forwards to a batched read is a wrapper, which the repo rule forbids. Two batched reads, keyed on the lead's thread ids; never one read per thread. |
 | `load-email-thread.ts` | The reader's single read. Asserts membership, the thread's `organizationId`, **and** that an `email_thread_lead` row exists for the lead in the URL — so a valid thread id under the wrong lead 404s exactly as a lead under the wrong workspace does. |
-| `list-organization-threads.ts` | Across pipelines, off `email_thread.organizationId` — one predicate on one table, the shape `list-organization-calls.ts` settled in `03`'s execution notes. Paginated by `lastMessageAt`. |
+| `list-organization-threads.ts` | Across pipelines, off `email_thread.organizationId` — one predicate on one table, never a join back through `lead` and `pipeline`. Paginated by `lastMessageAt`. |
 | `unlink-thread-from-lead.ts` | Deletes the `email_thread_lead` row; when it was the last one the thread returns to `12`'s queue. Any member may do it — a wrong match is a mistake anyone can see and nobody needs a manager to fix. |
 | `delete-email-thread.ts` | Owner and admin only. Thread, messages, and sources in one transaction, **plus the `email_thread_suppression` row in the same transaction**, so the next sync does not resurrect it. |
 
@@ -100,23 +100,23 @@ Explicitly absent: ingestion, which is `12`'s, and reply, forward, or send of an
 
 ## The single read stays one read
 
-`loadLeadDetail` grows by **exactly one entry in the existing `Promise.all`**, and `LeadDetail` grows **no field**. Threads enter the page through `buildLeadTimeline`, exactly as calls do — `LeadDetail` has never had a `calls` field either.
+`loadLeadDetail` grows by **exactly one entry in the existing `Promise.all`**, and `LeadDetail` grows **no field**. Threads enter the page through `buildLeadTimeline`, which today builds from `{ transitions }` alone; a thread is one more input to it, not a field of its own on `LeadDetail`.
 
-Deliberately not loaded: **message bodies**. A twenty-message thread with quoted history is 60–200 KB, and `LeadDetail` is serialised into the RSC payload of every lead page open. Summaries only, capped at `LEAD_THREAD_SUMMARY_LIMIT` most-recent threads. `03` did not cap calls and did not need to, because a call is a scarce human act and a thread is not.
+Deliberately not loaded: **message bodies**. A twenty-message thread with quoted history is 60–200 KB, and `LeadDetail` is serialised into the RSC payload of every lead page open. Summaries only, capped at `LEAD_THREAD_SUMMARY_LIMIT` most-recent threads. Stage transitions are not capped and do not need to be, because a move is a scarce human act and a thread is not.
 
-And the reason it is one read rather than two: **nothing on the lead page needs to know whether a mailbox is connected.** Zero threads means zero timeline entries and zero chrome — no card, no empty state, no *"Connect Gmail to see email"* on a working surface. That is `10`'s constraint 2 taken literally, and it is what keeps a workspace that never connects a mailbox a first-class user of its own lead page.
+And the reason it is one read rather than two: **nothing on the lead page needs to know whether a mailbox is connected.** Zero threads means zero timeline entries and zero chrome — no card, no empty state, no *"Connect Gmail to see email"* on a working surface. UI defaults are a moral statement, and this is what keeps a workspace that never connects a mailbox a first-class user of its own lead page.
 
 ---
 
 ## The timeline
 
-**Threads join the timeline; they do not get a card of their own.** `lead-timeline.tsx` already carries the comment that calls sit in the moves list *"because a call is usually the reason the move underneath it happened"*. An email is more often the reason than a call is. The lead page gains no new Card.
+**Threads join the timeline; they do not get a card of their own.** The timeline is the list of stage and status moves, and an email is often the reason the move underneath it happened, so it belongs in that list rather than beside it. The lead page gains no new Card.
 
 Recorded loss: forty stage moves bury two threads. Mitigated by the newest-first sort the timeline already uses, and by an *All email* link in the Timeline heading — rendered only when the lead has at least one thread, per the zero-chrome rule above.
 
-**A thread is one entry; a message is not.** Both sides are real. Message-per-entry is the honest chronology, and a fourteen-message thread would bury three months of hiring history under one afternoon of scheduling. The timeline is a history of the *process*, not of the mailbox, and `LeadCallEntry` sets the precedent by carrying a whole `CallView` rather than one row per participant. The loss: one entry has one `occurredAt`, so a six-week thread appears to have happened at its last message. Mitigated by carrying both `firstMessageAt` and `lastMessageAt` and rendering `12 messages · 3 Feb – 17 Mar`.
+**A thread is one entry; a message is not.** Both sides are real. Message-per-entry is the honest chronology, and a fourteen-message thread would bury three months of hiring history under one afternoon of scheduling. The timeline is a history of the *process*, not of the mailbox, so an entry carries the whole thread — participants, count, span — rather than one row per message. The loss: one entry has one `occurredAt`, so a six-week thread appears to have happened at its last message. Mitigated by carrying both `firstMessageAt` and `lastMessageAt` and rendering `12 messages · 3 Feb – 17 Mar`.
 
-**The genuinely new thing: a thread is live.** A new message re-dates an existing entry and moves it up the list. **This is the first time the timeline is not append-only.** It is correct — by the same argument `03`'s execution notes made for future-dated calls sorting to the top, the most useful row is the one you are about to act on — but it is said out loud here rather than discovered by someone watching an entry move.
+**The genuinely new thing: a thread is live.** A new message re-dates an existing entry and moves it up the list. **This is the first time the timeline is not append-only.** It is correct — the most useful row is the one you are about to act on, and a thread with a fresh reply is exactly that — but it is said out loud here rather than discovered by someone watching an entry move.
 
 New view types in `src/lib/types/correspondence.ts`: `EmailParticipantSummary` and `LeadEmailThreadSummary`, the latter carrying `isAwaitingReply` (the last message is inbound), `mirroredFromNames` (whose mailboxes saw it), and `isSyncing` (false once every source connection is disconnected). `LeadEmailThreadEntry` joins the `LeadTimelineEntry` union in `src/lib/types/leads.ts`. `buildLeadTimeline` gains a `threads` input and one `toEmailThreadEntry` helper, and uses the same sort — no sort-priority rule, no special case.
 
@@ -128,7 +128,7 @@ New view types in `src/lib/types/correspondence.ts`: `EmailParticipantSummary` a
 
 **Chosen: a reader route nested under the lead**, `/org/[orgSlug]/leads/[leadId]/threads/[threadId]`. Four reasons, and each is load-bearing: it is pasteable into Slack, which is `01`'s rule that state a colleague needs lives in the URL; bodies are the one thing the single read refuses to load, and a route is where the second read naturally lives; full width renders quoted plain text at a readable measure; and a thread under the wrong lead 404s with the same page as a lead under the wrong workspace, so an id cannot be used to probe.
 
-**Chosen, and named carefully: `/org/[orgSlug]/correspondence`, not `/inbox`.** It exists for exactly two things. `12`'s unmatched queue needs a home a member actually visits — `10` put unmatched bookings on the calls page precisely because a queue in settings is a queue nobody works. And *"which candidates has nobody replied to"* is a real question no lead page can answer. There is no compose, no unread badge, and no triage. **Inbox is a promise this feature does not keep.**
+**Chosen, and named carefully: `/org/[orgSlug]/correspondence`, not `/inbox`.** It exists for exactly two things. `12`'s unmatched queue needs a home a member actually visits, because a queue in settings is a queue nobody works. And *"which candidates has nobody replied to"* is a real question no lead page can answer. There is no compose, no unread badge, and no triage. **Inbox is a promise this feature does not keep.**
 
 ```text
 src/app/org/[orgSlug]/
@@ -169,7 +169,7 @@ src/app/org/[orgSlug]/
 | Data | Owner in spirit | On candidate account deletion | On workspace deletion | Retention |
 |---|---|---|---|---|
 | `email_thread`, `email_message` attached to a lead | The workspace, about the candidate | Cascade (`lead` → `candidate_profile`) | Cascade | Until either deletion |
-| `email_thread` with no lead link | The platform | Not linked — see below | Cascade | **30 days, and the purge is mandatory rather than optional**, the same reasoning as `cal_unmatched_booking` |
+| `email_thread` with no lead link | The platform | Not linked — see below | Cascade | **30 days, and the purge is mandatory rather than optional** — these rows hold an address for someone who may never be a lead, and so do not cascade from `candidate_profile` |
 | `email_message_source` | The platform | Cascade from the message | Cascade | With its message |
 | Attachment metadata | The workspace | Cascade with the message | Cascade | With its message; the bytes were never copied |
 | `email_thread_suppression` | The platform | Not linked; holds no PII | Cascade | Indefinite |
@@ -182,7 +182,7 @@ src/app/org/[orgSlug]/
 
 **Removing a member revokes the connection immediately, and keeps the threads.** There is no precedent for this in the series: every other actor field is a `set null`, because the record outlives the person who wrote it. Here the departing person is the *source of the grant*, not the author of a note, so `11`'s connection cascades from `member` rather than from `user` alone. The sharp edge, stated rather than discovered: a re-added member must reconnect, and if theirs was the only mailbox that saw a thread, the workspace keeps a conversation that nobody in it can still find in Gmail.
 
-**Candidate account deletion, and the leak it opens.** After the account is gone, the next sync tick sees a new message on that thread, finds no `candidate_profile` to match, and files it **unmatched** — holding the deleted candidate's address for up to thirty days. It is bounded by the mandatory purge, and it is not novel: `10` recorded the same inconsistency for `cal_unmatched_booking`. It has now happened twice, which makes it a series problem rather than a doc problem, and **it should be settled once in `09` with a tombstone the matcher consults** rather than patched a third time.
+**Candidate account deletion, and the leak it opens.** After the account is gone, the next sync tick sees a new message on that thread, finds no `candidate_profile` to match, and files it **unmatched** — holding the deleted candidate's address for up to thirty days. It is bounded by the mandatory purge, and it is not specific to mail: any later ingestion that holds a stranger's address before a member attaches it opens the same gap. That makes it a series problem rather than a doc problem, and **it should be settled once in `09` with a tombstone the matcher consults** rather than patched per feature.
 
 ---
 
@@ -217,13 +217,13 @@ No new packages, no new environment variables, and no schema. The reader renders
 
 ## Key decisions
 
-**The candidate gets no correspondence surface.** They were a party to every message and already hold it. `03`'s rule was need, not existence.
+**The candidate gets no correspondence surface.** They were a party to every message and already hold it. The series' rule is need, not existence.
 
 **The change this feature makes is audience, not retention**, and the price for it is paid on the member's side — bounded scope, a connect-time disclosure, and a per-thread delete.
 
 **The cascade is a copy-deletion guarantee, not an erasure guarantee**, and no copy anywhere in `11`–`13` may imply otherwise.
 
-**Threads join the timeline rather than getting a Card.** An email is more often the reason a lead moved than a call is.
+**Threads join the timeline rather than getting a Card.** An email is often the reason a lead moved, so it sits beside the move.
 
 **A thread is one entry, and it re-dates as it grows.** The first non-append-only behaviour in the timeline, chosen deliberately.
 
@@ -250,7 +250,7 @@ No new packages, no new environment variables, and no schema. The reader renders
 ## Verification
 
 1. `bun run check` passes; **`db:generate` emits an empty diff.** This PR ships no schema.
-2. A lead with three mirrored threads shows three timeline entries interleaved by `lastMessageAt` with the stage moves and calls, each rendering `N messages · <span>`.
+2. A lead with three mirrored threads shows three timeline entries interleaved by `lastMessageAt` with the stage and status moves, each rendering `N messages · <span>`.
 3. Send a new message on the oldest thread; confirm its entry **re-dates and moves to the top**, and that no second entry appears.
 4. Open a lead page and inspect the RSC payload: confirm it carries thread summaries and **no message bodies** — check the network payload, not just the render.
 5. A lead with twenty-five threads ships exactly `LEAD_THREAD_SUMMARY_LIMIT` summaries, and the *All email* link is present. A lead with none shows **no** email chrome anywhere on the page.
@@ -272,5 +272,5 @@ No new packages, no new environment variables, and no schema. The reader renders
 - **Should a thread be readable only by members who were parties to it?** No in this design, and the reversal is deliberately one predicate. The argument for reversing: the mirror's whole value is that a colleague can pick up a conversation, and the argument against it is the same sentence read the other way.
 - **Search across correspondence.** A workspace-wide text search over thread bodies is the obvious next feature and a materially larger surveillance surface than a per-lead reader. It is not in this PR, and it should not slip into it.
 - **Does a deleted thread need an audit row?** Right now a delete leaves a suppression row that says a `Message-ID` was suppressed and nothing about who read it first. For a hiring record that may be too thin.
-- **The retention number for unmatched threads.** Thirty days matches `cal_unmatched_booking`, and thirty days is also long enough that a slow queue loses real correspondence. It should be a workspace setting or it should be argued up.
-- **The candidate-deletion tombstone.** Named twice now, in `10` and here. `09` should own it.
+- **The retention number for unmatched threads.** Thirty days matches `09`'s delivery purge, and thirty days is also long enough that a slow queue loses real correspondence. It should be a workspace setting or it should be argued up.
+- **The candidate-deletion tombstone.** Named here first, and any later ingestion of stranger addresses will need it too. `09` should own it.

@@ -27,9 +27,9 @@ describe("toggleFilterQueryValue", () => {
         query: "",
         qualifierKeys: QUALIFIER_KEYS,
         key: RoleFilterKey.Stage,
-        value: "Intro call",
+        value: "Phone screen",
       }),
-    ).toBe("stage=intro-call");
+    ).toBe("stage=phone-screen");
   });
 
   test("removes an existing value case- and space-insensitively", () => {
@@ -46,10 +46,10 @@ describe("toggleFilterQueryValue", () => {
   test("keeps free text untouched while toggling a qualifier", () => {
     expect(
       toggleFilterQueryValue({
-        query: "stage=call queue",
+        query: "stage=screening queue",
         qualifierKeys: QUALIFIER_KEYS,
         key: RoleFilterKey.Stage,
-        value: "call",
+        value: "screening",
       }),
     ).toBe("queue");
   });
@@ -57,10 +57,10 @@ describe("toggleFilterQueryValue", () => {
   test("removing the last value for a key drops the key entirely", () => {
     expect(
       toggleFilterQueryValue({
-        query: "stage=call",
+        query: "stage=screening",
         qualifierKeys: QUALIFIER_KEYS,
         key: RoleFilterKey.Stage,
-        value: "call",
+        value: "screening",
       }),
     ).toBe("");
   });

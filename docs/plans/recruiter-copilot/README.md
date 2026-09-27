@@ -1,6 +1,6 @@
 # Recruiter Copilot — plan series
 
-This series replaces the per-assessment recruiter chat ([`../workbench/11-recruiter-assessment-chat.md`](../workbench/11-recruiter-assessment-chat.md), shipped in PR #76 and reworked in PR #96) with an **org-wide copilot page**. Today the chat is a floating pill and dialog mounted only by `src/app/org/[orgSlug]/assessments/[assessmentId]/layout.tsx`. A recruiter can only find it on one assessment page, it knows only that assessment, and it works only when the assessment is Workbench or OwnHarness. The copilot is reached from a card at the top of the workspace sidebar ("✦ Ask Copilot ⌘J"), and from an "Ask Copilot about {name}" pill on assessment, lead and candidate pages that opens it with that entity already pinned. It opens on its own page, `/org/[orgSlug]/copilot`, and answers questions across every role, candidate, lead, assessment, brief and call in the workspace. It can also act, moving a lead, adding a note, opening a role or issuing an assessment, but only as a proposal the recruiter confirms.
+This series replaces the per-assessment recruiter chat ([`../workbench/11-recruiter-assessment-chat.md`](../workbench/11-recruiter-assessment-chat.md), shipped in PR #76 and reworked in PR #96) with an **org-wide copilot page**. Today the chat is a floating pill and dialog mounted only by `src/app/org/[orgSlug]/assessments/[assessmentId]/layout.tsx`. A recruiter can only find it on one assessment page, it knows only that assessment, and it works only when the assessment is Workbench or OwnHarness. The copilot is reached from a card at the top of the workspace sidebar ("✦ Ask Copilot ⌘J"), and from an "Ask Copilot about {name}" pill on assessment, lead and candidate pages that opens it with that entity already pinned. It opens on its own page, `/org/[orgSlug]/copilot`, and answers questions across every role, candidate, lead, assessment and brief in the workspace. It can also act, moving a lead, adding a note, opening a role or issuing an assessment, but only as a proposal the recruiter confirms.
 
 These are design documents; no application code ships with them. Each numbered doc is one independently shippable PR, and each one names by path the files it reuses so the implementer starts from existing code.
 
@@ -8,7 +8,7 @@ These are design documents; no application code ships with them. Each numbered d
 
 > Doc 11 answered "what happened in this assessment?". The copilot answers "what is happening in my hiring?", and it still cites every fact it states.
 
-Recruiters' real questions cross boundaries: *"Which Backend leads have stalled for a week?"*, *"Who submitted this week and hasn't been reviewed?"*, *"Put Priya and Marcus's take-homes side by side."*, *"Prep me for my 11:00 call."* The machinery to answer them already exists: a streaming tool loop (`src/server/ai/tool-completion.ts`), a WebSocket hub with replay and cancel (`server/services/recruiter-chat/assessment-chat-hub.ts`), persisted threads, a pure reducer and a Zustand store. What changes is **scope** and **surface**:
+Recruiters' real questions cross boundaries: *"Which Backend leads have stalled for a week?"*, *"Who submitted this week and hasn't been reviewed?"*, *"Put Priya and Marcus's take-homes side by side."*, *"Prep me for Dana's final interview."* The machinery to answer them already exists: a streaming tool loop (`src/server/ai/tool-completion.ts`), a WebSocket hub with replay and cancel (`server/services/recruiter-chat/assessment-chat-hub.ts`), persisted threads, a pure reducer and a Zustand store. What changes is **scope** and **surface**:
 - Scope moves from one assessment bound in a closure to one organization. Each tool call checks that the entity it names belongs to the org.
 - The surface moves from a 36rem dialog to a full-height page.
 
@@ -26,7 +26,7 @@ Browser (/org/[slug]/copilot)                         Hono :4000 (server/)
                │ server actions                       │           ├ assessment tools (per-call    │
                ▼                                      │           │  org + disclosure guard)      │
   mintCopilotAccessAction                             │           ├ workspace tools (roles, leads,│
-  loadCopilotThreadAction                             │           │  candidates, calls, compare)  │
+  loadCopilotThreadAction                             │           │  candidates, compare)         │
   listCopilotThreadsAction (03)                       │           └ proposal tools (04) → pending │
   searchCopilotMentionsAction (06)                    │              copilot_action rows          │
                                                       │  decideCopilotAction (04): claim, run the │
@@ -84,7 +84,6 @@ Expanded                         Collapsed rail
 │ ⚇   Candidates             │   │  ⚇   │
 │ ▦   Roles                  │   │  ▦   │
 │ ⟨⟩  Assessments            │   │  ⟨⟩  │
-│ ▶   Calls                  │   │  ▶   │
 │ WORKSPACE                  │   │      │
 │ ⚙   Settings               │   │  ⚙   │
 └────────────────────────────┘   └──────┘
@@ -164,7 +163,7 @@ Expanded                         Collapsed rail
 
 ## Pre-launch gate: zero data retention
 
-Doc 11 called ZDR "not negotiable", but PR #96's free chain dropped it. `src/server/ai/tool-completion.ts` sends only `provider: { require_parameters: true }`, not `OPENROUTER_PROVIDER_PREFERENCES` (`src/lib/constants/openrouter.ts`: `data_collection: "deny"`, `zdr: true`). The copilot widens what reaches the model to resumes, candidate names, emails, call notes and transcripts across the whole org. **The copilot must not be enabled for a real customer workspace until the chat sends the ZDR provider block and the model chain is re-chosen from ZDR-eligible, tool-capable models.** The free chain will almost certainly have no eligible provider under ZDR. For now it stays, by the user's decision, for development only.
+Doc 11 called ZDR "not negotiable", but PR #96's free chain dropped it. `src/server/ai/tool-completion.ts` sends only `provider: { require_parameters: true }`, not `OPENROUTER_PROVIDER_PREFERENCES` (`src/lib/constants/openrouter.ts`: `data_collection: "deny"`, `zdr: true`). The copilot widens what reaches the model to resumes, candidate names, emails, lead notes and transcripts across the whole org. **The copilot must not be enabled for a real customer workspace until the chat sends the ZDR provider block and the model chain is re-chosen from ZDR-eligible, tool-capable models.** The free chain will almost certainly have no eligible provider under ZDR. For now it stays, by the user's decision, for development only.
 
 ## Schema overview
 
@@ -188,13 +187,13 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 | 02 | [02-copilot-core.md](02-copilot-core.md) | Transport, assessment tools taking ids, `search_workspace`, the page, sidebar card + ⌘J, Owner/Admin read access, focus refs + `?focus=` deep link, assessment pill turned into a context pill; dialog chat removed | 01 |
 | 03 | [03-focused-canvas-polish.md](03-focused-canvas-polish.md) | History sheet (with "All members" for Owners/Admins), greeting, focus starters, steps summary, policy footnote | 02 |
 | 04 | [04-copilot-actions.md](04-copilot-actions.md) | Confirm-before-run writes: role, pipeline, lead and brief reads for finding targets; Lead and Brief search; proposal tools to move a lead, set its status, add a note, create a role, shortlist a candidate and issue an assessment; `copilot_action`, action card, `action_decision` | 03 |
-| 05 | [05-workspace-tools-and-citations.md](05-workspace-tools-and-citations.md) | Candidates/assessments/calls tools, facts-only `compare`, `CopilotRankingPolicy` prompt and tool sites, domain starter cards, citation index and chips, safe links, context pill on lead and candidate pages | 04 |
+| 05 | [05-workspace-tools-and-citations.md](05-workspace-tools-and-citations.md) | Candidates/assessments tools, facts-only `compare`, `CopilotRankingPolicy` prompt and tool sites, domain starter cards, citation index and chips, safe links, context pill on lead and candidate pages | 04 |
 | 06 | [06-mentions-and-focus.md](06-mentions-and-focus.md) | `@` picker on top of 02's focus plumbing | 04 (05 soft) |
 | 07 | [07-talent-pool-tool.md](07-talent-pool-tool.md) | **Parked, not in v1.** Hono-safe talent-pool recall and a `search_talent` tool, kept for reference | 05 |
 | 08 | [08-morning-briefing.md](08-morning-briefing.md) | **Outline.** Draft C: deterministic "needs your attention" digest on the empty state | 03, 05 |
 | 09 | [09-chat-canvas.md](09-chat-canvas.md) | **Outline.** Draft D: pinned artifacts in a resizable canvas | 05 |
 
-The spine is 01 then 02. After 02 the copilot page exists, and the assessment pill opens it with that assessment pinned instead of opening a dialog. A recruiter can press ⌘J, ask about any assessment by name, and get the same evidence-backed answers doc 11 gave, on Local assessments too. 03 makes it Draft A. 04 lets it act: it reads the pipeline, finds the lead or role, and proposes the change, which the recruiter confirms on a card. The user put this ahead of compare (2026-09-26). 05 makes it org-wide in substance (people, assessments, calls, compare), puts the pill on lead and candidate pages, and makes every answer navigable. 06 lets the recruiter pin anything from the composer. **v1 is 01–06.** 07 (talent pool) is parked; talent search stays on the Search page. 08 and 09 are the two drafts the user wants next, designed after v1 is in use.
+The spine is 01 then 02. After 02 the copilot page exists, and the assessment pill opens it with that assessment pinned instead of opening a dialog. A recruiter can press ⌘J, ask about any assessment by name, and get the same evidence-backed answers doc 11 gave, on Local assessments too. 03 makes it Draft A. 04 lets it act: it reads the pipeline, finds the lead or role, and proposes the change, which the recruiter confirms on a card. The user put this ahead of compare (2026-09-26). 05 makes it org-wide in substance (people, assessments, compare), puts the pill on lead and candidate pages, and makes every answer navigable. 06 lets the recruiter pin anything from the composer. **v1 is 01–06.** 07 (talent pool) is parked; talent search stays on the Search page. 08 and 09 are the two drafts the user wants next, designed after v1 is in use.
 
 ## Glossary
 

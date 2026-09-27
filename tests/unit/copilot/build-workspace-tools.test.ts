@@ -13,7 +13,6 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import { CallKind } from "@/lib/enums/calls";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 import { CopilotCompareKind, CopilotToolName } from "@/lib/enums/copilot";
 import {
@@ -28,7 +27,6 @@ import type {
   AssessmentBriefListItem,
   AssessmentSummary,
 } from "@/lib/types/assessments";
-import type { CallView } from "@/lib/types/calls";
 import type {
   CandidatePersonDetail,
   WorkspaceCandidate,
@@ -189,8 +187,8 @@ const BOARD: RoleBoard = {
     },
     {
       id: "stage_intro",
-      name: "Intro call",
-      kind: RoleStageKind.Call,
+      name: "Screening",
+      kind: RoleStageKind.Screening,
       position: 2000,
       leads: [],
     },
@@ -208,8 +206,8 @@ const LEAD_DETAIL: LeadDetail = {
     source: LeadSource.Search,
     currentStage: {
       id: "stage_intro",
-      name: "Intro call",
-      kind: RoleStageKind.Call,
+      name: "Screening",
+      kind: RoleStageKind.Screening,
       position: 2000,
     },
     ownerName: "Alex Recruiter",
@@ -226,8 +224,8 @@ const LEAD_DETAIL: LeadDetail = {
     },
     {
       id: "stage_intro",
-      name: "Intro call",
-      kind: RoleStageKind.Call,
+      name: "Screening",
+      kind: RoleStageKind.Screening,
       position: 2000,
     },
   ],
@@ -236,19 +234,11 @@ const LEAD_DETAIL: LeadDetail = {
   citedEvidence: [],
   timeline: [
     {
-      kind: LeadTimelineEntryKind.Call,
-      id: "call_entry",
-      occurredAt: new Date("2026-09-25T15:00:00.000Z"),
-      actorName: "Alex Recruiter",
-      call: {} as CallView,
-      isUpcoming: false,
-    },
-    {
       kind: LeadTimelineEntryKind.StatusChanged,
       id: "entry_3",
       occurredAt: new Date("2026-09-24T10:00:00.000Z"),
       actorName: "Alex Recruiter",
-      stageName: "Intro call",
+      stageName: "Screening",
       status: LeadStatus.Active,
     },
     {
@@ -257,7 +247,7 @@ const LEAD_DETAIL: LeadDetail = {
       occurredAt: new Date("2026-09-22T10:00:00.000Z"),
       actorName: null,
       fromStageName: null,
-      toStageName: "Intro call",
+      toStageName: "Screening",
     },
     {
       kind: LeadTimelineEntryKind.Created,
@@ -277,8 +267,6 @@ const LEAD_DETAIL: LeadDetail = {
       updatedAt: new Date("2026-09-23T08:00:00.000Z"),
     },
   ],
-  callLinks: [],
-  members: [],
 };
 
 const BRIEF_LIST_ITEM: AssessmentBriefListItem = {
@@ -314,18 +302,11 @@ const PRIYA_LEAD = {
   leadId: "lead_1",
   roleId: "role_1",
   roleName: "Backend Engineer",
-  stageName: "Intro call",
+  stageName: "Screening",
   stageIndex: 2,
   stageCount: 5,
   status: LeadStatus.Active,
   updatedAt: new Date("2026-09-25T10:00:00.000Z"),
-};
-
-const PRIYA_CALL = {
-  callId: "call_9",
-  leadId: "lead_1",
-  kind: CallKind.Technical,
-  scheduledAt: new Date("2026-09-30T14:00:00.000Z"),
 };
 
 const SAM_LEAD = {
@@ -406,7 +387,6 @@ function workspaceCandidate(
     candidate,
     leads: [],
     latestAssessment: null,
-    nextCall: null,
     ...overrides,
   };
 }
@@ -558,8 +538,8 @@ describe("buildWorkspaceTools", () => {
           },
           {
             stageId: "stage_intro",
-            name: "Intro call",
-            kind: RoleStageKind.Call,
+            name: "Screening",
+            kind: RoleStageKind.Screening,
             leads: [],
           },
         ],
@@ -621,22 +601,22 @@ describe("buildWorkspaceTools", () => {
         candidateName: "Priya Shah",
         headline: "Backend engineer",
         status: LeadStatus.Active,
-        currentStage: { stageId: "stage_intro", name: "Intro call" },
+        currentStage: { stageId: "stage_intro", name: "Screening" },
         stages: [
           { stageId: "stage_sourced", name: "Sourced" },
-          { stageId: "stage_intro", name: "Intro call" },
+          { stageId: "stage_intro", name: "Screening" },
         ],
         daysInStage: 4,
         timeline: [
           {
             occurredAt: "2026-09-24T10:00:00.000Z",
             actorName: "Alex Recruiter",
-            text: "Marked Active at Intro call",
+            text: "Marked Active at Screening",
           },
           {
             occurredAt: "2026-09-22T10:00:00.000Z",
             actorName: null,
-            text: "Moved from a deleted stage to Intro call",
+            text: "Moved from a deleted stage to Screening",
           },
           {
             occurredAt: CREATED_AT.toISOString(),
@@ -781,12 +761,11 @@ describe("buildWorkspaceTools", () => {
       limit: null,
     };
 
-    test("projects each candidate with their leads, latest assessment and next call", async () => {
+    test("projects each candidate with their leads and latest assessment", async () => {
       listWorkspaceCandidatesMock.mockResolvedValue([
         workspaceCandidate(PRIYA, {
           leads: [PRIYA_LEAD],
           latestAssessment: assessmentSummary({ id: "asm_1" }),
-          nextCall: PRIYA_CALL,
         }),
       ]);
 
@@ -812,7 +791,7 @@ describe("buildWorkspaceTools", () => {
                 leadId: "lead_1",
                 roleId: "role_1",
                 roleName: "Backend Engineer",
-                stageName: "Intro call",
+                stageName: "Screening",
                 stageIndex: 2,
                 stageCount: 5,
                 status: LeadStatus.Active,
@@ -827,11 +806,6 @@ describe("buildWorkspaceTools", () => {
               dueAt: "2026-10-01T17:00:00.000Z",
               isOverdue: false,
               submittedAt: null,
-            },
-            nextCall: {
-              leadId: "lead_1",
-              kind: CallKind.Technical,
-              scheduledAt: "2026-09-30T14:00:00.000Z",
             },
           },
         ],
@@ -953,7 +927,6 @@ describe("buildWorkspaceTools", () => {
         },
       ],
       assessments: [assessmentSummary({ id: "asm_1" })],
-      nextCall: null,
       evidence: {
         verdicts: [
           {
@@ -1004,7 +977,6 @@ describe("buildWorkspaceTools", () => {
           },
         ],
         assessments: [{ assessmentId: "asm_1" }],
-        nextCall: null,
         resumeFilename: null,
         claimVerification: {
           claims: [

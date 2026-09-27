@@ -279,6 +279,6 @@ The user runs anything that needs the stack or the DB; agents never start server
 
 ## Roadmap after PR 01 (context only — each is its own PR against its existing doc)
 
-CRM track: `02` pipelines/leads → `03` calls. Assessment (take-home) track: `04` GitHub App + webhooks → `05` briefs + rubric (company builder) → `06` lifecycle (invite/disclose/accept, company-owned repo provisioning, submit, expire) → `07` activity/metrics + human review → `08` cited advisory model review. `04` and `02` can run in parallel once `01` lands.
+CRM track: `02` pipelines/leads. Assessment (take-home) track: `04` GitHub App + webhooks → `05` briefs + rubric (company builder) → `06` lifecycle (invite/disclose/accept, company-owned repo provisioning, submit, expire) → `07` activity/metrics + human review → `08` cited advisory model review. `04` and `02` can run in parallel once `01` lands.
 
 What `02` will expect from this PR, so nothing here paints it in: `requireWorkspace` on every org page, `assertOrganizationMember` at the top of every org service, `src/app/org/[orgSlug]/actions.ts` as the single actions file that grows, `buildOrgRoute` with a growing `OrgSection`, and the search result card (`candidate-card-header.tsx`) living under the workspace so the Shortlist control can reach the organization.

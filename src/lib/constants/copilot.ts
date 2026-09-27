@@ -112,7 +112,6 @@ export const COPILOT_COMPARE_FIELDS: Record<
     CopilotCompareField.AssessmentsIssued,
     CopilotCompareField.AssessmentsSubmitted,
     CopilotCompareField.LatestAssessmentStatus,
-    CopilotCompareField.NextCall,
     CopilotCompareField.LastActivity,
   ],
 };
@@ -134,7 +133,6 @@ export const COPILOT_COMPARE_FIELD_LABELS: Record<CopilotCompareField, string> =
   [CopilotCompareField.AssessmentsIssued]: "Assessments issued",
   [CopilotCompareField.AssessmentsSubmitted]: "Assessments submitted",
   [CopilotCompareField.LatestAssessmentStatus]: "Latest assessment status",
-  [CopilotCompareField.NextCall]: "Next call",
   [CopilotCompareField.LastActivity]: "Last activity",
 };
 
@@ -153,7 +151,7 @@ export const COPILOT_FOCUS_MAX_REFS = 5;
 
 // A kind is offered only when recruiters know it by name from a page, a read tool
 // takes its id (so pinning saves a search), and one picker row means one thing.
-// Leads fail the last test, as do calls and members the second. Order is group order.
+// Leads fail the last test, as do members the second. Order is group order.
 /** The kinds the composer's @ picker searches, in the order it groups them. */
 export const COPILOT_MENTION_KINDS: readonly CopilotMentionKind[] = [
   CopilotEntityKind.Candidate,

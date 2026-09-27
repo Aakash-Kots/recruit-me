@@ -1,12 +1,12 @@
 # 03 — Candidate pages
 
-This doc moves every page under `/dashboard` onto the kit: the profile, GitHub, resume, resume revision, the assessments list and detail, the workbench chrome, and calls. It follows storyboard frames `#profile` and `#assessment`. Pages with no frame use the kit patterns. It draws on `trace/02-candidate.md`, and every claim here was checked against the source. It assumes the tokens, kit and shared sidebar shell slices have landed.
+This doc moves every page under `/dashboard` onto the kit: the profile, GitHub, resume, resume revision, the assessments list and detail, and the workbench chrome. It follows storyboard frames `#profile` and `#assessment`. Pages with no frame use the kit patterns. It draws on `trace/02-candidate.md`, and every claim here was checked against the source. It assumes the tokens, kit and shared sidebar shell slices have landed.
 
 ## Slices
 
 | # | Branch | Scope | Depends on |
 |---|---|---|---|
-| 1 | `ui-candidate-lists` | `/dashboard/assessments` and `/dashboard/calls` as list boxes, consuming the kit's `ASSESSMENT_STATUS_TONES` for the candidate audience (01-foundation.md) — no local tone map. | `ui-kit`, `ui-shell` |
+| 1 | `ui-candidate-lists` | `/dashboard/assessments` as a list box, consuming the kit's `ASSESSMENT_STATUS_TONES` for the candidate audience (01-foundation.md) — no local tone map. | `ui-kit`, `ui-shell` |
 | 2 | `ui-candidate-profile` | `/dashboard`: avatar, identity column, profile strength showing search-visibility state and a "Turn on search visibility" button (ruling 1), stats, top repositories, assessments box. Also the new `(shell)/loading.tsx` skeleton. | `ui-candidate-lists` |
 | 3 | `ui-candidate-github-resume` | `/dashboard/github` and `/dashboard/resume`. | `ui-kit`, `ui-shell`, `ui-auth-form` (02) |
 | 4 | `ui-candidate-resume-revise` | `/dashboard/resume/revise`: every phase screen on kit boxes, a dismissible error alert, keyboard-reachable comment cards. | `ui-candidate-github-resume` |
@@ -510,43 +510,3 @@ Setup: candidate with an In progress Workbench assessment, the GitHub invite acc
 20. [ ] Resize panes, reload → the split sizes are restored.
 21. [ ] Switch the OS theme (system mode) → chrome and xterm colours repaint.
 22. [ ] Both themes checked; keyboard focus visible on every control (toggles, breadcrumbs, rail kebab, tabs, dialogs); no console errors beyond the existing telemetry drop warning.
-
----
-
-## `/dashboard/calls` — Calls
-
-### Today
-`CandidateCallsPanel` reads the candidate's calls and splits them on the clock into "Coming up" (soonest first) and "Already happened" (newest first). Each group is a card list: kind with workspace, `LocalDateTime` and duration, and a Join link on upcoming calls only. Each group has its own empty copy. By design the view carries no status, stage or notes.
-
-Key files: `src/app/dashboard/(shell)/calls/components/candidate-calls-panel.tsx`, `candidate-call-list.tsx`, `src/lib/helpers/calls/split-candidate-calls.ts`.
-
-### Calls
-| Call | Kind | Source | In the new UI |
-|---|---|---|---|
-| `requireUser` | RSC read | `src/server/auth.ts` | kept |
-| `listCandidateCalls` | RSC read | `src/server/services/calls/list-candidate-calls.ts` | kept |
-| `call.meetingUrl` (Join) | external link | `candidate-call-list.tsx` | kept |
-
-### Target
-Kit patterns, no frame.
-- Page header "Calls" with the existing description.
-- Two bordered list boxes, "Coming up" and "Already happened", with counts in the headers.
-- Rows: a video icon, "{kind} with {workspace}", and a mono meta line with local date/time and duration. Upcoming rows get "Join" as a small outline button with an external-link icon.
-- Empty box bodies use the kit empty-row copy, with the existing messages.
-- No status labels: `CandidateCallView` deliberately has no status.
-
-### Changes
-- **UI work:** restyle `CandidateCallList` into the list box. The split helper, sort order and `LocalDateTime` are unchanged.
-- **Later:** none. Status labels are withheld by design, not deferred.
-
-### Bugs closed
-None.
-
-### QA
-Setup: candidate with two future calls, two past calls, and one call scheduled a minute from now; a second candidate with none.
-1. [ ] Coming up lists the future calls soonest first with Join; Already happened lists past calls newest first, without Join.
-2. [ ] Times show in the browser zone; change the OS zone and reload → they follow.
-3. [ ] Join opens the meeting URL in a new tab.
-4. [ ] Wait for the near call to pass and reload → it moves to Already happened.
-5. [ ] Second candidate → both boxes show their empty messages.
-6. [ ] Both themes checked; keyboard focus visible on every Join button; no console errors.

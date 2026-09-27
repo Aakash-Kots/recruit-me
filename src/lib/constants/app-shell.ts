@@ -40,12 +40,6 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
         icon: AppNavIcon.Assessments,
         match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Assessments] },
       },
-      {
-        label: "Calls",
-        href: AppRoute.Calls,
-        icon: AppNavIcon.Calls,
-        match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Calls] },
-      },
     ],
   },
 ];

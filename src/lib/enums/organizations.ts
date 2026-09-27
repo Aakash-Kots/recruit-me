@@ -35,7 +35,6 @@ export enum OrgSection {
   Candidates = "candidates",
   Roles = "roles",
   Leads = "leads",
-  Calls = "calls",
   Assessments = "assessments",
   Copilot = "copilot",
   Settings = "settings",
@@ -61,5 +60,4 @@ export enum OrgCandidatesTab {
 export enum OverviewAttentionKind {
   AssessmentSubmitted = "assessment_submitted",
   AssessmentOverdue = "assessment_overdue",
-  CallAwaitingOutcome = "call_awaiting_outcome",
 }

@@ -605,7 +605,6 @@ main.wrap { max-width: 1340px; }
     <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 14c.7-2.9 2.8-4.5 5.25-4.5s4.55 1.6 5.25 4.5"/></symbol>
     <symbol id="i-file" viewBox="0 0 16 16"><path d="M3.5 1.75h5.75L12.5 5v9.25h-9z"/><path d="M9 1.75v3.5h3.5M5.75 8.5h4.5M5.75 11h3"/></symbol>
     <symbol id="i-code" viewBox="0 0 16 16"><path d="M5.25 4.25 1.5 8l3.75 3.75M10.75 4.25 14.5 8l-3.75 3.75"/></symbol>
-    <symbol id="i-video" viewBox="0 0 16 16"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="m10.5 7 4-2.25v6.5l-4-2.25"/></symbol>
     <symbol id="i-users" viewBox="0 0 16 16"><circle cx="5.75" cy="5.75" r="2.25"/><path d="M1.5 13.5c.5-2.3 2.1-3.5 4.25-3.5S9.5 11.2 10 13.5"/><path d="M10 3.75a2.25 2.25 0 1 1 0 4.25M11.5 10.2c1.5.4 2.5 1.5 3 3.3"/></symbol>
     <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.25"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></symbol>
     <symbol id="i-bell" viewBox="0 0 16 16"><path d="M3.5 11.5V7a4.5 4.5 0 0 1 9 0v4.5l1 1.25h-11z"/><path d="M6.5 14.5h3"/></symbol>
@@ -810,13 +809,13 @@ main.wrap { max-width: 1340px; }
             <div class="step4"><div class="vis"><span class="token"><b>--lang=</b>go</span><span class="token"><b>--years=</b>5</span></div><div class="txt"><span class="num">01</span><b>Search in plain language</b><p>Describe the engineer. Results rank by real work, with every score explained.</p></div></div>
             <div class="step4"><div class="vis"><span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span></div><div class="txt"><span class="num">02</span><b>Track a pipeline</b><p>Move leads from sourced to offer, with notes and history on each one.</p></div></div>
             <div class="step4"><div class="vis"><span class="label green">In progress</span><span class="label amber">Awaiting review</span></div><div class="txt"><span class="num">03</span><b>Send an assessment</b><p>Candidates build in a real repository with CI. You see commits, PRs and prompts.</p></div></div>
-            <div class="step4"><div class="vis"><div class="date"><span>SEP</span><b>18</b></div><span class="small muted">Technical · Zoom</span></div><div class="txt"><span class="num">04</span><b>Review and call</b><p>Read the score breakdown, then book the call from the lead page.</p></div></div>
+            <div class="step4"><div class="vis"><span class="label purple">Hired</span><span class="small muted">Offer accepted</span></div><div class="txt"><span class="num">04</span><b>Review and decide</b><p>Read the score breakdown, then move the lead forward from the lead page.</p></div></div>
           </div>
           <div class="steps4" data-show="candidate">
             <div class="step4"><div class="vis"><div class="contrib" data-weeks="12" data-seed="5" aria-hidden="true"></div></div><div class="txt"><span class="num">01</span><b>Connect GitHub</b><p>Repositories, languages and commit history are imported and kept current.</p></div></div>
             <div class="step4"><div class="vis"><span class="mono small">4 roles · 12 skills</span></div><div class="txt"><span class="num">02</span><b>Add your résumé</b><p>Roles and skills are parsed, then checked against what you built.</p></div></div>
             <div class="step4"><div class="vis"><span class="mono small" style="color:var(--fg)">$ git push origin main</span></div><div class="txt"><span class="num">03</span><b>Take an assessment</b><p>Build in a real repository with the workbench, on your own schedule before the due date.</p></div></div>
-            <div class="step4"><div class="vis"><span class="label green">Scheduled</span><span class="small muted">Technical call</span></div><div class="txt"><span class="num">04</span><b>Get contacted</b><p>Companies reach out with context, because they’ve already seen the work.</p></div></div>
+            <div class="step4"><div class="vis"><span class="label amber">Invited</span><span class="small muted">Northwind Labs</span></div><div class="txt"><span class="num">04</span><b>Get contacted</b><p>Companies reach out with context, because they’ve already seen the work.</p></div></div>
           </div>
         </section>
 
@@ -1082,7 +1081,6 @@ main.wrap { max-width: 1340px; }
             <a class="side-link" href="#pipeline"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
-            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
             <span class="side-label">Workspace</span>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
@@ -1137,7 +1135,7 @@ main.wrap { max-width: 1340px; }
               </div>
 
               <div class="box">
-                <div class="box-h"><h4>Needs your attention <i class="count">2</i></h4></div>
+                <div class="box-h"><h4>Needs your attention <i class="count">1</i></h4></div>
                 <div class="rows">
                   <div class="row rrow">
                     <span class="avatar sm" style="--h:25">MO</span>
@@ -1145,30 +1143,11 @@ main.wrap { max-width: 1340px; }
                     <span class="label amber">Awaiting review</span>
                     <span class="muted small upd">Sep 12</span>
                   </div>
-                  <div class="row rrow">
-                    <span class="avatar sm" style="--h:90">DR</span>
-                    <div class="grow"><a class="link" href="#lead">Daniel Reyes</a> <span class="muted">technical call has passed with no outcome recorded</span></div>
-                    <span class="label amber">No outcome</span>
-                    <span class="muted small upd">Sep 11</span>
-                  </div>
                 </div>
               </div>
             </div>
 
             <aside class="stack">
-              <div class="box">
-                <div class="box-h"><h4>Upcoming calls</h4><a class="btn ghost sm" href="#overview">All calls</a></div>
-                <div class="rows">
-                  <div class="row">
-                    <div class="date"><span>SEP</span><b>15</b></div>
-                    <div class="grow"><div class="strong">Intro · Aiko Tanaka</div><div class="muted small">Tue 10:30 · Senior Backend Engineer</div></div>
-                  </div>
-                  <div class="row">
-                    <div class="date"><span>SEP</span><b>18</b></div>
-                    <div class="grow"><div class="strong">Technical · Maya Okafor</div><div class="muted small">Fri 14:00 · Senior Backend Engineer</div></div>
-                  </div>
-                </div>
-              </div>
               <div>
                 <div class="hstack" style="justify-content:space-between;margin-bottom:10px"><p class="section-title" style="margin:0">Members</p><a class="muted small" href="#overview">Manage</a></div>
                 <ul class="activity">
@@ -1184,7 +1163,7 @@ main.wrap { max-width: 1340px; }
     </div>
     <ul class="notes">
       <li><b>UI-001</b><span>One shared sidebar component serves both sides: workspace switcher at the top, account menu at the bottom (see kit), and a breadcrumb header over the page.</span></li>
-      <li><b>Existing reads</b><span>The page composes <code>listPipelines</code>, <code>listOrganizationAssessments</code>, <code>listOrganizationCalls</code> and <code>listOrganizationMembers</code>. “Needs your attention” filters those in the UI.</span></li>
+      <li><b>Existing reads</b><span>The page composes <code>listPipelines</code>, <code>listOrganizationAssessments</code> and <code>listOrganizationMembers</code>. “Needs your attention” filters those in the UI.</span></li>
       <li><b>Later</b><span>Tab counts, ⌘K, notifications, per-stage bars and an activity feed need new backend work, so they’re left out.</span></li>
     </ul>
   </section>
@@ -1209,7 +1188,6 @@ main.wrap { max-width: 1340px; }
             <a class="side-link" href="#pipeline"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
-            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
             <span class="side-label">Workspace</span>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
@@ -1391,7 +1369,6 @@ main.wrap { max-width: 1340px; }
             <a class="side-link on" href="#pipeline" aria-current="page"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
-            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
             <span class="side-label">Workspace</span>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
@@ -1461,7 +1438,7 @@ main.wrap { max-width: 1340px; }
               <div class="row lrow2">
                 <span class="avatar" style="--h:90">DR</span>
                 <div class="who"><div><a class="link" href="#lead">Daniel Reyes</a><span class="muted small">Madrid · 7 yrs</span></div><div class="muted small">Backend engineer, logistics · Go, Kafka</div></div>
-                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>Call</span>
+                <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>Technical screen</span>
                 <span class="muted small upd tnum">6 days in stage</span>
               </div>
               <div class="row lrow2">
@@ -1502,7 +1479,6 @@ main.wrap { max-width: 1340px; }
             <a class="side-link on" href="#pipeline" aria-current="page"><svg class="ic"><use href="#i-kanban"/></svg>Pipelines</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-file"/></svg>Briefs</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
-            <a class="side-link" href="#kit"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
             <span class="side-label">Workspace</span>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-users"/></svg>Members</a>
             <a class="side-link" href="#kit"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
@@ -1523,7 +1499,6 @@ main.wrap { max-width: 1340px; }
                 <div><p class="h1">Maya Okafor</p><div class="muted small">Staff engineer, delivery platform · Lisbon · 6 yrs</div></div>
               </div>
               <div class="hstack">
-                <button type="button" class="btn"><svg class="ic"><use href="#i-video"/></svg>Schedule call</button>
                 <button type="button" class="btn"><svg class="ic"><use href="#i-arrow"/></svg>Move stage</button>
                 <button type="button" class="btn danger">Reject</button>
               </div>
@@ -1547,7 +1522,6 @@ main.wrap { max-width: 1340px; }
               <div class="tl-item event"><span class="tl-dot"><svg class="ic"><use href="#i-mail"/></svg></span><span>Invited to <b>Rate-limited job queue in Go</b> · due Wed Sep 16 · Sep 9</span></div>
               <div class="tl-item event"><span class="tl-dot green"><svg class="ic"><use href="#i-check-circle"/></svg></span><span><b>Maya</b> accepted the assessment · Sep 10</span></div>
               <div class="tl-item event"><span class="tl-dot amber"><svg class="ic"><use href="#i-check-circle"/></svg></span><span><b>Maya</b> submitted the assessment · <a class="link" href="#lead">Review it</a> · Sep 12</span></div>
-              <div class="tl-item event"><span class="tl-dot"><svg class="ic"><use href="#i-video"/></svg></span><span><b>Ada Chen</b> scheduled a <b>technical call</b> for Fri Sep 18, 14:00</span></div>
               <div class="tl-item composer">
                 <span class="avatar" style="--h:260">AC</span>
                 <div class="comment">
@@ -1567,7 +1541,6 @@ main.wrap { max-width: 1340px; }
                 <a class="link" href="#lead">Rate-limited job queue in Go</a>
                 <div class="hstack"><span class="label amber">Awaiting review</span><span class="muted small">Due Sep 16</span></div>
               </section>
-              <section><h5>Next call</h5><div><div class="strong">Technical</div><div class="muted small">Fri Sep 18, 14:00 · 45 min</div></div></section>
               <section>
                 <h5>Verified claims</h5>
                 <span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span>
@@ -1580,7 +1553,7 @@ main.wrap { max-width: 1340px; }
       </div>
     </div>
     <ul class="notes">
-      <li><b>Timeline</b><span>The UI merges today’s stage and status changes, calls, notes (now a separate card) and assessment milestones, sorted by time.</span></li>
+      <li><b>Timeline</b><span>The UI merges today’s stage and status changes, notes (now a separate card) and assessment milestones, sorted by time.</span></li>
       <li><b>UI-013</b><span>Lead source is loaded but never shown today. It now appears in the sidebar, next to the owner, verdicts and repositories that are already loaded.</span></li>
       <li><b>Later</b><span>PR, commit and CI events, a score with percentile, the GitHub link and the originating search need backend work.</span></li>
     </ul>
@@ -1605,7 +1578,6 @@ main.wrap { max-width: 1340px; }
             <a class="side-link" href="#profile"><svg class="ic"><use href="#i-repo"/></svg>GitHub</a>
             <a class="side-link" href="#profile"><svg class="ic"><use href="#i-file"/></svg>Resume</a>
             <a class="side-link" href="#assessment"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
-            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
             <span class="side-label">Workspaces</span>
             <a class="side-link" href="#signup"><svg class="ic"><use href="#i-plus"/></svg>Create a workspace</a>
           </nav>
@@ -1700,7 +1672,6 @@ main.wrap { max-width: 1340px; }
             <a class="side-link" href="#profile"><svg class="ic"><use href="#i-repo"/></svg>GitHub</a>
             <a class="side-link" href="#profile"><svg class="ic"><use href="#i-file"/></svg>Resume</a>
             <a class="side-link on" href="#assessment" aria-current="page"><svg class="ic"><use href="#i-code"/></svg>Assessments</a>
-            <a class="side-link" href="#profile"><svg class="ic"><use href="#i-video"/></svg>Calls</a>
             <span class="side-label">Workspaces</span>
             <a class="side-link" href="#signup"><svg class="ic"><use href="#i-plus"/></svg>Create a workspace</a>
           </nav>
@@ -1826,7 +1797,6 @@ main.wrap { max-width: 1340px; }
               <span>assessment</span><div class="wrap-row"><span class="label">Invited</span><span class="label green">Provisioning</span><span class="label green">In progress</span><span class="label amber">Awaiting review</span><span class="label purple">Completed</span><span class="label red">Declined</span><span class="label red">Expired</span><span class="label">Cancelled</span></div>
               <span>lead</span><div class="wrap-row"><span class="label green">Active</span><span class="label purple">Hired</span><span class="label red">Rejected</span><span class="label">Withdrawn</span></div>
               <span>pipeline</span><div class="wrap-row"><span class="label green">Open</span><span class="label purple">Closed</span></div>
-              <span>call</span><div class="wrap-row"><span class="label green">Scheduled</span><span class="label purple">Completed</span><span class="label red">No-show</span><span class="label">Cancelled</span></div>
             </div>
             <p class="kit-note">Colour follows the viewer’s side: an invitation is amber for the candidate (their move) and gray for the company; a submission is amber for the company (review it) and green for the candidate, since it stays live until it’s reviewed.</p>
             <p class="kit-note">Claim verdicts are not statuses: company views show them neutral (gray, no icons) with the code’s labels, such as <span class="vchip"><b>Corroborated</b>Built a Postgres job queue</span>. Only candidates see green and red on their own claims.</p>
@@ -1847,7 +1817,7 @@ main.wrap { max-width: 1340px; }
             <div class="wrap-row" style="gap:18px">
               <span class="stage"><span class="pips"><i class="on"></i><i></i><i></i><i></i><i></i></span>Sourced</span>
               <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>Screening</span>
-              <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>Call</span>
+              <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>Technical screen</span>
               <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>Assessment</span>
               <span class="stage"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>Offer</span>
             </div>

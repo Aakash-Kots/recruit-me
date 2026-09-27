@@ -353,7 +353,7 @@ Setup: signed-out browser; GitHub account C with no recruit-me account; GitHub a
 12. [ ] `?as=company`, GitHub as D → lands on D's workspace via `/org`.
 13. [ ] Toggle from candidate to company on `/signup` (no param), then GitHub sign-up with a new account → lands on `/org/new` (choice, not URL, decides).
 14. [ ] `?as=company`, start GitHub and cancel → returns to `/signup?as=company&error=access_denied` with "I'm hiring" still selected, the red `AlertBanner` and "Try GitHub again".
-15. [ ] Signed in as a candidate, open `/signup` → redirected to `/dashboard`; open `/signup?as=company` → redirected to `/org`; open `/signup?as=company&callbackURL=/dashboard/calls` → redirected to `/dashboard/calls`.
+15. [ ] Signed in as a candidate, open `/signup` → redirected to `/dashboard`; open `/signup?as=company` → redirected to `/org`; open `/signup?as=company&callbackURL=/dashboard/resume` → redirected to `/dashboard/resume`.
 16. [ ] Signed out, open `/org/invitations/<id>` → `/login?callbackURL=…`; click "start hiring" → `/signup?as=company&callbackURL=…`; email sign-up as E → lands on the invitation page, not `/org/new`.
 17. [ ] Same flow with "Find work" and GitHub sign-up → lands on the invitation page, not `/dashboard`.
 18. [ ] Same for `/org/join/<token>` with email sign-up → lands on the join page.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Let an agent do the bookkeeping a recruiter would otherwise do by hand: shortlist a candidate into a pipeline, move a lead to a stage, leave a note, record a call. Reads make the platform legible to an agent; these make it usable without leaving the conversation.
+Let an agent do the bookkeeping a recruiter would otherwise do by hand: shortlist a candidate into a pipeline, move a lead to a stage, leave a note. Reads make the platform legible to an agent; these make it usable without leaving the conversation.
 
 ## Depends on
 
@@ -24,7 +24,7 @@ This doc exists anyway, and early, for one reason: **the credential and scope mo
 
 This is the real design finding, and it comes straight back at `01`.
 
-Every write target in `02-pipelines-and-leads.md` and `03-calls.md` attributes to a **user**: `lead.ownerUserId`, `lead.createdByUserId`, `lead_stage_transition.movedByUserId`, `lead_note.authorUserId`. All are nullable and `set null` on delete, so an agent write would technically succeed with every one of them null.
+Every write target in `02-pipelines-and-leads.md` attributes to a **user**: `lead.ownerUserId`, `lead.createdByUserId`, `lead_stage_transition.movedByUserId`, `lead_note.authorUserId`. All are nullable and `set null` on delete, so an agent write would technically succeed with every one of them null.
 
 It would also be worthless. A lead timeline is an accountability artefact — it is what a hiring manager reads to understand how someone reached the stage they are at — and a row in it with no actor reads as a system glitch. Worse, the null is indistinguishable from the legitimate null the `set null` cascade produces when a teammate leaves.
 
@@ -34,7 +34,7 @@ Three ways to fill it:
 
 **Give the key an on-behalf-of user.** `01`'s open question, made concrete. Every agent write attributes to a real person, existing UI needs no change, and it is a lie — Priya did not move that lead, Priya configured a script three months ago that did.
 
-**Add a nullable `createdByApiKeyId` beside every `…ByUserId` on agent-writable tables.** Exactly one of the two is set. The timeline renders "Acme research agent" from `apiKey.name`, which is why `01` makes the name required. This is the honest answer, and it costs a nullable column on four tables plus a render branch.
+**Add a nullable `createdByApiKeyId` beside every `…ByUserId` on agent-writable tables.** Exactly one of the two is set. The timeline renders "Acme research agent" from `apiKey.name`, which is why `01` makes the name required. This is the honest answer, and it costs a nullable column on three tables plus a render branch.
 
 **Take the third.** It also resolves `01`'s open question in the direction of leaving keys org-scoped: the key's *name* is the actor identity, which is more useful in a timeline than the name of whoever happened to click "create key".
 
@@ -49,25 +49,16 @@ The columns belong in `02-pipelines-and-leads.md`'s schema when it is written, n
 | `shortlist_candidate` | `lead`, `lead_stage_transition` | `leads:write` | No |
 | `move_lead_stage` | `lead.currentStageId`, `lead_stage_transition` | `leads:write` | No |
 | `add_lead_note` | `lead_note` | `notes:write` | No |
-| `log_call` | `call` | `calls:write` | **Yes** |
 
 Each maps to a route under `/api/v1` and an MCP tool, following `03-mcp-server.md`'s adapter discipline. Scopes are added to `apiKeyScopeEnum` and `ApiKeyScope` in the same change, both copies, identical strings.
 
-Three separate write scopes rather than one `write`, because they differ in blast radius. Notes are workspace-private prose. Stage moves alter a shared artefact several people read. A call reaches a candidate. A credential for a research assistant should be able to hold the first and not the third.
+Two separate write scopes rather than one `write`, because they differ in blast radius. Notes are workspace-private prose. Stage moves alter a shared artefact several people read. A credential for a research assistant should be able to hold the first and not the second.
 
 ### What agents may not do
 
 **Writes are bookkeeping. Decisions stay human.** In practice: no `lead.status` transitions — no rejecting, no archiving, no closing a lead. An agent may move someone forward through stages and record what it learned; it may not be the thing that ends a candidacy. There is no scope for it, so this is not a policy someone can opt out of by ticking a box.
 
 The line is where reversibility stops. A stage move is undone by another stage move and the timeline shows both. A rejection is a decision about a person, and it is not one an agent should be able to reach even in principle.
-
-### `log_call` is a different risk class
-
-`03-calls.md` records that **a call is the first thing a candidate can see** — creating one makes the lead visible to that candidate as "a conversation with <workspace>". Every other verb here writes into a workspace-private space; this one produces a notification to a real person who did not ask for it.
-
-So `log_call` ships last, and possibly not at all in this PR. If it ships, it is restricted to recording a call that already happened — a past timestamp, an outcome, a summary — not to scheduling one. An agent that can schedule a call with a stranger is a different product with a different consent story, and `03-calls.md`'s own copy requirement ("the call creation form says this in one sentence above the submit button") has no analogue in a tool call nobody reads.
-
-Recommendation: build `shortlist_candidate`, `move_lead_stage` and `add_lead_note`; leave `log_call` designed and unbuilt until there is a reason.
 
 ---
 
@@ -91,7 +82,7 @@ Assumes `business-platform/02-pipelines-and-leads.md` has landed.
 
 | File | Change |
 |---|---|
-| `src/server/db/schema.ts` | `createdByApiKeyId` on `lead`, `lead_stage_transition`, `lead_note` (and `call` if `log_call` ships); `apiKeyScopeEnum` gains `leads:write`, `notes:write`, `calls:write` |
+| `src/server/db/schema.ts` | `createdByApiKeyId` on `lead`, `lead_stage_transition`, `lead_note`; `apiKeyScopeEnum` gains `leads:write`, `notes:write` |
 | `src/lib/enums/agent-access.ts` | matching `ApiKeyScope` members |
 | `src/lib/schemas.ts` | `agentShortlistSchema`, `agentMoveLeadStageSchema`, `agentAddLeadNoteSchema` |
 | `src/server/services/leads/*.ts` | accept an actor that is a user **or** a key, rather than a `userId` |
@@ -109,7 +100,7 @@ Assumes `business-platform/02-pipelines-and-leads.md` has landed.
 
 **A key is a first-class actor, not a proxy for a user.** `createdByApiKeyId` beside `createdByUserId`, exactly one set. The timeline stays honest and `01`'s keys stay org-scoped.
 
-**Three write scopes, split by blast radius.** Notes, leads, calls are not the same permission.
+**Two write scopes, split by blast radius.** Notes and leads are not the same permission.
 
 **No scope grants `lead.status` changes.** Decisions about a person are not delegated, and the absence of a scope is a stronger statement than a setting.
 
@@ -123,7 +114,6 @@ Assumes `business-platform/02-pipelines-and-leads.md` has landed.
 - **Attributing agent writes to the key's creator.** Convenient, requires no schema change, and puts a person's name on an action they did not take.
 - **An `idempotency_key` table.** Correct and heavier than the problem; the useful window is hours.
 - **`advance_lead` / `reject_lead` as relative verbs.** Not idempotent, and `reject_lead` is the thing this PR deliberately does not build.
-- **Shipping `log_call` with the rest.** It is the only verb here that contacts a human being.
 - **Waiting for `02-pipelines-and-leads.md` before designing any of this.** The actor problem changes that PR's schema. Finding it afterwards means a migration and a backfill of null actors that cannot be reconstructed.
 
 ## Verification
@@ -142,5 +132,4 @@ Assumes `business-platform/02-pipelines-and-leads.md` has landed.
 - **Can an agent create a pipeline or a stage?** Structure feels like a human decision and an agent that cannot create a pipeline cannot shortlist into a workspace that has none. Leaning: no — `shortlist_candidate` requires an existing pipeline and errors usefully when there is none.
 - **Does a shortlist notify the workspace?** A lead appearing with no human involved is either the point of the feature or a surprise, depending on whether anyone was told. `business-platform` has no notification substrate — every notification is in-app — so this may be a badge on the pipeline view rather than anything more.
 - **Should agent-written notes be visually distinct from human ones?** Attribution says who wrote it, which is not the same as making it obvious at a glance. Leaning yes, and it is a `02-pipelines-and-leads.md` UI question.
-- **Does `log_call` ever ship?** Recommended out of this PR. The question is whether it is a scope that exists and is never granted, or a verb that is never built.
 - **What happens when a lead's candidate turns `isSearchable` off?** The lead persists — a workspace that has been talking to someone does not lose that because they left the search index. Whether the agent can still *read* that candidate through `02` is the same open question `02` already carries, and the lead makes the "yes" case much stronger.

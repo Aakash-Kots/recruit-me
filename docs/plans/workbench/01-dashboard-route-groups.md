@@ -4,7 +4,7 @@
 
 Split `src/app/dashboard/` into two route groups, so a full-viewport page can live under `/dashboard` without the sidebar around it. `src/app/dashboard/layout.tsx` keeps only the auth gate. The sidebar chrome moves to `src/app/dashboard/(shell)/layout.tsx`, and every existing page moves under `(shell)/` with it.
 
-This is a pure restructure. No URL changes and nothing looks different. A reviewer should see about 41 renames, 18 files that each change one to five import lines, one rewritten layout and one new layout. `02` then adds `(workbench)/` next to `(shell)/`.
+This is a pure restructure. No URL changes and nothing looks different. A reviewer should see about 38 renames, 16 files that each change one to five import lines, one rewritten layout and one new layout. `02` then adds `(workbench)/` next to `(shell)/`.
 
 ## Depends on
 
@@ -44,9 +44,8 @@ src/app/dashboard/                              src/app/dashboard/
 ├── actions.ts                                  └── (shell)/
 ├── components/                                     ├── layout.tsx        chrome (new)
 ├── assessments/                                    ├── loading.tsx       moved
-├── calls/                                          ├── page.tsx          moved   /dashboard
-├── github/                                         ├── assessments/      moved   /dashboard/assessments/**
-└── resume/                                         ├── calls/            moved   /dashboard/calls
+├── github/                                         ├── page.tsx          moved   /dashboard
+└── resume/                                         ├── assessments/      moved   /dashboard/assessments/**
                                                     ├── github/           moved   /dashboard/github
                                                     └── resume/           moved   /dashboard/resume/**
 ```
@@ -125,7 +124,7 @@ The colocation rule in `.claude/rules/components.md` ("group them in a `componen
 
 ---
 
-## Moved files (41)
+## Moved files (38)
 
 Each move is a plain rename into `src/app/dashboard/(shell)/`, keeping the relative path:
 
@@ -138,8 +137,6 @@ assessments/[assessmentId]/components/assessment-progress.tsx
 assessments/[assessmentId]/components/candidate-assessment-panel.tsx
 assessments/[assessmentId]/components/retry-provisioning-button.tsx
 assessments/[assessmentId]/components/submit-assessment-form.tsx
-calls/page.tsx                                            calls/components/candidate-call-list.tsx
-calls/components/candidate-calls-panel.tsx
 github/page.tsx                                           github/components/github-link-card.tsx
 github/components/github-panel.tsx
 resume/page.tsx                                           resume/components/claim-verdicts-card.tsx
@@ -158,18 +155,18 @@ Execute the moves with `git mv` so history follows. Quote the parentheses:
 
 ```bash
 mkdir -p "src/app/dashboard/(shell)"
-for entry in page.tsx loading.tsx assessments calls github resume; do
+for entry in page.tsx loading.tsx assessments github resume; do
   git mv "src/app/dashboard/$entry" "src/app/dashboard/(shell)/$entry"
 done
 ```
 
-## Changed imports (33 lines in 18 files)
+## Changed imports (31 lines in 16 files)
 
-The dashboard has no relative imports. Every internal import uses the `@/app/dashboard/…` alias, and nothing outside `src/app/dashboard/` imports from it. So the whole rewrite is one substitution: `@/app/dashboard/(assessments|calls|github|resume)/` becomes `@/app/dashboard/(shell)/$1/`.
+The dashboard has no relative imports. Every internal import uses the `@/app/dashboard/…` alias, and nothing outside `src/app/dashboard/` imports from it. So the whole rewrite is one substitution: `@/app/dashboard/(assessments|github|resume)/` becomes `@/app/dashboard/(shell)/$1/`.
 
 ```bash
-grep -rlE '@/app/dashboard/(assessments|calls|github|resume)/' src \
-  | xargs sed -i '' -E 's#@/app/dashboard/(assessments|calls|github|resume)/#@/app/dashboard/(shell)/\1/#g'
+grep -rlE '@/app/dashboard/(assessments|github|resume)/' src \
+  | xargs sed -i '' -E 's#@/app/dashboard/(assessments|github|resume)/#@/app/dashboard/(shell)/\1/#g'
 ```
 
 | File (under `(shell)/`) | Lines | Imports rewritten |
@@ -178,8 +175,6 @@ grep -rlE '@/app/dashboard/(assessments|calls|github|resume)/' src \
 | `assessments/[assessmentId]/page.tsx` | 1 | `candidate-assessment-panel` |
 | `assessments/[assessmentId]/components/candidate-assessment-panel.tsx` | 2 | `assessment-acceptance`, `assessment-progress` |
 | `assessments/[assessmentId]/components/assessment-progress.tsx` | 2 | `retry-provisioning-button`, `submit-assessment-form` |
-| `calls/page.tsx` | 1 | `candidate-calls-panel` |
-| `calls/components/candidate-calls-panel.tsx` | 1 | `candidate-call-list` |
 | `github/page.tsx` | 1 | `github-panel` |
 | `github/components/github-panel.tsx` | 1 | `github-link-card` |
 | `resume/page.tsx` | 1 | `resume-panel` |
@@ -209,7 +204,7 @@ The following imports do **not** change:
 - **Cache invalidation.** There is no `revalidatePath` or `revalidateTag` anywhere in `src/`, so no path strings name a file location.
 - **404s.** There is no dashboard `not-found.tsx`, `error.tsx` or `template.tsx`. `notFound()` from `CandidateAssessmentPanel` still falls through to `src/app/not-found.tsx`, as it does today.
 - **Everything outside `src/app/`.** Nothing in `tests/`, `workers/`, `server/`, `scripts/` or the configs references a dashboard file path.
-- **Historical design docs.** `docs/plans/business-platform/{03,06,07,08}` and `docs/plans/evidence-signals/{04,05,06,07}` cite pre-group paths such as `src/app/dashboard/assessments/...`. They describe what was built when it was built, so they are not edited. New docs in this series use the `(shell)` paths.
+- **Historical design docs.** `docs/plans/business-platform/{06,07,08}` and `docs/plans/evidence-signals/{04,05,06,07}` cite pre-group paths such as `src/app/dashboard/assessments/...`. They describe what was built when it was built, so they are not edited. New docs in this series use the `(shell)` paths.
 
 ---
 
@@ -231,7 +226,7 @@ None, by construction. Every page renders the same DOM inside the same chrome, a
 | `src/app/dashboard/(shell)/layout.tsx` | **New**: the sidebar chrome and its three queries, gated with `requireUser()` |
 | `src/app/dashboard/(shell)/loading.tsx` | Moved from `src/app/dashboard/loading.tsx`, content unchanged |
 | `src/app/dashboard/(shell)/page.tsx` | Moved, content unchanged |
-| `src/app/dashboard/(shell)/{assessments,calls,github,resume}/**` | Moved (39 files); 18 of them get the import rewrite above |
+| `src/app/dashboard/(shell)/{assessments,github,resume}/**` | Moved (36 files); 16 of them get the import rewrite above |
 | `src/app/dashboard/actions.ts`, `src/app/dashboard/components/**` | Unchanged |
 
 ---
@@ -264,19 +259,18 @@ None, by construction. Every page renders the same DOM inside the same chrome, a
 ## Verification
 
 1. `bun run check` passes: lint, tests, build and typecheck.
-2. `grep -rnE '@/app/dashboard/(assessments|calls|github|resume)/' src` prints nothing.
-3. `git diff main...HEAD -M --stat` shows the moved files as renames, not delete-and-add pairs. The only files with changed lines are the 18 listed above plus the two layouts.
+2. `grep -rnE '@/app/dashboard/(assessments|github|resume)/' src` prints nothing.
+3. `git diff main...HEAD -M --stat` shows the moved files as renames, not delete-and-add pairs. The only files with changed lines are the 16 listed above plus the two layouts.
 4. Compare the "Route (app)" table printed by `bun run build` on `main` and on the branch. The lists of `/dashboard…` routes must be identical.
 5. Ask the user to start the stack, then sign in as a candidate and load each URL with a hard reload and again via sidebar navigation. Check that the sidebar, the 56px header and the content padding are pixel-identical to `main`, and that the sidebar's active item is correct:
    - `/dashboard`: profile.
    - `/dashboard/resume`, then `/dashboard/resume/revise`: the revision flow, including the analyse overlay and preview frame.
    - `/dashboard/github`.
-   - `/dashboard/calls`.
    - `/dashboard/assessments`: the list.
    - `/dashboard/assessments/<id>` for an `invited` assessment (the acceptance screen) and an `in_progress` one (progress, submit form).
    - `/dashboard/assessments/<unknown-id>`: the root 404, as on `main`.
 6. Throttle the network and hard-reload `/dashboard/resume`. The stacked-card skeleton should appear inside the content column with the sidebar visible, not full-width.
-7. Sign out and load `/dashboard/calls`: the middleware redirects to `/login`. Then sign in, delete the session row in the database, and reload: the root layout redirects to `/login`. This proves the gate survived the split.
+7. Sign out and load `/dashboard/github`: the middleware redirects to `/login`. Then sign in, delete the session row in the database, and reload: the root layout redirects to `/login`. This proves the gate survived the split.
 8. Exercise one server action from each area: toggle search visibility in the sidebar footer, accept or decline an invitation, and save a resume revision draft. Each must behave exactly as on `main`.
 9. Collapse the sidebar, navigate between two `(shell)` pages, and confirm it stays collapsed. The provider now lives in `(shell)/layout.tsx`, which persists across `(shell)` navigations, just as it persisted in the root layout.
 

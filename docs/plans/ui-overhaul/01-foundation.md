@@ -22,7 +22,7 @@ Slices 3 and 4 touch different files and can be reviewed in parallel once 2 land
 - **Candidate sidebar top.** The kit says the switcher replaces the candidate sidebar's workspaces list, but the `#profile` frame shows a brand mark there plus a "Workspaces" group. **Proposal:** put the switcher on both sides. On the candidate side, its trigger reads "Candidate profile" with the brand mark. Joined workspaces move into the switcher. A small "Workspaces" group stays in the sidebar for pending invitations and "Create a workspace", because invitations need to stay visible: the sidebar is how someone who signed up from an invitation link finds it again.
 - **Search visibility switch.** Today the "Searchable" switch in the candidate sidebar footer is the only control for `updateSearchVisibility`, and the storyboard footer has no room for it. **Proposal:** make it a checkbox item in the candidate-side account menu ("Visible in company search"), with the same optimistic update and rollback. The profile slice keeps the account menu as the control and adds a "Turn on search visibility" shortcut button to the `/dashboard` profile-strength row, shown only while visibility is off; it calls the existing `updateSearchVisibility(true)` action and then `router.refresh()`.
 - **Company "Overview" nav item.** `/org/[orgSlug]` redirects to Pipelines until the overview slice ships. **Proposal:** the overview slice adds the nav item, not this one. Otherwise "Overview" would be highlighted on a page that immediately redirects to Pipelines.
-- **Nav order and labels.** **Proposal:** adopt the storyboard. On the candidate side, "Profile" becomes "Overview", and the order is Overview, GitHub, Resume, Assessments, Calls. On the company side the order is Search, Pipelines, Briefs, Assessments, Calls, then a "Workspace" group with Members and Settings.
+- **Nav order and labels.** **Proposal:** adopt the storyboard. On the candidate side, "Profile" becomes "Overview", and the order is Overview, GitHub, Resume, Assessments. On the company side the order is Search, Pipelines, Briefs, Assessments, then a "Workspace" group with Members and Settings.
 
 ---
 
@@ -95,7 +95,7 @@ Setup: a browser profile with no `recruit-me-theme` in localStorage, and one wit
 
 ### The rule and how it is applied
 
-Green = live (open, active, in progress). Amber = waiting on the viewer (awaiting review, no outcome, overdue). Purple = finished well (completed, hired, closed pipeline). Red = ended badly (declined, expired, rejected, no-show). Gray = not started or cancelled.
+Green = live (open, active, in progress). Amber = waiting on the viewer (awaiting review, overdue). Purple = finished well (completed, hired, closed pipeline). Red = ended badly (declined, expired, rejected). Gray = not started or cancelled.
 
 Two interpretations keep the rule from bending:
 
@@ -123,11 +123,6 @@ Two interpretations keep the rule from bending:
 | | `withdrawn` | Withdrawn | Gray | same | same |
 | Pipeline | `open` | Open | Green | Not rendered as a label; `pipelines-panel.tsx` groups by it | `PIPELINE_STATUS_TONES` in `src/lib/constants/pipelines.ts` |
 | | `closed` | Closed | Purple | same | same |
-| Call | `scheduled` (future) | Scheduled | Green | `calls-panel.tsx`, lead `call-card.tsx` | `CALL_STATUS_TONES` in `src/lib/constants/calls.ts` |
-| | `scheduled` (end time passed) | No outcome | Amber | Not shown; derived in the overview and calls slices from `scheduledAt` + `durationMinutes` | Tone fixed where derived |
-| | `completed` | Completed | Purple | same as scheduled | `CALL_STATUS_TONES` |
-| | `no_show` | No-show | Red | same | same |
-| | `cancelled` | Cancelled | Gray | same | same |
 | Claim verdict (candidate) | `corroborated` | Corroborated | Green | `claim-verdicts-card.tsx` | `CLAIM_VERDICT_TONES` in `src/lib/constants/claims.ts` |
 | | `partially_corroborated` | Partly corroborated | Gray | same | same |
 | | `unsupported` | Couldn't check | Gray | same | same |
@@ -157,7 +152,7 @@ Two interpretations keep the rule from bending:
 ### Replacing today's badge components
 
 - `src/shared-components/assessment-status-badge.tsx` becomes `assessment-status-label.tsx` (`AssessmentStatusLabel`, renamed from `AssessmentStatusBadge`). It takes `status`, `isOverdue` and `audience: DashboardAudience`, reads the label from `ASSESSMENT_STATUS_LABELS` (with the business-side "Awaiting review" override for `submitted`) and the tone from `ASSESSMENT_STATUS_TONES`, and renders one `StatusLabel`, plus an amber "Overdue" label when flagged. The kit slice updates the five call sites (imports and an `audience` prop only). The per-status `Badge` variant map is deleted.
-- Page-local maps (`VERDICT_BADGE_VARIANTS` in `claim-verdicts-card.tsx` and `pull-request-checks.tsx`, `SEVERITY_BADGE_VARIANTS`, and the inline `variant={… ? "secondary" : "outline"}` in `lead-header.tsx`, `call-card.tsx`, `calls-panel.tsx`, `closed-leads-panel.tsx`, `github-installation-panel.tsx`, `briefs-panel.tsx`) are replaced by `<StatusLabel tone={X_TONES[v]} label={X_LABELS[v]} />` in the slice that redesigns each page. No domain gets a one-line wrapper component.
+- Page-local maps (`VERDICT_BADGE_VARIANTS` in `claim-verdicts-card.tsx` and `pull-request-checks.tsx`, `SEVERITY_BADGE_VARIANTS`, and the inline `variant={… ? "secondary" : "outline"}` in `lead-header.tsx`, `closed-leads-panel.tsx`, `github-installation-panel.tsx`, `briefs-panel.tsx`) are replaced by `<StatusLabel tone={X_TONES[v]} label={X_LABELS[v]} />` in the slice that redesigns each page. No domain gets a one-line wrapper component.
 - `candidate-verdict-badge.tsx` keeps its one-prop API and policy. Only its classes move to `StatusLabel`'s gray styling.
 
 ---
@@ -166,7 +161,7 @@ Two interpretations keep the rule from bending:
 
 ### Today
 
-`src/shared-components/` holds composed domain pieces (metric tiles, milestones, workbench panels) but no layout-level kit. Pages build boxes from shadcn `Card`, statuses from `Badge` variants, empty states as ad-hoc muted paragraphs (for example `CallSection` in `calls-panel.tsx`), and loading with one `loading.tsx` of three `Skeleton` cards. Installed shadcn primitives include `alert`, `badge`, `button`, `card`, `dropdown-menu`, `input`, `separator`, `sidebar`, `skeleton`, `table`, `tabs` and `tooltip`. `avatar`, `breadcrumb` and `toggle-group` are not installed.
+`src/shared-components/` holds composed domain pieces (metric tiles, milestones, workbench panels) but no layout-level kit. Pages build boxes from shadcn `Card`, statuses from `Badge` variants, empty states as ad-hoc muted paragraphs (for example in `briefs-panel.tsx`), and loading with one `loading.tsx` of three `Skeleton` cards. Installed shadcn primitives include `alert`, `badge`, `button`, `card`, `dropdown-menu`, `input`, `separator`, `sidebar`, `skeleton`, `table`, `tabs` and `tooltip`. `avatar`, `breadcrumb` and `toggle-group` are not installed.
 
 ### Target
 
@@ -179,7 +174,7 @@ Two interpretations keep the rule from bending:
 | `StatePill` | `state-pill.tsx` | Solid pill for the one headline state in a page header | `tone` limited to Green, Purple, Red or Gray (a named `StatePillTone` type excluding Amber), `label`, optional `icon` | `Badge` | Status badges beside page titles (`lead-header.tsx` and others, in their slices) |
 | `StageIndicator` | `stage-indicator.tsx` | Pips plus the stage name | `stageName`, `stageIndex`, `stageCount`. Pips fill up to `stageIndex` of `stageCount` — the stage's position in its own pipeline's stage order (`PipelineStageSummary.position` and `PipelineSummary.stageCount`), not a fixed per-kind table. This works the same for a `Custom` stage as for any other. | Plain markup, `bg-primary` and `bg-muted` pips | Stage text in lead header, board cards and lists (page slices) |
 | `ListBox` | `list-box.tsx` | GitHub-style bordered box: header row, divided rows, optional footer | Exports `ListBox` (container), `ListBoxHeader`, `ListBoxRow`, `ListBoxFooter` and `ListBoxTabs`. `ListBoxHeader` is a union on `variant`: `Title` (title, optional count, optional actions slot) or `Custom` (children). `ListBoxTabs` takes items `{ label, count?, href, isActive, icon }` for the storyboard's "14 Active / Closed" links. `ListBoxRow` takes children and optional `isInteractive` for hover. | Plain markup with `border-border`, `rounded-md`, and a header of `bg-muted/50 dark:bg-card` | `Card` + `CardContent` + `divide-y` lists across org and candidate panels |
-| `EmptyState` | `empty-state.tsx` | Icon, title, one sentence, optional action | `icon`, `title`, `description`, optional `action` node; `placement` is `InBox` (no border, sits inside `ListBox`) or `Standalone` (dashed border) | Plain markup, `Button` in the action slot | Muted "No … yet" paragraphs (`calls-panel.tsx`, `briefs-panel.tsx` and others) |
+| `EmptyState` | `empty-state.tsx` | Icon, title, one sentence, optional action | `icon`, `title`, `description`, optional `action` node; `placement` is `InBox` (no border, sits inside `ListBox`) or `Standalone` (dashed border) | Plain markup, `Button` in the action slot | Muted "No … yet" paragraphs (`briefs-panel.tsx` and others) |
 | `SkeletonRows` | `skeleton-rows.tsx` | Loading placeholder shaped like `ListBox` rows | `rowCount`, `hasAvatar`, `hasTrailingLabel`, `hasHeader` | `Skeleton`, with `motion-reduce:animate-none` | The three-card `src/app/dashboard/(shell)/loading.tsx` and future `loading.tsx` files |
 | `AlertBanner` | `alert-banner.tsx` | Inline banner for deadlines, failures, confirmations | `tone` of Amber, Red, Green or Gray; `icon`; `children` message; optional `action`. Red uses `role="alert"`, others `role="status"`. | `Alert`, `AlertDescription` | `Alert variant="destructive"` blocks (`github-link-card.tsx`, `lead-header.tsx`, settings) in their slices |
 | `Timeline` | `timeline.tsx` | Issue-style vertical rail | Exports `Timeline` (the rail), `TimelineEvent` and `TimelineComment`. `TimelineEvent` takes `icon`, `tone` for the dot, `children` sentence and `occurredAt`. `TimelineComment` takes `author` (name, image), `meta` text, `children` body and optional `actions`. A composer is a `TimelineComment` whose body is a form. | Plain markup, `UserAvatar` | `lead-timeline.tsx` list markup; milestone lists (page slices) |
@@ -259,7 +254,7 @@ Setup: the user runs `bun dev`. For step 13 the user also runs `bun run build` t
 
 1. [ ] Open `/dev/kit` signed out → the page renders with no redirect to login.
 2. [ ] Switch System, Light and Dark → every section recolours; System follows the OS.
-3. [ ] Status label grid → every value of `AssessmentStatus`, `LeadStatus`, `PipelineStatus`, `CallStatus`, `ClaimVerdict`, `GithubSyncStatus`, `ResumeParseStatus`, `AssessmentBriefStatus`, `PullRequestState`, `PullRequestCiVerdict`, `CheckRunConclusion`, `GithubInstallationStatus` and `ResumeSuggestionSeverity` appears with the tone from the Status labels table.
+3. [ ] Status label grid → every value of `AssessmentStatus`, `LeadStatus`, `PipelineStatus`, `ClaimVerdict`, `GithubSyncStatus`, `ResumeParseStatus`, `AssessmentBriefStatus`, `PullRequestState`, `PullRequestCiVerdict`, `CheckRunConclusion`, `GithubInstallationStatus` and `ResumeSuggestionSeverity` appears with the tone from the Status labels table.
 4. [ ] Devtools contrast checker on one label per tone, and on the purple and red pills → ≥ 4.5:1 in both themes.
 5. [ ] `StageIndicator` → pips fill to each example's `stageIndex` of `stageCount` (for example 1 of 4, 3 of 4); a custom stage name renders correctly at its position.
 6. [ ] Buttons → hover, focus and disabled states; `danger` turns tinted on hover; `cursor-pointer` on all.
@@ -267,7 +262,7 @@ Setup: the user runs `bun dev`. For step 13 the user also runs `bun run build` t
 8. [ ] `EmptyState` action button → focusable, keyboard-activatable.
 9. [ ] `SkeletonRows` → shimmer runs; with OS reduced motion on, it stops.
 10. [ ] `AlertBanner` → red is announced as an alert, others as status (screen reader or accessibility tree).
-11. [ ] `FilterBar` → typing `stage=call,offer lang=go queue` shows `stage=[call, offer]`, `lang=[go]`, text `queue`; the filter menu inserts a qualifier; the view toggle flips `aria-pressed`; clearing empties the parse.
+11. [ ] `FilterBar` → typing `stage=screening,offer lang=go queue` shows `stage=[screening, offer]`, `lang=[go]`, text `queue`; the filter menu inserts a qualifier; the view toggle flips `aria-pressed`; clearing empties the parse.
 12. [ ] Narrow the window to 375px → `PageHeader` actions wrap; the breadcrumb collapses middle items; `TerminalLogBox` scrolls horizontally inside its box; the page body never scrolls sideways.
 13. [ ] Production build: `/dev/kit` and `/dev` return 404.
 14. [ ] Regression, `AssessmentStatusLabel`: `/org/[orgSlug]/assessments`, an org assessment detail page, a lead with an assessment, `/dashboard/assessments` and a candidate assessment detail page → each shows the status (Provisioning for accepted), the business side shows "Awaiting review" for submitted, and an overdue assessment shows the amber Overdue label.
@@ -361,14 +356,12 @@ Deleted in this slice once unused: `dashboard-sidebar.tsx`, `sidebar-visibility-
 | | — | GitHub | `/dashboard/github` | Prefix | All |
 | | — | Resume | `/dashboard/resume` | Prefix (covers `/revise`) | All |
 | | — | Assessments | `/dashboard/assessments` | Prefix (covers detail) | All |
-| | — | Calls | `/dashboard/calls` | Prefix | All |
 | | Workspaces | Join {organizationName} | `buildOrgInvitationRoute` | — | One per pending invitation |
 | | Workspaces | Create a workspace | `/org/new` | — | All |
 | Workspace | — | Search | `…/search` | Prefix | All members |
 | | — | Pipelines | `…/pipelines` | Prefix on `pipelines` and `leads` | All members |
 | | — | Briefs | `…/briefs` | Prefix | All members |
 | | — | Assessments | `…/assessments` | Prefix (covers `/events`) | All members |
-| | — | Calls | `…/calls` | Prefix | All members |
 | | Workspace | Members | `…/members` | Prefix | All members |
 | | Workspace | Settings | `…/settings` | Prefix | `ORGANIZATION_MANAGER_ROLES` only (owner, admin) |
 
@@ -407,7 +400,7 @@ UI-001.
 
 Setup: account A has a GitHub-linked account (so `user.image` is set), membership in workspace W1 as owner and W2 as member (W1 joined first), a pending email invitation to W3, search visibility off, and at least one assessment, a resume with a revision, and a lead in W1. Account B is email-only, with no workspaces.
 
-1. [ ] A opens `/dashboard` → the sidebar shows Overview (active), GitHub, Resume, Assessments and Calls, then a "Workspaces" group with "Join W3" and "Create a workspace".
+1. [ ] A opens `/dashboard` → the sidebar shows Overview (active), GitHub, Resume and Assessments, then a "Workspaces" group with "Join W3" and "Create a workspace".
 2. [ ] Click each candidate nav item → it navigates and becomes active. Open an assessment detail → Assessments stays active. Open `/dashboard/resume/revise` → Resume stays active.
 3. [ ] Open the switcher on the candidate side → "Your candidate profile" is checked, then W1 and W2 in that order, then "Create a workspace". Each item navigates to its destination.
 4. [ ] Click "Join W3" → lands on `/org/invitations/[id]`. Accept, return to `/dashboard` → "Join W3" is gone and W3 is in the switcher.
@@ -420,8 +413,8 @@ Setup: account A has a GitHub-linked account (so `user.image` is set), membershi
 11. [ ] As owner of W1 → Members and Settings appear under "Workspace". In W2 (member) → Settings is absent. Visiting `/org/W2/settings` directly still redirects to the workspace root.
 12. [ ] Open a lead in W1 → Pipelines is active. Open a brief → Briefs. Open an assessment's events page → Assessments.
 13. [ ] Visit `/org/not-a-workspace/pipelines`, and B visiting `/org/W1/pipelines` → 404, as today.
-14. [ ] Signed out, open `/dashboard/calls` → redirected to `/login` with the callback kept; after sign-in, lands on `/dashboard/calls`.
-15. [ ] Breadcrumbs → `/dashboard/calls` shows "Calls" as the current crumb (not a link, `aria-current="page"`). `/org/W1/briefs/[id]` shows "W1-slug / Briefs", both links, until that page's slice adds a setter.
+14. [ ] Signed out, open `/dashboard/github` → redirected to `/login` with the callback kept; after sign-in, lands on `/dashboard/github`.
+15. [ ] Breadcrumbs → `/dashboard/github` shows "GitHub" as the current crumb (not a link, `aria-current="page"`). `/org/W1/briefs/[id]` shows "W1-slug / Briefs", both links, until that page's slice adds a setter.
 16. [ ] Collapse with the trigger, then with Ctrl/Cmd+B, then with the rail → icon rail. Tooltips appear on hover and on keyboard focus. The switcher and account menu open and work while collapsed. Reload → still collapsed with no flash.
 17. [ ] At 375px width → the trigger opens the sheet; tapping a nav item navigates and closes it; the account menu works inside the sheet.
 18. [ ] Keyboard only → Tab reaches the trigger, switcher, nav items, group links and account menu. Menus open with Enter or Space, arrow keys move, and Escape closes and returns focus to the trigger.

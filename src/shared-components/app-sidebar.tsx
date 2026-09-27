@@ -15,7 +15,6 @@ import {
   Plus,
   Sparkle,
   UsersThree,
-  VideoCamera,
 } from "@phosphor-icons/react";
 import { useCopilotShortcut } from "@/hooks/use-copilot-shortcut";
 import { AppNavIcon, AppShellContext } from "@/lib/enums/app-shell";
@@ -97,7 +96,6 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Github]: GithubLogo,
   [AppNavIcon.Resume]: FileText,
   [AppNavIcon.Assessments]: Code,
-  [AppNavIcon.Calls]: VideoCamera,
   [AppNavIcon.Roles]: Kanban,
   [AppNavIcon.Settings]: Gear,
 };
