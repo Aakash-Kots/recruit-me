@@ -77,7 +77,7 @@ Write comments for the WHY, not the WHAT. A comment earns its place only when it
 - **No dead code** — no commented-out code, unused imports, unreachable branches, orphaned types/enums.
 - **Discriminated union props over optional props** — when a component operates in distinct modes, model props as a discriminated union on the mode field.
 - **Do not edit unrelated parts of a file.**
-- **Optimistic UI by default** — for user-triggered async actions, render immediate client state then reconcile with server truth; roll back on failure.
+- **Optimistic UI by default** — see `components.md` → Mutations and Optimistic Updates.
 
 ## Helpers and Utilities
 

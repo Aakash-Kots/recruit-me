@@ -97,8 +97,8 @@ good the person is.** Two departures from `claim-verdicts-card.tsx`, which maps
 the same enum for the candidate's own dashboard:
 
 - `Corroborated` is `secondary`, not `default`. `default` resolves to
-  `bg-primary`, which in this theme is GitHub green — the green-beside-grey the
-  section above argues against.
+  `bg-primary`, the brand fill — the colour-beside-grey the section above
+  argues against.
 - `Contradicted` is `outline`, not `destructive`. On the candidate's own
   dashboard red is a call to action for the one person who can correct it. On a
   recruiter's search page the only available action is rejection, and that is
