@@ -1,6 +1,8 @@
 import { EventSchemas, Inngest } from "inngest";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
+  INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
+  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_CHUNKS_EMBED,
@@ -15,6 +17,8 @@ import {
 } from "@/lib/constants/inngest-events";
 import type {
   AssessmentActivityReconcileEvent,
+  AssessmentEvalRunRequestedEvent,
+  AssessmentEvalsRequestedEvent,
   AssessmentFreezeEvent,
   AssessmentProvisionEvent,
   ChunksEmbedEvent,
@@ -54,6 +58,12 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT]: {
     data: WorkbenchReasoningSnapshotEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED]: {
+    data: AssessmentEvalsRequestedEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED]: {
+    data: AssessmentEvalRunRequestedEvent;
   };
 };
 

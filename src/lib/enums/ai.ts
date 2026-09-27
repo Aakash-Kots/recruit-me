@@ -67,6 +67,8 @@ export enum LlmCallStage {
   Copilot = "copilot",
   /** The decision-model pre-screen that settles a claim before adjudication. */
   ClaimTriage = "claim_triage",
+  /** A platform eval judging one submitted assessment. */
+  AssessmentEval = "assessment_eval",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.

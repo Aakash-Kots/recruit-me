@@ -3,6 +3,7 @@ import { BriefEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/co
 import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-header";
 import { BriefIssuedList } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-issued-list";
 import { BriefPreview } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview";
+import { EvalToggles } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/eval-toggles";
 import { RubricEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/rubric-editor";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
@@ -28,7 +29,7 @@ type BriefEditorPanelProps = {
 
 // Stricter than the read services on purpose: `loadBrief` stays member-level so
 // issuing an assessment can read a brief, but authoring one is a manager's job.
-/** Gates access and frames the three things a brief is edited into. */
+/** Gates access and frames the things a brief is edited into. */
 export async function BriefEditorPanel({
   orgSlug,
   briefId,
@@ -92,6 +93,12 @@ export async function BriefEditorPanel({
             organizationId={workspace.organizationId}
             briefId={briefId}
             criteria={detail.criteria}
+          />
+
+          <EvalToggles
+            organizationId={workspace.organizationId}
+            briefId={briefId}
+            enabledEvals={detail.brief.enabledEvals}
           />
 
           <BriefIssuedList orgSlug={orgSlug} assessments={issuedAssessments} />

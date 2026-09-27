@@ -1,7 +1,7 @@
 import { watch } from "node:fs";
 import { sep } from "node:path";
 import { WORKBENCH_FS_WATCH_DEBOUNCE_MS } from "@/lib/constants/workbench";
-import { isIgnoredDiffPath } from "@/lib/helpers/workbench/is-ignored-diff-path";
+import { isIgnoredDiffPath } from "@/lib/helpers/diffs/is-ignored-diff-path";
 
 // /////////////////////////////////////////////
 /* Types */

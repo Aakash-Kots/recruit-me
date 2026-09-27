@@ -50,6 +50,11 @@ export const MODEL_WORKBENCH_PROMPT_SCORE = "google/gemini-2.5-flash";
 /** The reasoning-graph judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_WORKBENCH_REASONING_GRAPH = "deepseek/deepseek-v4-pro-0813";
 
+// Judging a diff against a rubric with verbatim citations is the adjudicator's
+// work again, so it starts on the same tier until the eval bake-off says otherwise.
+/** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */
+export const MODEL_ASSESSMENT_EVAL = "deepseek/deepseek-v4-pro-0813";
+
 // Benchmarked on a live streamed tool loop: fastest to first token, narrates before
 // each tool batch, and cites every key; the fallbacks absorb a vanished stealth slug.
 /** Lead tool-calling model for the workspace copilot, via OpenRouter. */

@@ -42,6 +42,7 @@ import {
   setBriefStatusSchema,
   setLeadStatusSchema,
   shortlistCandidateSchema,
+  updateBriefEvalsSchema,
   updateBriefSchema,
   updateCallSchema,
   updateLeadNoteSchema,
@@ -65,6 +66,7 @@ import { saveHumanReview } from "@/server/services/assessments/save-human-review
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
+import { updateBriefEvals } from "@/server/services/assessment-briefs/update-brief-evals";
 import { updateRubric } from "@/server/services/assessment-briefs/update-rubric";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
@@ -551,6 +553,18 @@ export const setWorkspaceBriefStatus = createAuthenticatedAction({
       actorUserId: user.id,
       briefId: input.briefId,
       status: input.status,
+    }),
+});
+
+/** Choose which platform evals a brief's future assessments are judged by. */
+export const saveWorkspaceBriefEvals = createAuthenticatedAction({
+  schema: updateBriefEvalsSchema,
+  handler: ({ input, user }) =>
+    updateBriefEvals({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      briefId: input.briefId,
+      enabledEvals: input.enabledEvals,
     }),
 });
 

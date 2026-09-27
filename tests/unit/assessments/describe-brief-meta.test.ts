@@ -4,6 +4,7 @@ import {
   AssessmentEnvironment,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { describeBriefMeta } from "@/lib/helpers/assessments/describe-brief-meta";
 import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 
@@ -24,6 +25,7 @@ const BRIEF: AssessmentBriefSummary = {
   format: AssessmentFormat.TakeHome,
   timeLimitMinutes: null,
   startWindowHours: null,
+  enabledEvals: [AssessmentEval.CodeQuality],
   version: 3,
   criterionCount: 5,
   firstIssuedAt: null,

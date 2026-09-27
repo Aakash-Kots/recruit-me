@@ -4,6 +4,7 @@ import {
   AssessmentEnvironment,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
 import type {
   AssessmentBriefDetail,
@@ -27,6 +28,7 @@ const SAVED: AssessmentBriefDetail = {
     format: AssessmentFormat.TakeHome,
     timeLimitMinutes: null,
     startWindowHours: null,
+    enabledEvals: [AssessmentEval.CodeQuality],
     version: 1,
     criterionCount: 5,
     firstIssuedAt: null,

@@ -43,3 +43,11 @@ export const INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE = "workbench/prompts.score";
 /** Fired to build one cumulative reasoning-graph snapshot for an assessment. */
 export const INNGEST_EVENT_WORKBENCH_REASONING_SNAPSHOT =
   "workbench/reasoning.snapshot";
+
+/** Fired once per collected submission, to create one run per pinned eval. */
+export const INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED =
+  "assessment/evals.requested";
+
+/** Fired per pending eval run, and again on every re-run, to judge it. */
+export const INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED =
+  "assessment/eval-run.requested";

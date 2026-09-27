@@ -45,6 +45,13 @@ import {
   ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES,
   ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
 } from "@/lib/constants/assessments";
+import {
+  ASSESSMENT_EVAL_FINDING_MAX_CHARS,
+  ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
+  ASSESSMENT_EVAL_MAX_FINDINGS,
+  ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
+  ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
+} from "@/lib/constants/assessment-evals";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
@@ -95,6 +102,10 @@ import {
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import {
+  AssessmentEval,
+  CodeQualityDimension,
+} from "@/lib/enums/assessment-evals";
 import { ChunkType } from "@/lib/enums/chunks";
 import {
   ClaudeHookEventName,
@@ -200,6 +211,7 @@ import { isValidTimeZone } from "@/lib/helpers/common/is-valid-time-zone";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
+import type { BuildEvalJudgeOutputSchemaInput } from "@/lib/types/assessment-evals";
 import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
 // Type-only, so the cycle with types/leads.ts (which imports the terminal shapes
 // from here) is erased at compile time and never reaches the bundle.
@@ -1516,6 +1528,14 @@ export const setBriefStatusSchema = z.object({
 });
 export type SetBriefStatusInput = z.infer<typeof setBriefStatusSchema>;
 
+/** The platform evals a brief pins onto the assessments issued from it. */
+export const updateBriefEvalsSchema = z.object({
+  organizationId: z.string().min(1),
+  briefId: z.string().min(1),
+  enabledEvals: z.array(z.enum(AssessmentEval)),
+});
+export type UpdateBriefEvalsInput = z.infer<typeof updateBriefEvalsSchema>;
+
 /** A template repository being checked against the workspace's installation. */
 export const validateTemplateRepositorySchema = z.object({
   organizationId: z.string().min(1),
@@ -1631,6 +1651,111 @@ export const completeAssessmentSchema = z.object({
   toStageId: z.string().min(1).nullable(),
 });
 export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
+
+// /////////////////////////////////////////////
+/* Assessment evals */
+// /////////////////////////////////////////////
+// The judge output is also the stored jsonb shape, so these are canonical here
+// and every eval builds its own output schema from the one factory.
+
+/** A level on an eval's anchored 1–5 scale. */
+export const evalLevelSchema = z.number().int().min(1).max(5);
+
+/** A verbatim run of code inside one hunk of the candidate's diff. */
+export const codeCitationSchema = z.object({
+  path: z
+    .string()
+    .min(1)
+    .describe("The file's path, exactly as in its <file path> tag."),
+  hunkHeader: z
+    .string()
+    .min(1)
+    .describe("The @@ line of the hunk the quote is from, copied verbatim."),
+  quote: z
+    .string()
+    .min(1)
+    .max(ASSESSMENT_EVAL_QUOTE_MAX_CHARS)
+    .describe("A verbatim run of code copied from that hunk."),
+});
+export type CodeCitation = z.infer<typeof codeCitationSchema>;
+
+// Refinements never reach the JSON schema the model sees, but safeParse
+// enforces them and the structured completion feeds the error back.
+/** Builds one eval's judge output schema from its dimension keys and citation kind. */
+export function buildEvalJudgeOutputSchema<
+  TDimension extends z.core.util.EnumLike,
+  TCitation extends z.ZodType,
+>({
+  dimension,
+  citation,
+}: BuildEvalJudgeOutputSchemaInput<TDimension, TCitation>) {
+  const dimensionKey = z.enum(dimension);
+  const dimensionKeys: readonly string[] = dimensionKey.options.map(String);
+  const citations = z
+    .array(citation)
+    .min(1)
+    .max(ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM);
+  const finding = z.object({
+    text: z.string().min(1).max(ASSESSMENT_EVAL_FINDING_MAX_CHARS),
+    citations,
+  });
+  return z
+    .object({
+      level: evalLevelSchema.describe(
+        "The overall level, between the lowest and highest dimension level.",
+      ),
+      summary: z.string().min(1).max(ASSESSMENT_EVAL_SUMMARY_MAX_CHARS),
+      dimensions: z
+        .array(
+          z.object({
+            key: dimensionKey,
+            level: evalLevelSchema,
+            rationale: z.string().min(1).max(ASSESSMENT_EVAL_SUMMARY_MAX_CHARS),
+            citations,
+          }),
+        )
+        .length(dimensionKeys.length)
+        .describe("Exactly one entry per dimension."),
+      strengths: z.array(finding).max(ASSESSMENT_EVAL_MAX_FINDINGS),
+      concerns: z.array(finding).max(ASSESSMENT_EVAL_MAX_FINDINGS),
+    })
+    .superRefine((output, context) => {
+      const judgedKeys = output.dimensions.map((dimension) =>
+        String(dimension.key),
+      );
+      const missingKeys = dimensionKeys.filter(
+        (key) => !judgedKeys.includes(key),
+      );
+      if (missingKeys.length > 0 || new Set(judgedKeys).size !== judgedKeys.length) {
+        context.addIssue({
+          code: "custom",
+          path: ["dimensions"],
+          message: `Judge each dimension exactly once: ${dimensionKeys.join(", ")}.`,
+        });
+      }
+      const levels = output.dimensions.map((dimension) => dimension.level);
+      if (
+        levels.length > 0 &&
+        (output.level < Math.min(...levels) || output.level > Math.max(...levels))
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["level"],
+          message:
+            "The overall level must lie between the lowest and highest dimension level.",
+        });
+      }
+    });
+}
+
+/** What the code-quality judge returns, and what a completed run stores. */
+export const codeQualityJudgeOutputSchema = buildEvalJudgeOutputSchema({
+  dimension: CodeQualityDimension,
+  citation: codeCitationSchema,
+});
+export type CodeQualityJudgeOutput = z.infer<
+  typeof codeQualityJudgeOutputSchema
+>;
 
 // /////////////////////////////////////////////
 /* Workbench */
@@ -4110,6 +4235,28 @@ export const workbenchReasoningSnapshotEventSchema = z.object({
 });
 export type WorkbenchReasoningSnapshotEvent = z.infer<
   typeof workbenchReasoningSnapshotEventSchema
+>;
+
+/** Payload for fanning one submission out into a run per pinned eval. */
+export const assessmentEvalsRequestedEventSchema = z.object({
+  assessmentId: z.string(),
+  headSha: z.string(),
+});
+export type AssessmentEvalsRequestedEvent = z.infer<
+  typeof assessmentEvalsRequestedEventSchema
+>;
+
+// organizationId keys the per-org concurrency cap; attempt lets onFailure
+// ignore a failure from an attempt a re-run has already replaced.
+/** Payload for judging one eval run. */
+export const assessmentEvalRunRequestedEventSchema = z.object({
+  runId: z.string(),
+  eval: z.enum(AssessmentEval),
+  organizationId: z.string(),
+  attempt: z.number().int(),
+});
+export type AssessmentEvalRunRequestedEvent = z.infer<
+  typeof assessmentEvalRunRequestedEventSchema
 >;
 
 // /////////////////////////////////////////////

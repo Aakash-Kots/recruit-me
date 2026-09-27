@@ -149,6 +149,7 @@ export async function issueAssessment({
           format,
           timeLimitMinutes: brief.timeLimitMinutes,
           startWindowHours: brief.startWindowHours,
+          evals: brief.enabledEvals,
           dueAt: deadlines.dueAt,
           issuedByUserId: actorUserId,
         })

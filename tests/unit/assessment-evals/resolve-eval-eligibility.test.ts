@@ -1,0 +1,56 @@
+import { describe, expect, test } from "vitest";
+import { AssessmentEnvironment } from "@/lib/enums/assessments";
+import {
+  AssessmentEval,
+  AssessmentEvalRunStatus,
+  AssessmentEvalSettleReason,
+} from "@/lib/enums/assessment-evals";
+import { resolveEvalEligibility } from "@/lib/helpers/assessment-evals/resolve-eval-eligibility";
+import type { EvalEligibilityInput } from "@/lib/types/assessment-evals";
+
+// /////////////////////////////////////////////
+/* Fixtures */
+// /////////////////////////////////////////////
+
+const BASE_INPUT: EvalEligibilityInput = {
+  eval: AssessmentEval.CodeQuality,
+  environment: AssessmentEnvironment.Local,
+  headSha: "b".repeat(40),
+  baselineSha: "a".repeat(40),
+};
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("resolveEvalEligibility", () => {
+  test("skips every eval when the head is the baseline", () => {
+    for (const evalKey of Object.values(AssessmentEval)) {
+      expect(
+        resolveEvalEligibility({
+          ...BASE_INPUT,
+          eval: evalKey,
+          headSha: BASE_INPUT.baselineSha ?? "",
+        }),
+      ).toEqual({
+        status: AssessmentEvalRunStatus.Skipped,
+        reason: AssessmentEvalSettleReason.EmptySubmission,
+      });
+    }
+  });
+
+  test("makes code quality not assessable without a baseline", () => {
+    expect(
+      resolveEvalEligibility({ ...BASE_INPUT, baselineSha: null }),
+    ).toEqual({
+      status: AssessmentEvalRunStatus.NotAssessable,
+      reason: AssessmentEvalSettleReason.NoBaseline,
+    });
+  });
+
+  test("leaves a submission with work in it pending", () => {
+    expect(resolveEvalEligibility(BASE_INPUT)).toEqual({
+      status: AssessmentEvalRunStatus.Pending,
+    });
+  });
+});
