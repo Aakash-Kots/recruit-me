@@ -224,9 +224,12 @@ export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
   "update_role",
   "cancel_assessment",
   "complete_assessment",
+  "create_brief",
+  "update_brief",
   "add_role_assessment",
   "remove_role_assessment",
   "update_role_assessment",
+  "set_brief_status",
   "set_role_assessment_status",
 ]);
 
@@ -248,6 +251,12 @@ export const githubInstallationStatusEnum = pgEnum(
 );
 
 export const roleAssessmentStatusEnum = pgEnum("role_assessment_status", [
+  "draft",
+  "active",
+  "archived",
+]);
+
+export const assessmentBriefStatusEnum = pgEnum("assessment_brief_status", [
   "draft",
   "active",
   "archived",
@@ -787,10 +796,11 @@ export const lead = pgTable(
   ],
 );
 
-// The assessments a role hosts: what candidates are asked to build plus how this
-// role gives it out. Non-archived rows hold a `position` contiguous from 0,
-// rewritten whole on every save, so it carries no unique index. Removing one
-// that has attempts archives it instead, because attempts point at it.
+// The assessments a role hosts: a brief plus how this role gives it out. The
+// same brief can be timed on one role and a take-home on another. Active rows
+// hold a `position` contiguous from 0, rewritten whole on every save, so it
+// carries no unique index. Removing one that has attempts archives it instead,
+// because attempts point at it; re-adding the brief unarchives the same row.
 export const roleAssessment = pgTable(
   "role_assessment",
   {
@@ -803,18 +813,15 @@ export const roleAssessment = pgTable(
     roleId: text("role_id")
       .notNull()
       .references(() => role.id, { onDelete: "cascade" }),
+    briefId: text("brief_id")
+      .notNull()
+      .references(() => assessmentBrief.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     body: text("body").notNull(),
     stackTags: text("stack_tags").array().notNull().default([]),
-    // Validated against the installation when it is saved, so a typo fails at
-    // authoring. GitHub can un-template or archive it afterwards, so
-    // provisioning re-checks rather than trusting this column.
     templateRepositoryFullName: text("template_repository_full_name"),
     status: roleAssessmentStatusEnum("status").notNull().default("draft"),
-    // Bumped on any content edit after the first issue; attempts pin it.
     version: integer("version").notNull().default(1),
-    // Stamped when first issued. Non-null is the whole versioning trigger: a
-    // content edit after it bumps the version.
     firstIssuedAt: timestamp("first_issued_at"),
     position: integer("position").notNull(),
     expectedHours: integer("expected_hours")
@@ -846,6 +853,7 @@ export const roleAssessment = pgTable(
         "engineering_process",
         "runnability",
       ]),
+    archivedAt: timestamp("archived_at"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -856,6 +864,11 @@ export const roleAssessment = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    uniqueIndex("role_assessment_role_brief_idx").on(
+      table.roleId,
+      table.briefId,
+    ),
+    index("role_assessment_brief_idx").on(table.briefId),
     index("role_assessment_role_status_idx").on(table.roleId, table.status),
     index("role_assessment_org_status_idx").on(
       table.organizationId,
@@ -1084,6 +1097,49 @@ export const githubAppInstallation = pgTable("github_app_installation", {
 /* Assessment tables */
 // /////////////////////////////////////////////
 
+// What a workspace asks candidates to build: authored once, hosted by any number
+// of roles through role_assessment, which owns how it is given out. Editing a
+// brief that has been issued bumps `version` rather than rewriting what an
+// assessment was sent with.
+export const assessmentBrief = pgTable(
+  "assessment_brief",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    stackTags: text("stack_tags").array().notNull().default([]),
+    // Validated against the installation when it is saved, so a typo fails at
+    // authoring. GitHub can un-template or archive it afterwards, so
+    // provisioning re-checks rather than trusting this column.
+    templateRepositoryFullName: text("template_repository_full_name"),
+    status: assessmentBriefStatusEnum("status").notNull().default("draft"),
+    // Bumped on any content edit after the first issue; assessments pin it.
+    version: integer("version").notNull().default(1),
+    // Stamped when a brief is first issued. Non-null is the whole versioning
+    // trigger: an edit after it bumps the version.
+    firstIssuedAt: timestamp("first_issued_at"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("assessment_brief_org_status_idx").on(
+      table.organizationId,
+      table.status,
+    ),
+  ],
+);
+
 // One candidate's attempt at a role's assessment: one candidate, one lead, one
 // workspace. Every milestone is a
 // timestamp column rather than an event log, because the milestones are exactly
@@ -1106,11 +1162,14 @@ export const assessment = pgTable(
     candidateProfileId: text("candidate_profile_id")
       .notNull()
       .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    briefId: text("brief_id")
+      .notNull()
+      .references(() => assessmentBrief.id, { onDelete: "restrict" }),
+    briefVersion: integer("brief_version").notNull(),
     // The role assessment this attempt was issued from.
     roleAssessmentId: text("role_assessment_id")
       .notNull()
       .references(() => roleAssessment.id, { onDelete: "restrict" }),
-    // The role assessment's version when issued: later edits bump it.
     roleAssessmentVersion: integer("role_assessment_version").notNull(),
     status: assessmentStatusEnum("status").notNull().default("invited"),
     // Pinned from the role assessment at issue: its settings can change
@@ -1164,12 +1223,21 @@ export const assessment = pgTable(
     index("assessment_lead_idx").on(table.leadId),
     index("assessment_role_assessment_idx").on(table.roleAssessmentId),
     index("assessment_due_status_idx").on(table.status, table.dueAt),
-    // One open attempt per candidate at each role assessment; a closed one
-    // frees the slot, so retakes stay possible.
+    // One open copy of a brief per candidate across every role of the
+    // workspace; a closed one frees the slot, so retakes stay possible. Dated
+    // from this rule's release: assessments issued before it may sit open in
+    // duplicate, and validating the index against them would fail.
     uniqueIndex("assessment_open_role_assessment_candidate_idx")
       .on(table.candidateProfileId, table.roleAssessmentId)
       .where(
         sql`status not in ('completed', 'declined', 'expired', 'cancelled')`,
+      ),
+    uniqueIndex("assessment_open_brief_candidate_idx")
+      .on(table.candidateProfileId, table.briefId)
+      // Names the closed statuses, so a status added in the same migration
+      // (`ready`) is covered without the predicate naming it.
+      .where(
+        sql`status not in ('completed', 'declined', 'expired', 'cancelled') and invited_at >= timestamp '2026-09-15 00:00:00'`,
       ),
     // Never names a status added in a later migration: drizzle applies every
     // pending migration in one transaction, and Postgres refuses a new enum
