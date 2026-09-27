@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { SegmentedControlSelection } from "@/lib/enums/segmented-control";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
-import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
+import type { SegmentedControlOption } from "@/lib/types/segmented-control";
 import { FilterBar } from "@/shared-components/filter-bar";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -28,6 +30,11 @@ enum KitLeadsView {
 const KIT_FILTER_BAR_INITIAL_QUERY = "stage=call,offer lang=go queue";
 const KIT_FILTER_QUALIFIER_KEYS = Object.values(KitFilterKey);
 
+const KIT_LEADS_VIEW_OPTIONS: readonly SegmentedControlOption<KitLeadsView>[] = [
+  { value: KitLeadsView.List, label: "List" },
+  { value: KitLeadsView.Board, label: "Board" },
+];
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -47,19 +54,13 @@ export function KitFilterBarSection() {
         placeholder="Filter leads"
         qualifierKeys={KIT_FILTER_QUALIFIER_KEYS}
         trailing={
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
+          <SegmentedControl
+            selection={SegmentedControlSelection.Single}
+            ariaLabel="Leads view"
             value={view}
-            onValueChange={(value) => {
-              if (value !== "") setView(value as KitLeadsView);
-            }}
-            aria-label="Leads view"
-          >
-            <ToggleGroupItem value={KitLeadsView.List}>List</ToggleGroupItem>
-            <ToggleGroupItem value={KitLeadsView.Board}>Board</ToggleGroupItem>
-          </ToggleGroup>
+            onValueChange={setView}
+            options={KIT_LEADS_VIEW_OPTIONS}
+          />
         }
       />
       <dl className="flex flex-col gap-1 rounded-md border border-border bg-muted/50 p-3 font-mono text-xs">

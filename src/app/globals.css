@@ -62,6 +62,10 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
 
+  /* Segmented control: a sunken track with a raised thumb on the chosen option. */
+  --color-segment-track: var(--segment-track);
+  --color-segment-thumb: var(--segment-thumb);
+
   /* Status labels and pills; see the colour rule in the kit. */
   --color-status-green: var(--status-green);
   --color-status-green-muted: var(--status-green-muted);
@@ -140,6 +144,11 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+
+  /* The segmented control's track sinks and its thumb rises; dark swaps the two,
+     since there muted sits above the page rather than below it. */
+  --segment-track: var(--muted);
+  --segment-thumb: var(--background);
 
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to
@@ -246,6 +255,9 @@
 
   /* The sidebar shares the page surface; its border alone divides the two. */
   --sidebar: var(--background);
+
+  --segment-track: var(--background);
+  --segment-thumb: var(--muted);
 
   /* The chrome is pure aliasing, so the terminal tracks the app's theme with no
      second palette; every one must stay opaque, since the JS that hands them to

@@ -29,10 +29,13 @@ import {
   AssessmentFormat,
 } from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+import {
+  SegmentedControlSelection,
+  SegmentedControlSize,
+} from "@/lib/enums/segmented-control";
 import { StatusTone } from "@/lib/enums/status";
 import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
-import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toTimedBriefFields } from "@/lib/helpers/assessments/to-timed-brief-fields";
 import type {
   AssessmentBriefDetail,
@@ -43,13 +46,13 @@ import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
 import { Textarea } from "@/shadcn-components/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import {
   ListBox,
   ListBoxFooter,
   ListBoxHeader,
 } from "@/shared-components/list-box";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -131,29 +134,18 @@ function FormatField({ value, isBusy, onChange }: FormatFieldProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label>Format</Label>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        aria-label="Format"
+      <SegmentedControl
+        selection={SegmentedControlSelection.Single}
+        size={SegmentedControlSize.Lg}
+        ariaLabel="Format"
         value={value}
-        disabled={isBusy}
-        // Radix reports "" when the pressed item is pressed again; one format
-        // is always chosen, so that clears nothing.
-        onValueChange={(selected) => {
-          if (selected !== "") onChange(toAssessmentFormat(selected));
-        }}
-        className="w-fit"
-      >
-        {Object.values(AssessmentFormat).map((format) => (
-          <ToggleGroupItem
-            key={format}
-            value={format}
-            className="cursor-pointer px-4"
-          >
-            {ASSESSMENT_FORMAT_LABELS[format]}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        isDisabled={isBusy}
+        onValueChange={onChange}
+        options={Object.values(AssessmentFormat).map((format) => ({
+          value: format,
+          label: ASSESSMENT_FORMAT_LABELS[format],
+        }))}
+      />
       <p className="text-muted-foreground text-xs text-pretty">
         {FORMAT_DESCRIPTIONS[value]}
       </p>

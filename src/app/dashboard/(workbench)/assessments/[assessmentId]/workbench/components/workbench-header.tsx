@@ -3,11 +3,15 @@
 import {
   ArrowSquareOut,
   GitBranch,
+  type Icon,
   TreeStructure,
 } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
 import { AssessmentRepositoryStatus } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
+import {
+  SegmentedControlSelection,
+  SegmentedControlSize,
+} from "@/lib/enums/segmented-control";
 import { StatusTone } from "@/lib/enums/status";
 import { WorkbenchPane, WorkbenchSandboxStatus } from "@/lib/enums/workbench";
 import { cn } from "@/lib/helpers/common/cn";
@@ -18,12 +22,9 @@ import type {
 } from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import { Separator } from "@/shadcn-components/separator";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@/shadcn-components/toggle-group";
 import { BrandMark } from "@/shared-components/brand-mark";
 import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { WorkbenchPreviewMenu } from "./workbench-preview-menu";
 
@@ -39,7 +40,7 @@ type PaneToggleOption = {
   pane: WorkbenchPane;
   label: string;
   layoutKey: keyof WorkbenchPaneLayout;
-  icon: ReactNode;
+  icon: Icon;
 };
 
 type ConnectionPillProps = {
@@ -79,13 +80,13 @@ const PANE_TOGGLES: readonly PaneToggleOption[] = [
     pane: WorkbenchPane.WorktreeRail,
     label: "Worktrees",
     layoutKey: "isWorktreeRailOpen",
-    icon: <TreeStructure aria-hidden className="size-3.5" />,
+    icon: TreeStructure,
   },
   {
     pane: WorkbenchPane.DiffPanel,
     label: "Diff",
     layoutKey: "isDiffPanelOpen",
-    icon: <GitBranch aria-hidden className="size-3.5" />,
+    icon: GitBranch,
   },
 ];
 
@@ -101,11 +102,10 @@ function PaneToggleGroup() {
   );
 
   return (
-    <ToggleGroup
-      type="multiple"
-      variant="outline"
-      size="sm"
-      aria-label="Panes"
+    <SegmentedControl
+      selection={SegmentedControlSelection.Multiple}
+      size={SegmentedControlSize.Sm}
+      ariaLabel="Panes"
       value={openPanes}
       onValueChange={(values) => {
         const changedToggle = PANE_TOGGLES.find(
@@ -117,18 +117,12 @@ function PaneToggleGroup() {
           isOpen: !paneLayout[changedToggle.layoutKey],
         });
       }}
-    >
-      {PANE_TOGGLES.map((toggle) => (
-        <ToggleGroupItem
-          key={toggle.pane}
-          value={toggle.pane}
-          className="h-7 cursor-pointer gap-1.5 px-2 text-xs"
-        >
-          {toggle.icon}
-          {toggle.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      options={PANE_TOGGLES.map((toggle) => ({
+        value: toggle.pane,
+        label: toggle.label,
+        icon: toggle.icon,
+      }))}
+    />
   );
 }
 

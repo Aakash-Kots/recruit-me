@@ -8,6 +8,7 @@ import {
   CopilotHistoryBucket,
   CopilotHistoryScope,
 } from "@/lib/enums/copilot";
+import { SegmentedControlSelection } from "@/lib/enums/segmented-control";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import { groupCopilotThreadsByRecency } from "@/lib/helpers/copilot/group-copilot-threads-by-recency";
@@ -27,12 +28,12 @@ import {
   PopoverTrigger,
 } from "@/shadcn-components/popover";
 import { Skeleton } from "@/shadcn-components/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/shadcn-components/tooltip";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -112,24 +113,16 @@ const SKELETON_ROW_COUNT = 6;
 /** Mine versus every member's threads, offered to managers only. */
 function HistoryScopeToggle({ scope, onScopeChange }: HistoryScopeToggleProps) {
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
+    <SegmentedControl
+      selection={SegmentedControlSelection.Single}
+      ariaLabel="Threads shown"
       value={scope}
-      onValueChange={(value) => {
-        const nextScope = Object.values(CopilotHistoryScope).find(
-          (entry) => entry === value,
-        );
-        if (nextScope !== undefined) onScopeChange(nextScope);
-      }}
-    >
-      {Object.values(CopilotHistoryScope).map((entry) => (
-        <ToggleGroupItem key={entry} value={entry} className="cursor-pointer">
-          {SCOPE_LABELS[entry]}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      onValueChange={onScopeChange}
+      options={Object.values(CopilotHistoryScope).map((entry) => ({
+        value: entry,
+        label: SCOPE_LABELS[entry],
+      }))}
+    />
   );
 }
 

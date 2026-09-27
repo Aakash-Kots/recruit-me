@@ -15,6 +15,7 @@ import {
   KitSkeletonRowsSection,
 } from "@/app/dev/kit/components/kit-list-preview";
 import { KitSection } from "@/app/dev/kit/components/kit-section";
+import { KitSegmentedControlSection } from "@/app/dev/kit/components/kit-segmented-control-preview";
 import {
   KitColorRuleSection,
   KitStageIndicatorSection,
@@ -61,6 +62,10 @@ export function KitPreview() {
 
       <KitSection filePath="src/shadcn-components/button.tsx" title="Buttons">
         <KitButtonsSection />
+      </KitSection>
+
+      <KitSection filePath="src/shared-components/segmented-control.tsx" title="Segmented control">
+        <KitSegmentedControlSection />
       </KitSection>
 
       <KitSection filePath="src/shared-components/list-box.tsx" title="List box">
