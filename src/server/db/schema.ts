@@ -27,6 +27,7 @@ import { PlatformRole } from "@/lib/enums/platform";
 import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
   AgentTranscriptEntry,
+  AiCollaborationDigest,
   CopilotActionInput,
   CopilotActionOutcome,
   CopilotActionPreview,
@@ -341,6 +342,11 @@ export const assessmentEvalRunStatusEnum = pgEnum(
     "skipped",
     "not_assessable",
   ],
+);
+
+export const aiCollaborationDigestScopeEnum = pgEnum(
+  "ai_collaboration_digest_scope",
+  ["window", "session"],
 );
 
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
@@ -2059,6 +2065,47 @@ export const assessmentEvalRun = pgTable(
     ),
     index("assessment_eval_run_assessment_idx").on(table.assessmentId),
     index("assessment_eval_run_eval_status_idx").on(table.eval, table.status),
+  ],
+);
+
+// The AI-collaboration eval's map outputs: one row per window of a session and
+// one per session rolled up from them, kept per attempt so a re-run never reads a
+// stale digest. Session text is never stored, only the cited digest of it.
+export const assessmentAiCollaborationDigest = pgTable(
+  "assessment_ai_collaboration_digest",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    runId: text("run_id")
+      .notNull()
+      .references(() => assessmentEvalRun.id, { onDelete: "cascade" }),
+    attempt: integer("attempt").notNull(),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    agentSessionId: text("agent_session_id")
+      .notNull()
+      .references(() => assessmentAgentSession.id, { onDelete: "cascade" }),
+    scope: aiCollaborationDigestScopeEnum("scope").notNull(),
+    // The key of the window's first line and its place in the session; null on a session row.
+    windowKey: text("window_key"),
+    windowOrdinal: integer("window_ordinal"),
+    promptVersion: integer("prompt_version").notNull(),
+    modelId: text("model_id").notNull(),
+    providerSlug: text("provider_slug"),
+    digest: jsonb("digest").$type<AiCollaborationDigest>().notNull(),
+    sourceCharCount: integer("source_char_count").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("assessment_ai_collaboration_digest_window_uq")
+      .on(table.runId, table.attempt, table.agentSessionId, table.windowKey)
+      .where(sql`scope = 'window'`),
+    uniqueIndex("assessment_ai_collaboration_digest_session_uq")
+      .on(table.runId, table.attempt, table.agentSessionId)
+      .where(sql`scope = 'session'`),
+    index("assessment_ai_collaboration_digest_assessment_idx").on(table.assessmentId),
   ],
 );
 
