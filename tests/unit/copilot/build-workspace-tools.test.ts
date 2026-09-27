@@ -182,6 +182,7 @@ const SAM_CARD: RoleCandidate = {
 
 const ROLE_CANDIDATES: RoleCandidates = {
   role: OPEN_ROLE,
+  briefs: [],
   candidates: [PRIYA_CARD, SAM_CARD],
 };
 
@@ -459,9 +460,21 @@ describe("buildWorkspaceTools", () => {
   });
 
   describe("get_role", () => {
-    test("projects the role's candidates in order, with their assessments", async () => {
+    test("projects the role's briefs and candidates in order, with their assessments", async () => {
       loadRoleCandidatesMock.mockResolvedValue({
         ...ROLE_CANDIDATES,
+        briefs: [
+          { brief: BRIEF_LIST_ITEM, isAttached: true },
+          {
+            brief: {
+              ...BRIEF_LIST_ITEM,
+              id: "brief_old",
+              title: "Ledger rewrite",
+              status: AssessmentBriefStatus.Archived,
+            },
+            isAttached: false,
+          },
+        ],
         candidates: [
           {
             ...PRIYA_CARD,
@@ -491,6 +504,20 @@ describe("buildWorkspaceTools", () => {
         roleId: "role_1",
         name: "Backend Engineer",
         status: RoleStatus.Open,
+        briefs: [
+          {
+            briefId: "brief_1",
+            title: "Payments service",
+            status: AssessmentBriefStatus.Active,
+            isOnRole: true,
+          },
+          {
+            briefId: "brief_old",
+            title: "Ledger rewrite",
+            status: AssessmentBriefStatus.Archived,
+            isOnRole: false,
+          },
+        ],
         candidates: [
           {
             leadId: "lead_1",

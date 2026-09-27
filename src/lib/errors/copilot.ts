@@ -58,3 +58,12 @@ export class CopilotActionNoChangeError extends AppError {
     super("COPILOT_ACTION_NO_CHANGE", message);
   }
 }
+
+// Thrown before a card is drawn, so the model learns which edit missed and can
+// re-read the brief and quote the passage exactly.
+/** A proposed brief edit cannot be applied to the brief as it stands. */
+export class CopilotBriefEditError extends AppError {
+  constructor(message: string) {
+    super("COPILOT_BRIEF_EDIT_INVALID", message);
+  }
+}

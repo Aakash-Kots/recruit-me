@@ -11,6 +11,7 @@ import {
   AssessmentRecipientNotFoundError,
   BriefNotActiveError,
   BriefNotFoundError,
+  BriefNotOnRoleError,
 } from "@/lib/errors/assessments";
 import {
   RoleClosedError,
@@ -34,7 +35,10 @@ import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { isUniqueViolation } from "@/server/services/organizations/helpers";
-import { findRoleForOrganization } from "@/server/services/roles/helpers";
+import {
+  findRoleForOrganization,
+  isBriefOnRole,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -61,7 +65,7 @@ type IssueAssessmentInput = {
 // The brief version is pinned here so the assessment records which edit of the
 // brief this candidate was asked to build. Stamping the brief's firstIssuedAt on
 // the first issue is the versioning trigger: from now on an edit bumps the version.
-/** Issue an active brief to a lead, creating an invited assessment. */
+/** Issue one of the lead's role's active briefs to the lead, creating an invited assessment. */
 export async function issueAssessment({
   organizationId,
   actorUserId,
@@ -117,6 +121,12 @@ export async function issueAssessment({
       if (brief.status !== AssessmentBriefStatus.Active) {
         throw new BriefNotActiveError("Only an active brief can be issued");
       }
+      const isOnRole = await isBriefOnRole({
+        roleId: roleRow.id,
+        briefId,
+        database: transaction,
+      });
+      if (!isOnRole) throw new BriefNotOnRoleError();
 
       const format = toAssessmentFormat(brief.format);
       assertTimedBriefIssuable({ format, hasDueAt: deadlines.dueAt !== null });

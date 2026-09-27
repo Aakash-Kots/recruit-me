@@ -9,12 +9,12 @@ import {
 import { COPILOT_HISTORY_PAGE_SIZE } from "@/lib/constants/copilot";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RESUME_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/resume";
-import { LeadSource } from "@/lib/enums/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
   addLeadNoteSchema,
+  addRoleBriefSchema,
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
   completeAssessmentSchema,
@@ -36,8 +36,9 @@ import {
   rerunAssessmentEvalSchema,
   searchCopilotMentionsSchema,
   setBriefStatusSchema,
+  sendSearchAssessmentSchema,
   setLeadStatusSchema,
-  shortlistCandidateSchema,
+  setRoleBriefsSchema,
   updateBriefEvalsSchema,
   updateBriefSchema,
   updateLeadNoteSchema,
@@ -54,6 +55,7 @@ import { auth } from "@/server/auth-config";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
 import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
+import { sendAssessmentFromSearch } from "@/server/services/assessments/send-assessment-from-search";
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
@@ -67,7 +69,6 @@ import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
-import { createLead } from "@/server/services/leads/create-lead";
 import { deleteLeadNote } from "@/server/services/leads/delete-lead-note";
 import { setLeadStatus } from "@/server/services/leads/set-lead-status";
 import { updateLeadNote } from "@/server/services/leads/update-lead-note";
@@ -81,6 +82,8 @@ import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
+import { addRoleBrief } from "@/server/services/roles/add-role-brief";
+import { setRoleBriefs } from "@/server/services/roles/set-role-briefs";
 import { updateRole } from "@/server/services/roles/update-role";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
@@ -241,16 +244,27 @@ export const updateWorkspaceRole = createAuthenticatedAction({
     }),
 });
 
-/** Put a candidate found in search into a role as a new lead. */
-export const shortlistCandidate = createAuthenticatedAction({
-  schema: shortlistCandidateSchema,
+/** Save the ordered list of briefs a role gives out. */
+export const saveWorkspaceRoleBriefs = createAuthenticatedAction({
+  schema: setRoleBriefsSchema,
   handler: ({ input, user }) =>
-    createLead({
+    setRoleBriefs({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleId: input.roleId,
-      candidateProfileId: input.candidateProfileId,
-      source: LeadSource.Search,
+      briefIds: input.briefIds,
+    }),
+});
+
+/** Add one brief to the end of a role's list. */
+export const addWorkspaceRoleBrief = createAuthenticatedAction({
+  schema: addRoleBriefSchema,
+  handler: ({ input, user }) =>
+    addRoleBrief({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleId: input.roleId,
+      briefId: input.briefId,
     }),
 });
 
@@ -361,7 +375,7 @@ export const disconnectGithub = createAuthenticatedAction({
     }),
 });
 
-/** Start a draft brief in this workspace. */
+/** Start a draft brief in this workspace, optionally already on a role. */
 export const createWorkspaceBrief = createAuthenticatedAction({
   schema: createBriefSchema,
   handler: ({ input, user }) =>
@@ -369,6 +383,7 @@ export const createWorkspaceBrief = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       title: input.title,
+      roleId: input.roleId,
     }),
 });
 
@@ -440,6 +455,22 @@ export const issueLeadAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       leadId: input.leadId,
+      briefId: input.briefId,
+      dueAt: input.dueAt === null ? null : new Date(input.dueAt),
+      invitationExpiresAt: new Date(input.invitationExpiresAt),
+      timeZone: input.timeZone,
+    }),
+});
+
+/** Send a role's brief to a candidate found in search, adding them to the role if needed. */
+export const sendSearchAssessment = createAuthenticatedAction({
+  schema: sendSearchAssessmentSchema,
+  handler: ({ input, user }) =>
+    sendAssessmentFromSearch({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleId: input.roleId,
+      candidateProfileId: input.candidateProfileId,
       briefId: input.briefId,
       dueAt: input.dueAt === null ? null : new Date(input.dueAt),
       invitationExpiresAt: new Date(input.invitationExpiresAt),

@@ -71,6 +71,9 @@ export const COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS = 500;
 /** Longest a brief body gets in `get_brief` before it is clipped. */
 export const COPILOT_BRIEF_BODY_MAX_CHARS = 4_000;
 
+/** Most find-and-replace edits one `update_brief` proposal may carry. */
+export const COPILOT_BRIEF_MAX_BODY_EDITS = 20;
+
 // Enough for a full career history; a resume past it is clipped with a note.
 /** Longest serialised resume `get_candidate_resume` returns before it is clipped. */
 export const COPILOT_RESUME_MAX_CHARS = 8_000;
@@ -331,6 +334,10 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.UpdateRole]: "Propose a role edit",
   [CopilotToolName.CancelAssessment]: "Propose a cancellation",
   [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
+  [CopilotToolName.CreateBrief]: "Propose a brief",
+  [CopilotToolName.UpdateBrief]: "Propose a brief edit",
+  [CopilotToolName.AddRoleBrief]: "Propose adding a brief to a role",
+  [CopilotToolName.RemoveRoleBrief]: "Propose taking a brief off a role",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -366,6 +373,10 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.UpdateRole]: CopilotToolEffect.Propose,
   [CopilotToolName.CancelAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.CompleteAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.CreateBrief]: CopilotToolEffect.Propose,
+  [CopilotToolName.UpdateBrief]: CopilotToolEffect.Propose,
+  [CopilotToolName.AddRoleBrief]: CopilotToolEffect.Propose,
+  [CopilotToolName.RemoveRoleBrief]: CopilotToolEffect.Propose,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -404,6 +415,10 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.UpdateRole]: CopilotEntityKind.Role,
   [CopilotToolName.CancelAssessment]: CopilotEntityKind.Assessment,
   [CopilotToolName.CompleteAssessment]: CopilotEntityKind.Assessment,
+  [CopilotToolName.CreateBrief]: null,
+  [CopilotToolName.UpdateBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.AddRoleBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.RemoveRoleBrief]: CopilotEntityKind.Brief,
 };
 
 /** The tool argument that carries each entity kind's id. */

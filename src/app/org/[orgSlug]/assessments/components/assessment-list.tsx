@@ -2,17 +2,15 @@
 
 import { Archive, Pulse } from "@phosphor-icons/react";
 import { useState } from "react";
-import { AssessmentListRow } from "@/app/org/[orgSlug]/assessments/components/assessment-list-row";
+import {
+  AssessmentListCard,
+  AssessmentListCards,
+} from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
-import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
+import { ListBoxTabKind } from "@/lib/enums/list-box";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ListBoxTabItem } from "@/lib/types/list-box";
-import {
-  ListBox,
-  ListBoxHeader,
-  ListBoxRows,
-  ListBoxTabs,
-} from "@/shared-components/list-box";
+import { ListBoxTabs } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -28,7 +26,7 @@ type AssessmentListProps = {
 // /////////////////////////////////////////////
 
 // Submitted counts as live: it is waiting on the workspace's review, not over.
-/** The workspace's issued assessments in one box, split Live and Closed on the client. */
+/** The workspace's issued assessments as cards, split Live and Closed on the client. */
 export function AssessmentList({ orgSlug, assessments }: AssessmentListProps) {
   const [isShowingClosed, setIsShowingClosed] = useState(false);
 
@@ -60,27 +58,25 @@ export function AssessmentList({ orgSlug, assessments }: AssessmentListProps) {
   ];
 
   return (
-    <ListBox>
-      <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
-        <ListBoxTabs items={tabItems} />
-      </ListBoxHeader>
+    <div className="flex flex-col gap-3">
+      <ListBoxTabs items={tabItems} />
 
-      <ListBoxRows>
-        {visibleAssessments.length === 0 ? (
-          <p className="text-muted-foreground px-4 py-6 text-center text-sm">
-            {isShowingClosed ? "No closed assessments" : "No live assessments"}
-          </p>
-        ) : (
-          visibleAssessments.map((assessment) => (
-            <AssessmentListRow
+      {visibleAssessments.length === 0 ? (
+        <p className="border-border text-muted-foreground rounded-xl border border-dashed px-4 py-6 text-center text-sm">
+          {isShowingClosed ? "No closed assessments" : "No live assessments"}
+        </p>
+      ) : (
+        <AssessmentListCards>
+          {visibleAssessments.map((assessment) => (
+            <AssessmentListCard
               key={assessment.id}
               orgSlug={orgSlug}
               assessment={assessment}
               hasBriefTitle
             />
-          ))
-        )}
-      </ListBoxRows>
-    </ListBox>
+          ))}
+        </AssessmentListCards>
+      )}
+    </div>
   );
 }

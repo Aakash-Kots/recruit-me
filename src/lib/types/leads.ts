@@ -35,6 +35,12 @@ export type CandidateLeadSummary = {
   status: LeadStatus;
 };
 
+/** An assessment sent from search, with the lead it went to (new or existing). */
+export type SearchAssessmentSent = {
+  lead: CandidateLeadSummary;
+  assessment: AssessmentSummary;
+};
+
 type LeadTimelineEntryBase = {
   id: string;
   occurredAt: Date;

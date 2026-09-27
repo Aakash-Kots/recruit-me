@@ -19,6 +19,7 @@ function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLe
     lang: undefined,
     query: undefined,
     sort: undefined,
+    brief: undefined,
     ...overrides,
   };
 }
@@ -28,12 +29,18 @@ function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLe
 // /////////////////////////////////////////////
 
 describe("readRoleLeadsUrlState", () => {
-  test("all params undefined falls back to Active, an empty query, and Added", () => {
+  test("all params undefined falls back to Active, an empty query, Added, and no brief", () => {
     expect(readRoleLeadsUrlState(buildRawSearchParams())).toEqual({
       tab: RoleCandidatesTab.Active,
       query: "",
       sort: RoleLeadSort.Added,
+      briefId: null,
     });
+  });
+
+  test("a brief param selects that brief, and an empty one selects none", () => {
+    expect(readRoleLeadsUrlState(buildRawSearchParams({ brief: "brief_2" })).briefId).toBe("brief_2");
+    expect(readRoleLeadsUrlState(buildRawSearchParams({ brief: "" })).briefId).toBeNull();
   });
 
   test("a known status selects its decision tab", () => {

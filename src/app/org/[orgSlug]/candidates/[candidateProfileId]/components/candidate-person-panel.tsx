@@ -11,18 +11,22 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AssessmentBriefStatus, AssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { LeadStatus } from "@/lib/enums/leads";
 import { OrgSection } from "@/lib/enums/organizations";
 import { CandidateNotFoundError } from "@/lib/errors/candidates";
 import { pickSelectedAssessment } from "@/lib/helpers/assessments/pick-selected-assessment";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import type { CandidateAssessmentReads } from "@/lib/types/candidates";
+import type {
+  CandidateAssessmentReads,
+  IssueAssessmentLeadOption,
+} from "@/lib/types/candidates";
 import { Skeleton } from "@/shadcn-components/skeleton";
 import { requireWorkspace } from "@/server/organizations";
-import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { loadCandidatePerson } from "@/server/services/candidates/load-candidate-person";
+import { listRoleBriefs } from "@/server/services/roles/list-role-briefs";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { EmptyState } from "@/shared-components/empty-state";
@@ -78,25 +82,38 @@ export async function CandidatePersonPanel({
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
   const now = new Date();
 
-  const [person, briefs] = await Promise.all([
-    loadCandidatePerson({
-      organizationId: workspace.organizationId,
-      actorUserId: workspace.userId,
-      candidateProfileId,
-    }).catch((error: unknown) => {
-      if (error instanceof CandidateNotFoundError) notFound();
-      throw error;
-    }),
-    isManager
-      ? listBriefs({
+  const person = await loadCandidatePerson({
+    organizationId: workspace.organizationId,
+    actorUserId: workspace.userId,
+    candidateProfileId,
+  }).catch((error: unknown) => {
+    if (error instanceof CandidateNotFoundError) notFound();
+    throw error;
+  });
+
+  // Issuing needs a live lead to hang the assessment on, and only a manager
+  // may issue, so everyone else gets no role's briefs read at all.
+  const activeLeads = isManager
+    ? person.leads.filter((lead) => lead.status === LeadStatus.Active)
+    : [];
+  const roleBriefs =
+    activeLeads.length === 0
+      ? []
+      : await listRoleBriefs({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
-        })
-      : Promise.resolve([]),
-  ]);
-  const activeBriefs = briefs.filter(
-    (brief) => brief.status === AssessmentBriefStatus.Active,
+          roleIds: activeLeads.map((lead) => lead.roleId),
+        });
+  const briefsByRoleId = new Map(
+    roleBriefs.map((entry) => [entry.roleId, entry.briefs]),
   );
+  const issuableLeads: IssueAssessmentLeadOption[] = activeLeads.map((lead) => ({
+    leadId: lead.leadId,
+    roleName: lead.roleName,
+    briefs: (briefsByRoleId.get(lead.roleId) ?? []).filter(
+      (brief) => brief.status === AssessmentBriefStatus.Active,
+    ),
+  }));
 
   const headlineAssessment = person.assessments[0] ?? null;
   const focusedAssessment = pickSelectedAssessment({
@@ -132,7 +149,7 @@ export async function CandidatePersonPanel({
       <CandidatePersonHeader
         organizationId={workspace.organizationId}
         person={person}
-        issuableBriefs={activeBriefs}
+        issuableLeads={issuableLeads}
         now={now}
       />
 

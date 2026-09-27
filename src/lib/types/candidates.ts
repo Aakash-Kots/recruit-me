@@ -12,6 +12,7 @@ import type {
   SearchTerminalVerdict,
 } from "@/lib/schemas";
 import type {
+  AssessmentBriefSummary,
   AssessmentDashboard,
   AssessmentSummary,
 } from "@/lib/types/assessments";
@@ -118,10 +119,12 @@ export type CandidatePersonDetail = {
   resume: CandidatePersonResume | null;
 };
 
-/** One lead an assessment can be issued against, named by its role. */
+/** One lead an assessment can be issued against, named by its role, with the briefs that role gives out. */
 export type IssueAssessmentLeadOption = {
   leadId: string;
   roleName: string;
+  /** Active briefs only, in the role's order. */
+  briefs: AssessmentBriefSummary[];
 };
 
 /** Input to pick which of a candidate's assessments their page shows. */

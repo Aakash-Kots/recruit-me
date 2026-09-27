@@ -16,9 +16,9 @@ type AssessmentListTimingProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Its own client leaf so the row stays renderable from server components;
+// Its own client leaf so the card stays renderable from server components;
 // minute ticks are precise enough for "38 minutes left" in a list.
-/** A timed list row's timing line, such as "Started 2:02 PM PDT · 38 minutes left". */
+/** A timed list card's timing line, such as "Started 2:02 PM PDT · 38 minutes left". */
 export function AssessmentListTiming({ assessment }: AssessmentListTimingProps) {
   const now = useNow();
   const timing = describeAssessmentListTiming({ assessment, now });

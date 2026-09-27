@@ -57,6 +57,7 @@ import {
   loadCandidateResumeForOrganization,
   type OrganizationCandidateResume,
 } from "@/server/services/resume/load-candidate-resume-for-organization";
+import { readBriefRoles } from "@/server/services/roles/helpers";
 import { listRoles } from "@/server/services/roles/list-roles";
 import { loadRoleCandidates } from "@/server/services/roles/load-role-candidates";
 
@@ -283,10 +284,10 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetRole,
       description:
-        "Read one role's candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
+        "Read one role: the briefs it gives out (only these can be issued to its leads) and its candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
       inputSchema: getRoleInputSchema,
       execute: async (input): Promise<CopilotRoleDetail> => {
-        const { role, candidates } = await loadRoleCandidates({
+        const { role, briefs, candidates } = await loadRoleCandidates({
           organizationId,
           actorUserId,
           roleId: input.roleId,
@@ -296,6 +297,12 @@ export function buildWorkspaceTools({
           roleId: role.id,
           name: role.name,
           status: role.status,
+          briefs: briefs.map((column) => ({
+            briefId: column.brief.id,
+            title: column.brief.title,
+            status: column.brief.status,
+            isOnRole: column.isAttached,
+          })),
           candidates: candidates
             .filter((entry) => input.status === null || entry.status === input.status)
             .map((entry) => ({
@@ -361,7 +368,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListBriefs,
       description:
-        "List this workspace's assessment briefs with their status, format (take-home or timed), time budget, deadline and how many times each has been issued. Only an active brief can be issued. Pass a status to filter.",
+        "List this workspace's assessment briefs with their status, format (take-home or timed), time budget, deadline and how many times each has been issued. Only an active brief on the lead's role can be issued; get_role lists a role's briefs. Pass a status to filter.",
       inputSchema: listBriefsInputSchema,
       execute: async (input): Promise<CopilotBriefRow[]> => {
         const briefs = await listBriefs({ organizationId, actorUserId, database });
@@ -383,13 +390,18 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetBrief,
       description:
-        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline and the start of its body.",
+        "Read one assessment brief: its status, format (take-home or timed), time budget, deadline, stack, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
       inputSchema: copilotBriefInputSchema,
       execute: async (input): Promise<CopilotBriefDetail> => {
         const detail = await loadBrief({
           organizationId,
           actorUserId,
           briefId: input.briefId,
+          database,
+        });
+        const roles = await readBriefRoles({
+          organizationId,
+          briefId: detail.brief.id,
           database,
         });
         return {
@@ -400,6 +412,10 @@ export function buildWorkspaceTools({
           timeLimitMinutes: detail.brief.timeLimitMinutes,
           expectedHours: detail.brief.expectedHours,
           deadlineDays: detail.brief.deadlineDays,
+          stackTags: detail.brief.stackTags,
+          version: detail.brief.version,
+          isIssued: detail.brief.firstIssuedAt !== null,
+          roles,
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),
           bodyTruncated: detail.body.length > COPILOT_BRIEF_BODY_MAX_CHARS,
         };

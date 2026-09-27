@@ -220,6 +220,10 @@ export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
   "update_role",
   "cancel_assessment",
   "complete_assessment",
+  "create_brief",
+  "update_brief",
+  "add_role_brief",
+  "remove_role_brief",
 ]);
 
 export const copilotActionStatusEnum = pgEnum("copilot_action_status", [
@@ -776,6 +780,36 @@ export const lead = pgTable(
     ),
     index("lead_org_status_idx").on(table.organizationId, table.status),
     index("lead_candidate_idx").on(table.candidateProfileId),
+  ],
+);
+
+// The briefs a role gives out, in the order its page shows them. `position` is
+// contiguous from 0 and rewritten whole on every save, so it carries no unique
+// index. Detaching deletes the row only: issued assessments keep their brief.
+export const roleBrief = pgTable(
+  "role_brief",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    roleId: text("role_id")
+      .notNull()
+      .references(() => role.id, { onDelete: "cascade" }),
+    briefId: text("brief_id")
+      .notNull()
+      .references(() => assessmentBrief.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("role_brief_role_brief_idx").on(table.roleId, table.briefId),
+    index("role_brief_brief_idx").on(table.briefId),
   ],
 );
 

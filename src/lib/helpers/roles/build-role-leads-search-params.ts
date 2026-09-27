@@ -14,11 +14,12 @@ import type { RoleLeadsUrlState } from "@/lib/types/roles";
 
 // Defaults are left out, so the plain role URL stays the canonical link to
 // the active candidates with nothing filtered.
-/** The search string holding a role page's decision tab, filters and sort, without a leading `?`. */
+/** The search string holding a role page's decision tab, filters, sort and brief, without a leading `?`. */
 export function buildRoleLeadsSearchParams({
   tab,
   query,
   sort,
+  briefId,
 }: RoleLeadsUrlState): string {
   const parsed = parseFilterQuery({
     query,
@@ -38,6 +39,9 @@ export function buildRoleLeadsSearchParams({
   }
   if (sort !== RoleLeadSort.Added) {
     params.set(RoleLeadsSearchParam.Sort, sort);
+  }
+  if (briefId !== null) {
+    params.set(RoleLeadsSearchParam.Brief, briefId);
   }
   return params.toString();
 }

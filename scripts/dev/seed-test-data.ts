@@ -44,6 +44,7 @@ import {
   member,
   organization,
   role,
+  roleBrief,
   user,
 } from "@/server/db/schema";
 
@@ -440,12 +441,12 @@ async function seedCandidates(
   }));
 }
 
-/** One brief and an assessment per outcome, with invitations and eval runs. */
+/** One brief and an assessment per outcome, with invitations and eval runs; returns the brief's id. */
 async function seedBrief(
   context: SeedContext,
   brief: SeedBrief,
   candidates: readonly SeededCandidate[],
-): Promise<void> {
+): Promise<string> {
   const [briefRow] = await db
     .insert(assessmentBrief)
     .values({
@@ -580,6 +581,7 @@ async function seedBrief(
   console.log(
     `Seeded "${brief.title}": ${rows.length} assessments, ${evalRuns.length} eval runs (brief ${briefRow.id}).`,
   );
+  return briefRow.id;
 }
 
 // /////////////////////////////////////////////
@@ -639,8 +641,21 @@ async function main(): Promise<void> {
   if (roleRow === undefined) throw new Error("Failed to insert the seed role.");
 
   const candidates = await seedCandidates(context, roleRow.id);
-  await seedBrief(context, TAKE_HOME_BRIEF, candidates);
-  await seedBrief(context, TIMED_BRIEF, candidates);
+  const briefIds = [
+    await seedBrief(context, TAKE_HOME_BRIEF, candidates),
+    await seedBrief(context, TIMED_BRIEF, candidates),
+  ];
+  // The seeded briefs go on the role too, so its grid has columns and a new
+  // send passes the brief-on-role check.
+  await db.insert(roleBrief).values(
+    briefIds.map((briefId, position) => ({
+      organizationId: workspace.id,
+      roleId: roleRow.id,
+      briefId,
+      position,
+      createdByUserId: owner.userId,
+    })),
+  );
 
   console.log(`Done. Open /org/${values.org}/assessments/briefs and pick a seeded brief's Insights tab.`);
 }

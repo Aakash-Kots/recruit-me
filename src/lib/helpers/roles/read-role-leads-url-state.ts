@@ -16,13 +16,15 @@ import type {
 // /////////////////////////////////////////////
 
 // An unknown tab or sort falls back to the default rather than erroring, so an
-// old or hand-edited link still opens the page.
-/** A role page's decision tab, filter box query and sort, read from its raw search params. */
+// old or hand-edited link still opens the page. The brief id is checked against
+// the role's briefs by the page, which knows them.
+/** A role page's decision tab, filter box query, sort and brief, read from its raw search params. */
 export function readRoleLeadsUrlState({
   status,
   lang,
   query,
   sort,
+  brief,
 }: RoleLeadsRawSearchParams): RoleLeadsUrlState {
   const rawQuery = [
     lang === undefined ? "" : `${RoleLeadFilterKey.Lang}=${lang}`,
@@ -43,5 +45,6 @@ export function readRoleLeadsUrlState({
     sort:
       Object.values(RoleLeadSort).find((entry) => entry === sort) ??
       RoleLeadSort.Added,
+    briefId: brief === undefined || brief === "" ? null : brief,
   };
 }

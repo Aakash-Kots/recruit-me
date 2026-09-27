@@ -6,15 +6,19 @@ import { LeadNotes } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-no
 import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-profile-panel";
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentBriefStatus,
+  IssueAssessmentTargetKind,
+  IssueAssessmentTrigger,
+} from "@/lib/enums/assessments";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { LeadNotFoundError } from "@/lib/errors/leads";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { CopilotContextPill } from "@/shared-components/copilot-context-pill";
 import { requireWorkspace } from "@/server/organizations";
-import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
 import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
 import { loadLeadDetail } from "@/server/services/leads/load-lead-detail";
+import { listRoleBriefs } from "@/server/services/roles/list-role-briefs";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -48,20 +52,21 @@ export async function LeadDetailPanel({
   });
 
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
-  const [assessments, briefs] = await Promise.all([
+  const [assessments, roleBriefs] = await Promise.all([
     listLeadAssessments({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
       leadId,
     }),
     isManager
-      ? listBriefs({
+      ? listRoleBriefs({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
+          roleIds: [detail.lead.roleId],
         })
       : Promise.resolve([]),
   ]);
-  const activeBriefs = briefs.filter(
+  const activeBriefs = (roleBriefs[0]?.briefs ?? []).filter(
     (brief) => brief.status === AssessmentBriefStatus.Active,
   );
 
@@ -89,10 +94,15 @@ export async function LeadDetailPanel({
               {isManager ? (
                 <IssueAssessmentForm
                   organizationId={workspace.organizationId}
+                  trigger={IssueAssessmentTrigger.Primary}
+                  targetKind={IssueAssessmentTargetKind.Lead}
                   leads={[
-                    { leadId, roleName: detail.lead.roleName },
+                    {
+                      leadId,
+                      roleName: detail.lead.roleName,
+                      briefs: activeBriefs,
+                    },
                   ]}
-                  briefs={activeBriefs}
                 />
               ) : null}
               {assessments.length === 0 ? (

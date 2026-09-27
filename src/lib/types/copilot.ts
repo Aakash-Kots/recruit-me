@@ -26,8 +26,10 @@ import type {
 import type { LeadStatus } from "@/lib/enums/leads";
 import type { ChangeEvent, KeyboardEvent, SyntheticEvent } from "react";
 import type { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import type { RoleName } from "@/lib/types/roles";
 import type { AgentMessageRole } from "@/lib/enums/workbench";
 import type {
+  BriefBodyEdit,
   CopilotActionPreview,
   CopilotActionView,
   CopilotEntity,
@@ -571,11 +573,22 @@ export type CopilotRoleCandidate = {
   addedAt: string;
 };
 
-/** One role and the candidates it holds, as `get_role` returns it. */
+/** One brief a role's grid shows, as `get_role` returns it. */
+export type CopilotRoleBrief = {
+  briefId: string;
+  title: string;
+  status: AssessmentBriefStatus;
+  /** False for a brief taken off the role that still has assessments on it; it cannot be issued. */
+  isOnRole: boolean;
+};
+
+/** One role, the briefs it gives out and the candidates it holds, as `get_role` returns it. */
 export type CopilotRoleDetail = {
   roleId: string;
   name: string;
   status: RoleStatus;
+  /** The role's briefs in its order, then any taken off it that still have assessments. */
+  briefs: CopilotRoleBrief[];
   /** Most recently added first. */
   candidates: CopilotRoleCandidate[];
 };
@@ -640,8 +653,20 @@ export type CopilotBriefDetail = {
   timeLimitMinutes: number | null;
   expectedHours: number;
   deadlineDays: number;
+  stackTags: string[];
+  version: number;
+  /** It has been sent to someone, so an edit makes a new version. */
+  isIssued: boolean;
+  /** The roles that give this brief out, in no particular order. */
+  roles: RoleName[];
   body: string;
   bodyTruncated: boolean;
+};
+
+/** A brief body and the find-and-replace edits to apply to it in order. */
+export type ApplyBriefBodyEditsInput = {
+  body: string;
+  edits: BriefBodyEdit[];
 };
 
 /** Where a candidate stands in one role, as the candidate tools list it. */

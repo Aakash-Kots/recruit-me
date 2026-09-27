@@ -1,5 +1,7 @@
 import { SearchTerminal } from "@/app/org/[orgSlug]/search/components/search-terminal";
+import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
+import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus } from "@/lib/enums/roles";
 import { AppRoute } from "@/lib/enums/routes";
@@ -11,9 +13,10 @@ import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { buildSearchUrl } from "@/lib/helpers/search/build-search-url";
 import { parseSearchIntentDrops } from "@/lib/helpers/search/parse-search-intent-drops";
 import { searchQuerySchema } from "@/lib/schemas";
-import type { ShortlistContext } from "@/lib/types/roles";
+import type { SendAssessmentContext } from "@/lib/types/roles";
 import type { SearchTerminalLine } from "@/lib/types/search-terminal";
 import { requireWorkspace } from "@/server/organizations";
+import { listRoleBriefs } from "@/server/services/roles/list-role-briefs";
 import { listRoles } from "@/server/services/roles/list-roles";
 
 // /////////////////////////////////////////////
@@ -54,18 +57,39 @@ export async function SearchTerminalShell({
 
   const drops = parseSearchIntentDrops(rawDrops);
 
-  // Closed roles are left out rather than disabled: shortlisting into one
-  // is refused by the service anyway, so offering it would only mislead.
-  const roles = await listRoles({
-    organizationId: workspace.organizationId,
-    actorUserId: workspace.userId,
-  });
-  const shortlist: ShortlistContext = {
+  // Closed roles and roles with no active brief are left out rather than
+  // disabled: sending for one is refused anyway, so offering it would mislead.
+  const canSend = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
+  const openRoles = canSend
+    ? (
+        await listRoles({
+          organizationId: workspace.organizationId,
+          actorUserId: workspace.userId,
+        })
+      ).filter((role) => role.status === RoleStatus.Open)
+    : [];
+  const roleBriefs =
+    openRoles.length === 0
+      ? []
+      : await listRoleBriefs({
+          organizationId: workspace.organizationId,
+          actorUserId: workspace.userId,
+          roleIds: openRoles.map((role) => role.id),
+        });
+  const briefsByRoleId = new Map(
+    roleBriefs.map((entry) => [
+      entry.roleId,
+      entry.briefs.filter((brief) => brief.status === AssessmentBriefStatus.Active),
+    ]),
+  );
+  const sendAssessment: SendAssessmentContext = {
     organizationId: workspace.organizationId,
     orgSlug,
-    roles: roles
-      .filter((role) => role.status === RoleStatus.Open)
-      .map((role) => ({ id: role.id, name: role.name })),
+    canSend,
+    roles: openRoles.flatMap((role) => {
+      const briefs = briefsByRoleId.get(role.id) ?? [];
+      return briefs.length === 0 ? [] : [{ id: role.id, name: role.name, briefs }];
+    }),
   };
 
   // Enforced here as well as in the browser: a query pasted from a chat window
@@ -119,7 +143,7 @@ export async function SearchTerminalShell({
       drops={drops}
       searchRoute={searchRoute}
       viewerUserId={workspace.userId}
-      shortlist={shortlist}
+      sendAssessment={sendAssessment}
     />
   );
 }

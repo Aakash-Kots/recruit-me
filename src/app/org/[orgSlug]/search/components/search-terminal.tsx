@@ -24,7 +24,7 @@ import {
 } from "@/lib/schemas";
 import type { EventStreamClientEvent } from "@/lib/types/event-stream";
 import type { CandidateLeadSummary } from "@/lib/types/leads";
-import type { ShortlistContext } from "@/lib/types/roles";
+import type { SendAssessmentContext } from "@/lib/types/roles";
 import type {
   SearchTerminalLine,
   SearchTerminalState,
@@ -46,7 +46,7 @@ type SearchTerminalProps = {
   /** The workspace's search page, which every query and drop navigates within. */
   searchRoute: string;
   viewerUserId: string;
-  shortlist: ShortlistContext;
+  sendAssessment: SendAssessmentContext;
 };
 
 // /////////////////////////////////////////////
@@ -81,8 +81,14 @@ function toInitialState({
 
 /** The whole search surface: the query bar, the runs as boxes, and the commands aside. */
 export function SearchTerminal(props: SearchTerminalProps) {
-  const { pendingQuery, streamUrl, drops, searchRoute, viewerUserId, shortlist } =
-    props;
+  const {
+    pendingQuery,
+    streamUrl,
+    drops,
+    searchRoute,
+    viewerUserId,
+    sendAssessment,
+  } = props;
 
   const router = useRouter();
   const promptRef = useRef<HTMLInputElement | null>(null);
@@ -161,8 +167,8 @@ export function SearchTerminal(props: SearchTerminalProps) {
     dispatch({ kind: TerminalDispatchKind.ToggleEvidence, lineId });
   }
 
-  function handleShortlist(lineId: string, lead: CandidateLeadSummary) {
-    dispatch({ kind: TerminalDispatchKind.ShortlistLead, lineId, lead });
+  function handleLeadAdded(lineId: string, lead: CandidateLeadSummary) {
+    dispatch({ kind: TerminalDispatchKind.AddLead, lineId, lead });
   }
 
   function handleUseExample(example: string) {
@@ -195,9 +201,9 @@ export function SearchTerminal(props: SearchTerminalProps) {
           searchRoute={searchRoute}
           openLineIds={state.openLineIds}
           viewerUserId={viewerUserId}
-          shortlist={shortlist}
+          sendAssessment={sendAssessment}
           onToggleEvidence={handleToggleEvidence}
-          onShortlist={handleShortlist}
+          onLeadAdded={handleLeadAdded}
           onUseExample={handleUseExample}
         />
       </div>

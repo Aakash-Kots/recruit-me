@@ -41,7 +41,7 @@ The chain is **Role → Stages → Lead → Assessment**, and the brief is picke
 
 A grid: **one row per candidate, one column per attached brief**. Each cell is that candidate's assessment of that brief: status, then eval scores once completed, and it links to the assessment. Empty cells offer "Send". The decision sits in the last column.
 
-The header offers **Invite**: emails plus one of the role's briefs, going through the existing invite-by-email path.
+The header offers **Invite**: emails plus one of the role's briefs. The invite-by-email path doesn't exist yet, so Invite ships with `assessment-invitations/04-invite-by-email.md`, which should offer only the role's briefs.
 
 ### Search
 
@@ -56,6 +56,7 @@ Search moves out of the Candidates tabs and becomes its own route, in a secondar
 | 1 | `refactor(search): move candidate search to its own sidebar tool` | None | Nothing; can start now |
 | 2 | `refactor(roles): remove role pipelines` | Yes | Calls removal merged (both edit `role_stage_kind` and the default ladder) |
 | 3 | `feat(roles): role briefs and the role assessment grid` | Yes, plus an ops backfill | 2 |
+| 4 | `feat(roles): add an assessment from the role page`: see [04-add-assessment-from-role.md](04-add-assessment-from-role.md) | None | 3 |
 
 PR 1 touches only routing and navigation, so it can land in any order with the calls removal. The one overlap is the nav helper: calls removal deletes the Calls item from the same list, so whichever lands second rebases.
 
@@ -142,14 +143,15 @@ Delete schema and code in one PR, so `tsc` catches every reference.
 Detaching a brief deletes the row only. Assessments already issued keep their `briefId` and stay visible in the grid (see decision 3).
 
 **Services:**
-- `attachRoleBrief` and `detachRoleBrief`: manager role, with brief and role in the same workspace.
+- `setRoleBriefs`: manager role. Saves a role's whole ordered brief list in one go (add, remove, reorder), in place of separate attach and detach services. A brief being added must be active; one archived after it was added stays until removed.
 - `issueAssessment` adds a guard inside its transaction: the brief must be attached to the lead's role, else it throws a new `BriefNotOnRoleError`. The invite-by-email path gets the same guard.
-- `loadRoleGrid`: the role's briefs in order, its leads, and each lead's latest assessment per brief. The existing partial unique index already allows only one open assessment per brief and candidate.
-- `sendAssessmentFromSearch`: find or create the lead (`LeadSource.Search`), then issue, in one transaction. Or have the search control call `createLead` and then `issueAssessment` if that reads cleaner.
+- `loadRoleGrid`: the role's briefs in order, its leads, and each lead's latest assessment per brief (by issue time). The existing partial unique index already allows only one open assessment per brief and candidate.
+- `sendAssessmentFromSearch`: find or create the lead (`LeadSource.Search`), then issue, in one transaction. An existing lead is reused whatever its decision.
 
 **UI:**
-- The role page grid and its Invite dialog.
-- Role settings gain an "Assessments" section to attach, detach and reorder briefs from the library.
+- The role page grid. Invite is deferred to invitations 04 (see The role page).
+- Role settings gain an "Assessments" section to add, remove and reorder briefs from the library, saved with one button.
+- Only managers can send (grid cells, search) or edit a role's briefs; everyone else sees the grid and a read-only list.
 - The issue form, wherever it's opened from a lead, lists only that role's briefs.
 - The search result card: Send assessment.
 
@@ -167,7 +169,7 @@ Detaching a brief deletes the row only. Assessments already issued keep their `b
 |---|---|---|---|
 | 1 | Keep decision history once `lead_stage_transition` goes? It currently also records every hired/rejected/withdrawn change | Drop it. A lead gets about one decision, and the timeline shows the current decision with `lead.updatedAt`. If history matters, rename the table to a status-only `lead_status_change` rather than dropping it | **Decided** 2026-09-26: dropped |
 | 2 | Copilot action rows holding the removed kinds | Delete them before migrating. They're proposals, not records of work done; the lead and role rows they touched are unaffected | **Decided** 2026-09-26 |
-| 3 | The grid's columns: attached briefs only, or every brief that has an assessment on this role? | Attached briefs, plus a trailing column for any detached brief that still has assessments, so detaching never hides someone's work | Open |
+| 3 | The grid's columns: attached briefs only, or every brief that has an assessment on this role? | Attached briefs, plus a trailing column for any detached brief that still has assessments, so detaching never hides someone's work | **Decided** 2026-09-26: trailing "Not on role" columns, with no Send |
 | 4 | Role ↔ brief cardinality | Many-to-many through `role_brief` | **Decided** 2026-09-26 |
 | 5 | Search | Kept, as a secondary sidebar tool that can send an assessment | **Decided** 2026-09-26 |
 

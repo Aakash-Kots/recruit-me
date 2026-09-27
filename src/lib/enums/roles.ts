@@ -54,4 +54,5 @@ export enum RoleLeadsSearchParam {
   Lang = "lang",
   Query = "q",
   Sort = "sort",
+  Brief = "brief",
 }

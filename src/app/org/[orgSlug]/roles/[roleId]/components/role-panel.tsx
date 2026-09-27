@@ -1,11 +1,13 @@
-import { Gear, MagnifyingGlass } from "@phosphor-icons/react/ssr";
+import { Gear, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import { RoleLeads } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-leads";
 import {
   ROLE_STATUS_LABELS,
   ROLE_STATUS_TONES,
 } from "@/lib/constants/roles";
+import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus, RoleView } from "@/lib/enums/roles";
 import { RoleNotFoundError } from "@/lib/errors/roles";
@@ -22,7 +24,8 @@ import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-sett
 import { PageHeader } from "@/shared-components/page-header";
 import { StatePill } from "@/shared-components/state-pill";
 import { requireWorkspace } from "@/server/organizations";
-import { loadRoleCandidates } from "@/server/services/roles/load-role-candidates";
+import { listAvailableRoleBriefs } from "@/server/services/roles/list-available-role-briefs";
+import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -38,21 +41,31 @@ type RolePanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Gates access, reads the role's candidates, and frames their list with the role header. */
+/** Gates access, reads the role's grid, and frames it with the role header. */
 export async function RolePanel({
   orgSlug,
   roleId,
   rawSearchParams,
 }: RolePanelProps) {
   const workspace = await requireWorkspace(orgSlug);
+  const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
 
   // A role of another workspace and one that never existed are the same
   // answer here, which is what keeps an id from leaking a workspace's contents.
-  const { role, candidates } = await loadRoleCandidates({
-    organizationId: workspace.organizationId,
-    actorUserId: workspace.userId,
-    roleId,
-  }).catch((error: unknown) => {
+  const [{ role, briefs, candidates }, availableBriefs] = await Promise.all([
+    loadRoleGrid({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+      roleId,
+    }),
+    isManager
+      ? listAvailableRoleBriefs({
+          organizationId: workspace.organizationId,
+          actorUserId: workspace.userId,
+          roleId,
+        })
+      : null,
+  ]).catch((error: unknown) => {
     if (error instanceof RoleNotFoundError) notFound();
     throw error;
   });
@@ -60,6 +73,11 @@ export async function RolePanel({
   const rolesHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles });
   const searchHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
   const isOpen = role.status === RoleStatus.Open;
+  const settingsHref = buildOrgRoleRoute({
+    slug: orgSlug,
+    roleId,
+    view: RoleView.Settings,
+  });
   const meta = [
     role.description,
     `created ${formatCalendarDate(role.createdAt)}`,
@@ -86,14 +104,22 @@ export async function RolePanel({
         meta={meta.join(" · ")}
         actions={
           <>
+            {availableBriefs === null ? null : (
+              <AddRoleAssessmentDialog
+                organizationId={workspace.organizationId}
+                orgSlug={orgSlug}
+                roleId={roleId}
+                availableBriefs={availableBriefs}
+                trigger={
+                  <Button variant="outline" size="sm" className="cursor-pointer">
+                    <Plus aria-hidden />
+                    Add assessment
+                  </Button>
+                }
+              />
+            )}
             <Button asChild variant="outline" size="sm" className="cursor-pointer">
-              <Link
-                href={buildOrgRoleRoute({
-                  slug: orgSlug,
-                  roleId,
-                  view: RoleView.Settings,
-                })}
-              >
+              <Link href={settingsHref}>
                 <Gear aria-hidden />
                 Role settings
               </Link>
@@ -114,10 +140,14 @@ export async function RolePanel({
       <RoleLeads
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
+        roleId={roleId}
+        roleName={role.name}
         roleStatus={role.status}
+        briefs={briefs}
         candidates={candidates}
         initialUrlState={readRoleLeadsUrlState(rawSearchParams)}
         searchHref={searchHref}
+        availableBriefs={availableBriefs}
       />
     </div>
   );

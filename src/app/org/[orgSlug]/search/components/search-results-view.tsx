@@ -23,7 +23,7 @@ import { StatusTone } from "@/lib/enums/status";
 import { cn } from "@/lib/helpers/common/cn";
 import type { SearchIntentDrop } from "@/lib/schemas";
 import type { CandidateLeadSummary } from "@/lib/types/leads";
-import type { ShortlistContext } from "@/lib/types/roles";
+import type { SendAssessmentContext } from "@/lib/types/roles";
 import type { SearchRunView } from "@/lib/types/search-terminal";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -43,9 +43,9 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 type SearchRowActions = {
   openLineIds: string[];
   viewerUserId: string;
-  shortlist: ShortlistContext;
+  sendAssessment: SendAssessmentContext;
   onToggleEvidence: (lineId: string) => void;
-  onShortlist: (lineId: string, lead: CandidateLeadSummary) => void;
+  onLeadAdded: (lineId: string, lead: CandidateLeadSummary) => void;
 };
 
 type SearchResultsViewProps = SearchRowActions & {
@@ -135,9 +135,9 @@ function SearchRunResults({ run, ...rowActions }: SearchRunResultsProps) {
                     line={line}
                     isEvidenceOpen={rowActions.openLineIds.includes(line.id)}
                     isViewer={line.result.userId === rowActions.viewerUserId}
-                    shortlist={rowActions.shortlist}
+                    sendAssessment={rowActions.sendAssessment}
                     onToggleEvidence={rowActions.onToggleEvidence}
-                    onShortlist={rowActions.onShortlist}
+                    onLeadAdded={rowActions.onLeadAdded}
                   />
                 </li>
               ))}

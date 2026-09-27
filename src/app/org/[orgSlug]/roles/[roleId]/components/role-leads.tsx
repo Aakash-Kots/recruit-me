@@ -5,9 +5,11 @@ import {
   CaretDown,
   CheckCircle,
   Circle,
+  ClipboardText,
   FunnelSimple,
   type Icon,
   MagnifyingGlass,
+  Plus,
   Tray,
   UsersThree,
   Warning,
@@ -17,7 +19,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { setWorkspaceLeadStatus } from "@/app/org/[orgSlug]/actions";
-import { RoleLeadList } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-lead-list";
+import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
+import { RoleBriefCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-brief-cards";
+import { RoleCandidateCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidate-cards";
 import {
   ROLE_CANDIDATES_TAB_LABELS,
   ROLE_CANDIDATES_TAB_STATUSES,
@@ -26,7 +30,7 @@ import {
 } from "@/lib/constants/roles";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import type { LeadStatus } from "@/lib/enums/leads";
-import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
+import { ListBoxTabKind } from "@/lib/enums/list-box";
 import {
   RoleCandidatesTab,
   RoleLeadFilterKey,
@@ -40,9 +44,14 @@ import { toggleFilterQueryValue } from "@/lib/helpers/common/toggle-filter-query
 import { buildRoleLeadsSearchParams } from "@/lib/helpers/roles/build-role-leads-search-params";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import type { ActionResult } from "@/lib/types/api";
+import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type { FilterValueMenuProps } from "@/lib/types/filter-query";
 import type { ListBoxTabItem } from "@/lib/types/list-box";
-import type { RoleCandidate, RoleLeadsUrlState } from "@/lib/types/roles";
+import type {
+  RoleBriefColumn,
+  RoleGridCandidate,
+  RoleLeadsUrlState,
+} from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
@@ -56,11 +65,7 @@ import { AlertBanner } from "@/shared-components/alert-banner";
 import { EmptyState } from "@/shared-components/empty-state";
 import { FilterBar } from "@/shared-components/filter-bar";
 import { FilterValueMenu } from "@/shared-components/filter-value-menu";
-import {
-  ListBox,
-  ListBoxHeader,
-  ListBoxTabs,
-} from "@/shared-components/list-box";
+import { ListBoxTabs } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -69,10 +74,15 @@ import {
 type RoleLeadsProps = {
   organizationId: string;
   orgSlug: string;
+  roleId: string;
+  roleName: string;
   roleStatus: RoleStatus;
-  candidates: RoleCandidate[];
+  briefs: RoleBriefColumn[];
+  candidates: RoleGridCandidate[];
   initialUrlState: RoleLeadsUrlState;
   searchHref: string;
+  /** Briefs a manager could add to the role; null for anyone who cannot add or send. */
+  availableBriefs: AssessmentBriefSummary[] | null;
 };
 
 type SortMenuProps = {
@@ -80,15 +90,22 @@ type SortMenuProps = {
   onSortChange: (sort: RoleLeadSort) => void;
 };
 
-type RoleLeadsBoxHeaderProps = {
+type RoleCandidatesToolbarProps = {
   tabs: ListBoxTabItem[];
   languageMenu: FilterValueMenuProps;
   sortMenu: SortMenuProps;
 };
 
+type NoAssessmentsNoticeProps = {
+  organizationId: string;
+  orgSlug: string;
+  roleId: string;
+  availableBriefs: AssessmentBriefSummary[] | null;
+};
+
 type CommitLeadChangeInput = {
   leadId: string;
-  nextCandidates: RoleCandidate[];
+  nextCandidates: RoleGridCandidate[];
   runAction: () => Promise<ActionResult<unknown>>;
 };
 
@@ -113,9 +130,9 @@ const ROLE_CANDIDATES_TAB_ICONS: Record<RoleCandidatesTab, Icon> = {
 
 /** The candidates one decision tab shows. */
 function selectTabCandidates(
-  candidates: RoleCandidate[],
+  candidates: RoleGridCandidate[],
   tab: RoleCandidatesTab,
-): RoleCandidate[] {
+): RoleGridCandidate[] {
   const status = ROLE_CANDIDATES_TAB_STATUSES[tab];
   return status === null
     ? candidates
@@ -155,15 +172,51 @@ function SortMenu({ sort, onSortChange }: SortMenuProps) {
   );
 }
 
-function RoleLeadsBoxHeader({ tabs, languageMenu, sortMenu }: RoleLeadsBoxHeaderProps) {
+function RoleCandidatesToolbar({ tabs, languageMenu, sortMenu }: RoleCandidatesToolbarProps) {
   return (
-    <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <ListBoxTabs items={tabs} />
       <div className="flex flex-wrap items-center justify-end gap-0.5">
         <FilterValueMenu {...languageMenu} />
         <SortMenu {...sortMenu} />
       </div>
-    </ListBoxHeader>
+    </div>
+  );
+}
+
+function NoAssessmentsNotice({
+  organizationId,
+  orgSlug,
+  roleId,
+  availableBriefs,
+}: NoAssessmentsNoticeProps) {
+  return (
+    <EmptyState
+      icon={ClipboardText}
+      title="No assessments on this role yet"
+      description={
+        availableBriefs === null
+          ? "A manager adds the assessments this role's candidates are sent."
+          : "Add a brief from your library or write a new one to start sending."
+      }
+      action={
+        availableBriefs === null ? undefined : (
+          <AddRoleAssessmentDialog
+            organizationId={organizationId}
+            orgSlug={orgSlug}
+            roleId={roleId}
+            availableBriefs={availableBriefs}
+            trigger={
+              <Button size="sm" className="cursor-pointer">
+                <Plus aria-hidden />
+                Add assessment
+              </Button>
+            }
+          />
+        )
+      }
+      placement={EmptyStatePlacement.Standalone}
+    />
   );
 }
 
@@ -173,18 +226,28 @@ function RoleLeadsBoxHeader({ tabs, languageMenu, sortMenu }: RoleLeadsBoxHeader
 
 // A decision is applied on screen first and rolled back on failure: it is almost
 // always accepted, and waiting for a round trip to redraw the row reads as a stall.
-/** A role's candidates under decision tabs, with browser-side filters and sort. */
+// A refresh (after a send or a decision) replaces the rows with the server's.
+/** A role's assessments above its candidates, under decision tabs with browser-side filters and sort. */
 export function RoleLeads({
   organizationId,
   orgSlug,
+  roleId,
+  roleName,
   roleStatus,
+  briefs,
   candidates: initialCandidates,
   initialUrlState,
   searchHref,
+  availableBriefs,
 }: RoleLeadsProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [candidates, setCandidates] = useState(initialCandidates);
+  const [serverCandidates, setServerCandidates] = useState(initialCandidates);
+  if (serverCandidates !== initialCandidates) {
+    setServerCandidates(initialCandidates);
+    setCandidates(initialCandidates);
+  }
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [urlState, setUrlState] = useState(initialUrlState);
@@ -207,6 +270,9 @@ export function RoleLeads({
     ...new Set(candidates.flatMap((entry) => entry.languages)),
   ].sort((left, right) => left.localeCompare(right));
   const isOpen = roleStatus === RoleStatus.Open;
+  // A stale or foreign ?brief= falls back to the first card rather than showing nothing.
+  const selectedColumn =
+    briefs.find((column) => column.brief.id === urlState.briefId) ?? briefs[0] ?? null;
 
   // replaceState rather than router.replace: the page reads its search params,
   // so a router navigation would reload the role on every keystroke.
@@ -271,7 +337,7 @@ export function RoleLeads({
           title="No candidates yet"
           description={
             isOpen
-              ? "Shortlist people from search and they land here."
+              ? "Send people an assessment from search and they land here."
               : "This role is closed, so it takes no new candidates."
           }
           action={
@@ -284,14 +350,14 @@ export function RoleLeads({
               </Button>
             ) : undefined
           }
-          placement={EmptyStatePlacement.InBox}
+          placement={EmptyStatePlacement.Standalone}
         />
       ) : (
         <EmptyState
           icon={UsersThree}
           title={`Nobody ${ROLE_CANDIDATES_TAB_LABELS[urlState.tab].toLowerCase()}`}
-          description="Candidates marked this way from their row or lead page show up here."
-          placement={EmptyStatePlacement.InBox}
+          description="Candidates marked this way from their card or lead page show up here."
+          placement={EmptyStatePlacement.Standalone}
         />
       );
     }
@@ -312,15 +378,19 @@ export function RoleLeads({
               Clear filters
             </Button>
           }
-          placement={EmptyStatePlacement.InBox}
+          placement={EmptyStatePlacement.Standalone}
         />
       );
     }
 
     return (
-      <RoleLeadList
+      <RoleCandidateCards
+        organizationId={organizationId}
         orgSlug={orgSlug}
+        roleName={roleName}
+        column={selectedColumn}
         candidates={visibleCandidates}
+        canSend={availableBriefs !== null && isOpen}
         busyLeadId={busyLeadId}
         onSetStatus={handleSetStatus}
       />
@@ -329,6 +399,26 @@ export function RoleLeads({
 
   return (
     <div className="flex flex-col gap-4">
+      {selectedColumn === null ? (
+        <NoAssessmentsNotice
+          organizationId={organizationId}
+          orgSlug={orgSlug}
+          roleId={roleId}
+          availableBriefs={availableBriefs}
+        />
+      ) : (
+        <RoleBriefCards
+          organizationId={organizationId}
+          orgSlug={orgSlug}
+          roleId={roleId}
+          briefs={briefs}
+          candidates={candidates}
+          selectedBriefId={selectedColumn.brief.id}
+          onSelectBrief={(briefId) => updateUrlState({ ...urlState, briefId })}
+          availableBriefs={availableBriefs}
+        />
+      )}
+
       <FilterBar
         query={urlState.query}
         onQueryChange={(query) => updateUrlState({ ...urlState, query })}
@@ -346,8 +436,8 @@ export function RoleLeads({
         </AlertBanner>
       )}
 
-      <ListBox>
-        <RoleLeadsBoxHeader
+      <div className="flex flex-col gap-3">
+        <RoleCandidatesToolbar
           tabs={Object.values(RoleCandidatesTab).map((tab) => ({
             kind: ListBoxTabKind.Button,
             label: ROLE_CANDIDATES_TAB_LABELS[tab],
@@ -369,7 +459,7 @@ export function RoleLeads({
           }}
         />
         {renderBody()}
-      </ListBox>
+      </div>
     </div>
   );
 }

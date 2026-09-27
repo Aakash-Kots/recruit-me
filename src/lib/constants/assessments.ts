@@ -293,6 +293,15 @@ export const ASSESSMENT_TERMINAL_STATUSES: readonly AssessmentStatus[] = [
   AssessmentStatus.Cancelled,
 ];
 
+// Completed is left out: it ended in a result, so sending the brief again would
+// assess the same person twice rather than retry an assessment that never ran.
+/** The terminal statuses after which the same brief can be sent to the candidate again. */
+export const ASSESSMENT_RESENDABLE_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Declined,
+  AssessmentStatus.Expired,
+  AssessmentStatus.Cancelled,
+];
+
 // Submitted is left out: the candidate is done and the business is next, so the
 // overview counts it as awaiting review instead of as live.
 /** The statuses at which an assessment is still with the candidate. */

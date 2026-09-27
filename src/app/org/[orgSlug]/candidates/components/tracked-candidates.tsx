@@ -162,7 +162,7 @@ export function TrackedCandidates({
         <EmptyState
           icon={UsersThree}
           title="No candidates yet"
-          description="Shortlist people from search into a role and they show up here, one row per person."
+          description="Send people an assessment from search and they show up here, one row per person."
           action={
             <Button asChild size="sm" className="cursor-pointer">
               <Link href={searchHref}>

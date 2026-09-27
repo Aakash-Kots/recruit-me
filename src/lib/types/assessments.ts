@@ -842,6 +842,21 @@ export type TimedBriefFields = {
   startWindowHours: number | null;
 };
 
+/** The time a brief asks for, before the format decides which fields are kept. */
+export type BriefTimeBudgetInput = {
+  format: AssessmentFormat;
+  expectedHours: number;
+  timeLimitMinutes: number | null;
+  startWindowHours: number | null;
+};
+
+/** The time fields a brief is stored with once its format has been applied. */
+export type BriefTimeBudget = {
+  expectedHours: number;
+  timeLimitMinutes: number | null;
+  startWindowHours: number | null;
+};
+
 // Numbers stay as typed strings, the way the inputs hold them, so a cleared
 // field reads as a change rather than as zero.
 /** The brief editor's unsaved field values. */

@@ -24,3 +24,10 @@ export class RoleWriteError extends AppError {
     super("ROLE_WRITE_FAILED", message);
   }
 }
+
+/** The brief is already one the role gives out. */
+export class BriefAlreadyOnRoleError extends AppError {
+  constructor(message = "That brief is already on this role") {
+    super("BRIEF_ALREADY_ON_ROLE", message);
+  }
+}

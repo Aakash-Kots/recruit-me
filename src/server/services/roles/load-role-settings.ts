@@ -1,12 +1,14 @@
 import { and, count, eq } from "drizzle-orm";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleNotFoundError } from "@/lib/errors/roles";
-import type { RoleSummary } from "@/lib/types/roles";
+import type { RoleSettings } from "@/lib/types/roles";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { lead } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import {
   findRoleForOrganization,
+  readAvailableRoleBriefs,
+  readRoleBriefs,
   toRoleSummary,
 } from "@/server/services/roles/helpers";
 
@@ -25,13 +27,13 @@ type LoadRoleSettingsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** One role as its settings page edits it. */
+/** One role as its settings page edits it, with its briefs and the ones it could add. */
 export async function loadRoleSettings({
   organizationId,
   actorUserId,
   roleId,
   database = dbRead,
-}: LoadRoleSettingsInput): Promise<RoleSummary> {
+}: LoadRoleSettingsInput): Promise<RoleSettings> {
   await assertOrganizationMember({
     organizationId,
     userId: actorUserId,
@@ -45,10 +47,18 @@ export async function loadRoleSettings({
   });
   if (!row) throw new RoleNotFoundError();
 
-  const [activeLeads] = await database
-    .select({ total: count() })
-    .from(lead)
-    .where(and(eq(lead.roleId, roleId), eq(lead.status, LeadStatus.Active)));
+  const [[activeLeads], attached, availableBriefs] = await Promise.all([
+    database
+      .select({ total: count() })
+      .from(lead)
+      .where(and(eq(lead.roleId, roleId), eq(lead.status, LeadStatus.Active))),
+    readRoleBriefs({ organizationId, roleIds: [roleId], database }),
+    readAvailableRoleBriefs({ organizationId, roleId, database }),
+  ]);
 
-  return toRoleSummary({ row, activeLeadCount: activeLeads?.total ?? 0 });
+  return {
+    role: toRoleSummary({ row, activeLeadCount: activeLeads?.total ?? 0 }),
+    briefs: attached.map((entry) => entry.brief),
+    availableBriefs,
+  };
 }

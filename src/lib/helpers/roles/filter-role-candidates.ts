@@ -12,11 +12,11 @@ import type {
 // The decision tab is applied by the caller after this, so every tab's count
 // agrees with the language and text filters in force.
 /** A role's candidates narrowed to a parsed filter query and ordered by the chosen sort. */
-export function filterRoleCandidates({
+export function filterRoleCandidates<T extends RoleCandidate>({
   candidates,
   filter,
   sort,
-}: FilterRoleCandidatesInput): RoleCandidate[] {
+}: FilterRoleCandidatesInput<T>): T[] {
   const languageTokens = (filter.qualifiers[RoleLeadFilterKey.Lang] ?? []).map(toFilterToken);
   const words = filter.text
     .toLowerCase()

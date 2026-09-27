@@ -17,6 +17,7 @@ function rawSearchParamsFrom(built: string): RoleLeadsRawSearchParams {
     lang: params.get(RoleLeadsSearchParam.Lang) ?? undefined,
     query: params.get(RoleLeadsSearchParam.Query) ?? undefined,
     sort: params.get(RoleLeadsSearchParam.Sort) ?? undefined,
+    brief: params.get(RoleLeadsSearchParam.Brief) ?? undefined,
   };
 }
 
@@ -26,17 +27,25 @@ function rawSearchParamsFrom(built: string): RoleLeadsRawSearchParams {
 
 describe("buildRoleLeadsSearchParams", () => {
   test("omits every param that is already the default", () => {
-    const state: RoleLeadsUrlState = { tab: RoleCandidatesTab.Active, query: "", sort: RoleLeadSort.Added };
+    const state: RoleLeadsUrlState = {
+      tab: RoleCandidatesTab.Active,
+      query: "",
+      sort: RoleLeadSort.Added,
+      briefId: null,
+    };
     expect(buildRoleLeadsSearchParams(state)).toBe("");
   });
 
-  test("sets status, lang, q and sort when they differ from the defaults", () => {
+  test("sets status, lang, q, sort and brief when they differ from the defaults", () => {
     const state: RoleLeadsUrlState = {
       tab: RoleCandidatesTab.Rejected,
       query: "lang=go widget",
       sort: RoleLeadSort.Name,
+      briefId: "brief_2",
     };
-    expect(buildRoleLeadsSearchParams(state)).toBe("status=rejected&lang=go&q=widget&sort=name");
+    expect(buildRoleLeadsSearchParams(state)).toBe(
+      "status=rejected&lang=go&q=widget&sort=name&brief=brief_2",
+    );
   });
 
   test("round trips: reading the raw params built from a state returns that same normalized state", () => {
@@ -44,6 +53,7 @@ describe("buildRoleLeadsSearchParams", () => {
       tab: RoleCandidatesTab.All,
       query: "lang=go widget",
       sort: RoleLeadSort.Name,
+      briefId: "brief_2",
     };
     const built = buildRoleLeadsSearchParams(original);
     const roundTripped = readRoleLeadsUrlState(rawSearchParamsFrom(built));

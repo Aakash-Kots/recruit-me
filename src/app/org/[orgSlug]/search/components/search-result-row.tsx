@@ -5,7 +5,7 @@ import { CandidateCardReveal } from "@/app/org/[orgSlug]/search/components/candi
 import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/search/components/candidate-verdict-badge";
 import { SearchResultEvidence } from "@/app/org/[orgSlug]/search/components/search-result-evidence";
 import { SearchScoreBar } from "@/app/org/[orgSlug]/search/components/search-score-bar";
-import { ShortlistControl } from "@/app/org/[orgSlug]/search/components/shortlist-control";
+import { SendAssessmentControl } from "@/app/org/[orgSlug]/search/components/send-assessment-control";
 import { SEARCH_CANDIDATE_CARD_VERDICT_LIMIT } from "@/lib/constants/search-terminal";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { cn } from "@/lib/helpers/common/cn";
@@ -13,7 +13,7 @@ import { buildCandidateFacts } from "@/lib/helpers/search/build-candidate-facts"
 import { selectDistinctVerdicts } from "@/lib/helpers/search/select-distinct-verdicts";
 import type { SearchTerminalVerdict } from "@/lib/schemas";
 import type { CandidateLeadSummary } from "@/lib/types/leads";
-import type { ShortlistContext } from "@/lib/types/roles";
+import type { SendAssessmentContext } from "@/lib/types/roles";
 import type { TerminalResultLine } from "@/lib/types/search-terminal";
 import { Button } from "@/shadcn-components/button";
 import { UserAvatar } from "@/shared-components/user-avatar";
@@ -27,9 +27,9 @@ type SearchResultRowProps = {
   isEvidenceOpen: boolean;
   /** True for the signed-in user's own profile, which search does not exclude. */
   isViewer: boolean;
-  shortlist: ShortlistContext;
+  sendAssessment: SendAssessmentContext;
   onToggleEvidence: (lineId: string) => void;
-  onShortlist: (lineId: string, lead: CandidateLeadSummary) => void;
+  onLeadAdded: (lineId: string, lead: CandidateLeadSummary) => void;
 };
 
 type SearchResultVerdictChipsProps = {
@@ -91,9 +91,9 @@ export function SearchResultRow({
   line,
   isEvidenceOpen,
   isViewer,
-  shortlist,
+  sendAssessment,
   onToggleEvidence,
-  onShortlist,
+  onLeadAdded,
 }: SearchResultRowProps) {
   const { result, ordinal } = line;
   const evidenceId = `${line.id}:evidence`;
@@ -138,11 +138,11 @@ export function SearchResultRow({
         </div>
 
         <div className="col-span-2 flex flex-wrap items-start justify-start gap-1.5 md:col-span-1 md:flex-col md:items-end">
-          <ShortlistControl
+          <SendAssessmentControl
             candidateProfileId={result.candidateProfileId}
-            shortlist={shortlist}
+            sendAssessment={sendAssessment}
             leads={line.leads}
-            onShortlisted={(lead) => onShortlist(line.id, lead)}
+            onLeadAdded={(lead) => onLeadAdded(line.id, lead)}
           />
           <Button
             type="button"
