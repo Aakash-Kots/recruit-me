@@ -1791,6 +1791,8 @@ export type BuildReasoningSliceInput = {
   messages: ReasoningSliceMessage[];
   /** The running size past which the next prompt starts a new chunk. */
   chunkMaxChars: number;
+  /** The sessions whose transcript has tool calls, when known beyond the rows passed in. */
+  toolTranscriptSessionIds?: ReadonlySet<string>;
 };
 
 // /////////////////////////////////////////////

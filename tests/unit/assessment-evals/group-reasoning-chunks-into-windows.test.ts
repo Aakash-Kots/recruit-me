@@ -70,6 +70,31 @@ describe("groupReasoningChunksIntoWindows", () => {
     expect(omittedWindowCount).toBe(2);
   });
 
+  test("links each window to the next, and the last to none", () => {
+    const { windows } = groupReasoningChunksIntoWindows({
+      chunks: [chunkOf("a", 3), chunkOf("b", 3), chunkOf("c", 3)],
+      windowMaxChars: 70,
+      maxWindows: 10,
+    });
+
+    expect(windows.map((window) => window.nextKey)).toEqual([
+      ...windows.slice(1).map((window) => window.key),
+      null,
+    ]);
+  });
+
+  test("past the window cap, links the last head window to the first omitted one", () => {
+    const chunks = ["a", "b", "c", "d", "e"].map((prefix) => chunkOf(prefix, 3));
+
+    const { windows } = groupReasoningChunksIntoWindows({
+      chunks,
+      windowMaxChars: 70,
+      maxWindows: 3,
+    });
+
+    expect(windows.map((window) => window.nextKey)).toEqual(["E:b0", "E:c0", null]);
+  });
+
   test("returns no windows for no chunks", () => {
     expect(
       groupReasoningChunksIntoWindows({ chunks: [], windowMaxChars: 100, maxWindows: 3 }),

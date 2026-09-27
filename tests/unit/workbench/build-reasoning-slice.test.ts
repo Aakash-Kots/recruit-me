@@ -280,6 +280,17 @@ describe("buildReasoningSlice", () => {
     expect(textOf([toolUse("u1", 0)])).toBe("[E:u1] agent ran Bash");
   });
 
+  test("drops name-only tool events for a session named as having tool calls, with none passed in", () => {
+    const text = buildReasoningSlice({
+      ...sliceOf([prompt("p1", 0, "go"), toolUse("u1", 1)]),
+      toolTranscriptSessionIds: new Set(["sess_1"]),
+    })
+      .chunks.map((chunk) => chunk.text)
+      .join("\n");
+
+    expect(text).toBe("[E:p1] prompt: go");
+  });
+
   test("keeps a compaction summary", () => {
     const input = {
       ...sliceOf([]),

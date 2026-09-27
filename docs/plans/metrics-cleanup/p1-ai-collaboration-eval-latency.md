@@ -2,6 +2,8 @@
 
 PR title: `perf(evals): load one window per digest step and drop the snapshot wait`
 
+**Status:** topic 2 (the settle wait) shipped in P2 (#124); this PR is topic 1.
+
 Part of [README](README.md) · Track: Performance · Parallel-safe with: P2, P3, P4, B1, B2, B3, B5 (see [Depends on](#depends-on) for the text overlaps with P2 and B4)
 
 ## Context
