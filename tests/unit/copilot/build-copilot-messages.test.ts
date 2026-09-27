@@ -566,7 +566,7 @@ describe("buildCopilotMessages", () => {
         kind: CopilotActionKind.CompleteAssessment,
         candidateName: "Priya Shah",
         roleName: "Backend Engineer",
-        briefTitle: "Rate limiter",
+        assessmentTitle: "Rate limiter",
       },
       outcome: {
         kind: CopilotActionKind.CompleteAssessment,
@@ -578,6 +578,36 @@ describe("buildCopilotMessages", () => {
 
     expect(replayedProposal(completion)).toContain(
       "Assessment asmt_1 was completed.",
+    );
+  });
+
+  test("a confirmed role assessment edit replays its id and new version", () => {
+    const edit: CopilotActionView = {
+      ...PENDING_REJECT,
+      status: CopilotActionStatus.Confirmed,
+      preview: {
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleName: "Backend Engineer",
+        assessmentTitle: "Rate limiter",
+        version: 1,
+        bumpsVersion: true,
+        title: { from: "Rate limiter", to: "Token bucket" },
+        body: null,
+        stackTags: null,
+        templateRepository: null,
+        settings: null,
+      },
+      outcome: {
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleId: "role_1",
+        roleAssessmentId: "ra_1",
+        version: 2,
+      },
+      decidedAt: NOW,
+    };
+
+    expect(replayedProposal(edit)).toContain(
+      "Role assessment ra_1 was updated; it is now version 2, and assessments already sent keep what they were sent.",
     );
   });
 

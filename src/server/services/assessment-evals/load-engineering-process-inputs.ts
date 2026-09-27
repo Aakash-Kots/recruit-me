@@ -15,7 +15,7 @@ import type {
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentBrief,
+  roleAssessment,
   assessmentCheckRun,
   assessmentCommit,
   assessmentPullRequest,
@@ -50,8 +50,8 @@ export async function loadEngineeringProcessInputs({
 }: LoadEngineeringProcessInputsInput): Promise<EngineeringProcessInputs> {
   const [row] = await database
     .select({
-      briefTitle: assessmentBrief.title,
-      briefBody: assessmentBrief.body,
+      briefTitle: roleAssessment.title,
+      briefBody: roleAssessment.body,
       invitedAt: assessment.invitedAt,
       acceptedAt: assessment.acceptedAt,
       startBy: assessment.startBy,
@@ -61,7 +61,7 @@ export async function loadEngineeringProcessInputs({
       repositoryId: assessmentRepository.id,
     })
     .from(assessment)
-    .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
     .leftJoin(
       assessmentRepository,
       eq(assessmentRepository.assessmentId, assessment.id),

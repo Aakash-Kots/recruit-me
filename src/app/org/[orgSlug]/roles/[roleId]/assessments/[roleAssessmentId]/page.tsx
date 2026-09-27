@@ -1,27 +1,33 @@
 import type { Metadata } from "next";
-import { BriefEditorPanel } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-panel";
+import { RoleAssessmentEditorPanel } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-editor-panel";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefPageProps = {
-  params: Promise<{ orgSlug: string; briefId: string }>;
+type RoleAssessmentPageProps = {
+  params: Promise<{ orgSlug: string; roleId: string; roleAssessmentId: string }>;
 };
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Brief · recruit-me" };
+export const metadata: Metadata = { title: "Assessment · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */
 // /////////////////////////////////////////////
 
-/** One brief: its prose, its evals, and what a candidate would read. */
-export default async function BriefPage({ params }: BriefPageProps) {
-  const { orgSlug, briefId } = await params;
+/** One role assessment: its prose, how the role gives it out, and what a candidate would read. */
+export default async function RoleAssessmentPage({ params }: RoleAssessmentPageProps) {
+  const { orgSlug, roleId, roleAssessmentId } = await params;
 
-  return <BriefEditorPanel orgSlug={orgSlug} briefId={briefId} />;
+  return (
+    <RoleAssessmentEditorPanel
+      orgSlug={orgSlug}
+      roleId={roleId}
+      roleAssessmentId={roleAssessmentId}
+    />
+  );
 }

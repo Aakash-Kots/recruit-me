@@ -1,5 +1,6 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT } from "@/lib/constants/search-terminal";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
@@ -137,7 +138,9 @@ export async function loadRoleCandidates({
       ).length,
     }),
     roleAssessments: roleAssessments.filter(
-      (entry) => entry.archivedAt === null || attemptedIds.has(entry.id),
+      (entry) =>
+        entry.status !== RoleAssessmentStatus.Archived ||
+        attemptedIds.has(entry.id),
     ),
     candidates: roleCandidates,
   };

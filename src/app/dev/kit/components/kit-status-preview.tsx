@@ -1,7 +1,7 @@
 import { CheckCircle } from "@phosphor-icons/react/ssr";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_STATUS_TONES,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_TONES,
   ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
   ASSESSMENT_STATUS_TONES,
   CHECK_RUN_CONCLUSION_LABELS,
@@ -25,7 +25,7 @@ import {
   RESUME_SUGGESTION_SEVERITY_TONES,
 } from "@/lib/constants/resume-revision";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentStatus,
   CheckRunConclusion,
   DashboardAudience,
@@ -190,9 +190,9 @@ export function KitStatusLabelsSection() {
       />
       <StatusDomainRow
         domainName="Assessment brief"
-        values={Object.values(AssessmentBriefStatus)}
-        tones={ASSESSMENT_BRIEF_STATUS_TONES}
-        labels={ASSESSMENT_BRIEF_STATUS_LABELS}
+        values={Object.values(RoleAssessmentStatus)}
+        tones={ROLE_ASSESSMENT_STATUS_TONES}
+        labels={ROLE_ASSESSMENT_STATUS_LABELS}
       />
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">Pull request state</span>

@@ -5,8 +5,8 @@ import {
   AssessmentInvalidTransitionError,
   AssessmentNotFoundError,
   AssessmentProvisioningError,
-  BriefNotFoundError,
 } from "@/lib/errors/assessments";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { buildAssessmentRepositoryName } from "@/lib/helpers/assessments/build-repository-name";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
@@ -16,9 +16,9 @@ import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentBrief,
   githubAccount,
   githubAppInstallation,
+  roleAssessment,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
@@ -54,14 +54,14 @@ export async function loadAssessmentProvisioningContext({
 
   const [brief] = await database
     .select({
-      title: assessmentBrief.title,
-      body: assessmentBrief.body,
-      templateRepositoryFullName: assessmentBrief.templateRepositoryFullName,
+      title: roleAssessment.title,
+      body: roleAssessment.body,
+      templateRepositoryFullName: roleAssessment.templateRepositoryFullName,
     })
-    .from(assessmentBrief)
-    .where(eq(assessmentBrief.id, row.briefId))
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, row.roleAssessmentId))
     .limit(1);
-  if (!brief) throw new BriefNotFoundError();
+  if (!brief) throw new RoleAssessmentNotFoundError();
 
   const [installation] = await database
     .select({

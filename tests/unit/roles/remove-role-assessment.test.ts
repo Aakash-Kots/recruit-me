@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { BriefNotOnRoleError } from "@/lib/errors/assessments";
-import { RoleNotFoundError } from "@/lib/errors/roles";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentNotFoundError, RoleNotFoundError } from "@/lib/errors/roles";
 import type { DbOrTransaction } from "@/server/db/client";
 import type { PositionedRoleAssessment } from "@/lib/types/roles";
 import {
@@ -31,8 +31,8 @@ const { removeRoleAssessment } = await import(
 type RoleAssessmentTableState = {
   /** Rows the role lock finds: empty for a role of another workspace. */
   roleRows: unknown[];
-  /** The active row for the brief, or null when the role does not give it out. */
-  rowId: string | null;
+  /** The row's status, or null when the workspace has no such row. */
+  rowStatus: RoleAssessmentStatus | null;
   /** Attempts issued from that row. */
   attemptCount: number;
   /** The role's active rows once it is taken off, in position order. */
@@ -50,11 +50,11 @@ const ROW_ID = "ra_removed";
 /* Helpers */
 // /////////////////////////////////////////////
 
-// The first role_assessment select finds the row; the second reads what is
-// left for renumbering. The `assessment` select counts attempts.
+// The first two role_assessment selects find the row before and under the role
+// lock; the third reads what is left for renumbering. The `assessment` select counts attempts.
 function recordRoleAssessmentTable({
   roleRows,
-  rowId,
+  rowStatus,
   attemptCount,
   remaining,
 }: RoleAssessmentTableState) {
@@ -64,7 +64,9 @@ function recordRoleAssessmentTable({
     if (query.table === "role") return roleRows;
     if (query.table === "assessment") return [{ total: attemptCount }];
     roleAssessmentSelects += 1;
-    if (roleAssessmentSelects === 1) return rowId === null ? [] : [{ id: rowId }];
+    if (roleAssessmentSelects <= 2) {
+      return rowStatus === null ? [] : [{ id: ROW_ID, roleId: ROLE_ID, status: rowStatus }];
+    }
     return remaining;
   });
   return {
@@ -77,8 +79,7 @@ function removeFrom(database: DbOrTransaction) {
   return removeRoleAssessment({
     organizationId: "org_1",
     actorUserId: "usr_manager",
-    roleId: ROLE_ID,
-    briefId: "brief_1",
+    roleAssessmentId: ROW_ID,
     database,
   });
 }
@@ -103,7 +104,7 @@ describe("removeRoleAssessment", () => {
   test("archives a role assessment that has attempts", async () => {
     const { database, queries } = recordRoleAssessmentTable({
       roleRows: [{ id: ROLE_ID }],
-      rowId: ROW_ID,
+      rowStatus: RoleAssessmentStatus.Active,
       attemptCount: 2,
       remaining: [],
     });
@@ -113,14 +114,14 @@ describe("removeRoleAssessment", () => {
     const writes = writesOf(queries());
     expect(writes).toHaveLength(1);
     expect(writes[0]?.operation).toBe(RecordedOperation.Update);
-    expect(writes[0]?.set).toEqual({ archivedAt: expect.any(Date) });
+    expect(writes[0]?.set).toEqual({ status: RoleAssessmentStatus.Archived });
     expect(toWhereParams(writes[0] as RecordedQuery)).toEqual([ROW_ID]);
   });
 
   test("deletes a role assessment with no attempts", async () => {
     const { database, queries } = recordRoleAssessmentTable({
       roleRows: [{ id: ROLE_ID }],
-      rowId: ROW_ID,
+      rowStatus: RoleAssessmentStatus.Active,
       attemptCount: 0,
       remaining: [],
     });
@@ -137,7 +138,7 @@ describe("removeRoleAssessment", () => {
   test("closes the gap the removal leaves in the order", async () => {
     const { database, queries } = recordRoleAssessmentTable({
       roleRows: [{ id: ROLE_ID }],
-      rowId: ROW_ID,
+      rowStatus: RoleAssessmentStatus.Active,
       attemptCount: 0,
       remaining: [
         { id: "ra_b", position: 1 },
@@ -158,22 +159,34 @@ describe("removeRoleAssessment", () => {
     ]);
   });
 
-  test("refuses a brief the role does not give out", async () => {
+  test("refuses an assessment of another workspace", async () => {
     const { database, queries } = recordRoleAssessmentTable({
       roleRows: [{ id: ROLE_ID }],
-      rowId: null,
+      rowStatus: null,
       attemptCount: 0,
       remaining: [],
     });
 
-    await expect(removeFrom(database)).rejects.toBeInstanceOf(BriefNotOnRoleError);
+    await expect(removeFrom(database)).rejects.toBeInstanceOf(RoleAssessmentNotFoundError);
+    expect(writesOf(queries())).toEqual([]);
+  });
+
+  test("refuses an assessment already archived", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      rowStatus: RoleAssessmentStatus.Archived,
+      attemptCount: 1,
+      remaining: [],
+    });
+
+    await expect(removeFrom(database)).rejects.toBeInstanceOf(RoleAssessmentNotFoundError);
     expect(writesOf(queries())).toEqual([]);
   });
 
   test("refuses a role of another workspace", async () => {
     const { database, queries } = recordRoleAssessmentTable({
       roleRows: [],
-      rowId: ROW_ID,
+      rowStatus: RoleAssessmentStatus.Active,
       attemptCount: 0,
       remaining: [],
     });

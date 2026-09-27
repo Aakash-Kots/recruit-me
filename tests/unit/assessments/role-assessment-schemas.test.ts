@@ -1,15 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
-import { roleAssessmentSettingsSchema, updateBriefSchema } from "@/lib/schemas";
+import { roleAssessmentSettingsSchema, updateRoleAssessmentContentSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-const BRIEF = {
+const CONTENT = {
   organizationId: "org-1",
-  briefId: "brief-1",
+  roleAssessmentId: "ra-1",
   title: "Build a rate limiter",
   body: "",
   stackTags: ["typescript"],
@@ -26,9 +26,9 @@ const TIMED_SETTINGS = {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("updateBriefSchema", () => {
+describe("updateRoleAssessmentContentSchema", () => {
   test("accepts a draft with nothing written yet", () => {
-    expect(updateBriefSchema.safeParse(BRIEF).success).toBe(true);
+    expect(updateRoleAssessmentContentSchema.safeParse(CONTENT).success).toBe(true);
   });
 
   test("accepts the repository names GitHub allows", () => {
@@ -38,8 +38,8 @@ describe("updateBriefSchema", () => {
       "acme/foo_bar",
     ]) {
       expect(
-        updateBriefSchema.safeParse({
-          ...BRIEF,
+        updateRoleAssessmentContentSchema.safeParse({
+          ...CONTENT,
           templateRepositoryFullName: fullName,
         }).success,
       ).toBe(true);
@@ -56,8 +56,8 @@ describe("updateBriefSchema", () => {
       "acme/x y",
     ]) {
       expect(
-        updateBriefSchema.safeParse({
-          ...BRIEF,
+        updateRoleAssessmentContentSchema.safeParse({
+          ...CONTENT,
           templateRepositoryFullName: fullName,
         }).success,
       ).toBe(false);

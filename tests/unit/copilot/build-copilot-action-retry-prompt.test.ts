@@ -4,6 +4,7 @@ import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentFormat,
   AssessmentStatus,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
@@ -82,18 +83,18 @@ describe("buildCopilotActionRetryPrompt", () => {
     ).toBe("Shortlist Priya Shah into Backend Engineer");
   });
 
-  test("an assessment names the brief", () => {
+  test("an assessment names the role assessment", () => {
     expect(
       buildCopilotActionRetryPrompt({
         kind: CopilotActionKind.IssueAssessment,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        briefTitle: "Rate limiter",
+        assessmentTitle: "Rate limiter",
         expectedHours: 3,
         expiresInDays: 7,
         dueInDays: null,
-        briefDeadlineDays: 5,
-        briefTimeLimitMinutes: null,
+        deadlineDays: 5,
+        timeLimitMinutes: null,
       }),
     ).toBe(
       "Send Priya Shah the Rate limiter assessment for Backend Engineer",
@@ -115,26 +116,26 @@ describe("buildCopilotActionRetryPrompt", () => {
     );
   });
 
-  test("a cancel names the candidate, brief and role", () => {
+  test("a cancel names the candidate, assessment and role", () => {
     expect(
       buildCopilotActionRetryPrompt({
         kind: CopilotActionKind.CancelAssessment,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        briefTitle: "Rate limiter",
+        assessmentTitle: "Rate limiter",
         fromStatus: AssessmentStatus.InProgress,
         freezesRepository: true,
       }),
     ).toBe("Cancel Priya Shah's Rate limiter assessment for Backend Engineer");
   });
 
-  test("a completion names the candidate, brief and role", () => {
+  test("a completion names the candidate, assessment and role", () => {
     expect(
       buildCopilotActionRetryPrompt({
         kind: CopilotActionKind.CompleteAssessment,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        briefTitle: "Rate limiter",
+        assessmentTitle: "Rate limiter",
       }),
     ).toBe(
       "Mark Priya Shah's Rate limiter assessment for Backend Engineer complete",
@@ -146,7 +147,13 @@ describe("buildCopilotActionRetryPrompt", () => {
       buildCopilotActionRetryPrompt({
         kind: CopilotActionKind.UpdateRoleAssessment,
         roleName: ROLE_NAME,
-        briefTitle: "Rate limiter",
+        assessmentTitle: "Rate limiter",
+        version: 1,
+        bumpsVersion: false,
+        title: null,
+        body: null,
+        stackTags: null,
+        templateRepository: null,
         settings: {
           from: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
           to: {
@@ -159,6 +166,82 @@ describe("buildCopilotActionRetryPrompt", () => {
       }),
     ).toBe(
       "On the Backend Engineer role's Rate limiter assessment: make it timed, allow 90 minutes, run these evals: Code quality",
+    );
+  });
+
+  test("a role assessment content edit names each change but not the body", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleName: ROLE_NAME,
+        assessmentTitle: "Rate limiter",
+        version: 2,
+        bumpsVersion: true,
+        title: { from: "Rate limiter", to: "Token bucket" },
+        body: { from: "Old body", to: "New body" },
+        stackTags: { from: ["Go"], to: ["TypeScript", "Redis"] },
+        templateRepository: { from: "acme/starter", to: null },
+        settings: null,
+      }),
+    ).toBe(
+      "On the Backend Engineer role's Rate limiter assessment: retitle it Token bucket, make the same body changes again, tag its stack TypeScript, Redis, start candidates from a blank repository",
+    );
+  });
+
+  test("a new role assessment names its role, time budget and whether it goes live", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.AddRoleAssessment,
+        roleName: ROLE_NAME,
+        title: "Rate limiter",
+        body: "Build a rate limiter.",
+        stackTags: [],
+        settings: {
+          ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+          expectedHours: 3,
+          deadlineDays: 5,
+        },
+        activate: true,
+      }),
+    ).toBe(
+      "Write the Rate limiter assessment again for the Backend Engineer role, given out as ~3h, 5 days, and make it live",
+    );
+  });
+
+  test("a removal names the assessment and its role", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.RemoveRoleAssessment,
+        roleName: ROLE_NAME,
+        assessmentTitle: "Rate limiter",
+        sentCount: 2,
+      }),
+    ).toBe("Take the Rate limiter assessment off the Backend Engineer role");
+  });
+
+  test("activating a role assessment reads as a publish", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.SetRoleAssessmentStatus,
+        roleName: ROLE_NAME,
+        assessmentTitle: "Rate limiter",
+        from: RoleAssessmentStatus.Draft,
+        to: RoleAssessmentStatus.Active,
+      }),
+    ).toBe("Publish the Backend Engineer role's Rate limiter assessment");
+  });
+
+  test("any other status names it in lower case", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.SetRoleAssessmentStatus,
+        roleName: ROLE_NAME,
+        assessmentTitle: "Rate limiter",
+        from: RoleAssessmentStatus.Active,
+        to: RoleAssessmentStatus.Archived,
+      }),
+    ).toBe(
+      "Move the Backend Engineer role's Rate limiter assessment to archived",
     );
   });
 });

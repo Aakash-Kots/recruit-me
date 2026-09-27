@@ -3,7 +3,6 @@ import type {
   assessment,
   assessmentAgentMessage,
   assessmentAgentSession,
-  assessmentBrief,
   assessmentCheckRun,
   assessmentCommit,
   assessmentEvalRun,
@@ -83,8 +82,6 @@ export type GithubCommit = InferSelectModel<typeof githubCommit>;
 export type GithubAppInstallation = InferSelectModel<
   typeof githubAppInstallation
 >;
-
-export type AssessmentBrief = InferSelectModel<typeof assessmentBrief>;
 
 export type Assessment = InferSelectModel<typeof assessment>;
 

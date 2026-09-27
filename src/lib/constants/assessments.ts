@@ -1,5 +1,4 @@
 import {
-  AssessmentBriefStatus,
   AssessmentDetailSection,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
@@ -16,6 +15,7 @@ import {
   PullRequestCiVerdict,
   PullRequestSizeBucket,
   PullRequestState,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
@@ -74,14 +74,13 @@ export const ASSESSMENT_BRIEF_READINESS_LABELS: Record<BriefReadinessCheck, stri
   [BriefReadinessCheck.WhatToBuild]: "What to build",
   [BriefReadinessCheck.WhatToSubmit]: "What to submit",
   [BriefReadinessCheck.WhatWeLookAt]: "How it's judged",
-  [BriefReadinessCheck.OnRole]: "On a role",
 };
 
 /** How long the brief editor waits after the last keystroke before autosaving. */
 export const ASSESSMENT_BRIEF_AUTOSAVE_DELAY_MS = 1000;
 
-/** The title a brief started without the copilot is created with. */
-export const ASSESSMENT_BRIEF_UNTITLED_TITLE = "Untitled brief";
+/** The title a role assessment started without the copilot is created with. */
+export const ROLE_ASSESSMENT_UNTITLED_TITLE = "Untitled assessment";
 
 /** Longest brief title accepted, in characters. */
 export const ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS = 120;
@@ -188,24 +187,24 @@ export const ASSESSMENT_BRIEF_MAX_STACK_TAGS = 12;
 /** Longest stack tag accepted, in characters. */
 export const ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS = 24;
 
-/** Display copy for each brief status. */
-export const ASSESSMENT_BRIEF_STATUS_LABELS: Record<
-  AssessmentBriefStatus,
+/** Display copy for each role assessment status. */
+export const ROLE_ASSESSMENT_STATUS_LABELS: Record<
+  RoleAssessmentStatus,
   string
 > = {
-  [AssessmentBriefStatus.Draft]: "Draft",
-  [AssessmentBriefStatus.Active]: "Active",
-  [AssessmentBriefStatus.Archived]: "Archived",
+  [RoleAssessmentStatus.Draft]: "Draft",
+  [RoleAssessmentStatus.Active]: "Active",
+  [RoleAssessmentStatus.Archived]: "Archived",
 };
 
-/** Colour of each brief status; pill-safe, since the brief editor heads with it. */
-export const ASSESSMENT_BRIEF_STATUS_TONES: Record<
-  AssessmentBriefStatus,
+/** Colour of each role assessment status; pill-safe, since the editor heads with it. */
+export const ROLE_ASSESSMENT_STATUS_TONES: Record<
+  RoleAssessmentStatus,
   StatePillTone
 > = {
-  [AssessmentBriefStatus.Draft]: StatusTone.Gray,
-  [AssessmentBriefStatus.Active]: StatusTone.Green,
-  [AssessmentBriefStatus.Archived]: StatusTone.Gray,
+  [RoleAssessmentStatus.Draft]: StatusTone.Gray,
+  [RoleAssessmentStatus.Active]: StatusTone.Green,
+  [RoleAssessmentStatus.Archived]: StatusTone.Gray,
 };
 
 // Which version a candidate accepted under is stored on their assessment, and

@@ -24,7 +24,7 @@ const OWNED_ROWS = new Map<unknown, unknown[]>([
       {
         id: "asm_1",
         candidateName: "Priya Shah",
-        briefTitle: "Payments",
+        title: "Payments",
         updatedAt: new Date("2026-09-20T00:00:00.000Z"),
       },
     ],

@@ -91,7 +91,7 @@ export function RoleAssessmentSettingsDialog({
       <DialogContent className="sm:max-w-xl">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>{roleAssessment.brief.title}</DialogTitle>
+            <DialogTitle>{roleAssessment.title}</DialogTitle>
             <DialogDescription>
               How this role gives it out. Attempts already sent keep the settings
               they went out with.

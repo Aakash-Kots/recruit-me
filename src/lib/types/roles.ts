@@ -1,3 +1,4 @@
+import type { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import type {
   RoleLeadFilterKey,
   RoleCategory,
@@ -5,10 +6,7 @@ import type {
 } from "@/lib/enums/roles";
 import type { LeadStatus } from "@/lib/enums/leads";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
-import type {
-  AssessmentBriefSummary,
-  AssessmentSummary,
-} from "@/lib/types/assessments";
+import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { LeadCandidateSummary } from "@/lib/types/leads";
@@ -50,14 +48,32 @@ export type RoleCandidate = {
 
 // An archived one was removed from the role while it had attempts; it keeps its
 // column and its attempts but takes no new sends.
-/** One assessment a role hosts: a brief plus how this role gives it out. */
+/** One assessment a role hosts: what candidates build plus how this role gives it out. */
 export type RoleAssessmentSummary = {
   id: string;
   roleId: string;
-  brief: AssessmentBriefSummary;
+  title: string;
+  status: RoleAssessmentStatus;
+  stackTags: string[];
+  templateRepositoryFullName: string | null;
+  version: number;
+  /** Null until first issued; content edits after that bump the version. */
+  firstIssuedAt: Date | null;
   settings: RoleAssessmentSettings;
-  /** Null while the role gives it out. */
-  archivedAt: Date | null;
+  updatedAt: Date;
+};
+
+/** Everything the role assessment editor and the candidate preview read. */
+export type RoleAssessmentDetail = {
+  roleAssessment: RoleAssessmentSummary;
+  roleName: string;
+  body: string;
+};
+
+/** A saved role assessment and the body it now holds. */
+export type SavedRoleAssessmentContent = {
+  roleAssessment: RoleAssessmentSummary;
+  body: string;
 };
 
 /** A role page as one payload, so it renders from a single read. */
@@ -69,18 +85,6 @@ export type RoleCandidates = {
   candidates: RoleCandidate[];
 };
 
-/** A role by id and name, for a list that names the roles something is on. */
-export type RoleName = {
-  roleId: string;
-  name: string;
-};
-
-/** One role giving out a brief, named, with how it gives the brief out. */
-export type BriefRoleAssessment = {
-  roleName: string;
-  roleAssessment: RoleAssessmentSummary;
-};
-
 /** The assessments one role gives out, in the role's order. */
 export type RoleAssessments = {
   roleId: string;
@@ -90,10 +94,8 @@ export type RoleAssessments = {
 /** One role as its settings page edits it. */
 export type RoleSettings = {
   role: RoleSummary;
-  /** Active assessments, in the role's order. */
+  /** Non-archived assessments, in the role's order. */
   roleAssessments: RoleAssessmentSummary[];
-  /** Non-archived briefs of the workspace the role does not give out, newest first. */
-  availableBriefs: AssessmentBriefSummary[];
 };
 
 /** Whether removing a role assessment archived it, because it had attempts, or deleted it. */
@@ -169,7 +171,7 @@ export type RoleAssessmentOrderDiff = {
 export type SendAssessmentRoleOption = {
   id: string;
   name: string;
-  /** Those whose brief is active, in the role's order. */
+  /** Those that are active, in the role's order. */
   roleAssessments: RoleAssessmentSummary[];
 };
 
@@ -185,18 +187,18 @@ export type SendAssessmentContext = {
   roles: SendAssessmentRoleOption[];
 };
 
-/** The filter box query and selected brief a role page holds in its URL. */
+/** The filter box query and selected assessment a role page holds in its URL. */
 export type RoleLeadsUrlState = {
   query: string;
-  /** The brief whose candidates are shown; null shows the brief cards alone. */
-  briefId: string | null;
+  /** The role assessment whose candidates are shown; null shows the assessment cards alone. */
+  roleAssessmentId: string | null;
 };
 
 /** Raw search param values for a role page, before defaults are applied. */
 export type RoleLeadsRawSearchParams = {
   lang: string | undefined;
   query: string | undefined;
-  brief: string | undefined;
+  assessment: string | undefined;
 };
 
 /** Input to narrow and order a role's candidates for the page. */

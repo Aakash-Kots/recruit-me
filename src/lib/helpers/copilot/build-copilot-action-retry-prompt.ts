@@ -1,7 +1,7 @@
-import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
+import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleStatus } from "@/lib/enums/roles";
@@ -18,9 +18,9 @@ type RoleUpdatePreview = Extract<
   { kind: CopilotActionKind.UpdateRole }
 >;
 
-type BriefUpdatePreview = Extract<
+type RoleAssessmentUpdatePreview = Extract<
   CopilotActionPreview,
-  { kind: CopilotActionKind.UpdateBrief }
+  { kind: CopilotActionKind.UpdateRoleAssessment }
 >;
 
 // /////////////////////////////////////////////
@@ -49,9 +49,11 @@ function describeRoleChanges(preview: RoleUpdatePreview): string {
 }
 
 // The body is not repeated: the earlier proposal is in the thread, and the model
-// re-reads the brief before it quotes anything again.
-/** The changes a brief edit makes, as the clauses of one request. */
-function describeBriefChanges(preview: BriefUpdatePreview): string {
+// re-reads the assessment before it quotes anything again.
+/** The changes a role assessment edit makes, as the clauses of one request. */
+function describeRoleAssessmentEdit(
+  preview: RoleAssessmentUpdatePreview,
+): string {
   const changes = [
     preview.title === null ? null : `retitle it ${preview.title.to}`,
     preview.body === null ? null : "make the same body changes again",
@@ -63,6 +65,9 @@ function describeBriefChanges(preview: BriefUpdatePreview): string {
       : preview.templateRepository.to === null
         ? "start candidates from a blank repository"
         : `start candidates from ${preview.templateRepository.to}`,
+    ...(preview.settings === null
+      ? []
+      : describeRoleAssessmentChanges(preview.settings)),
   ].filter((change) => change !== null);
   return changes.join(", ");
 }
@@ -85,26 +90,22 @@ export function buildCopilotActionRetryPrompt(
     case CopilotActionKind.ShortlistCandidate:
       return `Shortlist ${preview.candidateName} into ${preview.roleName}`;
     case CopilotActionKind.IssueAssessment:
-      return `Send ${preview.candidateName} the ${preview.briefTitle} assessment for ${preview.roleName}`;
+      return `Send ${preview.candidateName} the ${preview.assessmentTitle} assessment for ${preview.roleName}`;
     case CopilotActionKind.UpdateRole:
       return `On the ${preview.roleName} role: ${describeRoleChanges(preview)}`;
     case CopilotActionKind.CancelAssessment:
-      return `Cancel ${preview.candidateName}'s ${preview.briefTitle} assessment for ${preview.roleName}`;
+      return `Cancel ${preview.candidateName}'s ${preview.assessmentTitle} assessment for ${preview.roleName}`;
     case CopilotActionKind.CompleteAssessment:
-      return `Mark ${preview.candidateName}'s ${preview.briefTitle} assessment for ${preview.roleName} complete`;
-    case CopilotActionKind.CreateBrief:
-      return `Write the ${preview.title} brief again${preview.role === null ? "" : ` for the ${preview.role.roleName} role`}${preview.activate ? " and make it live" : ""}`;
-    case CopilotActionKind.UpdateBrief:
-      return `On the ${preview.briefTitle} brief: ${describeBriefChanges(preview)}`;
+      return `Mark ${preview.candidateName}'s ${preview.assessmentTitle} assessment for ${preview.roleName} complete`;
     case CopilotActionKind.AddRoleAssessment:
-      return `Add the ${preview.briefTitle} brief to the ${preview.roleName} role, given out as ${describeAssessmentTimeBudget(preview.settings).join(", ")}`;
-    case CopilotActionKind.RemoveRoleAssessment:
-      return `Take the ${preview.briefTitle} brief off the ${preview.roleName} role`;
-    case CopilotActionKind.SetBriefStatus:
-      return preview.to === AssessmentBriefStatus.Active
-        ? `Publish the ${preview.briefTitle} brief`
-        : `Move the ${preview.briefTitle} brief to ${ASSESSMENT_BRIEF_STATUS_LABELS[preview.to].toLowerCase()}`;
+      return `Write the ${preview.title} assessment again for the ${preview.roleName} role, given out as ${describeAssessmentTimeBudget(preview.settings).join(", ")}${preview.activate ? ", and make it live" : ""}`;
     case CopilotActionKind.UpdateRoleAssessment:
-      return `On the ${preview.roleName} role's ${preview.briefTitle} assessment: ${describeRoleAssessmentChanges(preview.settings).join(", ")}`;
+      return `On the ${preview.roleName} role's ${preview.assessmentTitle} assessment: ${describeRoleAssessmentEdit(preview)}`;
+    case CopilotActionKind.RemoveRoleAssessment:
+      return `Take the ${preview.assessmentTitle} assessment off the ${preview.roleName} role`;
+    case CopilotActionKind.SetRoleAssessmentStatus:
+      return preview.to === RoleAssessmentStatus.Active
+        ? `Publish the ${preview.roleName} role's ${preview.assessmentTitle} assessment`
+        : `Move the ${preview.roleName} role's ${preview.assessmentTitle} assessment to ${ROLE_ASSESSMENT_STATUS_LABELS[preview.to].toLowerCase()}`;
   }
 }

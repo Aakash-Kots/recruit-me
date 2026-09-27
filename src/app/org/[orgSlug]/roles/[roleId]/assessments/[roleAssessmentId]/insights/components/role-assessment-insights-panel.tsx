@@ -1,12 +1,12 @@
 import { PaperPlaneTilt } from "@phosphor-icons/react/ssr";
 import { notFound, redirect } from "next/navigation";
-import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-editor-header";
-import { BriefSectionTabs } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-section-tabs";
-import { BriefCohortFilterRow } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-cohort-filter-row";
-import { BriefCohortList } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-cohort-list";
-import { BriefCohortTiles } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-cohort-tiles";
-import { BriefEvalDistributions } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-eval-distributions";
-import { BriefInsightsReveal } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-insights-reveal";
+import { RoleAssessmentEditorHeader } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-editor-header";
+import { RoleAssessmentSectionTabs } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-section-tabs";
+import { BriefCohortFilterRow } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-cohort-filter-row";
+import { BriefCohortList } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-cohort-list";
+import { BriefCohortTiles } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-cohort-tiles";
+import { BriefEvalDistributions } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-eval-distributions";
+import { BriefInsightsReveal } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-insights-reveal";
 import {
   AssessmentListCard,
   AssessmentListCards,
@@ -14,21 +14,21 @@ import {
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { BriefCohortSegment, BriefFunnelOutcome } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
-import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
-import { BriefNotFoundError } from "@/lib/errors/assessments";
+import { OrgSection } from "@/lib/enums/organizations";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { readBriefInsightsUrlState } from "@/lib/helpers/assessments/read-brief-insights-url-state";
 import { resolveEarliestRefreshAt } from "@/lib/helpers/assessments/resolve-earliest-refresh-at";
 import {
-  buildOrgBriefRoute,
+  buildOrgRoleAssessmentRoute,
+  buildOrgRoleRoute,
   buildOrgRoute,
-  buildOrgTabRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type {
   AssessmentSummary,
   BriefInsightsRawSearchParams,
 } from "@/lib/types/assessments";
 import { requireWorkspace } from "@/server/organizations";
-import { loadBriefCohortInsights } from "@/server/services/assessment-briefs/load-brief-cohort-insights";
+import { loadRoleAssessmentInsights } from "@/server/services/roles/load-role-assessment-insights";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { EmptyState } from "@/shared-components/empty-state";
 import { ListBox } from "@/shared-components/list-box";
@@ -38,9 +38,10 @@ import { RefreshAtInstant } from "@/shared-components/refresh-at-instant";
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefInsightsPanelProps = {
+type RoleAssessmentInsightsPanelProps = {
   orgSlug: string;
-  briefId: string;
+  roleId: string;
+  roleAssessmentId: string;
   rawSearchParams: BriefInsightsRawSearchParams;
 };
 
@@ -81,62 +82,66 @@ function CohortSegmentList({ orgSlug, assessments, emptyMessage }: CohortSegment
 /* Component */
 // /////////////////////////////////////////////
 
-// Member-level on purpose, unlike the editor beside it: reading how a brief is
-// doing is everyone's business, changing it is a manager's.
-/** How one brief is performing: the headline tiles, the level spread per eval, and everyone it was sent to. */
-export async function BriefInsightsPanel({
+// Member-level on purpose, unlike the editor beside it: reading how an assessment
+// is doing is everyone's business, changing it is a manager's.
+/** How one role assessment is performing: the headline tiles, the level spread per eval, and everyone it was sent to. */
+export async function RoleAssessmentInsightsPanel({
   orgSlug,
-  briefId,
+  roleId,
+  roleAssessmentId,
   rawSearchParams,
-}: BriefInsightsPanelProps) {
+}: RoleAssessmentInsightsPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
   const urlState = readBriefInsightsUrlState(rawSearchParams);
   const serverNow = new Date();
-  const insights = await loadBriefCohortInsights({
+  const insights = await loadRoleAssessmentInsights({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
-    briefId,
-    briefVersion: urlState.version,
+    roleAssessmentId,
+    roleAssessmentVersion: urlState.version,
     now: serverNow,
   }).catch((error: unknown) => {
-    if (error instanceof BriefNotFoundError) notFound();
+    if (error instanceof RoleAssessmentNotFoundError) notFound();
     throw error;
   });
+  if (insights.roleAssessment.roleId !== roleId) notFound();
 
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
   const sentCount = insights.versions.reduce(
     (total, option) => total + option.assessmentCount,
     0,
   );
-  // Until the brief is sent there is nothing to read here, and its tabs are hidden,
+  // Until it is sent there is nothing to read here, and its tabs are hidden,
   // so a manager would have no way back to the editor.
-  if (isManager && sentCount === 0) redirect(buildOrgBriefRoute({ slug: orgSlug, briefId }));
-  const briefsRoute = buildOrgTabRoute({
-    slug: orgSlug,
-    section: OrgSection.Assessments,
-    tab: OrgAssessmentsTab.Briefs,
-  });
+  if (isManager && sentCount === 0) {
+    redirect(buildOrgRoleAssessmentRoute({ slug: orgSlug, roleId, roleAssessmentId }));
+  }
 
   return (
     <div className="flex w-full flex-col gap-6">
       <BreadcrumbTrailSetter
         items={[
           {
-            label: "Assessments",
-            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Assessments }),
+            label: "Roles",
+            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }),
           },
-          { label: "Briefs", href: briefsRoute },
-          { label: insights.brief.title, href: null },
+          { label: insights.roleName, href: buildOrgRoleRoute({ slug: orgSlug, roleId }) },
+          { label: insights.roleAssessment.title, href: null },
         ]}
       />
 
-      <BriefEditorHeader
+      <RoleAssessmentEditorHeader
         organizationId={workspace.organizationId}
-        brief={insights.brief}
+        roleAssessment={insights.roleAssessment}
         canChangeStatus={isManager}
         tabs={
           isManager && sentCount > 0 ? (
-            <BriefSectionTabs orgSlug={orgSlug} briefId={briefId} sentCount={sentCount} />
+            <RoleAssessmentSectionTabs
+              orgSlug={orgSlug}
+              roleId={roleId}
+              roleAssessmentId={roleAssessmentId}
+              sentCount={sentCount}
+            />
           ) : undefined
         }
       />
@@ -146,7 +151,7 @@ export async function BriefInsightsPanel({
           <EmptyState
             icon={PaperPlaneTilt}
             title="Not sent yet"
-            description="Once this brief is active, issue it to a lead from their page. Every assessment sent from it will be listed here."
+            description="Once this assessment is active, send it to a candidate on the role. Every attempt will be listed here."
             placement={EmptyStatePlacement.InBox}
           />
         </ListBox>
@@ -187,14 +192,14 @@ export async function BriefInsightsPanel({
                 <CohortSegmentList
                   orgSlug={orgSlug}
                   assessments={insights.inProgress}
-                  emptyMessage="Nobody is working on this brief right now."
+                  emptyMessage="Nobody is working on this assessment right now."
                 />
               }
               didNotFinishList={
                 <CohortSegmentList
                   orgSlug={orgSlug}
                   assessments={insights.didNotFinish}
-                  emptyMessage="Everyone sent this brief has finished or is still going."
+                  emptyMessage="Everyone sent this assessment has finished or is still going."
                 />
               }
             />

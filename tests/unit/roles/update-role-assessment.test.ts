@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
-import { AssessmentFormat } from "@/lib/enums/assessments";
+import { AssessmentFormat, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
@@ -20,9 +20,6 @@ vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/organizations/assert-organization-role", () => ({
   assertOrganizationRole: assertOrganizationRoleMock,
 }));
-vi.mock("@/server/services/assessment-briefs/helpers", () => ({
-  toAssessmentBriefSummary: (row: unknown) => row,
-}));
 
 const { updateRoleAssessment } = await import(
   "@/server/services/roles/update-role-assessment"
@@ -33,7 +30,7 @@ const { updateRoleAssessment } = await import(
 // /////////////////////////////////////////////
 
 const ROLE_ASSESSMENT_ID = "ra_1";
-const BRIEF = { id: "brief_1", title: "Rate limiter" };
+const UPDATED_AT = new Date("2026-09-01T00:00:00Z");
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -49,14 +46,19 @@ function recordRoleAssessmentTable(isFound: boolean) {
             {
               id: ROLE_ASSESSMENT_ID,
               roleId: "role_1",
-              briefId: BRIEF.id,
-              archivedAt: null,
+              title: "Rate limiter",
+              status: RoleAssessmentStatus.Active,
+              stackTags: [],
+              templateRepositoryFullName: null,
+              version: 2,
+              firstIssuedAt: null,
+              updatedAt: UPDATED_AT,
               ...query.set,
             },
           ]
         : [];
     }
-    return query.table === "assessment_brief" ? [BRIEF] : [];
+    return [];
   });
   return {
     database: withRecordedTransaction(recording.database),
@@ -97,11 +99,16 @@ describe("updateRoleAssessment", () => {
     const [write] = queries();
     expect(write?.operation).toBe(RecordedOperation.Update);
     expect(write?.set).toMatchObject({ format: AssessmentFormat.Timed, expectedHours: 3 });
-    expect(toWhereParams(write as RecordedQuery)).toEqual([ROLE_ASSESSMENT_ID, "org_1"]);
+    expect(toWhereParams(write as RecordedQuery)).toEqual([ROLE_ASSESSMENT_ID, "org_1", RoleAssessmentStatus.Archived]);
     expect(updated).toEqual({
       id: ROLE_ASSESSMENT_ID,
       roleId: "role_1",
-      brief: BRIEF,
+      title: "Rate limiter",
+      status: RoleAssessmentStatus.Active,
+      stackTags: [],
+      templateRepositoryFullName: null,
+      version: 2,
+      firstIssuedAt: null,
       settings: {
         ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
         format: AssessmentFormat.Timed,
@@ -109,7 +116,7 @@ describe("updateRoleAssessment", () => {
         timeLimitMinutes: 150,
         startWindowHours: 48,
       },
-      archivedAt: null,
+      updatedAt: UPDATED_AT,
     });
   });
 

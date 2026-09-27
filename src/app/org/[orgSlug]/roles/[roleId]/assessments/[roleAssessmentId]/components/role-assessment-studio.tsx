@@ -4,28 +4,28 @@ import { Check, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { publishWorkspaceBrief } from "@/app/org/[orgSlug]/actions";
-import { BriefPreviewDialog } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview-dialog";
-import { BriefStatusMenu } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-status-menu";
-import { BriefStudioEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-studio-editor";
-import { useBriefAutosave } from "@/hooks/use-brief-autosave";
+import { publishWorkspaceRoleAssessment } from "@/app/org/[orgSlug]/actions";
+import { BriefPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview-dialog";
+import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
+import { RoleAssessmentStudioEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-studio-editor";
+import { useRoleAssessmentAutosave } from "@/hooks/use-role-assessment-autosave";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_STATUS_TONES,
-  ASSESSMENT_BRIEF_UNTITLED_TITLE,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_TONES,
+  ROLE_ASSESSMENT_UNTITLED_TITLE,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
-  AssessmentBriefStatus,
   BriefAutosaveStatus,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { cn } from "@/lib/helpers/common/cn";
-import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
+import { hasUnsavedRoleAssessmentChanges } from "@/lib/helpers/assessments/has-unsaved-role-assessment-changes";
+import type { BriefEditorDraft } from "@/lib/types/assessments";
 import type {
-  AssessmentBriefDetail,
-  BriefEditorDraft,
-} from "@/lib/types/assessments";
-import type { BriefRoleAssessment, RoleName } from "@/lib/types/roles";
+  RoleAssessmentDetail,
+  SavedRoleAssessmentContent,
+} from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import { PageHeader } from "@/shared-components/page-header";
 import { StatePill } from "@/shared-components/state-pill";
@@ -34,22 +34,20 @@ import { StatePill } from "@/shared-components/state-pill";
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefStudioProps = {
+type RoleAssessmentStudioProps = {
   organizationId: string;
   workspaceName: string;
-  detail: AssessmentBriefDetail;
-  briefRoles: BriefRoleAssessment[];
-  availableRoles: RoleName[];
-  /** The Brief · Insights strip, left out until the brief has been sent. */
+  detail: RoleAssessmentDetail;
+  /** The Assessment · Insights strip, left out until it has been sent. */
   tabs: ReactNode | undefined;
 };
 
 // `serverKey` marks the last server copy seen, so a refresh is noticed once;
 // `seed` remounts the editor when that copy replaces what is on screen.
-/** The studio's view of one brief: what is saved, what is on screen, and the editor's generation. */
-type BriefStudioState = {
+/** The studio's view of one role assessment: what is saved, what is on screen, and the editor's generation. */
+type RoleAssessmentStudioState = {
   serverKey: string;
-  saved: AssessmentBriefDetail;
+  saved: SavedRoleAssessmentContent;
   draft: BriefEditorDraft;
   seed: number;
 };
@@ -63,7 +61,7 @@ type BriefSaveStatusProps = {
 };
 
 type BriefPublishButtonProps = {
-  status: AssessmentBriefStatus;
+  status: RoleAssessmentStatus;
   version: number;
   isIssued: boolean;
   isDirty: boolean;
@@ -76,13 +74,13 @@ type BriefPublishButtonProps = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The editor's starting draft for a saved brief. */
-function toBriefEditorDraft(detail: AssessmentBriefDetail): BriefEditorDraft {
+/** The editor's starting draft for a saved role assessment. */
+function toBriefEditorDraft(saved: SavedRoleAssessmentContent): BriefEditorDraft {
   return {
-    title: detail.brief.title,
-    body: detail.body,
-    stackTags: detail.brief.stackTags,
-    templateRepositoryFullName: detail.brief.templateRepositoryFullName ?? "",
+    title: saved.roleAssessment.title,
+    body: saved.body,
+    stackTags: saved.roleAssessment.stackTags,
+    templateRepositoryFullName: saved.roleAssessment.templateRepositoryFullName ?? "",
   };
 }
 
@@ -137,8 +135,8 @@ function BriefSaveStatus({
   }
 }
 
-// An unissued brief autosaves, so once it is active there is nothing left to publish.
-/** The header's primary action: publish a draft, or publish an issued brief's edits as a new version. */
+// An unissued assessment autosaves, so once it is active there is nothing left to publish.
+/** The header's primary action: publish a draft, or publish an issued assessment's edits as a new version. */
 function BriefPublishButton({
   status,
   version,
@@ -148,10 +146,10 @@ function BriefPublishButton({
   isPublishing,
   onPublish,
 }: BriefPublishButtonProps) {
-  if (status === AssessmentBriefStatus.Archived) return null;
+  if (status === RoleAssessmentStatus.Archived) return null;
 
   const hasChangesToPublish = isIssued && isDirty;
-  if (status === AssessmentBriefStatus.Active && !hasChangesToPublish) {
+  if (status === RoleAssessmentStatus.Active && !hasChangesToPublish) {
     return (
       <Button type="button" variant="outline" disabled>
         <Check aria-hidden />
@@ -161,7 +159,7 @@ function BriefPublishButton({
   }
 
   const label =
-    status === AssessmentBriefStatus.Active
+    status === RoleAssessmentStatus.Active
       ? `Publish changes (v${version + 1})`
       : "Publish";
 
@@ -183,18 +181,16 @@ function BriefPublishButton({
 
 // A server copy with the same content as the saved one (an autosave, a status change)
 // only updates what is saved; different content (another tab's edit) reseeds the editor.
-/** One brief's studio: a live editor that autosaves a draft or publishes an issued brief's edits. */
-export function BriefStudio({
+/** One role assessment's studio: a live editor that autosaves a draft or publishes an issued one's edits. */
+export function RoleAssessmentStudio({
   organizationId,
   workspaceName,
   detail,
-  briefRoles,
-  availableRoles,
   tabs,
-}: BriefStudioProps) {
+}: RoleAssessmentStudioProps) {
   const router = useRouter();
-  const incomingKey = `${detail.brief.version}:${detail.brief.status}:${detail.brief.updatedAt.toISOString()}`;
-  const [state, setState] = useState<BriefStudioState>(() => ({
+  const incomingKey = `${detail.roleAssessment.version}:${detail.roleAssessment.status}:${detail.roleAssessment.updatedAt.toISOString()}`;
+  const [state, setState] = useState<RoleAssessmentStudioState>(() => ({
     serverKey: incomingKey,
     saved: detail,
     draft: toBriefEditorDraft(detail),
@@ -203,7 +199,7 @@ export function BriefStudio({
   const [isPublishing, setIsPublishing] = useState(false);
 
   if (incomingKey !== state.serverKey) {
-    const isSameContent = !hasUnsavedBriefChanges({
+    const isSameContent = !hasUnsavedRoleAssessmentChanges({
       saved: state.saved,
       draft: toBriefEditorDraft(detail),
     });
@@ -220,12 +216,12 @@ export function BriefStudio({
   }
 
   const { saved, draft } = state;
-  const { brief } = saved;
-  const isIssued = brief.firstIssuedAt !== null;
-  const isDirty = hasUnsavedBriefChanges({ saved, draft });
+  const { roleAssessment } = saved;
+  const isIssued = roleAssessment.firstIssuedAt !== null;
+  const isDirty = hasUnsavedRoleAssessmentChanges({ saved, draft });
   const hasTitle = draft.title.trim() !== "";
 
-  const autosave = useBriefAutosave({
+  const autosave = useRoleAssessmentAutosave({
     organizationId,
     saved,
     draft,
@@ -248,9 +244,9 @@ export function BriefStudio({
       await autosave.flush();
       const templateRepositoryFullName =
         draft.templateRepositoryFullName.trim();
-      const result = await publishWorkspaceBrief({
+      const result = await publishWorkspaceRoleAssessment({
         organizationId,
-        briefId: brief.id,
+        roleAssessmentId: roleAssessment.id,
         title: draft.title,
         body: draft.body,
         stackTags: [...draft.stackTags],
@@ -273,15 +269,15 @@ export function BriefStudio({
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        title={hasTitle ? draft.title.trim() : ASSESSMENT_BRIEF_UNTITLED_TITLE}
+        title={hasTitle ? draft.title.trim() : ROLE_ASSESSMENT_UNTITLED_TITLE}
         state={
           <>
             <StatePill
-              tone={ASSESSMENT_BRIEF_STATUS_TONES[brief.status]}
-              label={ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]}
+              tone={ROLE_ASSESSMENT_STATUS_TONES[roleAssessment.status]}
+              label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
             />
             <span className="text-muted-foreground font-mono text-sm">
-              v{brief.version}
+              v{roleAssessment.version}
             </span>
             <BriefSaveStatus
               isIssued={isIssued}
@@ -299,35 +295,33 @@ export function BriefStudio({
               title={draft.title}
               body={draft.body}
               stackTags={draft.stackTags}
-              briefRoles={briefRoles}
+              settings={roleAssessment.settings}
             />
             <BriefPublishButton
-              status={brief.status}
-              version={brief.version}
+              status={roleAssessment.status}
+              version={roleAssessment.version}
               isIssued={isIssued}
               isDirty={isDirty}
               isDisabled={!hasTitle}
               isPublishing={isPublishing}
               onPublish={() => void handlePublish()}
             />
-            <BriefStatusMenu
+            <RoleAssessmentStatusMenu
               organizationId={organizationId}
-              briefId={brief.id}
-              status={brief.status}
+              roleAssessmentId={roleAssessment.id}
+              status={roleAssessment.status}
             />
           </>
         }
         tabs={tabs}
       />
-      <BriefStudioEditor
+      <RoleAssessmentStudioEditor
         key={state.seed}
         organizationId={organizationId}
-        briefId={brief.id}
+        roleAssessment={roleAssessment}
         draft={draft}
         isIssued={isIssued}
         isBusy={isPublishing}
-        briefRoles={briefRoles}
-        availableRoles={availableRoles}
         onDraftChange={(update) =>
           setState((current) => ({
             ...current,

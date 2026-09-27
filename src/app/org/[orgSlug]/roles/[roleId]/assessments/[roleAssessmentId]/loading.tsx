@@ -4,8 +4,8 @@ import { Skeleton } from "@/shadcn-components/skeleton";
 /* Component */
 // /////////////////////////////////////////////
 
-/** Placeholder shaped like the brief studio's header and editor column while the brief loads. */
-export default function BriefLoading() {
+/** Placeholder shaped like the assessment studio's header and editor column while it loads. */
+export default function RoleAssessmentLoading() {
   return (
     <div aria-busy="true" className="flex w-full flex-col gap-6">
       <span className="sr-only">Loading</span>

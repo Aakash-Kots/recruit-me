@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { COPILOT_ENTITY_SEARCH_LIMIT_MAX } from "@/lib/constants/copilot";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
-import { assessment, assessmentBrief, lead, role } from "@/server/db/schema";
+import { assessment, lead, role, roleAssessment } from "@/server/db/schema";
 import { searchCopilotEntities } from "@/server/services/copilot/search-copilot-entities";
 import {
   fakeCopilotDatabase,
@@ -21,7 +21,7 @@ const ASSESSMENT_ROWS = [
   {
     id: "asm_1",
     candidateName: "Priya Shah",
-    briefTitle: "Payments",
+    title: "Payments",
     updatedAt: new Date("2026-09-20T00:00:00.000Z"),
   },
 ];
@@ -52,11 +52,12 @@ const LEAD_ROWS = [
   },
 ];
 
-const BRIEF_ROWS = [
+const ROLE_ASSESSMENT_ROWS = [
   {
-    id: "brief_1",
+    id: "ra_1",
     title: "Priya's payments take-home",
     status: "active",
+    roleName: "Backend Engineer",
     updatedAt: new Date("2026-09-18T00:00:00.000Z"),
   },
 ];
@@ -66,7 +67,7 @@ const ALL_ROWS = new Map<unknown, StagedCopilotRows>([
   // Candidates and leads both read from `lead`; only the lead query joins the role.
   [lead, (query) => (query.joins.includes(role) ? LEAD_ROWS : CANDIDATE_ROWS)],
   [role, ROLE_ROWS],
-  [assessmentBrief, BRIEF_ROWS],
+  [roleAssessment, ROLE_ASSESSMENT_ROWS],
 ]);
 
 // /////////////////////////////////////////////
@@ -111,10 +112,10 @@ describe("searchCopilotEntities", () => {
         sublabel: "Backend Engineer",
       },
       {
-        kind: CopilotEntityKind.Brief,
-        id: "brief_1",
+        kind: CopilotEntityKind.RoleAssessment,
+        id: "ra_1",
         label: "Priya's payments take-home",
-        sublabel: "Active",
+        sublabel: "Backend Engineer · Active",
       },
     ]);
   });

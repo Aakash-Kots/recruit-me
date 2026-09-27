@@ -7,7 +7,7 @@ import { LeadProfilePanel } from "@/app/org/[orgSlug]/leads/[leadId]/components/
 import { LeadTimeline } from "@/app/org/[orgSlug]/leads/[leadId]/components/lead-timeline";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
@@ -67,7 +67,7 @@ export async function LeadDetailPanel({
       : Promise.resolve([]),
   ]);
   const sendableAssessments = (roleAssessments[0]?.roleAssessments ?? []).filter(
-    (entry) => entry.brief.status === AssessmentBriefStatus.Active,
+    (entry) => entry.status === RoleAssessmentStatus.Active,
   );
 
   return (

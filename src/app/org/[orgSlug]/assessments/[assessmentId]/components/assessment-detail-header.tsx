@@ -5,9 +5,9 @@ import { CompleteAssessmentDialog } from "@/app/org/[orgSlug]/assessments/[asses
 import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
 import {
-  buildOrgBriefRoute,
   buildOrgCandidateRoute,
   buildOrgLeadRoute,
+  buildOrgRoleAssessmentRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
@@ -23,7 +23,7 @@ type AssessmentDetailHeaderProps = {
   orgSlug: string;
   organizationId: string;
   detail: AssessmentBusinessDetail;
-  /** Managers may open the brief editor; members see its title only. */
+  /** Managers may open the assessment editor; members see its title only. */
   isManager: boolean;
   /** Managers may cancel until the assessment reaches a terminal status. */
   canCancel: boolean;
@@ -39,14 +39,18 @@ type HeaderMetaProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Brief, version, role and repository on one line: what was asked, which edit
+// Assessment, version, role and repository on one line: what was asked, which edit
 // of it was sent, what it is for, and where the code lives.
 function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {isManager ? (
         <Link
-          href={buildOrgBriefRoute({ slug: orgSlug, briefId: detail.briefId })}
+          href={buildOrgRoleAssessmentRoute({
+            slug: orgSlug,
+            roleId: detail.roleId,
+            roleAssessmentId: detail.roleAssessmentId,
+          })}
           className="hover:text-foreground cursor-pointer transition-colors"
         >
           {detail.briefTitle}
@@ -55,7 +59,7 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
         <span>{detail.briefTitle}</span>
       )}
       <span aria-hidden>·</span>
-      <span className="font-mono text-xs">v{detail.briefVersion}</span>
+      <span className="font-mono text-xs">v{detail.roleAssessmentVersion}</span>
       {detail.roleName === "" ? null : (
         <>
           <span aria-hidden>·</span>
@@ -90,7 +94,7 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Who took the assessment, where it stands, and the brief, role and repository behind it. */
+/** Who took the assessment, where it stands, and the assessment, role and repository behind it. */
 export function AssessmentDetailHeader({
   orgSlug,
   organizationId,

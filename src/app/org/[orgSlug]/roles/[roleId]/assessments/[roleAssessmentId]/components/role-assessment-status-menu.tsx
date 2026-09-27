@@ -4,9 +4,9 @@ import { Archive, ArrowCounterClockwise, DotsThree } from "@phosphor-icons/react
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { setWorkspaceBriefStatus } from "@/app/org/[orgSlug]/actions";
+import { setWorkspaceRoleAssessmentStatus } from "@/app/org/[orgSlug]/actions";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
@@ -19,10 +19,10 @@ import {
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefStatusMenuProps = {
+type RoleAssessmentStatusMenuProps = {
   organizationId: string;
-  briefId: string;
-  status: AssessmentBriefStatus;
+  roleAssessmentId: string;
+  status: RoleAssessmentStatus;
 };
 
 // /////////////////////////////////////////////
@@ -30,15 +30,23 @@ type BriefStatusMenuProps = {
 // /////////////////////////////////////////////
 
 // Publishing is the header's primary button; this holds the moves away from it.
-/** The ⋯ menu that moves a brief back to draft or archives it. */
-export function BriefStatusMenu({ organizationId, briefId, status }: BriefStatusMenuProps) {
+/** The ⋯ menu that moves a role assessment back to draft, archives it, or restores it. */
+export function RoleAssessmentStatusMenu({
+  organizationId,
+  roleAssessmentId,
+  status,
+}: RoleAssessmentStatusMenuProps) {
   const router = useRouter();
   const [isBusy, setIsBusy] = useState(false);
 
-  async function handleSetStatus(next: AssessmentBriefStatus) {
+  async function handleSetStatus(next: RoleAssessmentStatus) {
     setIsBusy(true);
     try {
-      const result = await setWorkspaceBriefStatus({ organizationId, briefId, status: next });
+      const result = await setWorkspaceRoleAssessmentStatus({
+        organizationId,
+        roleAssessmentId,
+        status: next,
+      });
       if (!result.ok) {
         toast.error(result.error.message);
         return;
@@ -58,7 +66,7 @@ export function BriefStatusMenu({ organizationId, briefId, status }: BriefStatus
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="More brief actions"
+          aria-label="More assessment actions"
           disabled={isBusy}
           className="cursor-pointer"
         >
@@ -66,20 +74,20 @@ export function BriefStatusMenu({ organizationId, briefId, status }: BriefStatus
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {status === AssessmentBriefStatus.Draft ? null : (
+        {status === RoleAssessmentStatus.Draft ? null : (
           <DropdownMenuItem
             className="cursor-pointer"
-            onSelect={() => void handleSetStatus(AssessmentBriefStatus.Draft)}
+            onSelect={() => void handleSetStatus(RoleAssessmentStatus.Draft)}
           >
             <ArrowCounterClockwise aria-hidden />
-            {status === AssessmentBriefStatus.Archived ? "Restore as draft" : "Move to draft"}
+            {status === RoleAssessmentStatus.Archived ? "Restore as draft" : "Move to draft"}
           </DropdownMenuItem>
         )}
-        {status === AssessmentBriefStatus.Archived ? null : (
+        {status === RoleAssessmentStatus.Archived ? null : (
           <DropdownMenuItem
             variant="destructive"
             className="cursor-pointer"
-            onSelect={() => void handleSetStatus(AssessmentBriefStatus.Archived)}
+            onSelect={() => void handleSetStatus(RoleAssessmentStatus.Archived)}
           >
             <Archive aria-hidden />
             Archive

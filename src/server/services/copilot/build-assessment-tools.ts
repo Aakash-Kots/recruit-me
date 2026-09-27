@@ -117,7 +117,7 @@ export function buildAssessmentTools({
     defineTool({
       name: CopilotToolName.GetAssessmentOverview,
       description:
-        "Get the assessment's headline facts: brief title and version, status, candidate, due date, milestone timestamps, activity metrics, and counts of commits, pull requests, prompts, and agent sessions. Call this first to orient before drilling in.",
+        "Get the assessment's headline facts: title and role assessment version, status, candidate, due date, milestone timestamps, activity metrics, and counts of commits, pull requests, prompts, and agent sessions. Call this first to orient before drilling in.",
       inputSchema: copilotAssessmentInputSchema,
       execute: async (input): Promise<CopilotOverview> => {
         const { assessmentId } = await requireScope(input.assessmentId);
@@ -144,7 +144,7 @@ export function buildAssessmentTools({
 
         return {
           title: detail.briefTitle,
-          briefVersion: detail.briefVersion,
+          version: detail.roleAssessmentVersion,
           status: detail.status,
           disclosureVersion: detail.disclosureVersion,
           candidateName: detail.candidateName,

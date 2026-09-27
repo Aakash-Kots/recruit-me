@@ -34,7 +34,7 @@ export async function RoleSettingsPanel({
 }: RoleSettingsPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
-  const { role, roleAssessments, availableBriefs } = await loadRoleSettings({
+  const { role, roleAssessments } = await loadRoleSettings({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
     roleId,
@@ -72,7 +72,6 @@ export async function RoleSettingsPanel({
           organizationId={workspace.organizationId}
           roleId={roleId}
           roleAssessments={roleAssessments}
-          availableBriefs={availableBriefs}
         />
       ) : (
         <RoleAssessmentsEditor

@@ -1,5 +1,5 @@
-import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
 import type {
   RoleAssessmentProgress,
@@ -23,18 +23,15 @@ type RoleAssessmentProgressLineProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Labels for an assessment a role cannot send as-is: a draft brief, or one taken off the role. */
+/** Labels for an assessment a role cannot send as-is: a draft, or one archived. */
 export function RoleAssessmentLabels({ roleAssessment }: RoleAssessmentLabelsProps) {
   return (
     <>
-      {roleAssessment.brief.status === AssessmentBriefStatus.Draft ? (
+      {roleAssessment.status === RoleAssessmentStatus.Active ? null : (
         <StatusLabel
           tone={StatusTone.Gray}
-          label={ASSESSMENT_BRIEF_STATUS_LABELS[roleAssessment.brief.status]}
+          label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
         />
-      ) : null}
-      {roleAssessment.archivedAt === null ? null : (
-        <StatusLabel tone={StatusTone.Gray} label="Archived" />
       )}
     </>
   );

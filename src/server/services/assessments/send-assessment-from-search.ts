@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { LeadSource } from "@/lib/enums/leads";
-import { RoleNotFoundError } from "@/lib/errors/roles";
+import { RoleAssessmentNotFoundError, RoleNotFoundError } from "@/lib/errors/roles";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import type { CandidateLeadSummary, SearchAssessmentSent } from "@/lib/types/leads";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -9,7 +9,10 @@ import { lead } from "@/server/db/schema";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
 import { createLead } from "@/server/services/leads/create-lead";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
-import { findRoleForOrganization } from "@/server/services/roles/helpers";
+import {
+  findRoleAssessmentForOrganization,
+  findRoleForOrganization,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,9 +21,8 @@ import { findRoleForOrganization } from "@/server/services/roles/helpers";
 type SendAssessmentFromSearchInput = {
   organizationId: string;
   actorUserId: string;
-  roleId: string;
   candidateProfileId: string;
-  briefId: string;
+  roleAssessmentId: string;
   /** An absolute deadline chosen at issue; null lets acceptance derive it. */
   dueAt: Date | null;
   /** When the invitation stops being acceptable, before rounding to the hour. */
@@ -34,16 +36,15 @@ type SendAssessmentFromSearchInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// One transaction so a refused issue (brief not on the role, one already open)
+// One transaction so a refused issue (assessment not active, one already open)
 // never leaves a fresh lead behind. An existing lead is reused whatever its
 // decision, since a role holds a candidate at most once.
-/** Send one of a role's briefs to a candidate found in search, adding them to the role if needed. */
+/** Send a role assessment to a candidate found in search, adding them to its role if needed. */
 export async function sendAssessmentFromSearch({
   organizationId,
   actorUserId,
-  roleId,
   candidateProfileId,
-  briefId,
+  roleAssessmentId,
   dueAt,
   invitationExpiresAt,
   timeZone,
@@ -57,6 +58,13 @@ export async function sendAssessmentFromSearch({
   });
 
   return database.transaction(async (transaction) => {
+    const hosted = await findRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!hosted) throw new RoleAssessmentNotFoundError();
+    const roleId = hosted.roleId;
     const roleRow = await findRoleForOrganization({
       organizationId,
       roleId,
@@ -97,7 +105,7 @@ export async function sendAssessmentFromSearch({
       organizationId,
       actorUserId,
       leadId: leadSummary.leadId,
-      briefId,
+      roleAssessmentId,
       dueAt,
       invitationExpiresAt,
       timeZone,

@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNotNull } from "drizzle-orm";
 import { BRIEF_COHORT_TABLE_ROW_LIMIT } from "@/lib/constants/assessment-evals";
 import { BriefCohortSegment } from "@/lib/enums/assessments";
-import { BriefNotFoundError } from "@/lib/errors/assessments";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { bucketEvalDistributions } from "@/lib/helpers/assessment-evals/bucket-eval-distributions";
 import { listVisibleAssessmentEvals } from "@/lib/helpers/assessment-evals/list-visible-assessment-evals";
 import {
@@ -19,27 +19,28 @@ import type {
 } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { assessment, assessmentEvalRun } from "@/server/db/schema";
-import {
-  findBriefForOrganization,
-  toAssessmentBriefSummary,
-} from "@/server/services/assessment-briefs/helpers";
 import { readLatestEvalRunsByAssessmentId } from "@/server/services/assessment-evals/helpers";
 import {
   readAssessmentCollectionReason,
   readAssessmentSummaries,
 } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import {
+  findRoleAssessmentForOrganization,
+  findRoleForOrganization,
+  toRoleAssessmentSummary,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type LoadBriefCohortInsightsInput = {
+type LoadRoleAssessmentInsightsInput = {
   organizationId: string;
   actorUserId: string;
-  briefId: string;
-  /** Null for every version; a version the brief was never issued at reads as null. */
-  briefVersion: number | null;
+  roleAssessmentId: string;
+  /** Null for every version; a version it was never issued at reads as null. */
+  roleAssessmentVersion: number | null;
   /** The instant lapsed invitations are judged at. */
   now: Date;
   database?: DbOrTransaction;
@@ -49,52 +50,59 @@ type LoadBriefCohortInsightsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Member-level, like the assessment pages: reading how a brief performs is not
+// Member-level, like the assessment pages: reading how one performs is not
 // editing it. Run counts are grouped in SQL per eval, never summed across evals.
-/** A brief's cohort for one version or all of them: outcomes, time, eval spreads and the list. */
-export async function loadBriefCohortInsights({
+/** A role assessment's cohort for one version or all of them: outcomes, time, eval spreads and the list. */
+export async function loadRoleAssessmentInsights({
   organizationId,
   actorUserId,
-  briefId,
-  briefVersion,
+  roleAssessmentId,
+  roleAssessmentVersion,
   now,
   database = dbRead,
-}: LoadBriefCohortInsightsInput): Promise<BriefCohortInsights> {
+}: LoadRoleAssessmentInsightsInput): Promise<BriefCohortInsights> {
   await assertOrganizationMember({
     organizationId,
     userId: actorUserId,
     database,
   });
-  const briefRow = await findBriefForOrganization({
+  const roleAssessmentRow = await findRoleAssessmentForOrganization({
     organizationId,
-    briefId,
+    roleAssessmentId,
     database,
   });
-  if (briefRow === null) throw new BriefNotFoundError();
+  if (roleAssessmentRow === null) throw new RoleAssessmentNotFoundError();
+  const roleRow = await findRoleForOrganization({
+    organizationId,
+    roleId: roleAssessmentRow.roleId,
+    database,
+  });
 
-  const briefRows = await database
+  const cohortRows = await database
     .select()
     .from(assessment)
     .where(
       and(
         eq(assessment.organizationId, organizationId),
-        eq(assessment.briefId, briefId),
+        eq(assessment.roleAssessmentId, roleAssessmentId),
       ),
     )
     .orderBy(desc(assessment.updatedAt));
 
   const versions: BriefVersionOption[] = [
-    ...Map.groupBy(briefRows, (row) => row.briefVersion),
+    ...Map.groupBy(cohortRows, (row) => row.roleAssessmentVersion),
   ]
     .map(([version, rows]) => ({ version, assessmentCount: rows.length }))
     .toSorted((left, right) => left.version - right.version);
-  const version = versions.some((option) => option.version === briefVersion)
-    ? briefVersion
+  const version = versions.some(
+    (option) => option.version === roleAssessmentVersion,
+  )
+    ? roleAssessmentVersion
     : null;
   const rows =
     version === null
-      ? briefRows
-      : briefRows.filter((row) => row.briefVersion === version);
+      ? cohortRows
+      : cohortRows.filter((row) => row.roleAssessmentVersion === version);
 
   const collectedRows = rows.filter((row) => row.submittedAt !== null);
   const visibleByAssessmentId = new Map(
@@ -132,8 +140,10 @@ export async function loadBriefCohortInsights({
       .where(
         and(
           eq(assessment.organizationId, organizationId),
-          eq(assessment.briefId, briefId),
-          version === null ? undefined : eq(assessment.briefVersion, version),
+          eq(assessment.roleAssessmentId, roleAssessmentId),
+          version === null
+            ? undefined
+            : eq(assessment.roleAssessmentVersion, version),
           isNotNull(assessment.submittedAt),
         ),
       )
@@ -170,7 +180,8 @@ export async function loadBriefCohortInsights({
   const columns = distributions.panels.map((panel) => panel.eval);
 
   return {
-    brief: toAssessmentBriefSummary(briefRow),
+    roleAssessment: toRoleAssessmentSummary(roleAssessmentRow),
+    roleName: roleRow?.name ?? "",
     versions,
     version,
     outcomeCounts: funnel.counts,

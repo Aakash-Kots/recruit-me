@@ -1,14 +1,12 @@
-import type {
-  AssessmentBriefDetail,
-  BriefEditorDraft,
-} from "@/lib/types/assessments";
+import type { BriefEditorDraft } from "@/lib/types/assessments";
+import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type HasUnsavedBriefChangesInput = {
-  saved: AssessmentBriefDetail;
+type HasUnsavedRoleAssessmentChangesInput = {
+  saved: SavedRoleAssessmentContent;
   draft: BriefEditorDraft;
 };
 
@@ -18,21 +16,21 @@ type HasUnsavedBriefChangesInput = {
 
 // Normalised the way the save schema is, so whitespace the server trims away
 // never reads as an edit that saving would keep.
-/** Whether the editor holds values that differ from the saved brief. */
-export function hasUnsavedBriefChanges({
+/** Whether the editor holds values that differ from the saved role assessment. */
+export function hasUnsavedRoleAssessmentChanges({
   saved,
   draft,
-}: HasUnsavedBriefChangesInput): boolean {
-  const { brief } = saved;
+}: HasUnsavedRoleAssessmentChangesInput): boolean {
+  const { roleAssessment } = saved;
   const isStackUnchanged =
-    draft.stackTags.length === brief.stackTags.length &&
-    draft.stackTags.every((tag, index) => tag === brief.stackTags[index]);
+    draft.stackTags.length === roleAssessment.stackTags.length &&
+    draft.stackTags.every((tag, index) => tag === roleAssessment.stackTags[index]);
 
   return !(
-    draft.title.trim() === brief.title &&
+    draft.title.trim() === roleAssessment.title &&
     draft.body === saved.body &&
     isStackUnchanged &&
     draft.templateRepositoryFullName.trim() ===
-      (brief.templateRepositoryFullName ?? "")
+      (roleAssessment.templateRepositoryFullName ?? "")
   );
 }

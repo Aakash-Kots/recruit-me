@@ -20,7 +20,7 @@ type ListRoleAssessmentsInput = {
 
 // Every asked-for role gets an entry, empty when it hosts nothing, so a caller
 // can map its roles straight onto the result.
-/** The active assessments each role hosts, in each role's order, whatever their brief's status. */
+/** The non-archived assessments each role hosts, in each role's order, drafts included. */
 export async function listRoleAssessments({
   organizationId,
   actorUserId,

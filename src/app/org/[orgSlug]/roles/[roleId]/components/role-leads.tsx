@@ -19,6 +19,7 @@ import { RoleAssessmentHeader } from "@/app/org/[orgSlug]/roles/[roleId]/compone
 import { RoleAssessmentSettingsDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-settings-dialog";
 import { RoleCandidateCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidate-cards";
 import { ROLE_LEAD_FILTER_KEYS } from "@/lib/constants/roles";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import type { LeadStatus } from "@/lib/enums/leads";
 import { RoleStatus } from "@/lib/enums/roles";
@@ -28,7 +29,6 @@ import { buildRoleLeadsSearchParams } from "@/lib/helpers/roles/build-role-leads
 import { countRoleAssessmentProgress } from "@/lib/helpers/roles/count-role-assessment-progress";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import type { ActionResult } from "@/lib/types/api";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
@@ -53,15 +53,15 @@ type RoleLeadsProps = {
   candidates: RoleGridCandidate[];
   initialUrlState: RoleLeadsUrlState;
   searchHref: string;
-  /** Briefs a manager could add to the role; null for anyone who cannot add or send. */
-  availableBriefs: AssessmentBriefSummary[] | null;
+  /** Whether the viewer can add assessments, change their settings and send them. */
+  canManage: boolean;
 };
 
 type NoAssessmentsNoticeProps = {
   organizationId: string;
   orgSlug: string;
   roleId: string;
-  availableBriefs: AssessmentBriefSummary[] | null;
+  canManage: boolean;
 };
 
 type CommitLeadChangeInput = {
@@ -85,24 +85,23 @@ function NoAssessmentsNotice({
   organizationId,
   orgSlug,
   roleId,
-  availableBriefs,
+  canManage,
 }: NoAssessmentsNoticeProps) {
   return (
     <EmptyState
       icon={ClipboardText}
       title="No assessments on this role yet"
       description={
-        availableBriefs === null
-          ? "A manager adds the assessments this role's candidates are sent."
-          : "Add a brief from your library or write a new one to start sending."
+        canManage
+          ? "Add an assessment and write it to start sending."
+          : "A manager adds the assessments this role's candidates are sent."
       }
       action={
-        availableBriefs === null ? undefined : (
+        canManage ? (
           <AddRoleAssessmentDialog
             organizationId={organizationId}
             orgSlug={orgSlug}
             roleId={roleId}
-            availableBriefs={availableBriefs}
             trigger={
               <Button size="sm" className="cursor-pointer">
                 <Plus aria-hidden />
@@ -110,7 +109,7 @@ function NoAssessmentsNotice({
               </Button>
             }
           />
-        )
+        ) : undefined
       }
       placement={EmptyStatePlacement.Standalone}
     />
@@ -135,7 +134,7 @@ export function RoleLeads({
   candidates: initialCandidates,
   initialUrlState,
   searchHref,
-  availableBriefs,
+  canManage,
 }: RoleLeadsProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -158,9 +157,9 @@ export function RoleLeads({
     ROLE_LEAD_FILTER_KEYS.some((key) => (filter.qualifiers[key] ?? []).length > 0);
   const visibleCandidates = filterRoleCandidates({ candidates, filter });
   const isOpen = roleStatus === RoleStatus.Open;
-  // A stale or foreign ?brief= selects nothing, which leaves the cards to pick from.
+  // A stale or foreign ?assessment= selects nothing, which leaves the cards to pick from.
   const selectedAssessment =
-    roleAssessments.find((entry) => entry.brief.id === urlState.briefId) ?? null;
+    roleAssessments.find((entry) => entry.id === urlState.roleAssessmentId) ?? null;
 
   // replaceState rather than router.replace: the page reads its search params,
   // so a router navigation would reload the role on every keystroke.
@@ -258,7 +257,7 @@ export function RoleLeads({
         roleName={roleName}
         roleAssessment={selectedAssessment}
         candidates={visibleCandidates}
-        canSend={availableBriefs !== null && isOpen}
+        canSend={canManage && isOpen}
         busyLeadId={busyLeadId}
         onSetStatus={handleSetStatus}
       />
@@ -304,9 +303,9 @@ export function RoleLeads({
             candidates,
             roleAssessmentId: selectedAssessment.id,
           })}
-          onBack={() => updateUrlState({ ...urlState, briefId: null })}
+          onBack={() => updateUrlState({ ...urlState, roleAssessmentId: null })}
           settingsAction={
-            availableBriefs === null || selectedAssessment.archivedAt !== null ? null : (
+            !canManage || selectedAssessment.status === RoleAssessmentStatus.Archived ? null : (
               <RoleAssessmentSettingsDialog
                 organizationId={organizationId}
                 roleAssessment={selectedAssessment}
@@ -334,7 +333,7 @@ export function RoleLeads({
             organizationId={organizationId}
             orgSlug={orgSlug}
             roleId={roleId}
-            availableBriefs={availableBriefs}
+            canManage={canManage}
           />
           {renderCandidates()}
         </>
@@ -345,8 +344,10 @@ export function RoleLeads({
           roleId={roleId}
           roleAssessments={roleAssessments}
           candidates={candidates}
-          onSelectBrief={(briefId) => updateUrlState({ ...urlState, briefId })}
-          availableBriefs={availableBriefs}
+          onSelectRoleAssessment={(roleAssessmentId) =>
+            updateUrlState({ ...urlState, roleAssessmentId })
+          }
+          canManage={canManage}
         />
       )}
     </div>

@@ -8,7 +8,7 @@ import {
   COPILOT_RESUME_MAX_CHARS,
 } from "@/lib/constants/copilot";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentStatus,
@@ -25,17 +25,15 @@ import {
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
-import type {
-  AssessmentBriefDetail,
-  AssessmentBriefListItem,
-  AssessmentSummary,
-} from "@/lib/types/assessments";
+import type { AssessmentSummary } from "@/lib/types/assessments";
 import type {
   CandidatePersonDetail,
   WorkspaceCandidate,
 } from "@/lib/types/candidates";
 import type { LeadCandidateSummary, LeadDetail } from "@/lib/types/leads";
 import type {
+  RoleAssessmentDetail,
+  RoleAssessmentSummary,
   RoleCandidate,
   RoleCandidates,
   RoleSummary,
@@ -55,27 +53,27 @@ const {
   loadRoleCandidatesMock,
   loadLeadDetailMock,
   listLeadAssessmentsMock,
-  listBriefsMock,
-  loadBriefMock,
+  listRoleAssessmentsMock,
+  loadRoleAssessmentMock,
   listWorkspaceCandidatesMock,
   loadCandidatePersonMock,
   loadCandidateResumeMock,
   listOrganizationAssessmentsMock,
   compareCopilotSubjectsMock,
-  readBriefRolesMock,
+  readRoleAssessmentsMock,
 } = vi.hoisted(() => ({
   listRolesMock: vi.fn(),
   loadRoleCandidatesMock: vi.fn(),
   loadLeadDetailMock: vi.fn(),
   listLeadAssessmentsMock: vi.fn(),
-  listBriefsMock: vi.fn(),
-  loadBriefMock: vi.fn(),
+  listRoleAssessmentsMock: vi.fn(),
+  loadRoleAssessmentMock: vi.fn(),
   listWorkspaceCandidatesMock: vi.fn(),
   loadCandidatePersonMock: vi.fn(),
   loadCandidateResumeMock: vi.fn(),
   listOrganizationAssessmentsMock: vi.fn(),
   compareCopilotSubjectsMock: vi.fn(),
-  readBriefRolesMock: vi.fn(),
+  readRoleAssessmentsMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -91,11 +89,11 @@ vi.mock("@/server/services/leads/load-lead-detail", () => ({
 vi.mock("@/server/services/assessments/list-lead-assessments", () => ({
   listLeadAssessments: listLeadAssessmentsMock,
 }));
-vi.mock("@/server/services/assessment-briefs/list-briefs", () => ({
-  listBriefs: listBriefsMock,
+vi.mock("@/server/services/roles/list-role-assessments", () => ({
+  listRoleAssessments: listRoleAssessmentsMock,
 }));
-vi.mock("@/server/services/assessment-briefs/load-brief", () => ({
-  loadBrief: loadBriefMock,
+vi.mock("@/server/services/roles/load-role-assessment", () => ({
+  loadRoleAssessment: loadRoleAssessmentMock,
 }));
 vi.mock("@/server/services/candidates/list-workspace-candidates", () => ({
   listWorkspaceCandidates: listWorkspaceCandidatesMock,
@@ -113,7 +111,7 @@ vi.mock("@/server/services/copilot/compare-copilot-subjects", () => ({
   compareCopilotSubjects: compareCopilotSubjectsMock,
 }));
 vi.mock("@/server/services/roles/helpers", () => ({
-  readBriefRoles: readBriefRolesMock,
+  readRoleAssessments: readRoleAssessmentsMock,
 }));
 
 // /////////////////////////////////////////////
@@ -243,19 +241,6 @@ const LEAD_DETAIL: LeadDetail = {
   ],
 };
 
-const BRIEF_LIST_ITEM: AssessmentBriefListItem = {
-  id: "brief_1",
-  title: "Payments service",
-  status: AssessmentBriefStatus.Active,
-  stackTags: ["go"],
-  templateRepositoryFullName: null,
-  version: 2,
-  firstIssuedAt: CREATED_AT,
-  updatedAt: CREATED_AT,
-  issuedCount: 7,
-  liveCount: 2,
-};
-
 const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   format: AssessmentFormat.TakeHome,
   expectedHours: 4,
@@ -266,13 +251,28 @@ const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   enabledEvals: [AssessmentEval.CodeQuality],
 };
 
-const DRAFT_BRIEF_LIST_ITEM: AssessmentBriefListItem = {
-  ...BRIEF_LIST_ITEM,
-  id: "brief_2",
+const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {
+  id: "role_assessment_1",
+  roleId: "role_1",
+  title: "Payments service",
+  status: RoleAssessmentStatus.Active,
+  stackTags: ["go"],
+  templateRepositoryFullName: null,
+  version: 2,
+  firstIssuedAt: CREATED_AT,
+  settings: ROLE_ASSESSMENT_SETTINGS,
+  updatedAt: CREATED_AT,
+};
+
+const DRAFT_ROLE_ASSESSMENT: RoleAssessmentSummary = {
+  ...ACTIVE_ROLE_ASSESSMENT,
+  id: "role_assessment_2",
+  roleId: "role_2",
   title: "Design critique",
-  status: AssessmentBriefStatus.Draft,
-  issuedCount: 0,
-  liveCount: 0,
+  status: RoleAssessmentStatus.Draft,
+  version: 1,
+  firstIssuedAt: null,
+  settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
 };
 
 const PRIYA_LEAD = {
@@ -319,10 +319,9 @@ function assessmentSummary(
     id: "asm_1",
     leadId: "lead_1",
     status: AssessmentStatus.InProgress,
-    briefId: "brief_1",
     roleAssessmentId: "role_assessment_1",
     briefTitle: "Payments service",
-    briefVersion: 1,
+    roleAssessmentVersion: 1,
     expectedHours: 4,
     candidateName: "Priya Shah",
     environment: AssessmentEnvironment.Workbench,
@@ -346,9 +345,10 @@ function assessmentSummary(
   };
 }
 
-function briefDetail(body: string): AssessmentBriefDetail {
+function roleAssessmentDetail(body: string): RoleAssessmentDetail {
   return {
-    brief: BRIEF_LIST_ITEM,
+    roleAssessment: ACTIVE_ROLE_ASSESSMENT,
+    roleName: "Backend Engineer",
     body,
   };
 }
@@ -402,18 +402,21 @@ describe("buildWorkspaceTools", () => {
     loadRoleCandidatesMock.mockReset().mockResolvedValue(ROLE_CANDIDATES);
     loadLeadDetailMock.mockReset().mockResolvedValue(LEAD_DETAIL);
     listLeadAssessmentsMock.mockReset().mockResolvedValue([]);
-    listBriefsMock
+    listRoleAssessmentsMock.mockReset().mockResolvedValue([
+      { roleId: "role_1", roleAssessments: [ACTIVE_ROLE_ASSESSMENT] },
+      { roleId: "role_2", roleAssessments: [DRAFT_ROLE_ASSESSMENT] },
+    ]);
+    loadRoleAssessmentMock
       .mockReset()
-      .mockResolvedValue([BRIEF_LIST_ITEM, DRAFT_BRIEF_LIST_ITEM]);
-    loadBriefMock.mockReset().mockResolvedValue(briefDetail("Build a ledger."));
+      .mockResolvedValue(roleAssessmentDetail("Build a ledger."));
     listWorkspaceCandidatesMock.mockReset().mockResolvedValue([]);
     loadCandidatePersonMock.mockReset();
     loadCandidateResumeMock.mockReset();
     listOrganizationAssessmentsMock.mockReset().mockResolvedValue([]);
     compareCopilotSubjectsMock.mockReset();
-    readBriefRolesMock
+    readRoleAssessmentsMock
       .mockReset()
-      .mockResolvedValue([{ roleId: "role_1", name: "Backend Engineer" }]);
+      .mockResolvedValue([ACTIVE_ROLE_ASSESSMENT, DRAFT_ROLE_ASSESSMENT]);
   });
 
   test("registers the ten read tools", () => {
@@ -421,8 +424,8 @@ describe("buildWorkspaceTools", () => {
       CopilotToolName.ListRoles,
       CopilotToolName.GetRole,
       CopilotToolName.GetLead,
-      CopilotToolName.ListBriefs,
-      CopilotToolName.GetBrief,
+      CopilotToolName.ListRoleAssessments,
+      CopilotToolName.GetRoleAssessment,
       CopilotToolName.ListCandidates,
       CopilotToolName.GetCandidate,
       CopilotToolName.GetCandidateResume,
@@ -443,6 +446,12 @@ describe("buildWorkspaceTools", () => {
         actorUserId: ACTOR_ID,
         database: DATABASE,
       });
+      expect(listRoleAssessmentsMock).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        actorUserId: ACTOR_ID,
+        roleIds: ["role_1", "role_2"],
+        database: DATABASE,
+      });
       expect(rows).toEqual([
         {
           roleId: "role_1",
@@ -450,6 +459,13 @@ describe("buildWorkspaceTools", () => {
           category: RoleCategory.Engineering,
           status: RoleStatus.Open,
           activeLeadCount: 3,
+          assessments: [
+            {
+              roleAssessmentId: "role_assessment_1",
+              title: "Payments service",
+              status: RoleAssessmentStatus.Active,
+            },
+          ],
           createdAt: CREATED_AT.toISOString(),
         },
         {
@@ -458,6 +474,13 @@ describe("buildWorkspaceTools", () => {
           category: RoleCategory.Design,
           status: RoleStatus.Closed,
           activeLeadCount: 0,
+          assessments: [
+            {
+              roleAssessmentId: "role_assessment_2",
+              title: "Design critique",
+              status: RoleAssessmentStatus.Draft,
+            },
+          ],
           createdAt: CREATED_AT.toISOString(),
         },
       ]);
@@ -470,6 +493,9 @@ describe("buildWorkspaceTools", () => {
       );
 
       expect(rows).toEqual([expect.objectContaining({ roleId: "role_2" })]);
+      expect(listRoleAssessmentsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ roleIds: ["role_2"] }),
+      );
     });
   });
 
@@ -478,24 +504,13 @@ describe("buildWorkspaceTools", () => {
       loadRoleCandidatesMock.mockResolvedValue({
         ...ROLE_CANDIDATES,
         roleAssessments: [
+          ACTIVE_ROLE_ASSESSMENT,
           {
-            id: "role_assessment_1",
-            roleId: "role_1",
-            brief: BRIEF_LIST_ITEM,
-            settings: ROLE_ASSESSMENT_SETTINGS,
-            archivedAt: null,
-          },
-          {
+            ...ACTIVE_ROLE_ASSESSMENT,
             id: "role_assessment_old",
-            roleId: "role_1",
-            brief: {
-              ...BRIEF_LIST_ITEM,
-              id: "brief_old",
-              title: "Ledger rewrite",
-              status: AssessmentBriefStatus.Archived,
-            },
+            title: "Ledger rewrite",
+            status: RoleAssessmentStatus.Archived,
             settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
-            archivedAt: CREATED_AT,
           },
         ],
         candidates: [
@@ -529,18 +544,16 @@ describe("buildWorkspaceTools", () => {
         status: RoleStatus.Open,
         assessments: [
           {
-            briefId: "brief_1",
+            roleAssessmentId: "role_assessment_1",
             title: "Payments service",
-            status: AssessmentBriefStatus.Active,
+            status: RoleAssessmentStatus.Active,
             settings: ROLE_ASSESSMENT_SETTINGS,
-            isArchived: false,
           },
           {
-            briefId: "brief_old",
+            roleAssessmentId: "role_assessment_old",
             title: "Ledger rewrite",
-            status: AssessmentBriefStatus.Archived,
+            status: RoleAssessmentStatus.Archived,
             settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
-            isArchived: true,
           },
         ],
         candidates: [
@@ -552,7 +565,7 @@ describe("buildWorkspaceTools", () => {
             assessments: [
               {
                 assessmentId: "asm_1",
-                briefTitle: "Payments service",
+                title: "Payments service",
                 status: AssessmentStatus.Submitted,
               },
             ],
@@ -649,13 +662,13 @@ describe("buildWorkspaceTools", () => {
         openAssessments: [
           {
             assessmentId: "asm_live",
-            briefTitle: "Payments service",
+            title: "Payments service",
             status: AssessmentStatus.InProgress,
             dueAt: "2026-10-01T17:00:00.000Z",
           },
           {
             assessmentId: "asm_invited",
-            briefTitle: "Design critique",
+            title: "Design critique",
             status: AssessmentStatus.Invited,
             dueAt: null,
           },
@@ -664,73 +677,103 @@ describe("buildWorkspaceTools", () => {
     });
   });
 
-  describe("list_briefs", () => {
-    test("projects every brief to its compact row", async () => {
-      const rows = await toolNamed(CopilotToolName.ListBriefs).execute(
-        { status: null },
+  describe("list_role_assessments", () => {
+    test("projects every role's assessments with their role", async () => {
+      const rows = await toolNamed(CopilotToolName.ListRoleAssessments).execute(
+        { roleId: null, status: null },
         CONTEXT,
       );
 
-      expect(listBriefsMock).toHaveBeenCalledWith({
+      expect(readRoleAssessmentsMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
-        actorUserId: ACTOR_ID,
+        roleIds: ["role_1", "role_2"],
+        includeArchived: false,
         database: DATABASE,
       });
       expect(rows).toEqual([
         {
-          briefId: "brief_1",
+          roleAssessmentId: "role_assessment_1",
+          roleId: "role_1",
+          roleName: "Backend Engineer",
           title: "Payments service",
-          status: AssessmentBriefStatus.Active,
-          issuedCount: 7,
-          liveCount: 2,
+          status: RoleAssessmentStatus.Active,
+          version: 2,
+          stackTags: ["go"],
         },
         {
-          briefId: "brief_2",
+          roleAssessmentId: "role_assessment_2",
+          roleId: "role_2",
+          roleName: "Product Designer",
           title: "Design critique",
-          status: AssessmentBriefStatus.Draft,
-          issuedCount: 0,
-          liveCount: 0,
+          status: RoleAssessmentStatus.Draft,
+          version: 1,
+          stackTags: ["go"],
         },
       ]);
     });
 
-    test("keeps only briefs with the asked status", async () => {
-      const rows = await toolNamed(CopilotToolName.ListBriefs).execute(
-        { status: AssessmentBriefStatus.Active },
+    test("reads only the asked role's and keeps only the asked status", async () => {
+      const rows = await toolNamed(CopilotToolName.ListRoleAssessments).execute(
+        { roleId: "role_1", status: RoleAssessmentStatus.Active },
         CONTEXT,
       );
 
-      expect(rows).toEqual([expect.objectContaining({ briefId: "brief_1" })]);
+      expect(readRoleAssessmentsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ roleIds: ["role_1"], includeArchived: false }),
+      );
+      expect(rows).toEqual([
+        expect.objectContaining({ roleAssessmentId: "role_assessment_1" }),
+      ]);
+    });
+
+    test("reads archived ones only when asked for them", async () => {
+      readRoleAssessmentsMock.mockResolvedValue([
+        ACTIVE_ROLE_ASSESSMENT,
+        {
+          ...ACTIVE_ROLE_ASSESSMENT,
+          id: "role_assessment_old",
+          status: RoleAssessmentStatus.Archived,
+        },
+      ]);
+
+      const rows = await toolNamed(CopilotToolName.ListRoleAssessments).execute(
+        { roleId: null, status: RoleAssessmentStatus.Archived },
+        CONTEXT,
+      );
+
+      expect(readRoleAssessmentsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ includeArchived: true }),
+      );
+      expect(rows).toEqual([
+        expect.objectContaining({ roleAssessmentId: "role_assessment_old" }),
+      ]);
     });
   });
 
-  describe("get_brief", () => {
-    test("projects the brief with its roles and whole short body", async () => {
-      const detail = await toolNamed(CopilotToolName.GetBrief).execute(
-        { briefId: "brief_1" },
+  describe("get_role_assessment", () => {
+    test("projects the role assessment with its role, settings and whole short body", async () => {
+      const detail = await toolNamed(CopilotToolName.GetRoleAssessment).execute(
+        { roleAssessmentId: "role_assessment_1" },
         CONTEXT,
       );
 
-      expect(loadBriefMock).toHaveBeenCalledWith({
+      expect(loadRoleAssessmentMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
-        briefId: "brief_1",
-        database: DATABASE,
-      });
-      expect(readBriefRolesMock).toHaveBeenCalledWith({
-        organizationId: ORGANIZATION_ID,
-        briefId: "brief_1",
+        roleAssessmentId: "role_assessment_1",
         database: DATABASE,
       });
       expect(detail).toEqual({
-        briefId: "brief_1",
+        roleAssessmentId: "role_assessment_1",
+        roleId: "role_1",
+        roleName: "Backend Engineer",
         title: "Payments service",
-        status: AssessmentBriefStatus.Active,
+        status: RoleAssessmentStatus.Active,
         stackTags: ["go"],
         templateRepositoryFullName: null,
         version: 2,
         isIssued: true,
-        roles: [{ roleId: "role_1", name: "Backend Engineer" }],
+        settings: ROLE_ASSESSMENT_SETTINGS,
         body: "Build a ledger.",
         bodyTruncated: false,
       });
@@ -738,10 +781,10 @@ describe("buildWorkspaceTools", () => {
 
     test("clips a long body and says so", async () => {
       const longBody = "b".repeat(COPILOT_BRIEF_BODY_MAX_CHARS + 1);
-      loadBriefMock.mockResolvedValue(briefDetail(longBody));
+      loadRoleAssessmentMock.mockResolvedValue(roleAssessmentDetail(longBody));
 
-      const detail = await toolNamed(CopilotToolName.GetBrief).execute(
-        { briefId: "brief_1" },
+      const detail = await toolNamed(CopilotToolName.GetRoleAssessment).execute(
+        { roleAssessmentId: "role_assessment_1" },
         CONTEXT,
       );
 
@@ -752,12 +795,12 @@ describe("buildWorkspaceTools", () => {
     });
 
     test("a body of exactly the limit is not truncated", async () => {
-      loadBriefMock.mockResolvedValue(
-        briefDetail("b".repeat(COPILOT_BRIEF_BODY_MAX_CHARS)),
+      loadRoleAssessmentMock.mockResolvedValue(
+        roleAssessmentDetail("b".repeat(COPILOT_BRIEF_BODY_MAX_CHARS)),
       );
 
-      const detail = await toolNamed(CopilotToolName.GetBrief).execute(
-        { briefId: "brief_1" },
+      const detail = await toolNamed(CopilotToolName.GetRoleAssessment).execute(
+        { roleAssessmentId: "role_assessment_1" },
         CONTEXT,
       );
 
@@ -812,7 +855,7 @@ describe("buildWorkspaceTools", () => {
             latestAssessment: {
               assessmentId: "asm_1",
               leadId: "lead_1",
-              briefTitle: "Payments service",
+              title: "Payments service",
               status: AssessmentStatus.InProgress,
               dueAt: "2026-10-01T17:00:00.000Z",
               isOverdue: false,
@@ -1125,7 +1168,7 @@ describe("buildWorkspaceTools", () => {
   describe("list_assessments", () => {
     const ALL_FILTERS_OFF = {
       status: null,
-      briefId: null,
+      roleAssessmentId: null,
       updatedWithinDays: null,
       limit: null,
     };
@@ -1134,7 +1177,7 @@ describe("buildWorkspaceTools", () => {
       await toolNamed(CopilotToolName.ListAssessments).execute(
         {
           status: AssessmentStatus.Submitted,
-          briefId: "brief_1",
+          roleAssessmentId: "role_assessment_1",
           updatedWithinDays: 7,
           limit: null,
         },
@@ -1145,7 +1188,7 @@ describe("buildWorkspaceTools", () => {
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
         status: AssessmentStatus.Submitted,
-        briefId: "brief_1",
+        roleAssessmentId: "role_assessment_1",
         updatedSince: new Date("2026-09-19T12:00:00.000Z"),
         database: DATABASE,
       });
@@ -1161,7 +1204,7 @@ describe("buildWorkspaceTools", () => {
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
         status: undefined,
-        briefId: undefined,
+        roleAssessmentId: undefined,
         updatedSince: undefined,
         database: DATABASE,
       });
@@ -1196,7 +1239,7 @@ describe("buildWorkspaceTools", () => {
             assessmentId: "asm_1",
             leadId: "lead_1",
             candidateName: "Priya Shah",
-            briefTitle: "Payments service",
+            title: "Payments service",
             status: AssessmentStatus.Submitted,
             environment: AssessmentEnvironment.Workbench,
             dueAt: "2026-10-01T17:00:00.000Z",

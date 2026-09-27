@@ -1,5 +1,6 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { diffRoleAssessmentOrder } from "@/lib/helpers/roles/diff-role-assessment-order";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -19,7 +20,7 @@ type SetRoleAssessmentOrderServiceInput = {
   organizationId: string;
   actorUserId: string;
   roleId: string;
-  /** Every active assessment the role should keep, in order. */
+  /** Every non-archived assessment the role should keep, in order. */
   roleAssessmentIds: string[];
   database?: DbOrTransaction;
 };
@@ -52,7 +53,12 @@ export async function setRoleAssessmentOrder({
     const current = await transaction
       .select({ id: roleAssessment.id, position: roleAssessment.position })
       .from(roleAssessment)
-      .where(and(eq(roleAssessment.roleId, roleId), isNull(roleAssessment.archivedAt)));
+      .where(
+        and(
+          eq(roleAssessment.roleId, roleId),
+          ne(roleAssessment.status, RoleAssessmentStatus.Archived),
+        ),
+      );
     const diff = diffRoleAssessmentOrder({ current, nextIds: roleAssessmentIds });
 
     for (const removedId of diff.removes) {

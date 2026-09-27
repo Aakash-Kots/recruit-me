@@ -18,7 +18,6 @@ import {
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
   completeAssessmentSchema,
-  createBriefSchema,
   createJoinLinkSchema,
   createRoleSchema,
   invitationIdSchema,
@@ -35,11 +34,11 @@ import {
   organizationMemberSchema,
   rerunAssessmentEvalSchema,
   searchCopilotMentionsSchema,
-  setBriefStatusSchema,
+  setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
   setLeadStatusSchema,
   setRoleAssessmentOrderSchema,
-  updateBriefSchema,
+  updateRoleAssessmentContentSchema,
   updateRoleAssessmentSchema,
   updateLeadNoteSchema,
   updateMemberRoleSchema,
@@ -56,12 +55,8 @@ import { cancelAssessment } from "@/server/services/assessments/cancel-assessmen
 import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
 import { sendAssessmentFromSearch } from "@/server/services/assessments/send-assessment-from-search";
-import { createBrief } from "@/server/services/assessment-briefs/create-brief";
-import { publishBrief } from "@/server/services/assessment-briefs/publish-brief";
-import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
-import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
 import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
-import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
+import { validateTemplateRepository } from "@/server/services/roles/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
 import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threads";
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
@@ -83,8 +78,11 @@ import { updateMemberRole } from "@/server/services/organizations/update-member-
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
 import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
+import { publishRoleAssessment } from "@/server/services/roles/publish-role-assessment";
 import { setRoleAssessmentOrder } from "@/server/services/roles/set-role-assessment-order";
+import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
 import { updateRoleAssessment } from "@/server/services/roles/update-role-assessment";
+import { updateRoleAssessmentContent } from "@/server/services/roles/update-role-assessment-content";
 import { updateRole } from "@/server/services/roles/update-role";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
@@ -257,7 +255,7 @@ export const saveWorkspaceRoleAssessmentOrder = createAuthenticatedAction({
     }),
 });
 
-/** Add one brief to the end of a role's assessments, with how the role gives it out. */
+/** Add a draft assessment to the end of a role's assessments, with how the role gives it out. */
 export const addWorkspaceRoleAssessment = createAuthenticatedAction({
   schema: addRoleAssessmentSchema,
   handler: ({ input, user }) =>
@@ -265,7 +263,7 @@ export const addWorkspaceRoleAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleId: input.roleId,
-      briefId: input.briefId,
+      title: input.title,
       settings: input.settings,
     }),
 });
@@ -389,26 +387,14 @@ export const disconnectGithub = createAuthenticatedAction({
     }),
 });
 
-/** Start a draft brief in this workspace, optionally already on a role. */
-export const createWorkspaceBrief = createAuthenticatedAction({
-  schema: createBriefSchema,
+/** Save a role assessment's content. */
+export const saveWorkspaceRoleAssessmentContent = createAuthenticatedAction({
+  schema: updateRoleAssessmentContentSchema,
   handler: ({ input, user }) =>
-    createBrief({
+    updateRoleAssessmentContent({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      title: input.title,
-      role: input.role,
-    }),
-});
-
-/** Save a brief's content. */
-export const saveWorkspaceBrief = createAuthenticatedAction({
-  schema: updateBriefSchema,
-  handler: ({ input, user }) =>
-    updateBrief({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      briefId: input.briefId,
+      roleAssessmentId: input.roleAssessmentId,
       title: input.title,
       body: input.body,
       stackTags: input.stackTags,
@@ -416,14 +402,14 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
     }),
 });
 
-/** Save the brief on screen and make it active in one step. */
-export const publishWorkspaceBrief = createAuthenticatedAction({
-  schema: updateBriefSchema,
+/** Save the role assessment on screen and make it active in one step. */
+export const publishWorkspaceRoleAssessment = createAuthenticatedAction({
+  schema: updateRoleAssessmentContentSchema,
   handler: ({ input, user }) =>
-    publishBrief({
+    publishRoleAssessment({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      briefId: input.briefId,
+      roleAssessmentId: input.roleAssessmentId,
       title: input.title,
       body: input.body,
       stackTags: input.stackTags,
@@ -431,14 +417,14 @@ export const publishWorkspaceBrief = createAuthenticatedAction({
     }),
 });
 
-/** Publish, un-publish, or archive a brief. */
-export const setWorkspaceBriefStatus = createAuthenticatedAction({
-  schema: setBriefStatusSchema,
+/** Publish, un-publish, archive, or restore a role assessment. */
+export const setWorkspaceRoleAssessmentStatus = createAuthenticatedAction({
+  schema: setRoleAssessmentStatusSchema,
   handler: ({ input, user }) =>
-    setBriefStatus({
+    setRoleAssessmentStatus({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      briefId: input.briefId,
+      roleAssessmentId: input.roleAssessmentId,
       status: input.status,
     }),
 });
@@ -446,7 +432,7 @@ export const setWorkspaceBriefStatus = createAuthenticatedAction({
 // Fired on blur rather than on save so a typo is caught while the author is
 // still looking at the field, and so each check is one deliberate round trip.
 /** Check a template repository against the workspace's App installation. */
-export const checkBriefTemplateRepository = createAuthenticatedAction({
+export const checkTemplateRepository = createAuthenticatedAction({
   schema: validateTemplateRepositorySchema,
   handler: ({ input, user }) =>
     validateTemplateRepository({
@@ -457,8 +443,8 @@ export const checkBriefTemplateRepository = createAuthenticatedAction({
 });
 
 // The ISO due date crosses the wire as a string and becomes a Date here; left
-// null, provisioning derives the deadline from the brief at acceptance.
-/** Issue an active brief to a lead as a new assessment invitation. */
+// null, provisioning derives the deadline from the role assessment at acceptance.
+/** Issue an active role assessment to a lead as a new assessment invitation. */
 export const issueLeadAssessment = createAuthenticatedAction({
   schema: issueAssessmentSchema,
   handler: ({ input, user }) =>
@@ -466,23 +452,22 @@ export const issueLeadAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       leadId: input.leadId,
-      briefId: input.briefId,
+      roleAssessmentId: input.roleAssessmentId,
       dueAt: input.dueAt === null ? null : new Date(input.dueAt),
       invitationExpiresAt: new Date(input.invitationExpiresAt),
       timeZone: input.timeZone,
     }),
 });
 
-/** Send a role's brief to a candidate found in search, adding them to the role if needed. */
+/** Send a role assessment to a candidate found in search, adding them to its role if needed. */
 export const sendSearchAssessment = createAuthenticatedAction({
   schema: sendSearchAssessmentSchema,
   handler: ({ input, user }) =>
     sendAssessmentFromSearch({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      roleId: input.roleId,
       candidateProfileId: input.candidateProfileId,
-      briefId: input.briefId,
+      roleAssessmentId: input.roleAssessmentId,
       dueAt: input.dueAt === null ? null : new Date(input.dueAt),
       invitationExpiresAt: new Date(input.invitationExpiresAt),
       timeZone: input.timeZone,

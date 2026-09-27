@@ -83,7 +83,7 @@ export function CopilotComposer({
       workspaceName={workspaceName}
     >
       <NestedActionTextbox
-        placeholder="Ask Copilot… type @ to pin a candidate, role, assessment or brief"
+        placeholder="Ask Copilot… type @ to pin a candidate, role or assessment"
         value={draft}
         onChange={mentions.onTextareaChange}
         onSelect={mentions.onTextareaSelect}

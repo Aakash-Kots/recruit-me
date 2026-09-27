@@ -2,9 +2,9 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// Mirrors the `assessment_brief_status` pgEnum in schema.ts.
-/** Whether a brief can be issued to a candidate. */
-export enum AssessmentBriefStatus {
+// Mirrors the `role_assessment_status` pgEnum in schema.ts.
+/** Whether a role assessment can be sent to a candidate. */
+export enum RoleAssessmentStatus {
   Draft = "draft",
   Active = "active",
   Archived = "archived",
@@ -261,8 +261,8 @@ export enum BriefCohortSegment {
   DidNotFinish = "did_not_finish",
 }
 
-/** Sub-pages nested under one brief, as the last path segment of each. */
-export enum BriefView {
+/** Sub-pages nested under one role assessment, as the last path segment of each. */
+export enum RoleAssessmentView {
   Insights = "insights",
 }
 
@@ -308,7 +308,6 @@ export enum BriefReadinessCheck {
   WhatToBuild = "what_to_build",
   WhatToSubmit = "what_to_submit",
   WhatWeLookAt = "what_we_look_at",
-  OnRole = "on_role",
 }
 
 // TS-only: how a never-issued brief's autosave is going.

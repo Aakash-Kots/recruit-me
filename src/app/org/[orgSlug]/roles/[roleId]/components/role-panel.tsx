@@ -24,7 +24,6 @@ import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-sett
 import { PageHeader } from "@/shared-components/page-header";
 import { StatePill } from "@/shared-components/state-pill";
 import { requireWorkspace } from "@/server/organizations";
-import { listAvailableRoleBriefs } from "@/server/services/roles/list-available-role-briefs";
 import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
 
 // /////////////////////////////////////////////
@@ -52,20 +51,11 @@ export async function RolePanel({
 
   // A role of another workspace and one that never existed are the same
   // answer here, which is what keeps an id from leaking a workspace's contents.
-  const [{ role, roleAssessments, candidates }, availableBriefs] = await Promise.all([
-    loadRoleGrid({
-      organizationId: workspace.organizationId,
-      actorUserId: workspace.userId,
-      roleId,
-    }),
-    isManager
-      ? listAvailableRoleBriefs({
-          organizationId: workspace.organizationId,
-          actorUserId: workspace.userId,
-          roleId,
-        })
-      : null,
-  ]).catch((error: unknown) => {
+  const { role, roleAssessments, candidates } = await loadRoleGrid({
+    organizationId: workspace.organizationId,
+    actorUserId: workspace.userId,
+    roleId,
+  }).catch((error: unknown) => {
     if (error instanceof RoleNotFoundError) notFound();
     throw error;
   });
@@ -104,12 +94,11 @@ export async function RolePanel({
         meta={meta.join(" · ")}
         actions={
           <>
-            {availableBriefs === null ? null : (
+            {isManager ? (
               <AddRoleAssessmentDialog
                 organizationId={workspace.organizationId}
                 orgSlug={orgSlug}
                 roleId={roleId}
-                availableBriefs={availableBriefs}
                 trigger={
                   <Button variant="outline" size="sm" className="cursor-pointer">
                     <Plus aria-hidden />
@@ -117,7 +106,7 @@ export async function RolePanel({
                   </Button>
                 }
               />
-            )}
+            ) : null}
             <Button asChild variant="outline" size="sm" className="cursor-pointer">
               <Link href={settingsHref}>
                 <Gear aria-hidden />
@@ -147,7 +136,7 @@ export async function RolePanel({
         candidates={candidates}
         initialUrlState={readRoleLeadsUrlState(rawSearchParams)}
         searchHref={searchHref}
-        availableBriefs={availableBriefs}
+        canManage={isManager}
       />
     </div>
   );

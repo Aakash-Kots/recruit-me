@@ -8,7 +8,7 @@ import { CandidatePersonKpiStrip } from "@/app/org/[orgSlug]/candidates/[candida
 import { CandidatePersonRail } from "@/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-person-rail";
 import { CandidateWorkingSummary } from "@/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-working-summary";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus, AssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus, AssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { LeadStatus } from "@/lib/enums/leads";
@@ -111,7 +111,7 @@ export async function CandidatePersonPanel({
     leadId: lead.leadId,
     roleName: lead.roleName,
     roleAssessments: (assessmentsByRoleId.get(lead.roleId) ?? []).filter(
-      (entry) => entry.brief.status === AssessmentBriefStatus.Active,
+      (entry) => entry.status === RoleAssessmentStatus.Active,
     ),
   }));
 

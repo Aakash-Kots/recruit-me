@@ -16,7 +16,7 @@ function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLe
   return {
     lang: undefined,
     query: undefined,
-    brief: undefined,
+    assessment: undefined,
     ...overrides,
   };
 }
@@ -26,16 +26,16 @@ function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLe
 // /////////////////////////////////////////////
 
 describe("readRoleLeadsUrlState", () => {
-  test("all params undefined falls back to an empty query and no brief", () => {
+  test("all params undefined falls back to an empty query and no assessment", () => {
     expect(readRoleLeadsUrlState(buildRawSearchParams())).toEqual({
       query: "",
-      briefId: null,
+      roleAssessmentId: null,
     });
   });
 
-  test("a brief param selects that brief, and an empty one selects none", () => {
-    expect(readRoleLeadsUrlState(buildRawSearchParams({ brief: "brief_2" })).briefId).toBe("brief_2");
-    expect(readRoleLeadsUrlState(buildRawSearchParams({ brief: "" })).briefId).toBeNull();
+  test("an assessment param selects that assessment, and an empty one selects none", () => {
+    expect(readRoleLeadsUrlState(buildRawSearchParams({ assessment: "ra_2" })).roleAssessmentId).toBe("ra_2");
+    expect(readRoleLeadsUrlState(buildRawSearchParams({ assessment: "" })).roleAssessmentId).toBeNull();
   });
 
   test("lang and query compose into one filter box string", () => {

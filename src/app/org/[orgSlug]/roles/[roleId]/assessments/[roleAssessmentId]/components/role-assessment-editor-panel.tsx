@@ -1,101 +1,89 @@
 import { notFound } from "next/navigation";
-import { BriefSectionTabs } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-section-tabs";
-import { BriefStudio } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-studio";
+import { RoleAssessmentSectionTabs } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-section-tabs";
+import { RoleAssessmentStudio } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-studio";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { BriefView } from "@/lib/enums/assessments";
-import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
-import { BriefNotFoundError } from "@/lib/errors/assessments";
+import { RoleAssessmentView } from "@/lib/enums/assessments";
+import { OrgSection } from "@/lib/enums/organizations";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import {
-  buildOrgBriefRoute,
+  buildOrgRoleAssessmentRoute,
+  buildOrgRoleRoute,
   buildOrgRoute,
-  buildOrgTabRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspaceRole } from "@/server/organizations";
-import { countBriefAssessments } from "@/server/services/assessment-briefs/count-brief-assessments";
-import { listBriefRoles } from "@/server/services/assessment-briefs/list-brief-roles";
-import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
-import { listRoles } from "@/server/services/roles/list-roles";
+import { countRoleAssessmentAttempts } from "@/server/services/roles/count-role-assessment-attempts";
+import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefEditorPanelProps = {
+type RoleAssessmentEditorPanelProps = {
   orgSlug: string;
-  briefId: string;
+  roleId: string;
+  roleAssessmentId: string;
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Stricter than the read services on purpose: `loadBrief` stays member-level so
-// issuing an assessment can read a brief, but authoring one is a manager's job;
-// a member following a brief link lands on its Insights instead.
-/** Gates access and loads the brief and its roles for the studio. */
-export async function BriefEditorPanel({
+// Stricter than the read service on purpose: `loadRoleAssessment` stays
+// member-level so issuing can read one, but authoring is a manager's job; a
+// member following an editor link lands on its Insights instead.
+/** Gates access and loads one role assessment for the studio. */
+export async function RoleAssessmentEditorPanel({
   orgSlug,
-  briefId,
-}: BriefEditorPanelProps) {
-  const briefsRoute = buildOrgTabRoute({
-    slug: orgSlug,
-    section: OrgSection.Assessments,
-    tab: OrgAssessmentsTab.Briefs,
-  });
+  roleId,
+  roleAssessmentId,
+}: RoleAssessmentEditorPanelProps) {
   const workspace = await requireWorkspaceRole(
     orgSlug,
     ORGANIZATION_MANAGER_ROLES,
-    buildOrgBriefRoute({ slug: orgSlug, briefId, view: BriefView.Insights }),
+    buildOrgRoleAssessmentRoute({
+      slug: orgSlug,
+      roleId,
+      roleAssessmentId,
+      view: RoleAssessmentView.Insights,
+    }),
   );
   const scope = {
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
   };
 
-  const [detail, sentCount, briefRoles, roles] = await Promise.all([
-    loadBrief({ ...scope, briefId }).catch((error: unknown) => {
-      if (error instanceof BriefNotFoundError) notFound();
+  const [detail, sentCount] = await Promise.all([
+    loadRoleAssessment({ ...scope, roleAssessmentId }).catch((error: unknown) => {
+      if (error instanceof RoleAssessmentNotFoundError) notFound();
       throw error;
     }),
-    countBriefAssessments({ ...scope, briefId }),
-    listBriefRoles({ ...scope, briefId }),
-    listRoles(scope),
+    countRoleAssessmentAttempts({ ...scope, roleAssessmentId }),
   ]);
-
-  const briefRoleIds = new Set(
-    briefRoles.map((entry) => entry.roleAssessment.roleId),
-  );
-  const availableRoles = roles
-    .filter((role) => !briefRoleIds.has(role.id))
-    .map((role) => ({ roleId: role.id, name: role.name }));
+  if (detail.roleAssessment.roleId !== roleId) notFound();
 
   return (
     <>
       <BreadcrumbTrailSetter
         items={[
           {
-            label: "Assessments",
-            href: buildOrgRoute({
-              slug: orgSlug,
-              section: OrgSection.Assessments,
-            }),
+            label: "Roles",
+            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }),
           },
-          { label: "Briefs", href: briefsRoute },
-          { label: detail.brief.title, href: null },
+          { label: detail.roleName, href: buildOrgRoleRoute({ slug: orgSlug, roleId }) },
+          { label: detail.roleAssessment.title, href: null },
         ]}
       />
-      <BriefStudio
+      <RoleAssessmentStudio
         organizationId={workspace.organizationId}
         workspaceName={workspace.organizationName}
         detail={detail}
-        briefRoles={briefRoles}
-        availableRoles={availableRoles}
         tabs={
           sentCount > 0 ? (
-            <BriefSectionTabs
+            <RoleAssessmentSectionTabs
               orgSlug={orgSlug}
-              briefId={briefId}
+              roleId={roleId}
+              roleAssessmentId={roleAssessmentId}
               sentCount={sentCount}
             />
           ) : undefined

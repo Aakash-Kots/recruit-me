@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import { BriefCohortTable } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-cohort-table";
+import { BriefCohortTable } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-cohort-table";
 import { BRIEF_COHORT_SEGMENT_LABELS } from "@/lib/constants/assessments";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { BriefCohortSegment } from "@/lib/enums/assessments";

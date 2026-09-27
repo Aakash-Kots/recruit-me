@@ -132,7 +132,7 @@ async function readAssessmentColumns({
         ),
         [CopilotCompareField.ExpectedHours]:
           detail.expectedHours === null
-            ? missing("The brief has been deleted.")
+            ? missing("The role assessment has been deleted.")
             : known(detail.expectedHours),
         [CopilotCompareField.CommitCount]: known(dashboard.metrics.commitCount),
         [CopilotCompareField.PullRequestCount]: known(

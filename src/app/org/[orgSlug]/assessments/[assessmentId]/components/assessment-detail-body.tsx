@@ -32,12 +32,12 @@ import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentEvalBoard } from "@/lib/types/assessment-evals";
 import type {
-  AssessmentBriefDetail,
   AssessmentBusinessDetail,
   AssessmentDashboard,
   AssessmentPullRequestView,
   AssessmentSubmittedCommitView,
 } from "@/lib/types/assessments";
+import type { RoleAssessmentDetail } from "@/lib/types/roles";
 import type { AvailableWorkbenchDisclosure } from "@/lib/types/workbench";
 import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
 import { MarkdownContent } from "@/shared-components/markdown-content";
@@ -57,7 +57,7 @@ type AssessmentDetailBodyProps = {
   detail: AssessmentBusinessDetail;
   dashboardPromise: Promise<AssessmentDashboard>;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
-  briefPromise: Promise<AssessmentBriefDetail>;
+  roleAssessmentPromise: Promise<RoleAssessmentDetail>;
   evalsPromise: Promise<AssessmentEvalBoard>;
   isManager: boolean;
 };
@@ -68,7 +68,7 @@ type EvidenceSectionProps = {
   detail: AssessmentBusinessDetail;
   dashboard: AssessmentDashboard;
   workbench: AvailableWorkbenchDisclosure | null;
-  brief: AssessmentBriefDetail;
+  roleAssessment: RoleAssessmentDetail;
 };
 
 /** One answer card on the board, with the detail its sheet opens onto, if any. */
@@ -80,7 +80,7 @@ type AnswerBoardEntry = {
 
 type BriefPanelProps = {
   issuedVersion: number;
-  brief: AssessmentBriefDetail;
+  roleAssessment: RoleAssessmentDetail;
 };
 
 type SignalsPanelProps = {
@@ -92,19 +92,19 @@ type SignalsPanelProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Only the current text of a brief is stored, so a brief edited after issue shows
+// Only the current text of an assessment is stored, so one edited after issue shows
 // its current prose; the note says so rather than letting it pass as what was sent.
-function BriefPanel({ issuedVersion, brief }: BriefPanelProps) {
+function BriefPanel({ issuedVersion, roleAssessment }: BriefPanelProps) {
   return (
     <div className="flex flex-col gap-3">
-      {brief.brief.version === issuedVersion ? null : (
+      {roleAssessment.roleAssessment.version === issuedVersion ? null : (
         <p className="text-muted-foreground text-xs">
           Issued at v{issuedVersion}; this is the current text, v
-          {brief.brief.version}.
+          {roleAssessment.roleAssessment.version}.
         </p>
       )}
       <div className="max-w-prose">
-        <MarkdownContent content={brief.body} />
+        <MarkdownContent content={roleAssessment.body} />
       </div>
     </div>
   );
@@ -136,7 +136,7 @@ function EvidenceSection({
   detail,
   dashboard,
   workbench,
-  brief,
+  roleAssessment,
 }: EvidenceSectionProps) {
   const workbenchPanels =
     workbench === null
@@ -187,7 +187,7 @@ function EvidenceSection({
         {
           tab: AssessmentEvidenceTab.Brief,
           content: (
-            <BriefPanel issuedVersion={detail.briefVersion} brief={brief} />
+            <BriefPanel issuedVersion={detail.roleAssessmentVersion} roleAssessment={roleAssessment} />
           ),
         },
         {
@@ -221,14 +221,14 @@ export async function AssessmentDetailBody({
   detail,
   dashboardPromise,
   pullRequestsPromise,
-  briefPromise,
+  roleAssessmentPromise,
   evalsPromise,
   isManager,
 }: AssessmentDetailBodyProps) {
-  const [dashboard, pullRequests, brief, evalBoard] = await Promise.all([
+  const [dashboard, pullRequests, roleAssessment, evalBoard] = await Promise.all([
     dashboardPromise,
     pullRequestsPromise,
-    briefPromise,
+    roleAssessmentPromise,
     evalsPromise,
   ]);
   const now = new Date();
@@ -355,7 +355,7 @@ export async function AssessmentDetailBody({
             detail={detail}
             dashboard={dashboard}
             workbench={workbench}
-            brief={brief}
+            roleAssessment={roleAssessment}
           />
         </section>
         <AssessmentSectionSheet

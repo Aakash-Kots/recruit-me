@@ -8,17 +8,16 @@ import { useState } from "react";
 import { saveWorkspaceRoleAssessmentOrder } from "@/app/org/[orgSlug]/actions";
 import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_STATUS_TONES,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
-import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -48,8 +47,6 @@ type RoleAssessmentsEditableProps = {
   roleId: string;
   /** The role's active assessments in its order. */
   roleAssessments: RoleAssessmentSummary[];
-  /** Non-archived briefs the role does not give out. */
-  availableBriefs: AssessmentBriefSummary[];
 };
 
 type RoleAssessmentsReadOnlyProps = {
@@ -115,15 +112,12 @@ function RowIconButton({
   );
 }
 
-// A brief archived after it was added stays on the role until removed, so its
-// status is called out: it shows in the grid but can no longer be sent.
+// A draft is called out: it shows on the role page but can't be sent until published.
 function RoleAssessmentRowSummary({
   orgSlug,
   roleAssessment,
   position,
 }: RoleAssessmentRowSummaryProps) {
-  const { brief } = roleAssessment;
-
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <span className="text-muted-foreground w-5 shrink-0 text-right font-mono text-xs">
@@ -132,15 +126,19 @@ function RoleAssessmentRowSummary({
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={buildOrgBriefRoute({ slug: orgSlug, briefId: brief.id })}
+            href={buildOrgRoleAssessmentRoute({
+              slug: orgSlug,
+              roleId: roleAssessment.roleId,
+              roleAssessmentId: roleAssessment.id,
+            })}
             className="focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-[3px]"
           >
-            {brief.title}
+            {roleAssessment.title}
           </Link>
-          {brief.status === AssessmentBriefStatus.Active ? null : (
+          {roleAssessment.status === RoleAssessmentStatus.Active ? null : (
             <StatusLabel
-              tone={ASSESSMENT_BRIEF_STATUS_TONES[brief.status]}
-              label={ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]}
+              tone={ROLE_ASSESSMENT_STATUS_TONES[roleAssessment.status]}
+              label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
             />
           )}
         </div>
@@ -240,7 +238,6 @@ function RoleAssessmentsEditable({
   organizationId,
   roleId,
   roleAssessments,
-  availableBriefs,
 }: RoleAssessmentsEditableProps) {
   const router = useRouter();
   const [rows, setRows] = useState<RoleAssessmentSummary[]>(roleAssessments);
@@ -334,7 +331,6 @@ function RoleAssessmentsEditable({
           organizationId={organizationId}
           orgSlug={orgSlug}
           roleId={roleId}
-          availableBriefs={availableBriefs}
           trigger={
             <Button
               type="button"

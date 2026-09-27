@@ -11,8 +11,8 @@ import { RoleAssessmentSettingsDialog } from "@/app/org/[orgSlug]/roles/[roleId]
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { cn } from "@/lib/helpers/common/cn";
 import { countRoleAssessmentProgress } from "@/lib/helpers/roles/count-role-assessment-progress";
-import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
   RoleAssessmentProgress,
   RoleAssessmentSummary,
@@ -30,9 +30,9 @@ type RoleAssessmentCardsProps = {
   roleAssessments: RoleAssessmentSummary[];
   /** Every candidate on the role, whatever the filter, so counts stay put. */
   candidates: RoleGridCandidate[];
-  onSelectBrief: (briefId: string) => void;
-  /** Briefs a manager could add; null for anyone who cannot add one or change settings. */
-  availableBriefs: AssessmentBriefSummary[] | null;
+  onSelectRoleAssessment: (roleAssessmentId: string) => void;
+  /** Whether the viewer can add assessments and change their settings. */
+  canManage: boolean;
 };
 
 type AssessmentCardProps = {
@@ -48,7 +48,6 @@ type AddAssessmentTileProps = {
   organizationId: string;
   orgSlug: string;
   roleId: string;
-  availableBriefs: AssessmentBriefSummary[];
 };
 
 // /////////////////////////////////////////////
@@ -66,7 +65,7 @@ function AssessmentCard({
   onSelect,
 }: AssessmentCardProps) {
   // An archived assessment takes no new sends, so there is nothing to configure.
-  const hasSettings = canManage && roleAssessment.archivedAt === null;
+  const hasSettings = canManage && roleAssessment.status !== RoleAssessmentStatus.Archived;
 
   return (
     <div className="relative">
@@ -79,7 +78,7 @@ function AssessmentCard({
         )}
       >
         <span className="w-full truncate text-sm font-semibold">
-          {roleAssessment.brief.title}
+          {roleAssessment.title}
         </span>
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground font-mono text-xs">
@@ -97,7 +96,7 @@ function AssessmentCard({
             trigger={
               <button
                 type="button"
-                aria-label={`Settings: ${roleAssessment.brief.title}`}
+                aria-label={`Settings: ${roleAssessment.title}`}
                 title="Settings"
                 className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 cursor-pointer rounded-sm p-1 outline-none focus-visible:ring-[3px]"
               >
@@ -107,9 +106,13 @@ function AssessmentCard({
           />
         ) : null}
         <Link
-          href={buildOrgBriefRoute({ slug: orgSlug, briefId: roleAssessment.brief.id })}
-          aria-label={`Open brief: ${roleAssessment.brief.title}`}
-          title="Open brief"
+          href={buildOrgRoleAssessmentRoute({
+            slug: orgSlug,
+            roleId: roleAssessment.roleId,
+            roleAssessmentId: roleAssessment.id,
+          })}
+          aria-label={`Open assessment: ${roleAssessment.title}`}
+          title="Open assessment"
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 cursor-pointer rounded-sm p-1 outline-none focus-visible:ring-[3px]"
         >
           <ArrowSquareOut aria-hidden className="size-4" />
@@ -123,14 +126,12 @@ function AddAssessmentTile({
   organizationId,
   orgSlug,
   roleId,
-  availableBriefs,
 }: AddAssessmentTileProps) {
   return (
     <AddRoleAssessmentDialog
       organizationId={organizationId}
       orgSlug={orgSlug}
       roleId={roleId}
-      availableBriefs={availableBriefs}
       trigger={
         <button
           type="button"
@@ -155,8 +156,8 @@ export function RoleAssessmentCards({
   roleId,
   roleAssessments,
   candidates,
-  onSelectBrief,
-  availableBriefs,
+  onSelectRoleAssessment,
+  canManage,
 }: RoleAssessmentCardsProps) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -170,18 +171,13 @@ export function RoleAssessmentCards({
             candidates,
             roleAssessmentId: roleAssessment.id,
           })}
-          canManage={availableBriefs !== null}
-          onSelect={() => onSelectBrief(roleAssessment.brief.id)}
+          canManage={canManage}
+          onSelect={() => onSelectRoleAssessment(roleAssessment.id)}
         />
       ))}
-      {availableBriefs === null ? null : (
-        <AddAssessmentTile
-          organizationId={organizationId}
-          orgSlug={orgSlug}
-          roleId={roleId}
-          availableBriefs={availableBriefs}
-        />
-      )}
+      {canManage ? (
+        <AddAssessmentTile organizationId={organizationId} orgSlug={orgSlug} roleId={roleId} />
+      ) : null}
     </div>
   );
 }

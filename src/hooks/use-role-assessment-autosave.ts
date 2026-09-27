@@ -1,38 +1,36 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { saveWorkspaceBrief } from "@/app/org/[orgSlug]/actions";
+import { saveWorkspaceRoleAssessmentContent } from "@/app/org/[orgSlug]/actions";
 import { ASSESSMENT_BRIEF_AUTOSAVE_DELAY_MS } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { BriefAutosaveStatus } from "@/lib/enums/assessments";
-import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
-import type {
-  AssessmentBriefDetail,
-  BriefEditorDraft,
-} from "@/lib/types/assessments";
+import { hasUnsavedRoleAssessmentChanges } from "@/lib/helpers/assessments/has-unsaved-role-assessment-changes";
+import type { BriefEditorDraft } from "@/lib/types/assessments";
+import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type UseBriefAutosaveInput = {
+type UseRoleAssessmentAutosaveInput = {
   organizationId: string;
-  saved: AssessmentBriefDetail;
+  saved: SavedRoleAssessmentContent;
   draft: BriefEditorDraft;
-  /** Off once the brief has been issued: its edits then wait for Publish. */
+  /** Off once the role assessment has been issued: its edits then wait for Publish. */
   isEnabled: boolean;
-  onSaved: (detail: AssessmentBriefDetail) => void;
+  onSaved: (detail: SavedRoleAssessmentContent) => void;
 };
 
-type BriefAutosave = {
+type RoleAssessmentAutosave = {
   status: BriefAutosaveStatus;
   errorMessage: string | null;
   /** Saves now rather than after the delay, resolving once nothing is left unsaved. */
   flush: () => Promise<void>;
 };
 
-type LatestBriefAutosaveInput = {
-  saved: AssessmentBriefDetail;
+type LatestRoleAssessmentAutosaveInput = {
+  saved: SavedRoleAssessmentContent;
   draft: BriefEditorDraft;
   isEnabled: boolean;
 };
@@ -43,20 +41,20 @@ type LatestBriefAutosaveInput = {
 
 // Saves go one at a time: a save that starts while another is in flight waits
 // for it, then re-reads the draft, so the last keystroke is always the last write.
-/** Saves a never-issued brief's draft a moment after the author stops typing. */
-export function useBriefAutosave({
+/** Saves a never-issued role assessment's draft a moment after the author stops typing. */
+export function useRoleAssessmentAutosave({
   organizationId,
   saved,
   draft,
   isEnabled,
   onSaved,
-}: UseBriefAutosaveInput): BriefAutosave {
+}: UseRoleAssessmentAutosaveInput): RoleAssessmentAutosave {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const latestRef = useRef<LatestBriefAutosaveInput>({ saved, draft, isEnabled });
+  const latestRef = useRef<LatestRoleAssessmentAutosaveInput>({ saved, draft, isEnabled });
   const inFlightRef = useRef<Promise<void> | null>(null);
 
-  const isDirty = hasUnsavedBriefChanges({ saved, draft });
+  const isDirty = hasUnsavedRoleAssessmentChanges({ saved, draft });
   const isSaveable = isEnabled && isDirty && draft.title.trim() !== "";
 
   useEffect(() => {
@@ -69,9 +67,9 @@ export function useBriefAutosave({
     setErrorMessage(null);
     try {
       const templateRepositoryFullName = next.templateRepositoryFullName.trim();
-      const result = await saveWorkspaceBrief({
+      const result = await saveWorkspaceRoleAssessmentContent({
         organizationId,
-        briefId: base.brief.id,
+        roleAssessmentId: base.roleAssessment.id,
         title: next.title,
         body: next.body,
         stackTags: next.stackTags,
@@ -97,7 +95,7 @@ export function useBriefAutosave({
     const hasWork =
       latest.isEnabled &&
       latest.draft.title.trim() !== "" &&
-      hasUnsavedBriefChanges({ saved: latest.saved, draft: latest.draft });
+      hasUnsavedRoleAssessmentChanges({ saved: latest.saved, draft: latest.draft });
     if (!hasWork) return;
 
     const request = saveLatest();

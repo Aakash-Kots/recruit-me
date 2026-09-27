@@ -1,6 +1,6 @@
 import {
   ASSESSMENT_BRIEF_READINESS_LABELS,
-  ASSESSMENT_BRIEF_UNTITLED_TITLE,
+  ROLE_ASSESSMENT_UNTITLED_TITLE,
 } from "@/lib/constants/assessments";
 import { BriefReadinessCheck, BriefSection } from "@/lib/enums/assessments";
 import { splitBriefSections } from "@/lib/helpers/assessments/split-brief-sections";
@@ -19,7 +19,6 @@ import type {
 export function assessBriefReadiness({
   title,
   body,
-  roleCount,
 }: AssessBriefReadinessInput): BriefReadinessItem[] {
   const blocks = splitBriefSections(body);
   const hasSectionText = (section: BriefSection): boolean =>
@@ -28,12 +27,11 @@ export function assessBriefReadiness({
 
   const isMet: Record<BriefReadinessCheck, boolean> = {
     [BriefReadinessCheck.Title]:
-      trimmedTitle !== "" && trimmedTitle !== ASSESSMENT_BRIEF_UNTITLED_TITLE,
+      trimmedTitle !== "" && trimmedTitle !== ROLE_ASSESSMENT_UNTITLED_TITLE,
     [BriefReadinessCheck.WhatToBuild]:
       hasSectionText(BriefSection.WhatToBuild) || (blocks[0]?.text ?? "") !== "",
     [BriefReadinessCheck.WhatToSubmit]: hasSectionText(BriefSection.WhatToSubmit),
     [BriefReadinessCheck.WhatWeLookAt]: hasSectionText(BriefSection.WhatWeLookAt),
-    [BriefReadinessCheck.OnRole]: roleCount > 0,
   };
 
   return Object.values(BriefReadinessCheck).map((check) => ({

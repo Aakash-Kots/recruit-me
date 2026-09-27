@@ -3,16 +3,16 @@
 import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import { setWorkspaceBriefStatus } from "@/app/org/[orgSlug]/actions";
-import { BriefStatusMenu } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-status-menu";
+import { setWorkspaceRoleAssessmentStatus } from "@/app/org/[orgSlug]/actions";
+import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_STATUS_TONES,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { PageHeader } from "@/shared-components/page-header";
@@ -22,10 +22,10 @@ import { StatePill } from "@/shared-components/state-pill";
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefEditorHeaderProps = {
+type RoleAssessmentEditorHeaderProps = {
   organizationId: string;
-  brief: AssessmentBriefSummary;
-  /** Members read the brief's Insights but can't publish, un-publish or archive it. */
+  roleAssessment: RoleAssessmentSummary;
+  /** Members read the Insights but can't publish, un-publish or archive it. */
   canChangeStatus: boolean;
   tabs: ReactNode | undefined;
 };
@@ -36,13 +36,13 @@ type BriefEditorHeaderProps = {
 
 // Nothing is edited on Insights, so publishing here flips the saved text live;
 // the studio's own header publishes what is on screen instead.
-/** The brief's title, state and version, with Publish and the ⋯ status menu. */
-export function BriefEditorHeader({
+/** The role assessment's title, state and version, with Publish and the ⋯ status menu. */
+export function RoleAssessmentEditorHeader({
   organizationId,
-  brief,
+  roleAssessment,
   canChangeStatus,
   tabs,
-}: BriefEditorHeaderProps) {
+}: RoleAssessmentEditorHeaderProps) {
   const router = useRouter();
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -52,10 +52,10 @@ export function BriefEditorHeader({
     setErrorMessage(null);
 
     try {
-      const result = await setWorkspaceBriefStatus({
+      const result = await setWorkspaceRoleAssessmentStatus({
         organizationId,
-        briefId: brief.id,
-        status: AssessmentBriefStatus.Active,
+        roleAssessmentId: roleAssessment.id,
+        status: RoleAssessmentStatus.Active,
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);
@@ -73,22 +73,22 @@ export function BriefEditorHeader({
   return (
     <div className="flex flex-col gap-3">
       <PageHeader
-        title={brief.title}
+        title={roleAssessment.title}
         state={
           <>
             <StatePill
-              tone={ASSESSMENT_BRIEF_STATUS_TONES[brief.status]}
-              label={ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]}
+              tone={ROLE_ASSESSMENT_STATUS_TONES[roleAssessment.status]}
+              label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
             />
             <span className="text-muted-foreground font-mono text-sm">
-              v{brief.version}
+              v{roleAssessment.version}
             </span>
           </>
         }
         actions={
           canChangeStatus ? (
             <>
-              {brief.status === AssessmentBriefStatus.Draft ? (
+              {roleAssessment.status === RoleAssessmentStatus.Draft ? (
                 <Button
                   type="button"
                   disabled={isBusy}
@@ -98,10 +98,10 @@ export function BriefEditorHeader({
                   {isBusy ? "Publishing…" : "Publish"}
                 </Button>
               ) : null}
-              <BriefStatusMenu
+              <RoleAssessmentStatusMenu
                 organizationId={organizationId}
-                briefId={brief.id}
-                status={brief.status}
+                roleAssessmentId={roleAssessment.id}
+                status={roleAssessment.status}
               />
             </>
           ) : undefined

@@ -1,25 +1,26 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { BriefNotFoundError } from "@/lib/errors/assessments";
-import type { AssessmentBriefDetail } from "@/lib/types/assessments";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
+import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentBrief } from "@/server/db/schema";
-import {
-  findBriefForOrganization,
-  lockBriefForOrganization,
-  toAssessmentBriefSummary,
-} from "@/server/services/assessment-briefs/helpers";
-import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
+import { roleAssessment } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
+import {
+  findRoleAssessmentForOrganization,
+  lockRoleAssessmentForOrganization,
+  lockRoleForOrganization,
+  toRoleAssessmentSummary,
+} from "@/server/services/roles/helpers";
+import { validateTemplateRepository } from "@/server/services/roles/validate-template-repository";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type UpdateBriefServiceInput = {
+type UpdateRoleAssessmentContentServiceInput = {
   organizationId: string;
   actorUserId: string;
-  briefId: string;
+  roleAssessmentId: string;
   title: string;
   body: string;
   stackTags: string[];
@@ -31,19 +32,19 @@ type UpdateBriefServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Editing a brief that has already gone out to somebody bumps its version, so an
-// assessment can tell it was issued against an earlier edit.
-/** Save a brief's content, versioning it if it has been issued. */
-export async function updateBrief({
+// Editing one that has already gone out to somebody bumps its version, so an
+// attempt can tell it was issued against an earlier edit.
+/** Save a role assessment's content, versioning it if it has been issued. */
+export async function updateRoleAssessmentContent({
   organizationId,
   actorUserId,
-  briefId,
+  roleAssessmentId,
   title,
   body,
   stackTags,
   templateRepositoryFullName,
   database = db,
-}: UpdateBriefServiceInput): Promise<AssessmentBriefDetail> {
+}: UpdateRoleAssessmentContentServiceInput): Promise<SavedRoleAssessmentContent> {
   await assertOrganizationRole({
     organizationId,
     userId: actorUserId,
@@ -51,12 +52,12 @@ export async function updateBrief({
     database,
   });
 
-  const existing = await findBriefForOrganization({
+  const existing = await findRoleAssessmentForOrganization({
     organizationId,
-    briefId,
+    roleAssessmentId,
     database,
   });
-  if (!existing) throw new BriefNotFoundError();
+  if (!existing) throw new RoleAssessmentNotFoundError();
 
   // Checked out here rather than inside the transaction: a GitHub round trip
   // holding a row lock open is how a slow API becomes a stuck workspace.
@@ -75,16 +76,22 @@ export async function updateBrief({
     nextTemplateRepositoryFullName = checked.fullName;
   }
 
+  // The role first, in the same order as every other write to its assessments.
   return database.transaction(async (transaction) => {
-    const locked = await lockBriefForOrganization({
+    await lockRoleForOrganization({
       organizationId,
-      briefId,
+      roleId: existing.roleId,
       database: transaction,
     });
-    if (!locked) throw new BriefNotFoundError();
+    const locked = await lockRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!locked) throw new RoleAssessmentNotFoundError();
 
     // Autosave and publish both save whatever is on screen; an unchanged save
-    // must not write, or an issued brief would gain a version for nothing.
+    // must not write, or an issued one would gain a version for nothing.
     const isUnchanged =
       locked.title === title &&
       locked.body === body &&
@@ -92,14 +99,14 @@ export async function updateBrief({
       locked.stackTags.length === stackTags.length &&
       locked.stackTags.every((tag, index) => tag === stackTags[index]);
     if (isUnchanged) {
-      return { brief: toAssessmentBriefSummary(locked), body: locked.body };
+      return { roleAssessment: toRoleAssessmentSummary(locked), body: locked.body };
     }
 
     const nextVersion =
       locked.firstIssuedAt === null ? locked.version : locked.version + 1;
 
     const [updated] = await transaction
-      .update(assessmentBrief)
+      .update(roleAssessment)
       .set({
         title,
         body,
@@ -107,10 +114,10 @@ export async function updateBrief({
         templateRepositoryFullName: nextTemplateRepositoryFullName,
         version: nextVersion,
       })
-      .where(eq(assessmentBrief.id, briefId))
+      .where(eq(roleAssessment.id, roleAssessmentId))
       .returning();
-    if (!updated) throw new BriefNotFoundError();
+    if (!updated) throw new RoleAssessmentNotFoundError();
 
-    return { brief: toAssessmentBriefSummary(updated), body: updated.body };
+    return { roleAssessment: toRoleAssessmentSummary(updated), body: updated.body };
   });
 }

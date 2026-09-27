@@ -1,28 +1,30 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
-import {
-  BriefNotActiveError,
-  BriefNotFoundError,
-} from "@/lib/errors/assessments";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentBrief } from "@/server/db/schema";
-import {
-  lockBriefForOrganization,
-  toAssessmentBriefSummary,
-} from "@/server/services/assessment-briefs/helpers";
+import { roleAssessment } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
+import {
+  findRoleAssessmentForOrganization,
+  lockRoleAssessmentForOrganization,
+  lockRoleForOrganization,
+  nextRoleAssessmentPosition,
+  renumberRoleAssessments,
+  toRoleAssessmentSummary,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type SetBriefStatusServiceInput = {
+type SetRoleAssessmentStatusServiceInput = {
   organizationId: string;
   actorUserId: string;
-  briefId: string;
-  status: AssessmentBriefStatus;
+  roleAssessmentId: string;
+  status: RoleAssessmentStatus;
   database?: DbOrTransaction;
 };
 
@@ -30,18 +32,18 @@ type SetBriefStatusServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Publishing is the gate, not saving: a draft may sit half-written for days,
-// and the check happens at the moment the brief becomes issuable. The template
-// repository is deliberately not re-checked here — that is a GitHub round trip
-// inside a status flip, and provisioning has to re-check it anyway.
-/** Publish, un-publish, or archive a brief, refusing to publish an empty one. */
-export async function setBriefStatus({
+// Publishing is the gate, not saving: a draft may sit half-written for days.
+// The template repository is not re-checked here, since provisioning has to
+// re-check it anyway. Archiving leaves the role's order and restoring rejoins
+// it at the end.
+/** Publish, un-publish, archive or restore a role assessment, refusing to publish an empty one. */
+export async function setRoleAssessmentStatus({
   organizationId,
   actorUserId,
-  briefId,
+  roleAssessmentId,
   status,
   database = db,
-}: SetBriefStatusServiceInput): Promise<AssessmentBriefSummary> {
+}: SetRoleAssessmentStatusServiceInput): Promise<RoleAssessmentSummary> {
   await assertOrganizationRole({
     organizationId,
     userId: actorUserId,
@@ -50,26 +52,47 @@ export async function setBriefStatus({
   });
 
   return database.transaction(async (transaction) => {
-    const locked = await lockBriefForOrganization({
+    const found = await findRoleAssessmentForOrganization({
       organizationId,
-      briefId,
+      roleAssessmentId,
       database: transaction,
     });
-    if (!locked) throw new BriefNotFoundError();
+    if (!found) throw new RoleAssessmentNotFoundError();
+    await lockRoleForOrganization({
+      organizationId,
+      roleId: found.roleId,
+      database: transaction,
+    });
+    const locked = await lockRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!locked) throw new RoleAssessmentNotFoundError();
 
-    if (status === AssessmentBriefStatus.Active && locked.body.trim() === "") {
-      throw new BriefNotActiveError("Write the brief before making it active");
+    if (status === RoleAssessmentStatus.Active && locked.body.trim() === "") {
+      throw new RoleAssessmentNotActiveError("Write the brief before making it active");
     }
+
+    const wasArchived = locked.status === RoleAssessmentStatus.Archived;
+    const isArchived = status === RoleAssessmentStatus.Archived;
+    const position =
+      wasArchived && !isArchived
+        ? await nextRoleAssessmentPosition({ roleId: locked.roleId, transaction })
+        : locked.position;
 
     // The version is untouched on purpose: a status change alters nothing a
     // candidate was asked to build.
     const [updated] = await transaction
-      .update(assessmentBrief)
-      .set({ status })
-      .where(eq(assessmentBrief.id, briefId))
+      .update(roleAssessment)
+      .set({ status, position })
+      .where(eq(roleAssessment.id, roleAssessmentId))
       .returning();
-    if (!updated) throw new BriefNotFoundError();
+    if (!updated) throw new RoleAssessmentNotFoundError();
 
-    return toAssessmentBriefSummary(updated);
+    if (isArchived && !wasArchived) {
+      await renumberRoleAssessments({ roleId: locked.roleId, transaction });
+    }
+    return toRoleAssessmentSummary(updated);
   });
 }

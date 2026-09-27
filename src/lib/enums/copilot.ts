@@ -22,8 +22,8 @@ export enum CopilotToolName {
   ListRoles = "list_roles",
   GetRole = "get_role",
   GetLead = "get_lead",
-  ListBriefs = "list_briefs",
-  GetBrief = "get_brief",
+  ListRoleAssessments = "list_role_assessments",
+  GetRoleAssessment = "get_role_assessment",
   ListCandidates = "list_candidates",
   GetCandidate = "get_candidate",
   GetCandidateResume = "get_candidate_resume",
@@ -37,12 +37,10 @@ export enum CopilotToolName {
   UpdateRole = "update_role",
   CancelAssessment = "cancel_assessment",
   CompleteAssessment = "complete_assessment",
-  CreateBrief = "create_brief",
-  UpdateBrief = "update_brief",
   AddRoleAssessment = "add_role_assessment",
   RemoveRoleAssessment = "remove_role_assessment",
   UpdateRoleAssessment = "update_role_assessment",
-  SetBriefStatus = "set_brief_status",
+  SetRoleAssessmentStatus = "set_role_assessment_status",
 }
 
 // TS-only: a new tool must say whether it only reads or proposes a change, since a
@@ -64,12 +62,10 @@ export enum CopilotActionKind {
   UpdateRole = "update_role",
   CancelAssessment = "cancel_assessment",
   CompleteAssessment = "complete_assessment",
-  CreateBrief = "create_brief",
-  UpdateBrief = "update_brief",
   AddRoleAssessment = "add_role_assessment",
   RemoveRoleAssessment = "remove_role_assessment",
   UpdateRoleAssessment = "update_role_assessment",
-  SetBriefStatus = "set_brief_status",
+  SetRoleAssessmentStatus = "set_role_assessment_status",
 }
 
 // DB-backed: mirror of the `copilot_action_status` pgEnum in schema.ts. Expiry is
@@ -131,7 +127,7 @@ export enum CopilotEntityKind {
   Candidate = "candidate",
   Role = "role",
   Lead = "lead",
-  Brief = "brief",
+  RoleAssessment = "role_assessment",
 }
 
 /** What a member may do on a copilot thread: the author sends, managers only read. */

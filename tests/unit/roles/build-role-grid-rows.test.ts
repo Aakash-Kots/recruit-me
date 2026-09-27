@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentStatus, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { buildRoleGridRows } from "@/lib/helpers/roles/build-role-grid-rows";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
@@ -14,7 +14,7 @@ import { buildRoleAssessment, buildRoleCandidate } from "./_build-role-fixtures"
 const ROLE_ASSESSMENTS: RoleAssessmentSummary[] = [
   buildRoleAssessment({ id: "ra-a" }),
   buildRoleAssessment({ id: "ra-b" }),
-  buildRoleAssessment({ id: "ra-old", archivedAt: new Date("2026-09-05T00:00:00Z") }),
+  buildRoleAssessment({ id: "ra-old", status: RoleAssessmentStatus.Archived }),
 ];
 
 const CODE_QUALITY_CELL: EvalCellSummary = {
@@ -43,15 +43,14 @@ describe("buildRoleGridRows", () => {
     ]);
   });
 
-  test("keys cells by role assessment, not by brief", () => {
-    const sameBriefElsewhere = buildCohortAssessment({
+  test("ignores an attempt of another role's assessment", () => {
+    const otherRoleAttempt = buildCohortAssessment({
       id: "a-other-role",
-      briefId: "brief-1",
       roleAssessmentId: "ra-other-role",
     });
     const [row] = buildRoleGridRows({
       roleAssessments: ROLE_ASSESSMENTS,
-      candidates: [buildRoleCandidate({ assessments: [sameBriefElsewhere] })],
+      candidates: [buildRoleCandidate({ assessments: [otherRoleAttempt] })],
       evalsByAssessmentId: new Map(),
     });
 

@@ -15,7 +15,7 @@ function rawSearchParamsFrom(built: string): RoleLeadsRawSearchParams {
   return {
     lang: params.get(RoleLeadsSearchParam.Lang) ?? undefined,
     query: params.get(RoleLeadsSearchParam.Query) ?? undefined,
-    brief: params.get(RoleLeadsSearchParam.Brief) ?? undefined,
+    assessment: params.get(RoleLeadsSearchParam.Assessment) ?? undefined,
   };
 }
 
@@ -27,25 +27,25 @@ describe("buildRoleLeadsSearchParams", () => {
   test("omits every empty param", () => {
     const state: RoleLeadsUrlState = {
       query: "",
-      briefId: null,
+      roleAssessmentId: null,
     };
     expect(buildRoleLeadsSearchParams(state)).toBe("");
   });
 
-  test("sets lang, q and brief when they are present", () => {
+  test("sets lang, q and assessment when they are present", () => {
     const state: RoleLeadsUrlState = {
       query: "lang=go widget",
-      briefId: "brief_2",
+      roleAssessmentId: "ra_2",
     };
     expect(buildRoleLeadsSearchParams(state)).toBe(
-      "lang=go&q=widget&brief=brief_2",
+      "lang=go&q=widget&assessment=ra_2",
     );
   });
 
   test("round trips: reading the raw params built from a state returns that same normalized state", () => {
     const original: RoleLeadsUrlState = {
       query: "lang=go widget",
-      briefId: "brief_2",
+      roleAssessmentId: "ra_2",
     };
     const built = buildRoleLeadsSearchParams(original);
     const roundTripped = readRoleLeadsUrlState(rawSearchParamsFrom(built));

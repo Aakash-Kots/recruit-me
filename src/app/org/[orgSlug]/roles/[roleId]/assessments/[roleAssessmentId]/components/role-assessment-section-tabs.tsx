@@ -1,15 +1,16 @@
-import { BriefView } from "@/lib/enums/assessments";
-import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
+import { RoleAssessmentView } from "@/lib/enums/assessments";
+import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import { SectionTabs } from "@/shared-components/section-tabs";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type BriefSectionTabsProps = {
+type RoleAssessmentSectionTabsProps = {
   orgSlug: string;
-  briefId: string;
-  /** Every assessment sent from the brief, at any version. */
+  roleId: string;
+  roleAssessmentId: string;
+  /** Every attempt sent from the role assessment, at any version. */
   sentCount: number;
 };
 
@@ -18,20 +19,30 @@ type BriefSectionTabsProps = {
 // /////////////////////////////////////////////
 
 // Managers only: a member can't open the editor, and a strip of one tab is noise.
-/** The Brief · Insights tab strip under a brief's page header. */
-export function BriefSectionTabs({ orgSlug, briefId, sentCount }: BriefSectionTabsProps) {
+/** The Assessment · Insights tab strip under a role assessment's page header. */
+export function RoleAssessmentSectionTabs({
+  orgSlug,
+  roleId,
+  roleAssessmentId,
+  sentCount,
+}: RoleAssessmentSectionTabsProps) {
   return (
     <SectionTabs
-      label="Brief"
+      label="Assessment"
       items={[
         {
-          label: "Brief",
-          href: buildOrgBriefRoute({ slug: orgSlug, briefId }),
+          label: "Assessment",
+          href: buildOrgRoleAssessmentRoute({ slug: orgSlug, roleId, roleAssessmentId }),
           count: null,
         },
         {
           label: "Insights",
-          href: buildOrgBriefRoute({ slug: orgSlug, briefId, view: BriefView.Insights }),
+          href: buildOrgRoleAssessmentRoute({
+            slug: orgSlug,
+            roleId,
+            roleAssessmentId,
+            view: RoleAssessmentView.Insights,
+          }),
           count: sentCount,
         },
       ]}

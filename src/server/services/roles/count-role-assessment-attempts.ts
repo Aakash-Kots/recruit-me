@@ -7,10 +7,10 @@ import { assertOrganizationMember } from "@/server/services/organizations/assert
 /* Types */
 // /////////////////////////////////////////////
 
-type CountBriefAssessmentsInput = {
+type CountRoleAssessmentAttemptsInput = {
   organizationId: string;
   actorUserId: string;
-  briefId: string;
+  roleAssessmentId: string;
   database?: DbOrTransaction;
 };
 
@@ -18,13 +18,13 @@ type CountBriefAssessmentsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** How many assessments a workspace has sent from one brief, across every version. */
-export async function countBriefAssessments({
+/** How many attempts a workspace has sent of one role assessment, across every version. */
+export async function countRoleAssessmentAttempts({
   organizationId,
   actorUserId,
-  briefId,
+  roleAssessmentId,
   database = dbRead,
-}: CountBriefAssessmentsInput): Promise<number> {
+}: CountRoleAssessmentAttemptsInput): Promise<number> {
   await assertOrganizationMember({
     organizationId,
     userId: actorUserId,
@@ -37,7 +37,7 @@ export async function countBriefAssessments({
     .where(
       and(
         eq(assessment.organizationId, organizationId),
-        eq(assessment.briefId, briefId),
+        eq(assessment.roleAssessmentId, roleAssessmentId),
       ),
     );
 

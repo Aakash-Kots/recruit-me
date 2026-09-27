@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BriefInsightsPanel } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-insights-panel";
+import { RoleAssessmentInsightsPanel } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/role-assessment-insights-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -7,8 +7,8 @@ import { BriefInsightsPanel } from "@/app/org/[orgSlug]/assessments/briefs/[brie
 
 type SearchParamValue = string | string[] | undefined;
 
-type BriefInsightsPageProps = {
-  params: Promise<{ orgSlug: string; briefId: string }>;
+type RoleAssessmentInsightsPageProps = {
+  params: Promise<{ orgSlug: string; roleId: string; roleAssessmentId: string }>;
   searchParams: Promise<{
     version?: SearchParamValue;
     segment?: SearchParamValue;
@@ -20,26 +20,27 @@ type BriefInsightsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Brief insights · recruit-me" };
+export const metadata: Metadata = { title: "Assessment insights · recruit-me" };
 
 // /////////////////////////////////////////////
 /* Page */
 // /////////////////////////////////////////////
 
-/** How one brief is performing: who it reached, how they did, and the list of them. */
-export default async function BriefInsightsPage({
+/** How one role assessment is performing: who it reached, how they did, and the list of them. */
+export default async function RoleAssessmentInsightsPage({
   params,
   searchParams,
-}: BriefInsightsPageProps) {
-  const [{ orgSlug, briefId }, { version, segment, sort }] = await Promise.all([
+}: RoleAssessmentInsightsPageProps) {
+  const [{ orgSlug, roleId, roleAssessmentId }, { version, segment, sort }] = await Promise.all([
     params,
     searchParams,
   ]);
 
   return (
-    <BriefInsightsPanel
+    <RoleAssessmentInsightsPanel
       orgSlug={orgSlug}
-      briefId={briefId}
+      roleId={roleId}
+      roleAssessmentId={roleAssessmentId}
       rawSearchParams={{
         version: Array.isArray(version) ? version[0] : version,
         segment: Array.isArray(segment) ? segment[0] : segment,

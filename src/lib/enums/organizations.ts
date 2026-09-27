@@ -47,11 +47,6 @@ export enum OrgSettingsTab {
   Github = "github",
 }
 
-/** Tabs under the workspace Assessments page, as the path segment after `assessments`. */
-export enum OrgAssessmentsTab {
-  Briefs = "briefs",
-}
-
 /** Why an item sits in the workspace overview's "Needs your attention" list. */
 export enum OverviewAttentionKind {
   AssessmentSubmitted = "assessment_submitted",

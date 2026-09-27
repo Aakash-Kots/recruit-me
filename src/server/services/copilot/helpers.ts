@@ -12,7 +12,7 @@ import {
   or,
   type SQL,
 } from "drizzle-orm";
-import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
+import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import {
@@ -27,7 +27,7 @@ import {
   CopilotToolUnavailableError,
 } from "@/lib/errors/copilot";
 import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
-import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
+import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
@@ -59,7 +59,6 @@ import {
   assessment,
   assessmentAgentMessage,
   assessmentAgentSession,
-  assessmentBrief,
   assessmentCommit,
   assessmentRepository,
   candidateProfile,
@@ -67,6 +66,7 @@ import {
   copilotThread,
   lead,
   role,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
 import type { CopilotAction } from "@/server/db/types";
@@ -148,7 +148,7 @@ function toContainsPattern(query: string): string {
   return `%${escapeLikePattern(query.trim())}%`;
 }
 
-// An assessment is named after its candidate and brief, so it matches on either;
+// An assessment is named after its candidate and title, so it matches on either;
 // candidates without an account are excluded, as they are on every lead surface.
 /** A workspace's assessments matching a filter, most recently updated first. */
 async function findCopilotAssessments({
@@ -162,19 +162,19 @@ async function findCopilotAssessments({
       ? inArray(assessment.id, [...filter.ids])
       : or(
           ilike(user.name, toContainsPattern(filter.query)),
-          ilike(assessmentBrief.title, toContainsPattern(filter.query)),
+          ilike(roleAssessment.title, toContainsPattern(filter.query)),
         );
   const rows = await database
     .select({
       id: assessment.id,
       candidateName: user.name,
-      briefTitle: assessmentBrief.title,
+      title: roleAssessment.title,
       updatedAt: assessment.updatedAt,
     })
     .from(assessment)
     .innerJoin(candidateProfile, eq(candidateProfile.id, assessment.candidateProfileId))
     .innerJoin(user, eq(user.id, candidateProfile.userId))
-    .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
     .where(and(eq(assessment.organizationId, organizationId), match))
     .orderBy(desc(assessment.updatedAt))
     .limit(limit);
@@ -183,7 +183,7 @@ async function findCopilotAssessments({
     kind: CopilotEntityKind.Assessment,
     id: row.id,
     label: row.candidateName,
-    sublabel: row.briefTitle,
+    sublabel: row.title,
     updatedAt: row.updatedAt,
   }));
 }
@@ -263,8 +263,10 @@ async function findCopilotLeads({
   }));
 }
 
-/** A workspace's assessment briefs matching a filter, most recently updated first. */
-async function findCopilotBriefs({
+// A role assessment belongs to one role, so it is told apart by its role, the
+// way a lead is; archived ones still match so a pinned one keeps resolving.
+/** A workspace's role assessments matching a filter, most recently updated first. */
+async function findCopilotRoleAssessments({
   organizationId,
   filter,
   limit,
@@ -272,25 +274,27 @@ async function findCopilotBriefs({
 }: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
   const match: SQL =
     "ids" in filter
-      ? inArray(assessmentBrief.id, [...filter.ids])
-      : ilike(assessmentBrief.title, toContainsPattern(filter.query));
+      ? inArray(roleAssessment.id, [...filter.ids])
+      : ilike(roleAssessment.title, toContainsPattern(filter.query));
   const rows = await database
     .select({
-      id: assessmentBrief.id,
-      title: assessmentBrief.title,
-      status: assessmentBrief.status,
-      updatedAt: assessmentBrief.updatedAt,
+      id: roleAssessment.id,
+      title: roleAssessment.title,
+      status: roleAssessment.status,
+      roleName: role.name,
+      updatedAt: roleAssessment.updatedAt,
     })
-    .from(assessmentBrief)
-    .where(and(eq(assessmentBrief.organizationId, organizationId), match))
-    .orderBy(desc(assessmentBrief.updatedAt))
+    .from(roleAssessment)
+    .innerJoin(role, eq(role.id, roleAssessment.roleId))
+    .where(and(eq(roleAssessment.organizationId, organizationId), match))
+    .orderBy(desc(roleAssessment.updatedAt))
     .limit(limit);
 
   return rows.map((row) => ({
-    kind: CopilotEntityKind.Brief,
+    kind: CopilotEntityKind.RoleAssessment,
     id: row.id,
     label: row.title,
-    sublabel: ASSESSMENT_BRIEF_STATUS_LABELS[toAssessmentBriefStatus(row.status)],
+    sublabel: `${row.roleName} · ${ROLE_ASSESSMENT_STATUS_LABELS[toRoleAssessmentStatus(row.status)]}`,
     updatedAt: row.updatedAt,
   }));
 }
@@ -425,8 +429,8 @@ export async function findCopilotEntities({
       return findCopilotRoles(input);
     case CopilotEntityKind.Lead:
       return findCopilotLeads(input);
-    case CopilotEntityKind.Brief:
-      return findCopilotBriefs(input);
+    case CopilotEntityKind.RoleAssessment:
+      return findCopilotRoleAssessments(input);
   }
 }
 

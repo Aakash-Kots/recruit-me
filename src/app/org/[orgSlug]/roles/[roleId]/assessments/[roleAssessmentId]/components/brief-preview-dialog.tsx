@@ -1,8 +1,8 @@
 "use client";
 
 import { Eye } from "@phosphor-icons/react";
-import { BriefPreview } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview";
-import type { BriefRoleAssessment } from "@/lib/types/roles";
+import { BriefPreview } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -22,14 +22,14 @@ type BriefPreviewDialogProps = {
   title: string;
   body: string;
   stackTags: readonly string[];
-  briefRoles: readonly BriefRoleAssessment[];
+  settings: RoleAssessmentSettings;
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** A Preview button that opens the brief, as a candidate reads it, in a modal. */
+/** A Preview button that opens the assessment, as a candidate reads it, in a modal. */
 export function BriefPreviewDialog(props: BriefPreviewDialogProps) {
   return (
     <Dialog>
@@ -42,7 +42,7 @@ export function BriefPreviewDialog(props: BriefPreviewDialogProps) {
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader className="sr-only">
           <DialogTitle>Candidate preview</DialogTitle>
-          <DialogDescription>The brief as a candidate reads it.</DialogDescription>
+          <DialogDescription>The assessment as a candidate reads it.</DialogDescription>
         </DialogHeader>
         <BriefPreview {...props} />
       </DialogContent>

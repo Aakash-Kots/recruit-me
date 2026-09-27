@@ -33,9 +33,9 @@ export enum RoleLeadFilterKey {
   Lang = "lang",
 }
 
-/** Search params that hold a role page's filters and selected brief. */
+/** Search params that hold a role page's filters and selected assessment. */
 export enum RoleLeadsSearchParam {
   Lang = "lang",
   Query = "q",
-  Brief = "brief",
+  Assessment = "assessment",
 }

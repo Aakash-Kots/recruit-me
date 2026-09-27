@@ -1,36 +1,20 @@
 "use client";
 
-import {
-  ArrowLeft,
-  ClipboardText,
-  type Icon,
-  PencilSimple,
-  Warning,
-} from "@phosphor-icons/react";
+import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import {
-  addWorkspaceRoleAssessment,
-  createWorkspaceBrief,
-} from "@/app/org/[orgSlug]/actions";
+import { addWorkspaceRoleAssessment } from "@/app/org/[orgSlug]/actions";
 import { AssessmentSettingsFields } from "@/app/org/[orgSlug]/components/assessment-settings-fields";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_UNTITLED_TITLE,
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  ROLE_ASSESSMENT_UNTITLED_TITLE,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
-import { describeBriefMeta } from "@/lib/helpers/assessments/describe-brief-meta";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
-import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
-import type { ActionResult } from "@/lib/types/api";
-import type {
-  AssessmentBriefSummary,
-  RoleAssessmentSettingsDraft,
-} from "@/lib/types/assessments";
+import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -41,26 +25,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/shadcn-components/dialog";
-import { Label } from "@/shadcn-components/label";
-import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
 import { AlertBanner } from "@/shared-components/alert-banner";
-import { StatusLabel } from "@/shared-components/status-label";
-
-// /////////////////////////////////////////////
-/* Enums */
-// /////////////////////////////////////////////
-
-enum AddRoleAssessmentStep {
-  Choose = "choose",
-  Existing = "existing",
-  Settings = "settings",
-}
-
-/** Where the role's brief comes from: one picked from the library, or a new blank draft. */
-enum RoleBriefSource {
-  Existing = "existing",
-  Blank = "blank",
-}
 
 // /////////////////////////////////////////////
 /* Types */
@@ -70,202 +35,25 @@ type AddRoleAssessmentDialogProps = {
   organizationId: string;
   orgSlug: string;
   roleId: string;
-  /** Non-archived briefs of the workspace not on the role yet, newest first. */
-  availableBriefs: AssessmentBriefSummary[];
   /** The element that opens the dialog. */
   trigger: ReactNode;
 };
-
-type ChooseOptionProps = {
-  icon: Icon;
-  title: string;
-  description: string;
-  onSelect: () => void;
-};
-
-type ChooseStepProps = {
-  onChoose: (source: RoleBriefSource) => void;
-};
-
-type ExistingStepProps = {
-  briefs: AssessmentBriefSummary[];
-  selectedBriefId: string | null;
-  isBusy: boolean;
-  onSelect: (briefId: string) => void;
-};
-
-type StepFooterProps = {
-  submitLabel: string;
-  busyLabel: string;
-  isBusy: boolean;
-  isSubmittable: boolean;
-  onBack: () => void;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const STEP_TITLES: Record<AddRoleAssessmentStep, string> = {
-  [AddRoleAssessmentStep.Choose]: "Add an assessment",
-  [AddRoleAssessmentStep.Existing]: "Use an existing brief",
-  [AddRoleAssessmentStep.Settings]: "How this role gives it out",
-};
-
-const STEP_DESCRIPTIONS: Record<AddRoleAssessmentStep, string> = {
-  [AddRoleAssessmentStep.Choose]:
-    "Give this role's candidates a brief from your library, or start a new one.",
-  [AddRoleAssessmentStep.Existing]:
-    "A draft can go on the role now; it can be sent once it is made active.",
-  [AddRoleAssessmentStep.Settings]:
-    "Every attempt is sent with these. Changing them later leaves attempts already sent as they were.",
-};
-
-const SETTINGS_SUBMIT_LABELS: Record<RoleBriefSource, string> = {
-  [RoleBriefSource.Existing]: "Add to role",
-  [RoleBriefSource.Blank]: "Create and write it",
-};
-
-const SETTINGS_BUSY_LABELS: Record<RoleBriefSource, string> = {
-  [RoleBriefSource.Existing]: "Adding…",
-  [RoleBriefSource.Blank]: "Creating…",
-};
-
-// /////////////////////////////////////////////
-/* Sub-components */
-// /////////////////////////////////////////////
-
-function ChooseOption({
-  icon: IconComponent,
-  title,
-  description,
-  onSelect,
-}: ChooseOptionProps) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="border-border hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-ring/50 flex cursor-pointer flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors outline-none focus-visible:ring-[3px]"
-    >
-      <IconComponent aria-hidden className="text-muted-foreground size-5" />
-      <span className="text-sm font-semibold">{title}</span>
-      <span className="text-muted-foreground text-xs text-pretty">{description}</span>
-    </button>
-  );
-}
-
-function ChooseStep({ onChoose }: ChooseStepProps) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <ChooseOption
-        icon={ClipboardText}
-        title="Use an existing brief"
-        description="Pick one from your workspace library."
-        onSelect={() => onChoose(RoleBriefSource.Existing)}
-      />
-      <ChooseOption
-        icon={PencilSimple}
-        title="Write a new brief"
-        description="Start a blank draft for this role."
-        onSelect={() => onChoose(RoleBriefSource.Blank)}
-      />
-    </div>
-  );
-}
-
-function ExistingStep({ briefs, selectedBriefId, isBusy, onSelect }: ExistingStepProps) {
-  if (briefs.length === 0) {
-    return (
-      <p className="text-muted-foreground border-border rounded-xl border border-dashed p-4 text-sm">
-        Every brief in your library is already on this role. Go back and write a new
-        one instead.
-      </p>
-    );
-  }
-
-  return (
-    <RadioGroup
-      value={selectedBriefId ?? ""}
-      disabled={isBusy}
-      className="flex max-h-80 flex-col gap-2 overflow-y-auto"
-      onValueChange={onSelect}
-    >
-      {briefs.map((brief) => (
-        <Label
-          key={brief.id}
-          htmlFor={`role-brief-option-${brief.id}`}
-          className="border-border has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 font-normal"
-        >
-          <RadioGroupItem
-            id={`role-brief-option-${brief.id}`}
-            value={brief.id}
-            className="mt-0.5 cursor-pointer"
-          />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-sm font-medium">{brief.title}</span>
-              {brief.status === AssessmentBriefStatus.Draft ? (
-                <StatusLabel
-                  tone={StatusTone.Gray}
-                  label={ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]}
-                />
-              ) : null}
-            </span>
-            <span className="text-muted-foreground font-mono text-xs">
-              {describeBriefMeta(brief).join(" · ")}
-            </span>
-          </span>
-        </Label>
-      ))}
-    </RadioGroup>
-  );
-}
-
-function StepFooter({
-  submitLabel,
-  busyLabel,
-  isBusy,
-  isSubmittable,
-  onBack,
-}: StepFooterProps) {
-  return (
-    <DialogFooter className="sm:justify-between">
-      <Button
-        type="button"
-        variant="ghost"
-        disabled={isBusy}
-        className="cursor-pointer"
-        onClick={onBack}
-      >
-        <ArrowLeft aria-hidden />
-        Back
-      </Button>
-      <Button type="submit" disabled={isBusy || !isSubmittable} className="cursor-pointer">
-        {isBusy ? busyLabel : submitLabel}
-      </Button>
-    </DialogFooter>
-  );
-}
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Writing the brief itself stays on its editor page: a new one is created blank,
-// already on the role with its settings, and handed to the editor.
-/** Adds an assessment to a role: an existing brief or a new draft, then how the role gives it out. */
+// Writing the assessment itself stays on its editor page: a new one is created
+// as an untitled draft with its settings, and handed to the editor.
+/** Adds a draft assessment to a role with how the role gives it out, then opens its editor. */
 export function AddRoleAssessmentDialog({
   organizationId,
   orgSlug,
   roleId,
-  availableBriefs,
   trigger,
 }: AddRoleAssessmentDialogProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [step, setStep] = useState(AddRoleAssessmentStep.Choose);
-  const [selectedBriefId, setSelectedBriefId] = useState<string | null>(null);
-  const [briefSource, setBriefSource] = useState(RoleBriefSource.Existing);
   const [settings, setSettings] = useState<RoleAssessmentSettingsDraft>(() =>
     toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
   );
@@ -275,86 +63,33 @@ export function AddRoleAssessmentDialog({
   function handleOpenChange(nextIsOpen: boolean) {
     setIsOpen(nextIsOpen);
     if (nextIsOpen) return;
-    setStep(AddRoleAssessmentStep.Choose);
-    setSelectedBriefId(null);
     setSettings(toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS));
     setErrorMessage(null);
   }
 
-  function handleChoose(source: RoleBriefSource) {
-    setBriefSource(source);
-    setStep(
-      source === RoleBriefSource.Existing
-        ? AddRoleAssessmentStep.Existing
-        : AddRoleAssessmentStep.Settings,
-    );
-  }
-
-  function handleBack() {
-    setStep(
-      step === AddRoleAssessmentStep.Settings && briefSource === RoleBriefSource.Existing
-        ? AddRoleAssessmentStep.Existing
-        : AddRoleAssessmentStep.Choose,
-    );
-    setErrorMessage(null);
-  }
-
-  // Returns whether the action went through, so each step decides where to go next.
-  async function runAction<T>(action: () => Promise<ActionResult<T>>): Promise<T | null> {
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
     setIsBusy(true);
     setErrorMessage(null);
     try {
-      const result = await action();
+      const result = await addWorkspaceRoleAssessment({
+        organizationId,
+        roleId,
+        title: ROLE_ASSESSMENT_UNTITLED_TITLE,
+        settings: toRoleAssessmentSettings(settings),
+      });
       if (!result.ok) {
         setErrorMessage(result.error.message);
-        return null;
+        return;
       }
-      return result.data;
+      handleOpenChange(false);
+      router.push(
+        buildOrgRoleAssessmentRoute({ slug: orgSlug, roleId, roleAssessmentId: result.data.id }),
+      );
     } catch {
       setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-      return null;
     } finally {
       setIsBusy(false);
-    }
-  }
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-
-    if (step === AddRoleAssessmentStep.Existing) {
-      setStep(AddRoleAssessmentStep.Settings);
-      return;
-    }
-
-    if (step !== AddRoleAssessmentStep.Settings) return;
-    const roleSettings = toRoleAssessmentSettings(settings);
-
-    if (briefSource === RoleBriefSource.Existing && selectedBriefId !== null) {
-      const added = await runAction(() =>
-        addWorkspaceRoleAssessment({
-          organizationId,
-          roleId,
-          briefId: selectedBriefId,
-          settings: roleSettings,
-        }),
-      );
-      if (added === null) return;
-      handleOpenChange(false);
-      router.refresh();
-      return;
-    }
-
-    if (briefSource === RoleBriefSource.Blank) {
-      const created = await runAction(() =>
-        createWorkspaceBrief({
-          organizationId,
-          title: ASSESSMENT_BRIEF_UNTITLED_TITLE,
-          role: { roleId, settings: roleSettings },
-        }),
-      );
-      if (created === null) return;
-      handleOpenChange(false);
-      router.push(buildOrgBriefRoute({ slug: orgSlug, briefId: created.id }));
     }
   }
 
@@ -365,28 +100,16 @@ export function AddRoleAssessmentDialog({
       <DialogContent className="sm:max-w-xl">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>{STEP_TITLES[step]}</DialogTitle>
-            <DialogDescription>{STEP_DESCRIPTIONS[step]}</DialogDescription>
+            <DialogTitle>Add an assessment</DialogTitle>
+            <DialogDescription>
+              Every attempt is sent with these. Changing them later leaves attempts already
+              sent as they were.
+            </DialogDescription>
           </DialogHeader>
 
-          {step === AddRoleAssessmentStep.Choose ? <ChooseStep onChoose={handleChoose} /> : null}
-          {step === AddRoleAssessmentStep.Existing ? (
-            <ExistingStep
-              briefs={availableBriefs}
-              selectedBriefId={selectedBriefId}
-              isBusy={isBusy}
-              onSelect={setSelectedBriefId}
-            />
-          ) : null}
-          {step === AddRoleAssessmentStep.Settings ? (
-            <div className="max-h-[60vh] overflow-y-auto pr-1">
-              <AssessmentSettingsFields
-                value={settings}
-                isBusy={isBusy}
-                onChange={setSettings}
-              />
-            </div>
-          ) : null}
+          <div className="max-h-[60vh] overflow-y-auto pr-1">
+            <AssessmentSettingsFields value={settings} isBusy={isBusy} onChange={setSettings} />
+          </div>
 
           {errorMessage === null ? null : (
             <AlertBanner tone={StatusTone.Red} icon={Warning}>
@@ -394,24 +117,11 @@ export function AddRoleAssessmentDialog({
             </AlertBanner>
           )}
 
-          {step === AddRoleAssessmentStep.Existing ? (
-            <StepFooter
-              submitLabel="Next"
-              busyLabel="Next"
-              isBusy={isBusy}
-              isSubmittable={selectedBriefId !== null}
-              onBack={handleBack}
-            />
-          ) : null}
-          {step === AddRoleAssessmentStep.Settings ? (
-            <StepFooter
-              submitLabel={SETTINGS_SUBMIT_LABELS[briefSource]}
-              busyLabel={SETTINGS_BUSY_LABELS[briefSource]}
-              isBusy={isBusy}
-              isSubmittable
-              onBack={handleBack}
-            />
-          ) : null}
+          <DialogFooter>
+            <Button type="submit" disabled={isBusy} className="cursor-pointer">
+              {isBusy ? "Creating…" : "Create and write it"}
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

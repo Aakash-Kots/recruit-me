@@ -25,14 +25,7 @@ export class RoleWriteError extends AppError {
   }
 }
 
-/** The brief is already one the role gives out. */
-export class BriefAlreadyOnRoleError extends AppError {
-  constructor(message = "That brief is already on this role") {
-    super("BRIEF_ALREADY_ON_ROLE", message);
-  }
-}
-
-/** No assessment with that id is active on a role of this workspace. */
+/** No role assessment with that id exists in this workspace. */
 export class RoleAssessmentNotFoundError extends AppError {
   constructor(message = "That assessment isn't on this role") {
     super("ROLE_ASSESSMENT_NOT_FOUND", message);

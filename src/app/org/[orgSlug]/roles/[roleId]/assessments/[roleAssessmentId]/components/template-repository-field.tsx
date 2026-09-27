@@ -2,7 +2,7 @@
 
 import { CheckCircle, Warning } from "@phosphor-icons/react";
 import { useState } from "react";
-import { checkBriefTemplateRepository } from "@/app/org/[orgSlug]/actions";
+import { checkTemplateRepository } from "@/app/org/[orgSlug]/actions";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import { BriefRepositorySource } from "@/lib/enums/assessments";
 import type { TemplateRepositoryCheck } from "@/lib/types/assessments";
@@ -90,7 +90,7 @@ export function TemplateRepositoryField({
     setIsChecking(true);
     setErrorMessage(null);
     try {
-      const result = await checkBriefTemplateRepository({
+      const result = await checkTemplateRepository({
         organizationId,
         templateRepositoryFullName,
       });

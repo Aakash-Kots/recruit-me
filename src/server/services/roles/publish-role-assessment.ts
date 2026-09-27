@@ -1,17 +1,17 @@
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
-import type { AssessmentBriefDetail } from "@/lib/types/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
-import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
+import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
+import { updateRoleAssessmentContent } from "@/server/services/roles/update-role-assessment-content";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type PublishBriefServiceInput = {
+type PublishRoleAssessmentServiceInput = {
   organizationId: string;
   actorUserId: string;
-  briefId: string;
+  roleAssessmentId: string;
   title: string;
   body: string;
   stackTags: string[];
@@ -25,20 +25,20 @@ type PublishBriefServiceInput = {
 
 // One transaction, so what goes live is the text on the author's screen: a
 // status flip alone would publish whatever was last saved.
-/** Save a brief's content and make it active in one step. */
-export async function publishBrief({
+/** Save a role assessment's content and make it active in one step. */
+export async function publishRoleAssessment({
   database = db,
   ...input
-}: PublishBriefServiceInput): Promise<AssessmentBriefDetail> {
+}: PublishRoleAssessmentServiceInput): Promise<SavedRoleAssessmentContent> {
   return database.transaction(async (transaction) => {
-    const saved = await updateBrief({ ...input, database: transaction });
-    const brief = await setBriefStatus({
+    const saved = await updateRoleAssessmentContent({ ...input, database: transaction });
+    const roleAssessment = await setRoleAssessmentStatus({
       organizationId: input.organizationId,
       actorUserId: input.actorUserId,
-      briefId: input.briefId,
-      status: AssessmentBriefStatus.Active,
+      roleAssessmentId: input.roleAssessmentId,
+      status: RoleAssessmentStatus.Active,
       database: transaction,
     });
-    return { brief, body: saved.body };
+    return { roleAssessment, body: saved.body };
   });
 }

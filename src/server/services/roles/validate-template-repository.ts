@@ -27,7 +27,7 @@ type ValidateTemplateRepositoryServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Checked while the brief is being written rather than when 06 provisions from
+// Checked while the brief is being written rather than when provisioning runs from
 // it, so a typo costs a blur instead of a candidate's first hour. GitHub can
 // un-template or archive a repository afterwards, so provisioning re-checks.
 /** Confirm a repository is a template the workspace's installation can use. */

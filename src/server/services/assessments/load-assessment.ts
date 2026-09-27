@@ -18,7 +18,6 @@ import type {
 } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
-  assessmentBrief,
   assessmentCommit,
   candidateProfile,
   githubAccount,
@@ -60,7 +59,7 @@ type LoadCandidateAssessmentInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The workspace view: milestones, the pinned brief version, the repository link,
+// The workspace view: milestones, the pinned assessment version, the repository link,
 // and the invitation's expiry. isOverdue is judged at read, for display only.
 /** Everything the business assessment detail page reads. */
 export async function loadBusinessAssessment({
@@ -82,14 +81,13 @@ export async function loadBusinessAssessment({
   });
   if (!row) throw new AssessmentNotFoundError();
 
-  const [brief] = await database
+  const [hosted] = await database
     .select({
-      title: assessmentBrief.title,
+      title: roleAssessment.title,
       expectedHours: roleAssessment.expectedHours,
     })
-    .from(assessmentBrief)
-    .innerJoin(roleAssessment, eq(roleAssessment.id, row.roleAssessmentId))
-    .where(eq(assessmentBrief.id, row.briefId))
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, row.roleAssessmentId))
     .limit(1);
 
   const [candidate] = await database
@@ -131,10 +129,10 @@ export async function loadBusinessAssessment({
     leadId: row.leadId,
     candidateProfileId: row.candidateProfileId,
     status,
-    briefId: row.briefId,
-    briefTitle: brief?.title ?? "",
-    briefVersion: row.briefVersion,
-    expectedHours: brief?.expectedHours ?? null,
+    roleAssessmentId: row.roleAssessmentId,
+    briefTitle: hosted?.title ?? "",
+    roleAssessmentVersion: row.roleAssessmentVersion,
+    expectedHours: hosted?.expectedHours ?? null,
     candidateName: candidate?.name ?? "",
     candidateImage: candidate?.image ?? null,
     disclosureVersion: row.disclosureVersion,
@@ -181,14 +179,13 @@ export async function loadCandidateAssessment({
 
   const [brief] = await database
     .select({
-      title: assessmentBrief.title,
-      body: assessmentBrief.body,
+      title: roleAssessment.title,
+      body: roleAssessment.body,
       expectedHours: roleAssessment.expectedHours,
       deadlineDays: roleAssessment.deadlineDays,
     })
-    .from(assessmentBrief)
-    .innerJoin(roleAssessment, eq(roleAssessment.id, row.roleAssessmentId))
-    .where(eq(assessmentBrief.id, row.briefId))
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, row.roleAssessmentId))
     .limit(1);
   if (!brief) throw new AssessmentNotFoundError();
 

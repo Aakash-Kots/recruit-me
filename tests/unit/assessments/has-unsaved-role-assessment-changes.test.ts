@@ -1,26 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
-import { hasUnsavedBriefChanges } from "@/lib/helpers/assessments/has-unsaved-brief-changes";
-import type {
-  AssessmentBriefDetail,
-  BriefEditorDraft,
-} from "@/lib/types/assessments";
+import { hasUnsavedRoleAssessmentChanges } from "@/lib/helpers/assessments/has-unsaved-role-assessment-changes";
+import type { BriefEditorDraft } from "@/lib/types/assessments";
+import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
+import { buildRoleAssessment } from "../roles/_build-role-fixtures";
 
 // /////////////////////////////////////////////
 /* Fixtures */
 // /////////////////////////////////////////////
 
-const SAVED: AssessmentBriefDetail = {
-  brief: {
-    id: "brief-1",
+const SAVED: SavedRoleAssessmentContent = {
+  roleAssessment: buildRoleAssessment({
     title: "Build a job queue",
-    status: AssessmentBriefStatus.Draft,
     stackTags: ["TypeScript", "Postgres"],
-    templateRepositoryFullName: null,
-    version: 1,
-    firstIssuedAt: null,
-    updatedAt: new Date("2026-09-12T12:00:00Z"),
-  },
+  }),
   body: "Build it.",
 };
 
@@ -35,10 +27,10 @@ const UNTOUCHED_DRAFT: BriefEditorDraft = {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("hasUnsavedBriefChanges", () => {
+describe("hasUnsavedRoleAssessmentChanges", () => {
   test("reads an untouched draft as saved", () => {
     expect(
-      hasUnsavedBriefChanges({ saved: SAVED, draft: UNTOUCHED_DRAFT }),
+      hasUnsavedRoleAssessmentChanges({ saved: SAVED, draft: UNTOUCHED_DRAFT }),
     ).toBe(false);
   });
 
@@ -50,7 +42,7 @@ describe("hasUnsavedBriefChanges", () => {
     ["template repository", { templateRepositoryFullName: "acme/template" }],
   ])("reads a changed %s as unsaved", (_, patch) => {
     expect(
-      hasUnsavedBriefChanges({
+      hasUnsavedRoleAssessmentChanges({
         saved: SAVED,
         draft: { ...UNTOUCHED_DRAFT, ...patch },
       }),
@@ -59,7 +51,7 @@ describe("hasUnsavedBriefChanges", () => {
 
   test("ignores whitespace the save trims from the title", () => {
     expect(
-      hasUnsavedBriefChanges({
+      hasUnsavedRoleAssessmentChanges({
         saved: SAVED,
         draft: { ...UNTOUCHED_DRAFT, title: "  Build a job queue " },
       }),
@@ -68,7 +60,7 @@ describe("hasUnsavedBriefChanges", () => {
 
   test("treats a blank template field as no template", () => {
     expect(
-      hasUnsavedBriefChanges({
+      hasUnsavedRoleAssessmentChanges({
         saved: SAVED,
         draft: { ...UNTOUCHED_DRAFT, templateRepositoryFullName: "   " },
       }),
@@ -77,10 +69,10 @@ describe("hasUnsavedBriefChanges", () => {
 
   test("matches a saved template ignoring surrounding whitespace", () => {
     expect(
-      hasUnsavedBriefChanges({
+      hasUnsavedRoleAssessmentChanges({
         saved: {
           ...SAVED,
-          brief: { ...SAVED.brief, templateRepositoryFullName: "acme/template" },
+          roleAssessment: { ...SAVED.roleAssessment, templateRepositoryFullName: "acme/template" },
         },
         draft: { ...UNTOUCHED_DRAFT, templateRepositoryFullName: " acme/template " },
       }),

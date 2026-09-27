@@ -1,4 +1,4 @@
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -6,10 +6,10 @@ import { AssessmentBriefStatus } from "@/lib/enums/assessments";
 
 // A pgEnum column reads back as a plain string, which TypeScript will not
 // assign to a string enum however identical the values are.
-/** Read a stored brief status back as the enum, defaulting to draft. */
-export function toAssessmentBriefStatus(value: string): AssessmentBriefStatus {
+/** Read a stored role assessment status back as the enum, defaulting to draft. */
+export function toRoleAssessmentStatus(value: string): RoleAssessmentStatus {
   return (
-    Object.values(AssessmentBriefStatus).find((entry) => entry === value) ??
-    AssessmentBriefStatus.Draft
+    Object.values(RoleAssessmentStatus).find((entry) => entry === value) ??
+    RoleAssessmentStatus.Draft
   );
 }

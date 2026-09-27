@@ -169,7 +169,7 @@ export function BriefCohortTable({
               </TableCell>
               {hasVersionColumn ? (
                 <TableCell className="text-muted-foreground font-mono">
-                  v{assessment.briefVersion}
+                  v{assessment.roleAssessmentVersion}
                 </TableCell>
               ) : null}
               {cells.map((cell) => (

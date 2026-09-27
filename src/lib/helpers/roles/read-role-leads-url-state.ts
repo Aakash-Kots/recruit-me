@@ -11,12 +11,12 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// The brief id is checked against the role's briefs by the page, which knows them.
-/** A role page's filter box query and brief, read from its raw search params. */
+// The id is checked against the role's assessments by the page, which knows them.
+/** A role page's filter box query and assessment, read from its raw search params. */
 export function readRoleLeadsUrlState({
   lang,
   query,
-  brief,
+  assessment,
 }: RoleLeadsRawSearchParams): RoleLeadsUrlState {
   const rawQuery = [
     lang === undefined ? "" : `${RoleLeadFilterKey.Lang}=${lang}`,
@@ -31,6 +31,7 @@ export function readRoleLeadsUrlState({
       }),
       qualifierKeys: ROLE_LEAD_FILTER_KEYS,
     }),
-    briefId: brief === undefined || brief === "" ? null : brief,
+    roleAssessmentId:
+      assessment === undefined || assessment === "" ? null : assessment,
   };
 }

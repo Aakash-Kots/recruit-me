@@ -185,7 +185,7 @@ describe("compareCopilotSubjects", () => {
     ]);
     expect(cellsFor(comparison.rows, CopilotCompareField.ExpectedHours)).toEqual([
       { value: 4, note: null },
-      { value: null, note: "The brief has been deleted." },
+      { value: null, note: "The role assessment has been deleted." },
     ]);
   });
 

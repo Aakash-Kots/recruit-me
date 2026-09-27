@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { COPILOT_MENTION_RESULT_LIMIT } from "@/lib/constants/copilot";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { OrganizationMembershipRequiredError } from "@/lib/errors/organizations";
-import { assessment, assessmentBrief, lead, role } from "@/server/db/schema";
+import { assessment, lead, role, roleAssessment } from "@/server/db/schema";
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
 import {
   fakeCopilotDatabase,
@@ -38,7 +38,7 @@ const ASSESSMENT_ROWS = [
   {
     id: "asm_1",
     candidateName: "Priya Shah",
-    briefTitle: "Payments",
+    title: "Payments",
     updatedAt: new Date("2026-09-20T00:00:00.000Z"),
   },
 ];
@@ -57,7 +57,7 @@ const ROWS = new Map<unknown, StagedCopilotRows>([
   [lead, (query) => (query.joins.includes(role) ? LEAD_ROWS : CANDIDATE_ROWS)],
   [assessment, ASSESSMENT_ROWS],
   [role, []],
-  [assessmentBrief, []],
+  [roleAssessment, []],
 ]);
 
 // /////////////////////////////////////////////
@@ -121,7 +121,7 @@ describe("searchCopilotMentions", () => {
 
     expect(fake.queries).toHaveLength(4);
     expect(fake.queries.map((query) => query.from)).toEqual(
-      expect.arrayContaining([lead, role, assessment, assessmentBrief]),
+      expect.arrayContaining([lead, role, assessment, roleAssessment]),
     );
     expect(
       fake.queries.some(

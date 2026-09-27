@@ -1,24 +1,24 @@
 import { describe, expect, test } from "vitest";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
-import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 
 // /////////////////////////////////////////////
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("toAssessmentBriefStatus", () => {
+describe("toRoleAssessmentStatus", () => {
   test("reads back every stored status", () => {
-    expect(toAssessmentBriefStatus("draft")).toBe(AssessmentBriefStatus.Draft);
-    expect(toAssessmentBriefStatus("active")).toBe(AssessmentBriefStatus.Active);
-    expect(toAssessmentBriefStatus("archived")).toBe(
-      AssessmentBriefStatus.Archived,
+    expect(toRoleAssessmentStatus("draft")).toBe(RoleAssessmentStatus.Draft);
+    expect(toRoleAssessmentStatus("active")).toBe(RoleAssessmentStatus.Active);
+    expect(toRoleAssessmentStatus("archived")).toBe(
+      RoleAssessmentStatus.Archived,
     );
   });
 
   test("treats anything unknown as a draft", () => {
-    expect(toAssessmentBriefStatus("nonsense")).toBe(
-      AssessmentBriefStatus.Draft,
+    expect(toRoleAssessmentStatus("nonsense")).toBe(
+      RoleAssessmentStatus.Draft,
     );
-    expect(toAssessmentBriefStatus("")).toBe(AssessmentBriefStatus.Draft);
+    expect(toRoleAssessmentStatus("")).toBe(RoleAssessmentStatus.Draft);
   });
 });

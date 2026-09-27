@@ -8,7 +8,7 @@ import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import { ASSESSMENT_RESENDABLE_STATUSES } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
@@ -83,12 +83,11 @@ type IsCellSendableInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// An assessment taken off the role, or one whose brief is a draft or archived,
-// can't be sent; nor can one the candidate still has open, a duplicate.
+// A draft or archived assessment can't be sent; nor can one the candidate
+// still has open, a duplicate.
 function isCellSendable({ roleAssessment, cell, leadStatus }: IsCellSendableInput): boolean {
   return (
-    roleAssessment.archivedAt === null &&
-    roleAssessment.brief.status === AssessmentBriefStatus.Active &&
+    roleAssessment.status === RoleAssessmentStatus.Active &&
     leadStatus === LeadStatus.Active &&
     (cell.assessment === null ||
       ASSESSMENT_RESENDABLE_STATUSES.includes(cell.assessment.status))
@@ -137,7 +136,7 @@ function CandidateAssessment({
       trigger={IssueAssessmentTrigger.Inline}
       targetKind={IssueAssessmentTargetKind.Lead}
       leads={[{ leadId, roleName, roleAssessments: [roleAssessment] }]}
-      initialBriefId={roleAssessment.brief.id}
+      initialRoleAssessmentId={roleAssessment.id}
     />
   ) : null;
 

@@ -7,7 +7,7 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 // /////////////////////////////////////////////
 
 /** Placeholder shaped like the Insights header, tiles, charts and list while the cohort loads. */
-export default function BriefInsightsLoading() {
+export default function RoleAssessmentInsightsLoading() {
   return (
     <div aria-busy="true" className="flex w-full flex-col gap-6">
       <span className="sr-only">Loading</span>

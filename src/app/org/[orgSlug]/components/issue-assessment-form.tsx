@@ -59,8 +59,8 @@ import {
 type IssueAssessmentFormBaseProps = {
   organizationId: string;
   trigger: IssueAssessmentTrigger;
-  /** Preselects an assessment by its brief, as a grid cell does for its own column. */
-  initialBriefId?: string;
+  /** Preselects an assessment, as a grid cell does for its own column. */
+  initialRoleAssessmentId?: string;
 };
 
 type IssueToLeadProps = IssueAssessmentFormBaseProps & {
@@ -224,13 +224,13 @@ function StartByPreview({
 // one has none. The role picker only shows when there is more than one to pick.
 /** Send one of a role's assessments to a candidate, opening a dialog to pick which. */
 export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
-  const { organizationId, trigger, initialBriefId = "" } = props;
+  const { organizationId, trigger, initialRoleAssessmentId = "" } = props;
   const router = useRouter();
   const timeZone = useLocalTimeZone();
   const targets = toTargetOptions(props);
   const [isOpen, setIsOpen] = useState(false);
   const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
-  const [briefId, setBriefId] = useState(initialBriefId);
+  const [roleAssessmentId, setRoleAssessmentId] = useState(initialRoleAssessmentId);
   const [dueAtLocal, setDueAtLocal] = useState("");
   const [invitationExpiresAtLocal, setInvitationExpiresAtLocal] = useState("");
   const [invitationMinLocal, setInvitationMinLocal] = useState("");
@@ -242,7 +242,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   const roleAssessments =
     targets.find((target) => target.id === targetId)?.roleAssessments ?? [];
   const selectedSettings = roleAssessments.find(
-    (entry) => entry.brief.id === briefId,
+    (entry) => entry.id === roleAssessmentId,
   )?.settings;
   const timedLimitMinutes =
     selectedSettings?.format === AssessmentFormat.Timed
@@ -273,14 +273,14 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   // An assessment picked for one role may not be on the next, so the pick resets.
   function handleTargetChange(nextTargetId: string) {
     setTargetId(nextTargetId);
-    setBriefId("");
+    setRoleAssessmentId("");
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (
       targetId === "" ||
-      briefId === "" ||
+      roleAssessmentId === "" ||
       invitationExpiresAtLocal === "" ||
       timeZone === null
     ) {
@@ -292,7 +292,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
 
     const deadlines = {
       organizationId,
-      briefId,
+      roleAssessmentId,
       dueAt:
         timedLimitMinutes !== null || dueAtLocal === ""
           ? null
@@ -314,7 +314,6 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
       } else {
         const result = await sendSearchAssessment({
           ...deadlines,
-          roleId: targetId,
           candidateProfileId: props.candidateProfileId,
         });
         if (!result.ok) {
@@ -331,7 +330,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
     }
 
     setIsOpen(false);
-    setBriefId(initialBriefId);
+    setRoleAssessmentId(initialRoleAssessmentId);
     setDueAtLocal("");
     setInvitationExpiresAtLocal("");
     setInvitationMinLocal("");
@@ -341,7 +340,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   if (targets.length === 0) {
     return (
       <p className="text-muted-foreground text-sm text-pretty">
-        Add an assessment with an active brief to the role to issue one.
+        Add an active assessment to the role to issue one.
       </p>
     );
   }
@@ -357,7 +356,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           <DialogHeader>
             <DialogTitle>Issue an assessment</DialogTitle>
             <DialogDescription>
-              The candidate is invited to build the brief. A private repository
+              The candidate is invited to build the assessment. A private repository
               is created once they accept.
             </DialogDescription>
           </DialogHeader>
@@ -385,19 +384,19 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           ) : null}
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-brief">Assessment</Label>
-            <Select value={briefId} onValueChange={setBriefId}>
-              <SelectTrigger id="assessment-brief" className="cursor-pointer">
+            <Label htmlFor="assessment-role-assessment">Assessment</Label>
+            <Select value={roleAssessmentId} onValueChange={setRoleAssessmentId}>
+              <SelectTrigger id="assessment-role-assessment" className="cursor-pointer">
                 <SelectValue placeholder="Choose an assessment" />
               </SelectTrigger>
               <SelectContent>
                 {roleAssessments.map((entry) => (
                   <SelectItem
                     key={entry.id}
-                    value={entry.brief.id}
+                    value={entry.id}
                     className="cursor-pointer"
                   >
-                    {entry.brief.title}
+                    {entry.title}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -472,7 +471,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
               disabled={
                 isSubmitting ||
                 targetId === "" ||
-                briefId === "" ||
+                roleAssessmentId === "" ||
                 invitationExpiresAtLocal === "" ||
                 timeZone === null
               }

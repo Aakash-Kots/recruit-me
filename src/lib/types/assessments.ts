@@ -1,5 +1,4 @@
 import type {
-  AssessmentBriefStatus,
   AssessmentClockState,
   AssessmentCollectionReason,
   AssessmentDeadlineJob,
@@ -28,6 +27,7 @@ import type {
   BriefEvalDistributions,
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import type { StatusTone } from "@/lib/enums/status";
 import type {
   AvailableWorkbenchDisclosure,
@@ -56,44 +56,6 @@ export type TemplateRepositoryCheck = {
   defaultBranch: string;
 };
 
-// Content only: how it is given out (format, time budget, environment, evals)
-// belongs to each role that hosts it.
-/** One brief as the list page renders it. */
-export type AssessmentBriefSummary = {
-  id: string;
-  title: string;
-  status: AssessmentBriefStatus;
-  stackTags: string[];
-  templateRepositoryFullName: string | null;
-  version: number;
-  /** Null until the brief has been issued at least once; editing then versions. */
-  firstIssuedAt: Date | null;
-  updatedAt: Date;
-};
-
-/** How many assessments a brief has been sent as, and how many of those are still live. */
-export type AssessmentBriefIssueCounts = {
-  issuedCount: number;
-  /** Not yet in a terminal status, matching the Live tab of the issued list. */
-  liveCount: number;
-};
-
-/** One brief as the workspace brief list renders it. */
-export type AssessmentBriefListItem = AssessmentBriefSummary &
-  AssessmentBriefIssueCounts;
-
-/** The counts shown on the Assessments section's Issued and Briefs tabs. */
-export type AssessmentTabCounts = {
-  issuedCount: number;
-  briefCount: number;
-};
-
-/** Everything the brief editor and the candidate preview read. */
-export type AssessmentBriefDetail = {
-  brief: AssessmentBriefSummary;
-  body: string;
-};
-
 // The six milestone timestamps, exactly the set the disclosure promises the
 // company can see. Null until the milestone is reached.
 /** When each stage of an assessment happened. */
@@ -119,12 +81,11 @@ export type AssessmentSummary = {
   id: string;
   leadId: string;
   status: AssessmentStatus;
-  briefId: string;
   /** The role assessment this attempt was issued from. */
   roleAssessmentId: string;
   briefTitle: string;
-  /** The brief version pinned when the assessment was issued. */
-  briefVersion: number;
+  /** The role assessment version pinned when the attempt was issued. */
+  roleAssessmentVersion: number;
   /** The role assessment's time budget, so active time can be read against it. */
   expectedHours: number;
   candidateName: string;
@@ -151,10 +112,10 @@ export type AssessmentBusinessDetail = {
   leadId: string;
   candidateProfileId: string;
   status: AssessmentStatus;
-  briefId: string;
+  roleAssessmentId: string;
   briefTitle: string;
-  briefVersion: number;
-  /** The role assessment's time budget, or null when the brief row is gone. */
+  roleAssessmentVersion: number;
+  /** The role assessment's time budget, or null when its row is gone. */
   expectedHours: number | null;
   candidateName: string;
   candidateImage: string | null;
@@ -870,7 +831,6 @@ export type InsertBriefSectionInput = {
 export type AssessBriefReadinessInput = {
   title: string;
   body: string;
-  roleCount: number;
 };
 
 /** One advisory checklist item for a brief. */
@@ -897,7 +857,7 @@ export type RoleAssessmentSettingsDraft = {
 /* Brief cohort insights types */
 // /////////////////////////////////////////////
 
-/** A brief's assessments, and the instant a lapsed invitation is judged at. */
+/** A role assessment's attempts, and the instant a lapsed invitation is judged at. */
 export type BucketCohortFunnelInput = {
   assessments: readonly AssessmentSummary[];
   now: Date;
@@ -962,10 +922,11 @@ export type BriefInsightsUrlState = {
   sort: BriefCohortSort;
 };
 
-/** Everything a brief's Insights tab reads, for one version or all of them. */
+/** Everything a role assessment's Insights tab reads, for one version or all of them. */
 export type BriefCohortInsights = {
-  brief: AssessmentBriefSummary;
-  /** Every version the brief was issued at, oldest first, whatever version is in view. */
+  roleAssessment: RoleAssessmentSummary;
+  roleName: string;
+  /** Every version the role assessment was issued at, oldest first, whatever version is in view. */
   versions: BriefVersionOption[];
   /** The version in view, or null for all versions. */
   version: number | null;

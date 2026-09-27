@@ -10,19 +10,20 @@ import {
   LEAD_ASSESSMENT_MILESTONE_LABELS,
   LEAD_STATUS_LABELS,
 } from "@/lib/constants/leads";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotToolName } from "@/lib/enums/copilot";
 import { LeadTimelineEntryKind } from "@/lib/enums/leads";
 import { toComparableText } from "@/lib/helpers/common/to-comparable-text";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import {
   compareInputSchema,
-  copilotBriefInputSchema,
   copilotCandidateInputSchema,
   copilotLeadInputSchema,
+  copilotRoleAssessmentInputSchema,
   getRoleInputSchema,
   listAssessmentsInputSchema,
-  listBriefsInputSchema,
   listCandidatesInputSchema,
+  listRoleAssessmentsInputSchema,
   listRolesInputSchema,
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
@@ -30,8 +31,6 @@ import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { WorkspaceCandidateLead } from "@/lib/types/candidates";
 import type {
   CopilotAssessmentList,
-  CopilotBriefDetail,
-  CopilotBriefRow,
   CopilotCandidateAssessment,
   CopilotCandidateDetail,
   CopilotCandidateLead,
@@ -40,13 +39,13 @@ import type {
   CopilotComparison,
   CopilotLeadDetail,
   CopilotLeadTimelineRow,
+  CopilotRoleAssessmentDetail,
+  CopilotRoleAssessmentRow,
   CopilotRoleDetail,
   CopilotRoleRow,
 } from "@/lib/types/copilot";
 import type { LeadTimelineEntry } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { listBriefs } from "@/server/services/assessment-briefs/list-briefs";
-import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
 import { listLeadAssessments } from "@/server/services/assessments/list-lead-assessments";
 import { listOrganizationAssessments } from "@/server/services/assessments/list-organization-assessments";
 import { listWorkspaceCandidates } from "@/server/services/candidates/list-workspace-candidates";
@@ -57,8 +56,10 @@ import {
   loadCandidateResumeForOrganization,
   type OrganizationCandidateResume,
 } from "@/server/services/resume/load-candidate-resume-for-organization";
-import { readBriefRoles } from "@/server/services/roles/helpers";
+import { readRoleAssessments } from "@/server/services/roles/helpers";
+import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 import { listRoles } from "@/server/services/roles/list-roles";
+import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { loadRoleCandidates } from "@/server/services/roles/load-role-candidates";
 
 // /////////////////////////////////////////////
@@ -111,7 +112,7 @@ function toCandidateAssessment(
   return {
     assessmentId: entry.id,
     leadId: entry.leadId,
-    briefTitle: entry.briefTitle,
+    title: entry.briefTitle,
     status: entry.status,
     dueAt: entry.dueAt?.toISOString() ?? null,
     isOverdue: entry.isOverdue,
@@ -254,7 +255,7 @@ function toTimelineRow(entry: LeadTimelineEntry): CopilotLeadTimelineRow {
 
 // Each read projects its page's payload down to what the model needs, since the pages
 // carry far more than a tool result fits; they also yield a proposal's target ids.
-/** The read-only tools over the workspace's roles, leads, briefs, candidates and assessments. */
+/** The read-only tools over the workspace's roles, role assessments, leads, candidates and assessments. */
 export function buildWorkspaceTools({
   organizationId,
   actorUserId,
@@ -265,26 +266,40 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListRoles,
       description:
-        "List this workspace's roles with their status, category and active lead count, newest first. Pass a status to see only open or closed roles.",
+        "List this workspace's roles with their status, category, active lead count and the draft and active assessments each hosts (with their roleAssessmentId), newest first. Pass a status to see only open or closed roles.",
       inputSchema: listRolesInputSchema,
       execute: async (input): Promise<CopilotRoleRow[]> => {
-        const roles = await listRoles({ organizationId, actorUserId, database });
-        return roles
-          .filter((entry) => input.status === null || entry.status === input.status)
-          .map((entry) => ({
-            roleId: entry.id,
-            name: entry.name,
-            category: entry.category,
-            status: entry.status,
-            activeLeadCount: entry.activeLeadCount,
-            createdAt: entry.createdAt.toISOString(),
-          }));
+        const roles = (
+          await listRoles({ organizationId, actorUserId, database })
+        ).filter((entry) => input.status === null || entry.status === input.status);
+        const hosted = await listRoleAssessments({
+          organizationId,
+          actorUserId,
+          roleIds: roles.map((entry) => entry.id),
+          database,
+        });
+        const byRoleId = new Map(
+          hosted.map((entry) => [entry.roleId, entry.roleAssessments]),
+        );
+        return roles.map((entry) => ({
+          roleId: entry.id,
+          name: entry.name,
+          category: entry.category,
+          status: entry.status,
+          activeLeadCount: entry.activeLeadCount,
+          assessments: (byRoleId.get(entry.id) ?? []).map((summary) => ({
+            roleAssessmentId: summary.id,
+            title: summary.title,
+            status: summary.status,
+          })),
+          createdAt: entry.createdAt.toISOString(),
+        }));
       },
     }),
     defineTool({
       name: CopilotToolName.GetRole,
       description:
-        "Read one role: the assessments it gives out, each a brief with how the role sends it (format, time budget, days to submit, environment, evals; only its active ones can be issued to its leads, archived ones just keep what was already sent), and its candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
+        "Read one role: the assessments it hosts, each with its roleAssessmentId, status and how the role sends it (format, time budget, days to submit, environment, evals; only its active ones can be issued to its leads, archived ones just keep what was already sent), and its candidates, most recently added first, each with their lead id, decision (active, hired, rejected, withdrawn) and every assessment issued to them with its status. Use it to find a lead's id before proposing a change. Pass a status to see only candidates with that decision.",
       inputSchema: getRoleInputSchema,
       execute: async (input): Promise<CopilotRoleDetail> => {
         const { role, roleAssessments, candidates } = await loadRoleCandidates({
@@ -298,11 +313,10 @@ export function buildWorkspaceTools({
           name: role.name,
           status: role.status,
           assessments: roleAssessments.map((entry) => ({
-            briefId: entry.brief.id,
-            title: entry.brief.title,
-            status: entry.brief.status,
+            roleAssessmentId: entry.id,
+            title: entry.title,
+            status: entry.status,
             settings: entry.settings,
-            isArchived: entry.archivedAt !== null,
           })),
           candidates: candidates
             .filter((entry) => input.status === null || entry.status === input.status)
@@ -313,7 +327,7 @@ export function buildWorkspaceTools({
               status: entry.status,
               assessments: entry.assessments.map((summary) => ({
                 assessmentId: summary.id,
-                briefTitle: summary.briefTitle,
+                title: summary.briefTitle,
                 status: summary.status,
               })),
               addedAt: entry.createdAt.toISOString(),
@@ -359,7 +373,7 @@ export function buildWorkspaceTools({
             .filter((entry) => !ASSESSMENT_TERMINAL_STATUSES.includes(entry.status))
             .map((entry) => ({
               assessmentId: entry.id,
-              briefTitle: entry.briefTitle,
+              title: entry.briefTitle,
               status: entry.status,
               dueAt: entry.dueAt?.toISOString() ?? null,
             })),
@@ -367,49 +381,58 @@ export function buildWorkspaceTools({
       },
     }),
     defineTool({
-      name: CopilotToolName.ListBriefs,
+      name: CopilotToolName.ListRoleAssessments,
       description:
-        "List this workspace's assessment briefs with their status and how many times each has been issued. A brief is content only; how a role gives it out is on the role, which get_role shows. Only an active brief on the lead's role can be issued. Pass a status to filter.",
-      inputSchema: listBriefsInputSchema,
-      execute: async (input): Promise<CopilotBriefRow[]> => {
-        const briefs = await listBriefs({ organizationId, actorUserId, database });
-        return briefs
+        "List the assessments one role hosts, or every role's, with their role, status, version and stack. Each belongs to exactly one role, and only an active one can be issued to that role's leads. Archived ones are left out unless you ask for them by status.",
+      inputSchema: listRoleAssessmentsInputSchema,
+      execute: async (input): Promise<CopilotRoleAssessmentRow[]> => {
+        const roles = (
+          await listRoles({ organizationId, actorUserId, database })
+        ).filter((entry) => input.roleId === null || entry.id === input.roleId);
+        const roleNames = new Map(roles.map((entry) => [entry.id, entry.name]));
+        const rows = await readRoleAssessments({
+          organizationId,
+          roleIds: [...roleNames.keys()],
+          includeArchived: input.status === RoleAssessmentStatus.Archived,
+          database,
+        });
+        return rows
           .filter((entry) => input.status === null || entry.status === input.status)
           .map((entry) => ({
-            briefId: entry.id,
+            roleAssessmentId: entry.id,
+            roleId: entry.roleId,
+            roleName: roleNames.get(entry.roleId) ?? "",
             title: entry.title,
             status: entry.status,
-            issuedCount: entry.issuedCount,
-            liveCount: entry.liveCount,
+            version: entry.version,
+            stackTags: entry.stackTags,
           }));
       },
     }),
     defineTool({
-      name: CopilotToolName.GetBrief,
+      name: CopilotToolName.GetRoleAssessment,
       description:
-        "Read one assessment brief: its status, stack, template repository, the roles it is on, whether it has been sent (so an edit makes a new version) and the start of its body.",
-      inputSchema: copilotBriefInputSchema,
-      execute: async (input): Promise<CopilotBriefDetail> => {
-        const detail = await loadBrief({
+        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals), whether it has been sent (so a content edit makes a new version) and its brief body.",
+      inputSchema: copilotRoleAssessmentInputSchema,
+      execute: async (input): Promise<CopilotRoleAssessmentDetail> => {
+        const detail = await loadRoleAssessment({
           organizationId,
           actorUserId,
-          briefId: input.briefId,
-          database,
-        });
-        const roles = await readBriefRoles({
-          organizationId,
-          briefId: detail.brief.id,
+          roleAssessmentId: input.roleAssessmentId,
           database,
         });
         return {
-          briefId: detail.brief.id,
-          title: detail.brief.title,
-          status: detail.brief.status,
-          stackTags: detail.brief.stackTags,
-          templateRepositoryFullName: detail.brief.templateRepositoryFullName,
-          version: detail.brief.version,
-          isIssued: detail.brief.firstIssuedAt !== null,
-          roles,
+          roleAssessmentId: detail.roleAssessment.id,
+          roleId: detail.roleAssessment.roleId,
+          roleName: detail.roleName,
+          title: detail.roleAssessment.title,
+          status: detail.roleAssessment.status,
+          stackTags: detail.roleAssessment.stackTags,
+          templateRepositoryFullName:
+            detail.roleAssessment.templateRepositoryFullName,
+          version: detail.roleAssessment.version,
+          isIssued: detail.roleAssessment.firstIssuedAt !== null,
+          settings: detail.roleAssessment.settings,
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),
           bodyTruncated: detail.body.length > COPILOT_BRIEF_BODY_MAX_CHARS,
         };
@@ -527,14 +550,14 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListAssessments,
       description:
-        "List this workspace's assessments, most recent activity first, each with its candidate, brief, status, environment, due date and submission time. Filter by status, brief, or activity in the last N days.",
+        "List this workspace's assessments, most recent activity first, each with its candidate, title, status, environment, due date and submission time. Filter by status, role assessment, or activity in the last N days.",
       inputSchema: listAssessmentsInputSchema,
       execute: async (input): Promise<CopilotAssessmentList> => {
         const assessments = await listOrganizationAssessments({
           organizationId,
           actorUserId,
           status: input.status ?? undefined,
-          briefId: input.briefId ?? undefined,
+          roleAssessmentId: input.roleAssessmentId ?? undefined,
           updatedSince:
             input.updatedWithinDays === null
               ? undefined
@@ -550,7 +573,7 @@ export function buildWorkspaceTools({
             assessmentId: entry.id,
             leadId: entry.leadId,
             candidateName: entry.candidateName,
-            briefTitle: entry.briefTitle,
+            title: entry.briefTitle,
             status: entry.status,
             environment: entry.environment,
             dueAt: entry.dueAt?.toISOString() ?? null,

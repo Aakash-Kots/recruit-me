@@ -1,4 +1,4 @@
-import { BriefInsightsReveal } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/insights/components/brief-insights-reveal";
+import { BriefInsightsReveal } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-insights-reveal";
 import {
   BRIEF_COHORT_SEGMENT_LABELS,
   BRIEF_FUNNEL_OUTCOME_LABELS,
