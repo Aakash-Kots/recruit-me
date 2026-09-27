@@ -1,3 +1,4 @@
+import { readReasoningLineKey } from "@/lib/helpers/assessment-evals/read-reasoning-line-key";
 import type {
   GroupReasoningChunksIntoWindowsInput,
   ReasoningWindow,
@@ -29,13 +30,6 @@ function measureLines(lines: readonly string[]): number {
   return lines.reduce((total, line) => total + line.length + LINE_SEPARATOR.length, 0);
 }
 
-// Every slice line opens with its `[key] `, and a line holds no newline, so a
-// line's key is read straight off its front.
-/** The evidence key a rendered slice line opens with. */
-function readLineKey(line: string): string {
-  return line.slice(1, line.indexOf("] "));
-}
-
 /** Split lines greedily into runs that each fit the budget, never splitting a line. */
 function splitLinesToFit(lines: readonly string[], maxChars: number): string[][] {
   return lines.reduce<string[][]>((runs, line) => {
@@ -58,13 +52,24 @@ function packPieces(pieces: readonly WindowPiece[], maxChars: number): WindowPie
   }, []);
 }
 
-/** A packed run of lines as the window a digest call reads. */
-function toReasoningWindow(piece: WindowPiece): ReasoningWindow {
+/** The key a packed run of lines opens with. */
+function readPieceKey(piece: WindowPiece | undefined): string | null {
+  const firstLine = piece?.lines[0];
+  return firstLine === undefined ? null : readReasoningLineKey(firstLine);
+}
+
+/** A packed run of lines as the window a digest call reads, linked to the run after it. */
+function toReasoningWindow(
+  piece: WindowPiece,
+  index: number,
+  pieces: readonly WindowPiece[],
+): ReasoningWindow {
   return {
-    key: readLineKey(piece.lines[0] ?? ""),
+    key: readPieceKey(piece) ?? "",
     text: piece.lines.join(LINE_SEPARATOR),
-    shownKeys: new Set(piece.lines.map(readLineKey)),
+    shownKeys: new Set(piece.lines.map(readReasoningLineKey)),
     continuesTurn: piece.continuesTurn,
+    nextKey: readPieceKey(pieces[index + 1]),
   };
 }
 
@@ -72,9 +77,8 @@ function toReasoningWindow(piece: WindowPiece): ReasoningWindow {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Whole chunks, each about one prompt's turn, are packed together so a window
-// rarely cuts a turn; a turn too long for any window is split at line breaks.
-// Nothing is dropped unless the session outgrows the window cap.
+// Whole turns are packed so a window rarely cuts one; windows are linked before the
+// cap trims, so a kept window ends where the next began, omitted or not.
 /** Group a session's chunks into windows under the size cap, keeping every line up to the window cap. */
 export function groupReasoningChunksIntoWindows({
   chunks,

@@ -5,13 +5,19 @@ import {
 } from "@/lib/constants/assessment-evals";
 import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
 import { LlmCallStage } from "@/lib/enums/ai";
+import { AiCollaborationWindowDigestOutcome } from "@/lib/enums/assessment-evals";
 import { buildWindowDigestMessages } from "@/lib/helpers/assessment-evals/build-window-digest-messages";
 import { verifySessionDigestCitations } from "@/lib/helpers/assessment-evals/verify-session-digest-citations";
 import { aiCollaborationWindowDigestSchema } from "@/lib/schemas";
-import type { RejectedEvidenceKey } from "@/lib/types/assessment-evals";
+import type {
+  AiCollaborationSessionWatermark,
+  AiCollaborationWindowBounds,
+  RejectedEvidenceKey,
+} from "@/lib/types/assessment-evals";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { loadAiCollaborationSessionWindows } from "@/server/services/assessment-evals/load-ai-collaboration-session-windows";
+import { loadAiCollaborationWindow } from "@/server/services/assessment-evals/load-ai-collaboration-window";
 import { storeAiCollaborationDigest } from "@/server/services/assessment-evals/store-ai-collaboration-digest";
 
 // /////////////////////////////////////////////
@@ -23,7 +29,12 @@ type DigestAiCollaborationWindowInput = {
   attempt: number;
   assessmentId: string;
   agentSessionId: string;
-  windowKey: string;
+  watermark: AiCollaborationSessionWatermark;
+  bounds: AiCollaborationWindowBounds;
+  /** 1-based, among the windows the list kept. */
+  windowNumber: number;
+  windowCount: number;
+  omittedWindowCount: number;
   database?: DbOrTransaction;
 };
 
@@ -31,33 +42,46 @@ type DigestAiCollaborationWindowInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The windows are re-rendered here rather than passed in, so no session text
-// enters run state. Citations are checked against this window's lines only; a
-// digest whose every item lost its citations earns one retry naming them.
-/** Condense one window of a session into a stored digest citing its lines; false when none could be kept. */
+// Only the window's own rows are read; a render that no longer matches its bounds
+// falls back to the whole session under the same watermark.
+/** Condense one window of a session into a stored digest citing its lines, and say how it went. */
 export async function digestAiCollaborationWindow({
   runId,
   attempt,
   assessmentId,
   agentSessionId,
-  windowKey,
+  watermark,
+  bounds,
+  windowNumber,
+  windowCount,
+  omittedWindowCount,
   database = db,
-}: DigestAiCollaborationWindowInput): Promise<boolean> {
-  const { windows, omittedWindowCount } = await loadAiCollaborationSessionWindows({
+}: DigestAiCollaborationWindowInput): Promise<AiCollaborationWindowDigestOutcome> {
+  const boundedWindow = await loadAiCollaborationWindow({
     assessmentId,
     agentSessionId,
+    watermark,
+    bounds,
     database,
   });
-  const ordinal = windows.findIndex((window) => window.key === windowKey);
-  const window = windows[ordinal];
-  if (window === undefined) return false;
+  const window =
+    boundedWindow ??
+    (
+      await loadAiCollaborationSessionWindows({
+        assessmentId,
+        agentSessionId,
+        watermark,
+        database,
+      })
+    ).windows.find((candidate) => candidate.key === bounds.key);
+  if (window === undefined) return AiCollaborationWindowDigestOutcome.WindowNotFound;
 
   let retry: RejectedEvidenceKey[] | null = null;
   for (let callAttempt = 1; callAttempt <= ASSESSMENT_EVAL_CITATION_ATTEMPTS; callAttempt += 1) {
     const { messages, shownKeys } = buildWindowDigestMessages({
       window,
-      windowNumber: ordinal + 1,
-      windowCount: windows.length,
+      windowNumber,
+      windowCount,
       omittedWindowCount,
       retry,
     });
@@ -84,17 +108,19 @@ export async function digestAiCollaborationWindow({
         attempt,
         assessmentId,
         agentSessionId,
-        window: { key: window.key, ordinal },
+        window: { key: window.key, ordinal: windowNumber - 1 },
         modelId: completion.servingModel,
         providerSlug: completion.servingProvider,
         digest: verification.digest,
         sourceCharCount: window.text.length,
         database,
       });
-      return true;
+      return boundedWindow === null
+        ? AiCollaborationWindowDigestOutcome.DigestedFromFullLoad
+        : AiCollaborationWindowDigestOutcome.Digested;
     }
 
     retry = verification.rejected;
   }
-  return false;
+  return AiCollaborationWindowDigestOutcome.CitationsRejected;
 }

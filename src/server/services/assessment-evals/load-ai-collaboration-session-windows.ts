@@ -1,20 +1,19 @@
-import { and, asc, between, eq, isNull } from "drizzle-orm";
-import {
-  ASSESSMENT_EVAL_AI_MAX_WINDOWS_PER_SESSION,
-  ASSESSMENT_EVAL_AI_SESSION_CHUNK_CHARS,
-  ASSESSMENT_EVAL_AI_WINDOW_MAX_CHARS,
-} from "@/lib/constants/assessment-evals";
+import { and, eq } from "drizzle-orm";
 import { NotFoundError } from "@/lib/errors/common";
-import { groupReasoningChunksIntoWindows } from "@/lib/helpers/assessment-evals/group-reasoning-chunks-into-windows";
-import { buildReasoningSlice } from "@/lib/helpers/workbench/build-reasoning-slice";
-import type { ReasoningWindowGroup } from "@/lib/types/assessment-evals";
-import type { ReasoningSliceEvent } from "@/lib/types/workbench";
+import { AgentTranscriptEntryKind } from "@/lib/enums/workbench";
+import { renderAiCollaborationSessionWindows } from "@/lib/helpers/assessment-evals/render-ai-collaboration-session-windows";
+import { toRecordedBefore } from "@/lib/helpers/assessment-evals/to-reasoning-window-range";
+import type {
+  AiCollaborationSessionWatermark,
+  AiCollaborationSessionWindows,
+} from "@/lib/types/assessment-evals";
 import { db, type DbOrTransaction } from "@/server/db/client";
+import { assessmentAgentSession } from "@/server/db/schema";
 import {
-  assessmentAgentMessage,
-  assessmentAgentSession,
-  assessmentSessionEvent,
-} from "@/server/db/schema";
+  readAiCollaborationMessages,
+  readAiCollaborationSessionEvents,
+  readAiCollaborationWorktreeEvents,
+} from "@/server/services/assessment-evals/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -23,36 +22,24 @@ import {
 type LoadAiCollaborationSessionWindowsInput = {
   assessmentId: string;
   agentSessionId: string;
+  /** The watermark the windows were listed under; nothing recorded after it is read. */
+  watermark?: AiCollaborationSessionWatermark;
   database?: DbOrTransaction;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const SESSION_EVENT_COLUMNS = {
-  id: assessmentSessionEvent.id,
-  kind: assessmentSessionEvent.kind,
-  worktreeId: assessmentSessionEvent.worktreeId,
-  agentSessionId: assessmentSessionEvent.agentSessionId,
-  payload: assessmentSessionEvent.payload,
-  occurredAt: assessmentSessionEvent.occurredAt,
-  receivedAt: assessmentSessionEvent.receivedAt,
 };
 
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
-// Diff views, terminal commands and saves carry no session id, so the ones in the
-// session's worktree while it ran are read alongside it: they are how a candidate
-// checks the agent's work. Rendered deterministically, so every step agrees on the windows.
-/** Load one agent session's activity as full-detail windows, each with the keys it shows. */
+// Worktree events across the session's span are how a candidate checks the agent's
+// work. Digest steps read under the returned watermark, so late rows can't shift a window.
+/** Load one agent session's activity as full-detail windows, with their bounds and watermark. */
 export async function loadAiCollaborationSessionWindows({
   assessmentId,
   agentSessionId,
+  watermark,
   database = db,
-}: LoadAiCollaborationSessionWindowsInput): Promise<ReasoningWindowGroup> {
+}: LoadAiCollaborationSessionWindowsInput): Promise<AiCollaborationSessionWindows> {
   const [session] = await database
     .select({ worktreeId: assessmentAgentSession.worktreeId })
     .from(assessmentAgentSession)
@@ -67,65 +54,51 @@ export async function loadAiCollaborationSessionWindows({
     throw new NotFoundError(`Agent session ${agentSessionId} not found`);
   }
 
-  const [messages, sessionEventRows] = await Promise.all([
-    database
-      .select({
-        agentSessionId: assessmentAgentMessage.agentSessionId,
-        ordinal: assessmentAgentMessage.ordinal,
-        occurredAt: assessmentAgentMessage.occurredAt,
-        entry: assessmentAgentMessage.payload,
-      })
-      .from(assessmentAgentMessage)
-      .where(eq(assessmentAgentMessage.agentSessionId, agentSessionId))
-      .orderBy(asc(assessmentAgentMessage.ordinal)),
-    database
-      .select(SESSION_EVENT_COLUMNS)
-      .from(assessmentSessionEvent)
-      .where(
-        and(
-          eq(assessmentSessionEvent.assessmentId, assessmentId),
-          eq(assessmentSessionEvent.agentSessionId, agentSessionId),
-        ),
-      )
-      .orderBy(asc(assessmentSessionEvent.occurredAt)),
+  const filter = {
+    occurredFrom: null,
+    occurredBefore: null,
+    recordedBefore: watermark === undefined ? null : toRecordedBefore(watermark),
+  };
+  const [messages, sessionEvents] = await Promise.all([
+    readAiCollaborationMessages({ agentSessionId, ...filter, database }),
+    readAiCollaborationSessionEvents({ assessmentId, agentSessionId, ...filter, database }),
   ]);
 
-  const times = [
+  const sessionTimes = [
     ...messages.map((message) => message.occurredAt.getTime()),
-    ...sessionEventRows.map((event) => event.occurredAt.getTime()),
+    ...sessionEvents.map((event) => event.occurredAt.getTime()),
   ];
-  const worktreeEventRows =
-    times.length === 0
-      ? []
-      : await database
-          .select(SESSION_EVENT_COLUMNS)
-          .from(assessmentSessionEvent)
-          .where(
-            and(
-              eq(assessmentSessionEvent.assessmentId, assessmentId),
-              eq(assessmentSessionEvent.worktreeId, session.worktreeId),
-              isNull(assessmentSessionEvent.agentSessionId),
-              between(
-                assessmentSessionEvent.occurredAt,
-                new Date(Math.min(...times)),
-                new Date(Math.max(...times)),
-              ),
-            ),
-          )
-          .orderBy(asc(assessmentSessionEvent.occurredAt));
+  if (sessionTimes.length === 0) {
+    return { windows: [], omittedWindowCount: 0, bounds: [], watermark: null };
+  }
+  // Reduced rather than spread into Math.min, which a long session would overflow.
+  const spanStart = sessionTimes.reduce((earliest, time) => Math.min(earliest, time));
+  const spanEnd = sessionTimes.reduce((latest, time) => Math.max(latest, time));
 
-  // The one cast, as the reasoning slice makes it: ingest validated every
-  // payload against the per-kind union the column type cannot narrow into.
-  const events = [...sessionEventRows, ...worktreeEventRows] as unknown as ReasoningSliceEvent[];
-  const slice = buildReasoningSlice({
-    events,
-    messages,
-    chunkMaxChars: ASSESSMENT_EVAL_AI_SESSION_CHUNK_CHARS,
+  const worktreeEvents = await readAiCollaborationWorktreeEvents({
+    assessmentId,
+    worktreeId: session.worktreeId,
+    spanStart: new Date(spanStart),
+    spanEnd: new Date(spanEnd),
+    ...filter,
+    database,
   });
+  const events = [...sessionEvents, ...worktreeEvents];
 
-  return groupReasoningChunksIntoWindows({
-    chunks: slice.chunks,
-    windowMaxChars: ASSESSMENT_EVAL_AI_WINDOW_MAX_CHARS,
-    maxWindows: ASSESSMENT_EVAL_AI_MAX_WINDOWS_PER_SESSION,
-  });
+  const recordedThrough = [
+    ...messages.map((message) => message.createdAt.getTime()),
+    ...events.map((event) => event.receivedAt.getTime()),
+  ].reduce((latest, time) => Math.max(latest, time));
+  return {
+    ...renderAiCollaborationSessionWindows({ events, messages }),
+    watermark: {
+      worktreeId: session.worktreeId,
+      spanStartAt: new Date(spanStart).toISOString(),
+      spanEndAt: new Date(spanEnd).toISOString(),
+      recordedThroughAt: new Date(recordedThrough).toISOString(),
+      hasTranscriptToolCalls: messages.some(
+        ({ entry }) => entry.kind === AgentTranscriptEntryKind.ToolUse,
+      ),
+    },
+  };
 }
