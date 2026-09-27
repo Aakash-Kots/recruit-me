@@ -1,5 +1,5 @@
-import { EvidenceKeyRejection } from "@/lib/enums/assessment-evals";
-import { parseEvalEvidenceKey } from "@/lib/helpers/assessment-evals/to-eval-evidence-key";
+import type { EvidenceKeyRejection } from "@/lib/enums/assessment-evals";
+import { classifyEvidenceKey } from "@/lib/helpers/assessment-evals/classify-evidence-key";
 import type { EvidenceKeyCitation } from "@/lib/schemas";
 import type {
   EvidenceKeyCitationVerification,
@@ -32,14 +32,7 @@ export function verifyEvidenceKeyCitations<TKey extends string>({
   const check = (keys: EvidenceKeyCitation[]): KeyCheck[] =>
     keys.map((key) => ({
       key,
-      rejection:
-        parseEvalEvidenceKey(key) === null
-          ? EvidenceKeyRejection.Malformed
-          : !shownKeys.has(key)
-            ? EvidenceKeyRejection.NotShown
-            : unresolvedKeys.has(key)
-              ? EvidenceKeyRejection.Unresolved
-              : null,
+      rejection: classifyEvidenceKey({ key, shownKeys, unresolvedKeys }),
     }));
   const validOf = (checks: KeyCheck[]): EvidenceKeyCitation[] =>
     checks.flatMap((entry) => (entry.rejection === null ? [entry.key] : []));

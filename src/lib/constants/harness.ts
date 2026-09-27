@@ -312,6 +312,10 @@ export const HARNESS_WORKTREE_SLUG_PREFIX = "w-";
 /** The branch a harness worktree row records while its HEAD is detached. */
 export const HARNESS_DETACHED_BRANCH_NAME = "(detached)";
 
+/** The first disclosure whose committed hooks record the agent's file edits in the edit ledger. */
+export const HARNESS_EDIT_LEDGER_SINCE_DISCLOSURE_VERSION =
+  AssessmentDisclosureVersion.V6;
+
 /** The first disclosure whose committed hooks snapshot the working tree at each turn edge. */
 export const HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION =
   AssessmentDisclosureVersion.V7;

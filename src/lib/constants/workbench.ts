@@ -614,6 +614,20 @@ export const WORKBENCH_REASONING_PROMPT_MAX_CHARS = 2_000;
 /** The most characters of one assistant message echoed into the slice. */
 export const WORKBENCH_REASONING_ASSISTANT_MAX_CHARS = 600;
 
+/** The most characters of one prompt a full-detail slice echoes. */
+export const WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS = 8_000;
+
+/** The most characters of one assistant message a full-detail slice echoes. */
+export const WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS = 4_000;
+
+/** The most characters of a tool's input (a command, a pattern) a full-detail slice echoes. */
+export const WORKBENCH_REASONING_FULL_TOOL_INPUT_MAX_CHARS = 400;
+
+// Head and tail are both kept: a test run's verdict and a stack trace's cause
+// sit at opposite ends of the output.
+/** The most characters of a failed or shell tool's output a full-detail slice echoes. */
+export const WORKBENCH_REASONING_FULL_TOOL_OUTPUT_MAX_CHARS = 600;
+
 /** The most nodes one cumulative graph may hold before new ones are refused. */
 export const WORKBENCH_REASONING_MAX_NODES = 150;
 

@@ -1,12 +1,17 @@
 import { describe, expect, test } from "vitest";
 import {
+  AgentSystemNoteKind,
+  AgentTranscriptEntryKind,
   AssessmentSessionEventKind,
+  ReasoningSliceDetail,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { buildReasoningSlice } from "@/lib/helpers/workbench/build-reasoning-slice";
+import type { AgentTranscriptEntry } from "@/lib/schemas";
 import type {
   BuildReasoningSliceInput,
   ReasoningSliceEvent,
+  ReasoningSliceMessage,
 } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -107,6 +112,40 @@ const terminalCommand = (
     payload: { command, commandTruncated: false, exitCode: 0, durationMs: 5 },
   });
 
+const message = (
+  ordinal: number,
+  seconds: number,
+  entry: AgentTranscriptEntry,
+): ReasoningSliceMessage => ({
+  agentSessionId: "sess_1",
+  ordinal,
+  occurredAt: at(seconds),
+  entry,
+});
+
+const bashCall = (ordinal: number, seconds: number, command: string): ReasoningSliceMessage =>
+  message(ordinal, seconds, {
+    kind: AgentTranscriptEntryKind.ToolUse,
+    toolUseId: `tu_${ordinal}`,
+    toolName: "Bash",
+    toolKind: WorkbenchToolKind.Bash,
+    detail: { toolKind: WorkbenchToolKind.Bash, command, description: null },
+  });
+
+const toolResult = (
+  ordinal: number,
+  seconds: number,
+  toolUseId: string,
+  input: { isError: boolean; output: string },
+): ReasoningSliceMessage =>
+  message(ordinal, seconds, {
+    kind: AgentTranscriptEntryKind.ToolResult,
+    toolUseId,
+    isError: input.isError,
+    output: { text: input.output, omittedChars: 0 },
+    durationMs: 5,
+  });
+
 const sliceOf = (
   events: ReasoningSliceEvent[],
   priorLastNodeEndedAt: string | null = null,
@@ -202,5 +241,88 @@ describe("buildReasoningSlice", () => {
     expect(result.chunks[0]?.key).toBe("E:pa");
     expect(result.chunks[1]?.key).toBe("E:pb");
     expect(result.chunks[2]?.key).toBe("E:pc");
+  });
+
+  test("splits at every prompt past a smaller chunk cap when one is given", () => {
+    const events = [
+      prompt("pa", 0, "first"),
+      terminalCommand("ta", 1, "x".repeat(200)),
+      prompt("pb", 2, "second"),
+      terminalCommand("tb", 3, "x".repeat(200)),
+      prompt("pc", 4, "third"),
+    ];
+
+    expect(buildReasoningSlice(sliceOf(events)).chunks).toHaveLength(1);
+    const result = buildReasoningSlice({ ...sliceOf(events), chunkMaxChars: 100 });
+    expect(result.chunks.map((chunk) => chunk.key)).toEqual([
+      "E:pa",
+      "E:pb",
+      "E:pc",
+    ]);
+  });
+
+  test("renders a full slice's tool calls with their targets and failures", () => {
+    const messages = [
+      message(0, 0, {
+        kind: AgentTranscriptEntryKind.ToolUse,
+        toolUseId: "tu_edit",
+        toolName: "Edit",
+        toolKind: WorkbenchToolKind.FileEdit,
+        detail: {
+          toolKind: WorkbenchToolKind.FileEdit,
+          path: "src/queue.ts",
+          oldText: "a\nb",
+          newText: "a\nb\nc",
+        },
+      }),
+      bashCall(1, 1, "bun test"),
+      toolResult(2, 2, "tu_1", { isError: true, output: "1 failing\nexpected 3" }),
+    ];
+
+    const text = buildReasoningSlice({
+      ...sliceOf([]),
+      messages,
+      detail: ReasoningSliceDetail.Full,
+    })
+      .chunks.map((chunk) => chunk.text)
+      .join("\n");
+
+    expect(text).toContain("[M:sess_1#0] agent ran Edit: src/queue.ts (−2/+3 lines)");
+    expect(text).toContain("[M:sess_1#1] agent ran Bash: bun test → failed: 1 failing expected 3");
+    expect(text).not.toContain("M:sess_1#2");
+  });
+
+  test("drops a full slice's name-only tool events where the transcript has the calls", () => {
+    const input = {
+      ...sliceOf([toolUse("u1", 0)]),
+      messages: [bashCall(0, 0, "ls")],
+    };
+
+    const full = buildReasoningSlice({ ...input, detail: ReasoningSliceDetail.Full })
+      .chunks.map((chunk) => chunk.text)
+      .join("\n");
+
+    expect(full).toBe("[M:sess_1#0] agent ran Bash: ls");
+    expect(buildReasoningSlice(input).chunks.map((chunk) => chunk.text).join("\n")).toBe(
+      "[E:u1] agent ran Bash",
+    );
+  });
+
+  test("keeps a compaction summary only in a full slice", () => {
+    const input = {
+      ...sliceOf([]),
+      messages: [
+        message(0, 0, {
+          kind: AgentTranscriptEntryKind.SystemNote,
+          note: AgentSystemNoteKind.ContextCompacted,
+          detail: "Built the queue; retries next.",
+        }),
+      ],
+    };
+
+    expect(buildReasoningSlice(input).chunks).toHaveLength(0);
+    expect(
+      buildReasoningSlice({ ...input, detail: ReasoningSliceDetail.Full }).chunks[0]?.text,
+    ).toBe("[M:sess_1#0] context compacted: Built the queue; retries next.");
   });
 });

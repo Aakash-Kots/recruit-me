@@ -1,6 +1,5 @@
 import {
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
-  ASSESSMENT_EVAL_MAX_RETRY_REJECTIONS,
   ASSESSMENT_EVAL_PROCESS_MAX_CHARS,
   ASSESSMENT_EVAL_PROCESS_MAX_COMMITS,
   ASSESSMENT_EVAL_PROCESS_TEXT_MAX_CHARS,
@@ -17,6 +16,7 @@ import {
 import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { flagCommitTimeAnomalies } from "@/lib/helpers/assessment-evals/flag-commit-time-anomalies";
+import { renderEvidenceKeyRetry } from "@/lib/helpers/assessment-evals/render-evidence-key-retry";
 import { toEvalEvidenceKey } from "@/lib/helpers/assessment-evals/to-eval-evidence-key";
 import { quoteUntrustedText } from "@/lib/helpers/common/quote-untrusted-text";
 import type {
@@ -25,9 +25,8 @@ import type {
   EngineeringProcessCheckRun,
   EngineeringProcessCommit,
   EngineeringProcessCoverage,
-  EngineeringProcessMessages,
   EngineeringProcessPullRequest,
-  EvidenceKeyRetryFeedback,
+  EvidenceKeyJudgeMessages,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -166,23 +165,6 @@ function renderCoverage(
   ];
 }
 
-/** The correction a retry leads with, naming the keys that did not check out. */
-function renderRetry(retry: EvidenceKeyRetryFeedback<string>): string[] {
-  const uncited =
-    retry.uncitedDimensions.length === 0
-      ? []
-      : [`Dimensions left with no valid citation: ${retry.uncitedDimensions.join(", ")}.`];
-  return [
-    "Your previous answer cited keys that do not check out:",
-    ...retry.rejected
-      .slice(0, ASSESSMENT_EVAL_MAX_RETRY_REJECTIONS)
-      .map((entry) => `- ${quoteUntrustedText(entry.key)} · ${entry.reason}`),
-    ...uncited,
-    "Answer again, citing only keys that open a line below.",
-    "",
-  ];
-}
-
 /** The user turn: trusted blocks, then the marker, then the candidate's history. */
 function renderUserTurn({
   trustedLines,
@@ -211,7 +193,7 @@ function renderUserTurn({
 export function buildEngineeringProcessMessages({
   inputs,
   retry,
-}: BuildEngineeringProcessMessagesInput): EngineeringProcessMessages {
+}: BuildEngineeringProcessMessagesInput): EvidenceKeyJudgeMessages {
   const system = buildEvalSystemTurn({
     instructions: ENGINEERING_PROCESS_INSTRUCTIONS,
     promptVersion: ENGINEERING_PROCESS_PROMPT_VERSION,
@@ -237,7 +219,7 @@ export function buildEngineeringProcessMessages({
   const pullRequestLines = inputs.pullRequests.map(renderPullRequest);
 
   const trustedLinesFor = (droppedForLengthCount: number): string[] => [
-    ...(retry === null ? [] : renderRetry(retry)),
+    ...(retry === null ? [] : renderEvidenceKeyRetry(retry)),
     "<milestones>",
     ...(milestoneLines.length === 0
       ? ["none"]

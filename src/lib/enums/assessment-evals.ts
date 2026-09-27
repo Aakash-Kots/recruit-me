@@ -41,6 +41,24 @@ export enum EngineeringProcessDimension {
   TimeManagement = "time_management",
 }
 
+// TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
+/** One dimension the AI-collaboration eval grades the candidate's captured sessions on. */
+export enum AiCollaborationDimension {
+  PromptClarityAndContext = "prompt_clarity_and_context",
+  TaskDecomposition = "task_decomposition",
+  VerificationOfAiOutput = "verification_of_ai_output",
+  SteeringAndRecovery = "steering_and_recovery",
+}
+
+// Mirrors the `ai_collaboration_digest_scope` pgEnum in schema.ts.
+/** What one stored AI-collaboration digest condenses. */
+export enum AiCollaborationDigestScope {
+  /** One window of a session's activity, read straight from its lines. */
+  Window = "window",
+  /** A whole session, rolled up from its window digests. */
+  Session = "session",
+}
+
 // TS-only: a run settled for a reason stores the reason's fixed sentence in `summary`.
 /** Why a run was settled `skipped` or `not_assessable` without a judgement. */
 export enum AssessmentEvalSettleReason {
@@ -49,6 +67,8 @@ export enum AssessmentEvalSettleReason {
   NoReviewableFiles = "no_reviewable_files",
   CompareUnavailable = "compare_unavailable",
   NoCandidateCommits = "no_candidate_commits",
+  LocalEnvironment = "local_environment",
+  NoCapturedPrompts = "no_captured_prompts",
 }
 
 // TS-only: a verification outcome fed back to the judge on a retry, never stored.

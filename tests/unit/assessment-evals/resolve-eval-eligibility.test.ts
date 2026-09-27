@@ -65,10 +65,53 @@ describe("resolveEvalEligibility", () => {
     "leaves %s pending without a baseline",
     (evalKey) => {
       expect(
-        resolveEvalEligibility({ ...BASE_INPUT, eval: evalKey, baselineSha: null }),
+        resolveEvalEligibility({
+          ...BASE_INPUT,
+          eval: evalKey,
+          environment: AssessmentEnvironment.OwnHarness,
+          baselineSha: null,
+        }),
       ).toEqual({ status: AssessmentEvalRunStatus.Pending });
     },
   );
+
+  test("makes AI collaboration not assessable on a local assessment", () => {
+    expect(
+      resolveEvalEligibility({
+        ...BASE_INPUT,
+        eval: AssessmentEval.AiCollaboration,
+      }),
+    ).toEqual({
+      status: AssessmentEvalRunStatus.NotAssessable,
+      reason: AssessmentEvalSettleReason.LocalEnvironment,
+    });
+  });
+
+  test.each([AssessmentEnvironment.Workbench, AssessmentEnvironment.OwnHarness])(
+    "leaves AI collaboration pending on a %s assessment",
+    (environment) => {
+      expect(
+        resolveEvalEligibility({
+          ...BASE_INPUT,
+          eval: AssessmentEval.AiCollaboration,
+          environment,
+        }),
+      ).toEqual({ status: AssessmentEvalRunStatus.Pending });
+    },
+  );
+
+  test("skips an empty local AI-collaboration submission rather than calling it local", () => {
+    expect(
+      resolveEvalEligibility({
+        ...BASE_INPUT,
+        eval: AssessmentEval.AiCollaboration,
+        headSha: BASE_INPUT.baselineSha ?? "",
+      }),
+    ).toEqual({
+      status: AssessmentEvalRunStatus.Skipped,
+      reason: AssessmentEvalSettleReason.EmptySubmission,
+    });
+  });
 
   test("leaves a submission with work in it pending", () => {
     expect(resolveEvalEligibility(BASE_INPUT)).toEqual({
