@@ -103,12 +103,12 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     async (c) => {
       const receivedAt = new Date();
       const batch = c.req.valid("json");
-      const { assessmentId } = c.get("harness");
+      const { assessmentId, acceptedAt } = c.get("harness");
       const { events, rejectedCount } = partitionSessionEvents(batch.events);
 
       try {
         const ingest = await ingestTelemetryBatch({
-          emitter: { source: SessionEventSource.Harness, assessmentId },
+          emitter: { source: SessionEventSource.Harness, assessmentId, acceptedAt },
           events,
           transcript: batch.transcript,
           sessions: batch.sessions,
@@ -160,8 +160,13 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     async (c) => {
       const receivedAt = new Date();
       const event = c.req.valid("json");
-      const { assessmentId, purpose, isCaptureCommitted, disclosureVersion } =
-        c.get("harness");
+      const {
+        assessmentId,
+        purpose,
+        isCaptureCommitted,
+        disclosureVersion,
+        acceptedAt,
+      } = c.get("harness");
       const provider = detectHookProvider(c.req.header("User-Agent"));
 
       // Cursor replays Claude's settings file, so its copy of a session is dropped
@@ -183,6 +188,7 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
           receivedAt,
           provider,
           disclosureVersion,
+          acceptedAt,
         });
       } catch {
         // A hook blocks the candidate's turn until we answer, so an ingest fault

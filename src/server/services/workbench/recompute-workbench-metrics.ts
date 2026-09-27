@@ -1,14 +1,11 @@
 import { and, asc, count, eq } from "drizzle-orm";
 import { CodeEditOrigin } from "@/lib/enums/harness";
-import {
-  AssessmentSessionEventKind,
-  PromptScoreStatus,
-} from "@/lib/enums/workbench";
+import { PromptScoreStatus } from "@/lib/enums/workbench";
 import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
 import { toCodeEditStatus } from "@/lib/helpers/harness/to-code-edit-status";
-import { toSessionEventSource } from "@/lib/helpers/workbench/to-session-event-source";
+import { toEventSourcePresence } from "@/lib/helpers/workbench/to-event-source-presence";
 import type {
   RecomputeWorkbenchMetricsResult,
   StoredSessionEvent,
@@ -24,7 +21,6 @@ import {
   assessmentSessionEvent,
   assessmentWorktree,
 } from "@/server/db/schema";
-import { countAssessmentEventsBySource } from "@/server/services/workbench/count-assessment-events-by-source";
 import { upsertWorkbenchMetrics } from "@/server/services/workbench/upsert-workbench-metrics";
 
 // /////////////////////////////////////////////
@@ -63,13 +59,12 @@ export async function recomputeWorkbenchMetrics({
     worktreeRows,
     commitRows,
     promptRows,
-    sourceCounts,
-    heartbeatSourceRows,
     codeEditStatusRows,
   ] = await Promise.all([
       database
         .select({
           kind: assessmentSessionEvent.kind,
+          source: assessmentSessionEvent.source,
           worktreeId: assessmentSessionEvent.worktreeId,
           agentSessionId: assessmentSessionEvent.agentSessionId,
           payload: assessmentSessionEvent.payload,
@@ -116,21 +111,6 @@ export async function recomputeWorkbenchMetrics({
             eq(assessmentPrompt.scoreStatus, PromptScoreStatus.Scored),
           ),
         ),
-      countAssessmentEventsBySource({ assessmentId, database }),
-      // Which sources emitted presence, so the presence and diff-review group
-      // counts as observed only when a heartbeat-bearing source actually reported.
-      database
-        .selectDistinct({ source: assessmentSessionEvent.source })
-        .from(assessmentSessionEvent)
-        .where(
-          and(
-            eq(assessmentSessionEvent.assessmentId, assessmentId),
-            eq(
-              assessmentSessionEvent.kind,
-              AssessmentSessionEventKind.WorkbenchHeartbeat,
-            ),
-          ),
-        ),
       // Sub-agent sessions' edits included: the candidate reviewed those too.
       // Snapshot rows are excluded: nobody reviewed a shell or hand edit.
       database
@@ -163,11 +143,7 @@ export async function recomputeWorkbenchMetrics({
     sessionCount: agentSessionRows.length - subagentTypeBySessionId.size,
     subagentTypeBySessionId,
     worktreeCount: worktreeRows.length,
-    presentSources: sourceCounts.map((sourceCount) => sourceCount.source),
-    heartbeatSources: heartbeatSourceRows.flatMap((row) => {
-      const source = toSessionEventSource(row.source);
-      return source === null ? [] : [source];
-    }),
+    ...toEventSourcePresence(eventRows),
     codeEditStatusCounts: codeEditStatusRows.map((row) => ({
       status: toCodeEditStatus(row.status),
       count: row.count,
