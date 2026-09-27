@@ -1,5 +1,7 @@
 # 05 — Auto-reviewers
 
+> **Status (2026-09-26):** the brief rubric and human review have been removed, so there are no criteria to score against and no human review to show results beside. Reviewers here need 04's requirements, rebuilt on their own table, before they can be picked up. Until then the shipped evals (`06-evals.md`) are the automated judgement.
+
 ## Goal
 
 Each brief carries a list of **reviewers**, automated evaluators that run against the collected commit once work is in:

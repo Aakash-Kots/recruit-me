@@ -17,7 +17,7 @@ The level/summary/dimensions/citations shape is the same for every eval, so each
 
 What A1 must get right:
 
-- **No aggregate.** Evals sit side by side. The human weighted mean in the Review card stays the only single number.
+- **No aggregate.** Evals sit side by side and are never summed or averaged into one number.
 - **Advisory copy** on every surface that shows a level.
 - **Every status is visible.** `pending`, `running`, `failed`, `citation_failed`, `skipped` and `not_assessable` are each shown, never dropped.
 - **Company only.** No candidate loader reads `assessment_eval_run`.
@@ -38,9 +38,8 @@ What A1 must get right:
 Read before coding. These are the places the first draft of this doc was wrong about the code.
 
 **The board**
-- **The board is 2×2 because of four sections.** `listAssessmentDetailSections` returns Delivered, Approach?, WorkingWithAi? and Review?, and `assessment-detail-body.tsx` lays them out in `grid gap-4 lg:grid-cols-2`. A fifth card would leave an orphan cell, so evals get their own band (see Layout).
+- **The board has up to three sections.** `listAssessmentDetailSections` returns Delivered, Approach? and WorkingWithAi?, and `assessment-detail-body.tsx` lays them out in `grid gap-4 lg:grid-cols-2`, with an odd last card spanning both columns. Evals are a different kind of answer, so they get their own band rather than a card (see Layout).
 - **Sheets are keyed by section only.** `assessment-section-sheet.tsx` opens the panel whose `section` equals `?section=`. `use-assessment-detail-url-state.ts` knows `section` and `tab` and nothing else, so evals need a second key.
-- **The Review card** shows `overallWeightedMean.toFixed(2)` out of `ASSESSMENT_HUMAN_REVIEW_MAX_SCORE`. A1 doesn't touch it.
 
 **Which evals show**
 - **Three evals are live.** `ASSESSMENT_EVALS_AVAILABLE` lists code quality, AI collaboration and engineering process. Runnability is in the catalog but has no pipeline.
@@ -85,11 +84,11 @@ Read before coding. These are the places the first draft of this doc was wrong a
 
 ## Layout
 
-**Decision: an eval scorecard band above the unchanged 2×2 board.** It has one tile per visible eval, in catalog order. Clicking a tile opens `?section=evals&eval=<key>`.
+**Decision: an eval scorecard band above the unchanged answer board.** It has one tile per visible eval, in catalog order. Clicking a tile opens `?section=evals&eval=<key>`.
 
 ```text
 ┌ Assessment header ───────────────────────────────────────────────────────────┐
-├ EVALS  Advisory · model-judged, every claim cited · the human review decides ┤
+├ EVALS  Advisory · model-judged, every claim cited · you make the decision    ┤
 │ ┌ Code quality ─────────┐ ┌ AI collaboration ─────┐ ┌ Engineering process ──┐ │
 │ │ ▰▰▰▱▱  Level 3        │ │ Not assessable        │ │ ▰▰▰▰▱  Level 4        │ │
 │ │ Competent             │ │ AI collaboration isn't│ │ Strong                │ │
@@ -99,13 +98,13 @@ Read before coding. These are the places the first draft of this doc was wrong a
 ├──────────────────────────────────────┬───────────────────────────────────────┤
 │ Delivered   (time window bar)        │ Approach                              │
 ├──────────────────────────────────────┼───────────────────────────────────────┤
-│ Working with AI   14 prompts         │ Review   3.40 of 5  (human)           │
-├──────────────────────────────────────┴───────────────────────────────────────┤
+│ Working with AI   14 prompts                                                 │
+├──────────────────────────────────────────────────────────────────────────────┤
 │ Evidence  [Transcripts | Prompts | Terminal | Brief | Signals]               │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Why a band.** Evals answer a different question from the four sections: "what a model judged" rather than "what happened". A row of equal tiles reads as side by side, not as parts of a whole, and the 2×2 stays intact.
+- **Why a band.** Evals answer a different question from the board's sections: "what a model judged" rather than "what happened". A row of equal tiles reads as side by side, not as parts of a whole, and the board stays intact.
 - **Grid:** `grid gap-3 sm:grid-cols-2 lg:grid-cols-3`. With fewer visible evals the tiles keep the same width and the band leaves empty space; nothing is stretched to fill it. R4b adds `xl:grid-cols-4` when a fourth eval exists.
 - **Visibility** depends on the assessment status and on the visible evals:
 
@@ -116,7 +115,6 @@ Read before coding. These are the places the first draft of this doc was wrong a
 | `submitted` / `completed` | Tiles |
 | `cancelled` / `expired` | Not rendered |
 
-- **The Review card is not moved into the band.** The human number stays in its own card with its purple/amber pill, visually separate from model levels.
 - **Loading.** The band streams inside the existing `Suspense`. The skeleton `AssessmentDetailBodySkeleton` gains a three-tile row above its card grid, so the page doesn't jump.
 
 ## Levels and colour
@@ -186,14 +184,14 @@ Routing:
 
 Every eval sheet uses the same `AssessmentEvalDetail` layout, built from `AssessmentDetailBlock`s:
 
-1. **Header line:** "Advisory. A model judged this from the submission at `abc1234`; every claim below is cited. The human review decides." Below it, muted: the model (`modelId`, with `providerSlug` in the tooltip), prompt version, "Attempt N" when N > 1, and `completedAt`.
+1. **Header line:** "Advisory. A model judged this from the submission at `abc1234`; every claim below is cited. You make the decision." Below it, muted: the model (`modelId`, with `providerSlug` in the tooltip), prompt version, "Attempt N" when N > 1, and `completedAt`.
 2. **Level:** the meter, "Level N · label", and the summary.
 3. **Dimensions:** `EvalDimensionChart` above a list of the **stored** dimensions, in the order of the eval's `*_DIMENSIONS` definition. Each has its label, level, the anchored descriptor for that level, the rationale and citations. Dimensions come from the row, not the enum, so engineering process shows three today.
 4. **Strengths** and **Concerns:** two lists. Each item shows its text followed by `EvalCitationList`. R1's verifier already dropped any claim left without a valid citation.
 5. **Eval-specific block:**
    - **`code_quality`:**
      - a muted line: "Judged the diff `abc1234…def5678`" from `baseSha` and `headSha`;
-     - if `wasTruncated`, a note: "The diff exceeded the review budget. These paths were not read:". Below it, `unreviewedPaths` sits inside `SectionDisclosure`, with each path linking to its blob.
+     - if `wasTruncated`, a note: "The diff exceeded the review budget. These paths were not read:". Below it, `unreviewedPaths` sits inside a collapsible list (shadcn `Collapsible`), with each path linking to its blob.
      - A `not_assessable` code-quality sheet shows the same block when the fields are set.
    - **`ai_collaboration`:** a coverage line, "Judged N captured sessions", counted from `session`-scope `assessment_ai_collaboration_digest` rows for this run and its current `attempt`. Telemetry citations jump into the Prompts or Transcripts tab.
    - **`engineering_process`:** commit citations link to the commit, PR citations to the PR, milestone citations show their time. When the assessment is timed, a line such as "Collected at time-up · 2 commits after time-up not evaluated", from `collectionReason` and `afterDeadlineCommitCount`.
@@ -236,7 +234,7 @@ Every eval sheet uses the same `AssessmentEvalDetail` layout, built from `Assess
 | View | Form | Why |
 |---|---|---|
 | Tile | Hand-built `EvalLevelMeter` (5 segments, server-rendered, `role="meter"`, `aria-valuenow/min/max`) | A single value against a fixed scale is a meter, not a chart. Three tiles need no client JS. |
-| Sheet dimensions | Recharts horizontal `BarChart` (`layout="vertical"`), X domain fixed `[0, 5]`, ticks 1–5, hairline integer gridlines, `Bar fill=var(--color-chart-4)`, `background` track `chart-1`, `radius={4}`, 2px bar gap, `accessibilityLayer` | Bars match `ScoreBarList` in the neighbouring Review sheet. The fixed domain keeps level 1 visible at 20%. The tooltip shows the anchored descriptor. The dimension list below is the table twin. |
+| Sheet dimensions | Recharts horizontal `BarChart` (`layout="vertical"`), X domain fixed `[0, 5]`, ticks 1–5, hairline integer gridlines, `Bar fill=var(--color-chart-4)`, `background` track `chart-1`, `radius={4}`, 2px bar gap, `accessibilityLayer` | Bars match `ScoreBarList`. The fixed domain keeps level 1 visible at 20%. The tooltip shows the anchored descriptor. The dimension list below is the table twin. |
 | Timeline | Extend the hand-built `AssessmentTimeWindowBar` | Existing visual; the README says keep it. |
 
 - **No radar chart**, across either dimensions or evals. A filled shape implies a total.
@@ -323,18 +321,17 @@ Details:
 - It adds the prefix "Advisory" and never sums or averages.
 - `CandidateAssessmentReads` gains `evals: Promise<AssessmentEvalBoard> | null`. `readsFor` in `candidate-person-panel.tsx` sets it only for submitted or completed assessments.
 - The chips link to the answer board with `?section=evals&eval=<key>`, through `buildOrgAssessmentEvalRoute({ slug, assessmentId, eval })`, added to `build-org-route.ts`.
-- `ReviewBlock` (the human mean) stays below, unchanged.
 
 ## Copilot tool
 
-- **Tool:** `CopilotToolName.GetEvalResults = "get_eval_results"`, registered in `buildAssessmentTools` next to `GetHumanReview` / `GetReasoningGraph`, through `defineTool` and `requireScope`.
+- **Tool:** `CopilotToolName.GetEvalResults = "get_eval_results"`, registered in `buildAssessmentTools` next to `GetReasoningGraph`, through `defineTool` and `requireScope`.
 - **Input:** `getEvalResultsInputSchema = copilotAssessmentInputSchema.extend({ eval: z.enum(AssessmentEval).nullable() })`. A null `eval` returns every visible eval.
 - **Output:** `CopilotEvalResults { headSha, advisory: string, evals: CopilotEvalResult[] }`. Each `CopilotEvalResult` holds:
   - `eval`, `label`, `status`, `level`, `levelLabel`, `summary`, `promptVersion`, `isPromptStale`;
   - `dimensions: { key, label, level, rationale, citationKeys }[]`, `strengths`, `concerns`.
   - Code citations are flattened to `path:hunkHeader` strings; evidence keys pass through as-is, so the model uses `resolve_evidence` for detail.
   - The object types are named in `src/lib/types/assessment-evals.ts`.
-  - If the assessment isn't collected, the tool returns `{ message }`, as `GetHumanReview` does.
+  - If the assessment isn't collected, the tool returns `{ message }`, as `GetReasoningGraph` does.
 - **Map entries:** `COPILOT_TOOL_LABELS` ("Reading eval results"), the effect map (`CopilotToolEffect.Read`) and `COPILOT_TOOL_ENTITY_ARG` (`CopilotEntityKind.Assessment`).
 - **System prompt:** the advisory rule in `build-copilot-messages.ts` drops its prompt-score wording and adds: "Eval levels are advisory model outputs; quote them per eval and never combine them."
 

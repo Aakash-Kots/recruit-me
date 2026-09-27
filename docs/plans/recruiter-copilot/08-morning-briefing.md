@@ -24,7 +24,7 @@ Today the copilot's empty state waits for a question. The briefing turns it into
 - **Deterministic, not generated.** Each card is a SQL read through the same org services 04's and 05's tools use, so the page loads with no model call, costs nothing, shows the same thing for the same state, and never hallucinates. The copilot is involved only when the recruiter clicks.
 - **Cards** are `BriefingCardKind` values, each a `Record` entry with a loader, a title template and a starter prompt:
   - stalled leads (`loadRoleBoard` stage ages; threshold `BRIEFING_STALLED_DAYS`);
-  - submissions awaiting human review (`listOrganizationAssessments` with 05's `needsHumanReview`);
+  - submissions awaiting a decision (`listOrganizationAssessments` with `status: submitted`);
   - calls today (`listOrganizationCalls`);
   - overdue assessments;
   - invitations expiring within 48h.
@@ -42,4 +42,4 @@ Today the copilot's empty state waits for a question. The briefing turns it into
 
 ## Depends on
 
-[03](03-focused-canvas-polish.md) (empty state, starters), [04](04-copilot-actions.md) (stage-age computation), [05](05-workspace-tools-and-citations.md) (the `needsHumanReview` filter), [06](06-mentions-and-focus.md) (focus refs for "Ask Copilot →").
+[03](03-focused-canvas-polish.md) (empty state, starters), [04](04-copilot-actions.md) (stage-age computation), [05](05-workspace-tools-and-citations.md) (the `list_assessments` status filter), [06](06-mentions-and-focus.md) (focus refs for "Ask Copilot →").

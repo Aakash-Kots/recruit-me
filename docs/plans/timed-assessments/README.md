@@ -26,7 +26,7 @@ These are design documents organised **by area, not by pull request**. No applic
 
 | Piece | Where |
 |---|---|
-| Brief, rubric and versioning (edits after `firstIssuedAt` bump `version`; criteria and assessments pin it) | `src/server/db/schema.ts` (`assessmentBrief`, `assessmentRubricCriterion`), `src/server/services/assessment-briefs/update-brief.ts`, `update-rubric.ts` |
+| Brief and versioning (edits after `firstIssuedAt` bump `version`; assessments pin it) | `src/server/db/schema.ts` (`assessmentBrief`), `src/server/services/assessment-briefs/update-brief.ts` |
 | Brief environment (`local`, `workbench`, `own_harness`), pinned onto the assessment at issue | `assessment_environment` pgEnum, `src/server/services/assessments/issue-assessment.ts` |
 | State machine with `in_progress → expired` already legal | `src/lib/helpers/assessments/resolve-assessment-transition.ts` |
 | One write path that stamps the milestone column (`startedAt` on `in_progress`) | `src/server/services/assessments/transition-assessment.ts` |
@@ -38,7 +38,6 @@ These are design documents organised **by area, not by pull request**. No applic
 | Ingestion of pushes, PRs, reviews and check runs from GitHub webhooks | `workers/workflows/github/process-webhook-delivery.ts` |
 | Structured LLM calls (Zod schema, retries, `llm_usage` ledger) | `src/server/ai/structured-completion.ts`, `LlmCallStage` in `src/lib/enums/ai.ts` |
 | E2B sandbox provider | `src/server/sandbox/e2b-sandbox-provider.ts` |
-| Human rubric review and the answer board's Review section | `assessment_human_review`, `src/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-review-section.tsx` |
 
 ## What is missing
 

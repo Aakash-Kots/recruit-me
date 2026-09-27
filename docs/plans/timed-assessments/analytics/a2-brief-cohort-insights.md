@@ -10,11 +10,10 @@ A1 shows one assessment's evals. A2 answers the next question a hiring manager a
 - a **funnel** from issued to collected, with drop-offs;
 - one **level distribution per visible eval**, as small multiples (three today: code quality, AI collaboration, engineering process);
 - **time used against the limit**, for timed briefs;
-- a sortable **candidate × eval table**, with the human rubric score in its own column.
+- a sortable **candidate × eval table**.
 
 Every view keeps the analytics README rules:
 - evals sit side by side and are never summed or averaged;
-- the human weighted score is the only single number, and it is fenced off;
 - `not_assessable` and `skipped` get their own buckets;
 - advisory copy sits in the filter row;
 - it is company only.
@@ -90,9 +89,9 @@ Found while writing the first draft:
 │  ▂▅█▃▁ │ ▁ ·           ▁▃▅▂▁ │ ▃ ·             ▂▃▆▂▁ │ · ·                    │
 │  1 2 3 4 5 │ Not scored  (shared y-axis; off for 0 / 1 / 0)                  │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ Candidate        Ver  Code q. ▾   AI collab.       Eng. proc.  ┃ Human review  │
-│ Ada Park         v3   ▰▰▰▰▱ 4     ▰▰▰▱▱ 3          ▰▰▰▰▱ 4     ┃ 3.80 of 5     │
-│ Ben Ode  [Timed] v3   ▰▰▰▱▱ 3     Not assessable   Failed      ┃ Not scored    │
+│ Candidate        Ver  Code q. ▾   AI collab.       Eng. proc.                    │
+│ Ada Park         v3   ▰▰▰▰▱ 4     ▰▰▰▱▱ 3          ▰▰▰▰▱ 4                       │
+│ Ben Ode  [Timed] v3   ▰▰▰▱▱ 3     Not assessable   Failed                        │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -154,13 +153,12 @@ Found while writing the first draft:
 ### Candidate × eval table
 
 - **Form:** a shadcn `Table`, not a chart. Rows are collected assessments, capped at `BRIEF_COHORT_TABLE_ROW_LIMIT` (200) and newest collected first. When the cap bites, a foot note gives the total.
-  - **Columns:** candidate (avatar, name), version, collected (relative date plus a format badge), one column per eval with a distribution panel, in catalog order, a vertical divider, then **Human review (rubric)**.
+  - **Columns:** candidate (avatar, name), version, collected (relative date plus a format badge), then one column per eval with a distribution panel, in catalog order.
 - **Eval cells:**
   - **completed:** the mini `EvalLevelMeter` plus the numeral, with `ASSESSMENT_EVAL_LEVEL_LABELS` in the tooltip and sr text. A stale prompt adds A1's "Older prompt" pill.
   - **anything else:** the `toEvalRunPill` label, including `citation_failed`.
   - **"Not run"** reads as such. **"Off"** is a muted dash.
   - A cell links to `buildOrgAssessmentEvalRoute(...)`, and the name links to the answer board.
-- **Human column** shows `x.xx of 5` or "Not scored". It is fenced by the divider and a header label. It never gets a ramp colour. It sorts on its own header, never combined with an eval.
 - **Sorting:** header buttons with `aria-sort` and `cursor-pointer`, via `sortCohortRows`:
   - levels descending, then statuses in `ASSESSMENT_EVAL_STATUS_SORT_ORDER`, then off;
   - ties broken by collected date descending.
@@ -186,22 +184,19 @@ Found while writing the first draft:
      1. **Funnel rows:** light columns (`id, status, format, timeLimitMinutes, evals, collectionReason, acceptedAt, startedAt, submittedAt, briefVersion`) left-joined to `assessment_invitation.expiresAt`, bucketed in JS by `bucketCohortFunnel`.
      2. **Distribution counts:** `count(*)` from `assessment_eval_run` joined to `assessment` on `assessmentId` and `headSha = assessment.submissionHeadSha`, where `submittedAt` is set, grouped by `eval, status, level`. This runs over the whole cohort, even past the table cap, which is why it is separate from read 3. `bucketEvalDistributions` folds it together with the per-eval visible counts from read 1 (`listVisibleAssessmentEvals` over each row's `evals`), which is where Not run and Off come from. Runs for evals that aren't visible are dropped in the fold.
      3. **Table rows:** collected assessments, newest first, limited to the cap, with candidate name and avatar, then:
-        - eval runs for those ids through `readLatestEvalRunsByAssessmentId`;
-        - human means through `readHumanWeightedMeans`.
+        - eval runs for those ids through `readLatestEvalRunsByAssessmentId`.
      4. **Versions:** distinct `briefVersion` with a count, for the `Select`.
   3. Fold into `BriefCohortInsights`, with `timeUsed` from `binTimeUsed` (null when there are no timed rows or the limits are mixed).
 - **Batch readers** (added to `src/server/services/assessments/helpers.ts`):
-  - `readHumanWeightedMeans({ assessmentIds, database })` returns a `Map<assessmentId, number | null>`. It reads the review rows and the criteria per `(briefId, briefVersion)` through `listCriteriaAtVersion`, then applies `computeHumanWeightedMean`.
   - `readLatestEvalRunsByAssessmentId` lives in `src/server/services/assessment-evals/helpers.ts`. It selects light columns (`eval, status, level, summary, promptVersion`) where `headSha = submissionHeadSha`. The unique key plus R1's latest-attempt rule gives at most one row per eval.
   - The pure `toEvalCellSummaries({ visible, runs })` turns those rows into `EvalCellSummary[]` in catalog order, using `listAssessmentEvalTiles`'s visible and not-run rule. If A1 makes that helper generic over the run shape, A2 calls it instead.
-- **Refactor:** `load-human-review.ts` keeps its reviewer list. Its `overallWeightedMean` now calls `computeHumanWeightedMean`, so the two numbers can never disagree.
 - The query count is fixed, not one per row. Drizzle query builder only.
 
 ## Types, enums, constants, helpers
 
 - **Enums** (`src/lib/enums/assessment-evals.ts`, TS-only):
   - `EvalDistributionBucket`: `Level1…Level5`, `NotAssessable`, `Skipped`, `CitationsIncomplete`, `Failed`, `Queued`, `NotRun`;
-  - `BriefCohortSortKey`: `Collected`, `Name`, `Human`, `Eval`. The `BriefCohortSort` type is a discriminated union: `Eval` carries an `AssessmentEval`, the others carry nothing. In the URL, `?sort=` holds either a `BriefCohortSortKey` value or an `AssessmentEval` value; `readBriefCohortSort` parses it, and anything unknown falls back to `Collected`.
+  - `BriefCohortSortKey`: `Collected`, `Name`, `Eval`. The `BriefCohortSort` type is a discriminated union: `Eval` carries an `AssessmentEval`, the others carry nothing. In the URL, `?sort=` holds either a `BriefCohortSortKey` value or an `AssessmentEval` value; `readBriefCohortSort` parses it, and anything unknown falls back to `Collected`.
 - **Enums** (`src/lib/enums/assessments.ts`):
   - `BriefFunnelStage`: `Issued`, `Accepted`, `Started`, `Collected`;
   - `BriefFunnelOutcome`: `Declined`, `InvitationLapsed`, `ExpiredUncollected`, `CancelledBeforeCollection`, `AwaitingAccept`, `AwaitingStart`, `Working`, `Collected`;
@@ -212,7 +207,7 @@ Found while writing the first draft:
   - `src/lib/constants/assessments.ts`: `BRIEF_FUNNEL_STAGE_LABELS`, `BRIEF_FUNNEL_OUTCOME_LABELS`, `BRIEF_COHORT_VERSION_PARAM = "version"`, `BRIEF_COHORT_SORT_PARAM = "sort"`.
 - **Pure helpers:**
   - `src/lib/helpers/assessment-evals/`: `to-eval-distribution-bucket.ts`, `bucket-eval-distributions.ts`, `to-eval-cell-summaries.ts`, `bin-time-used.ts`, `sort-cohort-rows.ts`;
-  - `src/lib/helpers/assessments/`: `bucket-cohort-funnel.ts` (takes `now`, uses `resolveAssessmentClock`), `compute-human-weighted-mean.ts`, `list-brief-section-tabs.ts`, `read-brief-cohort-version.ts` (parses `?version=`; unknown → all), `read-brief-cohort-sort.ts`.
+  - `src/lib/helpers/assessments/`: `bucket-cohort-funnel.ts` (takes `now`, uses `resolveAssessmentClock`), `list-brief-section-tabs.ts`, `read-brief-cohort-version.ts` (parses `?version=`; unknown → all), `read-brief-cohort-sort.ts`.
 - **Routes** (`build-org-route.ts`): `buildOrgBriefRoute` gains optional `view?: BriefView`; new `buildOrgAssessmentEvalRoute({ slug, assessmentId, eval })`.
 
 ## Files added / changed
@@ -229,10 +224,8 @@ Found while writing the first draft:
 | `…/insights/components/brief-cohort-table.tsx` | **new** (client): sortable table, `?sort=` |
 | `…/briefs/[briefId]/components/brief-editor-header.tsx`, `brief-editor-panel.tsx` | forward `tabs` |
 | `src/server/services/assessment-briefs/load-brief-cohort-insights.ts` | **new** |
-| `src/server/services/assessments/helpers.ts` | `readHumanWeightedMeans` |
 | `src/server/services/assessment-evals/helpers.ts` | **new**: `readLatestEvalRunsByAssessmentId` |
-| `src/server/services/assessments/load-human-review.ts` | use `computeHumanWeightedMean` |
-| `src/lib/helpers/assessment-evals/*` (5 files), `src/lib/helpers/assessments/*` (5 files) | **new** pure helpers |
+| `src/lib/helpers/assessment-evals/*` (5 files), `src/lib/helpers/assessments/*` (4 files) | **new** pure helpers |
 | `src/lib/helpers/routes/build-org-route.ts` | `buildOrgBriefRoute` `view`; `buildOrgAssessmentEvalRoute` |
 | `src/lib/enums/assessment-evals.ts`, `src/lib/enums/assessments.ts` | enums above |
 | `src/lib/types/assessment-evals.ts`, `src/lib/constants/assessment-evals.ts`, `src/lib/constants/assessments.ts` | types and constants above |
@@ -242,7 +235,7 @@ Found while writing the first draft:
 
 None.
 
-- No new columns: everything derives from `assessment`, `assessment_invitation`, `assessment_eval_run`, `assessment_human_review` and the rubric criteria.
+- No new columns: everything derives from `assessment`, `assessment_invitation` and `assessment_eval_run`.
 - **Index note.** `assessment` has no `brief_id` index. The reads are bounded by `organization_id` (indexed with status), and the brief editor already runs the same filter. An `(brief_id, brief_version)` index is deferred until a cohort is large enough to show in query plans. If it is added later, it is a `schema.ts` edit plus `db:generate`, run by the user.
 - `assessment_eval_run`'s `(assessmentId)` index and its unique `(assessmentId, eval, headSha)` cover the join.
 
@@ -270,10 +263,6 @@ None.
      - the median ignores time-up rows.
    - `tests/unit/assessment-evals/to-eval-cell-summaries.test.ts`: catalog order; a visible eval with no row → Not run; a run for an eval that isn't visible is ignored.
    - `tests/unit/assessment-evals/sort-cohort-rows.test.ts`: level descending; then status order; then off last; ties by collected date; stable.
-   - `tests/unit/assessments/compute-human-weighted-mean.test.ts`:
-     - partial sheets excluded;
-     - no complete sheets → null;
-     - equals the old `load-human-review` result on a fixture.
    - `tests/unit/assessments/read-brief-cohort-version.test.ts`, `read-brief-cohort-sort.test.ts` and `list-brief-section-tabs.test.ts`.
 3. **Manual QA, performed by the user** on their own stack, with a brief seeded with at least 6 collected assessments across two versions:
    - a mix of `completed`, `not_assessable`, `skipped` and `failed` runs;
@@ -285,7 +274,7 @@ None.
    2. Funnel counts match the seed; drop-offs and in-flight sum with collected to issued.
    3. Each eval panel shows its Not assessable, Skipped, Citations incomplete, Failed, Queued and Not run buckets, and its "Off for N" line. No panel shows a total across evals, and bucket words match the answer board pills.
    4. The time chart shows the time-up column; switching to "All versions" with differing limits shows the pick-a-version message.
-   5. Sort by each eval, then reload: the sort persists; the human column stays fenced and unsorted by eval.
+   5. Sort by each eval, then reload: the sort persists.
    6. An eval cell opens A1's sheet on that eval; the name opens the answer board.
    7. Under 5 collected: the charts show the message, while the funnel and table remain.
    8. Dark mode, keyboard-only pass, and "Show as table" on each chart.

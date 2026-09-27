@@ -265,7 +265,7 @@ There is no model choice, no custom instructions and no company tests.
 
 ## 8. Visibility
 
-- **Company:** everything, labelled advisory, with no aggregate "model score" tile (README constraint 4). Human rubric review is unchanged and remains the decision surface.
+- **Company:** everything, labelled advisory, with no aggregate "model score" tile (README constraint 4). The recruiter decides, by completing the assessment and moving the lead.
 - **Candidate:** nothing. Candidate loaders never select from `assessment_eval_run`.
 
 ## Touch points
