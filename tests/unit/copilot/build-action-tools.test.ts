@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS } from "@/lib/constants/assessments";
 import { COPILOT_ACTION_TTL_MS } from "@/lib/constants/copilot";
-import {
-  DEFAULT_ROLE_STAGES,
-  ROLE_CATEGORY_LABELS,
-} from "@/lib/constants/roles";
+import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import {
   AssessmentBriefStatus,
   AssessmentEnvironment,
@@ -18,7 +15,7 @@ import {
 } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
@@ -26,7 +23,7 @@ import {
   BriefNotActiveError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
-import { AppError, ValidationError } from "@/lib/errors/common";
+import { AppError } from "@/lib/errors/common";
 import {
   CopilotActionNoChangeError,
   CopilotEntityNotFoundError,
@@ -34,23 +31,13 @@ import {
 import {
   LeadAlreadyInRoleError,
   LeadCandidateNotSearchableError,
-  LeadNotActiveError,
   LeadNotFoundError,
 } from "@/lib/errors/leads";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
-import {
-  RoleClosedError,
-  RoleNotFoundError,
-  RoleStageHasLeadsError,
-  RoleStageNotFoundError,
-} from "@/lib/errors/roles";
+import { RoleClosedError, RoleNotFoundError } from "@/lib/errors/roles";
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
-import type {
-  RoleSettings,
-  RoleSettingsStage,
-  RoleStageSummary,
-} from "@/lib/types/roles";
+import type { RoleSummary } from "@/lib/types/roles";
 import {
   assessment,
   assessmentBrief,
@@ -60,7 +47,6 @@ import {
   lead,
   member,
   role,
-  roleStage,
 } from "@/server/db/schema";
 import type {
   AssessmentBrief,
@@ -96,17 +82,11 @@ vi.mock("@/server/services/assessments/load-assessment", () => ({
 type LeadTargetRow = {
   lead: Pick<
     Lead,
-    | "id"
-    | "organizationId"
-    | "roleId"
-    | "candidateProfileId"
-    | "currentStageId"
-    | "status"
+    "id" | "organizationId" | "roleId" | "candidateProfileId" | "status"
   >;
   candidateName: string;
   roleName: string;
   roleStatus: RoleStatus;
-  stageName: string;
 };
 
 type RoleRow = Pick<Role, "id" | "organizationId" | "name" | "status">;
@@ -119,7 +99,7 @@ type CandidateRow = {
 type ExistingLeadRow = {
   roleId: string;
   roleName: string;
-  stageName: string;
+  status: LeadStatus;
 };
 
 type MemberRow = Pick<OrganizationMember, "organizationId" | "userId" | "role">;
@@ -141,7 +121,6 @@ type IdRow = {
 // What each table answers; a test overrides only the rows its case turns on.
 type WorkspaceRows = {
   leadTargets: LeadTargetRow[];
-  stages: RoleStageSummary[];
   roles: RoleRow[];
   candidates: CandidateRow[];
   existingLeads: ExistingLeadRow[];
@@ -175,27 +154,10 @@ const LEAD_ID = "lead_1";
 const ROLE_ID = "role_1";
 const PROFILE_ID = "prof_1";
 const BRIEF_ID = "brief_1";
-const SOURCED_STAGE_ID = "stage_sourced";
-const INTRO_STAGE_ID = "stage_intro";
 
 const NOW = new Date("2026-09-26T12:00:00.000Z");
 
 const CONTEXT: ToolExecutionContext = { callId: CALL_ID };
-
-const STAGES: RoleStageSummary[] = [
-  {
-    id: SOURCED_STAGE_ID,
-    name: "Sourced",
-    kind: RoleStageKind.Sourced,
-    position: 1000,
-  },
-  {
-    id: INTRO_STAGE_ID,
-    name: "Screening",
-    kind: RoleStageKind.Screening,
-    position: 2000,
-  },
-];
 
 const LEAD_TARGET: LeadTargetRow = {
   lead: {
@@ -203,13 +165,11 @@ const LEAD_TARGET: LeadTargetRow = {
     organizationId: ORGANIZATION_ID,
     roleId: ROLE_ID,
     candidateProfileId: PROFILE_ID,
-    currentStageId: SOURCED_STAGE_ID,
     status: LeadStatus.Active,
   },
   candidateName: "Priya Shah",
   roleName: "Backend Engineer",
   roleStatus: RoleStatus.Open,
-  stageName: "Sourced",
 };
 
 const OPEN_ROLE: RoleRow = {
@@ -229,40 +189,16 @@ const ACTIVE_BRIEF: BriefRow = {
 };
 
 const ASSESSMENT_ID = "asm_1";
-const ONSITE_STAGE_ID = "stage_onsite";
 
-// Sourced holds leads, Screening is empty, so deleting each tests both paths.
-const SETTINGS_STAGES: RoleSettingsStage[] = [
-  { ...STAGES[0]!, leadCount: 2 },
-  { ...STAGES[1]!, leadCount: 0 },
-  {
-    id: ONSITE_STAGE_ID,
-    name: "Onsite",
-    kind: RoleStageKind.Custom,
-    position: 3000,
-    leadCount: 1,
-  },
-];
-
-const ROLE_SETTINGS: RoleSettings = {
-  role: {
-    id: ROLE_ID,
-    name: "Backend Engineer",
-    description: "Payments platform",
-    status: RoleStatus.Open,
-    category: RoleCategory.Engineering,
-    stageCount: 3,
-    activeLeadCount: 3,
-    createdAt: NOW,
-  },
-  stages: SETTINGS_STAGES,
+const ROLE_SUMMARY: RoleSummary = {
+  id: ROLE_ID,
+  name: "Backend Engineer",
+  description: "Payments platform",
+  status: RoleStatus.Open,
+  category: RoleCategory.Engineering,
+  activeLeadCount: 3,
+  createdAt: NOW,
 };
-
-const KEEP_ALL_STAGES = SETTINGS_STAGES.map((stage) => ({
-  id: stage.id,
-  name: stage.name,
-  kind: stage.kind,
-}));
 
 const ASSESSMENT_DETAIL = {
   id: ASSESSMENT_ID,
@@ -273,13 +209,10 @@ const ASSESSMENT_DETAIL = {
   environment: AssessmentEnvironment.Workbench,
   roleId: ROLE_ID,
   roleName: "Backend Engineer",
-  currentStageId: SOURCED_STAGE_ID,
-  stages: STAGES,
 } as AssessmentBusinessDetail;
 
 const DEFAULT_ROWS: WorkspaceRows = {
   leadTargets: [LEAD_TARGET],
-  stages: STAGES,
   roles: [OPEN_ROLE],
   candidates: [{ name: "Priya Shah", isSearchable: true }],
   existingLeads: [],
@@ -313,7 +246,6 @@ function buildTools(overrides: Partial<WorkspaceRows> = {}): BuiltTools {
             ? rows.leadTargets
             : rows.existingLeads,
       ],
-      [roleStage, rows.stages],
       [role, rows.roles],
       [candidateProfile, rows.candidates],
       [member, rows.members],
@@ -435,101 +367,6 @@ describe("buildActionTools", () => {
     });
   });
 
-  describe("move_lead_stage", () => {
-    test("stores a pending move labelled from the database", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.MoveLeadStage, {
-        leadId: LEAD_ID,
-        toStageId: INTRO_STAGE_ID,
-      });
-
-      await expect(result).resolves.toEqual(
-        proposalResult(
-          "Move Priya Shah from Sourced to Screening on Backend Engineer",
-        ),
-      );
-      expect(expectOnePendingAction(fake)).toMatchObject({
-        kind: CopilotActionKind.MoveLeadStage,
-        input: {
-          kind: CopilotActionKind.MoveLeadStage,
-          leadId: LEAD_ID,
-          toStageId: INTRO_STAGE_ID,
-        },
-        preview: {
-          kind: CopilotActionKind.MoveLeadStage,
-          candidateName: "Priya Shah",
-          roleName: "Backend Engineer",
-          fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-          toStage: { id: INTRO_STAGE_ID, name: "Screening" },
-        },
-      });
-    });
-
-    test("reads the lead scoped to the workspace", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.MoveLeadStage, {
-        leadId: LEAD_ID,
-        toStageId: INTRO_STAGE_ID,
-      });
-      await result;
-
-      const leadQuery = fake.queries.find((query) => query.from === lead);
-      expect(renderCondition(leadQuery?.where).params).toEqual([
-        LEAD_ID,
-        ORGANIZATION_ID,
-      ]);
-    });
-
-    test("refuses a lead id from another workspace", async () => {
-      await expectRefusal(
-        runTool(
-          { leadTargets: [] },
-          CopilotToolName.MoveLeadStage,
-          { leadId: "lead_foreign", toStageId: INTRO_STAGE_ID },
-        ),
-        LeadNotFoundError,
-      );
-    });
-
-    test("refuses to move a lead that is no longer active", async () => {
-      await expectRefusal(
-        runTool(
-          {
-            leadTargets: [
-              {
-                ...LEAD_TARGET,
-                lead: { ...LEAD_TARGET.lead, status: LeadStatus.Rejected },
-              },
-            ],
-          },
-          CopilotToolName.MoveLeadStage,
-          { leadId: LEAD_ID, toStageId: INTRO_STAGE_ID },
-        ),
-        LeadNotActiveError,
-      );
-    });
-
-    test("refuses a stage that belongs to another role", async () => {
-      await expectRefusal(
-        runTool(
-          {},
-          CopilotToolName.MoveLeadStage,
-          { leadId: LEAD_ID, toStageId: "stage_other_role" },
-        ),
-        RoleStageNotFoundError,
-      );
-    });
-
-    test("refuses a move to the stage the lead already stands in", async () => {
-      await expectRefusal(
-        runTool(
-          {},
-          CopilotToolName.MoveLeadStage,
-          { leadId: LEAD_ID, toStageId: SOURCED_STAGE_ID },
-        ),
-        CopilotActionNoChangeError,
-      );
-    });
-  });
-
   describe("set_lead_status", () => {
     test("stores a pending outcome with the status the lead had", async () => {
       const { fake, result } = runTool({}, CopilotToolName.SetLeadStatus, {
@@ -551,11 +388,24 @@ describe("buildActionTools", () => {
           kind: CopilotActionKind.SetLeadStatus,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          stageName: "Sourced",
           fromStatus: LeadStatus.Active,
           toStatus: LeadStatus.Rejected,
         },
       });
+    });
+
+    test("reads the lead scoped to the workspace", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.SetLeadStatus, {
+        leadId: LEAD_ID,
+        status: LeadStatus.Rejected,
+      });
+      await result;
+
+      const leadQuery = fake.queries.find((query) => query.from === lead);
+      expect(renderCondition(leadQuery?.where).params).toEqual([
+        LEAD_ID,
+        ORGANIZATION_ID,
+      ]);
     });
 
     test("words reopening a closed lead as a reopen", async () => {
@@ -639,7 +489,7 @@ describe("buildActionTools", () => {
   });
 
   describe("create_role", () => {
-    test("guesses a missing category and lists the default stages", async () => {
+    test("guesses a missing category", async () => {
       const { fake, result } = runTool({}, CopilotToolName.CreateRole, {
         name: "Platform Engineer",
         description: null,
@@ -648,7 +498,7 @@ describe("buildActionTools", () => {
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          `Create the ${ROLE_CATEGORY_LABELS[RoleCategory.Engineering]} role Platform Engineer with the default stages`,
+          `Create the ${ROLE_CATEGORY_LABELS[RoleCategory.Engineering]} role Platform Engineer`,
         ),
       );
       expect(expectOnePendingAction(fake)).toMatchObject({
@@ -665,7 +515,6 @@ describe("buildActionTools", () => {
           description: null,
           category: RoleCategory.Engineering,
           categoryGuessed: true,
-          stageNames: DEFAULT_ROLE_STAGES.map((stage) => stage.name),
         },
       });
     });
@@ -686,11 +535,15 @@ describe("buildActionTools", () => {
   });
 
   describe("shortlist_candidate", () => {
-    test("stores a pending shortlist into the first stage with the other leads", async () => {
+    test("stores a pending shortlist with the candidate's other leads", async () => {
       const { fake, result } = runTool(
         {
           existingLeads: [
-            { roleId: "role_2", roleName: "Staff Engineer", stageName: "Offer" },
+            {
+              roleId: "role_2",
+              roleName: "Staff Engineer",
+              status: LeadStatus.Rejected,
+            },
           ],
         },
         CopilotToolName.ShortlistCandidate,
@@ -698,7 +551,7 @@ describe("buildActionTools", () => {
       );
 
       await expect(result).resolves.toEqual(
-        proposalResult("Shortlist Priya Shah into Backend Engineer at Sourced"),
+        proposalResult("Shortlist Priya Shah into Backend Engineer"),
       );
       expect(expectOnePendingAction(fake)).toMatchObject({
         kind: CopilotActionKind.ShortlistCandidate,
@@ -711,8 +564,9 @@ describe("buildActionTools", () => {
           kind: CopilotActionKind.ShortlistCandidate,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          firstStageName: "Sourced",
-          otherLeads: [{ roleName: "Staff Engineer", stageName: "Offer" }],
+          otherLeads: [
+            { roleName: "Staff Engineer", status: LeadStatus.Rejected },
+          ],
         },
       });
     });
@@ -766,7 +620,11 @@ describe("buildActionTools", () => {
         runTool(
           {
             existingLeads: [
-              { roleId: ROLE_ID, roleName: "Backend Engineer", stageName: "Sourced" },
+              {
+                roleId: ROLE_ID,
+                roleName: "Backend Engineer",
+                status: LeadStatus.Active,
+              },
             ],
           },
           CopilotToolName.ShortlistCandidate,
@@ -949,7 +807,7 @@ describe("buildActionTools", () => {
 
   describe("update_role", () => {
     beforeEach(() => {
-      loadRoleSettingsMock.mockReset().mockResolvedValue(ROLE_SETTINGS);
+      loadRoleSettingsMock.mockReset().mockResolvedValue(ROLE_SUMMARY);
     });
 
     test("stores only the fields that change, with from and to on the card", async () => {
@@ -1028,134 +886,6 @@ describe("buildActionTools", () => {
           status: null,
         }),
         RoleNotFoundError,
-      );
-    });
-  });
-
-  describe("edit_role_stages", () => {
-    beforeEach(() => {
-      loadRoleSettingsMock.mockReset().mockResolvedValue(ROLE_SETTINGS);
-    });
-
-    test("adds a stage and deletes an empty one without moving anybody", async () => {
-      const stages = [
-        KEEP_ALL_STAGES[0],
-        { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
-        KEEP_ALL_STAGES[2],
-      ];
-      const { fake, result } = runTool({}, CopilotToolName.EditRoleStages, {
-        roleId: ROLE_ID,
-        stages,
-        reassignments: [],
-      });
-
-      await expect(result).resolves.toEqual(
-        proposalResult(
-          "Set Backend Engineer's stages to Sourced → Take-home → Onsite",
-        ),
-      );
-      const values = expectOnePendingAction(fake);
-      expect(values.input).toEqual({
-        kind: CopilotActionKind.EditRoleStages,
-        roleId: ROLE_ID,
-        stages,
-        reassignments: [],
-      });
-      expect(values.preview).toEqual({
-        kind: CopilotActionKind.EditRoleStages,
-        roleName: "Backend Engineer",
-        before: KEEP_ALL_STAGES,
-        after: stages,
-        removals: [
-          {
-            stage: { id: INTRO_STAGE_ID, name: "Screening" },
-            leadCount: 0,
-            movesTo: null,
-          },
-        ],
-      });
-    });
-
-    test("carries a deleted stage's leads to the kept stage named for them", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.EditRoleStages, {
-        roleId: ROLE_ID,
-        stages: [KEEP_ALL_STAGES[0], KEEP_ALL_STAGES[1]],
-        reassignments: [{ fromStageId: ONSITE_STAGE_ID, toStageId: INTRO_STAGE_ID }],
-      });
-      await result;
-
-      const values = expectOnePendingAction(fake);
-      expect(values.input).toMatchObject({
-        reassignments: [{ fromStageId: ONSITE_STAGE_ID, toStageId: INTRO_STAGE_ID }],
-      });
-      expect(values.preview).toMatchObject({
-        removals: [
-          {
-            stage: { id: ONSITE_STAGE_ID, name: "Onsite" },
-            leadCount: 1,
-            movesTo: { id: INTRO_STAGE_ID, name: "Screening" },
-          },
-        ],
-      });
-    });
-
-    test("refuses deleting a stage that holds leads without a place to move them", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [KEEP_ALL_STAGES[0], KEEP_ALL_STAGES[1]],
-          reassignments: [],
-        }),
-        RoleStageHasLeadsError,
-      );
-    });
-
-    test("refuses moving leads into a stage that is itself being deleted", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [KEEP_ALL_STAGES[0]],
-          reassignments: [
-            { fromStageId: ONSITE_STAGE_ID, toStageId: INTRO_STAGE_ID },
-          ],
-        }),
-        RoleStageHasLeadsError,
-      );
-    });
-
-    test("refuses a kept stage id the role does not have", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [
-            ...KEEP_ALL_STAGES,
-            { id: "stage_foreign", name: "Elsewhere", kind: RoleStageKind.Custom },
-          ],
-          reassignments: [],
-        }),
-        RoleStageNotFoundError,
-      );
-    });
-
-    test("refuses the same kept stage twice", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: [...KEEP_ALL_STAGES, KEEP_ALL_STAGES[0]],
-          reassignments: [],
-        }),
-        ValidationError,
-      );
-    });
-
-    test("refuses a list identical to the current one", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.EditRoleStages, {
-          roleId: ROLE_ID,
-          stages: KEEP_ALL_STAGES,
-          reassignments: [],
-        }),
-        CopilotActionNoChangeError,
       );
     });
   });
@@ -1249,44 +979,26 @@ describe("buildActionTools", () => {
       loadBusinessAssessmentMock.mockReset().mockResolvedValue(ASSESSMENT_DETAIL);
     });
 
-    test("stores a pending completion that moves the lead on", async () => {
+    test("stores a pending completion labelled from the assessment", async () => {
       const { fake, result } = runTool({}, CopilotToolName.CompleteAssessment, {
         assessmentId: ASSESSMENT_ID,
-        toStageId: INTRO_STAGE_ID,
       });
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          "Complete Priya Shah's Payments service assessment and move them to Screening on Backend Engineer",
+          "Complete Priya Shah's Payments service assessment for Backend Engineer",
         ),
       );
       const values = expectOnePendingAction(fake);
       expect(values.input).toEqual({
         kind: CopilotActionKind.CompleteAssessment,
         assessmentId: ASSESSMENT_ID,
-        toStageId: INTRO_STAGE_ID,
       });
       expect(values.preview).toEqual({
         kind: CopilotActionKind.CompleteAssessment,
         candidateName: "Priya Shah",
         roleName: "Backend Engineer",
         briefTitle: "Payments service",
-        fromStage: { id: SOURCED_STAGE_ID, name: "Sourced" },
-        toStage: { id: INTRO_STAGE_ID, name: "Screening" },
-      });
-    });
-
-    test("leaves the lead where it is when no stage is given", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.CompleteAssessment, {
-        assessmentId: ASSESSMENT_ID,
-        toStageId: null,
-      });
-
-      await expect(result).resolves.toEqual(
-        proposalResult("Complete Priya Shah's Payments service assessment"),
-      );
-      expect(expectOnePendingAction(fake).preview).toMatchObject({
-        toStage: null,
       });
     });
 
@@ -1299,47 +1011,8 @@ describe("buildActionTools", () => {
       await expectRefusal(
         runTool({}, CopilotToolName.CompleteAssessment, {
           assessmentId: ASSESSMENT_ID,
-          toStageId: null,
         }),
         AssessmentInvalidTransitionError,
-      );
-    });
-
-    test("refuses a stage outside the lead's role", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.CompleteAssessment, {
-          assessmentId: ASSESSMENT_ID,
-          toStageId: "stage_foreign",
-        }),
-        RoleStageNotFoundError,
-      );
-    });
-
-    test("refuses a move to the stage the lead is already in", async () => {
-      await expectRefusal(
-        runTool({}, CopilotToolName.CompleteAssessment, {
-          assessmentId: ASSESSMENT_ID,
-          toStageId: SOURCED_STAGE_ID,
-        }),
-        CopilotActionNoChangeError,
-      );
-    });
-
-    test("refuses moving a lead that is no longer active", async () => {
-      await expectRefusal(
-        runTool(
-          {
-            leadTargets: [
-              {
-                ...LEAD_TARGET,
-                lead: { ...LEAD_TARGET.lead, status: LeadStatus.Rejected },
-              },
-            ],
-          },
-          CopilotToolName.CompleteAssessment,
-          { assessmentId: ASSESSMENT_ID, toStageId: INTRO_STAGE_ID },
-        ),
-        LeadNotActiveError,
       );
     });
   });

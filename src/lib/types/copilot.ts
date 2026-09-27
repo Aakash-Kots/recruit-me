@@ -25,11 +25,7 @@ import type {
 } from "@/lib/enums/copilot";
 import type { LeadStatus } from "@/lib/enums/leads";
 import type { ChangeEvent, KeyboardEvent, SyntheticEvent } from "react";
-import type {
-  RoleCategory,
-  RoleStageKind,
-  RoleStatus,
-} from "@/lib/enums/roles";
+import type { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { AgentMessageRole } from "@/lib/enums/workbench";
 import type {
   CopilotActionPreview,
@@ -553,39 +549,35 @@ export type CopilotRoleRow = {
   name: string;
   category: RoleCategory;
   status: RoleStatus;
-  stageCount: number;
   activeLeadCount: number;
   createdAt: string;
 };
 
-/** One active lead standing in a stage, as `get_role_pipeline` returns it. */
-export type CopilotPipelineLead = {
+/** One assessment issued to a role's candidate, as `get_role` lists it. */
+export type CopilotRoleCandidateAssessment = {
+  assessmentId: string;
+  briefTitle: string;
+  status: AssessmentStatus;
+};
+
+/** One candidate a role holds, as `get_role` returns them. */
+export type CopilotRoleCandidate = {
   leadId: string;
   candidateProfileId: string;
   candidateName: string;
-  daysInStage: number;
+  status: LeadStatus;
+  /** Newest first. */
+  assessments: CopilotRoleCandidateAssessment[];
+  addedAt: string;
 };
 
-/** One stage of a role in board order, with the active leads standing in it. */
-export type CopilotPipelineStage = {
-  stageId: string;
-  name: string;
-  kind: RoleStageKind;
-  leads: CopilotPipelineLead[];
-};
-
-/** One role's pipeline as `get_role_pipeline` returns it. */
-export type CopilotRolePipeline = {
+/** One role and the candidates it holds, as `get_role` returns it. */
+export type CopilotRoleDetail = {
   roleId: string;
   name: string;
   status: RoleStatus;
-  stages: CopilotPipelineStage[];
-};
-
-/** A stage a lead's role has, so a move can name its target by id. */
-export type CopilotLeadStage = {
-  stageId: string;
-  name: string;
+  /** Most recently added first. */
+  candidates: CopilotRoleCandidate[];
 };
 
 /** One line of a lead's history, as `get_lead` returns it. */
@@ -619,10 +611,6 @@ export type CopilotLeadDetail = {
   candidateName: string;
   headline: string | null;
   status: LeadStatus;
-  currentStage: CopilotLeadStage;
-  /** Every stage of the role, in board order. */
-  stages: CopilotLeadStage[];
-  daysInStage: number;
   timeline: CopilotLeadTimelineRow[];
   notes: CopilotLeadNote[];
   openAssessments: CopilotLeadAssessment[];
@@ -661,11 +649,9 @@ export type CopilotCandidateLead = {
   leadId: string;
   roleId: string;
   roleName: string;
-  stageName: string;
-  /** The stage's 1-based place in its role, read against `stageCount`. */
-  stageIndex: number;
-  stageCount: number;
   status: LeadStatus;
+  /** The status of the lead's most recently updated assessment, if any. */
+  latestAssessmentStatus: AssessmentStatus | null;
   updatedAt: string;
 };
 
@@ -708,7 +694,6 @@ export type CopilotCandidateLeadNote = {
 /** One lead as `get_candidate` returns it, with its owner and newest note. */
 export type CopilotCandidateLeadDetail = CopilotCandidateLead & {
   ownerName: string | null;
-  daysInStage: number;
   noteCount: number;
   latestNote: CopilotCandidateLeadNote | null;
 };

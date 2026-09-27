@@ -67,8 +67,7 @@ function RoleCard({ orgSlug, role }: RoleCardProps) {
           </div>
         </div>
         <div className="text-muted-foreground border-t px-4 py-2.5 text-xs">
-          {pluralize(role.activeLeadCount, "active lead")} ·{" "}
-          {pluralize(role.stageCount, "stage")} · Created{" "}
+          {pluralize(role.activeLeadCount, "active lead")} · Created{" "}
           {formatCalendarDate(role.createdAt)}
         </div>
       </Card>

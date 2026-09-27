@@ -2,7 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import type { CandidateLeadSummary } from "@/lib/types/leads";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead, role, roleStage } from "@/server/db/schema";
+import { lead, role } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
 // /////////////////////////////////////////////
@@ -42,12 +42,10 @@ export async function listCandidateLeads({
       candidateProfileId: lead.candidateProfileId,
       roleId: lead.roleId,
       roleName: role.name,
-      stageName: roleStage.name,
       status: lead.status,
     })
     .from(lead)
     .innerJoin(role, eq(role.id, lead.roleId))
-    .innerJoin(roleStage, eq(roleStage.id, lead.currentStageId))
     .where(
       and(
         eq(lead.organizationId, organizationId),

@@ -1,25 +1,26 @@
 "use client";
 
 import {
+  ArrowUUpLeft,
   CaretDown,
-  Check,
+  CheckCircle,
   Circle,
   FunnelSimple,
+  type Icon,
   MagnifyingGlass,
+  Tray,
   UsersThree,
   Warning,
+  XCircle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  moveWorkspaceLead,
-  setWorkspaceLeadStatus,
-} from "@/app/org/[orgSlug]/actions";
-import { RoleFilterBar } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-filter-bar";
+import { setWorkspaceLeadStatus } from "@/app/org/[orgSlug]/actions";
 import { RoleLeadList } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-lead-list";
-import { StageColumn } from "@/app/org/[orgSlug]/roles/[roleId]/components/stage-column";
 import {
+  ROLE_CANDIDATES_TAB_LABELS,
+  ROLE_CANDIDATES_TAB_STATUSES,
   ROLE_LEAD_FILTER_KEYS,
   ROLE_LEAD_SORT_LABELS,
 } from "@/lib/constants/roles";
@@ -27,9 +28,9 @@ import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import type { LeadStatus } from "@/lib/enums/leads";
 import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
 import {
+  RoleCandidatesTab,
   RoleLeadFilterKey,
   RoleLeadSort,
-  RoleLeadsView,
   RoleStatus,
 } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
@@ -37,14 +38,11 @@ import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 import { toFilterToken } from "@/lib/helpers/common/to-filter-token";
 import { toggleFilterQueryValue } from "@/lib/helpers/common/toggle-filter-query-value";
 import { buildRoleLeadsSearchParams } from "@/lib/helpers/roles/build-role-leads-search-params";
-import { filterBoardStages } from "@/lib/helpers/roles/filter-board-stages";
-import { listRoleLeadRows } from "@/lib/helpers/roles/list-role-lead-rows";
+import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import type { ActionResult } from "@/lib/types/api";
 import type { FilterValueMenuProps } from "@/lib/types/filter-query";
-import type {
-  BoardStage,
-  RoleLeadsUrlState,
-} from "@/lib/types/roles";
+import type { ListBoxTabItem } from "@/lib/types/list-box";
+import type { RoleCandidate, RoleLeadsUrlState } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
@@ -56,6 +54,7 @@ import {
 } from "@/shadcn-components/dropdown-menu";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { EmptyState } from "@/shared-components/empty-state";
+import { FilterBar } from "@/shared-components/filter-bar";
 import { FilterValueMenu } from "@/shared-components/filter-value-menu";
 import {
   ListBox,
@@ -71,10 +70,9 @@ type RoleLeadsProps = {
   organizationId: string;
   orgSlug: string;
   roleStatus: RoleStatus;
-  stages: BoardStage[];
+  candidates: RoleCandidate[];
   initialUrlState: RoleLeadsUrlState;
   searchHref: string;
-  closedHref: string;
 };
 
 type SortMenuProps = {
@@ -83,18 +81,14 @@ type SortMenuProps = {
 };
 
 type RoleLeadsBoxHeaderProps = {
-  activeCount: number;
-  activeHref: string;
-  closedHref: string;
-  stageMenu: FilterValueMenuProps;
+  tabs: ListBoxTabItem[];
   languageMenu: FilterValueMenuProps;
-  /** Null in the Board view, where columns keep the service order. */
-  sortMenu: SortMenuProps | null;
+  sortMenu: SortMenuProps;
 };
 
 type CommitLeadChangeInput = {
   leadId: string;
-  nextStages: BoardStage[];
+  nextCandidates: RoleCandidate[];
   runAction: () => Promise<ActionResult<unknown>>;
 };
 
@@ -104,6 +98,29 @@ type CommitLeadChangeInput = {
 
 const LEAD_CHANGE_UNREACHABLE_MESSAGE =
   "The change did not reach the server. Check your connection and try again.";
+
+const ROLE_CANDIDATES_TAB_ICONS: Record<RoleCandidatesTab, Icon> = {
+  [RoleCandidatesTab.Active]: Circle,
+  [RoleCandidatesTab.Hired]: CheckCircle,
+  [RoleCandidatesTab.Rejected]: XCircle,
+  [RoleCandidatesTab.Withdrawn]: ArrowUUpLeft,
+  [RoleCandidatesTab.All]: Tray,
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** The candidates one decision tab shows. */
+function selectTabCandidates(
+  candidates: RoleCandidate[],
+  tab: RoleCandidatesTab,
+): RoleCandidate[] {
+  const status = ROLE_CANDIDATES_TAB_STATUSES[tab];
+  return status === null
+    ? candidates
+    : candidates.filter((entry) => entry.status === status);
+}
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -138,39 +155,13 @@ function SortMenu({ sort, onSortChange }: SortMenuProps) {
   );
 }
 
-function RoleLeadsBoxHeader({
-  activeCount,
-  activeHref,
-  closedHref,
-  stageMenu,
-  languageMenu,
-  sortMenu,
-}: RoleLeadsBoxHeaderProps) {
+function RoleLeadsBoxHeader({ tabs, languageMenu, sortMenu }: RoleLeadsBoxHeaderProps) {
   return (
     <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
-      <ListBoxTabs
-        items={[
-          {
-            kind: ListBoxTabKind.Link,
-            label: "Active",
-            count: activeCount,
-            href: activeHref,
-            isActive: true,
-            icon: Circle,
-          },
-          {
-            kind: ListBoxTabKind.Link,
-            label: "Closed",
-            href: closedHref,
-            isActive: false,
-            icon: Check,
-          },
-        ]}
-      />
+      <ListBoxTabs items={tabs} />
       <div className="flex flex-wrap items-center justify-end gap-0.5">
-        <FilterValueMenu {...stageMenu} />
         <FilterValueMenu {...languageMenu} />
-        {sortMenu === null ? null : <SortMenu {...sortMenu} />}
+        <SortMenu {...sortMenu} />
       </div>
     </ListBoxHeader>
   );
@@ -180,21 +171,20 @@ function RoleLeadsBoxHeader({
 /* Component */
 // /////////////////////////////////////////////
 
-// Moved on screen first and rolled back on failure: a move is almost always
-// accepted, and waiting for a round trip to redraw a column reads as a stall.
-/** A role's active leads as a List or a Board over one shared state, with browser-side filters. */
+// A decision is applied on screen first and rolled back on failure: it is almost
+// always accepted, and waiting for a round trip to redraw the row reads as a stall.
+/** A role's candidates under decision tabs, with browser-side filters and sort. */
 export function RoleLeads({
   organizationId,
   orgSlug,
   roleStatus,
-  stages: initialStages,
+  candidates: initialCandidates,
   initialUrlState,
   searchHref,
-  closedHref,
 }: RoleLeadsProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [stages, setStages] = useState(initialStages);
+  const [candidates, setCandidates] = useState(initialCandidates);
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [urlState, setUrlState] = useState(initialUrlState);
@@ -206,19 +196,20 @@ export function RoleLeads({
   const hasFilters =
     filter.text.length > 0 ||
     ROLE_LEAD_FILTER_KEYS.some((key) => (filter.qualifiers[key] ?? []).length > 0);
-  const visibleStages = filterBoardStages({ stages, filter });
-  const visibleLeadCount = visibleStages.reduce((count, stage) => count + stage.leads.length, 0);
-  const totalLeadCount = stages.reduce((count, stage) => count + stage.leads.length, 0);
-  const stageSummaries = stages.map(({ leads: _leads, ...stage }) => stage);
+  const filteredCandidates = filterRoleCandidates({
+    candidates,
+    filter,
+    sort: urlState.sort,
+  });
+  const visibleCandidates = selectTabCandidates(filteredCandidates, urlState.tab);
+  const tabCandidateCount = selectTabCandidates(candidates, urlState.tab).length;
   const languageOptions = [
-    ...new Set(stages.flatMap((stage) => stage.leads.flatMap((lead) => lead.languages))),
+    ...new Set(candidates.flatMap((entry) => entry.languages)),
   ].sort((left, right) => left.localeCompare(right));
-  const search = buildRoleLeadsSearchParams(urlState);
-  const currentHref = search.length === 0 ? pathname : `${pathname}?${search}`;
   const isOpen = roleStatus === RoleStatus.Open;
 
   // replaceState rather than router.replace: the page reads its search params,
-  // so a router navigation would reload the board on every keystroke.
+  // so a router navigation would reload the role on every keystroke.
   function updateUrlState(nextUrlState: RoleLeadsUrlState) {
     setUrlState(nextUrlState);
     const nextSearch = buildRoleLeadsSearchParams(nextUrlState);
@@ -239,69 +230,49 @@ export function RoleLeads({
 
   // A rejected action (a dropped connection) rolls back like a refused one, so
   // the screen never keeps a change the server never saw.
-  async function commitLeadChange({ leadId, nextStages, runAction }: CommitLeadChangeInput) {
-    const previousStages = stages;
-    setStages(nextStages);
+  async function commitLeadChange({ leadId, nextCandidates, runAction }: CommitLeadChangeInput) {
+    const previousCandidates = candidates;
+    setCandidates(nextCandidates);
     setBusyLeadId(leadId);
     setErrorMessage(null);
 
     try {
       const result = await runAction();
       if (!result.ok) {
-        setStages(previousStages);
+        setCandidates(previousCandidates);
         setErrorMessage(result.error.message);
         return;
       }
       router.refresh();
     } catch {
-      setStages(previousStages);
+      setCandidates(previousCandidates);
       setErrorMessage(LEAD_CHANGE_UNREACHABLE_MESSAGE);
     } finally {
       setBusyLeadId(null);
     }
   }
 
-  async function handleMove(leadId: string, toStageId: string) {
-    const moved = stages.flatMap((stage) => stage.leads).find((lead) => lead.leadId === leadId);
-    if (moved === undefined) return;
-
-    await commitLeadChange({
-      leadId,
-      // The move restarts the stage clock, as the lead page counts it.
-      nextStages: stages.map((stage) => {
-        const remainingLeads = stage.leads.filter((lead) => lead.leadId !== leadId);
-        return {
-          ...stage,
-          leads: stage.id === toStageId ? [...remainingLeads, { ...moved, daysInStage: 0 }] : remainingLeads,
-        };
-      }),
-      runAction: () => moveWorkspaceLead({ organizationId, leadId, toStageId }),
-    });
-  }
-
   async function handleSetStatus(leadId: string, status: LeadStatus) {
-    // A terminal status takes the lead off both views; it is still reachable
-    // from the Closed list and from its own page.
     await commitLeadChange({
       leadId,
-      nextStages: stages.map((stage) => ({
-        ...stage,
-        leads: stage.leads.filter((lead) => lead.leadId !== leadId),
-      })),
+      nextCandidates: candidates.map((entry) =>
+        entry.leadId === leadId ? { ...entry, status, updatedAt: new Date() } : entry,
+      ),
       runAction: () => setWorkspaceLeadStatus({ organizationId, leadId, status }),
     });
   }
 
   function renderBody() {
-    if (urlState.view === RoleLeadsView.List && totalLeadCount === 0) {
-      return (
+    if (tabCandidateCount === 0) {
+      return urlState.tab === RoleCandidatesTab.Active ||
+        urlState.tab === RoleCandidatesTab.All ? (
         <EmptyState
           icon={UsersThree}
-          title="No active leads"
+          title="No candidates yet"
           description={
             isOpen
-              ? "Shortlist people from search and they land here, in the first stage."
-              : "This role is closed, so it takes no new leads."
+              ? "Shortlist people from search and they land here."
+              : "This role is closed, so it takes no new candidates."
           }
           action={
             isOpen ? (
@@ -315,14 +286,21 @@ export function RoleLeads({
           }
           placement={EmptyStatePlacement.InBox}
         />
+      ) : (
+        <EmptyState
+          icon={UsersThree}
+          title={`Nobody ${ROLE_CANDIDATES_TAB_LABELS[urlState.tab].toLowerCase()}`}
+          description="Candidates marked this way from their row or lead page show up here."
+          placement={EmptyStatePlacement.InBox}
+        />
       );
     }
 
-    if (hasFilters && visibleLeadCount === 0) {
+    if (hasFilters && visibleCandidates.length === 0) {
       return (
         <EmptyState
           icon={FunnelSimple}
-          title="No leads match these filters"
+          title="No candidates match these filters"
           description="Remove a qualifier or clear the filter box to see everyone again."
           action={
             <Button
@@ -339,46 +317,23 @@ export function RoleLeads({
       );
     }
 
-    if (urlState.view === RoleLeadsView.List) {
-      return (
-        <RoleLeadList
-          orgSlug={orgSlug}
-          rows={listRoleLeadRows({ stages: visibleStages, sort: urlState.sort })}
-          stages={stageSummaries}
-          busyLeadId={busyLeadId}
-          onMove={handleMove}
-          onSetStatus={handleSetStatus}
-        />
-      );
-    }
-
-    // Scrolls sideways rather than wrapping. Containment and `relative` keep the
-    // columns and their sr-only text from widening the page past the scroller.
     return (
-      <div className="relative flex gap-3 overflow-x-auto p-3 [contain:inline-size]">
-        {visibleStages.map((stage, index) => (
-          <StageColumn
-            key={stage.id}
-            orgSlug={orgSlug}
-            stage={stage}
-            stageIndex={index + 1}
-            stages={stageSummaries}
-            busyLeadId={busyLeadId}
-            onMove={handleMove}
-            onSetStatus={handleSetStatus}
-          />
-        ))}
-      </div>
+      <RoleLeadList
+        orgSlug={orgSlug}
+        candidates={visibleCandidates}
+        busyLeadId={busyLeadId}
+        onSetStatus={handleSetStatus}
+      />
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <RoleFilterBar
+      <FilterBar
         query={urlState.query}
         onQueryChange={(query) => updateUrlState({ ...urlState, query })}
-        view={urlState.view}
-        onViewChange={(view) => updateUrlState({ ...urlState, view })}
+        placeholder="Filter candidates, e.g. lang=go"
+        qualifierKeys={ROLE_LEAD_FILTER_KEYS}
       />
 
       {errorMessage === null ? null : (
@@ -393,28 +348,25 @@ export function RoleLeads({
 
       <ListBox>
         <RoleLeadsBoxHeader
-          activeCount={visibleLeadCount}
-          activeHref={currentHref}
-          closedHref={closedHref}
-          stageMenu={{
-            label: "Stage",
-            emptyLabel: "No stages",
-            options: stageSummaries.map((stage) => stage.name),
-            selectedTokens: (filter.qualifiers[RoleLeadFilterKey.Stage] ?? []).map(toFilterToken),
-            onToggle: (option) => toggleQualifier(RoleLeadFilterKey.Stage, option),
-          }}
+          tabs={Object.values(RoleCandidatesTab).map((tab) => ({
+            kind: ListBoxTabKind.Button,
+            label: ROLE_CANDIDATES_TAB_LABELS[tab],
+            count: selectTabCandidates(filteredCandidates, tab).length,
+            onSelect: () => updateUrlState({ ...urlState, tab }),
+            isActive: tab === urlState.tab,
+            icon: ROLE_CANDIDATES_TAB_ICONS[tab],
+          }))}
           languageMenu={{
             label: "Language",
-            emptyLabel: "No languages on these leads",
+            emptyLabel: "No languages on these candidates",
             options: languageOptions,
             selectedTokens: (filter.qualifiers[RoleLeadFilterKey.Lang] ?? []).map(toFilterToken),
             onToggle: (option) => toggleQualifier(RoleLeadFilterKey.Lang, option),
           }}
-          sortMenu={
-            urlState.view === RoleLeadsView.List
-              ? { sort: urlState.sort, onSortChange: (sort) => updateUrlState({ ...urlState, sort }) }
-              : null
-          }
+          sortMenu={{
+            sort: urlState.sort,
+            onSortChange: (sort) => updateUrlState({ ...urlState, sort }),
+          }}
         />
         {renderBody()}
       </ListBox>

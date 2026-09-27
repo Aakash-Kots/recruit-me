@@ -23,47 +23,34 @@ export enum RoleCategory {
   General = "general",
 }
 
-// Mirrors the `role_stage_kind` pgEnum in schema.ts. The kind is what later
-// features attach to, so a renamed stage keeps meaning something to the rest
-// of the product.
-/** What kind of step one stage of a role is. */
-export enum RoleStageKind {
-  Sourced = "sourced",
-  Screening = "screening",
-  Assessment = "assessment",
-  Offer = "offer",
-  Custom = "custom",
-}
-
 /** Sub-pages nested under one role, as the last path segment of each. */
 export enum RoleView {
-  Closed = "closed",
   Settings = "settings",
 }
 
-/** The two ways one role's active leads are laid out on its page. */
-export enum RoleLeadsView {
-  List = "list",
-  Board = "board",
-}
-
-/** How the List view orders a role's active leads. */
+/** How a role page orders its candidates. */
 export enum RoleLeadSort {
-  DaysInStage = "days",
+  Added = "added",
   Name = "name",
-  StageOrder = "stage",
 }
 
 /** Qualifier keys the role filter box understands, matching the search flags. */
 export enum RoleLeadFilterKey {
-  Stage = "stage",
   Lang = "lang",
 }
 
-/** Search params that hold a role page's view, filters and sort. */
+/** Which decision a role page's candidate list is narrowed to. */
+export enum RoleCandidatesTab {
+  Active = "active",
+  Hired = "hired",
+  Rejected = "rejected",
+  Withdrawn = "withdrawn",
+  All = "all",
+}
+
+/** Search params that hold a role page's decision tab, filters and sort. */
 export enum RoleLeadsSearchParam {
-  View = "view",
-  Stage = "stage",
+  Status = "status",
   Lang = "lang",
   Query = "q",
   Sort = "sort",

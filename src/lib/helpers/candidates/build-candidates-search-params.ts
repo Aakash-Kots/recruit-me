@@ -23,7 +23,7 @@ export function buildCandidatesSearchParams({
     qualifierKeys: CANDIDATES_FILTER_KEYS,
   });
   const roleValues = parsed.qualifiers[CandidatesFilterKey.Role] ?? [];
-  const stageValues = parsed.qualifiers[CandidatesFilterKey.Stage] ?? [];
+  const statusValues = parsed.qualifiers[CandidatesFilterKey.Status] ?? [];
 
   const params = new URLSearchParams();
   if (scope !== CandidateLeadScope.Active) {
@@ -32,8 +32,8 @@ export function buildCandidatesSearchParams({
   if (roleValues.length > 0) {
     params.set(CandidatesSearchParam.Role, roleValues.join(","));
   }
-  if (stageValues.length > 0) {
-    params.set(CandidatesSearchParam.Stage, stageValues.join(","));
+  if (statusValues.length > 0) {
+    params.set(CandidatesSearchParam.Status, statusValues.join(","));
   }
   if (parsed.text.length > 0) {
     params.set(CandidatesSearchParam.Query, parsed.text);

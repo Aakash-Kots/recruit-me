@@ -18,28 +18,7 @@ export class RoleClosedError extends AppError {
   }
 }
 
-/** The stage referenced is not in this role, or has been deleted. */
-export class RoleStageNotFoundError extends AppError {
-  constructor(message = "That stage no longer exists") {
-    super("ROLE_STAGE_NOT_FOUND", message);
-  }
-}
-
-/** A stage cannot be deleted while leads are still standing in it. */
-export class RoleStageHasLeadsError extends AppError {
-  constructor(message = "Move the leads out of that stage before deleting it") {
-    super("ROLE_STAGE_HAS_LEADS", message);
-  }
-}
-
-/** The edit would leave the role with nowhere to put anybody. */
-export class RoleStageRequiredError extends AppError {
-  constructor(message = "A role needs at least one stage") {
-    super("ROLE_STAGE_REQUIRED", message);
-  }
-}
-
-/** The role or its stages could not be written. */
+/** The role could not be written. */
 export class RoleWriteError extends AppError {
   constructor(message = "Could not save the role") {
     super("ROLE_WRITE_FAILED", message);

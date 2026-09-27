@@ -11,7 +11,6 @@ import type {
 type BuildLeadInput = {
   leadId: string;
   roleName: string;
-  stageName: string;
   status?: LeadStatus;
 };
 
@@ -31,17 +30,14 @@ type BuildWorkspaceCandidateInput = {
 export function buildLead({
   leadId,
   roleName,
-  stageName,
   status = LeadStatus.Active,
 }: BuildLeadInput): WorkspaceCandidateLead {
   return {
     leadId,
     roleId: `pl-${roleName}`,
     roleName,
-    stageName,
-    stageIndex: 1,
-    stageCount: 3,
     status,
+    latestAssessmentStatus: null,
     updatedAt: new Date("2026-09-01T00:00:00Z"),
   };
 }

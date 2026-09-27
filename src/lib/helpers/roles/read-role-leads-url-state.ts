@@ -1,8 +1,8 @@
 import { ROLE_LEAD_FILTER_KEYS } from "@/lib/constants/roles";
 import {
+  RoleCandidatesTab,
   RoleLeadFilterKey,
   RoleLeadSort,
-  RoleLeadsView,
 } from "@/lib/enums/roles";
 import { formatFilterQuery } from "@/lib/helpers/common/format-filter-query";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
@@ -15,26 +15,24 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// An unknown view or sort falls back to the default rather than erroring, so an
+// An unknown tab or sort falls back to the default rather than erroring, so an
 // old or hand-edited link still opens the page.
-/** A role page's view, filter box query and sort, read from its raw search params. */
+/** A role page's decision tab, filter box query and sort, read from its raw search params. */
 export function readRoleLeadsUrlState({
-  view,
-  stage,
+  status,
   lang,
   query,
   sort,
 }: RoleLeadsRawSearchParams): RoleLeadsUrlState {
   const rawQuery = [
-    stage === undefined ? "" : `${RoleLeadFilterKey.Stage}=${stage}`,
     lang === undefined ? "" : `${RoleLeadFilterKey.Lang}=${lang}`,
     query ?? "",
   ].join(" ");
 
   return {
-    view:
-      Object.values(RoleLeadsView).find((entry) => entry === view) ??
-      RoleLeadsView.List,
+    tab:
+      Object.values(RoleCandidatesTab).find((entry) => entry === status) ??
+      RoleCandidatesTab.Active,
     query: formatFilterQuery({
       parsed: parseFilterQuery({
         query: rawQuery,
@@ -44,6 +42,6 @@ export function readRoleLeadsUrlState({
     }),
     sort:
       Object.values(RoleLeadSort).find((entry) => entry === sort) ??
-      RoleLeadSort.DaysInStage,
+      RoleLeadSort.Added,
   };
 }

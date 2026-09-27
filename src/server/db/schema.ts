@@ -165,14 +165,6 @@ export const roleCategoryEnum = pgEnum("role_category", [
   "general",
 ]);
 
-export const roleStageKindEnum = pgEnum("role_stage_kind", [
-  "sourced",
-  "screening",
-  "assessment",
-  "offer",
-  "custom",
-]);
-
 export const leadStatusEnum = pgEnum("lead_status", [
   "active",
   "hired",
@@ -220,14 +212,12 @@ export const copilotMessageStatusEnum = pgEnum("copilot_message_status", [
 ]);
 
 export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
-  "move_lead_stage",
   "set_lead_status",
   "add_lead_note",
   "create_role",
   "shortlist_candidate",
   "issue_assessment",
   "update_role",
-  "edit_role_stages",
   "cancel_assessment",
   "complete_assessment",
 ]);
@@ -720,9 +710,8 @@ export const organizationJoinLink = pgTable(
 /* Role tables */
 // /////////////////////////////////////////////
 
-// The CRM layer: a workspace's hiring process, its named stages, and the people
-// moving through them. Every table hangs off `organization`, so leaving a
-// workspace takes its roles with it.
+// The roles a workspace assesses for and the candidates it holds on each. Every
+// table hangs off `organization`, so leaving a workspace takes its roles with it.
 export const role = pgTable(
   "role",
   {
@@ -749,34 +738,8 @@ export const role = pgTable(
   (table) => [index("role_org_idx").on(table.organizationId)],
 );
 
-// `position` is spaced in steps rather than kept contiguous, so a reorder
-// rewrites the moved rows rather than every row after them.
-export const roleStage = pgTable(
-  "role_stage",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    roleId: text("role_id")
-      .notNull()
-      .references(() => role.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    kind: roleStageKindEnum("kind").notNull(),
-    position: integer("position").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("role_stage_position_idx").on(
-      table.roleId,
-      table.position,
-    ),
-  ],
-);
-
 // organizationId is denormalized off role so every workspace-scoped read
 // filters on the lead row itself rather than joining to prove ownership.
-// currentStageId restricts: a stage holding leads cannot be deleted out from
-// under them, which is what forces the reassignment step in the stage editor.
 export const lead = pgTable(
   "lead",
   {
@@ -792,9 +755,6 @@ export const lead = pgTable(
     candidateProfileId: text("candidate_profile_id")
       .notNull()
       .references(() => candidateProfile.id, { onDelete: "cascade" }),
-    currentStageId: text("current_stage_id")
-      .notNull()
-      .references(() => roleStage.id, { onDelete: "restrict" }),
     status: leadStatusEnum("status").notNull().default("active"),
     source: leadSourceEnum("source").notNull(),
     ownerUserId: text("owner_user_id").references(() => user.id, {
@@ -816,37 +776,7 @@ export const lead = pgTable(
     ),
     index("lead_org_status_idx").on(table.organizationId, table.status),
     index("lead_candidate_idx").on(table.candidateProfileId),
-    index("lead_role_stage_idx").on(table.roleId, table.currentStageId),
   ],
-);
-
-// Both stage columns are nullable and set null on delete: a removed stage must
-// neither block the history nor erase it, and the timeline renders a null side
-// as "a removed stage". leadStatus records what the lead was after the move, so
-// a row whose from and to are equal reads as "marked hired while in Offer"
-// rather than as a move that went nowhere.
-export const leadStageTransition = pgTable(
-  "lead_stage_transition",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    leadId: text("lead_id")
-      .notNull()
-      .references(() => lead.id, { onDelete: "cascade" }),
-    fromStageId: text("from_stage_id").references(() => roleStage.id, {
-      onDelete: "set null",
-    }),
-    toStageId: text("to_stage_id").references(() => roleStage.id, {
-      onDelete: "set null",
-    }),
-    leadStatus: leadStatusEnum("lead_status").notNull().default("active"),
-    movedByUserId: text("moved_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    movedAt: timestamp("moved_at").notNull().defaultNow(),
-  },
-  (table) => [index("lead_stage_transition_lead_idx").on(table.leadId)],
 );
 
 export const leadNote = pgTable(

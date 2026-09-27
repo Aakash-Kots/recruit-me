@@ -60,11 +60,11 @@ function ExistingLeadBadges({ orgSlug, leads }: ExistingLeadBadgesProps) {
     >
       <StatusLabel
         tone={LEAD_STATUS_TONES[lead.status]}
-        label={`${lead.roleName} · ${
+        label={
           lead.status === LeadStatus.Active
-            ? lead.stageName
-            : LEAD_STATUS_LABELS[lead.status]
-        }`}
+            ? lead.roleName
+            : `${lead.roleName} · ${LEAD_STATUS_LABELS[lead.status]}`
+        }
       />
     </Link>
   ));
@@ -74,8 +74,8 @@ function ExistingLeadBadges({ orgSlug, leads }: ExistingLeadBadgesProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// Pending rather than optimistic: only the server can say which stage the lead
-// lands in, and a badge naming the wrong stage would have to be taken back.
+// Pending rather than optimistic: only the server can say whether the lead was
+// created, and a badge for a refused one would have to be taken back.
 /** Shows where a candidate already stands, and puts them into one more role. */
 export function ShortlistControl({
   candidateProfileId,

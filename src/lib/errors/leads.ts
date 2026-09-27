@@ -27,13 +27,6 @@ export class LeadCandidateNotSearchableError extends AppError {
   }
 }
 
-/** The lead has a terminal status, so it cannot be moved between stages. */
-export class LeadNotActiveError extends AppError {
-  constructor(message = "Reopen this lead before moving it") {
-    super("LEAD_NOT_ACTIVE", message);
-  }
-}
-
 /** No note with that id exists on a lead in this workspace. */
 export class LeadNoteNotFoundError extends AppError {
   constructor(message = "Note not found") {

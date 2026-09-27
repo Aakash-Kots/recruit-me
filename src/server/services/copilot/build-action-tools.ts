@@ -6,10 +6,7 @@ import {
 } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import {
-  DEFAULT_ROLE_STAGES,
-  ROLE_CATEGORY_LABELS,
-} from "@/lib/constants/roles";
+import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import {
   AssessmentBriefStatus,
   AssessmentFormat,
@@ -25,7 +22,6 @@ import {
   BriefNotActiveError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
-import { ValidationError } from "@/lib/errors/common";
 import {
   CopilotActionNoChangeError,
   CopilotEntityNotFoundError,
@@ -33,16 +29,9 @@ import {
 import {
   LeadAlreadyInRoleError,
   LeadCandidateNotSearchableError,
-  LeadNotActiveError,
   LeadNotFoundError,
 } from "@/lib/errors/leads";
-import {
-  RoleClosedError,
-  RoleNotFoundError,
-  RoleStageHasLeadsError,
-  RoleStageNotFoundError,
-  RoleStageRequiredError,
-} from "@/lib/errors/roles";
+import { RoleClosedError, RoleNotFoundError } from "@/lib/errors/roles";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
@@ -50,18 +39,14 @@ import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
 import {
   addLeadNoteInputSchema,
-  completeAssessmentInputSchema,
   copilotAssessmentInputSchema,
   createRoleInputSchema,
-  editRoleStagesInputSchema,
   issueAssessmentInputSchema,
-  moveLeadStageInputSchema,
   setLeadStatusInputSchema,
   shortlistCandidateInputSchema,
   updateRoleInputSchema,
   type CopilotActionInput,
   type CopilotActionPreview,
-  type CopilotActionStageRemoval,
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
 import type { CopilotProposalResult } from "@/lib/types/copilot";
@@ -71,7 +56,6 @@ import {
   candidateProfile,
   lead,
   role,
-  roleStage,
   user,
 } from "@/server/db/schema";
 import type { Lead } from "@/server/db/types";
@@ -79,10 +63,7 @@ import { findBriefForOrganization } from "@/server/services/assessment-briefs/he
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { proposeCopilotAction } from "@/server/services/copilot/propose-copilot-action";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
-import {
-  findRoleForOrganization,
-  listRoleStageSummaries,
-} from "@/server/services/roles/helpers";
+import { findRoleForOrganization } from "@/server/services/roles/helpers";
 import { loadRoleSettings } from "@/server/services/roles/load-role-settings";
 
 // /////////////////////////////////////////////
@@ -118,14 +99,13 @@ type LeadTarget = {
   candidateName: string;
   roleName: string;
   roleStatus: string;
-  stageName: string;
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** One lead of a workspace with its candidate, role and stage names, or a not-found error. */
+/** One lead of a workspace with its candidate and role names, or a not-found error. */
 async function readLeadTarget({
   organizationId,
   leadId,
@@ -137,13 +117,11 @@ async function readLeadTarget({
       candidateName: user.name,
       roleName: role.name,
       roleStatus: role.status,
-      stageName: roleStage.name,
     })
     .from(lead)
     .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
     .innerJoin(user, eq(user.id, candidateProfile.userId))
     .innerJoin(role, eq(role.id, lead.roleId))
-    .innerJoin(roleStage, eq(roleStage.id, lead.currentStageId))
     .where(and(eq(lead.id, leadId), eq(lead.organizationId, organizationId)))
     .limit(1);
   if (row === undefined) throw new LeadNotFoundError();
@@ -178,48 +156,9 @@ export function buildActionTools({
 
   return [
     defineTool({
-      name: CopilotToolName.MoveLeadStage,
-      description:
-        "Propose moving an active lead to another stage of its own role. Nothing moves until the recruiter confirms the card. Take the stage id from get_lead or get_role_pipeline.",
-      inputSchema: moveLeadStageInputSchema,
-      execute: async (input, context) => {
-        const target = await readLead(input.leadId);
-        if (target.lead.status !== LeadStatus.Active) {
-          throw new LeadNotActiveError();
-        }
-        const stages = await listRoleStageSummaries({
-          roleId: target.lead.roleId,
-          database,
-        });
-        const toStage = stages.find((stage) => stage.id === input.toStageId);
-        if (toStage === undefined) throw new RoleStageNotFoundError();
-        if (toStage.id === target.lead.currentStageId) {
-          throw new CopilotActionNoChangeError(
-            `${target.candidateName} is already at ${toStage.name}`,
-          );
-        }
-        return propose({
-          callId: context.callId,
-          input: {
-            kind: CopilotActionKind.MoveLeadStage,
-            leadId: input.leadId,
-            toStageId: toStage.id,
-          },
-          preview: {
-            kind: CopilotActionKind.MoveLeadStage,
-            candidateName: target.candidateName,
-            roleName: target.roleName,
-            fromStage: { id: target.lead.currentStageId, name: target.stageName },
-            toStage: { id: toStage.id, name: toStage.name },
-          },
-          summary: `Move ${target.candidateName} from ${target.stageName} to ${toStage.name} on ${target.roleName}`,
-        });
-      },
-    }),
-    defineTool({
       name: CopilotToolName.SetLeadStatus,
       description:
-        "Propose recording a lead's outcome (hired, rejected, withdrawn) or reopening it as active. The lead stays in its stage. Nothing changes until the recruiter confirms the card.",
+        "Propose recording a lead's outcome (hired, rejected, withdrawn) or reopening it as active. Nothing changes until the recruiter confirms the card.",
       inputSchema: setLeadStatusInputSchema,
       execute: async (input, context) => {
         const target = await readLead(input.leadId);
@@ -240,7 +179,6 @@ export function buildActionTools({
             kind: CopilotActionKind.SetLeadStatus,
             candidateName: target.candidateName,
             roleName: target.roleName,
-            stageName: target.stageName,
             fromStatus,
             toStatus: input.status,
           },
@@ -278,7 +216,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.CreateRole,
       description:
-        "Propose opening a new role with the default stages. Leave category null to have it guessed from the name. Nothing is created until the recruiter confirms the card.",
+        "Propose opening a new role. Leave category null to have it guessed from the name. Nothing is created until the recruiter confirms the card.",
       inputSchema: createRoleInputSchema,
       execute: async (input, context) => {
         const category = input.category ?? guessRoleCategory(input.name);
@@ -296,16 +234,15 @@ export function buildActionTools({
             description: input.description,
             category,
             categoryGuessed: input.category === null,
-            stageNames: DEFAULT_ROLE_STAGES.map((stage) => stage.name),
           },
-          summary: `Create the ${ROLE_CATEGORY_LABELS[category]} role ${input.name} with the default stages`,
+          summary: `Create the ${ROLE_CATEGORY_LABELS[category]} role ${input.name}`,
         });
       },
     }),
     defineTool({
       name: CopilotToolName.ShortlistCandidate,
       description:
-        "Propose putting a candidate into an open role's first stage as a new lead. The role must already exist. Nothing is created until the recruiter confirms the card.",
+        "Propose putting a candidate into an open role as a new lead. The role must already exist. Nothing is created until the recruiter confirms the card.",
       inputSchema: shortlistCandidateInputSchema,
       execute: async (input, context) => {
         const roleRow = await findRoleForOrganization({
@@ -315,11 +252,6 @@ export function buildActionTools({
         });
         if (roleRow === null) throw new RoleNotFoundError();
         if (roleRow.status !== RoleStatus.Open) throw new RoleClosedError();
-        const [firstStage] = await listRoleStageSummaries({
-          roleId: roleRow.id,
-          database,
-        });
-        if (firstStage === undefined) throw new RoleStageRequiredError();
 
         const [candidate] = await database
           .select({
@@ -337,11 +269,10 @@ export function buildActionTools({
           .select({
             roleId: lead.roleId,
             roleName: role.name,
-            stageName: roleStage.name,
+            status: lead.status,
           })
           .from(lead)
           .innerJoin(role, eq(role.id, lead.roleId))
-          .innerJoin(roleStage, eq(roleStage.id, lead.currentStageId))
           .where(
             and(
               eq(lead.organizationId, organizationId),
@@ -363,13 +294,12 @@ export function buildActionTools({
             kind: CopilotActionKind.ShortlistCandidate,
             candidateName: candidate.name,
             roleName: roleRow.name,
-            firstStageName: firstStage.name,
             otherLeads: existingLeads.map((entry) => ({
               roleName: entry.roleName,
-              stageName: entry.stageName,
+              status: toLeadStatus(entry.status),
             })),
           },
-          summary: `Shortlist ${candidate.name} into ${roleRow.name} at ${firstStage.name}`,
+          summary: `Shortlist ${candidate.name} into ${roleRow.name}`,
         });
       },
     }),
@@ -454,7 +384,7 @@ export function buildActionTools({
         "Propose renaming a role, rewriting or clearing its description, changing its category, or closing or reopening it. Pass only what changes; null leaves a field as it is. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateRoleInputSchema,
       execute: async (input, context) => {
-        const { role: current } = await loadRoleSettings({
+        const current = await loadRoleSettings({
           organizationId,
           actorUserId,
           roleId: input.roleId,
@@ -537,105 +467,6 @@ export function buildActionTools({
       },
     }),
     defineTool({
-      name: CopilotToolName.EditRoleStages,
-      description:
-        "Propose rewriting a role's stage list: add, rename, reorder or delete stages. Pass the complete new list in board order, keeping each existing stage by its id from get_role_pipeline and giving new ones id null. A stage left out is deleted, and any leads still in it (of every status) need a reassignment to a kept stage. Nothing changes until the recruiter confirms the card.",
-      inputSchema: editRoleStagesInputSchema,
-      execute: async (input, context) => {
-        const settings = await loadRoleSettings({
-          organizationId,
-          actorUserId,
-          roleId: input.roleId,
-          database,
-        });
-        const keptIds = input.stages.flatMap((stage) =>
-          stage.id === null ? [] : [stage.id],
-        );
-        if (new Set(keptIds).size !== keptIds.length) {
-          throw new ValidationError("Each kept stage may appear only once");
-        }
-        if (
-          keptIds.some(
-            (keptId) => !settings.stages.some((stage) => stage.id === keptId),
-          )
-        ) {
-          throw new RoleStageNotFoundError(
-            "A kept stage id is not one of this role's stages",
-          );
-        }
-
-        const after = input.stages.map((stage) => ({
-          id: stage.id,
-          name: stage.name,
-          kind: stage.kind,
-        }));
-        const removals = settings.stages
-          .filter((stage) => !keptIds.includes(stage.id))
-          .map((stage): CopilotActionStageRemoval => {
-            const target = input.reassignments.find(
-              (entry) => entry.fromStageId === stage.id,
-            );
-            const movesTo = after.find(
-              (kept) => kept.id !== null && kept.id === target?.toStageId,
-            );
-            if (stage.leadCount > 0 && movesTo === undefined) {
-              throw new RoleStageHasLeadsError(
-                `${stage.name} still holds ${stage.leadCount} lead${stage.leadCount === 1 ? "" : "s"}; name a kept stage to move them to`,
-              );
-            }
-            return {
-              stage: { id: stage.id, name: stage.name },
-              leadCount: stage.leadCount,
-              movesTo:
-                movesTo === undefined || movesTo.id === null
-                  ? null
-                  : { id: movesTo.id, name: movesTo.name },
-            };
-          });
-
-        const before = settings.stages.map((stage) => ({
-          id: stage.id,
-          name: stage.name,
-          kind: stage.kind,
-        }));
-        const isUnchanged =
-          before.length === after.length &&
-          before.every(
-            (stage, index) =>
-              stage.id === after[index]?.id &&
-              stage.name === after[index]?.name &&
-              stage.kind === after[index]?.kind,
-          );
-        if (isUnchanged) {
-          throw new CopilotActionNoChangeError(
-            `${settings.role.name} already has those stages`,
-          );
-        }
-
-        return propose({
-          callId: context.callId,
-          input: {
-            kind: CopilotActionKind.EditRoleStages,
-            roleId: settings.role.id,
-            stages: input.stages,
-            reassignments: removals.flatMap((removal) =>
-              removal.movesTo === null
-                ? []
-                : [{ fromStageId: removal.stage.id, toStageId: removal.movesTo.id }],
-            ),
-          },
-          preview: {
-            kind: CopilotActionKind.EditRoleStages,
-            roleName: settings.role.name,
-            before,
-            after,
-            removals,
-          },
-          summary: `Set ${settings.role.name}'s stages to ${after.map((stage) => stage.name).join(" → ")}`,
-        });
-      },
-    }),
-    defineTool({
       name: CopilotToolName.CancelAssessment,
       description:
         "Propose cancelling an assessment that has not finished. Only an Owner or Admin can. Once the candidate has repository access (ready to start, or in progress) the repository is frozen, so they can no longer push or start. Nothing changes until the recruiter confirms the card.",
@@ -682,8 +513,8 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.CompleteAssessment,
       description:
-        "Propose closing a submitted assessment, optionally moving the lead to another stage of its role in the same step. Take the stage id from get_lead. Nothing changes until the recruiter confirms the card.",
-      inputSchema: completeAssessmentInputSchema,
+        "Propose closing a submitted assessment. Nothing changes until the recruiter confirms the card.",
+      inputSchema: copilotAssessmentInputSchema,
       execute: async (input, context) => {
         const detail = await loadBusinessAssessment({
           organizationId,
@@ -697,43 +528,19 @@ export function buildActionTools({
           );
         }
 
-        const target = await readLead(detail.leadId);
-        const toStage =
-          input.toStageId === null
-            ? null
-            : detail.stages.find((stage) => stage.id === input.toStageId);
-        if (toStage === undefined) throw new RoleStageNotFoundError();
-        if (toStage !== null) {
-          if (target.lead.status !== LeadStatus.Active) {
-            throw new LeadNotActiveError();
-          }
-          if (toStage.id === target.lead.currentStageId) {
-            throw new CopilotActionNoChangeError(
-              `${target.candidateName} is already at ${toStage.name}; pass toStageId null to leave them there`,
-            );
-          }
-        }
-
         return propose({
           callId: context.callId,
           input: {
             kind: CopilotActionKind.CompleteAssessment,
             assessmentId: detail.id,
-            toStageId: toStage?.id ?? null,
           },
           preview: {
             kind: CopilotActionKind.CompleteAssessment,
             candidateName: detail.candidateName,
             roleName: detail.roleName,
             briefTitle: detail.briefTitle,
-            fromStage: { id: target.lead.currentStageId, name: target.stageName },
-            toStage:
-              toStage === null ? null : { id: toStage.id, name: toStage.name },
           },
-          summary:
-            toStage === null
-              ? `Complete ${detail.candidateName}'s ${detail.briefTitle} assessment`
-              : `Complete ${detail.candidateName}'s ${detail.briefTitle} assessment and move them to ${toStage.name} on ${detail.roleName}`,
+          summary: `Complete ${detail.candidateName}'s ${detail.briefTitle} assessment for ${detail.roleName}`,
         });
       },
     }),

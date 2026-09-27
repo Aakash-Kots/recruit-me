@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RoleBoardPanel } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-board-panel";
+import { RolePanel } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-panel";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -7,11 +7,10 @@ import { RoleBoardPanel } from "@/app/org/[orgSlug]/roles/[roleId]/components/ro
 
 type SearchParamValue = string | string[] | undefined;
 
-type RoleBoardPageProps = {
+type RolePageProps = {
   params: Promise<{ orgSlug: string; roleId: string }>;
   searchParams: Promise<{
-    view?: SearchParamValue;
-    stage?: SearchParamValue;
+    status?: SearchParamValue;
     lang?: SearchParamValue;
     q?: SearchParamValue;
     sort?: SearchParamValue;
@@ -28,21 +27,20 @@ export const metadata: Metadata = { title: "Role · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** One role's active leads, as a List or a Board. */
-export default async function RoleBoardPage({
+/** One role's candidates, filtered by decision. */
+export default async function RolePage({
   params,
   searchParams,
-}: RoleBoardPageProps) {
-  const [{ orgSlug, roleId }, { view, stage, lang, q, sort }] =
+}: RolePageProps) {
+  const [{ orgSlug, roleId }, { status, lang, q, sort }] =
     await Promise.all([params, searchParams]);
 
   return (
-    <RoleBoardPanel
+    <RolePanel
       orgSlug={orgSlug}
       roleId={roleId}
       rawSearchParams={{
-        view: Array.isArray(view) ? view[0] : view,
-        stage: Array.isArray(stage) ? stage[0] : stage,
+        status: Array.isArray(status) ? status[0] : status,
         lang: Array.isArray(lang) ? lang[0] : lang,
         query: Array.isArray(q) ? q[0] : q,
         sort: Array.isArray(sort) ? sort[0] : sort,

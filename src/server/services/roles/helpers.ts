@@ -1,13 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
-import { toRoleStageKind } from "@/lib/helpers/roles/to-role-stage-kind";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
-import type {
-  RoleStageSummary,
-  RoleSummary,
-} from "@/lib/types/roles";
+import type { RoleSummary } from "@/lib/types/roles";
 import type { DbOrTransaction } from "@/server/db/client";
-import { role, roleStage } from "@/server/db/schema";
+import { role } from "@/server/db/schema";
 import type { Role } from "@/server/db/types";
 
 // /////////////////////////////////////////////
@@ -20,14 +16,8 @@ type FindRoleForOrganizationInput = {
   database: DbOrTransaction;
 };
 
-type ListRoleStageSummariesInput = {
-  roleId: string;
-  database: DbOrTransaction;
-};
-
 type ToRoleSummaryInput = {
   row: Role;
-  stageCount: number;
   activeLeadCount: number;
 };
 
@@ -57,29 +47,9 @@ export async function findRoleForOrganization({
   return row ?? null;
 }
 
-/** Every stage of one role, in the order the board renders them. */
-export async function listRoleStageSummaries({
-  roleId,
-  database,
-}: ListRoleStageSummariesInput): Promise<RoleStageSummary[]> {
-  const rows = await database
-    .select({
-      id: roleStage.id,
-      name: roleStage.name,
-      kind: roleStage.kind,
-      position: roleStage.position,
-    })
-    .from(roleStage)
-    .where(eq(roleStage.roleId, roleId))
-    .orderBy(roleStage.position);
-
-  return rows.map((row) => ({ ...row, kind: toRoleStageKind(row.kind) }));
-}
-
 /** Flatten a role row plus its counts into the shape pages render. */
 export function toRoleSummary({
   row,
-  stageCount,
   activeLeadCount,
 }: ToRoleSummaryInput): RoleSummary {
   return {
@@ -88,7 +58,6 @@ export function toRoleSummary({
     description: row.description,
     status: toRoleStatus(row.status),
     category: toRoleCategory(row.category),
-    stageCount,
     activeLeadCount,
     createdAt: row.createdAt,
   };

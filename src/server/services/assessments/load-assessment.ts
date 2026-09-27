@@ -37,7 +37,6 @@ import {
   toAssessmentRepositoryView,
 } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
-import { listRoleStageSummaries } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -98,24 +97,12 @@ export async function loadBusinessAssessment({
     .where(eq(candidateProfile.id, row.candidateProfileId))
     .limit(1);
 
-  // The lead's role and stage, so the complete form can offer the stages it may
-  // move them to without a page reaching into the roles service folder itself.
   const [leadRow] = await database
-    .select({
-      roleId: lead.roleId,
-      roleName: role.name,
-      currentStageId: lead.currentStageId,
-    })
+    .select({ roleId: lead.roleId, roleName: role.name })
     .from(lead)
     .innerJoin(role, eq(role.id, lead.roleId))
     .where(eq(lead.id, row.leadId))
     .limit(1);
-  const stages = leadRow
-    ? await listRoleStageSummaries({
-        roleId: leadRow.roleId,
-        database,
-      })
-    : [];
 
   const repository = await findAssessmentRepository({ assessmentId, database });
   const [lateCommits] = repository
@@ -171,13 +158,11 @@ export async function loadBusinessAssessment({
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     roleId: leadRow?.roleId ?? "",
     roleName: leadRow?.roleName ?? "",
-    currentStageId: leadRow?.currentStageId ?? null,
-    stages,
   };
 }
 
 // The candidate view: brief prose, the resolved disclosure, whether GitHub is
-// linked, and the repository once provisioned. It never carries lead, stage,
+// linked, and the repository once provisioned. It never carries lead,
 // notes, or score.
 /** Everything the candidate assessment page reads. */
 export async function loadCandidateAssessment({

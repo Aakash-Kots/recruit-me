@@ -20,7 +20,7 @@ export enum CopilotToolName {
   ResolveEvidence = "resolve_evidence",
   SearchActivity = "search_activity",
   ListRoles = "list_roles",
-  GetRolePipeline = "get_role_pipeline",
+  GetRole = "get_role",
   GetLead = "get_lead",
   ListBriefs = "list_briefs",
   GetBrief = "get_brief",
@@ -29,14 +29,12 @@ export enum CopilotToolName {
   GetCandidateResume = "get_candidate_resume",
   ListAssessments = "list_assessments",
   Compare = "compare",
-  MoveLeadStage = "move_lead_stage",
   SetLeadStatus = "set_lead_status",
   AddLeadNote = "add_lead_note",
   CreateRole = "create_role",
   ShortlistCandidate = "shortlist_candidate",
   IssueAssessment = "issue_assessment",
   UpdateRole = "update_role",
-  EditRoleStages = "edit_role_stages",
   CancelAssessment = "cancel_assessment",
   CompleteAssessment = "complete_assessment",
 }
@@ -52,14 +50,12 @@ export enum CopilotToolEffect {
 // DB-backed: mirror of the `copilot_action_kind` pgEnum in schema.ts.
 /** The change a copilot action proposes, one per proposal tool. */
 export enum CopilotActionKind {
-  MoveLeadStage = "move_lead_stage",
   SetLeadStatus = "set_lead_status",
   AddLeadNote = "add_lead_note",
   CreateRole = "create_role",
   ShortlistCandidate = "shortlist_candidate",
   IssueAssessment = "issue_assessment",
   UpdateRole = "update_role",
-  EditRoleStages = "edit_role_stages",
   CancelAssessment = "cancel_assessment",
   CompleteAssessment = "complete_assessment",
 }

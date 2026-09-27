@@ -5,17 +5,12 @@ import {
   LEAD_STATUS_LABELS,
   LEAD_TERMINAL_STATUSES,
 } from "@/lib/constants/leads";
-import { LeadStatus, MoveLeadMenuTriggerKind } from "@/lib/enums/leads";
-import type { RoleStageSummary } from "@/lib/types/roles";
+import { LeadDecisionMenuTriggerKind, LeadStatus } from "@/lib/enums/leads";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shadcn-components/dropdown-menu";
 
@@ -23,17 +18,14 @@ import {
 /* Types */
 // /////////////////////////////////////////////
 
-type MoveLeadMenuTrigger =
-  | { kind: MoveLeadMenuTriggerKind.Icon }
-  | { kind: MoveLeadMenuTriggerKind.Labelled; label: string };
+type LeadDecisionMenuTrigger =
+  | { kind: LeadDecisionMenuTriggerKind.Icon }
+  | { kind: LeadDecisionMenuTriggerKind.Labelled; label: string };
 
-type MoveLeadMenuProps = {
-  trigger: MoveLeadMenuTrigger;
-  currentStageId: string;
-  stages: RoleStageSummary[];
+type LeadDecisionMenuProps = {
+  trigger: LeadDecisionMenuTrigger;
   status: LeadStatus;
   isBusy: boolean;
-  onMove: (toStageId: string) => void;
   onSetStatus: (status: LeadStatus) => void;
 };
 
@@ -41,28 +33,23 @@ type MoveLeadMenuProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// A menu rather than drag-and-drop: a board that only works with a mouse and a
-// steady hand is a board half the team cannot use.
-/** Moves a lead between stages and records the outcome that ends its run. */
-export function MoveLeadMenu({
+/** Records the decision that ends a lead's run through its role, or reopens a decided one. */
+export function LeadDecisionMenu({
   trigger,
-  currentStageId,
-  stages,
   status,
   isBusy,
-  onMove,
   onSetStatus,
-}: MoveLeadMenuProps) {
+}: LeadDecisionMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {trigger.kind === MoveLeadMenuTriggerKind.Icon ? (
+        {trigger.kind === LeadDecisionMenuTriggerKind.Icon ? (
           <Button
             type="button"
             variant="ghost"
             size="icon"
             disabled={isBusy}
-            aria-label="Move or close this lead"
+            aria-label="Decide on this lead"
             className="size-7 cursor-pointer"
           >
             <DotsThree aria-hidden weight="bold" />
@@ -82,23 +69,7 @@ export function MoveLeadMenu({
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Move to</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={currentStageId} onValueChange={onMove}>
-          {stages.map((stage) => (
-            <DropdownMenuRadioItem
-              key={stage.id}
-              value={stage.id}
-              className="cursor-pointer"
-            >
-              {stage.name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-
-        <DropdownMenuSeparator />
-
-        {/* An outcome is a status rather than a column, so a closed lead offers
-            the way back rather than a second set of outcomes. */}
+        {/* A decided lead offers the way back rather than a second decision. */}
         {status === LeadStatus.Active ? (
           LEAD_TERMINAL_STATUSES.map((terminal) => (
             <DropdownMenuItem

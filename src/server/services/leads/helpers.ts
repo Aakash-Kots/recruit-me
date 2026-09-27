@@ -1,11 +1,10 @@
-import { and, eq, inArray, max } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { LeadCandidateSummary } from "@/lib/types/leads";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   candidateProfile,
   lead,
   leadNote,
-  leadStageTransition,
   user,
 } from "@/server/db/schema";
 import type { Lead, LeadNote } from "@/server/db/types";
@@ -28,11 +27,6 @@ type FindLeadNoteForOrganizationInput = {
 
 type ReadLeadCandidateSummariesInput = {
   candidateProfileIds: string[];
-  database: DbOrTransaction;
-};
-
-type FindLatestTransitionsByLeadIdInput = {
-  leadIds: string[];
   database: DbOrTransaction;
 };
 
@@ -98,27 +92,4 @@ export async function readLeadCandidateSummaries({
     .from(candidateProfile)
     .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(inArray(candidateProfile.id, candidateProfileIds));
-}
-
-// The latest transition is when the lead entered where it stands now, which is
-// the only thing "days in stage" can be measured from.
-/** When each lead last moved, keyed by lead id. */
-export async function findLatestTransitionsByLeadId({
-  leadIds,
-  database,
-}: FindLatestTransitionsByLeadIdInput): Promise<Map<string, Date>> {
-  if (leadIds.length === 0) return new Map();
-
-  const rows = await database
-    .select({
-      leadId: leadStageTransition.leadId,
-      movedAt: max(leadStageTransition.movedAt),
-    })
-    .from(leadStageTransition)
-    .where(inArray(leadStageTransition.leadId, leadIds))
-    .groupBy(leadStageTransition.leadId);
-
-  return new Map(
-    rows.flatMap((row) => (row.movedAt === null ? [] : [[row.leadId, row.movedAt] as const])),
-  );
 }

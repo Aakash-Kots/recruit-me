@@ -2,6 +2,7 @@ import type {
   CandidateLeadScope,
   CandidatesFilterKey,
 } from "@/lib/enums/candidates";
+import type { AssessmentStatus } from "@/lib/enums/assessments";
 import type { LeadStatus } from "@/lib/enums/leads";
 import type { ResumeFileFormat } from "@/lib/enums/resume";
 import type { StatusTone } from "@/lib/enums/status";
@@ -21,16 +22,14 @@ import type { LeadCandidateSummary } from "@/lib/types/leads";
 /* Types */
 // /////////////////////////////////////////////
 
-/** One of a tracked candidate's leads, placed within its role's stage order. */
+/** One of a tracked candidate's leads, with where its assessments stand. */
 export type WorkspaceCandidateLead = {
   leadId: string;
   roleId: string;
   roleName: string;
-  stageName: string;
-  /** The stage's 1-based ordinal in its role, not the gapped `position` column. */
-  stageIndex: number;
-  stageCount: number;
   status: LeadStatus;
+  /** The lead's most recently updated assessment's status; null before one is issued. */
+  latestAssessmentStatus: AssessmentStatus | null;
   updatedAt: Date;
 };
 
@@ -52,7 +51,7 @@ export type CandidatesUrlState = {
 export type CandidatesRawSearchParams = {
   scope: string | undefined;
   role: string | undefined;
-  stage: string | undefined;
+  status: string | undefined;
   query: string | undefined;
 };
 
@@ -63,18 +62,20 @@ export type FilterWorkspaceCandidatesInput = {
   filter: ParsedFilterQuery<CandidatesFilterKey>;
 };
 
-/** Input to list the role and stage names the tracked list's filter menus offer. */
+/** Input to list the role names and decisions the tracked list's filter menus offer. */
 export type ListCandidateFilterOptionsInput = {
   candidates: WorkspaceCandidate[];
   scope: CandidateLeadScope;
-  /** Role tokens already ticked; stages are narrowed to those roles when any are. */
+  /** Role tokens already ticked; decisions are narrowed to those roles when any are. */
   selectedRoleTokens: string[];
 };
 
-/** The role and stage names the tracked list's filter menus offer, sorted by name. */
+/** The role names and decisions the tracked list's filter menus offer. */
 export type CandidateFilterOptions = {
+  /** Sorted by name. */
   roleNames: string[];
-  stageNames: string[];
+  /** In `LeadStatus` order. */
+  statuses: LeadStatus[];
 };
 
 /** What search already concluded about one candidate, read back for a workspace page. */
@@ -93,7 +94,6 @@ export type CandidatePersonLeadNote = {
 /** One of a person's leads as their page's roles card lists it. */
 export type CandidatePersonLead = WorkspaceCandidateLead & {
   ownerName: string | null;
-  daysInStage: number;
   noteCount: number;
   latestNote: CandidatePersonLeadNote | null;
 };

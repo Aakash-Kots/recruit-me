@@ -52,7 +52,7 @@ type BuildOrgTabRouteInput =
 type BuildOrgRoleRouteInput = {
   slug: string;
   roleId: string;
-  /** Omitted for the board, which is the role's own page. */
+  /** Omitted for the candidate list, which is the role's own page. */
   view?: RoleView;
 };
 

@@ -54,8 +54,6 @@ import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
 import {
   ROLE_DESCRIPTION_MAX_CHARACTERS,
   ROLE_NAME_MAX_CHARACTERS,
-  ROLE_STAGE_MAX_COUNT,
-  ROLE_STAGE_NAME_MAX_CHARACTERS,
 } from "@/lib/constants/roles";
 import {
   ORGANIZATION_JOIN_LINK_MAX_TTL_SECONDS,
@@ -183,11 +181,7 @@ import {
 } from "@/lib/constants/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import {
-  RoleCategory,
-  RoleStageKind,
-  RoleStatus,
-} from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
   SearchIntentFacet,
   SearchStage,
@@ -843,7 +837,6 @@ export const searchTerminalLeadSchema = z.object({
   candidateProfileId: z.string(),
   roleId: z.string(),
   roleName: z.string(),
-  stageName: z.string(),
   status: z.enum(LeadStatus),
 }) satisfies z.ZodType<CandidateLeadSummary>;
 export type SearchTerminalLead = z.infer<typeof searchTerminalLeadSchema>;
@@ -1051,41 +1044,6 @@ export type RoleCategoryClassification = z.infer<
   typeof roleCategoryClassificationSchema
 >;
 
-// A null id is a stage that does not exist yet, which is what lets the editor
-// submit added, renamed and reordered stages as one list.
-/** One stage as the editor submits it. */
-export const roleStageEditSchema = z.object({
-  id: z.string().min(1).nullable(),
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter a stage name")
-    .max(ROLE_STAGE_NAME_MAX_CHARACTERS),
-  kind: z.enum(RoleStageKind),
-});
-export type RoleStageEdit = z.infer<typeof roleStageEditSchema>;
-
-/** Where the leads of a stage being deleted should go instead. */
-export const stageReassignmentSchema = z.object({
-  fromStageId: z.string().min(1),
-  toStageId: z.string().min(1),
-});
-export type StageReassignment = z.infer<typeof stageReassignmentSchema>;
-
-/** The whole stage list of one role, submitted as a single edit. */
-export const updateRoleStagesSchema = z.object({
-  organizationId: z.string().min(1),
-  roleId: z.string().min(1),
-  stages: z
-    .array(roleStageEditSchema)
-    .min(1, "A role needs at least one stage")
-    .max(ROLE_STAGE_MAX_COUNT),
-  reassignments: z.array(stageReassignmentSchema),
-});
-export type UpdateRoleStagesInput = z.infer<
-  typeof updateRoleStagesSchema
->;
-
 // /////////////////////////////////////////////
 /* Leads */
 // /////////////////////////////////////////////
@@ -1104,14 +1062,6 @@ export const candidateResumeUrlSchema = z.object({
   candidateProfileId: z.string().min(1),
 });
 export type CandidateResumeUrlInput = z.infer<typeof candidateResumeUrlSchema>;
-
-/** A lead being moved to another stage of its own role. */
-export const moveLeadSchema = z.object({
-  organizationId: z.string().min(1),
-  leadId: z.string().min(1),
-  toStageId: z.string().min(1),
-});
-export type MoveLeadInput = z.infer<typeof moveLeadSchema>;
 
 /** A lead's outcome being recorded, or the lead being reopened. */
 export const setLeadStatusSchema = z.object({
@@ -1487,13 +1437,10 @@ export const rerunAssessmentEvalSchema = z.object({
 });
 export type RerunAssessmentEvalInput = z.infer<typeof rerunAssessmentEvalSchema>;
 
-// The stage move is nullable because the decision about the candidate usually is
-// the outcome of the assessment, but completing without moving them is legitimate.
-/** A workspace completing a submitted assessment, optionally moving the lead. */
+/** A workspace completing a submitted assessment. */
 export const completeAssessmentSchema = z.object({
   organizationId: z.string().min(1),
   assessmentId: z.string().min(1),
-  toStageId: z.string().min(1).nullable(),
 });
 export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
 
@@ -4230,24 +4177,22 @@ export const listRolesInputSchema = z.object({
 });
 export type ListRolesToolInput = z.infer<typeof listRolesInputSchema>;
 
-/** One role's stages and active leads, optionally only leads stuck in their stage. */
-export const getRolePipelineInputSchema = z.object({
+/** One role and its candidates, optionally only those with one decision. */
+export const getRoleInputSchema = z.object({
   roleId: copilotEntityIdSchema.describe(
     "The role's id, from search_workspace, list_roles or the pinned context.",
   ),
-  stalledForDays: z
-    .number()
-    .int()
-    .min(1)
+  status: z
+    .enum(LeadStatus)
     .nullable()
-    .describe("Only leads that have sat in their stage at least this many days."),
+    .describe("Only candidates with this decision; null for every candidate."),
 });
-export type GetRolePipelineInput = z.infer<typeof getRolePipelineInputSchema>;
+export type GetRoleToolInput = z.infer<typeof getRoleInputSchema>;
 
 /** The one lead a tool reads or proposes a change to. */
 export const copilotLeadInputSchema = z.object({
   leadId: copilotEntityIdSchema.describe(
-    "The lead's id (a candidate in one role), from search_workspace, get_role_pipeline or the pinned context.",
+    "The lead's id (a candidate in one role), from search_workspace, get_role or the pinned context.",
   ),
 });
 export type CopilotLeadInput = z.infer<typeof copilotLeadInputSchema>;
@@ -4355,14 +4300,6 @@ export const compareInputSchema = z
   });
 export type CompareToolInput = z.infer<typeof compareInputSchema>;
 
-/** Propose moving a lead to another stage of its own role. */
-export const moveLeadStageInputSchema = copilotLeadInputSchema.extend({
-  toStageId: copilotEntityIdSchema.describe(
-    "The target stage's id, from get_role_pipeline or get_lead.",
-  ),
-});
-export type MoveLeadStageToolInput = z.infer<typeof moveLeadStageInputSchema>;
-
 /** Propose recording a lead's outcome, or reopening it. */
 export const setLeadStatusInputSchema = copilotLeadInputSchema.extend({
   status: z.enum(LeadStatus),
@@ -4375,7 +4312,7 @@ export const addLeadNoteInputSchema = copilotLeadInputSchema.extend({
 });
 export type AddLeadNoteToolInput = z.infer<typeof addLeadNoteInputSchema>;
 
-/** Propose opening a new role with the default stages. */
+/** Propose opening a new role. */
 export const createRoleInputSchema = z.object({
   name: z.string().trim().min(1).max(ROLE_NAME_MAX_CHARACTERS),
   description: z.string().trim().max(ROLE_DESCRIPTION_MAX_CHARACTERS).nullable(),
@@ -4386,11 +4323,11 @@ export const createRoleInputSchema = z.object({
 });
 export type CreateRoleToolInput = z.infer<typeof createRoleInputSchema>;
 
-/** Propose putting a workspace candidate into another role's first stage. */
+/** Propose putting a workspace candidate into another role. */
 export const shortlistCandidateInputSchema = z.object({
   roleId: copilotEntityIdSchema.describe("The role's id to shortlist into."),
   candidateProfileId: copilotEntityIdSchema.describe(
-    "The candidate's id, from search_workspace or get_role_pipeline.",
+    "The candidate's id, from search_workspace or get_role.",
   ),
 });
 export type ShortlistCandidateToolInput = z.infer<
@@ -4441,40 +4378,6 @@ export const updateRoleInputSchema = z.object({
 });
 export type UpdateRoleToolInput = z.infer<typeof updateRoleInputSchema>;
 
-/** Propose rewriting a role's whole stage list, saying where displaced leads go. */
-export const editRoleStagesInputSchema = z.object({
-  roleId: copilotEntityIdSchema.describe(
-    "The role's id, from search_workspace or list_roles.",
-  ),
-  stages: z
-    .array(roleStageEditSchema)
-    .min(1)
-    .max(ROLE_STAGE_MAX_COUNT)
-    .describe(
-      "The complete new stage list in board order. Keep a stage by passing its id from get_role_pipeline; pass id null for a new one. A stage left out is deleted.",
-    ),
-  reassignments: z
-    .array(stageReassignmentSchema)
-    .describe(
-      "For each deleted stage that still holds leads, the kept stage they move to.",
-    ),
-});
-export type EditRoleStagesToolInput = z.infer<typeof editRoleStagesInputSchema>;
-
-/** Propose closing a workspace assessment, optionally moving its lead to a stage. */
-export const completeAssessmentInputSchema = copilotAssessmentInputSchema.extend(
-  {
-    toStageId: copilotEntityIdSchema
-      .nullable()
-      .describe(
-        "A stage of the lead's role to move them to, from get_lead; null to leave them where they are.",
-      ),
-  },
-);
-export type CompleteAssessmentToolInput = z.infer<
-  typeof completeAssessmentInputSchema
->;
-
 // /////////////////////////////////////////////
 /* Copilot — persistence */
 // /////////////////////////////////////////////
@@ -4519,11 +4422,6 @@ export type CopilotMessagePayload = z.infer<typeof copilotMessagePayloadSchema>;
 /** The stored input of one proposed copilot action. */
 export const copilotActionInputSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.MoveLeadStage),
-    leadId: z.string(),
-    toStageId: z.string(),
-  }),
-  z.object({
     kind: z.literal(CopilotActionKind.SetLeadStatus),
     leadId: z.string(),
     status: z.enum(LeadStatus),
@@ -4561,48 +4459,15 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     status: z.enum(RoleStatus).optional(),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.EditRoleStages),
-    roleId: z.string(),
-    stages: z.array(roleStageEditSchema),
-    reassignments: z.array(stageReassignmentSchema),
-  }),
-  z.object({
     kind: z.literal(CopilotActionKind.CancelAssessment),
     assessmentId: z.string(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.CompleteAssessment),
     assessmentId: z.string(),
-    toStageId: z.string().nullable(),
   }),
 ]);
 export type CopilotActionInput = z.infer<typeof copilotActionInputSchema>;
-
-/** A stage as a preview snapshots it, so staleness can be checked by id. */
-export const copilotActionStageSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-});
-export type CopilotActionStage = z.infer<typeof copilotActionStageSchema>;
-
-/** One stage of a role's list as a stage-edit preview shows it; a new stage has no id. */
-export const copilotActionStageEditSchema = z.object({
-  id: z.string().nullable(),
-  name: z.string(),
-  kind: z.enum(RoleStageKind),
-});
-export type CopilotActionStageEdit = z.infer<typeof copilotActionStageEditSchema>;
-
-/** A stage an edit deletes, with where the leads still in it will go. */
-export const copilotActionStageRemovalSchema = z.object({
-  stage: copilotActionStageSchema,
-  leadCount: z.number().int(),
-  /** Null when the stage is empty, so nobody needs to move. */
-  movesTo: copilotActionStageSchema.nullable(),
-});
-export type CopilotActionStageRemoval = z.infer<
-  typeof copilotActionStageRemovalSchema
->;
 
 /** One role field an edit changes, before and after. */
 export const copilotActionRoleTextChangeSchema = z.object({
@@ -4614,21 +4479,13 @@ export type CopilotActionRoleTextChange = z.infer<
 >;
 
 // Server-written labels and the state the preflight saw; the card renders only
-// this, never model text, and move and status compare against it on confirm.
+// this, never model text, and status compares against it on confirm.
 /** What an action card shows about the change it proposes. */
 export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(CopilotActionKind.MoveLeadStage),
-    candidateName: z.string(),
-    roleName: z.string(),
-    fromStage: copilotActionStageSchema,
-    toStage: copilotActionStageSchema,
-  }),
   z.object({
     kind: z.literal(CopilotActionKind.SetLeadStatus),
     candidateName: z.string(),
     roleName: z.string(),
-    stageName: z.string(),
     fromStatus: z.enum(LeadStatus),
     toStatus: z.enum(LeadStatus),
   }),
@@ -4645,15 +4502,19 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     category: z.enum(RoleCategory),
     /** The model left the category out, so it was guessed from the name. */
     categoryGuessed: z.boolean(),
-    stageNames: z.array(z.string()),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.ShortlistCandidate),
     candidateName: z.string(),
     roleName: z.string(),
-    firstStageName: z.string(),
-    /** The candidate's other roles in this workspace, and where they stand in each. */
-    otherLeads: z.array(z.object({ roleName: z.string(), stageName: z.string() })),
+    /** The candidate's other roles in this workspace, and the decision in each. */
+    otherLeads: z.array(
+      z.object({
+        roleName: z.string(),
+        /** Defaulted so previews stored before roles lost their stages still parse. */
+        status: z.enum(LeadStatus).default(LeadStatus.Active),
+      }),
+    ),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.IssueAssessment),
@@ -4682,14 +4543,6 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
       .nullable(),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.EditRoleStages),
-    roleName: z.string(),
-    /** The list as the preflight read it, which confirm requires to be unchanged. */
-    before: z.array(copilotActionStageEditSchema),
-    after: z.array(copilotActionStageEditSchema),
-    removals: z.array(copilotActionStageRemovalSchema),
-  }),
-  z.object({
     kind: z.literal(CopilotActionKind.CancelAssessment),
     candidateName: z.string(),
     roleName: z.string(),
@@ -4703,9 +4556,6 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     candidateName: z.string(),
     roleName: z.string(),
     briefTitle: z.string(),
-    fromStage: copilotActionStageSchema,
-    /** Null when the lead stays where it is. */
-    toStage: copilotActionStageSchema.nullable(),
   }),
 ]);
 export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
@@ -4714,10 +4564,6 @@ export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
 // deadlines are ISO strings because jsonb and the socket both carry text.
 /** What a confirmed copilot action did. */
 export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(CopilotActionKind.MoveLeadStage),
-    leadId: z.string(),
-  }),
   z.object({
     kind: z.literal(CopilotActionKind.SetLeadStatus),
     leadId: z.string(),
@@ -4744,10 +4590,6 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal(CopilotActionKind.UpdateRole),
-    roleId: z.string(),
-  }),
-  z.object({
-    kind: z.literal(CopilotActionKind.EditRoleStages),
     roleId: z.string(),
   }),
   z.object({

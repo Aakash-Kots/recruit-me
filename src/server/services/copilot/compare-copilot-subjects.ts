@@ -29,7 +29,6 @@ type CompareCopilotSubjectsInput = {
   ids: string[];
   /** Null for every field of the kind. */
   fields: CopilotCompareField[] | null;
-  now: Date;
   database?: DbOrTransaction;
 };
 
@@ -37,7 +36,6 @@ type ReadSubjectsInput = {
   organizationId: string;
   actorUserId: string;
   ids: string[];
-  now: Date;
   database: DbOrTransaction;
 };
 
@@ -171,7 +169,6 @@ async function readCandidateColumns({
   organizationId,
   actorUserId,
   ids,
-  now,
   database,
 }: ReadSubjectsInput): Promise<SubjectColumn[]> {
   const people = await Promise.all(
@@ -180,7 +177,6 @@ async function readCandidateColumns({
         organizationId,
         actorUserId,
         candidateProfileId,
-        now,
         database,
       }),
     ),
@@ -195,7 +191,7 @@ async function readCandidateColumns({
     const roles = person.leads
       .map(
         (entry) =>
-          `${entry.roleName}: ${entry.stageName} (stage ${entry.stageIndex} of ${entry.stageCount}, ${entry.daysInStage} days), ${entry.status}`,
+          `${entry.roleName}: ${entry.status}${entry.latestAssessmentStatus === null ? "" : ` · assessment ${entry.latestAssessmentStatus}`}`,
       )
       .join("; ");
 
@@ -238,10 +234,9 @@ export async function compareCopilotSubjects({
   kind,
   ids,
   fields,
-  now,
   database = dbRead,
 }: CompareCopilotSubjectsInput): Promise<CopilotComparison> {
-  const read = { organizationId, actorUserId, ids, now, database };
+  const read = { organizationId, actorUserId, ids, database };
   const columns =
     kind === CopilotCompareKind.Assessment
       ? await readAssessmentColumns(read)

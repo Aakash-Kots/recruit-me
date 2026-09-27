@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { RoleDetailsForm } from "@/app/org/[orgSlug]/roles/[roleId]/settings/components/role-details-form";
-import { StageEditor } from "@/app/org/[orgSlug]/roles/[roleId]/settings/components/stage-editor";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import {
@@ -26,14 +25,14 @@ type RoleSettingsPanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Gates access and frames the two things a role can be edited into. */
+/** Gates access and frames the form that edits a role's details. */
 export async function RoleSettingsPanel({
   orgSlug,
   roleId,
 }: RoleSettingsPanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
-  const settings = await loadRoleSettings({
+  const role = await loadRoleSettings({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
     roleId,
@@ -48,7 +47,7 @@ export async function RoleSettingsPanel({
       href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }),
     },
     {
-      label: settings.role.name,
+      label: role.name,
       href: buildOrgRoleRoute({ slug: orgSlug, roleId }),
     },
     { label: "Settings", href: null },
@@ -57,17 +56,11 @@ export async function RoleSettingsPanel({
   return (
     <div className="flex w-full flex-col gap-6">
       <BreadcrumbTrailSetter items={breadcrumbs} />
-      <PageHeader title={settings.role.name} meta="Role settings" />
+      <PageHeader title={role.name} meta="Role settings" />
 
       <RoleDetailsForm
         organizationId={workspace.organizationId}
-        role={settings.role}
-      />
-
-      <StageEditor
-        organizationId={workspace.organizationId}
-        roleId={roleId}
-        stages={settings.stages}
+        role={role}
       />
     </div>
   );

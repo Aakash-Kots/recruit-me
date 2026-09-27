@@ -3,10 +3,8 @@
 import { useState } from "react";
 import {
   ArrowRight,
-  ArrowsLeftRight,
   CheckCircle,
   CircleNotch,
-  Columns,
   Flag,
   HourglassSimple,
   type Icon,
@@ -131,27 +129,23 @@ type AskAgainButtonProps = {
 // /////////////////////////////////////////////
 
 const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
-  [CopilotActionKind.MoveLeadStage]: ArrowsLeftRight,
   [CopilotActionKind.SetLeadStatus]: Flag,
   [CopilotActionKind.AddLeadNote]: NotePencil,
   [CopilotActionKind.CreateRole]: Kanban,
   [CopilotActionKind.ShortlistCandidate]: UserPlus,
   [CopilotActionKind.IssueAssessment]: PaperPlaneTilt,
   [CopilotActionKind.UpdateRole]: PencilSimple,
-  [CopilotActionKind.EditRoleStages]: Columns,
   [CopilotActionKind.CancelAssessment]: Prohibit,
   [CopilotActionKind.CompleteAssessment]: SealCheck,
 };
 
 const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
-  [CopilotActionKind.MoveLeadStage]: "Move stage",
   [CopilotActionKind.SetLeadStatus]: "Set status",
   [CopilotActionKind.AddLeadNote]: "Add note",
   [CopilotActionKind.CreateRole]: "Create role",
   [CopilotActionKind.ShortlistCandidate]: "Shortlist",
   [CopilotActionKind.IssueAssessment]: "Issue assessment",
   [CopilotActionKind.UpdateRole]: "Edit role",
-  [CopilotActionKind.EditRoleStages]: "Edit stages",
   [CopilotActionKind.CancelAssessment]: "Cancel assessment",
   [CopilotActionKind.CompleteAssessment]: "Complete assessment",
 };
@@ -162,7 +156,6 @@ const CONFIRM_LABELS: Record<
   Exclude<CopilotActionKind, CopilotActionKind.SetLeadStatus>,
   ConfirmLabel
 > = {
-  [CopilotActionKind.MoveLeadStage]: { idle: "Move", busy: "Moving…" },
   [CopilotActionKind.AddLeadNote]: { idle: "Add note", busy: "Adding…" },
   [CopilotActionKind.CreateRole]: { idle: "Create", busy: "Creating…" },
   [CopilotActionKind.ShortlistCandidate]: {
@@ -171,7 +164,6 @@ const CONFIRM_LABELS: Record<
   },
   [CopilotActionKind.IssueAssessment]: { idle: "Issue", busy: "Issuing…" },
   [CopilotActionKind.UpdateRole]: { idle: "Save", busy: "Saving…" },
-  [CopilotActionKind.EditRoleStages]: { idle: "Save stages", busy: "Saving…" },
   [CopilotActionKind.CancelAssessment]: {
     idle: "Cancel assessment",
     busy: "Cancelling…",
@@ -206,9 +198,7 @@ function toTargetLine(preview: CopilotActionPreview): string {
     case CopilotActionKind.ShortlistCandidate:
       return `${preview.candidateName} → ${preview.roleName}`;
     case CopilotActionKind.UpdateRole:
-    case CopilotActionKind.EditRoleStages:
       return preview.roleName;
-    case CopilotActionKind.MoveLeadStage:
     case CopilotActionKind.SetLeadStatus:
     case CopilotActionKind.AddLeadNote:
     case CopilotActionKind.IssueAssessment:
@@ -226,7 +216,6 @@ function toOutcomeLink(
   switch (outcome.kind) {
     case CopilotActionKind.CreateRole:
     case CopilotActionKind.UpdateRole:
-    case CopilotActionKind.EditRoleStages:
       return {
         href: buildOrgRoleRoute({ slug: orgSlug, roleId: outcome.roleId }),
         label: "Open role",
@@ -241,7 +230,6 @@ function toOutcomeLink(
         }),
         label: "Open assessment",
       };
-    case CopilotActionKind.MoveLeadStage:
     case CopilotActionKind.SetLeadStatus:
     case CopilotActionKind.AddLeadNote:
     case CopilotActionKind.ShortlistCandidate:
@@ -327,7 +315,7 @@ function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
   return (
     <p className="flex items-center gap-1.5 text-xs text-destructive">
       <Warning weight="fill" className="shrink-0" />
-      A hiring decision. {candidateName} leaves the active pipeline.
+      A hiring decision. {candidateName} is no longer active in this role.
     </p>
   );
 }
@@ -338,28 +326,15 @@ function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
 function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
   const { preview, outcome } = action;
   switch (preview.kind) {
-    case CopilotActionKind.MoveLeadStage:
-      return (
-        <ActionFieldRow label="Stage">
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {preview.fromStage.name}
-            <ArrowRight className="text-muted-foreground" />
-            {preview.toStage.name}
-          </span>
-        </ActionFieldRow>
-      );
     case CopilotActionKind.SetLeadStatus:
       return (
-        <>
-          <ActionFieldRow label="Status">
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              {LEAD_STATUS_LABELS[preview.fromStatus]}
-              <ArrowRight className="text-muted-foreground" />
-              {LEAD_STATUS_LABELS[preview.toStatus]}
-            </span>
-          </ActionFieldRow>
-          <ActionFieldRow label="Stage">Stays in {preview.stageName}</ActionFieldRow>
-        </>
+        <ActionFieldRow label="Status">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {LEAD_STATUS_LABELS[preview.fromStatus]}
+            <ArrowRight className="text-muted-foreground" />
+            {LEAD_STATUS_LABELS[preview.toStatus]}
+          </span>
+        </ActionFieldRow>
       );
     case CopilotActionKind.AddLeadNote:
       return (
@@ -384,16 +359,11 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
               <span className="line-clamp-2">{preview.description}</span>
             </ActionFieldRow>
           )}
-          <ActionFieldRow label="Stages">
-            {preview.stageNames.join(" → ")}
-            <span className="text-muted-foreground"> (defaults)</span>
-          </ActionFieldRow>
         </>
       );
     case CopilotActionKind.ShortlistCandidate:
       return (
         <>
-          <ActionFieldRow label="Starts in">{preview.firstStageName}</ActionFieldRow>
           <ActionFieldRow label="Source">
             {LEAD_SOURCE_LABELS[LeadSource.Copilot]}
           </ActionFieldRow>
@@ -402,7 +372,7 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
               <ul className="flex flex-col">
                 {preview.otherLeads.map((other) => (
                   <li key={other.roleName}>
-                    {other.roleName} · {other.stageName}
+                    {other.roleName} · {LEAD_STATUS_LABELS[other.status]}
                   </li>
                 ))}
               </ul>
@@ -495,41 +465,6 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           )}
         </>
       );
-    case CopilotActionKind.EditRoleStages:
-      return (
-        <>
-          <ActionFieldRow label="Before">
-            {preview.before.map((stage) => stage.name).join(" → ")}
-          </ActionFieldRow>
-          <ActionFieldRow label="After">
-            {preview.after.map((stage, index) => (
-              <span key={stage.id ?? `new-${index}`}>
-                {index > 0 && " → "}
-                {stage.name}
-                {stage.id === null && (
-                  <span className="text-muted-foreground"> (new)</span>
-                )}
-              </span>
-            ))}
-          </ActionFieldRow>
-          {preview.removals.length > 0 && (
-            <ActionFieldRow label="Removes">
-              <ul className="flex flex-col">
-                {preview.removals.map((removal) => (
-                  <li key={removal.stage.id}>
-                    {removal.stage.name}
-                    <span className="text-muted-foreground">
-                      {removal.leadCount === 0 || removal.movesTo === null
-                        ? " · empty"
-                        : ` · ${pluralize(removal.leadCount, "lead")} move to ${removal.movesTo.name}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </ActionFieldRow>
-          )}
-        </>
-      );
     case CopilotActionKind.CancelAssessment:
       return (
         <>
@@ -560,17 +495,6 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
               <ArrowRight className="text-muted-foreground" />
               {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Completed]}
             </span>
-          </ActionFieldRow>
-          <ActionFieldRow label="Stage">
-            {preview.toStage === null ? (
-              `Stays in ${preview.fromStage.name}`
-            ) : (
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {preview.fromStage.name}
-                <ArrowRight className="text-muted-foreground" />
-                {preview.toStage.name}
-              </span>
-            )}
           </ActionFieldRow>
         </>
       );

@@ -12,7 +12,7 @@ type CandidatesPageProps = {
   searchParams: Promise<{
     scope?: SearchParamValue;
     role?: SearchParamValue;
-    stage?: SearchParamValue;
+    status?: SearchParamValue;
     q?: SearchParamValue;
   }>;
 };
@@ -32,7 +32,7 @@ export default async function CandidatesPage({
   params,
   searchParams,
 }: CandidatesPageProps) {
-  const [{ orgSlug }, { scope, role, stage, q }] = await Promise.all([
+  const [{ orgSlug }, { scope, role, status, q }] = await Promise.all([
     params,
     searchParams,
   ]);
@@ -43,7 +43,7 @@ export default async function CandidatesPage({
       rawSearchParams={{
         scope: Array.isArray(scope) ? scope[0] : scope,
         role: Array.isArray(role) ? role[0] : role,
-        stage: Array.isArray(stage) ? stage[0] : stage,
+        status: Array.isArray(status) ? status[0] : status,
         query: Array.isArray(q) ? q[0] : q,
       }}
     />

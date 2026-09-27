@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Role settings · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** The role's own details and the stages it runs people through. */
+/** The role's own details. */
 export default async function RoleSettingsPage({
   params,
 }: RoleSettingsPageProps) {

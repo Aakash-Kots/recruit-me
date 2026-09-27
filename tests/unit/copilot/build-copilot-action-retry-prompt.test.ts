@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { LeadStatus } from "@/lib/enums/leads";
-import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 
 // /////////////////////////////////////////////
@@ -17,25 +17,12 @@ const ROLE_NAME = "Backend Engineer";
 // /////////////////////////////////////////////
 
 describe("buildCopilotActionRetryPrompt", () => {
-  test("a stage move names the target stage", () => {
-    expect(
-      buildCopilotActionRetryPrompt({
-        kind: CopilotActionKind.MoveLeadStage,
-        candidateName: CANDIDATE_NAME,
-        roleName: ROLE_NAME,
-        fromStage: { id: "stage_1", name: "Screen" },
-        toStage: { id: "stage_2", name: "Take-home" },
-      }),
-    ).toBe("Move Priya Shah to Take-home on Backend Engineer");
-  });
-
   test("a hiring decision names the new status in lower case", () => {
     expect(
       buildCopilotActionRetryPrompt({
         kind: CopilotActionKind.SetLeadStatus,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        stageName: "Onsite",
         fromStatus: LeadStatus.Active,
         toStatus: LeadStatus.Rejected,
       }),
@@ -48,7 +35,6 @@ describe("buildCopilotActionRetryPrompt", () => {
         kind: CopilotActionKind.SetLeadStatus,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        stageName: "Onsite",
         fromStatus: LeadStatus.Withdrawn,
         toStatus: LeadStatus.Active,
       }),
@@ -76,7 +62,6 @@ describe("buildCopilotActionRetryPrompt", () => {
         description: null,
         category: RoleCategory.Design,
         categoryGuessed: true,
-        stageNames: ["Screen", "Portfolio"],
       }),
     ).toBe("Create a Staff Designer role");
   });
@@ -87,7 +72,6 @@ describe("buildCopilotActionRetryPrompt", () => {
         kind: CopilotActionKind.ShortlistCandidate,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        firstStageName: "Screen",
         otherLeads: [],
       }),
     ).toBe("Shortlist Priya Shah into Backend Engineer");
@@ -126,32 +110,6 @@ describe("buildCopilotActionRetryPrompt", () => {
     );
   });
 
-  test("a stage edit lists the new order and where removed stages' leads go", () => {
-    expect(
-      buildCopilotActionRetryPrompt({
-        kind: CopilotActionKind.EditRoleStages,
-        roleName: ROLE_NAME,
-        before: [
-          { id: "stage_1", name: "Screen", kind: RoleStageKind.Screening },
-          { id: "stage_2", name: "Final interview", kind: RoleStageKind.Custom },
-        ],
-        after: [
-          { id: "stage_1", name: "Screen", kind: RoleStageKind.Screening },
-          { id: null, name: "Take-home", kind: RoleStageKind.Assessment },
-        ],
-        removals: [
-          {
-            stage: { id: "stage_2", name: "Final interview" },
-            leadCount: 2,
-            movesTo: { id: "stage_1", name: "Screen" },
-          },
-        ],
-      }),
-    ).toBe(
-      "Set the Backend Engineer role's stages to Screen → Take-home, and move the leads in Final interview to Screen",
-    );
-  });
-
   test("a cancel names the candidate, brief and role", () => {
     expect(
       buildCopilotActionRetryPrompt({
@@ -165,18 +123,16 @@ describe("buildCopilotActionRetryPrompt", () => {
     ).toBe("Cancel Priya Shah's Rate limiter assessment for Backend Engineer");
   });
 
-  test("a completion names the stage the lead moves to", () => {
+  test("a completion names the candidate, brief and role", () => {
     expect(
       buildCopilotActionRetryPrompt({
         kind: CopilotActionKind.CompleteAssessment,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
         briefTitle: "Rate limiter",
-        fromStage: { id: "stage_1", name: "Take-home" },
-        toStage: { id: "stage_2", name: "Onsite" },
       }),
     ).toBe(
-      "Mark Priya Shah's Rate limiter assessment for Backend Engineer complete and move them to Onsite",
+      "Mark Priya Shah's Rate limiter assessment for Backend Engineer complete",
     );
   });
 });

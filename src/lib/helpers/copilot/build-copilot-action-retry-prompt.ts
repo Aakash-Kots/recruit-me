@@ -46,8 +46,6 @@ export function buildCopilotActionRetryPrompt(
   preview: CopilotActionPreview,
 ): string {
   switch (preview.kind) {
-    case CopilotActionKind.MoveLeadStage:
-      return `Move ${preview.candidateName} to ${preview.toStage.name} on ${preview.roleName}`;
     case CopilotActionKind.SetLeadStatus:
       return preview.toStatus === LeadStatus.Active
         ? `Reopen ${preview.candidateName} on ${preview.roleName}`
@@ -62,22 +60,9 @@ export function buildCopilotActionRetryPrompt(
       return `Send ${preview.candidateName} the ${preview.briefTitle} assessment for ${preview.roleName}`;
     case CopilotActionKind.UpdateRole:
       return `On the ${preview.roleName} role: ${describeRoleChanges(preview)}`;
-    case CopilotActionKind.EditRoleStages: {
-      const moves = preview.removals.flatMap((removal) =>
-        removal.movesTo === null
-          ? []
-          : [`move the leads in ${removal.stage.name} to ${removal.movesTo.name}`],
-      );
-      const stages = `Set the ${preview.roleName} role's stages to ${preview.after.map((stage) => stage.name).join(" → ")}`;
-      return moves.length === 0 ? stages : `${stages}, and ${moves.join(" and ")}`;
-    }
     case CopilotActionKind.CancelAssessment:
       return `Cancel ${preview.candidateName}'s ${preview.briefTitle} assessment for ${preview.roleName}`;
-    case CopilotActionKind.CompleteAssessment: {
-      const complete = `Mark ${preview.candidateName}'s ${preview.briefTitle} assessment for ${preview.roleName} complete`;
-      return preview.toStage === null
-        ? complete
-        : `${complete} and move them to ${preview.toStage.name}`;
-    }
+    case CopilotActionKind.CompleteAssessment:
+      return `Mark ${preview.candidateName}'s ${preview.briefTitle} assessment for ${preview.roleName} complete`;
   }
 }

@@ -1,13 +1,14 @@
 import type {
+  RoleCandidatesTab,
   RoleLeadFilterKey,
   RoleLeadSort,
-  RoleLeadsView,
   RoleCategory,
-  RoleStageKind,
   RoleStatus,
 } from "@/lib/enums/roles";
+import type { LeadStatus } from "@/lib/enums/leads";
+import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
-import type { BoardLead } from "@/lib/types/leads";
+import type { LeadCandidateSummary } from "@/lib/types/leads";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,20 +20,6 @@ export type RoleCategoryKeywords = {
   keywords: readonly string[];
 };
 
-/** One stage of the process every new role starts with. */
-export type DefaultRoleStage = {
-  name: string;
-  kind: RoleStageKind;
-};
-
-/** One stage as anything that renders a stage picker needs it. */
-export type RoleStageSummary = {
-  id: string;
-  name: string;
-  kind: RoleStageKind;
-  position: number;
-};
-
 /** One role as the list page renders it. */
 export type RoleSummary = {
   id: string;
@@ -40,34 +27,29 @@ export type RoleSummary = {
   description: string | null;
   status: RoleStatus;
   category: RoleCategory;
-  stageCount: number;
-  /** Active leads only, because closed ones have left the board. */
+  /** Active leads only, because a decided one is no longer being assessed. */
   activeLeadCount: number;
   createdAt: Date;
 };
 
-// The count spans every status, not just active: a stage still holding a
-// rejected lead cannot be deleted either, and the editor has to say so.
-/** One stage in the editor, with what a delete would have to move. */
-export type RoleSettingsStage = RoleStageSummary & {
-  leadCount: number;
+/** One candidate a role holds, with the decision and every assessment issued to them. */
+export type RoleCandidate = {
+  leadId: string;
+  candidate: LeadCandidateSummary;
+  /** Most common first, from the candidate's commit activity. */
+  languages: string[];
+  status: LeadStatus;
+  /** Newest first. */
+  assessments: AssessmentSummary[];
+  createdAt: Date;
+  updatedAt: Date;
 };
 
-/** Everything the settings page edits. */
-export type RoleSettings = {
+/** A role page as one payload, so it renders from a single read. */
+export type RoleCandidates = {
   role: RoleSummary;
-  stages: RoleSettingsStage[];
-};
-
-/** One board column: a stage and the active leads standing in it. */
-export type BoardStage = RoleStageSummary & {
-  leads: BoardLead[];
-};
-
-/** The board as one payload, so the page renders from a single read. */
-export type RoleBoard = {
-  role: RoleSummary;
-  stages: BoardStage[];
+  /** Every candidate whatever the decision, most recently added first. */
+  candidates: RoleCandidate[];
 };
 
 /** One role as the search page's shortlist picker lists it. */
@@ -85,39 +67,24 @@ export type ShortlistContext = {
   roles: ShortlistRoleOption[];
 };
 
-/** One row of a role's List view: a lead with where its stage sits in the role. */
-export type RoleLeadRow = {
-  lead: BoardLead;
-  stage: RoleStageSummary;
-  /** 1-based ordinal in the role's stage order, not the gapped DB position. */
-  stageIndex: number;
-  stageCount: number;
-};
-
-/** The view, filter box query and sort a role page holds in its URL. */
+/** The decision tab, filter box query and sort a role page holds in its URL. */
 export type RoleLeadsUrlState = {
-  view: RoleLeadsView;
+  tab: RoleCandidatesTab;
   query: string;
   sort: RoleLeadSort;
 };
 
 /** Raw search param values for a role page, before defaults are applied. */
 export type RoleLeadsRawSearchParams = {
-  view: string | undefined;
-  stage: string | undefined;
+  status: string | undefined;
   lang: string | undefined;
   query: string | undefined;
   sort: string | undefined;
 };
 
-/** Input to narrow a board's leads to those a parsed filter query matches. */
-export type FilterBoardStagesInput = {
-  stages: BoardStage[];
+/** Input to narrow and order a role's candidates for the page. */
+export type FilterRoleCandidatesInput = {
+  candidates: RoleCandidate[];
   filter: ParsedFilterQuery<RoleLeadFilterKey>;
-};
-
-/** Input to flatten a board into sorted List view rows. */
-export type ListRoleLeadRowsInput = {
-  stages: BoardStage[];
   sort: RoleLeadSort;
 };

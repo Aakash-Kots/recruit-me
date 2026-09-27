@@ -1,21 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT } from "@/lib/constants/search-terminal";
 import { LeadStatus } from "@/lib/enums/leads";
 import { RoleNotFoundError } from "@/lib/errors/roles";
-import { computeDaysInStage } from "@/lib/helpers/leads/compute-days-in-stage";
+import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
 import { rankLanguagesByFrequency } from "@/lib/helpers/search/rank-languages-by-frequency";
-import type { BoardLead, LeadCandidateSummary } from "@/lib/types/leads";
-import type { RoleBoard } from "@/lib/types/roles";
+import type { LeadCandidateSummary } from "@/lib/types/leads";
+import type { RoleCandidate, RoleCandidates } from "@/lib/types/roles";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead } from "@/server/db/schema";
-import {
-  findLatestTransitionsByLeadId,
-  readLeadCandidateSummaries,
-} from "@/server/services/leads/helpers";
+import { assessment, lead } from "@/server/db/schema";
+import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
+import { readLeadCandidateSummaries } from "@/server/services/leads/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import {
   findRoleForOrganization,
-  listRoleStageSummaries,
   toRoleSummary,
 } from "@/server/services/roles/helpers";
 import { loadCandidateActivity } from "@/server/services/search/load-candidate-activity";
@@ -24,12 +21,10 @@ import { loadCandidateActivity } from "@/server/services/search/load-candidate-a
 /* Types */
 // /////////////////////////////////////////////
 
-type LoadRoleBoardInput = {
+type LoadRoleCandidatesInput = {
   organizationId: string;
   actorUserId: string;
   roleId: string;
-  /** Passed in rather than read, so a board renders the same twice. */
-  now: Date;
   database?: DbOrTransaction;
 };
 
@@ -37,14 +32,15 @@ type LoadRoleBoardInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** One role's stages with the active leads standing in each of them. */
-export async function loadRoleBoard({
+// Every lead whatever its decision, so the page can switch decision tabs in the
+// browser without a round trip.
+/** One role with every candidate it holds and the assessments issued to each. */
+export async function loadRoleCandidates({
   organizationId,
   actorUserId,
   roleId,
-  now,
   database = dbRead,
-}: LoadRoleBoardInput): Promise<RoleBoard> {
+}: LoadRoleCandidatesInput): Promise<RoleCandidates> {
   await assertOrganizationMember({
     organizationId,
     userId: actorUserId,
@@ -58,37 +54,40 @@ export async function loadRoleBoard({
   });
   if (!row) throw new RoleNotFoundError();
 
-  const [stages, leadRows] = await Promise.all([
-    listRoleStageSummaries({ roleId, database }),
-    database
-      .select({
-        leadId: lead.id,
-        candidateProfileId: lead.candidateProfileId,
-        currentStageId: lead.currentStageId,
-        createdAt: lead.createdAt,
-      })
-      .from(lead)
-      .where(
-        and(
-          eq(lead.roleId, roleId),
-          eq(lead.status, LeadStatus.Active),
-        ),
-      ),
-  ]);
+  const leadRows = await database
+    .select({
+      leadId: lead.id,
+      candidateProfileId: lead.candidateProfileId,
+      status: lead.status,
+      createdAt: lead.createdAt,
+      updatedAt: lead.updatedAt,
+    })
+    .from(lead)
+    .where(eq(lead.roleId, roleId))
+    .orderBy(desc(lead.createdAt));
 
+  const leadIds = leadRows.map((entry) => entry.leadId);
   const candidateProfileIds = leadRows.map((entry) => entry.candidateProfileId);
-  const [candidates, movedAtByLeadId, activity] = await Promise.all([
+  const [candidates, activity, assessmentRows] = await Promise.all([
     readLeadCandidateSummaries({ candidateProfileIds, database }),
-    findLatestTransitionsByLeadId({
-      leadIds: leadRows.map((entry) => entry.leadId),
-      database,
-    }),
     loadCandidateActivity({ candidateProfileIds }),
+    leadIds.length === 0
+      ? Promise.resolve([])
+      : database
+          .select()
+          .from(assessment)
+          .where(inArray(assessment.leadId, leadIds))
+          .orderBy(desc(assessment.updatedAt)),
   ]);
+  const assessments = await readAssessmentSummaries({
+    rows: assessmentRows,
+    database,
+  });
 
   const candidateById = new Map<string, LeadCandidateSummary>(
     candidates.map((candidate) => [candidate.candidateProfileId, candidate]),
   );
+  const assessmentsByLeadId = Map.groupBy(assessments, (entry) => entry.leadId);
   const languageListsByCandidate = activity.reduce(
     (lists, window) =>
       lists.set(window.candidateProfileId, [
@@ -98,7 +97,7 @@ export async function loadRoleBoard({
     new Map<string, string[][]>(),
   );
 
-  const boardLeads = leadRows.flatMap((entry): BoardLead[] => {
+  const roleCandidates = leadRows.flatMap((entry): RoleCandidate[] => {
     const candidate = candidateById.get(entry.candidateProfileId);
     // A lead whose candidate row has gone is unrenderable rather than an error:
     // the cascade removes the lead too, and this only spans the race.
@@ -112,32 +111,21 @@ export async function loadRoleBoard({
           languageLists: languageListsByCandidate.get(entry.candidateProfileId) ?? [],
           limit: SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT,
         }),
-        daysInStage: computeDaysInStage({
-          enteredAt: movedAtByLeadId.get(entry.leadId) ?? entry.createdAt,
-          now,
-        }),
+        status: toLeadStatus(entry.status),
+        assessments: assessmentsByLeadId.get(entry.leadId) ?? [],
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
       },
     ];
   });
 
-  const leadsByStage = leadRows.reduce(
-    (byStage, entry) =>
-      byStage.set(entry.leadId, entry.currentStageId),
-    new Map<string, string>(),
-  );
-
   return {
     role: toRoleSummary({
       row,
-      stageCount: stages.length,
-      activeLeadCount: boardLeads.length,
+      activeLeadCount: roleCandidates.filter(
+        (entry) => entry.status === LeadStatus.Active,
+      ).length,
     }),
-    stages: stages.map((stage) => ({
-      ...stage,
-      // Longest-waiting first, because a board is read to find who is stuck.
-      leads: boardLeads
-        .filter((entry) => leadsByStage.get(entry.leadId) === stage.id)
-        .sort((left, right) => right.daysInStage - left.daysInStage),
-    })),
+    candidates: roleCandidates,
   };
 }

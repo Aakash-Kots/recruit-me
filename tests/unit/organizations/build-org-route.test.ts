@@ -69,7 +69,7 @@ describe("buildOrgBriefRoute", () => {
 });
 
 describe("buildOrgRoleRoute", () => {
-  test("points at the board when no view is asked for", () => {
+  test("points at the candidate list when no view is asked for", () => {
     expect(buildOrgRoleRoute({ slug: "acme", roleId: "pl-1" })).toBe(
       "/org/acme/roles/pl-1",
     );

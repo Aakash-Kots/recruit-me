@@ -16,19 +16,18 @@ const CANDIDATES = [
     id: "ada",
     name: "Ada Lovelace",
     leads: [
-      buildLead({ leadId: "ada-1", roleName: "Platform", stageName: "Take-home" }),
-      buildLead({ leadId: "ada-2", roleName: "Backend", stageName: "Phone screen" }),
+      buildLead({ leadId: "ada-1", roleName: "Platform" }),
+      buildLead({ leadId: "ada-2", roleName: "Backend", status: LeadStatus.Hired }),
     ],
   }),
   buildWorkspaceCandidate({
     id: "grace",
     name: "Grace Hopper",
     leads: [
-      buildLead({ leadId: "grace-1", roleName: "Backend", stageName: "Phone screen" }),
+      buildLead({ leadId: "grace-1", roleName: "Backend" }),
       buildLead({
         leadId: "grace-2",
         roleName: "Design",
-        stageName: "Offer",
         status: LeadStatus.Rejected,
       }),
     ],
@@ -40,7 +39,7 @@ const CANDIDATES = [
 // /////////////////////////////////////////////
 
 describe("listCandidateFilterOptions", () => {
-  test("lists each role and stage in scope once, sorted by name", () => {
+  test("lists each role in scope once by name, and the decisions present in LeadStatus order", () => {
     expect(
       listCandidateFilterOptions({
         candidates: CANDIDATES,
@@ -49,27 +48,27 @@ describe("listCandidateFilterOptions", () => {
       }),
     ).toEqual({
       roleNames: ["Backend", "Platform"],
-      stageNames: ["Phone screen", "Take-home"],
+      statuses: [LeadStatus.Active],
     });
   });
 
-  test("the all scope offers roles and stages that only closed leads sit in", () => {
+  test("the all scope offers roles and decisions that only decided leads carry", () => {
     const options = listCandidateFilterOptions({
       candidates: CANDIDATES,
       scope: CandidateLeadScope.All,
       selectedRoleTokens: [],
     });
     expect(options.roleNames).toContain("Design");
-    expect(options.stageNames).toContain("Offer");
+    expect(options.statuses).toEqual([LeadStatus.Active, LeadStatus.Hired, LeadStatus.Rejected]);
   });
 
-  test("stages narrow to the ticked roles", () => {
+  test("decisions narrow to the ticked roles", () => {
     expect(
       listCandidateFilterOptions({
         candidates: CANDIDATES,
-        scope: CandidateLeadScope.Active,
-        selectedRoleTokens: ["platform"],
-      }).stageNames,
-    ).toEqual(["Take-home"]);
+        scope: CandidateLeadScope.All,
+        selectedRoleTokens: ["backend"],
+      }).statuses,
+    ).toEqual([LeadStatus.Active, LeadStatus.Hired]);
   });
 });

@@ -386,7 +386,6 @@ describe("reduceSearchTerminal", () => {
         candidateProfileId: "a",
         roleId: "pl-1",
         roleName: "Backend hire",
-        stageName: "Sourced",
         status: LeadStatus.Active,
       },
     });

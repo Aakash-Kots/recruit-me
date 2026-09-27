@@ -27,7 +27,6 @@ import type {
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { StatusTone } from "@/lib/enums/status";
-import type { RoleStageSummary } from "@/lib/types/roles";
 import type {
   AvailableWorkbenchDisclosure,
   WorkbenchDisclosure,
@@ -186,12 +185,9 @@ export type AssessmentBusinessDetail = {
   invitation: AssessmentInvitationView | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** The role the lead sits in, so completion can offer its stages. */
+  /** The role the lead sits in. */
   roleId: string;
   roleName: string;
-  /** The lead's stage right now, which completing the assessment may have moved. */
-  currentStageId: string | null;
-  stages: RoleStageSummary[];
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */

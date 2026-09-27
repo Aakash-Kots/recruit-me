@@ -1,3 +1,4 @@
+import { LeadStatus } from "@/lib/enums/leads";
 import { isLeadInScope } from "@/lib/helpers/candidates/is-lead-in-scope";
 import { toFilterToken } from "@/lib/helpers/common/to-filter-token";
 import type {
@@ -9,9 +10,7 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Stages are narrowed to the ticked roles because stage names repeat across
-// roles, and a flat list of every role's stages reads as noise.
-/** The role and stage names the tracked list's filter menus offer for the leads in scope. */
+/** The role names and decisions the tracked list's filter menus offer for the leads in scope. */
 export function listCandidateFilterOptions({
   candidates,
   scope,
@@ -20,7 +19,7 @@ export function listCandidateFilterOptions({
   const scopedLeads = candidates
     .flatMap((entry) => entry.leads)
     .filter((lead) => isLeadInScope(lead.status, scope));
-  const stageLeads =
+  const statusLeads =
     selectedRoleTokens.length === 0
       ? scopedLeads
       : scopedLeads.filter((lead) =>
@@ -31,8 +30,8 @@ export function listCandidateFilterOptions({
     roleNames: [...new Set(scopedLeads.map((lead) => lead.roleName))].sort(
       (left, right) => left.localeCompare(right),
     ),
-    stageNames: [...new Set(stageLeads.map((lead) => lead.stageName))].sort(
-      (left, right) => left.localeCompare(right),
+    statuses: Object.values(LeadStatus).filter((status) =>
+      statusLeads.some((lead) => lead.status === status),
     ),
   };
 }

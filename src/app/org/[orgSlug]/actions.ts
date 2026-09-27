@@ -31,7 +31,6 @@ import {
   loadCopilotThreadSchema,
   loadBusinessAgentTranscriptPageSchema,
   mintCopilotAccessSchema,
-  moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
   rerunAssessmentEvalSchema,
@@ -45,7 +44,6 @@ import {
   updateMemberRoleSchema,
   updateOrganizationSchema,
   updateRoleSchema,
-  updateRoleStagesSchema,
   validateTemplateRepositorySchema,
 } from "@/lib/schemas";
 import type { GithubInstallStart } from "@/lib/types/github-app";
@@ -71,7 +69,6 @@ import { disconnectGithubInstallation } from "@/server/services/github-app/disco
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
 import { deleteLeadNote } from "@/server/services/leads/delete-lead-note";
-import { moveLead } from "@/server/services/leads/move-lead";
 import { setLeadStatus } from "@/server/services/leads/set-lead-status";
 import { updateLeadNote } from "@/server/services/leads/update-lead-note";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
@@ -85,7 +82,6 @@ import { updateMemberRole } from "@/server/services/organizations/update-member-
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
 import { updateRole } from "@/server/services/roles/update-role";
-import { updateRoleStages } from "@/server/services/roles/update-role-stages";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
@@ -217,7 +213,7 @@ export const revokeWorkspaceJoinLink = createAuthenticatedAction({
     }),
 });
 
-/** Open a new role, already carrying the default stages. */
+/** Open a new role. */
 export const createWorkspaceRole = createAuthenticatedAction({
   schema: createRoleSchema,
   handler: ({ input, user }) =>
@@ -242,19 +238,6 @@ export const updateWorkspaceRole = createAuthenticatedAction({
       description: input.description,
       status: input.status,
       category: input.category,
-    }),
-});
-
-/** Save a role's whole stage list: adds, renames, reorders and deletes. */
-export const saveWorkspaceRoleStages = createAuthenticatedAction({
-  schema: updateRoleStagesSchema,
-  handler: ({ input, user }) =>
-    updateRoleStages({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      roleId: input.roleId,
-      stages: input.stages,
-      reassignments: input.reassignments,
     }),
 });
 
@@ -286,18 +269,6 @@ export const signCandidateResumeUrl = createAuthenticatedAction({
       signedUrl: await createSignedUrl(storageKey, RESUME_SIGNED_URL_TTL_SECONDS),
     };
   },
-});
-
-/** Move a lead to another stage of its own role. */
-export const moveWorkspaceLead = createAuthenticatedAction({
-  schema: moveLeadSchema,
-  handler: ({ input, user }) =>
-    moveLead({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      leadId: input.leadId,
-      toStageId: input.toStageId,
-    }),
 });
 
 /** Record a lead's outcome, or reopen it. */
@@ -499,9 +470,7 @@ export const rerunWorkspaceAssessmentEval = createAuthenticatedAction({
     }),
 });
 
-// The stage move rides along because the decision about the candidate usually is
-// the outcome of the assessment, so the two are one submit.
-/** Close a submitted assessment and, when it decided one, move the lead. */
+/** Close a submitted assessment. */
 export const completeWorkspaceAssessment = createAuthenticatedAction({
   schema: completeAssessmentSchema,
   handler: ({ input, user }) =>
@@ -509,7 +478,6 @@ export const completeWorkspaceAssessment = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       assessmentId: input.assessmentId,
-      toStageId: input.toStageId,
     }),
 });
 

@@ -31,16 +31,16 @@ export type ExampleSearchResult = {
   score: string;
 };
 
-/** One stage's share of the example search card's pipeline bar. */
-export type ExamplePipelineSegment = {
-  stageName: string;
-  leadCount: number;
+/** One assessment status's share of the example search card's role bar. */
+export type ExampleAssessmentSegment = {
+  statusLabel: string;
+  candidateCount: number;
 };
 
 /** The made-up search the example search card shows. */
 export type ExampleSearch = {
   query: string;
   results: readonly ExampleSearchResult[];
-  pipelineSegments: readonly ExamplePipelineSegment[];
-  pipelineSummary: string;
+  assessmentSegments: readonly ExampleAssessmentSegment[];
+  assessmentSummary: string;
 };

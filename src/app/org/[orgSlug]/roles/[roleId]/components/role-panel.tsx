@@ -22,13 +22,13 @@ import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-sett
 import { PageHeader } from "@/shared-components/page-header";
 import { StatePill } from "@/shared-components/state-pill";
 import { requireWorkspace } from "@/server/organizations";
-import { loadRoleBoard } from "@/server/services/roles/load-role-board";
+import { loadRoleCandidates } from "@/server/services/roles/load-role-candidates";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type RoleBoardPanelProps = {
+type RolePanelProps = {
   orgSlug: string;
   roleId: string;
   rawSearchParams: RoleLeadsRawSearchParams;
@@ -38,27 +38,25 @@ type RoleBoardPanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Gates access, reads the board, and frames its List and Board views with the role header. */
-export async function RoleBoardPanel({
+/** Gates access, reads the role's candidates, and frames their list with the role header. */
+export async function RolePanel({
   orgSlug,
   roleId,
   rawSearchParams,
-}: RoleBoardPanelProps) {
+}: RolePanelProps) {
   const workspace = await requireWorkspace(orgSlug);
 
   // A role of another workspace and one that never existed are the same
   // answer here, which is what keeps an id from leaking a workspace's contents.
-  const board = await loadRoleBoard({
+  const { role, candidates } = await loadRoleCandidates({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
     roleId,
-    now: new Date(),
   }).catch((error: unknown) => {
     if (error instanceof RoleNotFoundError) notFound();
     throw error;
   });
 
-  const { role } = board;
   const rolesHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles });
   const searchHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
   const isOpen = role.status === RoleStatus.Open;
@@ -66,7 +64,6 @@ export async function RoleBoardPanel({
     role.description,
     `created ${formatCalendarDate(role.createdAt)}`,
     pluralize(role.activeLeadCount, "active lead"),
-    pluralize(role.stageCount, "stage"),
   ].filter((part): part is string => part !== null && part.length > 0);
 
   return (
@@ -118,14 +115,9 @@ export async function RoleBoardPanel({
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
         roleStatus={role.status}
-        stages={board.stages}
+        candidates={candidates}
         initialUrlState={readRoleLeadsUrlState(rawSearchParams)}
         searchHref={searchHref}
-        closedHref={buildOrgRoleRoute({
-          slug: orgSlug,
-          roleId,
-          view: RoleView.Closed,
-        })}
       />
     </div>
   );

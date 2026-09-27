@@ -83,7 +83,6 @@ export async function CandidatePersonPanel({
       organizationId: workspace.organizationId,
       actorUserId: workspace.userId,
       candidateProfileId,
-      now,
     }).catch((error: unknown) => {
       if (error instanceof CandidateNotFoundError) notFound();
       throw error;

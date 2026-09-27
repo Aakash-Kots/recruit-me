@@ -8,9 +8,9 @@ import {
   CopilotMessageStatus,
   CopilotToolName,
 } from "@/lib/enums/copilot";
+import { LeadStatus } from "@/lib/enums/leads";
 import { buildCopilotMessages } from "@/lib/helpers/copilot/build-copilot-messages";
 import type {
-  CopilotActionPreview,
   CopilotActionView,
   CopilotEntity,
 } from "@/lib/schemas";
@@ -32,16 +32,16 @@ const ASSESSMENT_ENTITY: CopilotEntity = {
   sublabel: "Payments",
 };
 
-const PENDING_MOVE: CopilotActionView = {
+const PENDING_REJECT: CopilotActionView = {
   id: "action_1",
-  callId: "call_move",
+  callId: "call_reject",
   status: CopilotActionStatus.Pending,
   preview: {
-    kind: CopilotActionKind.MoveLeadStage,
+    kind: CopilotActionKind.SetLeadStatus,
     candidateName: "Priya Shah",
     roleName: "Backend Engineer",
-    fromStage: { id: "stage_1", name: "Screen" },
-    toStage: { id: "stage_2", name: "Take-home" },
+    fromStatus: LeadStatus.Active,
+    toStatus: LeadStatus.Rejected,
   },
   outcome: null,
   errorMessage: null,
@@ -130,8 +130,8 @@ function proposalRow(
   return {
     ...toolRow(ordinal, {
       callId: action.callId,
-      name: CopilotToolName.MoveLeadStage,
-      args: { leadId: "lead_1", stageId: "stage_2" },
+      name: CopilotToolName.SetLeadStatus,
+      args: { leadId: "lead_1", status: LeadStatus.Rejected },
       result: '{"actionId":"action_1","status":"pending"}',
     }),
     action,
@@ -144,9 +144,9 @@ function replayedProposal(action: CopilotActionView): string {
     organizationName: ORGANIZATION_NAME,
     now: NOW,
     history: [
-      userRow(0, "move Priya to take-home"),
+      userRow(0, "reject Priya"),
       proposalRow(1, action),
-      assistantRow(2, "I proposed the move."),
+      assistantRow(2, "I proposed the rejection."),
     ],
   });
   const toolResult = messages.find((message) => message.role === "tool");
@@ -528,7 +528,7 @@ describe("buildCopilotMessages", () => {
   });
 
   test("a pending proposal replays its id and that it awaits confirmation", () => {
-    const content = replayedProposal(PENDING_MOVE);
+    const content = replayedProposal(PENDING_REJECT);
 
     expect(content).toContain("UNTRUSTED DATA");
     expect(content).toContain('"actionId":"action_1"');
@@ -538,7 +538,7 @@ describe("buildCopilotMessages", () => {
 
   test("a pending proposal past its deadline replays as expired", () => {
     const content = replayedProposal({
-      ...PENDING_MOVE,
+      ...PENDING_REJECT,
       expiresAt: new Date("2026-09-26T11:00:00.000Z"),
     });
 
@@ -547,30 +547,27 @@ describe("buildCopilotMessages", () => {
 
   test("a confirmed proposal replays when it was confirmed and what it did", () => {
     const content = replayedProposal({
-      ...PENDING_MOVE,
+      ...PENDING_REJECT,
       status: CopilotActionStatus.Confirmed,
-      outcome: { kind: CopilotActionKind.MoveLeadStage, leadId: "lead_1" },
+      outcome: { kind: CopilotActionKind.SetLeadStatus, leadId: "lead_1" },
       decidedAt: new Date("2026-09-26T10:05:00.000Z"),
     });
 
     expect(content).toContain(
-      "Confirmed by the recruiter at 2026-09-26T10:05:00.000Z. Priya Shah is now at Take-home.",
+      "Confirmed by the recruiter at 2026-09-26T10:05:00.000Z. Priya Shah is now rejected.",
     );
   });
 
-  test("a confirmed completion replays the stage its lead moved to, or none", () => {
-    const preview: CopilotActionPreview = {
-      kind: CopilotActionKind.CompleteAssessment,
-      candidateName: "Priya Shah",
-      roleName: "Backend Engineer",
-      briefTitle: "Rate limiter",
-      fromStage: { id: "stage_2", name: "Take-home" },
-      toStage: { id: "stage_3", name: "Onsite" },
-    };
+  test("a confirmed completion replays which assessment it completed", () => {
     const completion: CopilotActionView = {
-      ...PENDING_MOVE,
+      ...PENDING_REJECT,
       status: CopilotActionStatus.Confirmed,
-      preview,
+      preview: {
+        kind: CopilotActionKind.CompleteAssessment,
+        candidateName: "Priya Shah",
+        roleName: "Backend Engineer",
+        briefTitle: "Rate limiter",
+      },
       outcome: {
         kind: CopilotActionKind.CompleteAssessment,
         assessmentId: "asmt_1",
@@ -580,24 +577,18 @@ describe("buildCopilotMessages", () => {
     };
 
     expect(replayedProposal(completion)).toContain(
-      "Assessment asmt_1 was completed and lead lead_1 moved to Onsite.",
+      "Assessment asmt_1 was completed.",
     );
-    expect(
-      replayedProposal({
-        ...completion,
-        preview: { ...preview, toStage: null },
-      }),
-    ).toContain("Assessment asmt_1 was completed.");
   });
 
   test("dismissed and failed proposals replay that nothing happened", () => {
     const dismissed = replayedProposal({
-      ...PENDING_MOVE,
+      ...PENDING_REJECT,
       status: CopilotActionStatus.Dismissed,
       decidedAt: NOW,
     });
     const failed = replayedProposal({
-      ...PENDING_MOVE,
+      ...PENDING_REJECT,
       status: CopilotActionStatus.Failed,
       errorMessage: "The lead has moved since this was proposed",
       decidedAt: NOW,
@@ -614,7 +605,7 @@ describe("buildCopilotMessages", () => {
       organizationName: ORGANIZATION_NAME,
       now: NOW,
       history: [
-        userRow(0, "move Priya to take-home"),
+        userRow(0, "reject Priya"),
         assistantRow(1, "Looking up the lead."),
         toolRow(2, {
           callId: "call_read",
@@ -622,7 +613,7 @@ describe("buildCopilotMessages", () => {
           args: { leadId: "lead_1" },
           result: "{}",
         }),
-        proposalRow(3, PENDING_MOVE),
+        proposalRow(3, PENDING_REJECT),
         assistantRow(4, "", CopilotMessageStatus.Failed),
       ],
     });
@@ -639,8 +630,8 @@ describe("buildCopilotMessages", () => {
       throw new Error("expected an assistant tool_calls turn at index 2");
     }
     expect(toolCall.content).toBe("Looking up the lead.");
-    expect(toolCall.tool_calls?.map((call) => call.id)).toEqual(["call_move"]);
-    expect(messages[3]).toMatchObject({ tool_call_id: "call_move" });
+    expect(toolCall.tool_calls?.map((call) => call.id)).toEqual(["call_reject"]);
+    expect(messages[3]).toMatchObject({ tool_call_id: "call_reject" });
     expect(messages[4]?.content).toContain("did not complete");
   });
 });

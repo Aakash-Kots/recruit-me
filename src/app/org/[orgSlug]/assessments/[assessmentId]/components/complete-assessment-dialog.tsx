@@ -4,7 +4,6 @@ import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { completeWorkspaceAssessment } from "@/app/org/[orgSlug]/actions";
-import type { RoleStageSummary } from "@/lib/types/roles";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -16,15 +15,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/shadcn-components/dialog";
-import { Label } from "@/shadcn-components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shadcn-components/select";
-import { Switch } from "@/shadcn-components/switch";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -33,25 +23,19 @@ import { Switch } from "@/shadcn-components/switch";
 type CompleteAssessmentDialogProps = {
   organizationId: string;
   assessmentId: string;
-  stages: RoleStageSummary[];
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Completing and moving the lead are one submit, because the decision about the
-// candidate usually is the outcome of the assessment.
-/** The header's Complete button: closes a submitted assessment and, when it decided one, the move that follows. */
+/** The header's Complete button: closes a submitted assessment for good. */
 export function CompleteAssessmentDialog({
   organizationId,
   assessmentId,
-  stages,
 }: CompleteAssessmentDialogProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [isMovingLead, setIsMovingLead] = useState(false);
-  const [toStageId, setToStageId] = useState(stages[0]?.id ?? "");
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -63,7 +47,6 @@ export function CompleteAssessmentDialog({
     const result = await completeWorkspaceAssessment({
       organizationId,
       assessmentId,
-      toStageId: isMovingLead && toStageId !== "" ? toStageId : null,
     });
     setIsBusy(false);
     if (!result.ok) {
@@ -88,52 +71,10 @@ export function CompleteAssessmentDialog({
           <DialogHeader>
             <DialogTitle>Complete this assessment?</DialogTitle>
             <DialogDescription>
-              Closes the assessment for good. You can move the candidate to
-              another stage in the same step.
+              Closes the assessment for good. Record the decision on the
+              candidate from their lead.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="flex items-center gap-2">
-            <Switch
-              id={`assessment-move-${assessmentId}`}
-              checked={isMovingLead}
-              disabled={isBusy}
-              className="cursor-pointer"
-              onCheckedChange={setIsMovingLead}
-            />
-            <Label
-              htmlFor={`assessment-move-${assessmentId}`}
-              className="cursor-pointer"
-            >
-              And move them to
-            </Label>
-          </div>
-
-          {isMovingLead ? (
-            <Select
-              value={toStageId}
-              disabled={isBusy}
-              onValueChange={setToStageId}
-            >
-              <SelectTrigger
-                aria-label="Stage to move to"
-                className="cursor-pointer"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {stages.map((stage) => (
-                  <SelectItem
-                    key={stage.id}
-                    value={stage.id}
-                    className="cursor-pointer"
-                  >
-                    {stage.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
 
           {errorMessage === null ? null : (
             <Alert variant="destructive">

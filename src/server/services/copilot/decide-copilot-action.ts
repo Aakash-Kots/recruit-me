@@ -44,15 +44,10 @@ import {
 import { addLeadNote } from "@/server/services/leads/add-lead-note";
 import { createLead } from "@/server/services/leads/create-lead";
 import { findLeadForOrganization } from "@/server/services/leads/helpers";
-import { moveLead } from "@/server/services/leads/move-lead";
 import { setLeadStatus } from "@/server/services/leads/set-lead-status";
 import { createRole } from "@/server/services/roles/create-role";
-import {
-  findRoleForOrganization,
-  listRoleStageSummaries,
-} from "@/server/services/roles/helpers";
+import { findRoleForOrganization } from "@/server/services/roles/helpers";
 import { updateRole } from "@/server/services/roles/update-role";
-import { updateRoleStages } from "@/server/services/roles/update-role-stages";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -133,9 +128,9 @@ async function readCopilotAction({
   return toCopilotActionView(row);
 }
 
-// The services would happily apply a move from wherever the lead now stands, which
+// The service would happily apply a status from wherever the lead now stands, which
 // is not the change the recruiter was shown, so the card's snapshot is checked first.
-/** Refuse a move, status change or completing move whose lead no longer matches the card. */
+/** Refuse a status change whose lead no longer matches the card. */
 async function assertLeadUnchanged({
   organizationId,
   leadId,
@@ -144,15 +139,6 @@ async function assertLeadUnchanged({
 }: AssertLeadUnchangedInput): Promise<void> {
   const row = await findLeadForOrganization({ organizationId, leadId, database });
   if (row === null) throw new LeadNotFoundError();
-  if (
-    (preview.kind === CopilotActionKind.MoveLeadStage ||
-      preview.kind === CopilotActionKind.CompleteAssessment) &&
-    row.currentStageId !== preview.fromStage.id
-  ) {
-    throw new CopilotActionStaleError(
-      `${preview.candidateName} has moved since this was proposed`,
-    );
-  }
   if (
     preview.kind === CopilotActionKind.SetLeadStatus &&
     toLeadStatus(row.status) !== preview.fromStatus
@@ -165,7 +151,7 @@ async function assertLeadUnchanged({
 
 // A role edit names only the fields it changes, so only those are checked: an edit
 // to another field since the proposal is kept, not reverted to the card's view.
-/** Refuse a role or stage edit whose role no longer matches the card, returning the row. */
+/** Refuse a role edit whose role no longer matches the card, returning the row. */
 async function assertRoleUnchanged({
   organizationId,
   roleId,
@@ -186,22 +172,6 @@ async function assertRoleUnchanged({
     if (isStale) {
       throw new CopilotActionStaleError(
         `${preview.roleName} has been edited since this was proposed`,
-      );
-    }
-  }
-  if (preview.kind === CopilotActionKind.EditRoleStages) {
-    const stages = await listRoleStageSummaries({ roleId, database });
-    const isStale =
-      stages.length !== preview.before.length ||
-      stages.some(
-        (stage, index) =>
-          stage.id !== preview.before[index]?.id ||
-          stage.name !== preview.before[index]?.name ||
-          stage.kind !== preview.before[index]?.kind,
-      );
-    if (isStale) {
-      throw new CopilotActionStaleError(
-        `${preview.roleName}'s stages have changed since this was proposed`,
       );
     }
   }
@@ -230,20 +200,13 @@ async function assertAssessmentUnchanged({
       `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
     );
   }
-  if (preview.kind === CopilotActionKind.CompleteAssessment) {
-    if (status !== AssessmentStatus.Submitted) {
-      throw new CopilotActionStaleError(
-        `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
-      );
-    }
-    if (preview.toStage !== null) {
-      await assertLeadUnchanged({
-        organizationId,
-        leadId: row.leadId,
-        preview,
-        database,
-      });
-    }
+  if (
+    preview.kind === CopilotActionKind.CompleteAssessment &&
+    status !== AssessmentStatus.Submitted
+  ) {
+    throw new CopilotActionStaleError(
+      `${preview.candidateName}'s assessment is now ${ASSESSMENT_STATUS_LABELS[status].toLowerCase()}`,
+    );
   }
   return row;
 }
@@ -261,21 +224,6 @@ async function executeCopilotAction({
   database,
 }: ExecuteCopilotActionInput): Promise<CopilotActionOutcome> {
   switch (input.kind) {
-    case CopilotActionKind.MoveLeadStage:
-      await assertLeadUnchanged({
-        organizationId,
-        leadId: input.leadId,
-        preview,
-        database,
-      });
-      await moveLead({
-        organizationId,
-        actorUserId,
-        leadId: input.leadId,
-        toStageId: input.toStageId,
-        database,
-      });
-      return { kind: input.kind, leadId: input.leadId };
     case CopilotActionKind.SetLeadStatus:
       await assertLeadUnchanged({
         organizationId,
@@ -370,22 +318,6 @@ async function executeCopilotAction({
       });
       return { kind: input.kind, roleId: row.id };
     }
-    case CopilotActionKind.EditRoleStages:
-      await assertRoleUnchanged({
-        organizationId,
-        roleId: input.roleId,
-        preview,
-        database,
-      });
-      await updateRoleStages({
-        organizationId,
-        actorUserId,
-        roleId: input.roleId,
-        stages: input.stages,
-        reassignments: input.reassignments,
-        database,
-      });
-      return { kind: input.kind, roleId: input.roleId };
     case CopilotActionKind.CancelAssessment:
       await assertAssessmentUnchanged({
         organizationId,
@@ -413,7 +345,6 @@ async function executeCopilotAction({
         organizationId,
         actorUserId,
         assessmentId: input.assessmentId,
-        toStageId: input.toStageId,
         database,
       });
       return {

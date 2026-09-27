@@ -4,8 +4,13 @@ import { CandidateCardRepositories } from "@/app/org/[orgSlug]/search/components
 import { CandidateCardSection } from "@/app/org/[orgSlug]/search/components/candidate-card-section";
 import { CandidateDetailVerdicts } from "@/app/org/[orgSlug]/search/components/candidate-detail-verdicts";
 import { CandidateDetailEvidenceLinks } from "@/app/org/[orgSlug]/search/components/candidate-detail-evidence-links";
+import {
+  ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
+  ASSESSMENT_STATUS_TONES,
+} from "@/lib/constants/assessments";
 import { CANDIDATE_PERSON_TOP_REPOSITORY_LIMIT } from "@/lib/constants/candidates";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
+import { DashboardAudience } from "@/lib/enums/assessments";
 import { ClaimVerdict } from "@/lib/enums/claims";
 import { LeadStatus } from "@/lib/enums/leads";
 import { countClaimVerdicts } from "@/lib/helpers/claims/count-claim-verdicts";
@@ -19,7 +24,6 @@ import type {
 } from "@/lib/types/candidates";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Card, CardContent } from "@/shadcn-components/card";
-import { StageIndicator } from "@/shared-components/stage-indicator";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -47,7 +51,7 @@ type SignalCardProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Each line opens its lead, where stage moves and notes are worked.
+// Each line opens its lead, where the decision and notes are worked.
 function RolesCard({ orgSlug, leads, now }: RolesCardProps) {
   return (
     <Card>
@@ -69,13 +73,25 @@ function RolesCard({ orgSlug, leads, now }: RolesCardProps) {
                     />
                   )}
                 </span>
-                <StageIndicator
-                  stageName={lead.stageName}
-                  stageIndex={lead.stageIndex}
-                  stageCount={lead.stageCount}
-                />
+                {lead.latestAssessmentStatus === null ? (
+                  <span className="text-muted-foreground text-xs">No assessment yet</span>
+                ) : (
+                  <span className="flex">
+                    <StatusLabel
+                      tone={
+                        ASSESSMENT_STATUS_TONES[DashboardAudience.Business][
+                          lead.latestAssessmentStatus
+                        ]
+                      }
+                      label={
+                        ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][
+                          lead.latestAssessmentStatus
+                        ]
+                      }
+                    />
+                  </span>
+                )}
                 <span className="text-muted-foreground font-mono text-xs">
-                  {pluralize(lead.daysInStage, "day")} in stage ·{" "}
                   {lead.ownerName ?? "Unassigned"} · {pluralize(lead.noteCount, "note")}
                 </span>
                 {lead.latestNote === null ? null : (

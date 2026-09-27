@@ -15,7 +15,6 @@ import {
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
 } from "@/lib/constants/assessment-evals";
 import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
-import { DEFAULT_ROLE_STAGES, ROLE_STAGE_POSITION_STEP } from "@/lib/constants/roles";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -32,7 +31,7 @@ import {
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { LeadSource, LeadStatus } from "@/lib/enums/leads";
 import { OrganizationRole } from "@/lib/enums/organizations";
-import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { StoredEvalDimension, StoredEvalFinding } from "@/lib/types/assessment-evals";
 import { db } from "@/server/db/client";
 import {
@@ -45,7 +44,6 @@ import {
   member,
   organization,
   role,
-  roleStage,
   user,
 } from "@/server/db/schema";
 
@@ -375,7 +373,7 @@ function buildEvalRuns({
 /** Delete every candidate, role and brief an earlier seed run wrote into the workspace. */
 async function resetSeed(organizationId: string): Promise<void> {
   // Candidates first: their profiles cascade to leads, assessments, invitations
-  // and eval runs, which frees the briefs (restrict) and the stages (restrict).
+  // and eval runs, which frees the briefs (restrict).
   const seededUsers = await db
     .delete(user)
     .where(like(user.email, `%@${SEED_EMAIL_DOMAIN}`))
@@ -398,11 +396,10 @@ async function resetSeed(organizationId: string): Promise<void> {
   );
 }
 
-/** The candidates' users, profiles and leads on one role, spread across its stages. */
+/** The candidates' users, profiles and leads on one role. */
 async function seedCandidates(
   context: SeedContext,
   roleId: string,
-  stageIds: readonly string[],
 ): Promise<SeededCandidate[]> {
   const users = CANDIDATES.map((candidate) => ({
     id: crypto.randomUUID(),
@@ -423,13 +420,11 @@ async function seedCandidates(
   }));
   await db.insert(candidateProfile).values(profiles);
 
-  // Collected candidates sit further along; the open ones sit at the take-home.
   const leads = profiles.map((profile, index) => ({
     id: crypto.randomUUID(),
     organizationId: context.organizationId,
     roleId,
     candidateProfileId: profile.id,
-    currentStageId: stageIds[Math.min(stageIds.length - 1, index < 3 ? 3 : 2)] ?? "",
     status: LeadStatus.Active,
     source: LeadSource.Manual,
     ownerUserId: context.ownerUserId,
@@ -643,25 +638,7 @@ async function main(): Promise<void> {
     .returning({ id: role.id });
   if (roleRow === undefined) throw new Error("Failed to insert the seed role.");
 
-  const stages = await db
-    .insert(roleStage)
-    .values(
-      DEFAULT_ROLE_STAGES.map((stage, index) => ({
-        roleId: roleRow.id,
-        name: stage.name,
-        kind: stage.kind,
-        position: (index + 1) * ROLE_STAGE_POSITION_STEP,
-      })),
-    )
-    .returning({ id: roleStage.id, kind: roleStage.kind, position: roleStage.position });
-  const stageIds = [...stages]
-    .sort((left, right) => left.position - right.position)
-    .map((stage) => stage.id);
-  if (!stages.some((stage) => stage.kind === RoleStageKind.Assessment)) {
-    throw new Error("Default stages have no assessment stage.");
-  }
-
-  const candidates = await seedCandidates(context, roleRow.id, stageIds);
+  const candidates = await seedCandidates(context, roleRow.id);
   await seedBrief(context, TAKE_HOME_BRIEF, candidates);
   await seedBrief(context, TIMED_BRIEF, candidates);
 

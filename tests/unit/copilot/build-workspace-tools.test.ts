@@ -16,11 +16,12 @@ import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 import { CopilotCompareKind, CopilotToolName } from "@/lib/enums/copilot";
 import {
+  LeadAssessmentMilestone,
   LeadSource,
   LeadStatus,
   LeadTimelineEntryKind,
 } from "@/lib/enums/leads";
-import { RoleCategory, RoleStageKind, RoleStatus } from "@/lib/enums/roles";
+import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import type {
   AssessmentBriefDetail,
@@ -31,12 +32,12 @@ import type {
   CandidatePersonDetail,
   WorkspaceCandidate,
 } from "@/lib/types/candidates";
+import type { LeadCandidateSummary, LeadDetail } from "@/lib/types/leads";
 import type {
-  BoardLead,
-  LeadCandidateSummary,
-  LeadDetail,
-} from "@/lib/types/leads";
-import type { RoleBoard, RoleSummary } from "@/lib/types/roles";
+  RoleCandidate,
+  RoleCandidates,
+  RoleSummary,
+} from "@/lib/types/roles";
 import type { DbOrTransaction } from "@/server/db/client";
 import type {
   ResumeEducation,
@@ -49,7 +50,7 @@ import type { OrganizationCandidateResume } from "@/server/services/resume/load-
 
 const {
   listRolesMock,
-  loadRoleBoardMock,
+  loadRoleCandidatesMock,
   loadLeadDetailMock,
   listLeadAssessmentsMock,
   listBriefsMock,
@@ -61,7 +62,7 @@ const {
   compareCopilotSubjectsMock,
 } = vi.hoisted(() => ({
   listRolesMock: vi.fn(),
-  loadRoleBoardMock: vi.fn(),
+  loadRoleCandidatesMock: vi.fn(),
   loadLeadDetailMock: vi.fn(),
   listLeadAssessmentsMock: vi.fn(),
   listBriefsMock: vi.fn(),
@@ -77,8 +78,8 @@ vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/roles/list-roles", () => ({
   listRoles: listRolesMock,
 }));
-vi.mock("@/server/services/roles/load-role-board", () => ({
-  loadRoleBoard: loadRoleBoardMock,
+vi.mock("@/server/services/roles/load-role-candidates", () => ({
+  loadRoleCandidates: loadRoleCandidatesMock,
 }));
 vi.mock("@/server/services/leads/load-lead-detail", () => ({
   loadLeadDetail: loadLeadDetailMock,
@@ -127,7 +128,6 @@ const OPEN_ROLE: RoleSummary = {
   description: "Payments platform",
   status: RoleStatus.Open,
   category: RoleCategory.Engineering,
-  stageCount: 5,
   activeLeadCount: 3,
   createdAt: CREATED_AT,
 };
@@ -138,7 +138,6 @@ const CLOSED_ROLE: RoleSummary = {
   name: "Product Designer",
   status: RoleStatus.Closed,
   category: RoleCategory.Design,
-  stageCount: 4,
   activeLeadCount: 0,
 };
 
@@ -161,38 +160,29 @@ const SAM: LeadCandidateSummary = {
   headline: null,
 };
 
-const PRIYA_CARD: BoardLead = {
+const PRIYA_CARD: RoleCandidate = {
   leadId: "lead_1",
   candidate: PRIYA,
   languages: ["Go", "TypeScript"],
-  daysInStage: 12,
+  status: LeadStatus.Active,
+  assessments: [],
+  createdAt: new Date("2026-09-20T09:00:00.000Z"),
+  updatedAt: new Date("2026-09-25T10:00:00.000Z"),
 };
 
-const SAM_CARD: BoardLead = {
+const SAM_CARD: RoleCandidate = {
   leadId: "lead_2",
   candidate: SAM,
   languages: [],
-  daysInStage: 2,
+  status: LeadStatus.Rejected,
+  assessments: [],
+  createdAt: CREATED_AT,
+  updatedAt: CREATED_AT,
 };
 
-const BOARD: RoleBoard = {
+const ROLE_CANDIDATES: RoleCandidates = {
   role: OPEN_ROLE,
-  stages: [
-    {
-      id: "stage_sourced",
-      name: "Sourced",
-      kind: RoleStageKind.Sourced,
-      position: 1000,
-      leads: [PRIYA_CARD, SAM_CARD],
-    },
-    {
-      id: "stage_intro",
-      name: "Screening",
-      kind: RoleStageKind.Screening,
-      position: 2000,
-      leads: [],
-    },
-  ],
+  candidates: [PRIYA_CARD, SAM_CARD],
 };
 
 const LONG_NOTE = "n".repeat(COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS + 50);
@@ -204,31 +194,10 @@ const LEAD_DETAIL: LeadDetail = {
     roleName: "Backend Engineer",
     status: LeadStatus.Active,
     source: LeadSource.Search,
-    currentStage: {
-      id: "stage_intro",
-      name: "Screening",
-      kind: RoleStageKind.Screening,
-      position: 2000,
-    },
     ownerName: "Alex Recruiter",
-    daysInStage: 4,
     createdAt: CREATED_AT,
   },
   candidate: PRIYA,
-  stages: [
-    {
-      id: "stage_sourced",
-      name: "Sourced",
-      kind: RoleStageKind.Sourced,
-      position: 1000,
-    },
-    {
-      id: "stage_intro",
-      name: "Screening",
-      kind: RoleStageKind.Screening,
-      position: 2000,
-    },
-  ],
   verdicts: [],
   repositories: [],
   citedEvidence: [],
@@ -237,24 +206,21 @@ const LEAD_DETAIL: LeadDetail = {
       kind: LeadTimelineEntryKind.StatusChanged,
       id: "entry_3",
       occurredAt: new Date("2026-09-24T10:00:00.000Z"),
-      actorName: "Alex Recruiter",
-      stageName: "Screening",
       status: LeadStatus.Active,
     },
     {
-      kind: LeadTimelineEntryKind.StageChanged,
+      kind: LeadTimelineEntryKind.Assessment,
       id: "entry_2",
       occurredAt: new Date("2026-09-22T10:00:00.000Z"),
-      actorName: null,
-      fromStageName: null,
-      toStageName: "Screening",
+      assessmentId: "asm_1",
+      briefTitle: "Payments service",
+      milestone: LeadAssessmentMilestone.Submitted,
     },
     {
       kind: LeadTimelineEntryKind.Created,
       id: "entry_1",
       occurredAt: CREATED_AT,
       actorName: "Alex Recruiter",
-      stageName: "Sourced",
     },
   ],
   notes: [
@@ -302,10 +268,8 @@ const PRIYA_LEAD = {
   leadId: "lead_1",
   roleId: "role_1",
   roleName: "Backend Engineer",
-  stageName: "Screening",
-  stageIndex: 2,
-  stageCount: 5,
   status: LeadStatus.Active,
+  latestAssessmentStatus: AssessmentStatus.InProgress,
   updatedAt: new Date("2026-09-25T10:00:00.000Z"),
 };
 
@@ -314,10 +278,8 @@ const SAM_LEAD = {
   leadId: "lead_2",
   roleId: "role_2",
   roleName: "Product Designer",
-  stageName: "Sourced",
-  stageIndex: 1,
-  stageCount: 4,
   status: LeadStatus.Rejected,
+  latestAssessmentStatus: null,
 };
 
 // /////////////////////////////////////////////
@@ -425,7 +387,7 @@ function experience(title: string, description: string | null): ResumeExperience
 describe("buildWorkspaceTools", () => {
   beforeEach(() => {
     listRolesMock.mockReset().mockResolvedValue([OPEN_ROLE, CLOSED_ROLE]);
-    loadRoleBoardMock.mockReset().mockResolvedValue(BOARD);
+    loadRoleCandidatesMock.mockReset().mockResolvedValue(ROLE_CANDIDATES);
     loadLeadDetailMock.mockReset().mockResolvedValue(LEAD_DETAIL);
     listLeadAssessmentsMock.mockReset().mockResolvedValue([]);
     listBriefsMock
@@ -442,7 +404,7 @@ describe("buildWorkspaceTools", () => {
   test("registers the ten read tools", () => {
     expect(buildTools().map((tool) => tool.name)).toEqual([
       CopilotToolName.ListRoles,
-      CopilotToolName.GetRolePipeline,
+      CopilotToolName.GetRole,
       CopilotToolName.GetLead,
       CopilotToolName.ListBriefs,
       CopilotToolName.GetBrief,
@@ -472,7 +434,6 @@ describe("buildWorkspaceTools", () => {
           name: "Backend Engineer",
           category: RoleCategory.Engineering,
           status: RoleStatus.Open,
-          stageCount: 5,
           activeLeadCount: 3,
           createdAt: CREATED_AT.toISOString(),
         },
@@ -481,7 +442,6 @@ describe("buildWorkspaceTools", () => {
           name: "Product Designer",
           category: RoleCategory.Design,
           status: RoleStatus.Closed,
-          stageCount: 4,
           activeLeadCount: 0,
           createdAt: CREATED_AT.toISOString(),
         },
@@ -498,71 +458,81 @@ describe("buildWorkspaceTools", () => {
     });
   });
 
-  describe("get_role_pipeline", () => {
-    test("projects the board's stages and leads in order", async () => {
-      const pipeline = await toolNamed(CopilotToolName.GetRolePipeline).execute(
-        { roleId: "role_1", stalledForDays: null },
+  describe("get_role", () => {
+    test("projects the role's candidates in order, with their assessments", async () => {
+      loadRoleCandidatesMock.mockResolvedValue({
+        ...ROLE_CANDIDATES,
+        candidates: [
+          {
+            ...PRIYA_CARD,
+            assessments: [
+              assessmentSummary({
+                id: "asm_1",
+                status: AssessmentStatus.Submitted,
+              }),
+            ],
+          },
+          SAM_CARD,
+        ],
+      });
+
+      const role = await toolNamed(CopilotToolName.GetRole).execute(
+        { roleId: "role_1", status: null },
         CONTEXT,
       );
 
-      expect(loadRoleBoardMock).toHaveBeenCalledWith({
+      expect(loadRoleCandidatesMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
         roleId: "role_1",
-        now: NOW,
         database: DATABASE,
       });
-      expect(pipeline).toEqual({
+      expect(role).toEqual({
         roleId: "role_1",
         name: "Backend Engineer",
         status: RoleStatus.Open,
-        stages: [
+        candidates: [
           {
-            stageId: "stage_sourced",
-            name: "Sourced",
-            kind: RoleStageKind.Sourced,
-            leads: [
+            leadId: "lead_1",
+            candidateProfileId: "prof_1",
+            candidateName: "Priya Shah",
+            status: LeadStatus.Active,
+            assessments: [
               {
-                leadId: "lead_1",
-                candidateProfileId: "prof_1",
-                candidateName: "Priya Shah",
-                daysInStage: 12,
-              },
-              {
-                leadId: "lead_2",
-                candidateProfileId: "prof_2",
-                candidateName: "Sam Okafor",
-                daysInStage: 2,
+                assessmentId: "asm_1",
+                briefTitle: "Payments service",
+                status: AssessmentStatus.Submitted,
               },
             ],
+            addedAt: "2026-09-20T09:00:00.000Z",
           },
           {
-            stageId: "stage_intro",
-            name: "Screening",
-            kind: RoleStageKind.Screening,
-            leads: [],
+            leadId: "lead_2",
+            candidateProfileId: "prof_2",
+            candidateName: "Sam Okafor",
+            status: LeadStatus.Rejected,
+            assessments: [],
+            addedAt: CREATED_AT.toISOString(),
           },
         ],
       });
     });
 
-    test("keeps only leads stalled at least the asked days, and every stage", async () => {
-      const pipeline = await toolNamed(CopilotToolName.GetRolePipeline).execute(
-        { roleId: "role_1", stalledForDays: 12 },
+    test("keeps only candidates with the asked decision", async () => {
+      const role = await toolNamed(CopilotToolName.GetRole).execute(
+        { roleId: "role_1", status: LeadStatus.Rejected },
         CONTEXT,
       );
 
-      expect(pipeline).toMatchObject({
-        stages: [
-          { stageId: "stage_sourced", leads: [{ leadId: "lead_1" }] },
-          { stageId: "stage_intro", leads: [] },
-        ],
+      expect(role).toMatchObject({
+        candidates: [{ leadId: "lead_2" }],
       });
+      expect((role as { candidates: unknown[] }).candidates).toHaveLength(1);
     });
   });
 
   describe("get_lead", () => {
-    test("projects the lead, its stages, history, notes and open assessments", async () => {
+    test("projects the lead, its history, notes and open assessments", async () => {
       listLeadAssessmentsMock.mockResolvedValue([
         assessmentSummary({ id: "asm_live" }),
         assessmentSummary({
@@ -584,7 +554,6 @@ describe("buildWorkspaceTools", () => {
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
         leadId: "lead_1",
-        now: NOW,
         database: DATABASE,
       });
       expect(listLeadAssessmentsMock).toHaveBeenCalledWith({
@@ -601,27 +570,21 @@ describe("buildWorkspaceTools", () => {
         candidateName: "Priya Shah",
         headline: "Backend engineer",
         status: LeadStatus.Active,
-        currentStage: { stageId: "stage_intro", name: "Screening" },
-        stages: [
-          { stageId: "stage_sourced", name: "Sourced" },
-          { stageId: "stage_intro", name: "Screening" },
-        ],
-        daysInStage: 4,
         timeline: [
           {
             occurredAt: "2026-09-24T10:00:00.000Z",
-            actorName: "Alex Recruiter",
-            text: "Marked Active at Screening",
+            actorName: null,
+            text: "Marked Active",
           },
           {
             occurredAt: "2026-09-22T10:00:00.000Z",
             actorName: null,
-            text: "Moved from a deleted stage to Screening",
+            text: "Payments service assessment submitted",
           },
           {
             occurredAt: CREATED_AT.toISOString(),
             actorName: "Alex Recruiter",
-            text: "Added at Sourced",
+            text: "Added to the role",
           },
         ],
         notes: [
@@ -791,10 +754,8 @@ describe("buildWorkspaceTools", () => {
                 leadId: "lead_1",
                 roleId: "role_1",
                 roleName: "Backend Engineer",
-                stageName: "Screening",
-                stageIndex: 2,
-                stageCount: 5,
                 status: LeadStatus.Active,
+                latestAssessmentStatus: AssessmentStatus.InProgress,
                 updatedAt: "2026-09-25T10:00:00.000Z",
               },
             ],
@@ -918,7 +879,6 @@ describe("buildWorkspaceTools", () => {
         {
           ...PRIYA_LEAD,
           ownerName: "Alex Recruiter",
-          daysInStage: 4,
           noteCount: 2,
           latestNote: {
             body: LONG_NOTE,
@@ -958,7 +918,6 @@ describe("buildWorkspaceTools", () => {
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
         candidateProfileId: "prof_1",
-        now: NOW,
         database: DATABASE,
       });
       expect(detail).toMatchObject({
@@ -968,7 +927,6 @@ describe("buildWorkspaceTools", () => {
           {
             leadId: "lead_1",
             ownerName: "Alex Recruiter",
-            daysInStage: 4,
             noteCount: 2,
             latestNote: {
               createdAt: "2026-09-23T08:00:00.000Z",
@@ -1227,7 +1185,6 @@ describe("buildWorkspaceTools", () => {
         kind: CopilotCompareKind.Candidate,
         ids: ["prof_2", "prof_1"],
         fields: null,
-        now: NOW,
         database: DATABASE,
       });
       expect(result).toBe(comparison);

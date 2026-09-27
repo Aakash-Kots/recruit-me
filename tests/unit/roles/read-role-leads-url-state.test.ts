@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { RoleLeadSort, RoleLeadsView } from "@/lib/enums/roles";
+import { RoleCandidatesTab, RoleLeadSort } from "@/lib/enums/roles";
 import { readRoleLeadsUrlState } from "@/lib/helpers/roles/read-role-leads-url-state";
 import type { RoleLeadsRawSearchParams } from "@/lib/types/roles";
 
@@ -15,8 +15,7 @@ type BuildRawSearchParamsInput = Partial<RoleLeadsRawSearchParams>;
 
 function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLeadsRawSearchParams {
   return {
-    view: undefined,
-    stage: undefined,
+    status: undefined,
     lang: undefined,
     query: undefined,
     sort: undefined,
@@ -29,33 +28,36 @@ function buildRawSearchParams(overrides: BuildRawSearchParamsInput = {}): RoleLe
 // /////////////////////////////////////////////
 
 describe("readRoleLeadsUrlState", () => {
-  test("all params undefined falls back to List, an empty query, and DaysInStage", () => {
+  test("all params undefined falls back to Active, an empty query, and Added", () => {
     expect(readRoleLeadsUrlState(buildRawSearchParams())).toEqual({
-      view: RoleLeadsView.List,
+      tab: RoleCandidatesTab.Active,
       query: "",
-      sort: RoleLeadSort.DaysInStage,
+      sort: RoleLeadSort.Added,
     });
   });
 
-  test("an unrecognized view falls back to List", () => {
-    const state = readRoleLeadsUrlState(buildRawSearchParams({ view: "bogus" }));
-    expect(state.view).toBe(RoleLeadsView.List);
+  test("a known status selects its decision tab", () => {
+    const state = readRoleLeadsUrlState(buildRawSearchParams({ status: "hired" }));
+    expect(state.tab).toBe(RoleCandidatesTab.Hired);
   });
 
-  test("an unrecognized sort falls back to DaysInStage", () => {
+  test("an unrecognized status falls back to Active", () => {
+    const state = readRoleLeadsUrlState(buildRawSearchParams({ status: "bogus" }));
+    expect(state.tab).toBe(RoleCandidatesTab.Active);
+  });
+
+  test("an unrecognized sort falls back to Added", () => {
     const state = readRoleLeadsUrlState(buildRawSearchParams({ sort: "bogus" }));
-    expect(state.sort).toBe(RoleLeadSort.DaysInStage);
+    expect(state.sort).toBe(RoleLeadSort.Added);
   });
 
-  test("stage, lang and query compose into one filter box string", () => {
-    const state = readRoleLeadsUrlState(
-      buildRawSearchParams({ stage: "a,b", lang: "go", query: "text" }),
-    );
-    expect(state.query).toBe("stage=a,b lang=go text");
+  test("lang and query compose into one filter box string", () => {
+    const state = readRoleLeadsUrlState(buildRawSearchParams({ lang: "go,rust", query: "text" }));
+    expect(state.query).toBe("lang=go,rust text");
   });
 
-  test("a half-typed stage= is omitted from the composed query", () => {
-    const state = readRoleLeadsUrlState(buildRawSearchParams({ stage: "", lang: "go" }));
-    expect(state.query).toBe("lang=go");
+  test("a half-typed lang= is omitted from the composed query", () => {
+    const state = readRoleLeadsUrlState(buildRawSearchParams({ lang: "", query: "text" }));
+    expect(state.query).toBe("text");
   });
 });

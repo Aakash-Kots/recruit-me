@@ -1,7 +1,7 @@
 import { CandidateVerdictBadge } from "@/app/org/[orgSlug]/search/components/candidate-verdict-badge";
 import {
   EXAMPLE_CARD_SECTION_LABELS,
-  EXAMPLE_PIPELINE_BAR_LABEL,
+  EXAMPLE_ASSESSMENT_BAR_LABEL,
   EXAMPLE_SEARCH,
 } from "@/lib/constants/example-cards";
 import { AvatarSize } from "@/lib/enums/avatar";
@@ -14,7 +14,7 @@ import { UserAvatar } from "@/shared-components/user-avatar";
 // /////////////////////////////////////////////
 
 // Positional, like a chart legend: the bar only shows proportion, never meaning.
-const PIPELINE_SEGMENT_CLASSES = [
+const ASSESSMENT_SEGMENT_CLASSES = [
   "bg-chart-1",
   "bg-chart-2",
   "bg-chart-3",
@@ -66,26 +66,26 @@ function ExampleSearchResults() {
   );
 }
 
-/** A static bar of leads per stage with its one-line summary. */
-function ExamplePipelineRow() {
+/** A static bar of a role's candidates per assessment status with its one-line summary. */
+function ExampleAssessmentsRow() {
   return (
-    <ExampleCardSection label={EXAMPLE_CARD_SECTION_LABELS.pipeline}>
+    <ExampleCardSection label={EXAMPLE_CARD_SECTION_LABELS.assessments}>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div
           role="img"
-          aria-label={EXAMPLE_PIPELINE_BAR_LABEL}
+          aria-label={EXAMPLE_ASSESSMENT_BAR_LABEL}
           className="bg-muted flex h-2 gap-0.5 overflow-hidden rounded-full"
         >
-          {EXAMPLE_SEARCH.pipelineSegments.map((segment, index) => (
+          {EXAMPLE_SEARCH.assessmentSegments.map((segment, index) => (
             <span
-              key={segment.stageName}
-              style={{ flexGrow: segment.leadCount }}
-              className={cn("block", PIPELINE_SEGMENT_CLASSES[index])}
+              key={segment.statusLabel}
+              style={{ flexGrow: segment.candidateCount }}
+              className={cn("block", ASSESSMENT_SEGMENT_CLASSES[index])}
             />
           ))}
         </div>
         <span className="text-muted-foreground text-xs">
-          {EXAMPLE_SEARCH.pipelineSummary}
+          {EXAMPLE_SEARCH.assessmentSummary}
         </span>
       </div>
     </ExampleCardSection>
@@ -102,7 +102,7 @@ export function ExampleSearchCard() {
     <div className="border-border bg-background rounded-md border shadow-xs">
       <ExampleSearchQuery />
       <ExampleSearchResults />
-      <ExamplePipelineRow />
+      <ExampleAssessmentsRow />
     </div>
   );
 }

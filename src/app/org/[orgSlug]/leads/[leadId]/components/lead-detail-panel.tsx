@@ -42,7 +42,6 @@ export async function LeadDetailPanel({
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
     leadId,
-    now: new Date(),
   }).catch((error: unknown) => {
     if (error instanceof LeadNotFoundError) notFound();
     throw error;
@@ -73,7 +72,6 @@ export async function LeadDetailPanel({
         orgSlug={orgSlug}
         lead={detail.lead}
         candidate={detail.candidate}
-        stages={detail.stages}
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -118,7 +116,7 @@ export async function LeadDetailPanel({
           <Card>
             <CardContent className="flex flex-col gap-3">
               <h2 className="text-sm font-medium">Timeline</h2>
-              <LeadTimeline entries={detail.timeline} />
+              <LeadTimeline orgSlug={orgSlug} entries={detail.timeline} />
             </CardContent>
           </Card>
 

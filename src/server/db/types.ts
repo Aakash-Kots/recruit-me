@@ -29,12 +29,10 @@ import type {
   invitation,
   lead,
   leadNote,
-  leadStageTransition,
   member,
   organization,
   organizationJoinLink,
   role,
-  roleStage,
   profileChunk,
   profileClaim,
   resume,
@@ -161,11 +159,7 @@ export type ProfileChunk = InferSelectModel<typeof profileChunk>;
 
 export type Role = InferSelectModel<typeof role>;
 
-export type RoleStage = InferSelectModel<typeof roleStage>;
-
 export type Lead = InferSelectModel<typeof lead>;
-
-export type LeadStageTransition = InferSelectModel<typeof leadStageTransition>;
 
 export type LeadNote = InferSelectModel<typeof leadNote>;
 

@@ -12,7 +12,6 @@ import { AssessmentStatusLabel } from "@/shared-components/assessment-status-lab
 import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
 import { MetadataRow, MetadataSection, MetadataSidebar } from "@/shared-components/metadata-sidebar";
 import { PageHeader } from "@/shared-components/page-header";
-import { StageIndicator } from "@/shared-components/stage-indicator";
 import { StatePill } from "@/shared-components/state-pill";
 import { StatusLabel } from "@/shared-components/status-label";
 import { TerminalCaret } from "@/shared-components/terminal-caret";
@@ -129,7 +128,7 @@ export function KitTimelineSection() {
       </Timeline>
       <MetadataSidebar>
         <MetadataSection title="Role">
-          <StageIndicator stageName="Final interview" stageIndex={3} stageCount={4} />
+          <span className="text-sm">Backend engineer</span>
         </MetadataSection>
         <MetadataSection
           title="Lead"
