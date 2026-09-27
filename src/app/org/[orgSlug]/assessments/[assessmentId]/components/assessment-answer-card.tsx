@@ -1,6 +1,5 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
-  ClipboardText,
   HourglassMedium,
   Package,
   Path,
@@ -34,8 +33,6 @@ type AssessmentAnswerCardProps =
       children?: ReactNode;
       /** A quiet line in the footer, beside the details link. */
       footnote?: ReactNode;
-      /** A call to action in place of the details link, such as Score. */
-      action?: ReactNode;
     }
   | {
       variant: AssessmentAnswerCardVariant.Pending;
@@ -59,7 +56,6 @@ const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
   [AssessmentDetailSection.Delivered]: Package,
   [AssessmentDetailSection.Approach]: Path,
   [AssessmentDetailSection.WorkingWithAi]: Sparkle,
-  [AssessmentDetailSection.Review]: ClipboardText,
 };
 
 // /////////////////////////////////////////////
@@ -132,12 +128,10 @@ export function AssessmentAnswerCard(props: AssessmentAnswerCardProps) {
           <span className="text-muted-foreground min-w-0 text-xs">
             {props.footnote}
           </span>
-          {props.action ?? (
-            <SectionDetailsLink
-              section={section}
-              label={ASSESSMENT_DETAIL_SECTION_LABELS[section]}
-            />
-          )}
+          <SectionDetailsLink
+            section={section}
+            label={ASSESSMENT_DETAIL_SECTION_LABELS[section]}
+          />
         </div>
       </section>
     </GlassmorphicCard>

@@ -9,10 +9,6 @@ import {
   AssessmentDeliveredDetail,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
 import { AssessmentEvidenceTabs } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-evidence-tabs";
-import {
-  AssessmentReviewCard,
-  AssessmentReviewDetail,
-} from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-review-section";
 import { AssessmentSectionSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-section-sheet";
 import {
   AssessmentWorkingWithAiCard,
@@ -38,7 +34,6 @@ import type {
   AssessmentBriefDetail,
   AssessmentBusinessDetail,
   AssessmentDashboard,
-  AssessmentHumanReviewBoard,
   AssessmentPullRequestView,
   AssessmentSubmittedCommitView,
 } from "@/lib/types/assessments";
@@ -61,7 +56,6 @@ type AssessmentDetailBodyProps = {
   detail: AssessmentBusinessDetail;
   dashboardPromise: Promise<AssessmentDashboard>;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
-  boardPromise: Promise<AssessmentHumanReviewBoard>;
   briefPromise: Promise<AssessmentBriefDetail>;
 };
 
@@ -95,8 +89,8 @@ type SignalsPanelProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Only the rubric is stored per version, so a brief edited after issue shows its
-// current prose; the note says so rather than letting it pass as what was sent.
+// Only the current text of a brief is stored, so a brief edited after issue shows
+// its current prose; the note says so rather than letting it pass as what was sent.
 function BriefPanel({ issuedVersion, brief }: BriefPanelProps) {
   return (
     <div className="flex flex-col gap-3">
@@ -224,21 +218,16 @@ export async function AssessmentDetailBody({
   detail,
   dashboardPromise,
   pullRequestsPromise,
-  boardPromise,
   briefPromise,
 }: AssessmentDetailBodyProps) {
-  const [dashboard, pullRequests, board, brief] = await Promise.all([
+  const [dashboard, pullRequests, brief] = await Promise.all([
     dashboardPromise,
     pullRequestsPromise,
-    boardPromise,
     briefPromise,
   ]);
   const now = new Date();
   const workbench = pickAvailableWorkbench(dashboard);
-  const sections = listAssessmentDetailSections({
-    status: detail.status,
-    workbench,
-  });
+  const sections = listAssessmentDetailSections({ workbench });
   // Drafts are left out, as they are from every pull request count.
   const timeWindow = buildAssessmentTimeWindow({
     assessment: {
@@ -330,27 +319,18 @@ export async function AssessmentDetailBody({
           },
         ]
       : []),
-    ...(sections.includes(AssessmentDetailSection.Review) || isStillWorking
-      ? [
-          {
-            section: AssessmentDetailSection.Review,
-            card: <AssessmentReviewCard status={detail.status} board={board} />,
-            detail: isStillWorking ? null : (
-              <AssessmentReviewDetail
-                organizationId={organizationId}
-                detail={detail}
-                board={board}
-              />
-            ),
-          },
-        ]
-      : []),
   ];
   return (
     <div className="flex flex-col gap-10">
       <div className="grid gap-4 lg:grid-cols-2">
         {entries.map((entry, position) => (
-          <AssessmentAnswerCardReveal key={entry.section} position={position}>
+          <AssessmentAnswerCardReveal
+            key={entry.section}
+            position={position}
+            isFullWidth={
+              position === entries.length - 1 && entries.length % 2 === 1
+            }
+          >
             {entry.card}
           </AssessmentAnswerCardReveal>
         ))}

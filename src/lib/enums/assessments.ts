@@ -215,7 +215,6 @@ export enum AssessmentDetailSection {
   Delivered = "delivered",
   Approach = "approach",
   WorkingWithAi = "working-with-ai",
-  Review = "review",
 }
 
 // TS-only: whether an answer card draws its answer or a single waiting line.

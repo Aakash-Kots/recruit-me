@@ -27,7 +27,6 @@ const BRIEF: AssessmentBriefSummary = {
   startWindowHours: null,
   enabledEvals: [AssessmentEval.CodeQuality],
   version: 3,
-  criterionCount: 5,
   firstIssuedAt: null,
   updatedAt: new Date("2026-09-12T12:00:00Z"),
 };
@@ -37,26 +36,20 @@ const BRIEF: AssessmentBriefSummary = {
 // /////////////////////////////////////////////
 
 describe("describeBriefMeta", () => {
-  test("lists hours, days, criteria, environment, version and update date", () => {
+  test("lists hours, days, environment, version and update date", () => {
     expect(describeBriefMeta(BRIEF)).toEqual([
       "~6h",
       "7 days",
-      "5 rubric criteria",
       "Browser workbench",
       "v3",
       "updated Sep 12, 2026",
     ]);
   });
 
-  test("uses the singular for one day and one criterion", () => {
-    const meta = describeBriefMeta({
-      ...BRIEF,
-      deadlineDays: 1,
-      criterionCount: 1,
-    });
+  test("uses the singular for one day", () => {
+    const meta = describeBriefMeta({ ...BRIEF, deadlineDays: 1 });
 
     expect(meta[1]).toBe("1 day");
-    expect(meta[2]).toBe("1 rubric criterion");
   });
 
   test("names the candidate's own machine for local briefs", () => {
@@ -65,7 +58,7 @@ describe("describeBriefMeta", () => {
       environment: AssessmentEnvironment.Local,
     });
 
-    expect(meta[3]).toBe("Their own machine");
+    expect(meta[2]).toBe("Their own machine");
   });
 
   test("states a timed brief's limit and start window in place of hours and days", () => {

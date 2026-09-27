@@ -31,17 +31,10 @@ import {
   ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
   ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS,
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
-  ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS,
-  ASSESSMENT_HUMAN_REVIEW_MAX_SCORE,
-  ASSESSMENT_HUMAN_REVIEW_MIN_SCORE,
   ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
   ASSESSMENT_MAX_START_WINDOW_HOURS,
   ASSESSMENT_MIN_START_WINDOW_HOURS,
-  ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS,
-  ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS,
-  ASSESSMENT_RUBRIC_MAX_CRITERIA,
-  ASSESSMENT_RUBRIC_MAX_WEIGHT,
   ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES,
   ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
 } from "@/lib/constants/assessments";
@@ -1494,39 +1487,6 @@ export const updateBriefSchema = z
   });
 export type UpdateBriefInput = z.infer<typeof updateBriefSchema>;
 
-// A null id is a criterion that does not exist yet, which is what lets the
-// editor submit added, renamed and reordered criteria as one list.
-/** One rubric criterion as the editor submits it. */
-export const rubricCriterionEditSchema = z.object({
-  id: z.string().min(1).nullable(),
-  title: z
-    .string()
-    .trim()
-    .min(1, "Enter a criterion title")
-    .max(ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS),
-  description: z
-    .string()
-    .trim()
-    .min(1, "Say what this criterion is looking for")
-    .max(ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS),
-  weight: z
-    .int()
-    .min(1, "Weights must be above zero")
-    .max(ASSESSMENT_RUBRIC_MAX_WEIGHT),
-});
-export type RubricCriterionEdit = z.infer<typeof rubricCriterionEditSchema>;
-
-/** The whole rubric of one brief, submitted as a single edit. */
-export const updateRubricSchema = z.object({
-  organizationId: z.string().min(1),
-  briefId: z.string().min(1),
-  criteria: z
-    .array(rubricCriterionEditSchema)
-    .min(1, "A rubric needs at least one criterion")
-    .max(ASSESSMENT_RUBRIC_MAX_CRITERIA),
-});
-export type UpdateRubricInput = z.infer<typeof updateRubricSchema>;
-
 /** Publishing, un-publishing, or archiving one brief. */
 export const setBriefStatusSchema = z.object({
   organizationId: z.string().min(1),
@@ -1634,38 +1594,9 @@ export const cancelAssessmentSchema = z.object({
 });
 export type CancelAssessmentInput = z.infer<typeof cancelAssessmentSchema>;
 
-// The score is nullable rather than optional because the whole sheet is
-// submitted at once: null is the reviewer clearing a criterion they had scored.
-/** One criterion on a reviewer's rubric sheet. */
-export const humanReviewScoreSchema = z.object({
-  criterionId: z.string().min(1),
-  score: z
-    .number()
-    .int()
-    .min(ASSESSMENT_HUMAN_REVIEW_MIN_SCORE)
-    .max(ASSESSMENT_HUMAN_REVIEW_MAX_SCORE)
-    .nullable(),
-  comment: z
-    .string()
-    .max(ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS)
-    .nullable(),
-});
-export type HumanReviewScore = z.infer<typeof humanReviewScoreSchema>;
-
-/** One reviewer saving their scores against a submitted assessment. */
-export const saveHumanReviewSchema = z.object({
-  organizationId: z.string().min(1),
-  assessmentId: z.string().min(1),
-  scores: z
-    .array(humanReviewScoreSchema)
-    .min(1)
-    .max(ASSESSMENT_RUBRIC_MAX_CRITERIA),
-});
-export type SaveHumanReviewInput = z.infer<typeof saveHumanReviewSchema>;
-
 // The stage move is nullable because the decision about the candidate usually is
-// the outcome of the review, but completing without moving them is legitimate.
-/** A workspace completing a reviewed assessment, optionally moving the lead. */
+// the outcome of the assessment, but completing without moving them is legitimate.
+/** A workspace completing a submitted assessment, optionally moving the lead. */
 export const completeAssessmentSchema = z.object({
   organizationId: z.string().min(1),
   assessmentId: z.string().min(1),
@@ -4576,12 +4507,6 @@ export const listAssessmentsInputSchema = z.object({
     .max(365)
     .nullable()
     .describe("Only assessments with activity in the last this-many days."),
-  needsHumanReview: z
-    .boolean()
-    .nullable()
-    .describe(
-      "True for only submitted assessments nobody has scored yet; null for no filter.",
-    ),
   limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
 });
 export type ListAssessmentsToolInput = z.infer<

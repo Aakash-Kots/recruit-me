@@ -311,7 +311,7 @@ describe("buildCopilotMessages", () => {
         assistantRow(3, "Now the prompts."),
         toolRow(4, {
           callId: "call_b",
-          name: CopilotToolName.GetHumanReview,
+          name: CopilotToolName.ListPrompts,
           args: {},
           result: "{}",
         }),
@@ -465,7 +465,7 @@ describe("buildCopilotMessages", () => {
         assistantRow(1, "Checking the review."),
         toolRow(2, {
           callId: "call_x",
-          name: CopilotToolName.GetHumanReview,
+          name: CopilotToolName.GetAssessmentOverview,
           args: {},
           result: "partial",
         }),
@@ -485,7 +485,7 @@ describe("buildCopilotMessages", () => {
         userRow(0, "did it pass?"),
         toolRow(1, {
           callId: "call_x",
-          name: CopilotToolName.GetHumanReview,
+          name: CopilotToolName.GetAssessmentOverview,
           args: {},
           result: "partial",
         }),

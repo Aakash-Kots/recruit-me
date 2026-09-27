@@ -9,7 +9,6 @@ import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentBrief } from "@/server/db/schema";
 import {
-  listCriteriaAtVersion,
   lockBriefForOrganization,
   toAssessmentBriefSummary,
 } from "@/server/services/assessment-briefs/helpers";
@@ -58,27 +57,12 @@ export async function setBriefStatus({
     });
     if (!locked) throw new BriefNotFoundError();
 
-    const criteria = await listCriteriaAtVersion({
-      briefId,
-      briefVersion: locked.version,
-      database: transaction,
-    });
-
-    if (status === AssessmentBriefStatus.Active) {
-      if (locked.body.trim() === "") {
-        throw new BriefNotActiveError(
-          "Write the brief before making it active",
-        );
-      }
-      if (criteria.length === 0) {
-        throw new BriefNotActiveError(
-          "Add at least one rubric criterion before making this brief active",
-        );
-      }
+    if (status === AssessmentBriefStatus.Active && locked.body.trim() === "") {
+      throw new BriefNotActiveError("Write the brief before making it active");
     }
 
-    // The version is untouched on purpose: a status change alters nothing an
-    // issued assessment was scored against.
+    // The version is untouched on purpose: a status change alters nothing a
+    // candidate was asked to build.
     const [updated] = await transaction
       .update(assessmentBrief)
       .set({ status })
@@ -86,9 +70,6 @@ export async function setBriefStatus({
       .returning();
     if (!updated) throw new BriefNotFoundError();
 
-    return toAssessmentBriefSummary({
-      row: updated,
-      criterionCount: criteria.length,
-    });
+    return toAssessmentBriefSummary(updated);
   });
 }

@@ -30,12 +30,10 @@ const SAVED: AssessmentBriefDetail = {
     startWindowHours: null,
     enabledEvals: [AssessmentEval.CodeQuality],
     version: 1,
-    criterionCount: 5,
     firstIssuedAt: null,
     updatedAt: new Date("2026-09-12T12:00:00Z"),
   },
   body: "Build it.",
-  criteria: [],
 };
 
 const UNTOUCHED_DRAFT: BriefEditorDraft = {

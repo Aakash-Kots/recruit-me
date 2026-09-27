@@ -9,9 +9,7 @@ import type { AssessmentBriefDetail } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentBrief } from "@/server/db/schema";
 import {
-  copyCriteriaForward,
   findBriefForOrganization,
-  listCriteriaAtVersion,
   lockBriefForOrganization,
   toAssessmentBriefSummary,
 } from "@/server/services/assessment-briefs/helpers";
@@ -88,9 +86,8 @@ function resolveStoredTimeBudget({
 /* Service */
 // /////////////////////////////////////////////
 
-// Editing a brief that has already gone out to somebody moves it to a new
-// version rather than rewriting the old one, so the rubric an assessment was
-// scored against keeps saying what it said.
+// Editing a brief that has already gone out to somebody bumps its version, so an
+// assessment can tell it was issued against an earlier edit.
 /** Save a brief's prose and expectations, versioning it if it has been issued. */
 export async function updateBrief({
   organizationId,
@@ -149,14 +146,6 @@ export async function updateBrief({
 
     const nextVersion =
       locked.firstIssuedAt === null ? locked.version : locked.version + 1;
-    if (nextVersion !== locked.version) {
-      await copyCriteriaForward({
-        briefId,
-        fromVersion: locked.version,
-        toVersion: nextVersion,
-        transaction,
-      });
-    }
 
     const [updated] = await transaction
       .update(assessmentBrief)
@@ -180,19 +169,6 @@ export async function updateBrief({
       .returning();
     if (!updated) throw new BriefNotFoundError();
 
-    const criteria = await listCriteriaAtVersion({
-      briefId,
-      briefVersion: nextVersion,
-      database: transaction,
-    });
-
-    return {
-      brief: toAssessmentBriefSummary({
-        row: updated,
-        criterionCount: criteria.length,
-      }),
-      body: updated.body,
-      criteria,
-    };
+    return { brief: toAssessmentBriefSummary(updated), body: updated.body };
   });
 }

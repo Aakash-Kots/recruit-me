@@ -7,7 +7,6 @@ import type {
   AssessmentDetailSection,
   AssessmentEvidenceTab,
 } from "@/lib/enums/assessments";
-import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -17,11 +16,6 @@ type EvidenceLinkProps = {
   tab: AssessmentEvidenceTab;
   /** An element id inside that tab to scroll to once it shows. */
   anchor: string;
-  children: ReactNode;
-};
-
-type SectionSheetButtonProps = {
-  section: AssessmentDetailSection;
   children: ReactNode;
 };
 
@@ -47,24 +41,6 @@ export function EvidenceLink({ tab, anchor, children }: EvidenceLinkProps) {
     >
       {children}
     </button>
-  );
-}
-
-/** A button, such as Score, that opens one answer card's side sheet. */
-export function SectionSheetButton({
-  section,
-  children,
-}: SectionSheetButtonProps) {
-  const { showSection } = useAssessmentDetailUrlState();
-
-  return (
-    <Button
-      size="sm"
-      className="cursor-pointer"
-      onClick={() => showSection(section)}
-    >
-      {children}
-    </Button>
   );
 }
 

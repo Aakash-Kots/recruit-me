@@ -35,8 +35,8 @@ type CreateBriefFormProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Only the title is asked for here: the brief and its rubric are far too much
-// to write in a dialog, so creation hands straight over to the editor page.
+// Only the title is asked for here: a brief is far too much to write in a
+// dialog, so creation hands straight over to the editor page.
 /** Names a brief and opens its editor. */
 export function CreateBriefForm({
   organizationId,
@@ -87,7 +87,7 @@ export function CreateBriefForm({
             <DialogTitle>New brief</DialogTitle>
             <DialogDescription>
               A brief is the project you ask candidates to build. It starts as a
-              draft with a standard rubric you can rewrite.
+              draft you can write and revise.
             </DialogDescription>
           </DialogHeader>
 

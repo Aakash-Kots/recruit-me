@@ -1,5 +1,7 @@
 # 04 — Requirements
 
+> **Status (2026-09-26):** the brief rubric and human review have been removed: `assessment_rubric_criterion`, `assessment_human_review`, `rubric-editor.tsx` and `update-rubric.ts` no longer exist. This design extends that table, so when it is picked up, requirements need their own versioned table. The rest of the design still applies.
+
 ## Goal
 
 A company defines what the candidate must deliver as structured **requirements** the candidate sees, separately from the **rubric** the grader uses. Each item says how it is evaluated: **judged** (by a human or an LLM reviewer) or **checked** (by an automated test or command). This is what the auto-reviewers in 05 score against.

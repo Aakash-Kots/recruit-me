@@ -23,7 +23,6 @@ import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
   AssessmentInvalidTransitionError,
-  AssessmentReviewIncompleteError,
   BriefNotActiveError,
   BriefNotFoundError,
 } from "@/lib/errors/assessments";
@@ -77,14 +76,9 @@ import {
   type StagedCopilotRows,
 } from "./_fake-copilot-database";
 
-const {
-  loadRoleSettingsMock,
-  loadBusinessAssessmentMock,
-  loadAssessmentHumanReviewMock,
-} = vi.hoisted(() => ({
+const { loadRoleSettingsMock, loadBusinessAssessmentMock } = vi.hoisted(() => ({
   loadRoleSettingsMock: vi.fn(),
   loadBusinessAssessmentMock: vi.fn(),
-  loadAssessmentHumanReviewMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -93,9 +87,6 @@ vi.mock("@/server/services/roles/load-role-settings", () => ({
 }));
 vi.mock("@/server/services/assessments/load-assessment", () => ({
   loadBusinessAssessment: loadBusinessAssessmentMock,
-}));
-vi.mock("@/server/services/assessments/load-human-review", () => ({
-  loadAssessmentHumanReview: loadAssessmentHumanReviewMock,
 }));
 
 // /////////////////////////////////////////////
@@ -1256,9 +1247,6 @@ describe("buildActionTools", () => {
   describe("complete_assessment", () => {
     beforeEach(() => {
       loadBusinessAssessmentMock.mockReset().mockResolvedValue(ASSESSMENT_DETAIL);
-      loadAssessmentHumanReviewMock
-        .mockReset()
-        .mockResolvedValue({ hasCompleteScoreSet: true });
     });
 
     test("stores a pending completion that moves the lead on", async () => {
@@ -1314,18 +1302,6 @@ describe("buildActionTools", () => {
           toStageId: null,
         }),
         AssessmentInvalidTransitionError,
-      );
-    });
-
-    test("refuses until one reviewer has scored every criterion", async () => {
-      loadAssessmentHumanReviewMock.mockResolvedValue({ hasCompleteScoreSet: false });
-
-      await expectRefusal(
-        runTool({}, CopilotToolName.CompleteAssessment, {
-          assessmentId: ASSESSMENT_ID,
-          toStageId: null,
-        }),
-        AssessmentReviewIncompleteError,
       );
     });
 

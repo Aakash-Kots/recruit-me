@@ -7,12 +7,11 @@ Series: [README.md](README.md) · [../07-mvp-pr-split.md](../07-mvp-pr-split.md)
 ## Context
 
 A role gathers candidates who may have taken different briefs. The evals are platform-standard (06 §1), so their levels can sit side by side even when the tasks differ. Three are live today (code quality, AI collaboration, engineering process); runnability is deferred. A3 adds two things to the role page:
-- a **Compare** view: a candidate × visible eval matrix, with each lead's latest collected assessment, its brief, and a fenced human score column;
+- a **Compare** view: a candidate × visible eval matrix, with each lead's latest collected assessment and its brief;
 - **eval chips** on lead cards and list rows: at most one per visible eval, and nothing when the lead has no collected assessment.
 
 Analytics README rules that apply here:
 - There is no aggregate. No column sums, averages or ranks across evals, and there is no "overall" sort.
-- The human rubric score stays in its own fenced column.
 - `not_assessable` and `skipped` show as labelled cells, never blanks.
 - Advisory copy sits above the matrix.
 - It is company only. The role page is already org-member-gated.
@@ -21,8 +20,8 @@ Analytics README rules that apply here:
 
 - **A1:** the eval enums and constants, the level labels, the meter, the run-status pill, the visible-evals rule and `buildOrgAssessmentEvalRoute`. The full list is under "Needs from A1".
 - **A2:**
-  - the batch readers `readLatestEvalRunsByAssessmentId` and `readHumanWeightedMeans`;
-  - the pure helpers `toEvalCellSummaries` and `computeHumanWeightedMean`;
+  - the batch reader `readLatestEvalRunsByAssessmentId`;
+  - the pure helper `toEvalCellSummaries`;
   - the `EvalCellSummary` type and `ASSESSMENT_EVAL_STATUS_SORT_ORDER`.
   - 07 orders A2 before A3. If A3 is built first, it adds these itself and A2 reuses them.
 - **T1 / T3 (merged):** `format` and `collectionReason` are always selectable. `collectionReason` is null only on rows collected before T3.
@@ -81,10 +80,10 @@ Found while writing the first draft:
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Active 9 | Closed          Stage ▾   Language ▾                              │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ Candidate            Brief            Code quality▾ AI collab       Eng process ┃ Human review │
-│ Ada Park  · Screen   API take-home v3 ■■■■□ 4       ■■■□□ 3         ■■■■□ 4     ┃ 3.80 of 5    │
-│ Ben Ode   · Onsite   Timed CLI v1 [T] ■■■□□ 3       Not assessable  ■■□□□ 2     ┃ Not scored   │
-│ Chi Lu    · Screen   API take-home v2 Failed        ■■■■□ 4         ■■■□□ 3     ┃ 4.10 of 5    │
+│ Candidate            Brief            Code quality▾ AI collab       Eng process  │
+│ Ada Park  · Screen   API take-home v3 ■■■■□ 4       ■■■□□ 3         ■■■■□ 4      │
+│ Ben Ode   · Onsite   Timed CLI v1 [T] ■■■□□ 3       Not assessable  ■■□□□ 2      │
+│ Chi Lu    · Screen   API take-home v2 Failed        ■■■■□ 4         ■■■□□ 3      │
 │ ▸ 3 leads without a collected assessment                                     │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -104,7 +103,6 @@ Found while writing the first draft:
     - The tooltip shows the reason: the run's `summary`, or else `ASSESSMENT_EVAL_RUN_STATUS_NOTES`.
   - **not visible for this row** (unpinned, or pinned but unavailable): a muted "Off" dash.
   - Every cell links to `buildOrgAssessmentEvalRoute(...)` with `cursor-pointer`.
-- **Human column.** It is separated by a vertical divider and headed "Human review (rubric)". It shows `x.xx of 5` or "Not scored". It is not ramp-coloured, not meter-drawn, and not sortable, so it never becomes a leaderboard beside the evals.
 - **No-snapshot leads.** These are leads with no collected assessment. They go in a `Collapsible` group at the bottom, "N leads without a collected assessment", collapsed by default. They are excluded rather than shown as empty rows, and counted rather than hidden.
 - **Sorting.** Each eval header is a button with `aria-sort` and `cursor-pointer`.
   - `compareBy` is an `AssessmentEval | null` held in `?by=` (`RoleLeadsSearchParam.CompareBy`).
@@ -147,16 +145,13 @@ Lives in `src/server/services/assessment-evals/helpers.ts`, beside A2's `readLat
      - ordered by `leadId`, `desc(submittedAt)`, `desc(id)`.
      - It selects `id`, `leadId`, `briefId`, `briefVersion`, `evals` (pinned), `submissionHeadSha`, `submittedAt`, `format` and `collectionReason`.
      - The pattern already exists in `list-workspace-candidates.ts`.
-  2. In parallel:
-     - `readLatestEvalRunsByAssessmentId` (A2), where `headSha = submissionHeadSha`, folded with `toEvalCellSummaries({ visible: listVisibleAssessmentEvals(evals), runs })`;
-     - `readHumanWeightedMeans` (A2), which also reads criteria per `(briefId, briefVersion)`.
+  2. `readLatestEvalRunsByAssessmentId` (A2), where `headSha = submissionHeadSha`, folded with `toEvalCellSummaries({ visible: listVisibleAssessmentEvals(evals), runs })`.
 - It returns early with an empty map when `leadIds` is empty.
 - **Types.**
   - `LeadEvalSnapshot` (in `src/lib/types/assessment-evals.ts`):
     - `assessmentId`, `briefId`, `briefTitle`, `briefVersion`;
     - `format: AssessmentFormat`, `collectedAt: Date`, `collectionReason: AssessmentCollectionReason | null`;
-    - `evals: EvalCellSummary[]` (catalog order; one entry per visible eval);
-    - `humanWeightedMean: number | null`.
+    - `evals: EvalCellSummary[]` (catalog order; one entry per visible eval).
   - `BoardLead` (in `src/lib/types/leads.ts`) gains `evalSnapshot: LeadEvalSnapshot | null`.
 
 ### Enums, types, constants, helpers
@@ -202,7 +197,6 @@ None.
 
 - The snapshot read uses `assessment_lead_idx` (on `assessment.lead_id`).
 - `assessment_eval_run` is covered by its `(assessment_id)` index and the unique `(assessment_id, eval, head_sha)`.
-- Human review rows are covered by their unique `(assessment_id, reviewer_user_id, criterion_id)`.
 - A role holds tens of active leads, not thousands. No new index is justified.
 
 ## Verification
@@ -233,7 +227,7 @@ None.
    1. Toggle List → Board → Compare. The stage and language filters and the search box narrow all three alike, and the URL keeps `view=compare`.
    2. The lead with two assessments shows the later one. The cancelled-after-submit lead shows its earlier collected one, or falls into the no-snapshot group.
    3. Not assessable, Skipped, Citations incomplete, Failed, Queued, Not run and Off each render as labelled cells, never blanks. Each uses the same words as the answer-board pill, and a `citation_failed` run shows its pill, not a meter.
-   4. Sort by each eval header, then reload; the sort persists. The human column cannot be sorted.
+   4. Sort by each eval header, then reload; the sort persists.
    5. The caveat appears with two briefs, and disappears when a stage filter leaves only one brief.
    6. A cell opens A1's eval sheet on the right eval.
    7. The cards and list rows show at most three chips (one per visible eval), and none on leads without a snapshot. Moving a lead keeps its chips.
@@ -244,7 +238,6 @@ None.
 ## Open questions
 
 - Should the Closed sub-route get Compare too? (Its loader is separate and has no `BoardLead`.)
-- Should the human column become sortable once rubric calibration is trusted?
 - If product wants a true colour heat-map, it needs a ramp whose light end passes 3:1. That is a theme change, not an A3 change.
 
 ## When R4b lands

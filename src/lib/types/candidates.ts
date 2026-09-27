@@ -13,7 +13,6 @@ import type {
 } from "@/lib/schemas";
 import type {
   AssessmentDashboard,
-  AssessmentHumanReviewBoard,
   AssessmentSummary,
 } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
@@ -158,10 +157,8 @@ export type CandidateNextStep = {
 
 // Built once per assessment id, so the headline and focused assessments share
 // their reads when they are the same one.
-/** One assessment on a candidate's page with its dashboard and, once reviewable, its review board. */
+/** One assessment on a candidate's page with its dashboard. */
 export type CandidateAssessmentReads = {
   assessment: AssessmentSummary;
   dashboard: Promise<AssessmentDashboard>;
-  /** Null before submission, when there is nothing to review. */
-  review: Promise<AssessmentHumanReviewBoard> | null;
 };

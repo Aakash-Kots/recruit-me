@@ -1,7 +1,4 @@
-import {
-  ASSESSMENT_HUMAN_REVIEW_MAX_SCORE,
-  ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
-} from "@/lib/constants/assessments";
+import { ASSESSMENT_STATUS_LABELS_BY_AUDIENCE } from "@/lib/constants/assessments";
 import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
 import {
   PROMPT_QUALITY_DIMENSION_LABELS,
@@ -25,7 +22,6 @@ import { computePromptDimensionMeans } from "@/lib/helpers/workbench/compute-pro
 import type { SearchTerminalVerdict } from "@/lib/schemas";
 import type {
   AssessmentDashboard,
-  AssessmentHumanReviewBoard,
   AssessmentSummary,
 } from "@/lib/types/assessments";
 import type {
@@ -58,7 +54,6 @@ type KpiTileContent = {
 
 type DescribeAssessmentTileInput = {
   assessment: AssessmentSummary;
-  review: AssessmentHumanReviewBoard | null;
   now: Date;
 };
 
@@ -98,7 +93,6 @@ function describeStageTile(leads: readonly CandidatePersonLead[]): KpiTileConten
 // rather than always naming it; the brief title fills the detail when nothing else does.
 function describeAssessmentTile({
   assessment,
-  review,
   now,
 }: DescribeAssessmentTileInput): KpiTileContent {
   const { dueAt, startBy, invitationExpiresAt, briefTitle } = assessment;
@@ -133,25 +127,8 @@ function describeAssessmentTile({
             tone: StatusTone.Red,
           }
         : { value: `Due in ${formatTimeDistance({ from: now, to: dueAt })}`, detail: briefTitle };
-    case AssessmentStatus.Submitted: {
-      const reviewerCount = review?.reviewers.length ?? 0;
-      const completeCount =
-        review?.reviewers.filter((reviewer) => reviewer.isComplete).length ?? 0;
-      return {
-        value: "Awaiting review",
-        detail:
-          reviewerCount === 0
-            ? "Not scored yet"
-            : `${completeCount} of ${pluralize(reviewerCount, "reviewer")} done`,
-      };
-    }
-    case AssessmentStatus.Completed:
-      return review?.overallWeightedMean == null
-        ? { value: "Completed", detail: "No complete score sheet" }
-        : {
-            value: `${review.overallWeightedMean.toFixed(1)} / ${ASSESSMENT_HUMAN_REVIEW_MAX_SCORE}`,
-            detail: `rubric · ${pluralize(review.reviewers.length, "reviewer")}`,
-          };
+    case AssessmentStatus.Submitted:
+      return { value: "Awaiting review", detail: briefTitle };
     default:
       return {
         value: ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][assessment.status],
@@ -222,14 +199,13 @@ export async function CandidatePersonKpiStrip({
   headline,
   now,
 }: CandidatePersonKpiStripProps) {
-  const [dashboard, review] =
-    headline === null ? [null, null] : await Promise.all([headline.dashboard, headline.review]);
+  const dashboard = headline === null ? null : await headline.dashboard;
 
   const stage = describeStageTile(person.leads);
   const assessmentTile =
     headline === null
       ? { value: EMPTY_TILE_VALUE, detail: "None issued" }
-      : describeAssessmentTile({ assessment: headline.assessment, review, now });
+      : describeAssessmentTile({ assessment: headline.assessment, now });
   const aiWorkflow =
     headline === null || dashboard === null
       ? { value: EMPTY_TILE_VALUE, detail: "No assessment yet" }

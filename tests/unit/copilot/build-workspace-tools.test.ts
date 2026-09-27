@@ -60,7 +60,6 @@ const {
   loadCandidatePersonMock,
   loadCandidateResumeMock,
   listOrganizationAssessmentsMock,
-  findHumanReviewedAssessmentIdsMock,
   compareCopilotSubjectsMock,
 } = vi.hoisted(() => ({
   listRolesMock: vi.fn(),
@@ -73,7 +72,6 @@ const {
   loadCandidatePersonMock: vi.fn(),
   loadCandidateResumeMock: vi.fn(),
   listOrganizationAssessmentsMock: vi.fn(),
-  findHumanReviewedAssessmentIdsMock: vi.fn(),
   compareCopilotSubjectsMock: vi.fn(),
 }));
 
@@ -107,9 +105,6 @@ vi.mock("@/server/services/resume/load-candidate-resume-for-organization", () =>
 }));
 vi.mock("@/server/services/assessments/list-organization-assessments", () => ({
   listOrganizationAssessments: listOrganizationAssessmentsMock,
-}));
-vi.mock("@/server/services/assessments/helpers", () => ({
-  findHumanReviewedAssessmentIds: findHumanReviewedAssessmentIdsMock,
 }));
 vi.mock("@/server/services/copilot/compare-copilot-subjects", () => ({
   compareCopilotSubjects: compareCopilotSubjectsMock,
@@ -300,7 +295,6 @@ const BRIEF_LIST_ITEM: AssessmentBriefListItem = {
   startWindowHours: null,
   enabledEvals: [AssessmentEval.CodeQuality],
   version: 2,
-  criterionCount: 3,
   firstIssuedAt: CREATED_AT,
   updatedAt: CREATED_AT,
   issuedCount: 7,
@@ -400,24 +394,6 @@ function briefDetail(body: string): AssessmentBriefDetail {
   return {
     brief: BRIEF_LIST_ITEM,
     body,
-    criteria: [
-      {
-        id: "crit_1",
-        title: "Correctness",
-        description: "It works",
-        weight: 2,
-        position: 1,
-        weightShare: 2 / 3,
-      },
-      {
-        id: "crit_2",
-        title: "Code quality",
-        description: "It reads well",
-        weight: 1,
-        position: 2,
-        weightShare: 1 / 3,
-      },
-    ],
   };
 }
 
@@ -479,7 +455,6 @@ describe("buildWorkspaceTools", () => {
     loadCandidatePersonMock.mockReset();
     loadCandidateResumeMock.mockReset();
     listOrganizationAssessmentsMock.mockReset().mockResolvedValue([]);
-    findHumanReviewedAssessmentIdsMock.mockReset().mockResolvedValue(new Set());
     compareCopilotSubjectsMock.mockReset();
   });
 
@@ -742,7 +717,7 @@ describe("buildWorkspaceTools", () => {
   });
 
   describe("get_brief", () => {
-    test("projects the brief with its whole short body and rubric headings", async () => {
+    test("projects the brief with its whole short body", async () => {
       const detail = await toolNamed(CopilotToolName.GetBrief).execute(
         { briefId: "brief_1" },
         CONTEXT,
@@ -764,7 +739,6 @@ describe("buildWorkspaceTools", () => {
         timeLimitMinutes: null,
         body: "Build a ledger.",
         bodyTruncated: false,
-        rubricHeadings: ["Correctness", "Code quality"],
       });
     });
 
@@ -1172,7 +1146,6 @@ describe("buildWorkspaceTools", () => {
       status: null,
       briefId: null,
       updatedWithinDays: null,
-      needsHumanReview: null,
       limit: null,
     };
 
@@ -1182,7 +1155,6 @@ describe("buildWorkspaceTools", () => {
           status: AssessmentStatus.Submitted,
           briefId: "brief_1",
           updatedWithinDays: 7,
-          needsHumanReview: true,
           limit: null,
         },
         CONTEXT,
@@ -1194,7 +1166,6 @@ describe("buildWorkspaceTools", () => {
         status: AssessmentStatus.Submitted,
         briefId: "brief_1",
         updatedSince: new Date("2026-09-19T12:00:00.000Z"),
-        needsHumanReview: true,
         database: DATABASE,
       });
     });
@@ -1211,12 +1182,11 @@ describe("buildWorkspaceTools", () => {
         status: undefined,
         briefId: undefined,
         updatedSince: undefined,
-        needsHumanReview: false,
         database: DATABASE,
       });
     });
 
-    test("projects the page and marks which ones a reviewer has scored", async () => {
+    test("projects the first page of assessments", async () => {
       const submittedAt = new Date("2026-09-24T09:00:00.000Z");
       listOrganizationAssessmentsMock.mockResolvedValue([
         assessmentSummary({
@@ -1234,17 +1204,11 @@ describe("buildWorkspaceTools", () => {
         assessmentSummary({ id: "asm_2" }),
         assessmentSummary({ id: "asm_3" }),
       ]);
-      findHumanReviewedAssessmentIdsMock.mockResolvedValue(new Set(["asm_1"]));
-
       const list = await toolNamed(CopilotToolName.ListAssessments).execute(
         { ...ALL_FILTERS_OFF, limit: 2 },
         CONTEXT,
       );
 
-      expect(findHumanReviewedAssessmentIdsMock).toHaveBeenCalledWith({
-        assessmentIds: ["asm_1", "asm_2"],
-        database: DATABASE,
-      });
       expect(list).toEqual({
         assessments: [
           {
@@ -1257,10 +1221,9 @@ describe("buildWorkspaceTools", () => {
             dueAt: "2026-10-01T17:00:00.000Z",
             isOverdue: false,
             submittedAt: submittedAt.toISOString(),
-            hasHumanReview: true,
             updatedAt: CREATED_AT.toISOString(),
           },
-          expect.objectContaining({ assessmentId: "asm_2", hasHumanReview: false }),
+          expect.objectContaining({ assessmentId: "asm_2" }),
         ],
         totalCount: 3,
       });

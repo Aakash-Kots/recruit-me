@@ -17,55 +17,12 @@ import { StatusTone } from "@/lib/enums/status";
 import type {
   AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
-  DefaultRubricCriterion,
 } from "@/lib/types/assessments";
 import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-// A rubric about judgement rather than output: a candidate who used AI well is
-// indistinguishable from one who did not on "does it run", and very
-// distinguishable on "why is it shaped like this".
-/** The rubric every new brief is seeded with, in order. */
-export const DEFAULT_RUBRIC_CRITERIA: readonly DefaultRubricCriterion[] = [
-  {
-    title: "Correctness",
-    description:
-      "Does it do what the brief asked, including the edge cases the brief implied?",
-    weight: 1,
-  },
-  {
-    title: "Handling ambiguity",
-    description:
-      "Where the brief was unclear, was a reasonable choice made and stated?",
-    weight: 1,
-  },
-  {
-    title: "Tests",
-    description:
-      "Do the tests exercise the behaviour that matters, not just the happy path?",
-    weight: 1,
-  },
-  {
-    title: "Code clarity",
-    description:
-      "Could a teammate pick this up? Naming, structure, and size of changes.",
-    weight: 1,
-  },
-  {
-    title: "Communication",
-    description:
-      "Do the pull request description and commit messages explain the why?",
-    weight: 1,
-  },
-];
-
-// Equal weights are the honest default: the editor shows what each change does
-// to the percentages, so a company that wants a lean redistributes knowingly.
-/** The weight a seeded criterion is created with. */
-export const DEFAULT_RUBRIC_CRITERION_WEIGHT = 1;
 
 /** Fixed guidance shown above the brief body, where it is being written. */
 export const ASSESSMENT_BRIEF_EDITOR_NOTES: readonly string[] = [
@@ -164,20 +121,6 @@ export const ASSESSMENT_BRIEF_MAX_STACK_TAGS = 12;
 
 /** Longest stack tag accepted, in characters. */
 export const ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS = 24;
-
-// A rubric nobody can hold in their head is a rubric two reviewers score
-// differently.
-/** Most criteria one rubric may hold. */
-export const ASSESSMENT_RUBRIC_MAX_CRITERIA = 15;
-
-/** Longest criterion title accepted, in characters. */
-export const ASSESSMENT_RUBRIC_CRITERION_TITLE_MAX_CHARACTERS = 80;
-
-/** Longest criterion description accepted, in characters. */
-export const ASSESSMENT_RUBRIC_CRITERION_DESCRIPTION_MAX_CHARACTERS = 400;
-
-/** Largest weight one criterion may carry. */
-export const ASSESSMENT_RUBRIC_MAX_WEIGHT = 100;
 
 /** Display copy for each brief status. */
 export const ASSESSMENT_BRIEF_STATUS_LABELS: Record<
@@ -516,20 +459,6 @@ export const ASSESSMENT_PASSING_CHECK_CONCLUSIONS: readonly CheckRunConclusion[]
     CheckRunConclusion.Skipped,
   ];
 
-/** Lowest score a reviewer may give one rubric criterion. */
-export const ASSESSMENT_HUMAN_REVIEW_MIN_SCORE = 1;
-
-/** Highest score a reviewer may give one rubric criterion. */
-export const ASSESSMENT_HUMAN_REVIEW_MAX_SCORE = 5;
-
-// Bare numbers rather than labels: the criterion's own description is the anchor,
-// and inventing "Poor"/"Excellent" would be a rubric the company never wrote.
-/** Every score a reviewer may pick, lowest first. */
-export const ASSESSMENT_HUMAN_REVIEW_SCORES: readonly number[] = [1, 2, 3, 4, 5];
-
-/** Longest comment a reviewer may leave on one criterion, in characters. */
-export const ASSESSMENT_HUMAN_REVIEW_COMMENT_MAX_CHARACTERS = 1_000;
-
 // "No CI configured" rather than "none": a template without a workflow is a
 // choice the company made, not a candidate who ran nothing.
 /** Display copy for the single CI verdict shown against a pull request. */
@@ -635,7 +564,6 @@ export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, s
   [AssessmentDetailSection.Delivered]: "Delivered",
   [AssessmentDetailSection.Approach]: "Approach",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
-  [AssessmentDetailSection.Review]: "Review",
 };
 
 /** The search param holding the open evidence tab; absent means the first one. */

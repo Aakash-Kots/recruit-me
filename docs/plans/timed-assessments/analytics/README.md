@@ -31,7 +31,6 @@ What that means for this series:
 
 - **No aggregate model score, anywhere** (README constraint 4).
   - Every chart shows evals side by side, never summed or averaged across evals.
-  - The human rubric score is the only single number, and it stays visually separate.
 - **Advisory copy** appears on every surface that shows eval levels.
 - **Company only.** No candidate route or loader selects from `assessment_eval_run`.
 - **Visible evals are `assessment.evals ∩ ASSESSMENT_EVALS_AVAILABLE`, in catalog order.**

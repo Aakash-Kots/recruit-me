@@ -37,7 +37,6 @@ import {
   moveLeadSchema,
   organizationIdSchema,
   organizationMemberSchema,
-  saveHumanReviewSchema,
   scheduleCallSchema,
   searchCopilotMentionsSchema,
   setBriefStatusSchema,
@@ -51,7 +50,6 @@ import {
   updateOrganizationSchema,
   updateRoleSchema,
   updateRoleStagesSchema,
-  updateRubricSchema,
   upsertCallLinkSchema,
   validateTemplateRepositorySchema,
 } from "@/lib/schemas";
@@ -63,12 +61,10 @@ import { auth } from "@/server/auth-config";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
 import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
-import { saveHumanReview } from "@/server/services/assessments/save-human-review";
 import { createBrief } from "@/server/services/assessment-briefs/create-brief";
 import { setBriefStatus } from "@/server/services/assessment-briefs/set-brief-status";
 import { updateBrief } from "@/server/services/assessment-briefs/update-brief";
 import { updateBriefEvals } from "@/server/services/assessment-briefs/update-brief-evals";
-import { updateRubric } from "@/server/services/assessment-briefs/update-rubric";
 import { validateTemplateRepository } from "@/server/services/assessment-briefs/validate-template-repository";
 import { signGithubInstallState } from "@/server/github/install-state";
 import { cancelCall } from "@/server/services/calls/cancel-call";
@@ -502,7 +498,7 @@ export const disconnectGithub = createAuthenticatedAction({
     }),
 });
 
-/** Start a brief in this workspace, already carrying the default rubric. */
+/** Start a draft brief in this workspace. */
 export const createWorkspaceBrief = createAuthenticatedAction({
   schema: createBriefSchema,
   handler: ({ input, user }) =>
@@ -531,18 +527,6 @@ export const saveWorkspaceBrief = createAuthenticatedAction({
       format: input.format,
       timeLimitMinutes: input.timeLimitMinutes,
       startWindowHours: input.startWindowHours,
-    }),
-});
-
-/** Save a brief's whole rubric: adds, renames, reorders and deletes. */
-export const saveWorkspaceBriefRubric = createAuthenticatedAction({
-  schema: updateRubricSchema,
-  handler: ({ input, user }) =>
-    updateRubric({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      briefId: input.briefId,
-      criteria: input.criteria,
     }),
 });
 
@@ -611,21 +595,9 @@ export const cancelWorkspaceAssessment = createAuthenticatedAction({
     }),
 });
 
-/** Write one reviewer's scores against the rubric the assessment was issued at. */
-export const saveAssessmentHumanReview = createAuthenticatedAction({
-  schema: saveHumanReviewSchema,
-  handler: ({ input, user }) =>
-    saveHumanReview({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      assessmentId: input.assessmentId,
-      scores: input.scores,
-    }),
-});
-
 // The stage move rides along because the decision about the candidate usually is
-// the outcome of the review, so the two are one submit.
-/** Close a reviewed assessment and, when the review decided one, move the lead. */
+// the outcome of the assessment, so the two are one submit.
+/** Close a submitted assessment and, when it decided one, move the lead. */
 export const completeWorkspaceAssessment = createAuthenticatedAction({
   schema: completeAssessmentSchema,
   handler: ({ input, user }) =>

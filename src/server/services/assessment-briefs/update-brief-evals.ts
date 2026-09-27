@@ -7,7 +7,6 @@ import type { AssessmentBriefSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentBrief } from "@/server/db/schema";
 import {
-  listCriteriaAtVersion,
   lockBriefForOrganization,
   toAssessmentBriefSummary,
 } from "@/server/services/assessment-briefs/helpers";
@@ -61,15 +60,6 @@ export async function updateBriefEvals({
       .returning();
     if (!updated) throw new BriefNotFoundError();
 
-    const criteria = await listCriteriaAtVersion({
-      briefId,
-      briefVersion: updated.version,
-      database: transaction,
-    });
-
-    return toAssessmentBriefSummary({
-      row: updated,
-      criterionCount: criteria.length,
-    });
+    return toAssessmentBriefSummary(updated);
   });
 }

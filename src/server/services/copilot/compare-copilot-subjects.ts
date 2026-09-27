@@ -13,7 +13,6 @@ import type {
 } from "@/lib/types/copilot";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
-import { findHumanReviewedAssessmentIds } from "@/server/services/assessments/helpers";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { loadCandidatePerson } from "@/server/services/candidates/load-candidate-person";
 import { requireCopilotAssessment } from "@/server/services/copilot/helpers";
@@ -87,27 +86,24 @@ async function readAssessmentColumns({
       requireCopilotAssessment({ organizationId, assessmentId, database }),
     ),
   );
-  const [reviewedIds, reads] = await Promise.all([
-    findHumanReviewedAssessmentIds({ assessmentIds: ids, database }),
-    Promise.all(
-      ids.map((assessmentId) =>
-        Promise.all([
-          loadBusinessAssessment({
-            organizationId,
-            actorUserId,
-            assessmentId,
-            database,
-          }),
-          loadBusinessAssessmentDashboard({
-            organizationId,
-            actorUserId,
-            assessmentId,
-            database,
-          }),
-        ]),
-      ),
+  const reads = await Promise.all(
+    ids.map((assessmentId) =>
+      Promise.all([
+        loadBusinessAssessment({
+          organizationId,
+          actorUserId,
+          assessmentId,
+          database,
+        }),
+        loadBusinessAssessmentDashboard({
+          organizationId,
+          actorUserId,
+          assessmentId,
+          database,
+        }),
+      ]),
     ),
-  ]);
+  );
 
   return reads.map(([detail, dashboard]) => {
     const isV1 = dashboard.disclosureVersion === AssessmentDisclosureVersion.V1;
@@ -145,7 +141,6 @@ async function readAssessmentColumns({
           dashboard.metrics.pullRequestCount,
         ),
         [CopilotCompareField.ReviewCount]: known(dashboard.metrics.reviewCount),
-        [CopilotCompareField.HasHumanReview]: known(reviewedIds.has(detail.id)),
         [CopilotCompareField.AgentSessionCount]: behavioral(
           workbench?.sessionCount ?? null,
         ),

@@ -2,7 +2,6 @@ import { ArrowRight } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import {
   ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
-  ASSESSMENT_HUMAN_REVIEW_MAX_SCORE,
   ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
   ASSESSMENT_TERMINAL_STATUSES,
 } from "@/lib/constants/assessments";
@@ -14,7 +13,6 @@ import {
 } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { buildAssessmentTimeWindow } from "@/lib/helpers/assessments/build-assessment-time-window";
-import { computeCriterionMeans } from "@/lib/helpers/assessments/compute-criterion-means";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
@@ -22,7 +20,6 @@ import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
-  AssessmentHumanReviewBoard,
   AssessmentMetrics,
   AssessmentPullRequestView,
   AssessmentSummary,
@@ -32,7 +29,6 @@ import type { CandidateAssessmentReads } from "@/lib/types/candidates";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { AssessmentTimeWindowBar } from "@/shared-components/assessment-time-window-bar";
 import { ListBox, ListBoxFooter } from "@/shared-components/list-box";
-import { ScoreBarList } from "@/shared-components/score-bar-list";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -78,12 +74,6 @@ type ClosedLineProps = {
 
 type DeliveryLineProps = {
   metrics: AssessmentMetrics;
-};
-
-type ReviewBlockProps = {
-  orgSlug: string;
-  assessment: AssessmentSummary;
-  board: AssessmentHumanReviewBoard;
 };
 
 // /////////////////////////////////////////////
@@ -237,62 +227,11 @@ function DeliveryLine({ metrics }: DeliveryLineProps) {
   return <p className="text-xs tabular-nums">{parts.join(" · ")}</p>;
 }
 
-// Scoring and completing happen on the assessment page, so only a submission
-// still awaiting review gets a way there beyond the footer's link.
-function ReviewBlock({ orgSlug, assessment, board }: ReviewBlockProps) {
-  const completeCount = board.reviewers.filter(
-    (reviewer) => reviewer.isComplete,
-  ).length;
-
-  return (
-    <section aria-label="Review" className="flex flex-col gap-3 border-t pt-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div className="flex items-baseline gap-2">
-          <span className="text-sm font-medium">Review</span>
-          <span className="font-mono text-sm">
-            {board.overallWeightedMean === null
-              ? "—"
-              : `${board.overallWeightedMean.toFixed(2)} / ${ASSESSMENT_HUMAN_REVIEW_MAX_SCORE}`}
-          </span>
-        </div>
-        <span className="text-muted-foreground text-xs">
-          {board.reviewers.length === 0
-            ? "Nobody has scored yet"
-            : `${completeCount} of ${pluralize(board.reviewers.length, "reviewer")} complete`}
-        </span>
-      </div>
-      {board.reviewers.length === 0 ? null : (
-        <ScoreBarList
-          aria-label="Mean score by rubric criterion"
-          max={ASSESSMENT_HUMAN_REVIEW_MAX_SCORE}
-          rows={computeCriterionMeans(board).map((criterion) => ({
-            id: criterion.criterionId,
-            label: criterion.title,
-            score: criterion.mean,
-          }))}
-        />
-      )}
-      {assessment.status === AssessmentStatus.Submitted ? (
-        <Link
-          href={buildOrgAssessmentRoute({
-            slug: orgSlug,
-            assessmentId: assessment.id,
-          })}
-          className="text-primary inline-flex w-fit cursor-pointer items-center gap-1 text-sm font-medium hover:underline"
-        >
-          Score this submission
-          <ArrowRight aria-hidden className="size-3.5" />
-        </Link>
-      ) : null}
-    </section>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** The focused assessment: how much of its window is used, what was delivered, and its review. */
+/** The focused assessment: how much of its window is used and what was delivered. */
 export async function CandidateCurrentAssessment({
   orgSlug,
   reads,
@@ -301,9 +240,8 @@ export async function CandidateCurrentAssessment({
   now,
 }: CandidateCurrentAssessmentProps) {
   const { assessment } = reads;
-  const [dashboard, board, pullRequests] = await Promise.all([
+  const [dashboard, pullRequests] = await Promise.all([
     reads.dashboard,
-    reads.review,
     pullRequestsPromise,
   ]);
   const isClosed =
@@ -350,13 +288,6 @@ export async function CandidateCurrentAssessment({
         {metrics.pullRequestCount > 0 || metrics.commitCount > 0 ? (
           <DeliveryLine metrics={metrics} />
         ) : null}
-        {board === null ? null : (
-          <ReviewBlock
-            orgSlug={orgSlug}
-            assessment={assessment}
-            board={board}
-          />
-        )}
       </div>
 
       <ListBoxFooter>

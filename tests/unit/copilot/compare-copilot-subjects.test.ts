@@ -21,13 +21,11 @@ const {
   requireCopilotAssessmentMock,
   loadBusinessAssessmentMock,
   loadBusinessAssessmentDashboardMock,
-  findHumanReviewedAssessmentIdsMock,
   loadCandidatePersonMock,
 } = vi.hoisted(() => ({
   requireCopilotAssessmentMock: vi.fn(),
   loadBusinessAssessmentMock: vi.fn(),
   loadBusinessAssessmentDashboardMock: vi.fn(),
-  findHumanReviewedAssessmentIdsMock: vi.fn(),
   loadCandidatePersonMock: vi.fn(),
 }));
 
@@ -40,9 +38,6 @@ vi.mock("@/server/services/assessments/load-assessment", () => ({
 }));
 vi.mock("@/server/services/assessment-activity/load-assessment-dashboard", () => ({
   loadBusinessAssessmentDashboard: loadBusinessAssessmentDashboardMock,
-}));
-vi.mock("@/server/services/assessments/helpers", () => ({
-  findHumanReviewedAssessmentIds: findHumanReviewedAssessmentIdsMock,
 }));
 vi.mock("@/server/services/candidates/load-candidate-person", () => ({
   loadCandidatePerson: loadCandidatePersonMock,
@@ -145,9 +140,6 @@ describe("compareCopilotSubjects", () => {
       .mockImplementation(({ assessmentId }: { assessmentId: string }) =>
         Promise.resolve(DASHBOARDS[assessmentId]),
       );
-    findHumanReviewedAssessmentIdsMock
-      .mockReset()
-      .mockResolvedValue(new Set(["asm_v2"]));
     loadCandidatePersonMock.mockReset();
   });
 
@@ -194,10 +186,6 @@ describe("compareCopilotSubjects", () => {
     expect(cellsFor(comparison.rows, CopilotCompareField.SubmittedAt)).toEqual([
       { value: SUBMITTED_AT.toISOString(), note: null },
       { value: null, note: "Not submitted." },
-    ]);
-    expect(cellsFor(comparison.rows, CopilotCompareField.HasHumanReview)).toEqual([
-      { value: true, note: null },
-      { value: false, note: null },
     ]);
     expect(cellsFor(comparison.rows, CopilotCompareField.ExpectedHours)).toEqual([
       { value: 4, note: null },

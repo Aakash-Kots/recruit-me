@@ -106,8 +106,8 @@ export async function CandidateWorkingSummary({
         <BehaviorLine metrics={metrics} />
         {reasoning === null ? null : <ReasoningSummary reasoning={reasoning} />}
         <p className="text-muted-foreground text-xs">
-          Workbench signals — advisory. Observed behavior, not a score; the human
-          review decides.
+          Workbench signals — advisory. Observed behavior, not a score; you
+          decide.
         </p>
       </CardContent>
     </Card>

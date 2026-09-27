@@ -4,7 +4,6 @@ import { BriefEditorHeader } from "@/app/org/[orgSlug]/assessments/briefs/[brief
 import { BriefIssuedList } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-issued-list";
 import { BriefPreview } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/brief-preview";
 import { EvalToggles } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/eval-toggles";
-import { RubricEditor } from "@/app/org/[orgSlug]/assessments/briefs/[briefId]/components/rubric-editor";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { OrgAssessmentsTab, OrgSection } from "@/lib/enums/organizations";
 import { BriefNotFoundError } from "@/lib/errors/assessments";
@@ -84,15 +83,6 @@ export async function BriefEditorPanel({
           <BriefEditor
             organizationId={workspace.organizationId}
             detail={detail}
-          />
-
-          {/* Remounted on a version bump: the criterion ids this editor holds
-              are dead the moment an issued brief writes a new generation. */}
-          <RubricEditor
-            key={detail.brief.version}
-            organizationId={workspace.organizationId}
-            briefId={briefId}
-            criteria={detail.criteria}
           />
 
           <EvalToggles

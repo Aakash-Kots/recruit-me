@@ -33,7 +33,6 @@ import type {
 } from "@/lib/types/copilot";
 import type { WorkbenchPromptView } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { loadAssessmentHumanReview } from "@/server/services/assessments/load-human-review";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
@@ -190,21 +189,6 @@ export function buildAssessmentTools({
       execute: async (input) => {
         const { assessmentId } = await requireScope(input.assessmentId);
         return listAssessmentPullRequestViews({
-          organizationId,
-          actorUserId,
-          assessmentId,
-          database,
-        });
-      },
-    }),
-    defineTool({
-      name: CopilotToolName.GetHumanReview,
-      description:
-        "Get the pinned rubric and every reviewer's scores and comments for the assessment, plus the weighted means. Cite this verbatim when asked what the human review says; never invent a score.",
-      inputSchema: copilotAssessmentInputSchema,
-      execute: async (input) => {
-        const { assessmentId } = await requireScope(input.assessmentId);
-        return loadAssessmentHumanReview({
           organizationId,
           actorUserId,
           assessmentId,

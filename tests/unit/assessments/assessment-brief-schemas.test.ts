@@ -1,24 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { ASSESSMENT_RUBRIC_MAX_CRITERIA } from "@/lib/constants/assessments";
 import {
   AssessmentEnvironment,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
-import {
-  updateBriefSchema,
-  updateRubricSchema,
-} from "@/lib/schemas";
+import { updateBriefSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-const CRITERION = {
-  id: null,
-  title: "Tests",
-  description: "Do the tests exercise the behaviour that matters?",
-  weight: 1,
-};
 
 const BRIEF = {
   organizationId: "org-1",
@@ -44,53 +33,6 @@ const TIMED_BRIEF = {
 // /////////////////////////////////////////////
 /* Tests */
 // /////////////////////////////////////////////
-
-describe("updateRubricSchema", () => {
-  test("accepts a criterion that does not exist yet", () => {
-    expect(
-      updateRubricSchema.safeParse({
-        organizationId: "org-1",
-        briefId: "brief-1",
-        criteria: [CRITERION],
-      }).success,
-    ).toBe(true);
-  });
-
-  test("refuses a rubric with nothing in it", () => {
-    expect(
-      updateRubricSchema.safeParse({
-        organizationId: "org-1",
-        briefId: "brief-1",
-        criteria: [],
-      }).success,
-    ).toBe(false);
-  });
-
-  test("refuses weights at or below zero", () => {
-    for (const weight of [0, -1]) {
-      expect(
-        updateRubricSchema.safeParse({
-          organizationId: "org-1",
-          briefId: "brief-1",
-          criteria: [{ ...CRITERION, weight }],
-        }).success,
-      ).toBe(false);
-    }
-  });
-
-  test("refuses more criteria than a reviewer can hold", () => {
-    expect(
-      updateRubricSchema.safeParse({
-        organizationId: "org-1",
-        briefId: "brief-1",
-        criteria: Array.from(
-          { length: ASSESSMENT_RUBRIC_MAX_CRITERIA + 1 },
-          () => CRITERION,
-        ),
-      }).success,
-    ).toBe(false);
-  });
-});
 
 describe("updateBriefSchema", () => {
   test("accepts a draft with nothing written yet", () => {
