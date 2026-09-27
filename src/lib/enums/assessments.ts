@@ -215,6 +215,8 @@ export enum AssessmentDetailSection {
   Delivered = "delivered",
   Approach = "approach",
   WorkingWithAi = "working-with-ai",
+  /** The eval band above the board, whose sheet is also keyed by the eval. */
+  Evals = "evals",
 }
 
 // TS-only: whether an answer card draws its answer or a single waiting line.

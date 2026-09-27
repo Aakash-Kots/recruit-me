@@ -14,10 +14,7 @@ import {
 } from "drizzle-orm";
 import { ASSESSMENT_BRIEF_STATUS_LABELS } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import {
-  AgentTranscriptEntryKind,
-  ReasoningEvidenceKind,
-} from "@/lib/enums/workbench";
+import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import {
   CopilotActionStatus,
   CopilotEntityKind,
@@ -36,16 +33,17 @@ import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { escapeLikePattern } from "@/lib/helpers/common/escape-like-pattern";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
+import {
+  clipActivitySnippet,
+  toFirstLineSnippet,
+} from "@/lib/helpers/workbench/clip-activity-snippet";
+import { renderTranscriptEntry } from "@/lib/helpers/workbench/render-transcript-entry";
 import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
 import {
   parseReasoningEvidenceKey,
   toReasoningEvidenceKey,
 } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
-import type {
-  AgentTranscriptEntry,
-  CopilotActionView,
-  ReasoningNode,
-} from "@/lib/schemas";
+import type { CopilotActionView, ReasoningNode } from "@/lib/schemas";
 import type {
   CopilotAssessmentScope,
   CopilotCommitPage,
@@ -153,14 +151,6 @@ type SearchAssessmentActivityInput = {
   terminalCommands: readonly WorkbenchTerminalCommandView[];
   database: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// A single collapsed transcript or search line stays legible to the model without
-// spending its window on one row, so every rendered snippet is clipped to this.
-const SNIPPET_MAX_CHARS = 240;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -354,41 +344,6 @@ async function findCopilotRoles({
   }));
 }
 
-/** Clip a string to a bounded snippet, marking where text was dropped. */
-function clip(text: string): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
-  return collapsed.length <= SNIPPET_MAX_CHARS
-    ? collapsed
-    : `${collapsed.slice(0, SNIPPET_MAX_CHARS)}…`;
-}
-
-/** The first line of a commit message, clipped for a one-line summary. */
-function firstLine(message: string): string {
-  return clip(message.split("\n", 1)[0] ?? "");
-}
-
-// Edit bodies and non-error tool output are dropped: the recruiter reads what
-// happened and why, and can resolve the row's key for the full record if needed.
-/** Collapse one transcript entry to a single descriptive line. */
-function renderTranscriptEntry(entry: AgentTranscriptEntry): string {
-  switch (entry.kind) {
-    case AgentTranscriptEntryKind.UserPrompt:
-      return `user: ${clip(entry.text)}`;
-    case AgentTranscriptEntryKind.AssistantText:
-      return `assistant: ${clip(entry.text)}`;
-    case AgentTranscriptEntryKind.ToolUse:
-      return `tool call: ${entry.toolName}`;
-    case AgentTranscriptEntryKind.ToolResult:
-      return entry.isError
-        ? `tool error: ${clip(entry.output.text)}`
-        : "tool result: ok";
-    case AgentTranscriptEntryKind.TurnResult:
-      return `turn ${entry.outcome}`;
-    case AgentTranscriptEntryKind.SystemNote:
-      return `note: ${entry.note}`;
-  }
-}
-
 /** Does a haystack contain the already-lowercased query, case-insensitively? */
 function matches(haystack: string, lowerQuery: string): boolean {
   return haystack.toLowerCase().includes(lowerQuery);
@@ -576,7 +531,7 @@ export async function listAssessmentCommitPage({
         sha: row.sha,
       }),
       sha: row.sha,
-      summary: firstLine(row.message),
+      summary: toFirstLineSnippet(row.message),
       authoredAt: row.authoredAt.toISOString(),
       additions: row.additions,
       deletions: row.deletions,
@@ -771,7 +726,7 @@ async function resolveCommitSummaries({
   return new Map(
     rows.map((row) => [
       row.sha,
-      `commit ${row.sha.slice(0, 7)}: ${firstLine(row.message)}`,
+      `commit ${row.sha.slice(0, 7)}: ${toFirstLineSnippet(row.message)}`,
     ]),
   );
 }
@@ -848,7 +803,7 @@ export async function searchAssessmentActivity({
         eventId: prompt.sessionEventId,
       }),
       kind: CopilotSearchHitKind.Prompt,
-      snippet: clip(prompt.text),
+      snippet: clipActivitySnippet(prompt.text),
     }));
 
   const reasoningHits: CopilotSearchHit[] = reasoningNodes
@@ -859,7 +814,7 @@ export async function searchAssessmentActivity({
     .map((node) => ({
       key: node.id,
       kind: CopilotSearchHitKind.ReasoningNode,
-      snippet: clip(`${node.title} — ${node.summary}`),
+      snippet: clipActivitySnippet(`${node.title} — ${node.summary}`),
     }));
 
   const commandHits: CopilotSearchHit[] = terminalCommands
@@ -870,7 +825,7 @@ export async function searchAssessmentActivity({
         eventId: command.id,
       }),
       kind: CopilotSearchHitKind.TerminalCommand,
-      snippet: clip(command.command),
+      snippet: clipActivitySnippet(command.command),
     }));
 
   const commitHits = await searchCommitMessages({
@@ -928,6 +883,6 @@ async function searchCommitMessages({
       sha: row.sha,
     }),
     kind: CopilotSearchHitKind.Commit,
-    snippet: firstLine(row.message),
+    snippet: toFirstLineSnippet(row.message),
   }));
 }

@@ -1,5 +1,6 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
+  Gauge,
   HourglassMedium,
   Package,
   Path,
@@ -56,6 +57,7 @@ const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
   [AssessmentDetailSection.Delivered]: Package,
   [AssessmentDetailSection.Approach]: Path,
   [AssessmentDetailSection.WorkingWithAi]: Sparkle,
+  [AssessmentDetailSection.Evals]: Gauge,
 };
 
 // /////////////////////////////////////////////

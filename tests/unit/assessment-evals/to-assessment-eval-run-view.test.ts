@@ -1,0 +1,185 @@
+import { describe, expect, test } from "vitest";
+import {
+  ASSESSMENT_EVAL_RUN_STATUS_NOTES,
+  CODE_QUALITY_PROMPT_VERSION,
+} from "@/lib/constants/assessment-evals";
+import {
+  AssessmentEval,
+  AssessmentEvalMilestone,
+  AssessmentEvalRunStatus,
+  CodeQualityDimension,
+  EngineeringProcessDimension,
+  EvalCitationKind,
+} from "@/lib/enums/assessment-evals";
+import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
+import type {
+  AssessmentEvidenceResolution,
+  StoredEvalRunRecord,
+  ToAssessmentEvalRunViewInput,
+} from "@/lib/types/assessment-evals";
+
+// /////////////////////////////////////////////
+/* Fixtures */
+// /////////////////////////////////////////////
+
+const HTML_URL = "https://github.com/acme/repo";
+const HEAD_SHA = "f".repeat(40);
+const COMMIT_SHA = "c".repeat(40);
+
+const STORED_RUN: StoredEvalRunRecord = {
+  id: "run-1",
+  eval: AssessmentEval.CodeQuality,
+  status: AssessmentEvalRunStatus.Completed,
+  attempt: 2,
+  promptVersion: CODE_QUALITY_PROMPT_VERSION,
+  modelId: "model",
+  providerSlug: "provider",
+  level: 4,
+  summary: "Clear modules.",
+  dimensions: [
+    {
+      key: CodeQualityDimension.Testing,
+      level: 2,
+      rationale: "Few tests.",
+      citations: [{ path: "src/a.ts", hunkHeader: "@@ -1 +1 @@", quote: "export const a = 1;" }],
+    },
+    {
+      key: CodeQualityDimension.StructureAndDesign,
+      level: 4,
+      rationale: "Well split.",
+      citations: [],
+    },
+    { key: "retired_dimension", level: 3, rationale: "Old.", citations: [] },
+  ],
+  strengths: [{ text: "Small commits.", citations: [`C:${COMMIT_SHA}`, "P:3", "E:gone"] }],
+  concerns: [],
+  baseSha: "b".repeat(40),
+  wasTruncated: true,
+  unreviewedPaths: ["vendor/big.js"],
+  error: null,
+  startedAt: new Date("2026-09-26T10:00:00Z"),
+  completedAt: new Date("2026-09-26T10:05:00Z"),
+};
+
+const RESOLUTIONS = new Map<string, AssessmentEvidenceResolution>([
+  [`C:${COMMIT_SHA}`, { kind: EvalCitationKind.Commit, key: `C:${COMMIT_SHA}`, sha: COMMIT_SHA, subject: "Add a" }],
+  ["P:3", { kind: EvalCitationKind.PullRequest, key: "P:3", number: 3, title: "Feature" }],
+]);
+
+const INPUT: ToAssessmentEvalRunViewInput = {
+  run: STORED_RUN,
+  headSha: HEAD_SHA,
+  repositoryHtmlUrl: HTML_URL,
+  resolutions: RESOLUTIONS,
+  judgedSessionCount: null,
+};
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("toAssessmentEvalRunView", () => {
+  test("builds a completed view with its level label and freshness", () => {
+    const view = toAssessmentEvalRunView(INPUT);
+    expect(view.status).toBe(AssessmentEvalRunStatus.Completed);
+    if (view.status !== AssessmentEvalRunStatus.Completed) return;
+    expect(view.levelLabel).toBe("Strong");
+    expect(view.isPromptStale).toBe(false);
+    expect(view.attempt).toBe(2);
+  });
+
+  test("orders dimensions by the eval's definition and keeps unknown keys last, unlabelled", () => {
+    const view = toAssessmentEvalRunView(INPUT);
+    if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
+    expect(view.dimensions.map((dimension) => dimension.key)).toEqual([
+      CodeQualityDimension.StructureAndDesign,
+      CodeQualityDimension.Testing,
+      "retired_dimension",
+    ]);
+    expect(view.dimensions[0]?.label).toBe("Structure and design");
+    expect(view.dimensions[0]?.descriptor).not.toBeNull();
+    expect(view.dimensions[2]).toMatchObject({ label: "retired_dimension", descriptor: null });
+  });
+
+  test("links code, commit and pull request citations, and keeps unresolved keys", () => {
+    const view = toAssessmentEvalRunView(INPUT);
+    if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
+    expect(view.dimensions[1]?.citations[0]).toMatchObject({
+      kind: EvalCitationKind.Code,
+      href: `${HTML_URL}/blob/${HEAD_SHA}/src/a.ts`,
+    });
+    expect(view.strengths[0]?.citations).toEqual([
+      { kind: EvalCitationKind.Commit, key: `C:${COMMIT_SHA}`, sha: COMMIT_SHA, subject: "Add a", href: `${HTML_URL}/commit/${COMMIT_SHA}` },
+      { kind: EvalCitationKind.PullRequest, key: "P:3", number: 3, title: "Feature", href: `${HTML_URL}/pull/3` },
+      { kind: EvalCitationKind.Unresolved, key: "E:gone" },
+    ]);
+    expect(view.unreviewedPaths).toEqual([
+      { path: "vendor/big.js", href: `${HTML_URL}/blob/${HEAD_SHA}/vendor/big.js` },
+    ]);
+  });
+
+  test("leaves every link null without a repository", () => {
+    const view = toAssessmentEvalRunView({ ...INPUT, repositoryHtmlUrl: null });
+    if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
+    expect(view.strengths[0]?.citations[0]).toMatchObject({ href: null });
+    expect(view.unreviewedPaths[0]?.href).toBeNull();
+  });
+
+  test("flags a result judged under an older contract", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: { ...STORED_RUN, promptVersion: CODE_QUALITY_PROMPT_VERSION - 1 },
+    });
+    expect(view.status === AssessmentEvalRunStatus.Completed && view.isPromptStale).toBe(true);
+  });
+
+  test("reads a completed row with no level as failed", () => {
+    const view = toAssessmentEvalRunView({ ...INPUT, run: { ...STORED_RUN, level: null } });
+    expect(view.status).toBe(AssessmentEvalRunStatus.Failed);
+  });
+
+  test("carries the stored summary as a settled run's reason, with a fallback", () => {
+    const settled = { ...STORED_RUN, status: AssessmentEvalRunStatus.NotAssessable, level: null };
+    expect(toAssessmentEvalRunView({ ...INPUT, run: { ...settled, summary: "No baseline." } })).toMatchObject({
+      reason: "No baseline.",
+    });
+    expect(toAssessmentEvalRunView({ ...INPUT, run: { ...settled, summary: null } })).toMatchObject({
+      reason: ASSESSMENT_EVAL_RUN_STATUS_NOTES[AssessmentEvalRunStatus.NotAssessable],
+    });
+  });
+
+  test("carries a citation failure's error", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: { ...STORED_RUN, status: AssessmentEvalRunStatus.CitationFailed, level: null, error: "uncited: testing" },
+    });
+    expect(view).toMatchObject({ status: AssessmentEvalRunStatus.CitationFailed, error: "uncited: testing" });
+  });
+
+  test("shows only the dimensions an engineering-process run stored", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: {
+        ...STORED_RUN,
+        eval: AssessmentEval.EngineeringProcess,
+        dimensions: [
+          { key: EngineeringProcessDimension.CommitHygiene, level: 3, rationale: "", citations: ["T:started"] },
+        ],
+      },
+      resolutions: new Map([
+        [
+          "T:started",
+          {
+            kind: EvalCitationKind.Milestone,
+            key: "T:started",
+            milestone: AssessmentEvalMilestone.Started,
+            at: new Date("2026-09-26T09:00:00Z"),
+          },
+        ],
+      ]),
+    });
+    if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
+    expect(view.dimensions).toHaveLength(1);
+    expect(view.dimensions[0]?.citations[0]?.kind).toBe(EvalCitationKind.Milestone);
+  });
+});

@@ -564,6 +564,7 @@ export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, s
   [AssessmentDetailSection.Delivered]: "Delivered",
   [AssessmentDetailSection.Approach]: "Approach",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
+  [AssessmentDetailSection.Evals]: "Evals",
 };
 
 /** The search param holding the open evidence tab; absent means the first one. */
@@ -571,6 +572,9 @@ export const ASSESSMENT_EVIDENCE_TAB_PARAM = "tab";
 
 /** The search param holding the overview section open in the side sheet; absent means none. */
 export const ASSESSMENT_DETAIL_SECTION_PARAM = "section";
+
+/** The search param holding the eval whose sheet is open, read only beside the evals section. */
+export const ASSESSMENT_EVAL_PARAM = "eval";
 
 /** How long each answer card waits after the one before it as the overview loads. */
 export const ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS = 0.07;
