@@ -1011,6 +1011,14 @@ export const joinLinkTokenSchema = z.object({
 });
 export type JoinLinkTokenInput = z.infer<typeof joinLinkTokenSchema>;
 
+/** The workspace an MCP host's OAuth connection will be allowed to read. */
+export const oauthWorkspaceSelectionSchema = z.object({
+  organizationId: z.string().min(1),
+});
+export type OAuthWorkspaceSelectionInput = z.infer<
+  typeof oauthWorkspaceSelectionSchema
+>;
+
 // /////////////////////////////////////////////
 /* Roles */
 // /////////////////////////////////////////////

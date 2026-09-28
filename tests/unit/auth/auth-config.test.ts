@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test, vi } from "vitest";
+import { WORKSPACE_MCP_SCOPES } from "@/lib/constants/workspace-mcp";
 import { AppRoute } from "@/lib/enums/routes";
 import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
 import { auth } from "@/server/auth-config";
@@ -13,6 +14,7 @@ vi.mock("@/env", () => ({
     FRONTEND_URL: "http://localhost:3000",
     GITHUB_CLIENT_ID: "github-client-id",
     GITHUB_CLIENT_SECRET: "github-client-secret",
+    NEXT_PUBLIC_API_URL: "http://localhost:4000",
   },
 }));
 
@@ -29,6 +31,15 @@ vi.mock("@/server/services/auth/send-magic-link", () => ({
 // /////////////////////////////////////////////
 
 const AUTH_BASE_URL = "http://localhost:3000/api/auth";
+
+// Each would let a signed-in visitor act outside the MCP flow. Each keeps its
+// real method, because the router also answers 404 to a wrong one.
+const CLOSED_OAUTH_ROUTES = [
+  { method: "GET", path: "/token" },
+  { method: "POST", path: "/oauth2/create-client" },
+  { method: "GET", path: "/oauth2/get-clients" },
+  { method: "POST", path: "/oauth2/delete-consent" },
+];
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -109,5 +120,50 @@ describe("auth config", () => {
         { allowRelativePaths: true },
       ),
     ).toBe(false);
+  });
+
+  test.each(CLOSED_OAUTH_ROUTES)(
+    "$method $path is closed over HTTP",
+    async ({ method, path }) => {
+      const response = await auth.handler(
+        new Request(`${AUTH_BASE_URL}${path}`, {
+          method,
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+          },
+          body: method === "POST" ? "{}" : undefined,
+        }),
+      );
+
+      expect(response.status).toBe(404);
+    },
+  );
+
+  test("dynamic client registration stays open", async () => {
+    const response = await auth.handler(
+      new Request(`${AUTH_BASE_URL}/oauth2/register`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+        },
+        body: "{}",
+      }),
+    );
+
+    // An empty body fails validation; a disabled path would answer 404 before that.
+    expect(response.status).not.toBe(404);
+  });
+
+  test("the authorization server advertises PKCE, registration and the workspace scopes", async () => {
+    const metadata = await auth.api.getOAuthServerConfig();
+
+    expect(metadata.issuer).toBe(AUTH_BASE_URL);
+    expect(metadata.code_challenge_methods_supported).toEqual(["S256"]);
+    expect(metadata.registration_endpoint).toBe(
+      `${AUTH_BASE_URL}/oauth2/register`,
+    );
+    expect(metadata.scopes_supported).toEqual(WORKSPACE_MCP_SCOPES);
   });
 });

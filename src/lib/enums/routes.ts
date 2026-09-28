@@ -43,4 +43,14 @@ export enum AppRoute {
   // A Next route handler for the same reason: sendBeacon cannot carry a bearer token.
   /** Where the workbench posts the candidate's browser session events. */
   WorkbenchTelemetry = "/api/workbench/telemetry",
+  // The OAuth provider redirects to these while an MCP host such as Claude Code
+  // connects to a workspace; each carries the provider's signed authorize query.
+  /** Hands a signed-out visitor to the login page, then back into authorize. */
+  OAuthSignIn = "/oauth/sign-in",
+  /** Prefix of the path that replays an authorize request after sign-in. */
+  OAuthResume = "/oauth/resume",
+  /** Where the visitor picks which workspace the connection may read. */
+  OAuthWorkspace = "/oauth/workspace",
+  /** Where the visitor approves or denies the connection. */
+  OAuthConsent = "/oauth/consent",
 }
