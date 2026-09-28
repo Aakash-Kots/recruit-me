@@ -28,7 +28,7 @@ export const metadata: Metadata = { title: "Follow-up · recruit-me" };
 
 // Someone else's assessment, a follow-up not yet agreed to, and one already
 // closed all land on the detail page, whose card explains the state.
-/** The follow-up frame: a gate on consent and an open window. */
+/** The follow-up frame: a gate on consent and an open window, one screen tall. */
 export default async function FollowUpLayout({
   children,
   params,
@@ -54,5 +54,5 @@ export default async function FollowUpLayout({
     redirect(buildCandidateAssessmentRoute({ assessmentId }));
   }
 
-  return <div className="flex min-h-dvh flex-col">{children}</div>;
+  return <div className="flex h-dvh flex-col overflow-hidden">{children}</div>;
 }

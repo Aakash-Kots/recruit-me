@@ -6,19 +6,22 @@ import {
   PauseCircle,
   Warning,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type LayoutStorage, useDefaultLayout } from "react-resizable-panels";
-import { openAssessmentWorkbench } from "@/app/dashboard/actions";
+import { useEffect, useMemo, useState } from "react";
+import { useDefaultLayout } from "react-resizable-panels";
+import { QuickOpenDialog } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/quick-open-dialog";
+import { TerminalDrawer } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/terminal-drawer";
+import { WorkbenchBootstrapProgress } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/workbench-bootstrap-progress";
+import { WorkbenchStatusScreen } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/workbench-status-screen";
 import { useAgentSessions } from "@/hooks/use-agent-sessions";
-import { useWorkbenchFs } from "@/hooks/use-workbench-fs";
-import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
+import { useWorkbenchSandbox } from "@/hooks/use-workbench-sandbox";
 import { useWorktreeCommands } from "@/hooks/use-worktree-commands";
-import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
+import { WORKBENCH_LAYOUT_STORAGE } from "@/lib/constants/workbench";
 import {
   AgentCredentialStatus,
   AgentProviderKind,
   AgentSessionDispatchKind,
   ControlServerFrameKind,
+  SandboxPurpose,
   TelemetrySurface,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
@@ -36,21 +39,16 @@ import type {
   AgentSessionView,
   InitialAgentTranscript,
   WorkbenchChannelRef,
-  WorkbenchTerminalSession,
 } from "@/lib/types/workbench";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/shadcn-components/resizable";
-import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { ClaudeConnectPanel } from "./claude-connect-panel";
 import { DiffPanel } from "./diff-panel";
-import { QuickOpenDialog } from "./quick-open-dialog";
-import { TerminalDrawer } from "./terminal-drawer";
-import { WorkbenchBootstrapProgress } from "./workbench-bootstrap-progress";
 import { WorkbenchTabStrip } from "./workbench-tab-strip";
 import { WorktreeRail } from "./worktree-rail";
 
@@ -70,14 +68,6 @@ type WorkbenchShellProps = {
   initialTranscript: InitialAgentTranscript | null;
 };
 
-type StatusScreenProps = {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  onRetry: (() => void) | null;
-  isRetrying: boolean;
-};
-
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -92,56 +82,10 @@ const CONTROL_CHANNEL_REF: WorkbenchChannelRef = {
   channelId: null,
 };
 
-// `useDefaultLayout` reads `localStorage` eagerly, which does not exist while
-// the shell is server-rendered; this defers every access to the browser.
-const WORKBENCH_LAYOUT_STORAGE: LayoutStorage = {
-  getItem: (key) =>
-    typeof window === "undefined" ? null : window.localStorage.getItem(key),
-  setItem: (key, value) => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(key, value);
-  },
-};
-
-// /////////////////////////////////////////////
-/* Sub-components */
-// /////////////////////////////////////////////
-
-function StatusScreen({
-  icon,
-  title,
-  description,
-  onRetry,
-  isRetrying,
-}: StatusScreenProps) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-8">
-      {icon}
-      <span className="text-sm font-medium">{title}</span>
-      <span className="text-muted-foreground max-w-sm text-center text-sm text-pretty">
-        {description}
-      </span>
-      {onRetry === null ? null : (
-        <PrimaryCtaButton
-          type="button"
-          size="sm"
-          className="cursor-pointer"
-          disabled={isRetrying}
-          onClick={onRetry}
-        >
-          {isRetrying ? "Starting…" : "Try again"}
-        </PrimaryCtaButton>
-      )}
-    </div>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Opening is idempotent, so a reload, a second tab, and a retry all land on the
-// same sandbox: the shell asks for one and reports whatever it gets back.
 /** The three panes, and the screens shown while the sandbox is not yet ready. */
 export function WorkbenchShell({
   assessmentId,
@@ -152,10 +96,7 @@ export function WorkbenchShell({
 }: WorkbenchShellProps) {
   const connection = useWorkbenchStore((state) => state.connection);
   const bootstrap = useWorkbenchStore((state) => state.bootstrap);
-  const setSandbox = useWorkbenchStore((state) => state.setSandbox);
   const paneLayout = useWorkbenchStore((state) => state.paneLayout);
-  const worktrees = useWorkbenchStore((state) => state.worktrees);
-  const setPaneOpen = useWorkbenchStore((state) => state.setPaneOpen);
   const dispatch = useWorkbenchStore((state) => state.dispatch);
   const agentDispatch = useAgentSessionsStore((state) => state.dispatch);
 
@@ -175,18 +116,19 @@ export function WorkbenchShell({
       : null;
   });
 
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isOpening, setIsOpening] = useState(false);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [credential, setCredential] = useState<AgentCredentialView | null>(
     initialCredential,
   );
 
-  const socket = useWorkbenchSocket({
-    assessmentId,
-    daemonUrl: connection.daemonUrl,
-    accessToken,
-  });
+  const {
+    socket,
+    fs,
+    activeWorktree,
+    terminalSessionsRef,
+    errorMessage,
+    isOpening,
+    openSandbox,
+  } = useWorkbenchSandbox({ assessmentId, purpose: SandboxPurpose.Work });
 
   const loadEarlierMessages = useAgentSessions({
     socket,
@@ -196,14 +138,6 @@ export function WorkbenchShell({
   // Worktree mutations resolve on the control channel, which the shell already
   // owns the one listener for, so their frame handler lives here beside it.
   const worktreeCommands = useWorktreeCommands({ assessmentId, socket });
-
-  // Owns the fs channel for the worktree on screen: file reads and writes, the
-  // diff summary, and the reloads a files_changed frame drives. Its error frames
-  // ride the control channel, so the shell forwards them beside worktreeCommands.
-  const fs = useWorkbenchFs({
-    socket,
-    activeWorktreeId: worktrees.activeWorktreeId,
-  });
 
   // The external system is the server payload this page was rendered from: the
   // stores are module singletons, so they learn about it exactly once.
@@ -265,62 +199,6 @@ export function WorkbenchShell({
     });
   }, [socket, handleWorktreeControlFrame, handleFsControlFrame]);
 
-  // One live xterm per worktree, held here because this component is mounted for
-  // the whole session while the pane it renders into is not.
-  const terminalSessionsRef = useRef(
-    new Map<string, WorkbenchTerminalSession>(),
-  );
-
-  const activeWorktree = useMemo(
-    () =>
-      worktrees.worktrees.find(
-        (worktree) => worktree.id === worktrees.activeWorktreeId,
-      ),
-    [worktrees.activeWorktreeId, worktrees.worktrees],
-  );
-
-  // The external system is the set of live xterm instances, which deliberately
-  // outlive every pane they are mounted into.
-  useEffect(() => {
-    const sessions = terminalSessionsRef.current;
-
-    return () => {
-      for (const session of sessions.values()) {
-        session.unsubscribe?.();
-        session.terminal?.dispose();
-        session.hostElement.remove();
-      }
-      sessions.clear();
-    };
-  }, []);
-
-  // On `window` rather than in the drawer, because the drawer is unmounted in
-  // exactly the state the chord has to work from. `Ctrl` on every platform:
-  // macOS consumes `Cmd+\`` before the page ever sees it.
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent): void {
-      if (
-        !event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.repeat ||
-        event.code !== "Backquote"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      setPaneOpen({
-        pane: WorkbenchPane.Terminal,
-        isOpen: !useWorkbenchStore.getState().paneLayout.isTerminalOpen,
-      });
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [setPaneOpen]);
-
   // Each combination of open panes remembers its own drag positions, so
   // reopening the terminal restores the split it had last time.
   const isRightColumnOpen =
@@ -352,49 +230,9 @@ export function WorkbenchShell({
     storage: WORKBENCH_LAYOUT_STORAGE,
   });
 
-  const openSandbox = useCallback(async () => {
-    setIsOpening(true);
-    setErrorMessage(null);
-
-    const result = await openAssessmentWorkbench({ assessmentId });
-    setIsOpening(false);
-
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      setSandbox({
-        sandboxStatus: WorkbenchSandboxStatus.Failed,
-        daemonUrl: null,
-        previewOriginTemplate: null,
-      });
-      return;
-    }
-
-    setAccessToken(result.data.accessToken);
-    setSandbox({
-      sandboxStatus: result.data.sandboxStatus,
-      daemonUrl: result.data.daemonUrl,
-      previewOriginTemplate: result.data.previewOriginTemplate,
-    });
-  }, [assessmentId, setSandbox]);
-
-  useEffect(() => {
-    void openSandbox();
-  }, [openSandbox]);
-
-  // Another tab may be mid-create, so this one waits it out rather than racing it.
-  useEffect(() => {
-    if (connection.sandboxStatus !== WorkbenchSandboxStatus.Creating) return;
-
-    const timer = setTimeout(() => {
-      void openSandbox();
-    }, WORKBENCH_OPEN_POLL_INTERVAL_MS);
-
-    return () => clearTimeout(timer);
-  }, [connection.sandboxStatus, openSandbox]);
-
   if (errorMessage !== null) {
     return (
-      <StatusScreen
+      <WorkbenchStatusScreen
         icon={<Warning aria-hidden className="text-destructive size-6" />}
         title="The workbench could not start"
         description={errorMessage}
@@ -409,7 +247,7 @@ export function WorkbenchShell({
     connection.sandboxStatus === WorkbenchSandboxStatus.Creating
   ) {
     return (
-      <StatusScreen
+      <WorkbenchStatusScreen
         icon={
           <CircleNotch
             aria-hidden
@@ -426,7 +264,7 @@ export function WorkbenchShell({
 
   if (connection.sandboxStatus === WorkbenchSandboxStatus.Paused) {
     return (
-      <StatusScreen
+      <WorkbenchStatusScreen
         icon={
           <PauseCircle aria-hidden className="text-muted-foreground size-6" />
         }
@@ -440,7 +278,7 @@ export function WorkbenchShell({
 
   if (connection.sandboxStatus !== WorkbenchSandboxStatus.Running) {
     return (
-      <StatusScreen
+      <WorkbenchStatusScreen
         icon={
           <ArrowsClockwise aria-hidden className="text-muted-foreground size-6" />
         }
@@ -489,6 +327,7 @@ export function WorkbenchShell({
         {bootstrap.stage !== WorkbenchBootstrapStage.Ready ? (
           <WorkbenchBootstrapProgress
             bootstrap={bootstrap}
+            purpose={SandboxPurpose.Work}
             onRetry={() => void openSandbox()}
             isRetrying={isOpening}
           />

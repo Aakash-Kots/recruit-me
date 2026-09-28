@@ -1,6 +1,9 @@
 import type {
   AssessmentRecordingConsentVersion,
   DisplayMonitorTypeSurfaces,
+  DisplaySelfBrowserSurface,
+  DisplaySurface,
+  DisplaySurfaceSwitching,
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
   AssessmentRecordingStatus,
@@ -9,6 +12,7 @@ import type {
   RecordingGapReason,
   RecordingMarkerKind,
 } from "@/lib/enums/assessment-recordings";
+import type { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
 import type {
   AssessmentAnswerCardVariant,
   AssessmentStatus,
@@ -54,12 +58,28 @@ export type ResolveRecordingCoverageInput = {
   spans: readonly RecordingSpan[];
 };
 
-/** Input to judging whether an assessment still accepts recording uploads. */
-export type IsRecordingUploadWindowOpenInput = {
+/** Input to judging whether a work-session take still accepts uploads. */
+export type WorkSessionUploadWindowInput = {
+  kind: AssessmentRecordingKind.WorkSession;
   assessmentStatus: AssessmentStatus;
   submittedAt: Date | null;
   now: Date;
 };
+
+/** Input to judging whether a follow-up take still accepts uploads. */
+export type FollowUpUploadWindowInput = {
+  kind: AssessmentRecordingKind.FollowUp;
+  /** Null when the assessment has no follow-up opened. */
+  followUpStatus: AssessmentFollowUpStatus | null;
+  /** When a finished follow-up closed; null while it is open. */
+  closedAt: Date | null;
+  now: Date;
+};
+
+/** Input to judging whether a take of either kind still accepts recording uploads. */
+export type IsRecordingUploadWindowOpenInput =
+  | WorkSessionUploadWindowInput
+  | FollowUpUploadWindowInput;
 
 /** Input to finding the segment that plays at an instant of the recording clock. */
 export type ResolveRecordingSeekInput = {
@@ -216,6 +236,45 @@ export type ResolveRecordingSupportInput = {
 /** A `getDisplayMedia` request that can keep whole screens in the picker. */
 export type DisplayMediaRequest = DisplayMediaStreamOptions & {
   monitorTypeSurfaces: DisplayMonitorTypeSurfaces;
+};
+
+// lib.dom knows `preferCurrentTab` but not the other two; Chromium reads them
+// and other browsers ignore them.
+/** A `getDisplayMedia` request that steers the picker to the capturing tab. */
+export type CurrentTabDisplayMediaRequest = DisplayMediaRequest & {
+  preferCurrentTab: boolean;
+  selfBrowserSurface: DisplaySelfBrowserSurface;
+  surfaceSwitching: DisplaySurfaceSwitching;
+};
+
+// Chromium's Capture Handle API, which lib.dom does not declare; both members
+// are optional because every other browser lacks them.
+/** `navigator.mediaDevices` where the page can tag itself for a capturer to recognise. */
+export type CaptureHandleMediaDevices = MediaDevices & {
+  setCaptureHandleConfig?: (config: CaptureHandleConfig) => void;
+};
+
+/** The tag a page publishes to whoever captures it. */
+export type CaptureHandleConfig = {
+  handle: string;
+  permittedOrigins: string[];
+};
+
+/** A captured video track that can report the tag its captured page published. */
+export type CaptureHandleTrack = MediaStreamTrack & {
+  getCaptureHandle?: () => CaptureHandle | null;
+};
+
+/** The tag a captured page published, as its capturer reads it. */
+export type CaptureHandle = {
+  handle: string;
+};
+
+/** Input to judging whether a share's reported surface is one the recording accepts. */
+export type IsAcceptedDisplaySurfaceInput = {
+  /** Undefined where the browser does not report it. */
+  surface: string | undefined;
+  accepted: readonly DisplaySurface[];
 };
 
 /** Input to deciding whether an in-progress attempt must resume its recording, and why. */

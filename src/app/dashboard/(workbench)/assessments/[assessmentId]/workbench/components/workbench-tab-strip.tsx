@@ -3,6 +3,10 @@
 import { CircleNotch, Plus, X } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { CodeFileEditor } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/code-file-editor";
+import { DiffFileView } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/diff-file-view";
+import { DiffTabTrigger } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/diff-tab-trigger";
+import { FileTabTrigger } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/file-tab-trigger";
 import {
   closeAssessmentAgentSession,
   createAssessmentAgentSession,
@@ -44,8 +48,6 @@ import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { AgentChat } from "./agent-chat";
-import { CodeFileEditor } from "./code-file-editor";
-import { FileTabTrigger } from "./file-tab-trigger";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -162,6 +164,9 @@ export function WorkbenchTabStrip({
   const dispatch = useWorkbenchStore((state) => state.dispatch);
   const agentDispatch = useAgentSessionsStore((state) => state.dispatch);
   const tabs = useWorkbenchStore((state) => state.tabs.tabsByWorktreeId[worktreeId]);
+  const baselineSha = useWorkbenchStore(
+    (state) => state.diff.byWorktreeId[worktreeId]?.baselineSha ?? null,
+  );
   const activeTabId = useWorkbenchStore(
     (state) => state.tabs.activeTabIdByWorktreeId[worktreeId] ?? null,
   );
@@ -342,17 +347,26 @@ export function WorkbenchTabStrip({
     >
       <div className="border-border flex shrink-0 items-center gap-1 border-b px-2 py-1">
         <TabsList variant="line" className="h-8 overflow-x-auto">
-          {allTabs.map((tab) =>
-            tab.kind === WorkbenchTabKind.AgentSession ? (
-              <AgentSessionTabTrigger
-                key={tab.id}
-                tab={tab}
-                onClose={(closing) => void handleClose(closing)}
-              />
-            ) : (
-              <FileTabTrigger key={tab.id} tab={tab} worktreeId={worktreeId} />
-            ),
-          )}
+          {allTabs.map((tab) => {
+            switch (tab.kind) {
+              case WorkbenchTabKind.AgentSession:
+                return (
+                  <AgentSessionTabTrigger
+                    key={tab.id}
+                    tab={tab}
+                    onClose={(closing) => void handleClose(closing)}
+                  />
+                );
+              case WorkbenchTabKind.File:
+                return (
+                  <FileTabTrigger key={tab.id} tab={tab} worktreeId={worktreeId} />
+                );
+              case WorkbenchTabKind.Diff:
+                return (
+                  <DiffTabTrigger key={tab.id} tab={tab} worktreeId={worktreeId} />
+                );
+            }
+          })}
         </TabsList>
 
         <Button
@@ -378,6 +392,14 @@ export function WorkbenchTabStrip({
               agentSessionId={tab.agentSessionId}
               socket={socket}
               onLoadEarlier={onLoadEarlier}
+            />
+          ) : tab.kind === WorkbenchTabKind.Diff ? (
+            <DiffFileView
+              worktreeId={worktreeId}
+              path={tab.path}
+              baselineSha={baselineSha}
+              fs={fs}
+              onOpenInEditor={(path) => fs.openFile({ worktreeId, path })}
             />
           ) : (
             <CodeFileEditor worktreeId={worktreeId} path={tab.path} fs={fs} />

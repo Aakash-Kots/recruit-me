@@ -31,3 +31,10 @@ export class AssessmentFollowUpJobEarlyError extends AppError {
     super("ASSESSMENT_FOLLOW_UP_JOB_EARLY", message);
   }
 }
+
+/** The question named is not the one the candidate is answering. */
+export class AssessmentFollowUpQuestionMismatchError extends AppError {
+  constructor(message = "That question is not the one being answered") {
+    super("ASSESSMENT_FOLLOW_UP_QUESTION_MISMATCH", message);
+  }
+}

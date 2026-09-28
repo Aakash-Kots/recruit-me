@@ -1,5 +1,6 @@
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
+import type { RefObject } from "react";
 import type {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
@@ -19,6 +20,7 @@ import type {
   AgentTurnErrorKind,
   AssessmentSessionEventKind,
   DaemonIpcEventKind,
+  DiffFileStatus,
   DiffLoadStatus,
   DiffRefreshReason,
   DwellMachineInputKind,
@@ -46,6 +48,7 @@ import type {
   WorkbenchConnectionStatus,
   WorkbenchDisclosureKind,
   WorkbenchDispatchKind,
+  WorkbenchFileTreeNodeKind,
   WorkbenchPtyStatus,
   WorkbenchSandboxStatus,
   WorkbenchTabKind,
@@ -587,7 +590,8 @@ export type InitialAgentTranscript = {
 /** One tab in a worktree's tab strip. */
 export type WorkbenchTab =
   | { kind: WorkbenchTabKind.AgentSession; id: string; agentSessionId: string }
-  | { kind: WorkbenchTabKind.File; id: string; path: string };
+  | { kind: WorkbenchTabKind.File; id: string; path: string }
+  | { kind: WorkbenchTabKind.Diff; id: string; path: string };
 
 /** The tab slice of the workbench store, keyed by worktree id. */
 export type WorkbenchTabsView = {
@@ -624,6 +628,11 @@ export type WorkbenchTabsDispatch =
     }
   | {
       kind: WorkbenchTabsDispatchKind.FileOpened;
+      worktreeId: string;
+      path: string;
+    }
+  | {
+      kind: WorkbenchTabsDispatchKind.DiffOpened;
       worktreeId: string;
       path: string;
     };
@@ -765,6 +774,35 @@ export type WorkbenchDiffView = {
   byWorktreeId: Readonly<Record<string, WorktreeDiffState>>;
   /** The quick-open index per worktree, refreshed on files_changed. */
   paths: Readonly<Record<string, readonly string[]>>;
+};
+
+/** A folder in the follow-up explorer, with its contents already sorted. */
+export type WorkbenchFileTreeDirectory = {
+  kind: WorkbenchFileTreeNodeKind.Directory;
+  name: string;
+  path: string;
+  children: readonly WorkbenchFileTreeNode[];
+  /** Whether anything beneath it changed since the submission, which opens it by default. */
+  hasChanges: boolean;
+};
+
+/** A file in the follow-up explorer, with its change since the submission if it has one. */
+export type WorkbenchFileTreeFile = {
+  kind: WorkbenchFileTreeNodeKind.File;
+  name: string;
+  path: string;
+  status: DiffFileStatus | null;
+};
+
+/** One row of the follow-up explorer's tree. */
+export type WorkbenchFileTreeNode =
+  | WorkbenchFileTreeDirectory
+  | WorkbenchFileTreeFile;
+
+/** What building the explorer tree reads: the worktree's paths and their changes. */
+export type BuildWorkbenchFileTreeInput = {
+  paths: readonly string[];
+  statusByPath: ReadonlyMap<string, DiffFileStatus>;
 };
 
 /** Every transition the diff slice folds; wrapped in a `WorkbenchDispatch`. */
@@ -961,6 +999,20 @@ export type WorkbenchFsHandle = {
   loadFilePair: (input: WorkbenchFsLoadFilePairInput) => void;
   /** Refresh the quick-open index for the worktree. */
   listFiles: (worktreeId: string) => void;
+};
+
+/** One open sandbox as a workbench shell renders it: socket, fs, and terminals. */
+export type WorkbenchSandboxHandle = {
+  socket: WorkbenchSocketHandle;
+  fs: WorkbenchFsHandle;
+  /** The worktree on screen, once the daemon has listed it. */
+  activeWorktree: WorktreeView | undefined;
+  /** One live xterm per worktree, outliving every pane it is mounted into. */
+  terminalSessionsRef: RefObject<Map<string, WorkbenchTerminalSession>>;
+  /** Why the last open failed, or null while it has not. */
+  errorMessage: string | null;
+  isOpening: boolean;
+  openSandbox: () => Promise<void>;
 };
 
 /** One PTY's unsent output and how much of it was dropped to stay bounded. */

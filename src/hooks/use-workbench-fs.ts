@@ -9,6 +9,7 @@ import {
 import {
   AgentSessionStatus,
   ControlServerFrameKind,
+  DiffFileStatus,
   DiffRefreshReason,
   EditorBufferLoadStatus,
   EditorBuffersDispatchKind,
@@ -332,6 +333,14 @@ export function useWorkbenchFs({
           let currentContent = "";
           let isBinary = false;
 
+          // A rename's left side lives at its old path, and a deletion has no
+          // right side to read at all.
+          const summary = useWorkbenchStore
+            .getState()
+            .diff.byWorktreeId[worktreeId]?.files.find((file) => file.path === path);
+          const baselinePath = summary?.oldPath ?? path;
+          const isDeleted = summary?.status === DiffFileStatus.Deleted;
+
           // A null baseline means the file is new to the diff, so its left side
           // is an empty document rather than a ref that does not exist yet.
           if (baselineSha !== null) {
@@ -343,7 +352,7 @@ export function useWorkbenchFs({
               channelId: worktreeId,
               requestId,
               kind: FsClientFrameKind.ReadFileAtRef,
-              payload: { path, ref: baselineSha },
+              payload: { path: baselinePath, ref: baselineSha },
             });
             const frame = await promise;
             if (
@@ -356,7 +365,9 @@ export function useWorkbenchFs({
           }
 
           try {
-            currentContent = (await readFile(worktreeId, path)).content;
+            currentContent = isDeleted
+              ? ""
+              : (await readFile(worktreeId, path)).content;
           } catch (error) {
             if ((error as WorkbenchFsError).code === WorkbenchErrorCode.FsFileBinary) {
               isBinary = true;

@@ -1,5 +1,6 @@
 import {
   AssessmentRecordingEndReason,
+  AssessmentRecordingKind,
   AssessmentRecordingStatus,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
@@ -10,6 +11,14 @@ import {
 
 // A pgEnum column reads back as a plain string, which TypeScript will not
 // assign to a string enum however identical the values are.
+/** Read a stored take kind back as the enum, defaulting to the work session. */
+export function toAssessmentRecordingKind(value: string): AssessmentRecordingKind {
+  return (
+    Object.values(AssessmentRecordingKind).find((entry) => entry === value) ??
+    AssessmentRecordingKind.WorkSession
+  );
+}
+
 /** Read a stored take status back as the enum, defaulting to ended. */
 export function toAssessmentRecordingStatus(
   value: string,

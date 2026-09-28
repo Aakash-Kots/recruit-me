@@ -1,7 +1,6 @@
 "use client";
 
 import { Timer } from "@phosphor-icons/react";
-import { MicLevelMeter } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/mic-level-meter";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { useServerNow } from "@/hooks/use-server-now";
 import { RecorderStatus } from "@/lib/enums/assessment-recordings";
@@ -10,6 +9,7 @@ import { resolveCountdownStage } from "@/lib/helpers/assessments/resolve-countdo
 import { formatCountdown } from "@/lib/helpers/common/format-countdown";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { MicLevelMeter } from "@/shared-components/mic-level-meter";
 import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
 
 // /////////////////////////////////////////////

@@ -1,7 +1,10 @@
 "use client";
 
 import { Check, CircleNotch, Warning } from "@phosphor-icons/react";
-import { WorkbenchBootstrapStage } from "@/lib/enums/workbench";
+import {
+  SandboxPurpose,
+  WorkbenchBootstrapStage,
+} from "@/lib/enums/workbench";
 import type { WorkbenchBootstrapView } from "@/lib/types/workbench";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
@@ -11,6 +14,8 @@ import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 type WorkbenchBootstrapProgressProps = {
   bootstrap: WorkbenchBootstrapView;
+  /** The follow-up box checks out the submission rather than making worktrees. */
+  purpose: SandboxPurpose;
   onRetry: () => void;
   isRetrying: boolean;
 };
@@ -32,17 +37,30 @@ type BootstrapStepRowProps = {
 // /////////////////////////////////////////////
 
 // `ready` and `failed` are outcomes rather than steps, so neither is listed.
-const BOOTSTRAP_STEPS: readonly BootstrapStep[] = [
-  { stage: WorkbenchBootstrapStage.Cloning, label: "Cloning your repository" },
-  {
-    stage: WorkbenchBootstrapStage.ConfiguringGit,
-    label: "Configuring git as you",
-  },
-  {
-    stage: WorkbenchBootstrapStage.CreatingWorktrees,
-    label: "Creating your worktrees",
-  },
-];
+const BOOTSTRAP_STEPS: Record<SandboxPurpose, readonly BootstrapStep[]> = {
+  [SandboxPurpose.Work]: [
+    { stage: WorkbenchBootstrapStage.Cloning, label: "Cloning your repository" },
+    {
+      stage: WorkbenchBootstrapStage.ConfiguringGit,
+      label: "Configuring git as you",
+    },
+    {
+      stage: WorkbenchBootstrapStage.CreatingWorktrees,
+      label: "Creating your worktrees",
+    },
+  ],
+  [SandboxPurpose.FollowUp]: [
+    { stage: WorkbenchBootstrapStage.Cloning, label: "Cloning your repository" },
+    {
+      stage: WorkbenchBootstrapStage.ConfiguringGit,
+      label: "Configuring git as you",
+    },
+    {
+      stage: WorkbenchBootstrapStage.CreatingWorktrees,
+      label: "Checking out your submission",
+    },
+  ],
+};
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -99,9 +117,12 @@ function BootstrapStepRow({
 /** The stage list the candidate watches while the sandbox becomes a working clone. */
 export function WorkbenchBootstrapProgress({
   bootstrap,
+  purpose,
   onRetry,
   isRetrying,
 }: WorkbenchBootstrapProgressProps) {
+  const steps = BOOTSTRAP_STEPS[purpose];
+
   if (bootstrap.stage === WorkbenchBootstrapStage.Failed) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8">
@@ -125,14 +146,14 @@ export function WorkbenchBootstrapProgress({
     );
   }
 
-  const activeIndex = BOOTSTRAP_STEPS.findIndex(
+  const activeIndex = steps.findIndex(
     (step) => step.stage === bootstrap.stage,
   );
 
   return (
     <div className="flex h-full flex-col items-center justify-center p-8">
       <ul className="flex flex-col gap-4">
-        {BOOTSTRAP_STEPS.map((step, index) => (
+        {steps.map((step, index) => (
           <BootstrapStepRow
             key={step.stage}
             step={step}

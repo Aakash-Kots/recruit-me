@@ -217,6 +217,50 @@ describe("reduceWorkbenchTabs", () => {
     ).toEqual(["agent_session:as_9", "agent_session:as_1"]);
   });
 
+  test("opens a diff tab beside the same file's editor tab", () => {
+    const withFile = reduceWorkbenchTabs(EMPTY_VIEW, {
+      kind: WorkbenchDispatchKind.Tabs,
+      action: {
+        kind: WorkbenchTabsDispatchKind.FileOpened,
+        worktreeId: WORKTREE_ID,
+        path: "src/api.ts",
+      },
+    });
+    const withDiff = reduceWorkbenchTabs(withFile, {
+      kind: WorkbenchDispatchKind.Tabs,
+      action: {
+        kind: WorkbenchTabsDispatchKind.DiffOpened,
+        worktreeId: WORKTREE_ID,
+        path: "src/api.ts",
+      },
+    });
+
+    expect(withDiff.tabsByWorktreeId[WORKTREE_ID]).toEqual([
+      { kind: WorkbenchTabKind.File, id: "file:src/api.ts", path: "src/api.ts" },
+      { kind: WorkbenchTabKind.Diff, id: "diff:src/api.ts", path: "src/api.ts" },
+    ]);
+    expect(withDiff.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
+      "diff:src/api.ts",
+    );
+  });
+
+  test("focuses an already-open diff tab instead of adding another", () => {
+    const openDiff: WorkbenchDispatch = {
+      kind: WorkbenchDispatchKind.Tabs,
+      action: {
+        kind: WorkbenchTabsDispatchKind.DiffOpened,
+        worktreeId: WORKTREE_ID,
+        path: "src/api.ts",
+      },
+    };
+    const once = reduceWorkbenchTabs(EMPTY_VIEW, openDiff);
+    const withSession = reduceWorkbenchTabs(once, toOpenAction("as_1"));
+    const again = reduceWorkbenchTabs(withSession, openDiff);
+
+    expect(again.tabsByWorktreeId[WORKTREE_ID]).toHaveLength(2);
+    expect(again.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("diff:src/api.ts");
+  });
+
   test("drops the strip of a worktree that no longer exists", () => {
     const view = openAll(["as_1"]);
     const pruned = reduceWorkbenchTabs(view, {
