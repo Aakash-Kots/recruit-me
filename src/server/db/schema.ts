@@ -874,6 +874,11 @@ export const roleAssessment = pgTable(
     // Hours after accepting by which a timed assessment must be started; null
     // means the invitation expiry is the limit.
     startWindowHours: integer("start_window_hours"),
+    // Whether a timed attempt records the candidate's screen and mic from Start
+    // until collection; never read for a take-home.
+    screenRecordingRequired: boolean("screen_recording_required")
+      .notNull()
+      .default(true),
     // Every eval on by default, including ones whose pipeline has not shipped,
     // so an eval that lands later runs for assessments nobody has touched.
     enabledEvals: assessmentEvalEnum("enabled_evals")
@@ -1195,6 +1200,15 @@ export const assessment = pgTable(
     // Stamped at accept when a follow-up is pinned: the follow-up disclosure the
     // candidate was shown alongside the environment one.
     followUpDisclosureVersion: integer("follow_up_disclosure_version"),
+    // Pinned at issue: true only for a timed attempt whose role assessment
+    // records, so attempts issued before the setting existed stay unrecorded.
+    screenRecordingRequired: boolean("screen_recording_required")
+      .notNull()
+      .default(false),
+    // Stamped together at accept when the attempt records: which consent copy
+    // the candidate agreed to, and when.
+    recordingConsentVersion: integer("recording_consent_version"),
+    recordingConsentedAt: timestamp("recording_consented_at"),
     // A timed assessment has none until the candidate presses Start.
     dueAt: timestamp("due_at"),
     // Stamped when a timed assessment is accepted: the last moment to press Start.
@@ -1251,6 +1265,14 @@ export const assessment = pgTable(
     check(
       "assessment_follow_up_pinned_check",
       sql`(${table.followUpQuestions} is null) = (${table.followUpWindowHours} is null)`,
+    ),
+    check(
+      "assessment_screen_recording_timed_check",
+      sql`${table.format} = 'timed' or ${table.screenRecordingRequired} = false`,
+    ),
+    check(
+      "assessment_recording_consent_pinned_check",
+      sql`(${table.recordingConsentVersion} is null) = (${table.recordingConsentedAt} is null)`,
     ),
   ],
 );

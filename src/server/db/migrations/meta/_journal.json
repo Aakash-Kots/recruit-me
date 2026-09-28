@@ -498,6 +498,13 @@
       "when": 1790578052140,
       "tag": "0070_exotic_victor_mancha",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1790578332223,
+      "tag": "0071_stale_lenny_balinger",
+      "breakpoints": true
     }
   ]
 }
