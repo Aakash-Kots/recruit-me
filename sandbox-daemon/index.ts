@@ -4,6 +4,7 @@ import {
 } from "@/lib/constants/workbench";
 import {
   AssessmentSessionEventKind,
+  SandboxPurpose,
   WorkbenchBootstrapStage,
 } from "@/lib/enums/workbench";
 import type { WorkbenchWorktree } from "@/lib/schemas";
@@ -55,6 +56,11 @@ let readyWorktrees: readonly WorkbenchWorktree[] = [];
 
 // The diff baseline every fs summary reads, learned only when bootstrap settles.
 let baselineSha: string | null = null;
+
+// Work until bootstrap says otherwise, so a work box's browser is never refused
+// while the clone runs; a follow-up box learns its mode and pinned commit together.
+let mode = SandboxPurpose.Work;
+let checkoutSha: string | null = null;
 
 // When the box last had a connected tab or a running turn, so the idle-push
 // backstop knows the candidate has stepped away and their commits can be saved.
@@ -119,6 +125,8 @@ startWorkbenchServer({
   portWatcher,
   setupToken,
   fs,
+  readMode: () => mode,
+  readCheckoutSha: () => checkoutSha,
 });
 await startLocalSocketServer({
   client,
@@ -162,6 +170,7 @@ setInterval(() => {
 // with no cron): once the candidate has been gone a while and no turn is
 // running, push every branch so a snapshot cannot strand their commits.
 setInterval(() => {
+  if (mode === SandboxPurpose.FollowUp) return;
   if (supervisor.readRunningTurns() > 0) return;
   if (Date.now() - lastActiveAt < WORKBENCH_DAEMON_IDLE_PUSH_MS) return;
   // Reset first, so a slow push does not let the next tick fire a second one.
@@ -175,21 +184,29 @@ setInterval(() => {
 
 const {
   stage,
+  mode: bootstrapMode,
   worktrees: bootstrapWorktrees,
   baselineSha: bootstrapBaselineSha,
+  checkoutSha: bootstrapCheckoutSha,
 } = await runBootstrap({
   client,
   broadcaster,
 });
 
+// Before the stage gate: a follow-up box whose checkout failed must still refuse
+// the agent and worktree commands it never supports.
+mode = bootstrapMode;
+
 // Only on `Ready`: a failed bootstrap leaves worktree paths that were never
 // created, and a shell spawned into one of them would fail at `chdir`.
 if (stage === WorkbenchBootstrapStage.Ready) {
   terminals.adoptWorktrees(bootstrapWorktrees);
-  supervisor.adoptWorktrees(bootstrapWorktrees);
+  // No sessions ever run on a follow-up box, so the agent never learns its path.
+  if (mode === SandboxPurpose.Work) supervisor.adoptWorktrees(bootstrapWorktrees);
   worktrees.adoptWorktrees(bootstrapWorktrees);
   fs.adoptWorktrees(bootstrapWorktrees);
   baselineSha = bootstrapBaselineSha;
+  checkoutSha = bootstrapCheckoutSha;
   readyWorktrees = bootstrapWorktrees;
   // Only now are worktree paths on disk, so a listener's cwd can be attributed.
   portWatcher.start();

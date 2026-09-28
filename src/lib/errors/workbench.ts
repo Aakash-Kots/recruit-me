@@ -168,3 +168,17 @@ export class FsWriteConflictError extends AppError {
     super("FS_WRITE_CONFLICT", message);
   }
 }
+
+/** A worktree, agent or credential command reached a follow-up sandbox, which has none. */
+export class FollowUpUnsupportedError extends AppError {
+  constructor(message = "The follow-up workbench has no agent or extra worktrees") {
+    super("FOLLOW_UP_UNSUPPORTED", message);
+  }
+}
+
+/** A follow-up sandbox's daemon did not hand back the candidate's edits. */
+export class FollowUpFinalDiffError extends AppError {
+  constructor(message = "The follow-up edits could not be read from the sandbox") {
+    super("FOLLOW_UP_FINAL_DIFF_FAILED", message);
+  }
+}

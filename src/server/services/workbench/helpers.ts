@@ -4,6 +4,8 @@ import {
   LIVE_SANDBOX_STATUSES,
   WORKBENCH_DAEMON_PORT,
   WORKBENCH_DEFAULT_WORKTREE_SLUG,
+  WORKBENCH_FINAL_DIFF_PATH,
+  WORKBENCH_FINAL_DIFF_TIMEOUT_MS,
   WORKBENCH_PREPARE_PAUSE_PATH,
   WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS,
   WORKBENCH_SESSION_EVENT_PAGE_SIZE,
@@ -12,19 +14,28 @@ import {
 } from "@/lib/constants/workbench";
 import {
   AssessmentSessionEventKind,
+  SandboxPurpose,
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { SandboxConfigurationError } from "@/lib/errors/workbench";
+import {
+  FollowUpFinalDiffError,
+  SandboxConfigurationError,
+} from "@/lib/errors/workbench";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAgentCredentialStatus } from "@/lib/helpers/workbench/to-agent-credential-status";
 import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
+import { toSandboxPurpose } from "@/lib/helpers/workbench/to-sandbox-purpose";
 import { mintWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
-import type { WorkbenchWorktree } from "@/lib/schemas";
+import {
+  daemonFinalDiffResponseSchema,
+  type DaemonFinalDiff,
+  type WorkbenchWorktree,
+} from "@/lib/schemas";
 import type {
   AgentCredentialView,
   AgentSessionView,
@@ -65,6 +76,7 @@ import { env } from "@/env";
 
 type FindLiveSandboxInput = {
   assessmentId: string;
+  purpose: SandboxPurpose;
   database: DbOrTransaction;
 };
 
@@ -89,6 +101,12 @@ type MintSandboxAccessTokenInput = {
 
 type RequestDaemonPreparePauseInput = {
   sandbox: AssessmentSandbox;
+};
+
+type RequestDaemonFinalDiffInput = {
+  sandbox: AssessmentSandbox;
+  /** The daemon URL the box answered on, which a resume may have just changed. */
+  daemonUrl: string;
 };
 
 type RunningSandboxEvent = Extract<
@@ -179,9 +197,10 @@ type ResolveUniqueWorktreeSlugInput = {
 
 // Not locked here: callers hold the assessment row, which is what fences two
 // tabs racing to open the same workbench.
-/** The one creating, running, or paused sandbox of an assessment, if it has one. */
+/** The one creating, running, or paused sandbox of an assessment for a purpose, if it has one. */
 export async function findLiveSandbox({
   assessmentId,
+  purpose,
   database,
 }: FindLiveSandboxInput): Promise<AssessmentSandbox | null> {
   const [row] = await database
@@ -190,6 +209,7 @@ export async function findLiveSandbox({
     .where(
       and(
         eq(assessmentSandbox.assessmentId, assessmentId),
+        eq(assessmentSandbox.purpose, purpose),
         inArray(assessmentSandbox.status, [...LIVE_SANDBOX_STATUSES]),
       ),
     )
@@ -263,6 +283,37 @@ export async function requestDaemonPreparePause({
   } catch (error) {
     console.error("[workbench] prepare-pause failed", sandbox.id, error);
   }
+}
+
+// Unlike prepare-pause this throws: the patch is the only record of the edits,
+// so a failure has to reach the caller rather than be logged and dropped.
+/** Ask a follow-up sandbox's daemon for every edit made since the submitted commit. */
+export async function requestDaemonFinalDiff({
+  sandbox,
+  daemonUrl,
+}: RequestDaemonFinalDiffInput): Promise<DaemonFinalDiff> {
+  const minted = await mintSandboxAccessToken({
+    assessmentId: sandbox.assessmentId,
+    sandboxId: sandbox.id,
+    userId: WORKBENCH_SYSTEM_ACTOR_ID,
+  });
+
+  const response = await fetch(`${daemonUrl}${WORKBENCH_FINAL_DIFF_PATH}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${minted.token}` },
+    signal: AbortSignal.timeout(WORKBENCH_FINAL_DIFF_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new FollowUpFinalDiffError(
+      `The daemon answered ${response.status} for the final diff`,
+    );
+  }
+
+  const parsed = daemonFinalDiffResponseSchema.safeParse(await response.json());
+  if (!parsed.success) {
+    throw new FollowUpFinalDiffError("The daemon's final diff was malformed");
+  }
+  return parsed.data.data;
 }
 
 // Passed to the daemon's own process, never to the sandbox, so the terminal the
@@ -578,7 +629,8 @@ export function toAgentSessionView(
 
 // Every transition is guarded on the status it expects and returns the row it
 // moved, so a loser of a race gets null rather than overwriting the winner. Only
-// the winner records the session event, in the same transaction as the move.
+// the winner records the session event, in the same transaction as the move. A
+// follow-up box records none: post-submission activity must never reach the evals.
 /** Move a sandbox to running once its daemon answers. */
 export async function markSandboxRunning({
   sandboxId,
@@ -617,6 +669,7 @@ export async function markSandboxRunning({
     console.log(
       `[workbench] markSandboxRunning: sandbox ${sandboxId} "${expectedStatus}" -> running, daemon_token_hash written`,
     );
+    if (toSandboxPurpose(row.purpose) === SandboxPurpose.FollowUp) return row;
     await recordServerSessionEvent({
       assessmentId: row.assessmentId,
       sandboxId: row.id,
@@ -646,6 +699,7 @@ export async function markSandboxPaused({
       )
       .returning();
     if (!row) return null;
+    if (toSandboxPurpose(row.purpose) === SandboxPurpose.FollowUp) return row;
 
     await recordServerSessionEvent({
       assessmentId: row.assessmentId,
@@ -684,6 +738,7 @@ export async function markSandboxTerminated({
       )
       .returning();
     if (!row) return null;
+    if (toSandboxPurpose(row.purpose) === SandboxPurpose.FollowUp) return row;
 
     await recordServerSessionEvent({
       assessmentId: row.assessmentId,

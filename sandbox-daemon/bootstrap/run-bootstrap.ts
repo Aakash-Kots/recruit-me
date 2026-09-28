@@ -1,11 +1,13 @@
 import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
   ControlServerFrameKind,
+  SandboxPurpose,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
 } from "@/lib/enums/workbench";
 import type { WorkbenchWorktree } from "@/lib/schemas";
 import {
+  checkoutFollowUp,
   cloneRepository,
   configureGlobalGit,
   configureRepository,
@@ -28,9 +30,13 @@ type RunBootstrapInput = {
 /** Where bootstrap ended and the worktrees it settled on. */
 export type BootstrapOutcome = {
   stage: WorkbenchBootstrapStage;
+  /** Work until `/bootstrap` answers, so a box that never learned it keeps every feature. */
+  mode: SandboxPurpose;
   worktrees: readonly WorkbenchWorktree[];
   /** The repository's diff baseline, null until a first commit gives the fs one. */
   baselineSha: string | null;
+  /** The submitted commit a follow-up box is pinned to; null for a work box. */
+  checkoutSha: string | null;
 };
 
 type PublishStageInput = {
@@ -92,8 +98,10 @@ export async function runBootstrap({
   client,
   broadcaster,
 }: RunBootstrapInput): Promise<BootstrapOutcome> {
+  let mode = SandboxPurpose.Work;
   let worktrees: readonly WorkbenchWorktree[] = [];
   let baselineSha: string | null = null;
+  let checkoutSha: string | null = null;
 
   try {
     publishStage({
@@ -103,8 +111,11 @@ export async function runBootstrap({
     });
 
     const bootstrap = await client.readBootstrap();
+    mode = bootstrap.mode;
     worktrees = bootstrap.worktrees;
-    baselineSha = bootstrap.repository.baselineSha;
+    checkoutSha = bootstrap.checkoutSha;
+    // A follow-up's diff panel shows what changed since submission, not since the brief.
+    baselineSha = bootstrap.checkoutSha ?? bootstrap.repository.baselineSha;
 
     await configureGlobalGit();
     publishStage({
@@ -121,12 +132,21 @@ export async function runBootstrap({
     });
     await configureRepository(bootstrap);
 
-    publishStage({
-      broadcaster,
-      stage: WorkbenchBootstrapStage.CreatingWorktrees,
-      detail: null,
-    });
-    await materializeWorktrees(bootstrap);
+    if (bootstrap.mode === SandboxPurpose.FollowUp) {
+      publishStage({
+        broadcaster,
+        stage: WorkbenchBootstrapStage.CreatingWorktrees,
+        detail: bootstrap.checkoutSha,
+      });
+      await checkoutFollowUp(bootstrap.checkoutSha);
+    } else {
+      publishStage({
+        broadcaster,
+        stage: WorkbenchBootstrapStage.CreatingWorktrees,
+        detail: null,
+      });
+      await materializeWorktrees(bootstrap);
+    }
 
     publishStage({
       broadcaster,
@@ -139,7 +159,13 @@ export async function runBootstrap({
       worktrees,
     });
 
-    return { stage: WorkbenchBootstrapStage.Ready, worktrees, baselineSha };
+    return {
+      stage: WorkbenchBootstrapStage.Ready,
+      mode,
+      worktrees,
+      baselineSha,
+      checkoutSha,
+    };
   } catch (error) {
     publishStage({
       broadcaster,
@@ -152,6 +178,12 @@ export async function runBootstrap({
       worktrees,
     });
 
-    return { stage: WorkbenchBootstrapStage.Failed, worktrees, baselineSha };
+    return {
+      stage: WorkbenchBootstrapStage.Failed,
+      mode,
+      worktrees,
+      baselineSha,
+      checkoutSha,
+    };
   }
 }

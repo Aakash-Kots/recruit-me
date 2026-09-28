@@ -1,9 +1,30 @@
-import { AssessmentFollowUpDisclosureVersion } from "@/lib/enums/assessment-follow-ups";
+import {
+  AssessmentFollowUpDisclosureVersion,
+  AssessmentFollowUpStatus,
+} from "@/lib/enums/assessment-follow-ups";
 import type { AssessmentVisibilityDisclosure } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
+
+/** Follow-up statuses a candidate may still answer in. */
+export const OPEN_FOLLOW_UP_STATUSES: readonly AssessmentFollowUpStatus[] = [
+  AssessmentFollowUpStatus.Pending,
+  AssessmentFollowUpStatus.InProgress,
+];
+
+/** Follow-up statuses nothing moves out of. */
+export const CLOSED_FOLLOW_UP_STATUSES: readonly AssessmentFollowUpStatus[] = [
+  AssessmentFollowUpStatus.Completed,
+  AssessmentFollowUpStatus.Expired,
+];
+
+/** Attempts each step of the follow-up close workflow makes before it gives up. */
+export const ASSESSMENT_FOLLOW_UP_CLOSE_RETRIES = 3;
+
+/** The content type a follow-up's saved edits are stored under. */
+export const FOLLOW_UP_FINAL_DIFF_CONTENT_TYPE = "text/x-diff";
 
 // A take gets twice the time its questions suggest before it is closed unfinished.
 /** How many times the suggested answer time a follow-up take may run. */

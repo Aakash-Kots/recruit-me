@@ -12,6 +12,7 @@ import {
 import {
   AgentSessionDispatchKind,
   ControlClientFrameKind,
+  SandboxPurpose,
   WorkbenchChannel,
   WorkbenchDispatchKind,
 } from "@/lib/enums/workbench";
@@ -285,7 +286,10 @@ export function useWorkbenchSocket({
       // A first connect uses the token the open already minted; a reconnect is
       // usually past its ten-minute TTL, so it always asks for a new one.
       if (attempt > 0) {
-        const refreshed = await refreshAssessmentWorkbenchAccess({ assessmentId });
+        const refreshed = await refreshAssessmentWorkbenchAccess({
+          assessmentId,
+          purpose: SandboxPurpose.Work,
+        });
         if (isCancelled) return;
 
         if (!refreshed.ok) {

@@ -47,6 +47,7 @@ import {
   listCandidateWorkbenchTerminalCommandsSchema,
   loadAgentTranscriptPageSchema,
   mintHarnessPushTokenSchema,
+  openFollowUpWorkbenchSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
   renameWorktreeSchema,
@@ -88,6 +89,7 @@ import { createWorktree } from "@/server/services/workbench/create-worktree";
 import { deleteWorktree } from "@/server/services/workbench/delete-worktree";
 import { listCandidateWorkbenchTerminalCommands } from "@/server/services/workbench/list-candidate-workbench-terminal-commands";
 import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
+import { openFollowUpWorkbench } from "@/server/services/workbench/open-follow-up-workbench";
 import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
 import { renameWorktree } from "@/server/services/workbench/rename-worktree";
@@ -560,6 +562,15 @@ export const openAssessmentWorkbench = createAuthenticatedAction({
     openWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
 });
 
+// A second box beside the frozen work, checked out at the submitted commit; like
+// the workbench it answers `creating` while the box comes up and the shell polls.
+/** Bring up the candidate's follow-up sandbox, creating or resuming it. */
+export const openAssessmentFollowUpWorkbench = createAuthenticatedAction({
+  schema: openFollowUpWorkbenchSchema,
+  handler: ({ input, user }) =>
+    openFollowUpWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
+});
+
 // No sandbox lifecycle: an own-harness assessment runs on the candidate's own
 // machine, so connecting is only minting the tokens and handing back the origin.
 /** Mint the push and setup tokens a candidate connects their own harness with. */
@@ -578,6 +589,7 @@ export const refreshAssessmentWorkbenchAccess = createAuthenticatedAction({
     refreshWorkbenchAccess({
       userId: user.id,
       assessmentId: input.assessmentId,
+      purpose: input.purpose,
     }),
 });
 

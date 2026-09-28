@@ -5,7 +5,9 @@ import {
 import {
   ControlClientFrameKind,
   ControlServerFrameKind,
+  SandboxPurpose,
   WorkbenchChannel,
+  WorkbenchErrorCode,
 } from "@/lib/enums/workbench";
 import { workbenchClientFrameSchema } from "@/lib/schemas";
 import type { AgentChannel } from "../agent/agent-channel.ts";
@@ -31,6 +33,14 @@ type RouteClientFrameInput = {
   portWatcher: PortWatcher;
   setupToken: SetupTokenFlow;
   fs: FsChannel;
+  readMode: () => SandboxPurpose;
+};
+
+type PublishErrorInput = {
+  broadcaster: Broadcaster;
+  requestId: string | null;
+  code: string;
+  message: string;
 };
 
 // /////////////////////////////////////////////
@@ -38,6 +48,9 @@ type RouteClientFrameInput = {
 // /////////////////////////////////////////////
 
 const MALFORMED_FRAME_CODE = "MALFORMED_FRAME";
+
+const FOLLOW_UP_UNSUPPORTED_MESSAGE =
+  "The follow-up workbench has no agent or extra worktrees";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -49,6 +62,21 @@ function parseFrame(raw: string): unknown {
   } catch {
     return null;
   }
+}
+
+function publishError({
+  broadcaster,
+  requestId,
+  code,
+  message,
+}: PublishErrorInput): void {
+  broadcaster.publish(CONTROL_CHANNEL_REF, (seq) => ({
+    v: WORKBENCH_PROTOCOL_VERSION,
+    channel: WorkbenchChannel.Control,
+    seq,
+    kind: ControlServerFrameKind.Error,
+    payload: { requestId, code, message },
+  }));
 }
 
 // /////////////////////////////////////////////
@@ -68,24 +96,43 @@ export function routeClientFrame({
   portWatcher,
   setupToken,
   fs,
+  readMode,
 }: RouteClientFrameInput): void {
   const parsed = workbenchClientFrameSchema.safeParse(parseFrame(raw));
   if (!parsed.success) {
-    broadcaster.publish(CONTROL_CHANNEL_REF, (seq) => ({
-      v: WORKBENCH_PROTOCOL_VERSION,
-      channel: WorkbenchChannel.Control,
-      seq,
-      kind: ControlServerFrameKind.Error,
-      payload: {
-        requestId: null,
-        code: MALFORMED_FRAME_CODE,
-        message: "The frame could not be read",
-      },
-    }));
+    publishError({
+      broadcaster,
+      requestId: null,
+      code: MALFORMED_FRAME_CODE,
+      message: "The frame could not be read",
+    });
     return;
   }
 
   const frame = parsed.data;
+
+  // A follow-up box has one worktree, no agent and no credential: anything that
+  // would create, remove or drive one is answered here rather than half-run.
+  if (readMode() === SandboxPurpose.FollowUp) {
+    const isUnsupported =
+      frame.channel === WorkbenchChannel.Agent ||
+      (frame.channel === WorkbenchChannel.Control &&
+        (frame.kind === ControlClientFrameKind.ClaudeConnectStart ||
+          frame.kind === ControlClientFrameKind.ClaudeDisconnect ||
+          frame.kind === ControlClientFrameKind.WorktreeMaterialize ||
+          frame.kind === ControlClientFrameKind.WorktreeRemove ||
+          (frame.kind === ControlClientFrameKind.Attach &&
+            frame.payload.channel === WorkbenchChannel.Agent)));
+    if (isUnsupported) {
+      publishError({
+        broadcaster,
+        requestId: frame.requestId,
+        code: WorkbenchErrorCode.FollowUpUnsupported,
+        message: FOLLOW_UP_UNSUPPORTED_MESSAGE,
+      });
+      return;
+    }
+  }
   switch (frame.channel) {
     case WorkbenchChannel.Control:
       switch (frame.kind) {

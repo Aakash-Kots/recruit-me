@@ -31,6 +31,7 @@ import type {
   PreviewBindScope,
   PreviewPortTransitionKind,
   PromptScoreStatus,
+  SandboxPurpose,
   SessionEventSource,
   TelemetrySurface,
   WorkbenchDiffDispatchKind,
@@ -371,6 +372,7 @@ export type AuthenticatedSandbox = {
   assessmentId: string;
   providerSandboxId: string | null;
   status: WorkbenchSandboxStatus;
+  purpose: SandboxPurpose;
 };
 
 // The token is deliberately absent: only findActiveAgentCredentialToken ever

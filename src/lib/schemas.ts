@@ -147,6 +147,7 @@ import {
   PreviewBindScope,
   ReasoningEvidenceKind,
   SandboxProviderKind,
+  SandboxPurpose,
   SandboxTerminationReason,
   SessionEventSource,
   TelemetrySurface,
@@ -1852,6 +1853,14 @@ export const openWorkbenchSchema = z.object({
 });
 export type OpenWorkbenchInput = z.infer<typeof openWorkbenchSchema>;
 
+/** A candidate opening the agent-free follow-up workbench on their submitted commit. */
+export const openFollowUpWorkbenchSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type OpenFollowUpWorkbenchInput = z.infer<
+  typeof openFollowUpWorkbenchSchema
+>;
+
 /** A candidate minting the push token their own harness pushes telemetry with. */
 export const mintHarnessPushTokenSchema = z.object({
   assessmentId: z.string().min(1),
@@ -1863,6 +1872,7 @@ export type MintHarnessPushTokenInput = z.infer<
 /** A candidate asking for a fresh socket access token for a live sandbox. */
 export const refreshWorkbenchAccessSchema = z.object({
   assessmentId: z.string().min(1),
+  purpose: z.enum(SandboxPurpose),
 });
 export type RefreshWorkbenchAccessInput = z.infer<
   typeof refreshWorkbenchAccessSchema
@@ -2132,10 +2142,7 @@ export const agentSessionBootstrapSchema = z.object({
 });
 export type AgentSessionBootstrap = z.infer<typeof agentSessionBootstrapSchema>;
 
-// Everything the daemon needs to turn an empty sandbox into a working clone, in
-// one round trip: a second call would be a second way for bootstrap to fail.
-/** What the daemon reads from the API before it clones anything. */
-export const daemonBootstrapSchema = z.object({
+const daemonBootstrapBaseSchema = z.object({
   repository: z.object({
     fullName: z.string().regex(GITHUB_REPOSITORY_FULL_NAME_PATTERN),
     defaultBranch: z.string().min(1),
@@ -2150,7 +2157,35 @@ export const daemonBootstrapSchema = z.object({
   worktrees: z.array(workbenchWorktreeSchema),
   agentSessions: z.array(agentSessionBootstrapSchema),
 });
+
+// Everything the daemon needs to turn an empty sandbox into a working clone, in
+// one round trip: a second call would be a second way for bootstrap to fail. A
+// follow-up box checks out `checkoutSha`, the submitted commit, and nothing else.
+/** What the daemon reads from the API before it clones anything. */
+export const daemonBootstrapSchema = z.discriminatedUnion("mode", [
+  daemonBootstrapBaseSchema.extend({
+    mode: z.literal(SandboxPurpose.Work),
+    checkoutSha: z.null(),
+  }),
+  daemonBootstrapBaseSchema.extend({
+    mode: z.literal(SandboxPurpose.FollowUp),
+    checkoutSha: z.string().min(1),
+  }),
+]);
 export type DaemonBootstrap = z.infer<typeof daemonBootstrapSchema>;
+
+/** A follow-up box's edits against the submitted commit, as its daemon reports them. */
+export const daemonFinalDiffSchema = z.object({
+  patch: z.string(),
+  /** Whether the patch was cut at the byte cap. */
+  truncated: z.boolean(),
+});
+export type DaemonFinalDiff = z.infer<typeof daemonFinalDiffSchema>;
+
+/** The daemon's `/final-diff` response envelope. */
+export const daemonFinalDiffResponseSchema = z.object({
+  data: daemonFinalDiffSchema,
+});
 
 /** Credentials in git's credential-helper vocabulary, minted per invocation. */
 export const gitCredentialsResponseSchema = z.object({

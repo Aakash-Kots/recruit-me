@@ -1,7 +1,8 @@
-import { verifyWorkbenchAccessToken } from "@/lib/helpers/workbench/workbench-access-token";
+import { SandboxPurpose } from "@/lib/enums/workbench";
 import type { DaemonEnv } from "../daemon-env.ts";
 import { pushWorktreeBranches } from "../git/push-worktree-branches.ts";
 import type { WorktreeManager } from "../worktree/worktree-manager.ts";
+import { refuseUnauthorizedRequest } from "./refuse-unauthorized-request.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -11,13 +12,8 @@ type HandlePreparePauseInput = {
   request: Request;
   env: DaemonEnv;
   worktrees: WorktreeManager;
+  readMode: () => SandboxPurpose;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const BEARER_PREFIX = "Bearer ";
 
 // /////////////////////////////////////////////
 /* Handler */
@@ -30,32 +26,14 @@ export async function handlePreparePause({
   request,
   env,
   worktrees,
+  readMode,
 }: HandlePreparePauseInput): Promise<Response> {
-  const header = request.headers.get("Authorization");
-  const token =
-    header !== null && header.startsWith(BEARER_PREFIX)
-      ? header.slice(BEARER_PREFIX.length)
-      : null;
-  if (token === null) {
-    return Response.json(
-      { error: { message: "Missing access token" } },
-      { status: 401 },
-    );
-  }
+  const refusal = await refuseUnauthorizedRequest({ request, env });
+  if (refusal !== null) return refusal;
 
-  const payload = await verifyWorkbenchAccessToken({
-    token,
-    accessSecret: env.accessSecret,
-  });
-  if (
-    payload === null ||
-    payload.sandboxId !== env.sandboxId ||
-    payload.assessmentId !== env.assessmentId
-  ) {
-    return Response.json(
-      { error: { message: "Invalid or expired access token" } },
-      { status: 401 },
-    );
+  // A follow-up box can never push; its edits leave as the final diff instead.
+  if (readMode() === SandboxPurpose.FollowUp) {
+    return Response.json({ data: { pushed: [] } });
   }
 
   const pushed = await pushWorktreeBranches(worktrees.readWorktrees());
