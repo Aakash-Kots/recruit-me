@@ -1,14 +1,20 @@
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
-import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
+import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { roleAssessment } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
-import { toRoleAssessmentSummary } from "@/server/services/roles/helpers";
+import {
+  findRoleAssessmentForOrganization,
+  lockRoleAssessmentForOrganization,
+  lockRoleForOrganization,
+  toRoleAssessmentColumns,
+  toRoleAssessmentSummary,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -26,8 +32,9 @@ type UpdateRoleAssessmentServiceInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Attempts pin their settings when sent, so this changes the next send only and
-// never bumps the version. An archived one is read-only until restored.
+// Attempts pin their settings when sent, so a settings change reaches the next
+// send only. The follow-up questions are content: changing them on an issued
+// assessment bumps its version. An archived one is read-only until restored.
 /** Replace how a role gives out one of its assessments. */
 export async function updateRoleAssessment({
   organizationId,
@@ -43,18 +50,47 @@ export async function updateRoleAssessment({
     database,
   });
 
-  const [row] = await database
-    .update(roleAssessment)
-    .set(normalizeRoleAssessmentSettings(settings))
-    .where(
-      and(
-        eq(roleAssessment.id, roleAssessmentId),
-        eq(roleAssessment.organizationId, organizationId),
-        ne(roleAssessment.status, RoleAssessmentStatus.Archived),
-      ),
-    )
-    .returning();
-  if (!row) throw new RoleAssessmentNotFoundError();
+  const existing = await findRoleAssessmentForOrganization({
+    organizationId,
+    roleAssessmentId,
+    database,
+  });
+  if (!existing) throw new RoleAssessmentNotFoundError();
 
-  return toRoleAssessmentSummary(row);
+  // The role first, in the same order as every other write to its assessments,
+  // so two saves cannot both compute the same next version.
+  return database.transaction(async (transaction) => {
+    await lockRoleForOrganization({
+      organizationId,
+      roleId: existing.roleId,
+      database: transaction,
+    });
+    const locked = await lockRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!locked || locked.status === RoleAssessmentStatus.Archived) {
+      throw new RoleAssessmentNotFoundError();
+    }
+
+    const columns = toRoleAssessmentColumns(settings);
+    const questionsChanged = !areFollowUpQuestionsEqual(
+      locked.followUpQuestions,
+      columns.followUpQuestions,
+    );
+    const nextVersion =
+      questionsChanged && locked.firstIssuedAt !== null
+        ? locked.version + 1
+        : locked.version;
+
+    const [updated] = await transaction
+      .update(roleAssessment)
+      .set({ ...columns, version: nextVersion })
+      .where(eq(roleAssessment.id, roleAssessmentId))
+      .returning();
+    if (!updated) throw new RoleAssessmentNotFoundError();
+
+    return toRoleAssessmentSummary(updated);
+  });
 }

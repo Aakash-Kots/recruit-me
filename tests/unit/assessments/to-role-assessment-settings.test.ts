@@ -42,3 +42,40 @@ describe("toRoleAssessmentSettings", () => {
     ).toMatchObject({ timeLimitMinutes: null });
   });
 });
+
+describe("toRoleAssessmentSettings follow-up", () => {
+  test("round-trips a follow-up through the draft", () => {
+    const settings = {
+      ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+      followUp: {
+        enabled: true,
+        windowHours: 168,
+        questions: [
+          { prompt: "Walk us through your schema.", suggestedMinutes: 5 },
+          { prompt: "What would you cut?", suggestedMinutes: 2 },
+        ],
+      },
+    };
+
+    expect(toRoleAssessmentSettings(toRoleAssessmentSettingsDraft(settings))).toEqual(
+      settings,
+    );
+  });
+
+  test("trims prompts and reads the numbers out of the draft's text", () => {
+    expect(
+      toRoleAssessmentSettings({
+        ...TIMED_DRAFT,
+        followUpEnabled: true,
+        followUpWindowHours: "48",
+        followUpQuestions: [
+          { key: "q1", prompt: "  Why Postgres?  ", suggestedMinutes: "4" },
+        ],
+      }).followUp,
+    ).toEqual({
+      enabled: true,
+      windowHours: 48,
+      questions: [{ prompt: "Why Postgres?", suggestedMinutes: 4 }],
+    });
+  });
+});

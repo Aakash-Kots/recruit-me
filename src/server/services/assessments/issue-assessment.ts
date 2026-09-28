@@ -21,6 +21,7 @@ import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed
 import { normalizeEmailAddress } from "@/lib/helpers/auth/normalize-email-address";
 import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-invitation-deadlines";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toPinnedFollowUp } from "@/lib/helpers/assessments/to-pinned-follow-up";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -37,6 +38,7 @@ import { isUniqueViolation } from "@/server/services/organizations/helpers";
 import {
   findRoleForOrganization,
   lockRoleAssessmentForOrganization,
+  toRoleAssessmentFollowUp,
 } from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
@@ -155,6 +157,7 @@ export async function issueAssessment({
           timeLimitMinutes: hosted.timeLimitMinutes,
           startWindowHours: hosted.startWindowHours,
           evals: hosted.enabledEvals,
+          ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
           dueAt: deadlines.dueAt,
           issuedByUserId: actorUserId,
         })

@@ -22,5 +22,13 @@ export function toRoleAssessmentSettings(
       draft.startWindowHours.trim() === "" ? null : Number(draft.startWindowHours),
     environment: draft.environment,
     enabledEvals: [...draft.enabledEvals],
+    followUp: {
+      enabled: draft.followUpEnabled,
+      windowHours: Number(draft.followUpWindowHours),
+      questions: draft.followUpQuestions.map((question) => ({
+        prompt: question.prompt.trim(),
+        suggestedMinutes: Number(question.suggestedMinutes),
+      })),
+    },
   });
 }

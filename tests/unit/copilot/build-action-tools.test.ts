@@ -74,6 +74,7 @@ import type {
   RoleAssessment,
 } from "@/server/db/types";
 import { buildActionTools } from "@/server/services/copilot/build-action-tools";
+import { toRoleAssessmentColumns } from "@/server/services/roles/helpers";
 import {
   fakeCopilotDatabase,
   renderCondition,
@@ -218,6 +219,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   startWindowHours: null,
   environment: AssessmentEnvironment.Local,
   enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+  followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
 };
 
 const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
@@ -232,7 +234,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   version: 2,
   firstIssuedAt: new Date("2026-09-20T12:00:00.000Z"),
   position: 0,
-  ...HOSTED_SETTINGS,
+  ...toRoleAssessmentColumns(HOSTED_SETTINGS),
   createdByUserId: ACTOR_ID,
   createdAt: NOW,
   updatedAt: NOW,
@@ -266,8 +268,15 @@ const ADD_ROLE_ASSESSMENT_INPUT = {
   expectedHours: null,
   timeLimitMinutes: null,
   deadlineDays: null,
+  followUpQuestions: null,
+  followUpWindowHours: null,
   activate: false,
 };
+
+const FOLLOW_UP_QUESTIONS = [
+  { prompt: "Walk us through your ledger.", suggestedMinutes: 5 },
+  { prompt: "What would you change with another day?", suggestedMinutes: 3 },
+];
 
 const ROLE_ASSESSMENT_EDIT_INPUT: UpdateRoleAssessmentToolInput = {
   roleAssessmentId: ROLE_ASSESSMENT_ID,
@@ -283,6 +292,9 @@ const ROLE_ASSESSMENT_EDIT_INPUT: UpdateRoleAssessmentToolInput = {
   startWindowHours: null,
   environment: null,
   enabledEvals: null,
+  followUpEnabled: null,
+  followUpWindowHours: null,
+  followUpQuestions: null,
 };
 
 const ROLE_SUMMARY: RoleSummary = {
@@ -1224,6 +1236,25 @@ describe("buildActionTools", () => {
       });
     });
 
+    test("turns the follow-up on when given questions", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.AddRoleAssessment, {
+        ...ADD_ROLE_ASSESSMENT_INPUT,
+        followUpQuestions: FOLLOW_UP_QUESTIONS,
+        followUpWindowHours: 48,
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "Add the draft Rate limiter on Backend Engineer as ~4h, 7 days, with a recorded follow-up of 2 questions",
+        ),
+      );
+      expect(expectOnePendingAction(fake).input).toMatchObject({
+        settings: {
+          followUp: { enabled: true, windowHours: 48, questions: FOLLOW_UP_QUESTIONS },
+        },
+      });
+    });
+
     test("drops a time limit passed for a take-home", async () => {
       const { fake, result } = runTool({}, CopilotToolName.AddRoleAssessment, {
         ...ADD_ROLE_ASSESSMENT_INPUT,
@@ -1412,6 +1443,58 @@ describe("buildActionTools", () => {
         body: null,
         stackTags: { from: ["TypeScript", "Postgres"], to: ["TypeScript"] },
       });
+    });
+
+    test("new follow-up questions on a sent assessment make a new version", async () => {
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.UpdateRoleAssessment,
+        {
+          ...ROLE_ASSESSMENT_EDIT_INPUT,
+          followUpEnabled: true,
+          followUpQuestions: FOLLOW_UP_QUESTIONS,
+        },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "On Backend Engineer's Payments service assessment: add a recorded follow-up of 2 questions within 3 days of submitting",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toMatchObject({
+        settings: {
+          followUp: { enabled: true, windowHours: 72, questions: FOLLOW_UP_QUESTIONS },
+        },
+      });
+      expect(values.preview).toMatchObject({ bumpsVersion: true });
+    });
+
+    test("a new follow-up window alone keeps the version", async () => {
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.UpdateRoleAssessment,
+        { ...ROLE_ASSESSMENT_EDIT_INPUT, followUpWindowHours: 168 },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "On Backend Engineer's Payments service assessment: allow 7 days for the follow-up",
+        ),
+      );
+      expect(expectOnePendingAction(fake).preview).toMatchObject({
+        bumpsVersion: false,
+      });
+    });
+
+    test("refuses a follow-up turned on with no questions", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.UpdateRoleAssessment, {
+          ...ROLE_ASSESSMENT_EDIT_INPUT,
+          followUpEnabled: true,
+        }),
+        CopilotBriefEditError,
+      );
     });
 
     test("a role assessment never sent keeps its version", async () => {

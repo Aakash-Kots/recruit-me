@@ -42,7 +42,8 @@ vi.mock("@/server/services/organizations/assert-organization-role", () => ({
 vi.mock("@/server/services/role-candidates/helpers", () => ({
   findRoleCandidateForOrganization: findRoleCandidateForOrganizationMock,
 }));
-vi.mock("@/server/services/roles/helpers", () => ({
+vi.mock("@/server/services/roles/helpers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/services/roles/helpers")>()),
   findRoleForOrganization: findRoleForOrganizationMock,
   lockRoleAssessmentForOrganization: lockRoleAssessmentForOrganizationMock,
 }));
@@ -78,7 +79,15 @@ const HOSTED_TIMED = {
   enabledEvals: [AssessmentEval.CodeQuality],
   deadlineDays: 5,
   expectedHours: 2,
+  followUpEnabled: false,
+  followUpWindowHours: 72,
+  followUpQuestions: [],
 };
+
+const FOLLOW_UP_QUESTIONS = [
+  { prompt: "Walk us through your schema.", suggestedMinutes: 5 },
+  { prompt: "What would you change with another day?", suggestedMinutes: 3 },
+];
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -172,12 +181,48 @@ describe("issueAssessment", () => {
         timeLimitMinutes: 90,
         startWindowHours: 24,
         evals: [AssessmentEval.CodeQuality],
+        followUpQuestions: null,
+        followUpWindowHours: null,
         dueAt: null,
       }),
     ]);
     expect(invitation?.values).toEqual([
       expect.objectContaining({ assessmentId: "asm_new", recipientEmail: "ada@example.com" }),
     ]);
+  });
+
+  test("pins the follow-up questions with ids and its window when it is on", async () => {
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      followUpEnabled: true,
+      followUpWindowHours: 48,
+      followUpQuestions: FOLLOW_UP_QUESTIONS,
+    });
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    const [attempt] = insertsOf(queries());
+    expect(attempt?.values[0]).toMatchObject({
+      followUpQuestions: FOLLOW_UP_QUESTIONS.map((question) => ({
+        ...question,
+        id: expect.any(String),
+      })),
+      followUpWindowHours: 48,
+    });
+  });
+
+  test("pins no follow-up when it is off, even with questions kept", async () => {
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      followUpQuestions: FOLLOW_UP_QUESTIONS,
+    });
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
+      followUpQuestions: null,
+      followUpWindowHours: null,
+    });
   });
 
   test("refuses a due date on a role assessment given out timed", async () => {

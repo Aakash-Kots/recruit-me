@@ -1,6 +1,5 @@
 "use client";
 
-import type { Icon } from "@phosphor-icons/react";
 import { ArrowDown, ArrowUp, ClipboardText, Plus, Trash } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
@@ -15,6 +14,7 @@ import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
+import { swapArrayItems } from "@/lib/helpers/common/swap-array-items";
 import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import {
@@ -28,11 +28,6 @@ import {
   AlertDialogTitle,
 } from "@/shadcn-components/alert-dialog";
 import { Button } from "@/shadcn-components/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/shadcn-components/tooltip";
 import { EmptyState } from "@/shared-components/empty-state";
 import {
   ListBox,
@@ -41,6 +36,7 @@ import {
   ListBoxRow,
   ListBoxRows,
 } from "@/shared-components/list-box";
+import { RowIconButton } from "@/shared-components/row-icon-button";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -79,13 +75,6 @@ type RoleAssessmentRowFieldsProps = RoleAssessmentRowSummaryProps & {
   onRemove: () => void;
 };
 
-type RowIconButtonProps = {
-  label: string;
-  icon: Icon;
-  isDisabled: boolean;
-  onClick: () => void;
-};
-
 type RemoveRoleAssessmentDialogProps = {
   /** The assessment awaiting confirmation, or null when the dialog is closed. */
   roleAssessment: RoleAssessmentSummary | null;
@@ -93,65 +82,9 @@ type RemoveRoleAssessmentDialogProps = {
   onConfirm: (roleAssessment: RoleAssessmentSummary) => void;
 };
 
-type SwapRoleAssessmentsInput = {
-  rows: RoleAssessmentSummary[];
-  index: number;
-  offset: number;
-};
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** The rows with the one at `index` swapped with its neighbour `offset` away, or unchanged at an edge. */
-function swapRoleAssessments({
-  rows,
-  index,
-  offset,
-}: SwapRoleAssessmentsInput): RoleAssessmentSummary[] {
-  const target = index + offset;
-  const moving = rows[index];
-  const displaced = rows[target];
-  if (!moving || !displaced) return rows;
-
-  return rows.map((row, position) => {
-    if (position === index) return displaced;
-    if (position === target) return moving;
-    return row;
-  });
-}
-
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-// The label doubles as the tooltip, so sighted and screen-reader users are told
-// the same thing about a button that has no visible text.
-function RowIconButton({
-  label,
-  icon: IconComponent,
-  isDisabled,
-  onClick,
-}: RowIconButtonProps) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          disabled={isDisabled}
-          className="cursor-pointer"
-          onClick={onClick}
-        >
-          <IconComponent aria-hidden />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 // A draft is called out: it shows on the role page but can't be sent until published.
 function RoleAssessmentRowSummary({
@@ -363,7 +296,7 @@ function RoleAssessmentsEditable({
               isFirst={index === 0}
               isLast={index === rows.length - 1}
               onMove={(offset) =>
-                saveRows(swapRoleAssessments({ rows, index, offset }))
+                saveRows(swapArrayItems({ items: rows, index, offset }))
               }
               onRemove={() => setPendingRemoval(row)}
             />

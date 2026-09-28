@@ -19,5 +19,12 @@ export function toRoleAssessmentSettingsDraft(
       settings.startWindowHours === null ? "" : String(settings.startWindowHours),
     environment: settings.environment,
     enabledEvals: settings.enabledEvals,
+    followUpEnabled: settings.followUp.enabled,
+    followUpWindowHours: String(settings.followUp.windowHours),
+    followUpQuestions: settings.followUp.questions.map((question) => ({
+      key: crypto.randomUUID(),
+      prompt: question.prompt,
+      suggestedMinutes: String(question.suggestedMinutes),
+    })),
   };
 }

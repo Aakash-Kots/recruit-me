@@ -412,7 +412,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetRoleAssessment,
       description:
-        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals), whether it has been sent (so a content edit makes a new version) and its brief body.",
+        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, and the recorded follow-up with its window and ordered questions), whether it has been sent (so a content or follow-up question edit makes a new version) and its brief body.",
       inputSchema: copilotRoleAssessmentInputSchema,
       execute: async (input): Promise<CopilotRoleAssessmentDetail> => {
         const detail = await loadRoleAssessment({

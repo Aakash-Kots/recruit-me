@@ -22,6 +22,12 @@ import {
   ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS,
   ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS,
   ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS,
+  ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS,
+  ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES,
+  ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS,
+  ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES,
+  ASSESSMENT_FOLLOW_UP_MIN_WINDOW_HOURS,
+  ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS,
   ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
   ASSESSMENT_MAX_START_WINDOW_HOURS,
@@ -1045,9 +1051,87 @@ export type RoleCategoryClassification = z.infer<
   typeof roleCategoryClassificationSchema
 >;
 
+/** One question a candidate answers on camera in the recorded follow-up. */
+export const roleAssessmentFollowUpQuestionSchema = z.object({
+  prompt: z
+    .string()
+    .trim()
+    .min(1, "Write the question")
+    .max(
+      ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS,
+      `A question can be at most ${ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS} characters`,
+    ),
+  suggestedMinutes: z
+    .int()
+    .min(
+      ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES,
+      "Suggest at least a minute",
+    )
+    .max(
+      ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES,
+      `Suggest at most ${ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES} minutes`,
+    ),
+});
+export type RoleAssessmentFollowUpQuestion = z.infer<
+  typeof roleAssessmentFollowUpQuestionSchema
+>;
+
+/** The ordered follow-up questions a role assessment asks. */
+export const roleAssessmentFollowUpQuestionsSchema = z
+  .array(roleAssessmentFollowUpQuestionSchema)
+  .max(
+    ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS,
+    `Ask at most ${ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS} questions`,
+  );
+
+// Questions stay when the toggle is off, so turning it back on restores them.
+/** Whether a submitted attempt is followed by a recorded interview, and what it asks. */
+export const roleAssessmentFollowUpSchema = z
+  .object({
+    enabled: z.boolean(),
+    windowHours: z
+      .int()
+      .min(
+        ASSESSMENT_FOLLOW_UP_MIN_WINDOW_HOURS,
+        `Give the candidate at least ${ASSESSMENT_FOLLOW_UP_MIN_WINDOW_HOURS} hours`,
+      )
+      .max(
+        ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS,
+        `A follow-up window can be at most ${ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS} hours`,
+      ),
+    questions: roleAssessmentFollowUpQuestionsSchema,
+  })
+  .superRefine((input, context) => {
+    if (input.enabled && input.questions.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["questions"],
+        message: "Add at least one question",
+      });
+    }
+  });
+export type RoleAssessmentFollowUp = z.infer<
+  typeof roleAssessmentFollowUpSchema
+>;
+
+// Ids are minted at issue so answers can reference a question that a later
+// edit rewrites or reorders on the role assessment.
+/** The follow-up questions pinned onto an attempt when it is issued. */
+export const followUpQuestionSnapshotSchema = z
+  .array(
+    roleAssessmentFollowUpQuestionSchema.extend({
+      id: z.uuid(),
+    }),
+  )
+  .min(1)
+  .max(ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS);
+export type FollowUpQuestionSnapshot = z.infer<
+  typeof followUpQuestionSnapshotSchema
+>;
+
 // A take-home keeps no timed fields and a timed one derives its expected hours;
 // the service normalises that, so this only refuses a timed row with no limit.
-/** How a role gives out one of its assessments: its format, time budget, environment and evals. */
+/** How a role gives out one of its assessments: its format, time budget, environment, evals and follow-up. */
 export const roleAssessmentSettingsSchema = z
   .object({
     format: z.enum(AssessmentFormat),
@@ -1093,6 +1177,7 @@ export const roleAssessmentSettingsSchema = z
       .refine((evals) => new Set(evals).size === evals.length, {
         error: "An eval can only be listed once",
       }),
+    followUp: roleAssessmentFollowUpSchema,
   })
   .superRefine((input, context) => {
     if (
@@ -4471,6 +4556,13 @@ const copilotStackTagsSchema = z
   .array(z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS))
   .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS);
 
+/** A follow-up response window as a copilot tool takes it. */
+const copilotFollowUpWindowHoursSchema = z
+  .number()
+  .int()
+  .min(ASSESSMENT_FOLLOW_UP_MIN_WINDOW_HOURS)
+  .max(ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS);
+
 /** Propose a new assessment on a role: its brief, how the role gives it out, and whether it goes live. */
 export const addRoleAssessmentInputSchema = z
   .object({
@@ -4496,6 +4588,12 @@ export const addRoleAssessmentInputSchema = z
     deadlineDays: copilotDeadlineDaysSchema
       .nullable()
       .describe("Days a candidate has to submit after accepting; null for the default."),
+    followUpQuestions: roleAssessmentFollowUpQuestionsSchema
+      .nullable()
+      .describe("Questions the candidate answers on camera after submitting, in order; null or empty for no recorded follow-up."),
+    followUpWindowHours: copilotFollowUpWindowHoursSchema
+      .nullable()
+      .describe("Hours after submitting to record the follow-up; null for the default."),
     activate: z
       .boolean()
       .describe("Make it active so it can be sent. Only when the recruiter asked to send it or make it live."),
@@ -4567,6 +4665,16 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .array(z.enum(AssessmentEval))
       .nullable()
       .describe("The full new list of evals to run on submissions; null keeps them."),
+    followUpEnabled: z
+      .boolean()
+      .nullable()
+      .describe("Turn the recorded follow-up on or off; turning it off keeps its questions. It needs at least one question to be on."),
+    followUpWindowHours: copilotFollowUpWindowHoursSchema
+      .nullable()
+      .describe("Hours after submitting to record the follow-up."),
+    followUpQuestions: roleAssessmentFollowUpQuestionsSchema
+      .nullable()
+      .describe("The full new ordered list of follow-up questions; null keeps them. A change makes a new version once it has been sent."),
   })
   .superRefine((input, context) => {
     if (input.body !== null && input.bodyEdits !== null) {

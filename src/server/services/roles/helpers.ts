@@ -8,7 +8,10 @@ import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/norma
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
-import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type {
+  RoleAssessmentFollowUp,
+  RoleAssessmentSettings,
+} from "@/lib/schemas";
 import type {
   RemovedRoleAssessment,
   RoleAssessmentSummary,
@@ -65,6 +68,12 @@ type RenumberRoleAssessmentsInput = {
   roleId: string;
   transaction: DbOrTransaction;
 };
+
+type RoleAssessmentSettingsColumns = Omit<RoleAssessmentSettings, "followUp"> &
+  Pick<
+    RoleAssessment,
+    "followUpEnabled" | "followUpWindowHours" | "followUpQuestions"
+  >;
 
 type ToRoleSummaryInput = {
   row: Role;
@@ -159,6 +168,30 @@ export async function lockRoleAssessmentForOrganization({
   return row ?? null;
 }
 
+/** A role assessment row's follow-up columns as one follow-up setting. */
+export function toRoleAssessmentFollowUp(
+  row: RoleAssessment,
+): RoleAssessmentFollowUp {
+  return {
+    enabled: row.followUpEnabled,
+    windowHours: row.followUpWindowHours,
+    questions: row.followUpQuestions,
+  };
+}
+
+/** Normalised settings split into the role assessment columns that store them. */
+export function toRoleAssessmentColumns(
+  settings: RoleAssessmentSettings,
+): RoleAssessmentSettingsColumns {
+  const { followUp, ...rest } = normalizeRoleAssessmentSettings(settings);
+  return {
+    ...rest,
+    followUpEnabled: followUp.enabled,
+    followUpWindowHours: followUp.windowHours,
+    followUpQuestions: followUp.questions,
+  };
+}
+
 /** Flatten a role assessment row into the shape pages render. */
 export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSummary {
   return {
@@ -178,6 +211,7 @@ export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSumm
       startWindowHours: row.startWindowHours,
       environment: toAssessmentEnvironment(row.environment),
       enabledEvals: toAssessmentEvals(row.enabledEvals),
+      followUp: toRoleAssessmentFollowUp(row),
     },
     updatedAt: row.updatedAt,
   };
@@ -245,7 +279,7 @@ export async function appendRoleAssessment({
   const [row] = await transaction
     .insert(roleAssessment)
     .values({
-      ...normalizeRoleAssessmentSettings(settings),
+      ...toRoleAssessmentColumns(settings),
       organizationId,
       roleId,
       title,

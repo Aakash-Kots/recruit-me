@@ -21,6 +21,8 @@ type RoleAssessmentSettingsDialogProps = {
   roleAssessment: RoleAssessmentSummary;
   /** The element that opens the dialog. */
   trigger: ReactNode;
+  /** The step it opens on; timing unless a trigger means a later one. */
+  initialStep?: AssessmentSetupStep;
 };
 
 // /////////////////////////////////////////////
@@ -28,17 +30,19 @@ type RoleAssessmentSettingsDialogProps = {
 // /////////////////////////////////////////////
 
 // Opening seeds the draft from the saved settings and lands on timing, the
-// format being already chosen; Save works from any step. Saving closes at once,
+// format being already chosen, or on the step the trigger asks for; Save works
+// from any step. Saving closes at once,
 // and a refused save reopens with the draft still in it.
 /** Edits how a role gives out one of its assessments; attempts already sent keep theirs. */
 export function RoleAssessmentSettingsDialog({
   organizationId,
   roleAssessment,
   trigger,
+  initialStep = AssessmentSetupStep.Timing,
 }: RoleAssessmentSettingsDialogProps) {
   const { state: settings, commit } = useOptimisticAction(roleAssessment.settings);
   const [isOpen, setIsOpen] = useState(false);
-  const [step, setStep] = useState(AssessmentSetupStep.Timing);
+  const [step, setStep] = useState(initialStep);
   const [draft, setDraft] = useState<RoleAssessmentSettingsDraft>(() =>
     toRoleAssessmentSettingsDraft(settings),
   );
@@ -46,7 +50,7 @@ export function RoleAssessmentSettingsDialog({
   function handleOpenChange(nextIsOpen: boolean) {
     setIsOpen(nextIsOpen);
     if (!nextIsOpen) return;
-    setStep(AssessmentSetupStep.Timing);
+    setStep(initialStep);
     setDraft(toRoleAssessmentSettingsDraft(settings));
   }
 

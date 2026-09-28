@@ -39,6 +39,22 @@ describe("describeAssessmentSettings", () => {
 
     expect(settings[2]).toBe("Their own machine");
   });
+
+  test("counts the follow-up questions when the follow-up is on", () => {
+    expect(
+      describeAssessmentSettings({
+        ...TAKE_HOME,
+        followUp: {
+          enabled: true,
+          windowHours: 72,
+          questions: [
+            { prompt: "Why Postgres?", suggestedMinutes: 3 },
+            { prompt: "What would you cut?", suggestedMinutes: 2 },
+          ],
+        },
+      }),
+    ).toEqual(["~6h", "7 days", "Browser workbench", "follow-up · 2 questions"]);
+  });
 });
 
 describe("describeAssessmentTimeBudget", () => {

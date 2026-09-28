@@ -41,6 +41,7 @@ import {
   RoleClosedError,
   RoleNotFoundError,
 } from "@/lib/errors/roles";
+import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
@@ -142,7 +143,12 @@ type RoleAssessmentTarget = {
 // The delivery fields a proposal names, each null for the default.
 type RoleAssessmentSettingsRequest = Pick<
   AddRoleAssessmentToolInput,
-  "format" | "expectedHours" | "timeLimitMinutes" | "deadlineDays"
+  | "format"
+  | "expectedHours"
+  | "timeLimitMinutes"
+  | "deadlineDays"
+  | "followUpQuestions"
+  | "followUpWindowHours"
 >;
 
 type ResolveContentEditInput = {
@@ -221,7 +227,8 @@ async function readRoleAssessmentTarget({
 }
 
 // Environment and evals are not asked for up front; the recruiter changes them
-// afterwards with update_role_assessment or on the role's settings page.
+// afterwards with update_role_assessment or on the role's settings page. Naming
+// any follow-up questions is what turns the follow-up on.
 /** The settings a proposal gives a new role assessment, defaults filled and normalised. */
 function toRequestedRoleAssessmentSettings(
   request: RoleAssessmentSettingsRequest,
@@ -234,6 +241,13 @@ function toRequestedRoleAssessmentSettings(
     timeLimitMinutes: request.timeLimitMinutes,
     deadlineDays:
       request.deadlineDays ?? ROLE_ASSESSMENT_DEFAULT_SETTINGS.deadlineDays,
+    followUp: {
+      enabled: (request.followUpQuestions ?? []).length > 0,
+      windowHours:
+        request.followUpWindowHours ??
+        ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp.windowHours,
+      questions: request.followUpQuestions ?? [],
+    },
   });
 }
 
@@ -304,6 +318,17 @@ function resolveSettingsEdit({
       "A timed assessment needs a time limit; pass timeLimitMinutes.",
     );
   }
+  const followUp = {
+    enabled: request.followUpEnabled ?? current.settings.followUp.enabled,
+    windowHours:
+      request.followUpWindowHours ?? current.settings.followUp.windowHours,
+    questions: request.followUpQuestions ?? current.settings.followUp.questions,
+  };
+  if (followUp.enabled && followUp.questions.length === 0) {
+    throw new CopilotBriefEditError(
+      "A recorded follow-up needs at least one question; pass followUpQuestions.",
+    );
+  }
   const next = normalizeRoleAssessmentSettings({
     format,
     expectedHours: request.expectedHours ?? current.settings.expectedHours,
@@ -316,6 +341,7 @@ function resolveSettingsEdit({
       request.enabledEvals === null
         ? current.settings.enabledEvals
         : [...new Set(request.enabledEvals)],
+    followUp,
   });
   return {
     next,
@@ -752,7 +778,7 @@ export function buildActionTools({
     }),
     defineTool({
       name: CopilotToolName.AddRoleAssessment,
-      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit). Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
+      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit), and optionally a recorded follow-up: questions the candidate answers on camera, on their own code and without an AI agent, after submitting. Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
       inputSchema: addRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -783,14 +809,14 @@ export function buildActionTools({
             roleName: roleRow.name,
             ...content,
           },
-          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}`,
+          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}${settings.followUp.enabled ? `, with a recorded follow-up of ${pluralize(settings.followUp.questions.length, "question")}` : ""}`,
         });
       },
     }),
     defineTool({
       name: CopilotToolName.UpdateRoleAssessment,
       description:
-        "Propose editing one of a role's assessments: its title, brief body, stack tags or template repository, and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose editing one of a role's assessments: its title, brief body, stack tags or template repository, and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals, and the recorded follow-up: on or off, its window and its questions). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change or a change to the follow-up questions makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -812,6 +838,10 @@ export function buildActionTools({
         const summary = toRoleAssessmentSummary(current);
         const settings = resolveSettingsEdit({ current: summary, request: input });
         const changesSettings = settings.changes.length > 0;
+        const changesFollowUpQuestions = !areFollowUpQuestionsEqual(
+          summary.settings.followUp.questions,
+          settings.next.followUp.questions,
+        );
         const changesContent =
           content.title !== undefined ||
           content.body !== undefined ||
@@ -845,7 +875,9 @@ export function buildActionTools({
             roleName,
             assessmentTitle: current.title,
             version: current.version,
-            bumpsVersion: changesContent && current.firstIssuedAt !== null,
+            bumpsVersion:
+              (changesContent || changesFollowUpQuestions) &&
+              current.firstIssuedAt !== null,
             title:
               content.title === undefined
                 ? null

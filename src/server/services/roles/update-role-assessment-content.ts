@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
+import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
+import type { RoleAssessmentFollowUpQuestion } from "@/lib/schemas";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { roleAssessment } from "@/server/db/schema";
@@ -25,6 +27,8 @@ type UpdateRoleAssessmentContentServiceInput = {
   body: string;
   stackTags: string[];
   templateRepositoryFullName: string | null;
+  /** Replaces the follow-up questions in the same version bump; undefined keeps them. */
+  followUpQuestions?: RoleAssessmentFollowUpQuestion[];
   database?: DbOrTransaction;
 };
 
@@ -43,6 +47,7 @@ export async function updateRoleAssessmentContent({
   body,
   stackTags,
   templateRepositoryFullName,
+  followUpQuestions,
   database = db,
 }: UpdateRoleAssessmentContentServiceInput): Promise<SavedRoleAssessmentContent> {
   await assertOrganizationRole({
@@ -92,12 +97,14 @@ export async function updateRoleAssessmentContent({
 
     // Autosave and publish both save whatever is on screen; an unchanged save
     // must not write, or an issued one would gain a version for nothing.
+    const nextFollowUpQuestions = followUpQuestions ?? locked.followUpQuestions;
     const isUnchanged =
       locked.title === title &&
       locked.body === body &&
       locked.templateRepositoryFullName === nextTemplateRepositoryFullName &&
       locked.stackTags.length === stackTags.length &&
-      locked.stackTags.every((tag, index) => tag === stackTags[index]);
+      locked.stackTags.every((tag, index) => tag === stackTags[index]) &&
+      areFollowUpQuestionsEqual(locked.followUpQuestions, nextFollowUpQuestions);
     if (isUnchanged) {
       return { roleAssessment: toRoleAssessmentSummary(locked), body: locked.body };
     }
@@ -112,6 +119,7 @@ export async function updateRoleAssessmentContent({
         body,
         stackTags,
         templateRepositoryFullName: nextTemplateRepositoryFullName,
+        followUpQuestions: nextFollowUpQuestions,
         version: nextVersion,
       })
       .where(eq(roleAssessment.id, roleAssessmentId))
