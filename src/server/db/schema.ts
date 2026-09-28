@@ -327,6 +327,11 @@ export const assessmentRecordingSegmentStatusEnum = pgEnum(
   ["pending", "uploaded"],
 );
 
+export const assessmentFollowUpStatusEnum = pgEnum(
+  "assessment_follow_up_status",
+  ["pending", "in_progress", "completed", "expired"],
+);
+
 export const assessmentEvalRunStatusEnum = pgEnum(
   "assessment_eval_run_status",
   [
@@ -1187,6 +1192,9 @@ export const assessment = pgTable(
     ).$type<FollowUpQuestionSnapshot>(),
     followUpWindowHours: integer("follow_up_window_hours"),
     disclosureVersion: integer("disclosure_version"),
+    // Stamped at accept when a follow-up is pinned: the follow-up disclosure the
+    // candidate was shown alongside the environment one.
+    followUpDisclosureVersion: integer("follow_up_disclosure_version"),
     // A timed assessment has none until the candidate presses Start.
     dueAt: timestamp("due_at"),
     // Stamped when a timed assessment is accepted: the last moment to press Start.
@@ -2160,6 +2168,73 @@ export const assessmentRecordingSegment = pgTable(
       table.recordingId,
       table.stream,
       table.ordinal,
+    ),
+  ],
+);
+
+// Opened when an attempt with a pinned follow-up is submitted. `dueAt` is the
+// last moment to begin; a take begun before it may run past it.
+export const assessmentFollowUp = pgTable(
+  "assessment_follow_up",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    status: assessmentFollowUpStatusEnum("status").notNull().default("pending"),
+    dueAt: timestamp("due_at").notNull(),
+    consentedAt: timestamp("consented_at"),
+    startedAt: timestamp("started_at"),
+    completedAt: timestamp("completed_at"),
+    recordingId: text("recording_id").references(() => assessmentRecording.id, {
+      onDelete: "set null",
+    }),
+    finalDiffStorageKey: text("final_diff_storage_key"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_follow_up_assessment_idx").on(table.assessmentId),
+    check(
+      "assessment_follow_up_completed_check",
+      sql`(${table.status} = 'completed') = (${table.completedAt} is not null)`,
+    ),
+    check(
+      "assessment_follow_up_started_check",
+      sql`${table.status} not in ('in_progress', 'completed') or (${table.startedAt} is not null and ${table.consentedAt} is not null)`,
+    ),
+  ],
+);
+
+// A chapter marker per answered question; `questionId` is the id minted into
+// the attempt's pinned follow-up snapshot.
+export const assessmentFollowUpAnswer = pgTable(
+  "assessment_follow_up_answer",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    followUpId: text("follow_up_id")
+      .notNull()
+      .references(() => assessmentFollowUp.id, { onDelete: "cascade" }),
+    questionId: text("question_id").notNull(),
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_follow_up_answer_question_idx").on(
+      table.followUpId,
+      table.questionId,
     ),
   ],
 );
