@@ -51,6 +51,24 @@ export enum FollowUpSidebarView {
   Changes = "changes",
 }
 
+// TS-only: derived from the stored diff key and the follow-up's status.
+/** Whether a follow-up's edits can be shown, are still being saved, or were lost. */
+export enum FollowUpEditsState {
+  Captured = "captured",
+  /** The follow-up is open, or closed so recently its edits may still be saving. */
+  Pending = "pending",
+  /** Closed with nothing saved: the capture failed or the take never began. */
+  Missing = "missing",
+}
+
+// TS-only: parsed from the stored unified patch.
+/** What one line of a follow-up's edit diff does to the file. */
+export enum FollowUpDiffLineKind {
+  Added = "added",
+  Removed = "removed",
+  Context = "context",
+}
+
 /** Where the follow-up pre-flight stands in asking for the camera, mic and screen. */
 export enum FollowUpPreflightStatus {
   Idle = "idle",

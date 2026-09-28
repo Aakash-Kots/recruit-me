@@ -6,6 +6,8 @@ import {
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
 import { AssessmentEvalBand } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-band";
 import { AssessmentEvalDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-detail";
+import { AssessmentFollowUpDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-follow-up-detail";
+import { AssessmentFollowUpCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-follow-up-section";
 import { EvalRerunProvider } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
 import { AssessmentRecordingDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-detail";
@@ -20,7 +22,11 @@ import {
   ASSESSMENT_EVIDENCE_SECTION_ID,
   ASSESSMENT_LIVE_STATUSES,
 } from "@/lib/constants/assessments";
-import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
+import { RECORDING_MARKER_KIND_LABELS } from "@/lib/constants/assessment-recordings";
+import {
+  AssessmentRecordingKind,
+  RecordingMarkerKind,
+} from "@/lib/enums/assessment-recordings";
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
@@ -28,6 +34,7 @@ import {
   AssessmentView,
   DashboardAudience,
 } from "@/lib/enums/assessments";
+import { describeFollowUp } from "@/lib/helpers/assessment-follow-ups/describe-follow-up";
 import { buildRecordingMarkers } from "@/lib/helpers/assessment-recordings/build-recording-markers";
 import { describeRecordingCoverage } from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
 import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
@@ -38,7 +45,9 @@ import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrume
 import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-assessment-detail-sections";
 import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available-workbench";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import { clipActivitySnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
 import type { AssessmentEvalBoard } from "@/lib/types/assessment-evals";
+import type { FollowUpReview } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentRecordingPlayback,
   RecordingCommitView,
@@ -73,6 +82,8 @@ type AssessmentDetailBodyProps = {
   evalsPromise: Promise<AssessmentEvalBoard>;
   recordingPromise: Promise<AssessmentRecordingPlayback | null>;
   countedCommitsPromise: Promise<RecordingCommitView[]>;
+  followUpReviewPromise: Promise<FollowUpReview | null>;
+  followUpRecordingPromise: Promise<AssessmentRecordingPlayback | null>;
   isManager: boolean;
 };
 
@@ -82,6 +93,14 @@ type RecordingEntryInput = {
   recording: AssessmentRecordingPlayback | null;
   countedCommits: readonly RecordingCommitView[];
   workbench: AvailableWorkbenchDisclosure | null;
+  now: Date;
+};
+
+type FollowUpEntryInput = {
+  organizationId: string;
+  detail: AssessmentBusinessDetail;
+  review: FollowUpReview | null;
+  recording: AssessmentRecordingPlayback | null;
   now: Date;
 };
 
@@ -173,6 +192,50 @@ function buildRecordingEntry({
           })}
           gaps={gaps}
           displayTimeZone={detail.displayTimeZone}
+        />
+      ),
+  };
+}
+
+// A follow-up opens a sheet only once its take has begun: before then there is
+// nothing to replay, and the card alone says what it waits on.
+function buildFollowUpEntry({
+  organizationId,
+  detail,
+  review,
+  recording,
+  now,
+}: FollowUpEntryInput): AnswerBoardEntry {
+  const reading = describeFollowUp({
+    pinnedFollowUp: detail.pinnedFollowUp,
+    followUp: detail.followUp,
+    chapters: review?.chapters ?? [],
+    displayTimeZone: detail.displayTimeZone,
+    now,
+  });
+
+  return {
+    section: AssessmentDetailSection.FollowUp,
+    card: (
+      <AssessmentFollowUpCard
+        reading={reading}
+        displayTimeZone={detail.displayTimeZone}
+      />
+    ),
+    detail:
+      review === null ||
+      recording === null ||
+      reading.variant === AssessmentAnswerCardVariant.Pending ? null : (
+        <AssessmentFollowUpDetail
+          organizationId={organizationId}
+          assessmentId={detail.id}
+          playback={recording}
+          review={review}
+          markers={reading.reachedChapters.map((chapter) => ({
+            kind: RecordingMarkerKind.Question,
+            at: chapter.startedAt,
+            label: `${RECORDING_MARKER_KIND_LABELS[RecordingMarkerKind.Question]} ${chapter.position} · ${clipActivitySnippet(chapter.prompt)}`,
+          }))}
         />
       ),
   };
@@ -315,6 +378,8 @@ export async function AssessmentDetailBody({
   evalsPromise,
   recordingPromise,
   countedCommitsPromise,
+  followUpReviewPromise,
+  followUpRecordingPromise,
   isManager,
 }: AssessmentDetailBodyProps) {
   const [
@@ -324,6 +389,8 @@ export async function AssessmentDetailBody({
     evalBoard,
     recording,
     countedCommits,
+    followUpReview,
+    followUpRecording,
   ] = await Promise.all([
     dashboardPromise,
     pullRequestsPromise,
@@ -331,12 +398,20 @@ export async function AssessmentDetailBody({
     evalsPromise,
     recordingPromise,
     countedCommitsPromise,
+    followUpReviewPromise,
+    followUpRecordingPromise,
   ]);
   const now = new Date();
   const workbench = pickAvailableWorkbench(dashboard);
+  const isStillWorking = ASSESSMENT_LIVE_STATUSES.includes(detail.status);
+  // A pinned follow-up holds its card while the attempt runs, saying it opens
+  // at submission; one never opened by the end has nothing left to say.
   const sections = listAssessmentDetailSections({
     workbench,
     isRecordingRequired: detail.isRecordingRequired,
+    hasFollowUp:
+      detail.followUp !== null ||
+      (detail.pinnedFollowUp !== null && isStillWorking),
   });
   // Drafts are left out, as they are from every pull request count.
   const timeWindow = buildAssessmentTimeWindow({
@@ -359,7 +434,6 @@ export async function AssessmentDetailBody({
           sha: detail.submissionHeadSha,
           htmlUrl: `${detail.repository.htmlUrl}/commit/${detail.submissionHeadSha}`,
         };
-  const isStillWorking = ASSESSMENT_LIVE_STATUSES.includes(detail.status);
   const agentWorkbench = sections.includes(
     AssessmentDetailSection.WorkingWithAi,
   )
@@ -423,6 +497,17 @@ export async function AssessmentDetailBody({
             recording,
             countedCommits,
             workbench,
+            now,
+          }),
+        ]
+      : []),
+    ...(sections.includes(AssessmentDetailSection.FollowUp)
+      ? [
+          buildFollowUpEntry({
+            organizationId,
+            detail,
+            review: followUpReview,
+            recording: followUpRecording,
             now,
           }),
         ]

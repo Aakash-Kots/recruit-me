@@ -12,6 +12,7 @@ import type { ListAssessmentDetailSectionsInput } from "@/lib/types/assessments"
 export function listAssessmentDetailSections({
   workbench,
   isRecordingRequired,
+  hasFollowUp,
 }: ListAssessmentDetailSectionsInput): AssessmentDetailSection[] {
   const hasAgentActivity =
     workbench !== null &&
@@ -21,5 +22,6 @@ export function listAssessmentDetailSections({
     AssessmentDetailSection.Delivered,
     hasAgentActivity ? AssessmentDetailSection.WorkingWithAi : null,
     isRecordingRequired ? AssessmentDetailSection.Recording : null,
+    hasFollowUp ? AssessmentDetailSection.FollowUp : null,
   ].filter((section): section is AssessmentDetailSection => section !== null);
 }

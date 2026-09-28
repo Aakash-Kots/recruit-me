@@ -253,6 +253,7 @@ export const RECORDING_GAP_REASON_LABELS: Record<RecordingGapReason, string> = {
 export const RECORDING_MARKER_KIND_LABELS: Record<RecordingMarkerKind, string> = {
   [RecordingMarkerKind.Commit]: "Commit",
   [RecordingMarkerKind.Prompt]: "Prompt",
+  [RecordingMarkerKind.Question]: "Question",
 };
 
 /** Share of the clock below which a recording with gaps reads as partial rather than gappy. */

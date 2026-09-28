@@ -18,6 +18,7 @@ import { loadAssessmentEvals } from "@/server/services/assessment-evals/load-ass
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listCountedCommits } from "@/server/services/assessment-activity/list-counted-commits";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
+import { loadFollowUpReview } from "@/server/services/assessment-follow-ups/load-follow-up-review";
 import { loadAssessmentRecording } from "@/server/services/assessment-recordings/load-assessment-recording";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { AlertBanner } from "@/shared-components/alert-banner";
@@ -62,6 +63,7 @@ export async function AssessmentDetailPanel({
   // Before the start there is no clock to measure against, so nothing is read.
   const isRecordingStarted =
     detail.isRecordingRequired && detail.milestones.startedAt !== null;
+  const isFollowUpStarted = detail.followUp?.startedAt != null;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -117,6 +119,20 @@ export async function AssessmentDetailPanel({
           }
           countedCommitsPromise={
             isRecordingStarted ? listCountedCommits(scope) : Promise.resolve([])
+          }
+          followUpReviewPromise={
+            isFollowUpStarted
+              ? loadFollowUpReview({ ...scope, now: serverNow })
+              : Promise.resolve(null)
+          }
+          followUpRecordingPromise={
+            isFollowUpStarted
+              ? loadAssessmentRecording({
+                  ...scope,
+                  kind: AssessmentRecordingKind.FollowUp,
+                  now: serverNow,
+                })
+              : Promise.resolve(null)
           }
           isManager={isManager}
         />

@@ -17,6 +17,7 @@ import type { AssessmentRecordingCoverage } from "@/server/db/types";
 import {
   findRecordingCoverageStamp,
   loadRecordingPlaybackRows,
+  readRecordingClock,
   signRecordingSegments,
   toRecordingPlaybackTake,
 } from "@/server/services/assessment-recordings/helpers";
@@ -122,12 +123,12 @@ export async function loadAssessmentRecording({
     (segment) => segment.stream === AssessmentRecordingStream.Screen,
   );
 
-  const liveClockWindow = resolveRecordingClockWindow({
-    startedAt: rows.assessment.startedAt,
-    submittedAt: rows.assessment.submittedAt,
-    dueAt: rows.assessment.dueAt,
-    now,
+  const clock = await readRecordingClock({
+    assessment: rows.assessment,
+    kind,
+    database,
   });
+  const liveClockWindow = resolveRecordingClockWindow({ ...clock, now });
   const measured: MeasuredPlayback = stampRow
     ? toStampedPlayback(stampRow)
     : {

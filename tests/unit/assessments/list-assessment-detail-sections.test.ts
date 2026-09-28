@@ -9,7 +9,11 @@ import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-ass
 describe("listAssessmentDetailSections", () => {
   test("shows Recording after Delivered when the attempt records", () => {
     expect(
-      listAssessmentDetailSections({ workbench: null, isRecordingRequired: true }),
+      listAssessmentDetailSections({
+        workbench: null,
+        isRecordingRequired: true,
+        hasFollowUp: false,
+      }),
     ).toEqual([
       AssessmentDetailSection.Delivered,
       AssessmentDetailSection.Recording,
@@ -21,7 +25,22 @@ describe("listAssessmentDetailSections", () => {
       listAssessmentDetailSections({
         workbench: null,
         isRecordingRequired: false,
+        hasFollowUp: false,
       }),
     ).toEqual([AssessmentDetailSection.Delivered]);
+  });
+
+  test("shows Follow-up last when the attempt has one", () => {
+    expect(
+      listAssessmentDetailSections({
+        workbench: null,
+        isRecordingRequired: true,
+        hasFollowUp: true,
+      }),
+    ).toEqual([
+      AssessmentDetailSection.Delivered,
+      AssessmentDetailSection.Recording,
+      AssessmentDetailSection.FollowUp,
+    ]);
   });
 });

@@ -26,6 +26,16 @@ export const ASSESSMENT_FOLLOW_UP_CLOSE_RETRIES = 3;
 /** The content type a follow-up's saved edits are stored under. */
 export const FOLLOW_UP_FINAL_DIFF_CONTENT_TYPE = "text/x-diff";
 
+// Every sheet on the answer board rides in the page payload, so a patch near the
+// byte cap is cut to this many lines; the per-file counts stay exact.
+/** Diff lines the company follow-up sheet renders before the rest are counted as hidden. */
+export const FOLLOW_UP_DIFF_MAX_RENDERED_LINES = 2000;
+
+// The close workflow saves the edits after the follow-up closes, with retries;
+// past this a key still missing reads as lost rather than on its way.
+/** Minutes after a follow-up closes during which its edits read as still being saved. */
+export const FOLLOW_UP_EDITS_CAPTURE_GRACE_MINUTES = 15;
+
 // A take gets twice the time its questions suggest before it is closed unfinished.
 /** How many times the suggested answer time a follow-up take may run. */
 export const ASSESSMENT_FOLLOW_UP_TAKE_LIMIT_MULTIPLIER = 2;

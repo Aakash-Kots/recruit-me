@@ -6,11 +6,13 @@ import {
   ASSESSMENT_TERMINAL_STATUSES,
 } from "@/lib/constants/assessments";
 import {
+  AssessmentDetailSection,
   AssessmentDisclosureVersion,
   AssessmentStatus,
   AssessmentTimeWindowKind,
   DashboardAudience,
 } from "@/lib/enums/assessments";
+import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { buildAssessmentTimeWindow } from "@/lib/helpers/assessments/build-assessment-time-window";
 import { cn } from "@/lib/helpers/common/cn";
@@ -18,7 +20,11 @@ import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgAssessmentRoute,
+  buildOrgAssessmentSectionRoute,
+} from "@/lib/helpers/routes/build-org-route";
+import type { AssessmentFollowUpSummary } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentMetrics,
   AssessmentPullRequestView,
@@ -76,9 +82,31 @@ type DeliveryLineProps = {
   metrics: AssessmentMetrics;
 };
 
+type FollowUpLineProps = {
+  orgSlug: string;
+  assessmentId: string;
+  followUp: AssessmentFollowUpSummary;
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+/** The follow-up's state in one phrase, dated where a date answers "when". */
+function describeFollowUpState(followUp: AssessmentFollowUpSummary): string {
+  switch (followUp.status) {
+    case AssessmentFollowUpStatus.Pending:
+      return `awaiting start, due ${formatCalendarDate(followUp.dueAt)}`;
+    case AssessmentFollowUpStatus.InProgress:
+      return "in progress";
+    case AssessmentFollowUpStatus.Completed:
+      return followUp.startedAt === null || followUp.completedAt === null
+        ? "completed"
+        : `completed in ${formatDurationMs(followUp.completedAt.getTime() - followUp.startedAt.getTime())}`;
+    case AssessmentFollowUpStatus.Expired:
+      return followUp.startedAt === null ? "expired unstarted" : "ran out of time";
+  }
+}
 
 // Leads with the one question the window answers for this status: how long is
 // left, how late it is, or when in the window the work came in.
@@ -227,6 +255,28 @@ function DeliveryLine({ metrics }: DeliveryLineProps) {
   return <p className="text-xs tabular-nums">{parts.join(" · ")}</p>;
 }
 
+function FollowUpLine({ orgSlug, assessmentId, followUp }: FollowUpLineProps) {
+  return (
+    <p className="text-xs">
+      <Link
+        href={buildOrgAssessmentSectionRoute({
+          slug: orgSlug,
+          assessmentId,
+          section: AssessmentDetailSection.FollowUp,
+        })}
+        className="cursor-pointer font-medium hover:underline"
+      >
+        Follow-up
+      </Link>
+      <span className="text-muted-foreground">
+        {" "}
+        · {describeFollowUpState(followUp)} ·{" "}
+        {pluralize(followUp.questionCount, "question")}
+      </span>
+    </p>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -240,9 +290,10 @@ export async function CandidateCurrentAssessment({
   now,
 }: CandidateCurrentAssessmentProps) {
   const { assessment } = reads;
-  const [dashboard, pullRequests] = await Promise.all([
+  const [dashboard, pullRequests, followUp] = await Promise.all([
     reads.dashboard,
     pullRequestsPromise,
+    reads.followUp,
   ]);
   const isClosed =
     ASSESSMENT_TERMINAL_STATUSES.includes(assessment.status) &&
@@ -288,6 +339,13 @@ export async function CandidateCurrentAssessment({
         {metrics.pullRequestCount > 0 || metrics.commitCount > 0 ? (
           <DeliveryLine metrics={metrics} />
         ) : null}
+        {followUp === null ? null : (
+          <FollowUpLine
+            orgSlug={orgSlug}
+            assessmentId={assessment.id}
+            followUp={followUp}
+          />
+        )}
       </div>
 
       <ListBoxFooter>
