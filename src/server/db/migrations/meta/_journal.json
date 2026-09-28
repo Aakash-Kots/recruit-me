@@ -512,6 +512,13 @@
       "when": 1790580342067,
       "tag": "0072_tired_cardiac",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1790581372648,
+      "tag": "0073_naive_lockjaw",
+      "breakpoints": true
     }
   ]
 }

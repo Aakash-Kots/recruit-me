@@ -145,6 +145,11 @@ export const organizationRoleEnum = pgEnum("organization_role", [
 // surface with different risk is what would justify granularity.
 export const platformRoleEnum = pgEnum("platform_role", ["member", "admin"]);
 
+export const userPrimaryIntentEnum = pgEnum("user_primary_intent", [
+  "hiring",
+  "assessment",
+]);
+
 export const githubImportBatchStatusEnum = pgEnum(
   "github_import_batch_status",
   ["pending", "running", "completed", "failed"],
@@ -534,6 +539,10 @@ export const user = pgTable("user", {
   platformRole: platformRoleEnum("platform_role")
     .notNull()
     .default(PlatformRole.Member),
+  // Also kept off Better Auth for the same reason; null until the account
+  // answers the /welcome picker or joins a workspace, which infers hiring.
+  primaryIntent: userPrimaryIntentEnum("primary_intent"),
+  onboardingTourDismissedAt: timestamp("onboarding_tour_dismissed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
