@@ -1,15 +1,28 @@
 "use client";
 
 import { Pause, Play, VideoCameraSlash } from "@phosphor-icons/react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
-import { ASSESSMENT_RECORDING_SIGNED_URL_REFRESH_MARGIN_MS } from "@/lib/constants/assessment-recordings";
 import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  ASSESSMENT_RECORDING_SIGNED_URL_REFRESH_MARGIN_MS,
+  RECORDING_MARKER_KIND_LABELS,
+} from "@/lib/constants/assessment-recordings";
+import {
+  RecordingMarkerKind,
   RecordingPlaybackSpeed,
   RecordingPlayerMode,
 } from "@/lib/enums/assessment-recordings";
+import { RecordingSeekContext } from "@/hooks/use-recording-seek";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { SegmentedControlSelection } from "@/lib/enums/segmented-control";
+import { positionOnRecordingClock } from "@/lib/helpers/assessment-recordings/position-on-recording-clock";
 import { resolveRecordingSeek } from "@/lib/helpers/assessment-recordings/resolve-recording-seek";
+import { cn } from "@/lib/helpers/common/cn";
 import { formatCountdown } from "@/lib/helpers/common/format-countdown";
 import type { ActionResult } from "@/lib/types/api";
 import type {
@@ -34,6 +47,8 @@ type RecordingPlayerProps = {
   markers?: readonly RecordingMarker[];
   /** Re-signs every segment, called before the current batch of URLs lapses. */
   signSegmentUrls: () => Promise<ActionResult<RecordingSegmentUrls>>;
+  /** Content under the controls, which can move the playhead through `useRecordingSeek`. */
+  children?: ReactNode;
 };
 
 // The URL is captured when the segment activates, so a refreshed batch of URLs
@@ -61,6 +76,11 @@ type RecordingTimelineProps = {
   onSeek: (atMs: number) => void;
 };
 
+type RecordingLegendProps = {
+  markers: readonly RecordingMarker[];
+  hasGaps: boolean;
+};
+
 type PlaybackControlsProps = {
   clockWindow: RecordingSpan;
   playheadMs: number;
@@ -80,6 +100,13 @@ const SPEED_LABELS: Record<RecordingPlaybackSpeed, string> = {
   [RecordingPlaybackSpeed.OneAndHalf]: "1.5×",
   [RecordingPlaybackSpeed.Double]: "2×",
   [RecordingPlaybackSpeed.Quadruple]: "4×",
+};
+
+// Purple sits apart from the turquoise track, so prompts and commits read as two
+// sources at a glance.
+const MARKER_KIND_CLASSES: Record<RecordingMarkerKind, string> = {
+  [RecordingMarkerKind.Commit]: "bg-foreground/70",
+  [RecordingMarkerKind.Prompt]: "bg-status-purple",
 };
 
 // Two clocks never agree to the frame; past this the camera is visibly out of
@@ -169,7 +196,7 @@ function RecordingTimeline({
   const windowStartMs = clockWindow.startedAt.getTime();
   const windowMs = Math.max(1, clockWindow.endedAt.getTime() - windowStartMs);
   const toPercent = (atMs: number) =>
-    `${Math.min(100, Math.max(0, ((atMs - windowStartMs) / windowMs) * 100))}%`;
+    `${positionOnRecordingClock({ clockWindow, atMs })}%`;
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -200,7 +227,10 @@ function RecordingTimeline({
         <span
           key={`${marker.at.getTime()}-${marker.label}`}
           title={marker.label}
-          className="bg-foreground/60 absolute inset-y-0 w-0.5 -translate-x-1/2"
+          className={cn(
+            "absolute inset-y-0 w-0.5 -translate-x-1/2",
+            MARKER_KIND_CLASSES[marker.kind],
+          )}
           style={{ left: toPercent(marker.at.getTime()) }}
         />
       ))}
@@ -210,6 +240,34 @@ function RecordingTimeline({
         style={{ left: toPercent(playheadMs) }}
       />
     </button>
+  );
+}
+
+/** A key to the timeline, naming only the kinds of mark it actually carries. */
+function RecordingLegend({ markers, hasGaps }: RecordingLegendProps) {
+  const kinds = Object.values(RecordingMarkerKind).filter((kind) =>
+    markers.some((marker) => marker.kind === kind),
+  );
+  if (kinds.length === 0 && !hasGaps) return null;
+
+  return (
+    <ul className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+      {kinds.map((kind) => (
+        <li key={kind} className="flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className={cn("h-3 w-0.5 rounded-full", MARKER_KIND_CLASSES[kind])}
+          />
+          {RECORDING_MARKER_KIND_LABELS[kind]}
+        </li>
+      ))}
+      {hasGaps ? (
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden className="bg-muted h-3 w-3 rounded-sm border" />
+          Not recorded
+        </li>
+      ) : null}
+    </ul>
   );
 }
 
@@ -283,6 +341,7 @@ export function RecordingPlayer({
   mode,
   markers = [],
   signSegmentUrls,
+  children,
 }: RecordingPlayerProps) {
   const { clockWindow, screenSegments, coverage } = playback;
   const [refreshedUrls, setRefreshedUrls] =
@@ -443,6 +502,8 @@ export function RecordingPlayer({
         onSeek={seekTo}
         onSpeedChange={handleSpeedChange}
       />
+      <RecordingLegend markers={markers} hasGaps={coverage.gaps.length > 0} />
+      <RecordingSeekContext value={seekTo}>{children}</RecordingSeekContext>
     </div>
   );
 }

@@ -1,0 +1,235 @@
+import { describe, expect, test } from "vitest";
+import {
+  AssessmentRecordingKind,
+  AssessmentRecordingStream,
+  RecordingGapReason,
+} from "@/lib/enums/assessment-recordings";
+import {
+  AssessmentAnswerCardVariant,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import { StatusTone } from "@/lib/enums/status";
+import { describeRecordingCoverage } from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
+import type {
+  AssessmentRecordingPlayback,
+  RecordingGapView,
+} from "@/lib/types/assessment-recordings";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+const windowStartMs = Date.parse("2026-01-01T10:00:00.000Z");
+const MINUTE_MS = 60_000;
+const WINDOW_MS = 100 * MINUTE_MS;
+
+function at(minute: number): Date {
+  return new Date(windowStartMs + minute * MINUTE_MS);
+}
+
+function playbackCovering(
+  coveredMs: number,
+  segmentCount = 1,
+): AssessmentRecordingPlayback {
+  return {
+    kind: AssessmentRecordingKind.WorkSession,
+    clockWindow: { startedAt: at(0), endedAt: at(100) },
+    takes: [],
+    screenSegments: Array.from({ length: segmentCount }, (_, index) => ({
+      id: `segment-${index}`,
+      recordingId: "take-1",
+      stream: AssessmentRecordingStream.Screen,
+      startedAt: at(index),
+      endedAt: at(index + 1),
+      mimeType: "video/webm",
+    })),
+    cameraSegments: [],
+    urls: { signedUrls: {}, expiresAt: at(200) },
+    coverage: {
+      windowMs: WINDOW_MS,
+      coveredMs,
+      coverageRatio: coveredMs / WINDOW_MS,
+      gaps: [],
+    },
+  };
+}
+
+function gapOf(reason: RecordingGapReason): RecordingGapView {
+  return {
+    startedAt: at(10),
+    endedAt: at(11),
+    durationMs: MINUTE_MS,
+    reason,
+  };
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("describeRecordingCoverage", () => {
+  test("waits on the start before the candidate begins", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Ready,
+        startedAt: null,
+        playback: null,
+        gaps: [],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Pending,
+      pill: { tone: StatusTone.Gray, label: "Not started" },
+    });
+  });
+
+  test("says nothing was recorded when an unstarted attempt ends", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Expired,
+        startedAt: null,
+        playback: null,
+        gaps: [],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Pending,
+      pill: { tone: StatusTone.Gray, label: "Not recorded" },
+    });
+  });
+
+  test("reads as live while the first segments upload", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.InProgress,
+        startedAt: at(0),
+        playback: playbackCovering(0, 0),
+        gaps: [],
+        isUploadWindowOpen: true,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Pending,
+      pill: { tone: StatusTone.Green, label: "Live" },
+    });
+  });
+
+  test("reads as uploading after submission with no segments yet", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(0, 0),
+        gaps: [],
+        isUploadWindowOpen: true,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Pending,
+      pill: { tone: StatusTone.Amber, label: "Uploading" },
+    });
+  });
+
+  test("reads as no recording once uploads close with nothing landed", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(0, 0),
+        gaps: [],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Pending,
+      pill: { tone: StatusTone.Red, label: "No recording" },
+    });
+  });
+
+  test("reads a live recording's share so far", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.InProgress,
+        startedAt: at(0),
+        playback: playbackCovering(50 * MINUTE_MS),
+        gaps: [gapOf(RecordingGapReason.ShareStopped)],
+        isUploadWindowOpen: true,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Content,
+      pill: { tone: StatusTone.Green, label: "Live" },
+      answer: "Recorded 50% so far",
+    });
+  });
+
+  test("reads a gapless recording as complete", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(WINDOW_MS),
+        gaps: [],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      pill: { tone: StatusTone.Purple, label: "Complete" },
+      answer: "Recorded 100% of the clock",
+      gapCount: 0,
+    });
+  });
+
+  test("counts gaps at the partial boundary as amber", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(90 * MINUTE_MS),
+        gaps: [
+          gapOf(RecordingGapReason.ShareStopped),
+          gapOf(RecordingGapReason.PageClosed),
+        ],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      pill: { tone: StatusTone.Amber, label: "2 gaps" },
+      gapCount: 2,
+    });
+  });
+
+  test("reads coverage below the boundary as partial", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(89 * MINUTE_MS),
+        gaps: [gapOf(RecordingGapReason.ShareStopped)],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({ pill: { tone: StatusTone.Red, label: "Partial" } });
+  });
+
+  test("floors the share so a near-full recording never reads as 100%", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(WINDOW_MS - 1_000),
+        gaps: [gapOf(RecordingGapReason.NotUploaded)],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({ percent: 99, answer: "Recorded 99% of the clock" });
+  });
+
+  test("leaves the stretch still uploading out of the gap count", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: playbackCovering(99 * MINUTE_MS),
+        gaps: [gapOf(RecordingGapReason.StillUploading)],
+        isUploadWindowOpen: true,
+      }),
+    ).toMatchObject({
+      pill: { tone: StatusTone.Purple, label: "Complete" },
+      gapCount: 0,
+      isStillUploading: true,
+    });
+  });
+});

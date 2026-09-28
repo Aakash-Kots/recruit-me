@@ -261,6 +261,7 @@ export enum AssessmentTimeWindowKind {
 export enum AssessmentDetailSection {
   Delivered = "delivered",
   WorkingWithAi = "working-with-ai",
+  Recording = "recording",
   /** The eval band above the board, whose sheet is also keyed by the eval. */
   Evals = "evals",
 }

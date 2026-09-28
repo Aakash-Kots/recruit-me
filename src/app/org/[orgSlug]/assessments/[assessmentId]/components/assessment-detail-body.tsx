@@ -8,6 +8,8 @@ import { AssessmentEvalBand } from "@/app/org/[orgSlug]/assessments/[assessmentI
 import { AssessmentEvalDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-detail";
 import { EvalRerunProvider } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
+import { AssessmentRecordingDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-detail";
+import { AssessmentRecordingCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-section";
 import { AssessmentEvidenceTabs } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-evidence-tabs";
 import { AssessmentSectionSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-section-sheet";
 import {
@@ -19,11 +21,16 @@ import {
   ASSESSMENT_LIVE_STATUSES,
 } from "@/lib/constants/assessments";
 import {
+  AssessmentAnswerCardVariant,
   AssessmentDetailSection,
   AssessmentEvidenceTab,
   AssessmentView,
   DashboardAudience,
 } from "@/lib/enums/assessments";
+import { buildRecordingMarkers } from "@/lib/helpers/assessment-recordings/build-recording-markers";
+import { describeRecordingCoverage } from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
+import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
+import { listRecordingGaps } from "@/lib/helpers/assessment-recordings/list-recording-gaps";
 import { buildAssessmentTimeWindow } from "@/lib/helpers/assessments/build-assessment-time-window";
 import { describeDelivery } from "@/lib/helpers/assessments/describe-delivery";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
@@ -31,6 +38,10 @@ import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-ass
 import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available-workbench";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentEvalBoard } from "@/lib/types/assessment-evals";
+import type {
+  AssessmentRecordingPlayback,
+  RecordingCommitView,
+} from "@/lib/types/assessment-recordings";
 import type {
   AssessmentBusinessDetail,
   AssessmentDashboard,
@@ -59,7 +70,18 @@ type AssessmentDetailBodyProps = {
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
   roleAssessmentPromise: Promise<RoleAssessmentDetail>;
   evalsPromise: Promise<AssessmentEvalBoard>;
+  recordingPromise: Promise<AssessmentRecordingPlayback | null>;
+  countedCommitsPromise: Promise<RecordingCommitView[]>;
   isManager: boolean;
+};
+
+type RecordingEntryInput = {
+  organizationId: string;
+  detail: AssessmentBusinessDetail;
+  recording: AssessmentRecordingPlayback | null;
+  countedCommits: readonly RecordingCommitView[];
+  workbench: AvailableWorkbenchDisclosure | null;
+  now: Date;
 };
 
 type EvidenceSectionProps = {
@@ -87,6 +109,71 @@ type SignalsPanelProps = {
   dashboard: AssessmentDashboard;
   workbench: AvailableWorkbenchDisclosure | null;
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// A card still waiting has nothing to replay, so only a recording with some
+// footage opens a sheet.
+function buildRecordingEntry({
+  organizationId,
+  detail,
+  recording,
+  countedCommits,
+  workbench,
+  now,
+}: RecordingEntryInput): AnswerBoardEntry {
+  const isUploadWindowOpen = isRecordingUploadWindowOpen({
+    assessmentStatus: detail.status,
+    submittedAt: detail.milestones.submittedAt,
+    now,
+  });
+  const gaps =
+    recording === null
+      ? []
+      : listRecordingGaps({
+          gaps: recording.coverage.gaps,
+          takes: recording.takes,
+          clockWindow: recording.clockWindow,
+          isUploadWindowOpen,
+        });
+  const reading = describeRecordingCoverage({
+    status: detail.status,
+    startedAt: detail.milestones.startedAt,
+    playback: recording,
+    gaps,
+    isUploadWindowOpen,
+  });
+
+  return {
+    section: AssessmentDetailSection.Recording,
+    card: (
+      <AssessmentRecordingCard
+        reading={reading}
+        gaps={gaps}
+        displayTimeZone={detail.displayTimeZone}
+      />
+    ),
+    detail:
+      recording === null ||
+      reading.variant === AssessmentAnswerCardVariant.Pending ? null : (
+        <AssessmentRecordingDetail
+          organizationId={organizationId}
+          assessmentId={detail.id}
+          playback={recording}
+          reading={reading}
+          markers={buildRecordingMarkers({
+            commits: countedCommits,
+            prompts: workbench?.prompts ?? [],
+            clockWindow: recording.clockWindow,
+          })}
+          gaps={gaps}
+          displayTimeZone={detail.displayTimeZone}
+        />
+      ),
+  };
+}
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -223,17 +310,31 @@ export async function AssessmentDetailBody({
   pullRequestsPromise,
   roleAssessmentPromise,
   evalsPromise,
+  recordingPromise,
+  countedCommitsPromise,
   isManager,
 }: AssessmentDetailBodyProps) {
-  const [dashboard, pullRequests, roleAssessment, evalBoard] = await Promise.all([
+  const [
+    dashboard,
+    pullRequests,
+    roleAssessment,
+    evalBoard,
+    recording,
+    countedCommits,
+  ] = await Promise.all([
     dashboardPromise,
     pullRequestsPromise,
     roleAssessmentPromise,
     evalsPromise,
+    recordingPromise,
+    countedCommitsPromise,
   ]);
   const now = new Date();
   const workbench = pickAvailableWorkbench(dashboard);
-  const sections = listAssessmentDetailSections({ workbench });
+  const sections = listAssessmentDetailSections({
+    workbench,
+    isRecordingRequired: detail.isRecordingRequired,
+  });
   // Drafts are left out, as they are from every pull request count.
   const timeWindow = buildAssessmentTimeWindow({
     assessment: {
@@ -310,6 +411,18 @@ export async function AssessmentDetailBody({
               ),
           },
         ] satisfies AnswerBoardEntry[])
+      : []),
+    ...(sections.includes(AssessmentDetailSection.Recording)
+      ? [
+          buildRecordingEntry({
+            organizationId,
+            detail,
+            recording,
+            countedCommits,
+            workbench,
+            now,
+          }),
+        ]
       : []),
   ];
   return (

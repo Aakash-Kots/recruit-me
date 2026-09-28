@@ -749,6 +749,7 @@ export const INSTRUMENTED_ASSESSMENT_ENVIRONMENTS: readonly AssessmentEnvironmen
 export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, string> = {
   [AssessmentDetailSection.Delivered]: "Delivered",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
+  [AssessmentDetailSection.Recording]: "Recording",
   [AssessmentDetailSection.Evals]: "Evals",
 };
 

@@ -3,6 +3,8 @@ import {
   AssessmentRecordingEndReason,
   DisplayMonitorTypeSurfaces,
   DisplaySurface,
+  RecordingGapReason,
+  RecordingMarkerKind,
 } from "@/lib/enums/assessment-recordings";
 import type {
   AssessmentRecordingConsent,
@@ -174,3 +176,28 @@ export const ASSESSMENT_RECORDING_CONSENTS: readonly AssessmentRecordingConsent[
 /** The recording consent a candidate accepting today agrees to. */
 export const ASSESSMENT_RECORDING_CONSENT_VERSION =
   AssessmentRecordingConsentVersion.V1;
+
+// Worded for the hiring team, unlike the interruption titles the candidate sees.
+/** What a reviewer is told about a gap in the recording, keyed by why it is there. */
+export const RECORDING_GAP_REASON_LABELS: Record<RecordingGapReason, string> = {
+  [RecordingGapReason.BeforeFirstTake]: "Before recording began",
+  [RecordingGapReason.ShareStopped]: "Screen share stopped",
+  [RecordingGapReason.DeviceLost]: "Microphone disconnected",
+  [RecordingGapReason.PageClosed]: "Page reloaded",
+  [RecordingGapReason.NotUploaded]: "Upload missing",
+  [RecordingGapReason.StillUploading]: "Still uploading",
+};
+
+/** Display copy for each kind of marker on the recording timeline. */
+export const RECORDING_MARKER_KIND_LABELS: Record<RecordingMarkerKind, string> = {
+  [RecordingMarkerKind.Commit]: "Commit",
+  [RecordingMarkerKind.Prompt]: "Prompt",
+};
+
+/** Share of the clock below which a recording with gaps reads as partial rather than gappy. */
+export const ASSESSMENT_RECORDING_PARTIAL_COVERAGE_RATIO = 0.9;
+
+// Landing exactly on the gap shows only the last frame before it; a few seconds
+// earlier shows what the candidate was doing as it happened.
+/** How far before a gap's start jumping to it lands, in milliseconds. */
+export const ASSESSMENT_RECORDING_GAP_JUMP_LEAD_MS = 5_000;

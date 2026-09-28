@@ -6,9 +6,16 @@ import type {
   AssessmentRecordingStatus,
   AssessmentRecordingStream,
   RecorderStatus,
+  RecordingGapReason,
+  RecordingMarkerKind,
 } from "@/lib/enums/assessment-recordings";
-import type { AssessmentStatus } from "@/lib/enums/assessments";
+import type {
+  AssessmentAnswerCardVariant,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import type { EndAssessmentRecordingInput } from "@/lib/schemas";
+import type { AssessmentSectionPill } from "@/lib/types/assessments";
+import type { WorkbenchPromptView } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -115,10 +122,83 @@ export type AssessmentRecordingPlayback = {
   coverage: RecordingCoverage;
 };
 
+/** Moves a recording player's playhead to an instant, in epoch milliseconds. */
+export type RecordingSeek = (atMs: number) => void;
+
 /** A labelled instant the player pins to its timeline. */
 export type RecordingMarker = {
+  kind: RecordingMarkerKind;
   at: Date;
   label: string;
+};
+
+/** Input to placing an instant on a recording's clock window. */
+export type PositionOnRecordingClockInput = {
+  clockWindow: RecordingSpan;
+  atMs: number;
+};
+
+/** One gap in a recording, with why it is there. */
+export type RecordingGapView = {
+  startedAt: Date;
+  endedAt: Date;
+  durationMs: number;
+  reason: RecordingGapReason;
+};
+
+/** Input to explaining each gap in a recording from the takes around it. */
+export type ListRecordingGapsInput = {
+  gaps: readonly RecordingSpan[];
+  /** Every take of the recording, sorted by start. */
+  takes: readonly RecordingPlaybackTake[];
+  clockWindow: RecordingSpan;
+  isUploadWindowOpen: boolean;
+};
+
+/** One counted candidate commit as the recording timeline marks it. */
+export type RecordingCommitView = {
+  sha: string;
+  summary: string;
+  committedAt: Date;
+};
+
+/** Input to building the recording timeline's markers from commits and prompts. */
+export type BuildRecordingMarkersInput = {
+  commits: readonly RecordingCommitView[];
+  prompts: readonly Pick<WorkbenchPromptView, "occurredAt" | "text">[];
+  clockWindow: RecordingSpan;
+};
+
+/** The recording card's answer: a waiting line, or the coverage it can report. */
+export type RecordingCoverageReading =
+  | {
+      variant: AssessmentAnswerCardVariant.Pending;
+      pill: AssessmentSectionPill;
+      note: string;
+    }
+  | {
+      variant: AssessmentAnswerCardVariant.Content;
+      pill: AssessmentSectionPill;
+      answer: string;
+      /** Covered share of the clock as a whole percentage, floored. */
+      percent: number;
+      clockWindow: RecordingSpan;
+      recordedMs: number;
+      windowMs: number;
+      /** Gaps a reviewer should know about; the trailing stretch still uploading is not one. */
+      gapCount: number;
+      isStillUploading: boolean;
+    };
+
+/** Input to describing a recording's coverage for the answer card. */
+export type DescribeRecordingCoverageInput = {
+  status: AssessmentStatus;
+  /** When the candidate pressed Start; null before they did. */
+  startedAt: Date | null;
+  /** Null when nothing was loaded because the attempt never started. */
+  playback: AssessmentRecordingPlayback | null;
+  gaps: readonly RecordingGapView[];
+  isUploadWindowOpen: boolean;
 };
 
 /** What a browser offers for capture and recording, read once before Start. */
