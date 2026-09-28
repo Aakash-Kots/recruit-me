@@ -47,7 +47,10 @@ import {
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
 } from "@/lib/constants/assessment-evals";
-import { CODE_REVIEW_MAX_CITATION_LINES } from "@/lib/constants/code-review";
+import {
+  CODE_REVIEW_ERROR_TAIL_CHARS,
+  CODE_REVIEW_MAX_CITATION_LINES,
+} from "@/lib/constants/code-review";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
@@ -107,6 +110,7 @@ import {
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import { ChunkType } from "@/lib/enums/chunks";
+import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import {
   ClaudeHookEventName,
   HarnessHookTransport,
@@ -1833,6 +1837,57 @@ export const codeQualityAgentOutputSchema = buildEvalJudgeOutputSchema({
 });
 export type CodeQualityAgentOutput = z.infer<
   typeof codeQualityAgentOutputSchema
+>;
+
+// The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
+// inline config text gets `{env:}` expansion and the brief must never trigger it.
+/** The job the server writes into a slot, which the reviewer runner reads first. */
+export const codeReviewJobSchema = z.object({
+  runId: z.string().min(1),
+  attempt: z.number().int().min(1),
+  baselineSha: z.string().min(1),
+  headSha: z.string().min(1),
+  userPrompt: z.string().min(1),
+  outputJsonSchema: z.record(z.string(), z.unknown()),
+  maxSteps: z.number().int().min(1),
+  deadlineAt: z.iso.datetime(),
+});
+export type CodeReviewJob = z.infer<typeof codeReviewJobSchema>;
+
+// `output` is the agent's last answer, parsed or not; the server parses and
+// verifies it again, and its answer is final.
+/** A completed slot's answer and the session stats the server stores beside it. */
+export const codeReviewSlotReportSchema = z.object({
+  output: z.unknown(),
+  attempts: z.number().int().min(1),
+  steps: z.number().int().min(0),
+  wasCapped: z.boolean(),
+  openedPaths: z.array(z.string()),
+  scopePaths: z.array(z.string()),
+  mergeBaseSha: z.string().min(1),
+});
+export type CodeReviewSlotReport = z.infer<typeof codeReviewSlotReportSchema>;
+
+/** Each cited path's content at head and its changed lines, keyed by path. */
+export const codeReviewCitedFilesSchema = z.record(
+  z.string(),
+  z.object({
+    content: z.string(),
+    changedRanges: z.array(
+      z.object({ start: z.number().int().min(1), end: z.number().int().min(1) }),
+    ),
+  }),
+);
+export type CodeReviewCitedFiles = z.infer<typeof codeReviewCitedFilesSchema>;
+
+/** How a slot ended, written last so its presence means the other files are final. */
+export const codeReviewSlotOutcomeFileSchema = z.object({
+  outcome: z.enum(CodeReviewSlotOutcome),
+  error: z.string().max(CODE_REVIEW_ERROR_TAIL_CHARS).nullable(),
+  finishedAt: z.iso.datetime(),
+});
+export type CodeReviewSlotOutcomeFile = z.infer<
+  typeof codeReviewSlotOutcomeFileSchema
 >;
 
 /** An evidence key copied from a row the judge was shown, such as `C:<sha>` or `P:3`. */

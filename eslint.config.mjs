@@ -51,6 +51,7 @@ const eslintConfig = defineConfig([
     ".worktrees/**",
     // Its own package with its own deps; it never resolves the app's aliases.
     "sandbox-daemon/**",
+    "reviewer-runner/**",
     "report/**",
     // Minified pdf.js runtime assets, copied out of node_modules by postinstall.
     "public/pdfjs/**",

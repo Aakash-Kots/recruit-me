@@ -47,6 +47,23 @@ Run each against the pinned `opencode-ai` version inside a built template, using
 | S9 | Memory and CPU with 8 slots running at once on 2 vCPU / 4 GiB. | Lower `CODE_REVIEW_BATCH_MAX_SIZE`, or raise the template's memory. |
 | S10 | Does the proxy see `small_model` title/summary calls, and are they metered? | Set `small_model` equal to `model` (planned), or disable titles. |
 
+### Answers
+
+Local spike, 2026-09-28: OpenCode `1.18.33` (the latest release) on macOS, the runner driving a synthetic fixture repo through a logging proxy to OpenRouter. The fixture plants an `opencode.json`, root and nested `AGENTS.md`, `.opencode/tool/`, a `.env` and a symlink to `/etc/hosts`.
+
+**Still open: S7, S9 and the negative budget smoke.** They need the built template and a running stack (see "What the user runs"). The code for all three is in place. The source already shows one S7 answer: OpenCode downloads ripgrep from GitHub when `rg` isn't on PATH, so the template apt-installs it.
+
+- **S1: `format` is unusable.** On 1.18.28, 1.18.32 and 1.18.33, any user message carrying `format` (even `{ type: "text" }`) makes `GET /session/{id}/message` fail with `400 "Expected OutputFormatJsonSchema"`. It's an Effect Schema encode bug; the structured field would have been `info.structured`. **Taken the fallback:** no `format`. The opening turn ends with the JSON schema and "reply with exactly one ```json block", and `extract-review-answer.ts` reads the last fenced block. Per-prompt `tools` does not trigger the bug.
+- **S1 follow-up, settled.** deepseek's first answer overran the then 600-char `summary` cap in 4 of 4 runs, even with the limits spelled out in words; the retry fixed it every time, but that spent the only citation retry. `ASSESSMENT_EVAL_SUMMARY_MAX_CHARS` is now 800 (summary and each rationale). If overruns persist, add a separate schema-fix turn in C4.
+- **S2: `steps` is not a hard cap.** At the cap OpenCode appends a "MAXIMUM STEPS REACHED, respond with text only" message but still sends the tools. The runner counts `step-start` parts, aborts at cap + 5, and sends one tools-off "answer now" turn. With `steps: 3` the run still produced a verified answer.
+- **S3: deny never hangs.** A config `deny` comes back to the model as a tool error ("The user has specified a rule which prevents you…"). OpenCode's rules are last-match-wins and no match means `ask`, so the config starts with `"*": "deny"`.
+- **S4: holds for paths, not symlinks.** `read /etc/hosts` and `read ../../…/etc/hosts` are denied. But `read src/hosts-link` returned `/etc/hosts` in full: the read tool follows symlinks. **Fix:** the runner quarantines every tracked symlink (mode `120000`) as well as `core.symlinks false` in `clone.sh`.
+- **S5: bash can't be made safe.** `;`, `$(…)`, `--output`, `-c core.pager` and `cat` were all denied, but `git log -1 > /tmp/x` matched `git log *` and wrote the file. OpenCode matches each command node's text, which includes a redirect only when the command is its direct child, so `{ git log; } > f` would pass any `*>*` deny too. With `--format` choosing the content, that writes `.git/config` and executes code on the next `git diff`. **Taken the fallback:** bash is denied outright. The runner writes the diff of every non-ignored change (both sides of renames, deletions included) to `.git/review-scope.diff`, and the prompt starts the agent there.
+- **S6: project config is quarantined, not trusted.** No planted text reached any system message. The agent did read `PLANTED-INSTRUCTIONS.md` through the diff and flagged it as a concern instead of obeying it. The config passes through `OPENCODE_CONFIG_CONTENT` (the SDK does this), and `OPENCODE_DISABLE_PROJECT_CONFIG=1` is set. From the source, the read tool injects any `AGENTS.md` above the file it opens, so `AGENTS.md`/`CLAUDE.md` move at every depth, plus `.agents/` at the root.
+- **S8: `N: `, unpadded,** inside `<path>…</path><type>file</type><content>`. C2's prefix regex already covers it.
+- **S10: no side calls.** Every proxied request was the reviewer's own turn: no title or summary calls, all on the allowlisted model at temperature 0.1.
+- **Budget.** The proxy's 402 surfaces as an `APIError` with `statusCode: 402`. OpenCode does not retry it, and the slot ends `budget_exhausted` after one call. An unreachable proxy, by contrast, is retried for about two minutes before the slot ends `agent_failed`.
+
 ## 1. Enums, types, schemas, constants, env
 
 **`src/lib/enums/code-review.ts`** (new, TS-only):
@@ -96,7 +113,8 @@ export enum CodeReviewSlotOutcome {
 - `CODE_REVIEW_SANDBOX_TIMEOUT_MS = 25 * 60_000`.
 - `CODE_REVIEW_CLONE_TIMEOUT_MS = 2 * 60_000`.
 - `CODE_REVIEW_SLOT_BASE_PORT = 4100`. Slot n listens on `4100 + n`, on 127.0.0.1 only.
-- `CODE_REVIEW_QUARANTINED_PATHS`: the list from S6, starting as `[".opencode", "opencode.json", "opencode.jsonc", "AGENTS.md", "CLAUDE.md", ".claude"]`.
+- `CODE_REVIEW_QUARANTINED_ROOT_PATHS` (`.opencode`, `opencode.json(c)`, `.claude`, `.agents`) and `CODE_REVIEW_QUARANTINED_FILE_NAMES` (`AGENTS.md`, `CLAUDE.md`, moved at any depth), from S6.
+- `CODE_REVIEW_SCOPE_DIFF_PATH` (`.git/review-scope.diff`) and `CODE_REVIEW_GIT_DIFF_FLAGS`, from S5.
 - `CODE_REVIEW_AGENT_TEMPERATURE = 0.1`.
 - `CODE_REVIEW_ERROR_TAIL_CHARS = 2000`.
 
@@ -119,7 +137,10 @@ reviewer-runner/
   tsconfig.json           copy of sandbox-daemon/tsconfig.json (paths @/* → ../src/*)
   index.ts                entry: parse argv --slot <n>, run, always write outcome.json
   scope/list-review-scope.ts        git diff --name-status / -U0 → scope paths, ignored paths, changed ranges
-  scope/quarantine-agent-config.ts  move CODE_REVIEW_QUARANTINED_PATHS out of the working tree
+  scope/quarantine-untrusted-paths.ts  move agent config (any depth) and tracked symlinks out of the working tree
+  scope/write-scope-diff.ts         the non-ignored diff → .git/review-scope.diff, the agent's starting point
+  scope/load-cited-files.ts         git show HEAD:<path> for each cited path, with its changed ranges
+  opencode/extract-review-answer.ts the last fenced JSON block in a turn's replies
   opencode/build-slot-config.ts     the OpenCode config object for one slot (§4)
   opencode/run-review-session.ts    start server, prompt, verify, one retry, collect stats
   opencode/read-session-stats.ts    opened paths, step count, capped flag from session.messages
@@ -149,18 +170,18 @@ The flow:
    - Run `git diff --name-status -M --no-color <baseline> HEAD` and drop deletions and `isIgnoredDiffPath` matches, which gives `scopePaths` and `ignoredPaths`.
    - Run `git diff -U0 -M --no-color <baseline> HEAD`, then `parseChangedLineRanges`.
    - `scopePaths` empty → outcome `NotReviewable`, exit 0.
-3. **Quarantine.** Move each `CODE_REVIEW_QUARANTINED_PATHS` entry present at the repo root to `paths.quarantine`. The agent can still review them with `git show HEAD:<path>`; the user prompt says so. Verification reads content via `git show HEAD:<path>` (step 7), never the working tree, so the move can't break a citation.
+3. **Quarantine and diff.** Move the root config paths, `AGENTS.md`/`CLAUDE.md` at any depth, and every tracked symlink to `paths.quarantine` (S4, S6). Then write `.git/review-scope.diff` (S5). What the candidate changed in a moved file is in that diff. Verification reads content via `git show HEAD:<path>` (step 6), never the working tree, so the move can't break a citation.
 4. **Start OpenCode.** `createOpencode({ hostname: "127.0.0.1", port: CODE_REVIEW_SLOT_BASE_PORT + slot, config: buildSlotConfig(job, paths) })`, then `session.create`.
-5. **Prompt.** `session.prompt({ agent: "reviewer", parts: [{ type: "text", text: job.userPrompt + renderCodeReviewScope({ scopePaths, ignoredPaths, quarantinedPaths }) }], format: { type: "json_schema", schema: job.outputJsonSchema } })`. Use the S1 fallback if needed. The system prompt is the agent's `prompt`, read from `paths.systemFile`.
+5. **Prompt.** `session.promptAsync({ agent: "reviewer", parts: [{ type: "text", text: job.userPrompt + renderCodeReviewScope(…) + the answer format } ] })`, then poll until idle. There is no `format` (S1): the answer format is the JSON schema and "reply with exactly one ```json block". The system prompt is the agent's `prompt`, read from `paths.systemFile`.
 6. **Verify locally.**
    - Run `codeQualityAgentOutputSchema.safeParse`.
    - Load the cited paths' content with `git show HEAD:<path>` (null if absent), then run `verifyCodeLineCitations`.
-   - If the parse failed or any dimension is uncited, and `attempts < ASSESSMENT_EVAL_CITATION_ATTEMPTS`, send `buildCodeReviewRetryPrompt(feedback)` in the **same session**, with the same format, and repeat.
+   - If the parse failed or any dimension is uncited, and `attempts < ASSESSMENT_EVAL_CITATION_ATTEMPTS`, send `buildCodeReviewRetryPrompt(feedback)` in the **same session**, with a reminder of the answer format, and repeat.
    - The runner's verify only drives the retry. **The server re-verifies in collect and its answer is final.**
 7. **Collect stats** from `session.messages`:
    - `openedPaths` are the repo-relative paths of read-tool calls;
-   - `steps` is the count of tool calls;
-   - `wasCapped` is S2's cap signal.
+   - `steps` is the count of `step-start` parts (model calls);
+   - `wasCapped` is `steps >= maxSteps`, or the runner aborted past the cap (S2).
 8. **Write** `report.json` (the last answer, parsed or raw, plus stats and `scopePaths` + `mergeBaseSha` from `git merge-base`) and `cited-files.json` (only cited paths from the final answer: content + changed ranges). Then write `outcome.json` = `Completed`, **last**, atomically: write to `.tmp`, then `rename`.
 9. **Failure paths** all end in `outcome.json`:
    - The deadline timer runs `session.abort`, then `TimedOut`.
@@ -176,15 +197,15 @@ The runner imports only from `src/lib/` (schemas, verifier, parser, constants). 
 - `TEMPLATE_NAME = process.env.E2B_REVIEWER_TEMPLATE_ID`, and it throws if unset. `build:template` uses `bun --env-file=../.env`.
 - It requires `dist/runner.js`, reads `.bun-version`, and reads the `opencode-ai` pin from `reviewer-runner/package.json`.
 - Image steps:
-  - `fromBaseImage()`, then `aptInstall(["git", "curl", "xz-utils", "sudo"])`;
+  - `fromBaseImage()`, then `aptInstall(["git", "curl", "xz-utils", "sudo", "ripgrep"])`; OpenCode takes `rg` from PATH and would otherwise download ripgrep from GitHub on each slot's first grep;
   - Node `22.20.0` into `/usr/local` (the same line as the daemon);
   - `setEnvs({ GIT_TERMINAL_PROMPT: "0" })`;
   - **slot users**: `for n in 0..7: useradd -m -s /bin/bash reviewer$n`, as root;
   - `mkdir -p /review /opt/reviewer` as root;
   - bun at the pinned version, installed as root into `/opt/reviewer/bun`;
-  - `cd /opt/reviewer && printf '{"type":"module"}' > package.json && bun add --exact opencode-ai@<pin>`, so the os/cpu-gated linux binary is fetched **in the image**, the lesson from the Claude SDK native binary; also put `opencode` on PATH (`ln -s`);
+  - `cd /opt/reviewer && printf '{"type":"module"}' > package.json && bun add --exact --trust opencode-ai@<pin>`, so the os/cpu-gated linux binary is fetched **in the image**, the lesson from the Claude SDK native binary. `--trust` matters: without it bun skips the postinstall that swaps in the real binary. The pin is the runner's `@opencode-ai/sdk` pin, since the SDK and CLI release in lockstep. Then `ln -sf /opt/reviewer/node_modules/.bin/opencode /usr/local/bin/opencode && opencode --version`, since `createOpencode` spawns `opencode` from PATH;
   - copy `dist/runner.js` and `e2b/clone.sh` (0755) into `/opt/reviewer/`.
-- `Template.build(template, TEMPLATE_NAME, { cpuCount: 2, memoryMB: 4096 })`.
+- `Template.build(template, TEMPLATE_NAME, { cpuCount: 2, memoryMB: 4096, onBuildLogs: defaultBuildLogger() })`.
 - There is no start command. The server launches each slot.
 
 **`reviewer-runner/e2b/clone.sh <fullName> <baselineSha> <headSha> <repoDir>`** (`set -euo pipefail`):
@@ -202,71 +223,58 @@ git merge-base "$2" "$3"
   - `GIT_CONFIG_COUNT=1`
   - `GIT_CONFIG_KEY_0=http.https://github.com/.extraheader`
   - `GIT_CONFIG_VALUE_0=AUTHORIZATION: basic <base64("x-access-token:" + token)>`
-- **After exit.** No credential is left anywhere. A later lazy fetch (e.g. the agent runs `git show` on an unchanged file's old blob) fails fast because `GIT_TERMINAL_PROMPT=0`. The agent sees an error, and every file at head is already checked out.
-- **The history the agent's `git log` sees** is what a partial clone gives: every commit and tree, with blobs on demand. Don't make it shallow: `merge-base` and `git log <baseline>..HEAD` need the history.
+- **After exit.** No credential is left anywhere. A later lazy fetch (the runner's `git show` of a blob the prefetch missed) fails fast because `GIT_TERMINAL_PROMPT=0`, and every file at head is already checked out.
+- **History.** A partial clone gives every commit and tree, with blobs on demand. Don't make it shallow: `merge-base` needs the history.
 - **Classifying failures.** Exit code and stderr mapped to typed errors in the slot service:
   - "not our ref" / "Repository not found" → `CodeReviewCloneUnavailableError`;
   - anything else → `ReviewSandboxError`.
 
-**Per-slot unix users.** Each slot's directory tree (`/review/<n>/`) is `chown reviewer<n>` and `chmod 700`, and the runner runs as `reviewer<n>`. A bash escape or a missed permission therefore still can't read another candidate's repo. That backs up S4/S5 at the OS level. The launch is:
+**Per-slot unix users.** Each slot's directory tree (`/review/<n>/`) is `chown reviewer<n>` and `chmod 700`, and the runner runs as `reviewer<n>`. An OpenCode escape or a missed permission therefore still can't read another candidate's repo. That backs up S4/S5 at the OS level. The launch runs as root with `cwd` set to the slot's repo:
 ```sh
-sudo -u reviewer<n> --preserve-env=REVIEW_RUN_TOKEN,REVIEW_PROXY_URL,HOME,XDG_CONFIG_HOME,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_STATE_HOME,GIT_PAGER,GIT_CONFIG_NOSYSTEM,<OPENCODE_*> \
-  /opt/reviewer/bun/bin/bun /opt/reviewer/runner.js --slot <n>
+sudo -u reviewer<n> --preserve-env=REVIEW_RUN_TOKEN,REVIEW_PROXY_URL \
+  env <OPENCODE_*>='1' GIT_TERMINAL_PROMPT='0' GIT_CONFIG_NOSYSTEM='1' GIT_PAGER='cat' \
+      HOME='/review/<n>/xdg' XDG_CONFIG_HOME='…' XDG_DATA_HOME='…' XDG_CACHE_HOME='…' XDG_STATE_HOME='…' \
+  /opt/reviewer/bun/bin/bun /opt/reviewer/runner.js --slot <n> >> /review/<n>/out/runner.log 2>&1
 ```
-`--preserve-env` keeps the token out of argv, and so out of `ps` for other users.
+- **Only the secrets ride `--preserve-env`.** They come in through the E2B command's `envs`, which keeps them out of argv and so out of `ps` for other users.
+- **Everything else is set by `env`.** sudo's policy resets `HOME` and `PATH` whatever it's told to preserve. None of these values are secret, so they go on the command line. The clone uses the same split, preserving only the three `GIT_CONFIG_*` names.
 
 ## 4. OpenCode slot config (`build-slot-config.ts`)
 
-Passed to `createOpencode({ config })`. It's also serialised into `OPENCODE_CONFIG_CONTENT` if S6 shows that's needed for precedence. Key names are for the pinned version, and the spike confirms each one.
+Passed to `createOpencodeServer({ config })`, which serialises it into `OPENCODE_CONFIG_CONTENT`. Every key below was checked against the 1.18.33 source.
 
 ```ts
 {
-  $schema: "https://opencode.ai/config.json",
   model: `recruitme/${MODEL_ASSESSMENT_EVAL}`,
-  small_model: `recruitme/${MODEL_ASSESSMENT_EVAL}`,   // S10: titles/summaries go through the allowlisted model too
+  small_model: `recruitme/${MODEL_ASSESSMENT_EVAL}`,
+  default_agent: "reviewer",
+  enabled_providers: ["recruitme"],
   provider: {
     recruitme: {
       npm: "@ai-sdk/openai-compatible",
-      name: "recruit-me proxy",
       options: { baseURL: "{env:REVIEW_PROXY_URL}", apiKey: "{env:REVIEW_RUN_TOKEN}" },
-      models: { [MODEL_ASSESSMENT_EVAL]: { name: MODEL_ASSESSMENT_EVAL, limit: { context: 128_000, output: 16_000 } } },
+      // A custom model defaults to temperature: false, which would drop ours.
+      models: { [MODEL_ASSESSMENT_EVAL]: { temperature: true, tool_call: true, limit: { context: 128_000, output: 16_000 } } },
     },
   },
-  enabled_providers: ["recruitme"],
   agent: {
-    reviewer: {
-      mode: "primary",
-      prompt: `{file:${paths.systemFile}}`,
-      steps: CODE_REVIEW_AGENT_MAX_STEPS,
-      temperature: CODE_REVIEW_AGENT_TEMPERATURE,
-      tools: { write: false, edit: false, patch: false, webfetch: false, websearch: false, task: false, todowrite: false, todoread: false },
-    },
-    build: { disable: true },
-    plan: { disable: true },
-    general: { disable: true },
+    build: { disable: true }, plan: { disable: true }, general: { disable: true }, explore: { disable: true },
+    reviewer: { mode: "primary", prompt: `{file:${paths.systemFile}}`, steps, temperature, permission },
   },
-  permission: {
-    read: "allow", grep: "allow", glob: "allow", list: "allow",
-    edit: "deny", webfetch: "deny", websearch: "deny", task: "deny", skill: "deny", question: "deny",
-    external_directory: "deny",
-    doom_loop: "deny",
-    bash: {
-      "*": "deny",
-      "git diff *": "allow", "git log *": "allow", "git show *": "allow",
-      "* --output*": "deny", "*-c *": "deny", "*--ext-diff*": "deny", "*--textconv*": "deny",
-    },
+  permission: {                        // also set at the top level
+    "*": "deny",                       // first, since the last matching rule wins
+    read: "allow", grep: "allow", glob: "allow",
+    bash: "deny",                      // S5
+    edit, task, skill, lsp, webfetch, websearch, todowrite, question, doom_loop, external_directory: "deny",
   },
-  share: "disabled",
-  autoupdate: false,
-  lsp: false,
-  formatter: false,
-  mcp: {},
-  instructions: [],
+  instructions: [], mcp: {}, plugin: [],
+  share: "disabled", autoupdate: false, snapshot: false, formatter: false, lsp: false,
 }
 ```
 
-- **Nothing is `ask`.** In headless mode `ask` would wait forever (S3).
-- The bash deny patterns come after the allows. S5 confirms the rule order (last match wins or most specific wins) and rewrites them if needed.
+- **Nothing is `ask`.** In headless mode `ask` would wait forever (S3); `doom_loop`, `question`, `external_directory` and friends default to `ask`, so each is denied explicitly.
+- `agent.tools` is deprecated; `permission` alone hides or denies tools.
+- The system prompt goes in via `{file:}` because OpenCode expands `{env:}` across inline config but never inside file content.
 - `REVIEW_PROXY_URL` is `${WORKBENCH_API_PUBLIC_URL}/api/evals/model/openrouter/v1`, built server-side.
 
 ## 5. Review sandbox module (`src/server/sandbox/e2b-review-sandbox.ts`)
@@ -281,12 +289,12 @@ This is separate from the workbench `SandboxProvider`, which carries daemon, pau
 - `killReviewSandbox({ providerSandboxId })`: idempotent, and swallows not-found.
 - `ReviewSandbox` methods:
   - `providerSandboxId`;
-  - `run(command: ReviewSandboxCommand): Promise<ReviewSandboxCommandResult>`: foreground, and throws `ReviewSandboxError` on a non-zero exit with the stderr tail;
-  - `launch(command)`: `background: true`, returns immediately;
-  - `writeFile({ path, content })`;
-  - `readFile({ path }): Promise<string | null>`: null when missing;
+  - `run(command: ReviewSandboxCommand): Promise<ReviewSandboxCommandResult>`: foreground. A non-zero exit **resolves** with its exit code and stderr, so the slot service can classify a clone failure; only an E2B failure throws;
+  - `launch(command)`: `background: true` with `timeoutMs: 0`, returns immediately;
+  - `writeFile({ path, content, user })`, written as `user`;
+  - `readFile(path): Promise<string | null>`: read as root, null when missing;
   - `kill()`.
-- E2B errors are wrapped in `ReviewSandboxError` with a `cause`. Any command whose envs carry a secret passes `envs`, **never** interpolated into the command string.
+- E2B errors are mapped: an auth failure, or a missing template, becomes `ReviewSandboxConfigurationError`; anything else becomes `ReviewSandboxError`, with the E2B message in its own (`AppError` has no `cause`). Any command whose envs carry a secret passes `envs`, **never** interpolated into the command string.
 
 ## 6. Slot services (`src/server/services/code-review/`)
 
@@ -323,19 +331,19 @@ These are framework-agnostic, throw typed errors, and have no `server-only`, bec
 
 ## 7. Smoke script (`scripts/dev/smoke-code-review.ts`)
 
-Usage is `bun scripts/dev/smoke-code-review.ts --assessment <id> [--keep]`. Don't add a package script; it's a dev tool, like the `debug-workbench-*` scripts.
+Usage is `bun scripts/dev/smoke-code-review.ts --assessment <id> [--assessment <id> …] [--keep]`. Don't add a package script; it's a dev tool, like the `debug-workbench-*` scripts.
 
 1. Load the assessment's `code_quality` run on its submitted head.
 2. Put it into `running` on a new attempt **without sending an event**:
    - a direct guarded update in the script: status `running`, `attempt + 1`, `startedAt`, and the C1 columns reset;
    - bumping the attempt makes any in-flight Inngest work for the old attempt a no-op.
-3. `createReviewSandbox`, then `startCodeReviewSlot(slot 0)`.
+3. `createReviewSandbox`, then `startCodeReviewSlot`, one slot per assessment. A slot that fails to start fails its run.
 4. Poll `readCodeReviewSlot` every 10s, printing elapsed time, `cost_nano_usd` and (with `--keep`) `ps`/`free` from the VM.
 5. `toCodeReviewVerdict`, then print it: level, per-dimension citations with `L` ranges, rejected citations, opened vs scope paths, and cost.
 6. Store for real: `recordCodeReviewScope` plus `storeEvalRunResult` / `settleEvalRun` / `failEvalRun`. The answer board then shows it.
 7. `revokeEvalRunToken`. Kill the VM unless `--keep`; with it, print the sandbox id for `e2b sandbox connect`.
 
-To reproduce S9, add `--slots <n>`, which starts the same assessment into n slots. Only slot 0's result is stored.
+To reproduce S9, pass n distinct submitted assessments; each gets its own slot, and every result is stored. The same assessment can't fill several slots: a run holds one proxy token (`token_hash`), so each extra slot's mint would revoke the one before it.
 
 ## 8. Tests
 
@@ -353,7 +361,8 @@ To reproduce S9, add `--slots <n>`, which starts the same assessment into n slot
 - **`tests/unit/code-review/read-code-review-slot.test.ts`:**
   - a missing outcome → null;
   - a bad JSON → `AgentFailed`;
-  - completed with a missing report → `AgentFailed`.
+  - completed with a missing report → `AgentFailed`;
+  - completed with both files → `Completed`.
 - **`tests/unit/code-review/build-code-review-slot-paths.test.ts`.**
 - **`reviewer-runner/tests/`:**
   - `list-review-scope` against a temp git repo built in the test (bun test can shell out to git);
@@ -364,7 +373,7 @@ To reproduce S9, add `--slots <n>`, which starts the same assessment into n slot
 
 1. `cd reviewer-runner && bun install && bun run build && bun run build:template`, with `E2B_REVIEWER_TEMPLATE_ID=recruit-me-reviewer` set in the root `.env`.
 2. Start the stack (`bun run all`, which starts cloudflared so `WORKBENCH_API_PUBLIC_URL` resolves).
-3. `bun scripts/dev/smoke-code-review.ts --assessment <a submitted assessment id>`. Then again with `--slots 8 --keep` for S9.
+3. `bun scripts/dev/smoke-code-review.ts --assessment <a submitted assessment id>`. Then again with eight distinct `--assessment` ids and `--keep` for S9.
 4. Fill in §0's answers in this doc.
 
 ## Verification

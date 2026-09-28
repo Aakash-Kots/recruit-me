@@ -15,17 +15,17 @@ describe("renderCodeReviewScope", () => {
     expect(scope).toContain("…and 5 more");
   });
 
-  test("omits the moved-config block when nothing was moved", () => {
+  test("omits the moved-files block when nothing was moved", () => {
     const scope = renderCodeReviewScope({ scopePaths: ["src/a.ts"], ignoredPaths: ["bun.lock"], quarantinedPaths: [] });
     expect(scope).toContain("<reviewable-files>\nsrc/a.ts\n</reviewable-files>");
     expect(scope).toContain("<ignored-files>\nbun.lock\n</ignored-files>");
-    expect(scope).not.toContain("moved-config-files");
+    expect(scope).not.toContain("moved-files");
   });
 
-  test("lists moved config files with how to read them", () => {
+  test("lists moved files and points at the diff for their content", () => {
     const scope = renderCodeReviewScope({ scopePaths: [], ignoredPaths: [], quarantinedPaths: ["AGENTS.md"] });
-    expect(scope).toContain("<moved-config-files>\nAGENTS.md\n</moved-config-files>");
-    expect(scope).toContain("git show HEAD:<path>");
+    expect(scope).toContain("<moved-files>\nAGENTS.md\n</moved-files>");
+    expect(scope).toContain("in the diff");
     expect(scope).toContain("<reviewable-files>\nnone\n</reviewable-files>");
   });
 });

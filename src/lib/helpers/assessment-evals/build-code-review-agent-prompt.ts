@@ -7,6 +7,7 @@ import {
 import {
   CODE_QUALITY_AGENT_PROMPT_VERSION,
   CODE_REVIEW_MAX_CITATION_LINES,
+  CODE_REVIEW_SCOPE_DIFF_PATH,
   CODE_REVIEW_UNTRUSTED_REPO_LINE,
 } from "@/lib/constants/code-review";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
@@ -37,10 +38,10 @@ function renderInstructions(baselineSha: string): string {
     "You review the code a candidate wrote for a take-home coding assessment.",
     "You are inside their repository, checked out at their submitted commit.",
     `The assessment started from commit ${baselineSha}.`,
-    `Start from \`git diff ${baselineSha} HEAD\` to see what they changed, then read whole files, callers and tests to judge it in context.`,
+    `Start from ${CODE_REVIEW_SCOPE_DIFF_PATH}, the diff of what they changed, then read whole files, callers and tests to judge it in context.`,
     "Grade only the code they added or changed; the starting code is context, never graded.",
-    "You cannot run the code, and must not try.",
-    "When you have read enough, give your structured answer.",
+    "You have read, grep and glob tools and no shell, so you cannot run the code.",
+    "When you have read enough, give your answer.",
   ].join(" ");
 }
 

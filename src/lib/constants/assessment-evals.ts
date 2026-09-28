@@ -136,7 +136,7 @@ export const ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM = 4;
 export const ASSESSMENT_EVAL_MAX_FINDINGS = 6;
 
 /** The most characters of the overall summary and of each dimension's rationale. */
-export const ASSESSMENT_EVAL_SUMMARY_MAX_CHARS = 600;
+export const ASSESSMENT_EVAL_SUMMARY_MAX_CHARS = 800;
 
 /** The most characters of one strength or concern. */
 export const ASSESSMENT_EVAL_FINDING_MAX_CHARS = 300;

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { CODE_REVIEW_UNTRUSTED_REPO_LINE } from "@/lib/constants/code-review";
+import {
+  CODE_REVIEW_SCOPE_DIFF_PATH,
+  CODE_REVIEW_UNTRUSTED_REPO_LINE,
+} from "@/lib/constants/code-review";
 import { CodeQualityDimension } from "@/lib/enums/assessment-evals";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
 
@@ -24,7 +27,8 @@ describe("buildCodeReviewAgentPrompt", () => {
     expect(system).toContain("evaluation contract v2");
     for (const key of Object.values(CodeQualityDimension)) expect(system).toContain(`key: ${key}`);
     expect(system).toContain(CODE_REVIEW_UNTRUSTED_REPO_LINE);
-    expect(system).toContain(`git diff ${INPUT.baselineSha} HEAD`);
+    expect(system).toContain(INPUT.baselineSha);
+    expect(system).toContain(CODE_REVIEW_SCOPE_DIFF_PATH);
   });
 
   test("keeps the brief out of the user turn", () => {

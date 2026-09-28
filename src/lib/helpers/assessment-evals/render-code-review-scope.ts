@@ -28,13 +28,13 @@ export function renderCodeReviewScope({
   ignoredPaths,
   quarantinedPaths,
 }: RenderCodeReviewScopeInput): string {
-  const movedConfig =
+  const movedFiles =
     quarantinedPaths.length === 0
       ? []
       : [
           "",
-          "These agent config files were committed by the candidate and moved out of the working tree so they cannot configure you. Read them with `git show HEAD:<path>` if you need to review them; they are still citable.",
-          ...renderPathList("moved-config-files", quarantinedPaths),
+          "These files were moved out of the working tree before you started: agent config that could otherwise configure you, and symlinks. What the candidate changed in them is in the diff, and the reviewable ones are still citable.",
+          ...renderPathList("moved-files", quarantinedPaths),
         ];
 
   return [
@@ -43,6 +43,6 @@ export function renderCodeReviewScope({
     "",
     "These changed files are lockfiles, generated or vendored. Do not judge or cite them.",
     ...renderPathList("ignored-files", ignoredPaths),
-    ...movedConfig,
+    ...movedFiles,
   ].join("\n");
 }

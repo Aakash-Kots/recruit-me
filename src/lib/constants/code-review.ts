@@ -55,3 +55,103 @@ export const CODE_LINE_CITATION_REJECTION_HINTS: Record<
   [CodeLineCitationRejection.QuoteNotInRange]:
     "the quote is not verbatim from inside those lines",
 };
+
+// /////////////////////////////////////////////
+/* Review slots */
+// /////////////////////////////////////////////
+
+/** The directory in a review VM that holds one subdirectory per slot. */
+export const CODE_REVIEW_ROOT = "/review";
+
+/** Where the template installs the runner, bun, OpenCode and clone.sh. */
+export const CODE_REVIEW_RUNNER_ROOT = "/opt/reviewer";
+
+// Each slot runs as its own user over a chmod 700 tree, so an escape from one
+// candidate's review still can't read another's repo.
+/** The unix user each slot runs as; the length is the hard cap on slots per VM. */
+export const CODE_REVIEW_SLOT_USERS: readonly string[] = [
+  "reviewer0",
+  "reviewer1",
+  "reviewer2",
+  "reviewer3",
+  "reviewer4",
+  "reviewer5",
+  "reviewer6",
+  "reviewer7",
+];
+
+/** Slot n's OpenCode server listens on 127.0.0.1 at this port plus n. */
+export const CODE_REVIEW_SLOT_BASE_PORT = 4100;
+
+/** The most model round-trips one review session may take before it must answer. */
+export const CODE_REVIEW_AGENT_MAX_STEPS = 60;
+
+/** The reviewer's sampling temperature. */
+export const CODE_REVIEW_AGENT_TEMPERATURE = 0.1;
+
+/** How long one slot may run, from job written to outcome.json, before it times out. */
+export const CODE_REVIEW_SLOT_TIMEOUT_MS = 15 * 60_000;
+
+/** How long a review VM lives before E2B kills it, whatever its slots are doing. */
+export const CODE_REVIEW_SANDBOX_TIMEOUT_MS = 25 * 60_000;
+
+/** How long one slot's clone and blob prefetch may take. */
+export const CODE_REVIEW_CLONE_TIMEOUT_MS = 2 * 60_000;
+
+// The SDK's default is 5s, which a cold VM starting eight servers at once can miss.
+/** How long the runner waits for `opencode serve` to start listening. */
+export const CODE_REVIEW_OPENCODE_START_TIMEOUT_MS = 30_000;
+
+/** The longest error tail a slot writes to outcome.json. */
+export const CODE_REVIEW_ERROR_TAIL_CHARS = 2000;
+
+/** The proxy path, under the Hono server's public URL, the reviewer's model calls go to. */
+export const CODE_REVIEW_MODEL_PROXY_PATH = "/api/evals/model/openrouter/v1";
+
+/** The OpenCode provider id that points at the model proxy. */
+export const CODE_REVIEW_OPENCODE_PROVIDER = "recruitme";
+
+/** The OpenCode agent every review session runs as. */
+export const CODE_REVIEW_OPENCODE_AGENT = "reviewer";
+
+// Project config merges over ours key by key, so it is both disabled here and
+// moved out of the tree; the rest stop OpenCode fetching anything but the model.
+/** Environment that stops OpenCode loading candidate config or reaching the network. */
+export const CODE_REVIEW_OPENCODE_ENV: Readonly<Record<string, string>> = {
+  OPENCODE_DISABLE_PROJECT_CONFIG: "1",
+  OPENCODE_DISABLE_CLAUDE_CODE: "1",
+  OPENCODE_DISABLE_EXTERNAL_SKILLS: "1",
+  OPENCODE_DISABLE_AUTOUPDATE: "1",
+  OPENCODE_DISABLE_LSP_DOWNLOAD: "1",
+  OPENCODE_DISABLE_MODELS_FETCH: "1",
+  OPENCODE_DISABLE_DEFAULT_PLUGINS: "1",
+};
+
+/** Agent config directories and files at the repo root, moved out before OpenCode starts. */
+export const CODE_REVIEW_QUARANTINED_ROOT_PATHS: readonly string[] = [
+  ".opencode",
+  "opencode.json",
+  "opencode.jsonc",
+  ".claude",
+  ".agents",
+];
+
+// The read tool injects any AGENTS.md above the file it opens, so these move at every depth.
+/** Agent instruction files moved out of the tree wherever they sit. */
+export const CODE_REVIEW_QUARANTINED_FILE_NAMES: readonly string[] = [
+  "AGENTS.md",
+  "CLAUDE.md",
+];
+
+// Under `.git`, so it is inside the project the read tool may open but is never
+// listed, globbed or cited as the candidate's code.
+/** Where the runner writes the reviewable files' diff, relative to the repo root. */
+export const CODE_REVIEW_SCOPE_DIFF_PATH = ".git/review-scope.diff";
+
+/** Our own diff flags, so no repo git config can route a diff through an external program. */
+export const CODE_REVIEW_GIT_DIFF_FLAGS: readonly string[] = [
+  "-M",
+  "--no-color",
+  "--no-ext-diff",
+  "--no-textconv",
+];
