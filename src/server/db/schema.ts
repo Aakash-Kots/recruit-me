@@ -19,6 +19,7 @@ import {
 import {
   ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
   ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
+  ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS,
 } from "@/lib/constants/assessments";
 import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
@@ -36,8 +37,10 @@ import type {
   CopilotActionOutcome,
   CopilotActionPreview,
   CopilotMessagePayload,
+  FollowUpQuestionSnapshot,
   ParsedResume,
   ResumeRevisionDraft,
+  RoleAssessmentFollowUpQuestion,
   SessionEventPayload,
   SubagentTypeCounts,
 } from "@/lib/schemas";
@@ -852,6 +855,19 @@ export const roleAssessment = pgTable(
         "engineering_process",
         "runnability",
       ]),
+    // Whether a submitted attempt is followed by a recorded interview.
+    followUpEnabled: boolean("follow_up_enabled").notNull().default(false),
+    // Hours after submitting within which the follow-up must be recorded.
+    followUpWindowHours: integer("follow_up_window_hours")
+      .notNull()
+      .default(ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS),
+    // Ordered follow-up questions, kept while the toggle is off so switching it
+    // back on restores them. Content: an edit after the first issue bumps the
+    // version.
+    followUpQuestions: jsonb("follow_up_questions")
+      .$type<RoleAssessmentFollowUpQuestion[]>()
+      .notNull()
+      .default([]),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -1139,6 +1155,12 @@ export const assessment = pgTable(
         "engineering_process",
         "runnability",
       ]),
+    // Pinned at issue with ids minted per question; null means this attempt
+    // has no follow-up. Answers reference the ids.
+    followUpQuestions: jsonb(
+      "follow_up_questions",
+    ).$type<FollowUpQuestionSnapshot>(),
+    followUpWindowHours: integer("follow_up_window_hours"),
     disclosureVersion: integer("disclosure_version"),
     // A timed assessment has none until the candidate presses Start.
     dueAt: timestamp("due_at"),
@@ -1192,6 +1214,10 @@ export const assessment = pgTable(
     check(
       "assessment_timed_start_by_check",
       sql`${table.format} <> 'timed' or ${table.acceptedAt} is null or ${table.startBy} is not null`,
+    ),
+    check(
+      "assessment_follow_up_pinned_check",
+      sql`(${table.followUpQuestions} is null) = (${table.followUpWindowHours} is null)`,
     ),
   ],
 );
