@@ -1,14 +1,24 @@
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
-import { bearer, magicLink, organization } from "better-auth/plugins";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { bearer, jwt, magicLink, organization } from "better-auth/plugins";
 import { env } from "@/env";
 import { SIGN_IN_LINK_EXPIRES_IN_MINUTES } from "@/lib/constants/auth";
+import {
+  WORKSPACE_MCP_ACCESS_TOKEN_TTL_SECONDS,
+  WORKSPACE_MCP_ORGANIZATION_CLAIM,
+  WORKSPACE_MCP_SCOPES,
+} from "@/lib/constants/workspace-mcp";
+import { AppRoute } from "@/lib/enums/routes";
+import { AppError } from "@/lib/errors/common";
 import { hashMagicLinkToken } from "@/lib/helpers/auth/hash-magic-link-token";
+import { buildWorkspaceMcpResourceUrl } from "@/lib/helpers/workspace-mcp/build-workspace-mcp-resource-url";
 import { authDatabaseHooks } from "@/server/auth-hooks";
 import { db } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { sendMagicLink } from "@/server/services/auth/send-magic-link";
+import { resolveOAuthConsentWorkspace } from "@/server/services/workspace-mcp/resolve-oauth-consent-workspace";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -22,6 +32,29 @@ const ORGANIZATION_SLUG_IMMUTABLE_MESSAGE =
 
 /** The magic-link plugin's issuing endpoint, relative to the auth base path. */
 const MAGIC_LINK_SIGN_IN_PATH = "/sign-in/magic-link";
+
+/** The OAuth provider's authorize endpoint, relative to the auth base path. */
+const OAUTH_AUTHORIZE_ENDPOINT_PATH = "/oauth2/authorize";
+
+// /token trades a session for a JWT signed with the MCP keys. Clients arrive only
+// by dynamic registration, and connections are revoked through our own services.
+/** Plugin routes closed over HTTP; auth.api calls never go through disabledPaths. */
+const OAUTH_CLOSED_PATHS = [
+  "/token",
+  "/oauth2/create-client",
+  "/oauth2/get-client",
+  "/oauth2/get-clients",
+  "/oauth2/update-client",
+  "/oauth2/client/rotate-secret",
+  "/oauth2/delete-client",
+  "/oauth2/get-consent",
+  "/oauth2/get-consents",
+  "/oauth2/update-consent",
+  "/oauth2/delete-consent",
+];
+
+/** Refresh-token lifetime for MCP connections, in seconds. */
+const OAUTH_REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 // /////////////////////////////////////////////
 /* Auth */
@@ -42,12 +75,17 @@ export const auth = betterAuth({
       organization: schema.organization,
       member: schema.member,
       invitation: schema.invitation,
+      jwks: schema.jwks,
+      oauthClient: schema.oauthClient,
+      oauthRefreshToken: schema.oauthRefreshToken,
+      oauthAccessToken: schema.oauthAccessToken,
+      oauthConsent: schema.oauthConsent,
     },
   }),
   databaseHooks: authDatabaseHooks,
   // Closes the public HTTP route so every sent link passes requestSignInLink's
   // per-email limit; auth.api calls never go through disabledPaths.
-  disabledPaths: [MAGIC_LINK_SIGN_IN_PATH],
+  disabledPaths: [MAGIC_LINK_SIGN_IN_PATH, ...OAUTH_CLOSED_PATHS],
   // Most developers' GitHub primary email differs from the one they sign up
   // with, so without this an email/password user could never link GitHub. Safe:
   // the link branch derives userId and email from the session, not the request.
@@ -66,6 +104,21 @@ export const auth = betterAuth({
       clientId: env.GITHUB_CLIENT_ID,
       clientSecret: env.GITHUB_CLIENT_SECRET,
     },
+  },
+  hooks: {
+    // Each authorize starts with no workspace picked, so a grant never inherits a stale
+    // one. Reads the cookie, not getSessionFromCtx, which would cache the old row.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== OAUTH_AUTHORIZE_ENDPOINT_PATH) return;
+      const sessionToken = await ctx.getSignedCookie(
+        ctx.context.authCookies.sessionToken.name,
+        ctx.context.secret,
+      );
+      if (!sessionToken) return;
+      await ctx.context.internalAdapter.updateSession(sessionToken, {
+        activeOrganizationId: null,
+      });
+    }),
   },
   // The plugin owns the invitation lifecycle only. Workspaces and memberships
   // are written by our own services, so its parallel paths are switched off
@@ -95,6 +148,49 @@ export const auth = betterAuth({
       // A hasher we own, so our code can compute a link's stored identifier.
       storeToken: { type: "custom-hasher", hash: hashMagicLinkToken },
       sendMagicLink,
+    }),
+    // Signing keys for MCP access tokens; the MCP server verifies against /jwks.
+    jwt({ disableSettingJwtHeader: true }),
+    // OAuth 2.1 for MCP hosts: public clients self-register, and each access token is
+    // audience-bound to the MCP endpoint and names the workspace its user picked.
+    oauthProvider({
+      loginPage: AppRoute.OAuthSignIn,
+      consentPage: AppRoute.OAuthConsent,
+      postLogin: {
+        page: AppRoute.OAuthWorkspace,
+        shouldRedirect: ({ session }) => !session.activeOrganizationId,
+        consentReferenceId: async ({ user, session }) => {
+          try {
+            return await resolveOAuthConsentWorkspace({
+              userId: user.id,
+              activeOrganizationId: session.activeOrganizationId,
+            });
+          } catch (error) {
+            if (error instanceof AppError) {
+              throw new APIError("FORBIDDEN", {
+                error: "access_denied",
+                error_description: error.message,
+              });
+            }
+            throw error;
+          }
+        },
+      },
+      scopes: WORKSPACE_MCP_SCOPES,
+      clientRegistrationDefaultScopes: WORKSPACE_MCP_SCOPES,
+      clientRegistrationAllowedScopes: WORKSPACE_MCP_SCOPES,
+      // No client_credentials: every token must act for a person in a workspace.
+      grantTypes: ["authorization_code", "refresh_token"],
+      validAudiences: [buildWorkspaceMcpResourceUrl(env.NEXT_PUBLIC_API_URL)],
+      customAccessTokenClaims: ({ referenceId }) => ({
+        [WORKSPACE_MCP_ORGANIZATION_CLAIM]: referenceId,
+      }),
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      accessTokenExpiresIn: WORKSPACE_MCP_ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenExpiresIn: OAUTH_REFRESH_TOKEN_TTL_SECONDS,
+      // Served by src/app/.well-known/oauth-authorization-server/api/auth.
+      silenceWarnings: { oauthAuthServerConfig: true },
     }),
   ],
   trustedOrigins,
