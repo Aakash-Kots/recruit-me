@@ -48,6 +48,7 @@ import type {
   StoredEvalDimension,
   StoredEvalFinding,
 } from "@/lib/types/assessment-evals";
+import type { StampedRecordingGap } from "@/lib/types/assessment-recordings";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
@@ -319,7 +320,13 @@ export const assessmentRecordingStatusEnum = pgEnum(
 
 export const assessmentRecordingEndReasonEnum = pgEnum(
   "assessment_recording_end_reason",
-  ["completed", "share_stopped", "device_lost", "page_closed"],
+  [
+    "completed",
+    "share_stopped",
+    "device_lost",
+    "page_closed",
+    "upload_window_closed",
+  ],
 );
 
 export const assessmentRecordingStreamEnum = pgEnum(
@@ -2207,6 +2214,39 @@ export const assessmentRecordingSegment = pgTable(
       table.recordingId,
       table.stream,
       table.ordinal,
+    ),
+  ],
+);
+
+// Stamped when the upload window closes, so the coverage and its gaps outlive
+// the footage once retention deletes the segments.
+export const assessmentRecordingCoverage = pgTable(
+  "assessment_recording_coverage",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    kind: assessmentRecordingKindEnum("kind").notNull(),
+    windowStartedAt: timestamp("window_started_at").notNull(),
+    windowEndedAt: timestamp("window_ended_at").notNull(),
+    coveredMs: integer("covered_ms").notNull(),
+    coverageRatio: real("coverage_ratio").notNull(),
+    gaps: jsonb("gaps").$type<StampedRecordingGap[]>().notNull(),
+    finalizedAt: timestamp("finalized_at").notNull(),
+    footageDeletedAt: timestamp("footage_deleted_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_recording_coverage_kind_idx").on(
+      table.assessmentId,
+      table.kind,
     ),
   ],
 );

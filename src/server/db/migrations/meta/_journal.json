@@ -519,6 +519,13 @@
       "when": 1790581372648,
       "tag": "0073_naive_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1790585599382,
+      "tag": "0074_glossy_alex_wilder",
+      "breakpoints": true
     }
   ]
 }
