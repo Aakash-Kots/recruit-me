@@ -12,9 +12,9 @@ import type {
 /* Hook */
 // /////////////////////////////////////////////
 
-// A full navigation, not router.push: the next hop is the provider's redirect
-// chain, which may end at the MCP host's loopback callback on another origin.
-/** Submit an answer on an OAuth connection page and follow wherever the provider sends it. */
+// Better Auth's client redirect plugin already navigates on the provider's
+// `redirect: true` reply; a second navigation hits a loopback callback that has closed.
+/** Submit an answer on an OAuth connection page and stay pending while the provider redirects. */
 export function useOAuthRedirect(): OAuthRedirectState {
   const [pendingDecision, setPendingDecision] = useState<OAuthDecision | null>(
     null,
@@ -29,13 +29,10 @@ export function useOAuthRedirect(): OAuthRedirectState {
     setErrorMessage(null);
 
     const response = await request();
-    if (!response.data) {
-      setPendingDecision(null);
-      setErrorMessage(response.error?.message ?? AUTH_FALLBACK_ERROR_MESSAGE);
-      return;
-    }
+    if (response.data) return;
 
-    window.location.assign(response.data.url);
+    setPendingDecision(null);
+    setErrorMessage(response.error?.message ?? AUTH_FALLBACK_ERROR_MESSAGE);
   }
 
   return { pendingDecision, errorMessage, followOAuthRedirect };
