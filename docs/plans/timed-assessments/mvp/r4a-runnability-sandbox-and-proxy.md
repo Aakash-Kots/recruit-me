@@ -2,6 +2,8 @@
 
 **PR:** `feat(evals): runnability sandbox, runner and model proxy`. Split: [07](../07-mvp-pr-split.md). Design: [06](../06-evals.md) §5.
 
+> **Partly shipped by [agentic-code-review](../../agentic-code-review/README.md).** The model proxy, run tokens and the `cost_nano_usd` / `provider_sandbox_id` / `token_hash` columns shipped in C1, OpenAI-compatible. The `recruit-me-reviewer` template and `reviewer-runner/` shipped in C3. R4a now adds the Anthropic passthrough to that proxy and reuses the reviewer template and runner, with one VM per candidate because runnability executes code.
+
 ## Context
 
 Runnability is the only eval that runs candidate code. It gives a Claude Agent SDK agent a Bash tool inside an E2B sandbox and asks it to install, build, test, start the project, and try the brief's core flow. This PR builds everything that job needs, but no eval yet:

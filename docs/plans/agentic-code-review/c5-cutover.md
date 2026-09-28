@@ -4,57 +4,23 @@
 
 ## Context
 
-After C4 both engines exist and the env var picks one. This PR ends the rollout:
-
-1. **Parity.** Judge the same submissions on both engines and compare them by hand. This happens before any code is deleted, and this PR's description records the result.
-2. **Cutover.** The agent reviewer becomes the only code-quality engine:
-   - the structured path, its helpers and the env switch are deleted;
-   - the agent prompt version becomes *the* code-quality version, so v1 runs read as stale and offer a re-run.
+After C4 both engines exist and the env var picks one. This PR ends the rollout: the agent reviewer becomes the only code-quality engine.
+- The structured path, its helpers and the env switch are deleted.
+- The agent prompt version becomes *the* code-quality version, so v1 runs read as stale and offer a re-run.
 
 **Stored v1 rows stay readable.** Hunk citations keep their schema, type, view kind and UI branch. Only the machinery that *produces* them goes.
 
 ## Depends on
 
-- C4 merged, and `CODE_QUALITY_REVIEW_ENGINE=agent` running cleanly in dev on real submissions.
-- The parity run below, signed off by the user.
+- C4, which ships in the same PR.
 
-## 1. Parity run (before writing code)
+## 1. Parity run: skipped
 
-Pick 10–15 submitted assessments that cover:
-- a small diff;
-- a large diff, over the old 120k-char budget;
-- a repo with tests;
-- a repo with no baseline;
-- a candidate who committed an `AGENTS.md` or `.opencode/`;
-- an obviously weak submission and an obviously strong one.
-
-1. Engine `structured`: `bun run ops:run-evals --assessment <id> --eval code_quality --json > parity/structured/<id>.json`, for each assessment.
-2. Engine `agent` (restart the stack): the same command, into `parity/agent/<id>.json`.
-3. `bun scripts/eval/compare-code-quality-engines.ts --before parity/structured --after parity/agent`. The script is added in this PR. It only reads JSON, so it survives the deletions. It prints one row per assessment:
-   - overall level: before → after;
-   - per-dimension deltas;
-   - verified citation counts;
-   - status (completed, citation_failed, failed or settled);
-   - for agent runs, `cost_nano_usd` and duration (`completedAt − startedAt`).
-4. **Read the citations by hand** for at least five of them: do they point at the code the claim is about? Record in the PR description:
-   - level agreement;
-   - where the agent disagreed and who was right;
-   - mean and max cost;
-   - mean duration;
-   - any `citation_failed`.
-
-**Gate.** Don't proceed if any of these hold:
-- the agent's `citation_failed` rate is above the structured one;
-- any run hits the $1 cap;
-- a reviewer reads a quarantined config file as instructions (check the one planted `AGENTS.md` case).
-
-Fix it in the prompt or the runner, bump `CODE_QUALITY_AGENT_PROMPT_VERSION`, and re-run.
-
-`parity/` is scratch output. Add it to `.gitignore`, or keep it outside the repo.
+This was planned as a side-by-side comparison of both engines on 10–15 real submissions before any code was deleted. The user decided to skip it and delete the structured path outright. So no compare script was added, and the PR records no parity numbers.
 
 ## 2. Delete the structured path
 
-Every consumer was checked at main `88583a1`. Re-grep before deleting in case anything new landed.
+Every consumer was re-checked on the branch before deleting. The table also missed `FetchedReviewDiff`, which was orphaned too.
 
 | Delete | Why it is safe |
 |---|---|
@@ -89,14 +55,14 @@ Also:
 
 ## What the user runs
 
-- The parity run in §1, with both engines, before this PR is reviewed.
 - After merge: remove `CODE_QUALITY_REVIEW_ENGINE` from `.env` (it's ignored now) and restart the stack so Inngest drops `assessment-evals-code-quality`.
+- `E2B_REVIEWER_TEMPLATE_ID` must be set, with the template built, wherever code quality runs. Without it every code-quality run fails.
 - No migration.
 
 ## Verification
 
 - `bun run check`. Unused-export and type errors will surface anything the table missed.
-- `rg -n "judgeCodeQuality|prepareReviewDiff|verifyCodeCitations|parseDiffHunks|CODE_QUALITY_REVIEW_ENGINE" src server workers scripts tests` returns nothing.
+- `rg -n "judgeCodeQuality|prepareReviewDiff|verifyCodeCitations|parseDiffHunks|CODE_QUALITY_REVIEW_ENGINE" src server workers scripts tests reviewer-runner sandbox-daemon` returns nothing.
 - **On the answer board:**
   - a v1 run still renders its hunk citations, shows a stale-prompt marker and offers a re-run;
   - re-running it produces a v2 agent run with line citations.

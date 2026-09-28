@@ -38,7 +38,7 @@ Today `code_quality` (R1, [r1-eval-pipeline-code-quality.md](../timed-assessment
 | Cost cap | $1 per run, enforced by the proxy. |
 | Clone | Partial clone (`--filter=blob:none`) of head and baseline, with the changed blobs prefetched while the token is present. |
 | Citations | `{ path, startLine, endLine, quote }` at head. The range must overlap lines the candidate changed. |
-| Rollout | A server env `CODE_QUALITY_REVIEW_ENGINE = structured \| agent`, then a cutover PR that deletes the old path. |
+| Rollout | A server env `CODE_QUALITY_REVIEW_ENGINE = structured \| agent` (C4), then a cutover PR (C5) that deleted the old path and the switch. |
 | Other evals | `ai_collaboration` and `engineering_process` are untouched. Runnability (R4) later reuses the template, runner and proxy, but keeps one VM per candidate because it executes code. |
 
 ### Cost, roughly
@@ -88,13 +88,13 @@ The run token sits in the runner's environment. It is worth at most the rest of 
 | [C2](c2-line-citations-and-agent-prompt.md) | `feat(evals): line-range code citations and the agent review prompt` | Adds a pure line-citation schema and verifier, a changed-line parser, the v2 agent prompt and retry builders, and a UI branch that renders line citations beside old hunk ones. No behaviour change. |
 | [C3](c3-reviewer-template-and-runner.md) | `feat(evals): reviewer template, OpenCode runner and review sandbox` | Adds the `reviewer-runner/` package, the E2B template, `clone.sh`, the server sandbox module, slot services and a dev smoke script. **Spike gate:** proves OpenCode headless end to end on one real submission. |
 | [C4](c4-batch-review-workflow.md) | `feat(evals): batched agentic code-quality reviews` | Adds the Inngest batch function (claim/start/poll/collect/store), the engine switch, the stuck-run sweep and error mapping. |
-| [C5](c5-cutover.md) | `refactor(evals): cut code quality over to the agent reviewer` | Parity check, flips the default, deletes the structured path, and makes prompt v2 current. |
+| [C5](c5-cutover.md) | `refactor(evals): cut code quality over to the agent reviewer` | Deletes the structured path and the engine switch, and makes prompt v2 current. The parity run was skipped. |
 
 ## Order
 
 - **C1 and C2 can start together.** C1 is server plumbing plus a migration. C2 is pure `src/lib` code plus UI, with no shared files except `src/lib/constants/code-review.ts`. Whichever lands second adds its constants to that file.
 - **C3 needs C1 and C2.** The runner imports C2's verifier and prompt types, and the smoke script needs C1's proxy.
-- **C4 needs C3.** C5 needs C4 plus a parity run on real submissions.
+- **C4 needs C3.** C5 needs C4.
 
 ## What the user runs
 
