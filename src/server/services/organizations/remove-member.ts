@@ -10,6 +10,7 @@ import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { member } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import { deleteWorkspaceMcpGrants } from "@/server/services/workspace-mcp/delete-workspace-mcp-grants";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -26,7 +27,7 @@ type RemoveMemberInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-/** Remove a member, or let one leave, never orphaning the workspace. */
+/** Remove a member, or let one leave, never orphaning the workspace, and cut their MCP connections. */
 export async function removeMember({
   organizationId,
   actorUserId,
@@ -81,5 +82,12 @@ export async function removeMember({
     }
 
     await transaction.delete(member).where(eq(member.id, memberId));
+    // The MCP server already refuses a non-member; purging the grants too means
+    // a re-invite starts from fresh consent rather than reviving old connections.
+    await deleteWorkspaceMcpGrants({
+      organizationId,
+      userId: target.userId,
+      database: transaction,
+    });
   });
 }

@@ -29,6 +29,13 @@ export class WorkspaceMcpGrantRevokedError extends AppError {
   }
 }
 
+/** A connected app that is not in this workspace, or was already revoked. */
+export class WorkspaceMcpConnectionNotFoundError extends AppError {
+  constructor(message = "That connection is not in this workspace; it may already be revoked") {
+    super("WORKSPACE_MCP_CONNECTION_NOT_FOUND", message);
+  }
+}
+
 /** A workspace MCP tool result too large to return whole. */
 export class WorkspaceMcpResultTooLargeError extends AppError {
   constructor(maxChars: number) {

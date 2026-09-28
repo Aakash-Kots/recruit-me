@@ -3,7 +3,6 @@
 import {
   CheckCircle,
   CircleNotch,
-  Copy,
   Plugs,
   PuzzlePiece,
   Terminal,
@@ -21,6 +20,7 @@ import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type { HarnessActivity, HarnessConnection } from "@/lib/types/harness";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
+import { CopyableCommand } from "@/shared-components/copyable-command";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
@@ -46,11 +46,6 @@ type ConnectionInstructionsProps = {
 type ProviderPickerProps = {
   selectedProvider: AgentProviderKind;
   onSelect: (provider: AgentProviderKind) => void;
-};
-
-type CopyableCommandProps = {
-  label: string;
-  command: string;
 };
 
 type ConnectedStatusProps = {
@@ -120,38 +115,6 @@ function toCliCommand(connection: HarnessConnection): string {
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-/** A read-only command with a copy button. */
-function CopyableCommand({ label, command }: CopyableCommandProps) {
-  const [copied, setCopied] = useState(false);
-
-  async function handleCopy() {
-    await navigator.clipboard.writeText(command);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <div className="flex items-stretch gap-2">
-        <code className="bg-muted flex-1 rounded px-2 py-1 font-mono text-xs break-all">
-          {command}
-        </code>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0 cursor-pointer"
-          onClick={handleCopy}
-          aria-label={copied ? "Copied" : "Copy command"}
-        >
-          {copied ? <CheckCircle aria-hidden /> : <Copy aria-hidden />}
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 /** A radio row that picks which coding agent the candidate will connect. */
 function ProviderPicker({ selectedProvider, onSelect }: ProviderPickerProps) {
