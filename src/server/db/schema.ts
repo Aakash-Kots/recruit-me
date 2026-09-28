@@ -362,8 +362,13 @@ export const workbenchSandboxStatusEnum = pgEnum("workbench_sandbox_status", [
 
 export const sandboxTerminationReasonEnum = pgEnum(
   "sandbox_termination_reason",
-  ["assessment_frozen", "assessment_closed", "provider_gone"],
+  ["assessment_frozen", "assessment_closed", "provider_gone", "follow_up_closed"],
 );
+
+export const sandboxPurposeEnum = pgEnum("sandbox_purpose", [
+  "work",
+  "follow_up",
+]);
 
 export const worktreeStatusEnum = pgEnum("worktree_status", [
   "active",
@@ -1363,6 +1368,9 @@ export const assessmentSandbox = pgTable(
       .notNull()
       .references(() => assessment.id, { onDelete: "cascade" }),
     provider: sandboxProviderEnum("provider").notNull(),
+    // A follow-up box is a second, agent-free sandbox pinned to the submitted
+    // commit; it lives beside the work sandbox rather than replacing it.
+    purpose: sandboxPurposeEnum("purpose").notNull().default("work"),
     // Null in the brief `creating` window before the provider hands one back.
     providerSandboxId: text("provider_sandbox_id"),
     status: workbenchSandboxStatusEnum("status").notNull().default("creating"),
@@ -1383,10 +1391,10 @@ export const assessmentSandbox = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    // At most one live sandbox per assessment, enforced here so two tabs racing
-    // each other fail loudly instead of both provisioning a box.
+    // At most one live sandbox per assessment and purpose, enforced here so two
+    // tabs racing each other fail loudly instead of both provisioning a box.
     uniqueIndex("assessment_sandbox_live_idx")
-      .on(table.assessmentId)
+      .on(table.assessmentId, table.purpose)
       .where(sql`status in ('creating', 'running', 'paused')`),
     // The idle-pause cron scans this.
     index("assessment_sandbox_status_active_idx").on(
