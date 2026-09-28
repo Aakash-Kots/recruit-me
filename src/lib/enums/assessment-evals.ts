@@ -94,6 +94,22 @@ export enum CodeCitationRejection {
   QuoteNotInHunk = "quote_not_in_hunk",
 }
 
+// TS-only: a verification outcome fed back to the agent on a retry, never stored.
+/** Why a `{ path, startLine, endLine, quote }` citation did not check out against the head. */
+export enum CodeLineCitationRejection {
+  /** Not a file at the submitted head. */
+  UnknownPath = "unknown_path",
+  /** A file at head, but not a reviewable changed file. */
+  OutOfScopePath = "out_of_scope_path",
+  /** Starts before line 1, ends before it starts, or ends past the file. */
+  InvalidRange = "invalid_range",
+  RangeTooLong = "range_too_long",
+  /** Overlaps no line the candidate added or changed. */
+  UnchangedLines = "unchanged_lines",
+  QuoteTooShort = "quote_too_short",
+  QuoteNotInRange = "quote_not_in_range",
+}
+
 // TS-only: mirrors the `status` GitHub's compare API reports per changed file.
 /** How a file changed between the baseline and the submitted head. */
 export enum ReviewDiffFileStatus {
@@ -158,6 +174,8 @@ export enum EvalLevelMeterSize {
 /** What one stored eval citation points at once it is resolved against the assessment. */
 export enum EvalCitationKind {
   Code = "code",
+  /** A line range of a file at the submitted head. */
+  CodeLines = "code_lines",
   Prompt = "prompt",
   Event = "event",
   Message = "message",

@@ -47,6 +47,7 @@ import {
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
 } from "@/lib/constants/assessment-evals";
+import { CODE_REVIEW_MAX_CITATION_LINES } from "@/lib/constants/code-review";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
@@ -1717,6 +1718,36 @@ export const codeCitationSchema = z.object({
 });
 export type CodeCitation = z.infer<typeof codeCitationSchema>;
 
+// The range rules are verifier rejections, not refinements, so one bad range
+// drops one citation instead of failing the whole answer's parse.
+/** A line range of one file at the submitted head, and a verbatim quote from inside it. */
+export const codeLineCitationSchema = z.object({
+  path: z
+    .string()
+    .min(1)
+    .describe("The file's path from the repository root, as git prints it."),
+  startLine: z
+    .number()
+    .int()
+    .min(1)
+    .describe("First cited line, 1-based, in the file at HEAD."),
+  endLine: z
+    .number()
+    .int()
+    .min(1)
+    .describe(
+      `Last cited line; at most ${CODE_REVIEW_MAX_CITATION_LINES} lines after startLine.`,
+    ),
+  quote: z
+    .string()
+    .min(1)
+    .max(ASSESSMENT_EVAL_QUOTE_MAX_CHARS)
+    .describe(
+      "A verbatim run of code copied from inside those lines, without line-number prefixes.",
+    ),
+});
+export type CodeLineCitation = z.infer<typeof codeLineCitationSchema>;
+
 // Refinements never reach the JSON schema the model sees, but safeParse
 // enforces them and the structured completion feeds the error back.
 /** Builds one eval's judge output schema from its dimension keys and citation kind. */
@@ -1793,6 +1824,15 @@ export const codeQualityJudgeOutputSchema = buildEvalJudgeOutputSchema({
 });
 export type CodeQualityJudgeOutput = z.infer<
   typeof codeQualityJudgeOutputSchema
+>;
+
+/** What the agent code reviewer returns, and what a completed agent run stores. */
+export const codeQualityAgentOutputSchema = buildEvalJudgeOutputSchema({
+  dimension: CodeQualityDimension,
+  citation: codeLineCitationSchema,
+});
+export type CodeQualityAgentOutput = z.infer<
+  typeof codeQualityAgentOutputSchema
 >;
 
 /** An evidence key copied from a row the judge was shown, such as `C:<sha>` or `P:3`. */

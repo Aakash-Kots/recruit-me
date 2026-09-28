@@ -28,6 +28,14 @@ type ExternalCitationLinkProps = {
   children: ReactNode;
 };
 
+type CodeCitationBlockProps = {
+  href: string | null;
+  path: string;
+  /** Where in the file: a hunk header, or a line range. */
+  locator: string;
+  quote: string;
+};
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
@@ -49,6 +57,21 @@ function ExternalCitationLink({ href, children }: ExternalCitationLinkProps) {
   );
 }
 
+/** A cited file location, linked to GitHub, above the code it quotes. */
+function CodeCitationBlock({ href, path, locator, quote }: CodeCitationBlockProps) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <ExternalCitationLink href={href}>
+        <span className="font-mono text-xs break-all">{path}</span>{" "}
+        <span className="font-mono text-xs opacity-70">{locator}</span>
+      </ExternalCitationLink>
+      <code className="bg-muted line-clamp-3 rounded-md px-2 py-1 font-mono text-xs whitespace-pre-wrap">
+        {quote}
+      </code>
+    </div>
+  );
+}
+
 function EvalCitationItem({
   citation,
   displayTimeZone,
@@ -56,17 +79,25 @@ function EvalCitationItem({
   switch (citation.kind) {
     case EvalCitationKind.Code:
       return (
-        <div className="flex min-w-0 flex-col gap-1">
-          <ExternalCitationLink href={citation.href}>
-            <span className="font-mono text-xs break-all">{citation.path}</span>{" "}
-            <span className="font-mono text-xs opacity-70">
-              {citation.hunkHeader}
-            </span>
-          </ExternalCitationLink>
-          <code className="bg-muted line-clamp-3 rounded-md px-2 py-1 font-mono text-xs whitespace-pre-wrap">
-            {citation.quote}
-          </code>
-        </div>
+        <CodeCitationBlock
+          href={citation.href}
+          path={citation.path}
+          locator={citation.hunkHeader}
+          quote={citation.quote}
+        />
+      );
+    case EvalCitationKind.CodeLines:
+      return (
+        <CodeCitationBlock
+          href={citation.href}
+          path={citation.path}
+          locator={
+            citation.startLine === citation.endLine
+              ? `L${citation.startLine}`
+              : `L${citation.startLine}–L${citation.endLine}`
+          }
+          quote={citation.quote}
+        />
       );
     case EvalCitationKind.Prompt:
       return (

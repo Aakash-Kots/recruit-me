@@ -5,6 +5,7 @@ import {
 } from "@/lib/enums/assessment-evals";
 import {
   aiCollaborationJudgeOutputSchema,
+  codeQualityAgentOutputSchema,
   type CodeQualityJudgeOutput,
   codeQualityJudgeOutputSchema,
 } from "@/lib/schemas";
@@ -85,5 +86,34 @@ describe("aiCollaborationJudgeOutputSchema", () => {
   test("rejects a missing dimension", () => {
     const missing = { ...answer, dimensions: judged.slice(1) };
     expect(aiCollaborationJudgeOutputSchema.safeParse(missing).success).toBe(false);
+  });
+});
+
+describe("codeQualityAgentOutputSchema", () => {
+  const lineCitation = { path: "src/queue.ts", startLine: 1, endLine: 3, quote: "export class Queue {" };
+  const answer = {
+    ...VALID,
+    dimensions: VALID.dimensions.map((dimension) => ({ ...dimension, citations: [lineCitation] })),
+  };
+
+  test("accepts one line-cited judgement per dimension", () => {
+    expect(codeQualityAgentOutputSchema.safeParse(answer).success).toBe(true);
+  });
+
+  test("leaves an inverted range to the verifier rather than failing the parse", () => {
+    const inverted = {
+      ...answer,
+      strengths: [{ text: "Tidy.", citations: [{ ...lineCitation, startLine: 9, endLine: 2 }] }],
+    };
+    expect(codeQualityAgentOutputSchema.safeParse(inverted).success).toBe(true);
+  });
+
+  test("rejects a missing dimension", () => {
+    const missing = { ...answer, dimensions: answer.dimensions.slice(1) };
+    expect(codeQualityAgentOutputSchema.safeParse(missing).success).toBe(false);
+  });
+
+  test("rejects a hunk citation", () => {
+    expect(codeQualityAgentOutputSchema.safeParse(VALID).success).toBe(false);
   });
 });

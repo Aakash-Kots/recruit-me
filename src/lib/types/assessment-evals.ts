@@ -14,6 +14,7 @@ import type {
   AssessmentEvalSettleReason,
   BriefCohortSortKey,
   CodeCitationRejection,
+  CodeLineCitationRejection,
   CodeQualityDimension,
   EngineeringProcessDimension,
   EvalCitationKind,
@@ -27,6 +28,8 @@ import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import type {
   AiCollaborationDigest,
   CodeCitation,
+  CodeLineCitation,
+  CodeQualityAgentOutput,
   CodeQualityJudgeOutput,
   EvidenceKeyCitation,
   ReasoningEvidenceRef,
@@ -154,8 +157,8 @@ export type BuildEvalJudgeOutputSchemaInput<
   citation: TCitation;
 };
 
-/** One citation of any kind an eval can store: a code location, or an evidence key string. */
-export type EvalCitation = CodeCitation | EvidenceKeyCitation;
+/** One citation of any kind an eval can store: a hunk, a line range, or an evidence key string. */
+export type EvalCitation = CodeCitation | CodeLineCitation | EvidenceKeyCitation;
 
 /** One dimension of a completed run, as stored in `dimensions` jsonb. */
 export type StoredEvalDimension = {
@@ -298,6 +301,75 @@ export type BuildEvalSystemTurnInput = {
   briefBody: string;
   citationContract: string;
   untrustedDataLine: string;
+};
+
+/** Lines of a file at head, 1-based and inclusive. */
+export type ChangedLineRange = {
+  start: number;
+  end: number;
+};
+
+/** A file at head a line citation is checked against; only cited paths need content. */
+export type ReviewScopeFile = {
+  path: string;
+  content: string;
+  changedRanges: ChangedLineRange[];
+};
+
+/** One agent answer, and the head files and scope its citations must point into. */
+export type VerifyCodeLineCitationsInput = {
+  output: CodeQualityAgentOutput;
+  /** Every cited path that exists at head. */
+  files: ReadonlyMap<string, ReviewScopeFile>;
+  /** Every reviewable changed path. */
+  scopePaths: ReadonlySet<string>;
+};
+
+/** One line citation that did not check out, and why. */
+export type RejectedCodeLineCitation = {
+  path: string;
+  startLine: number;
+  endLine: number;
+  reason: CodeLineCitationRejection;
+};
+
+/** The agent's output with bad citations dropped, and what was dropped. */
+export type CodeLineCitationVerification = {
+  output: CodeQualityAgentOutput;
+  rejected: RejectedCodeLineCitation[];
+  /** Dimensions left with no valid citation; the run passes only when empty. */
+  uncitedDimensions: CodeQualityDimension[];
+};
+
+// The agent's structured output is parsed by us, not by an SDK that retries on
+// its own, so schema refinement messages go back to it too.
+/** The failures the agent's retry turn names back to it. */
+export type CodeReviewRetryFeedback = {
+  rejected: RejectedCodeLineCitation[];
+  uncitedDimensions: CodeQualityDimension[];
+  schemaIssues: string[];
+};
+
+/** The brief and the commits one agent review runs between. */
+export type BuildCodeReviewAgentPromptInput = {
+  briefTitle: string;
+  briefBody: string;
+  baselineSha: string;
+  headSha: string;
+};
+
+/** The agent reviewer's system prompt and its trusted opening user turn. */
+export type CodeReviewAgentPrompt = {
+  system: string;
+  user: string;
+};
+
+/** The changed paths the agent may cite, may ignore, and cannot see in the working tree. */
+export type RenderCodeReviewScopeInput = {
+  scopePaths: string[];
+  ignoredPaths: string[];
+  /** Agent config files the candidate committed, moved out so they can't configure the reviewer. */
+  quarantinedPaths: string[];
 };
 
 /** Everything the code-quality judge is shown for one attempt. */
@@ -916,6 +988,12 @@ export type CodeEvalCitationView = CodeCitation &
     kind: EvalCitationKind.Code;
   };
 
+/** A line range a code-quality claim cites, linked to those lines at the submitted head. */
+export type CodeLinesEvalCitationView = CodeLineCitation &
+  EvalCitationLink & {
+    kind: EvalCitationKind.CodeLines;
+  };
+
 /** A cited commit, linked to it on GitHub. */
 export type CommitEvalCitationView = CommitEvidenceResolution & EvalCitationLink;
 
@@ -925,6 +1003,7 @@ export type PullRequestEvalCitationView = PullRequestEvidenceResolution & EvalCi
 /** One stored citation, resolved on the server so a sheet renders it without lookups. */
 export type AssessmentEvalCitationView =
   | CodeEvalCitationView
+  | CodeLinesEvalCitationView
   | PromptEvidenceResolution
   | EventEvidenceResolution
   | MessageEvidenceResolution
@@ -1071,11 +1150,12 @@ export type IsEvalPromptStaleInput = {
   promptVersion: number | null;
 };
 
-/** A file on the assessment's repository at a commit. */
+/** A file on the assessment's repository at a commit, optionally at a line range. */
 export type BuildEvalCodeCitationHrefInput = {
   repositoryHtmlUrl: string | null;
   headSha: string;
   path: string;
+  lines: ChangedLineRange | null;
 };
 
 /** The answer board's re-runs in flight, the refusals, and the way to request one. */
