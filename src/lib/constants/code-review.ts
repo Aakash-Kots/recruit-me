@@ -25,11 +25,6 @@ export const EVAL_MODEL_PROXY_MODELS: readonly string[] = [MODEL_ASSESSMENT_EVAL
 /* Agent review contract */
 // /////////////////////////////////////////////
 
-// Stored on a run as its promptVersion. The structured path stays on
-// CODE_QUALITY_PROMPT_VERSION until cutover, so no v1 run reads as stale mid-rollout.
-/** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
-export const CODE_QUALITY_AGENT_PROMPT_VERSION = 2;
-
 /** The longest line range one citation may span. */
 export const CODE_REVIEW_MAX_CITATION_LINES = 40;
 

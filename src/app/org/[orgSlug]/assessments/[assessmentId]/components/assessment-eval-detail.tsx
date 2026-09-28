@@ -9,8 +9,8 @@ import {
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
+  CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
-import { CODE_QUALITY_AGENT_PROMPT_VERSION } from "@/lib/constants/code-review";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
   AssessmentEval,
@@ -91,7 +91,7 @@ function isAgentCodeReview({ eval: assessmentEval, run }: IsAgentCodeReviewInput
   return (
     assessmentEval === AssessmentEval.CodeQuality &&
     run.promptVersion !== null &&
-    run.promptVersion >= CODE_QUALITY_AGENT_PROMPT_VERSION
+    run.promptVersion >= CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION
   );
 }
 

@@ -1,8 +1,5 @@
 import type { InngestFunction } from "inngest";
-import { CodeQualityReviewEngine } from "@/lib/enums/code-review";
-import { env } from "@/env";
 import { evaluateAiCollaborationFunction } from "./assessment-evals/evaluate-ai-collaboration";
-import { evaluateCodeQualityFunction } from "./assessment-evals/evaluate-code-quality";
 import { evaluateEngineeringProcessFunction } from "./assessment-evals/evaluate-engineering-process";
 import { reconcileStuckCodeReviewsFunction } from "./assessment-evals/reconcile-stuck-code-reviews";
 import { reviewCodeQualityBatchFunction } from "./assessment-evals/review-code-quality-batch";
@@ -35,10 +32,8 @@ import { scoreWorkbenchPromptsFunction } from "./workbench/score-prompts";
 // Add functions here as they are created — one import per function, no globbing.
 export const functions: InngestFunction.Any[] = [
   evaluateAiCollaborationFunction,
-  // Both engines trigger on the same event, so exactly one is registered.
-  ...(env.CODE_QUALITY_REVIEW_ENGINE === CodeQualityReviewEngine.Agent
-    ? [reviewCodeQualityBatchFunction, reconcileStuckCodeReviewsFunction]
-    : [evaluateCodeQualityFunction]),
+  reviewCodeQualityBatchFunction,
+  reconcileStuckCodeReviewsFunction,
   evaluateEngineeringProcessFunction,
   runEvalsFunction,
   reconcileAssessmentActivityFunction,

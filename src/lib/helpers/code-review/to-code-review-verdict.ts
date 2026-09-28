@@ -1,4 +1,5 @@
-import { CODE_QUALITY_AGENT_PROMPT_VERSION, CODE_REVIEW_ERROR_TAIL_CHARS } from "@/lib/constants/code-review";
+import { CODE_QUALITY_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
+import { CODE_REVIEW_ERROR_TAIL_CHARS } from "@/lib/constants/code-review";
 import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
@@ -68,7 +69,7 @@ export function toCodeReviewVerdict({
     unreviewedPaths: report.scopePaths.filter((path) => !openedPaths.has(path)),
   };
   const provenance = {
-    promptVersion: CODE_QUALITY_AGENT_PROMPT_VERSION,
+    promptVersion: CODE_QUALITY_PROMPT_VERSION,
     modelId,
     providerSlug,
   };

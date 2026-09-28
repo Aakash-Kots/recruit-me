@@ -3,9 +3,9 @@ import {
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
   CODE_QUALITY_DIMENSIONS,
+  CODE_QUALITY_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import {
-  CODE_QUALITY_AGENT_PROMPT_VERSION,
   CODE_REVIEW_MAX_CITATION_LINES,
   CODE_REVIEW_SCOPE_DIFF_PATH,
   CODE_REVIEW_UNTRUSTED_REPO_LINE,
@@ -57,7 +57,7 @@ export function buildCodeReviewAgentPrompt(
 ): CodeReviewAgentPrompt {
   const system = buildEvalSystemTurn({
     instructions: renderInstructions(input.baselineSha),
-    promptVersion: CODE_QUALITY_AGENT_PROMPT_VERSION,
+    promptVersion: CODE_QUALITY_PROMPT_VERSION,
     dimensions: CODE_QUALITY_DIMENSIONS,
     briefTitle: input.briefTitle,
     briefBody: input.briefBody,

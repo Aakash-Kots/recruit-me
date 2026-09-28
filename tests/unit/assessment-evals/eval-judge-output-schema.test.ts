@@ -5,22 +5,17 @@ import {
 } from "@/lib/enums/assessment-evals";
 import {
   aiCollaborationJudgeOutputSchema,
+  type CodeQualityAgentOutput,
   codeQualityAgentOutputSchema,
-  type CodeQualityJudgeOutput,
-  codeQualityJudgeOutputSchema,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Fixtures */
 // /////////////////////////////////////////////
 
-const CITATION = {
-  path: "src/queue.ts",
-  hunkHeader: "@@ -0,0 +1,3 @@",
-  quote: "export class Queue {",
-};
+const CITATION = { path: "src/queue.ts", startLine: 1, endLine: 3, quote: "export class Queue {" };
 
-const VALID: CodeQualityJudgeOutput = {
+const VALID: CodeQualityAgentOutput = {
   level: 3,
   summary: "A sound queue with thin tests.",
   dimensions: [
@@ -37,9 +32,9 @@ const VALID: CodeQualityJudgeOutput = {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("codeQualityJudgeOutputSchema", () => {
-  test("accepts one judgement per dimension with the overall level in range", () => {
-    expect(codeQualityJudgeOutputSchema.safeParse(VALID).success).toBe(true);
+describe("codeQualityAgentOutputSchema", () => {
+  test("accepts one line-cited judgement per dimension with the overall level in range", () => {
+    expect(codeQualityAgentOutputSchema.safeParse(VALID).success).toBe(true);
   });
 
   test("rejects a dimension judged twice", () => {
@@ -48,17 +43,17 @@ describe("codeQualityJudgeOutputSchema", () => {
       ...VALID,
       dimensions: [first, second, third, { ...second, level: 3 }],
     };
-    expect(codeQualityJudgeOutputSchema.safeParse(duplicated).success).toBe(false);
+    expect(codeQualityAgentOutputSchema.safeParse(duplicated).success).toBe(false);
   });
 
   test("rejects a missing dimension", () => {
-    const missing = { ...VALID, dimensions: VALID.dimensions.slice(0, 3) };
-    expect(codeQualityJudgeOutputSchema.safeParse(missing).success).toBe(false);
+    const missing = { ...VALID, dimensions: VALID.dimensions.slice(1) };
+    expect(codeQualityAgentOutputSchema.safeParse(missing).success).toBe(false);
   });
 
   test("rejects an overall level outside the dimension levels", () => {
-    expect(codeQualityJudgeOutputSchema.safeParse({ ...VALID, level: 5 }).success).toBe(false);
-    expect(codeQualityJudgeOutputSchema.safeParse({ ...VALID, level: 1 }).success).toBe(false);
+    expect(codeQualityAgentOutputSchema.safeParse({ ...VALID, level: 5 }).success).toBe(false);
+    expect(codeQualityAgentOutputSchema.safeParse({ ...VALID, level: 1 }).success).toBe(false);
   });
 
   test("rejects a dimension with no citations", () => {
@@ -66,7 +61,24 @@ describe("codeQualityJudgeOutputSchema", () => {
       ...VALID,
       dimensions: VALID.dimensions.map((dimension) => ({ ...dimension, citations: [] })),
     };
-    expect(codeQualityJudgeOutputSchema.safeParse(uncited).success).toBe(false);
+    expect(codeQualityAgentOutputSchema.safeParse(uncited).success).toBe(false);
+  });
+
+  test("leaves an inverted range to the verifier rather than failing the parse", () => {
+    const inverted = {
+      ...VALID,
+      strengths: [{ text: "Tidy.", citations: [{ ...CITATION, startLine: 9, endLine: 2 }] }],
+    };
+    expect(codeQualityAgentOutputSchema.safeParse(inverted).success).toBe(true);
+  });
+
+  test("rejects a v1 hunk citation", () => {
+    const hunkCitation = { path: "src/queue.ts", hunkHeader: "@@ -0,0 +1,3 @@", quote: "export class Queue {" };
+    const hunkCited = {
+      ...VALID,
+      dimensions: VALID.dimensions.map((dimension) => ({ ...dimension, citations: [hunkCitation] })),
+    };
+    expect(codeQualityAgentOutputSchema.safeParse(hunkCited).success).toBe(false);
   });
 });
 
@@ -86,34 +98,5 @@ describe("aiCollaborationJudgeOutputSchema", () => {
   test("rejects a missing dimension", () => {
     const missing = { ...answer, dimensions: judged.slice(1) };
     expect(aiCollaborationJudgeOutputSchema.safeParse(missing).success).toBe(false);
-  });
-});
-
-describe("codeQualityAgentOutputSchema", () => {
-  const lineCitation = { path: "src/queue.ts", startLine: 1, endLine: 3, quote: "export class Queue {" };
-  const answer = {
-    ...VALID,
-    dimensions: VALID.dimensions.map((dimension) => ({ ...dimension, citations: [lineCitation] })),
-  };
-
-  test("accepts one line-cited judgement per dimension", () => {
-    expect(codeQualityAgentOutputSchema.safeParse(answer).success).toBe(true);
-  });
-
-  test("leaves an inverted range to the verifier rather than failing the parse", () => {
-    const inverted = {
-      ...answer,
-      strengths: [{ text: "Tidy.", citations: [{ ...lineCitation, startLine: 9, endLine: 2 }] }],
-    };
-    expect(codeQualityAgentOutputSchema.safeParse(inverted).success).toBe(true);
-  });
-
-  test("rejects a missing dimension", () => {
-    const missing = { ...answer, dimensions: answer.dimensions.slice(1) };
-    expect(codeQualityAgentOutputSchema.safeParse(missing).success).toBe(false);
-  });
-
-  test("rejects a hunk citation", () => {
-    expect(codeQualityAgentOutputSchema.safeParse(VALID).success).toBe(false);
   });
 });

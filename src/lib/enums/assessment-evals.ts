@@ -84,16 +84,6 @@ export enum AssessmentEvalSettleReason {
   NoCapturedPrompts = "no_captured_prompts",
 }
 
-// TS-only: a verification outcome fed back to the judge on a retry, never stored.
-/** Why a `{ path, hunkHeader, quote }` citation did not check out against the diff. */
-export enum CodeCitationRejection {
-  UnknownPath = "unknown_path",
-  UnreviewedPath = "unreviewed_path",
-  UnknownHunk = "unknown_hunk",
-  QuoteTooShort = "quote_too_short",
-  QuoteNotInHunk = "quote_not_in_hunk",
-}
-
 // TS-only: a verification outcome fed back to the agent on a retry, never stored.
 /** Why a `{ path, startLine, endLine, quote }` citation did not check out against the head. */
 export enum CodeLineCitationRejection {
@@ -108,18 +98,6 @@ export enum CodeLineCitationRejection {
   UnchangedLines = "unchanged_lines",
   QuoteTooShort = "quote_too_short",
   QuoteNotInRange = "quote_not_in_range",
-}
-
-// TS-only: mirrors the `status` GitHub's compare API reports per changed file.
-/** How a file changed between the baseline and the submitted head. */
-export enum ReviewDiffFileStatus {
-  Added = "added",
-  Removed = "removed",
-  Modified = "modified",
-  Renamed = "renamed",
-  Copied = "copied",
-  Changed = "changed",
-  Unchanged = "unchanged",
 }
 
 // TS-only: eval-scoped evidence kinds beside `ReasoningEvidenceKind`, which the

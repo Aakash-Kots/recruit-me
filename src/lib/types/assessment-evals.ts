@@ -13,7 +13,6 @@ import type {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
   BriefCohortSortKey,
-  CodeCitationRejection,
   CodeLineCitationRejection,
   CodeQualityDimension,
   EngineeringProcessDimension,
@@ -21,7 +20,6 @@ import type {
   EvalDistributionBucket,
   EvalEvidenceKind,
   EvidenceKeyRejection,
-  ReviewDiffFileStatus,
 } from "@/lib/enums/assessment-evals";
 import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
 import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
@@ -30,7 +28,6 @@ import type {
   CodeCitation,
   CodeLineCitation,
   CodeQualityAgentOutput,
-  CodeQualityJudgeOutput,
   EvidenceKeyCitation,
   ReasoningEvidenceRef,
 } from "@/lib/schemas";
@@ -200,97 +197,8 @@ export type CitationFailedEvalJudgement = {
 export type EvalJudgement = CompletedEvalJudgement | CitationFailedEvalJudgement;
 
 // /////////////////////////////////////////////
-/* Review diff */
-// /////////////////////////////////////////////
-
-/** One changed file of the baseline-to-head compare. */
-export type ReviewDiffFile = {
-  path: string;
-  previousPath: string | null;
-  status: ReviewDiffFileStatus;
-  /** Null when GitHub omits it: a binary file, or one too large to render. */
-  patch: string | null;
-  additions: number;
-  deletions: number;
-};
-
-/** A file whose patch is sent to the judge whole. */
-export type ReviewedDiffFile = Omit<ReviewDiffFile, "patch"> & {
-  patch: string;
-};
-
-/** The compare as GitHub returned it, before anything is filtered. */
-export type FetchedReviewDiff = {
-  /** The merge base actually diffed, not necessarily the stored baseline. */
-  baseSha: string;
-  files: ReviewDiffFile[];
-  /** GitHub's per-compare file cap was hit, so some files were never listed. */
-  isFileCapReached: boolean;
-};
-
-/** The compare's files and whether GitHub capped them, which preparation reads. */
-export type PrepareReviewDiffInput = {
-  files: ReviewDiffFile[];
-  isFileCapReached: boolean;
-};
-
-/** The diff the judge sees, and every path it was not shown, by reason. */
-export type PreparedReviewDiff = {
-  reviewedFiles: ReviewedDiffFile[];
-  ignoredPaths: string[];
-  nameOnlyPaths: string[];
-  unreviewedPaths: string[];
-  wasTruncated: boolean;
-  reviewedChars: number;
-};
-
-/** What `measure-diff` hands on: counts only, never the diff itself. */
-export type MeasuredReviewDiff = {
-  isReviewable: boolean;
-  reviewedFileCount: number;
-  reviewedChars: number;
-};
-
-/** One `@@` hunk of a unified-diff patch. */
-export type DiffHunk = {
-  /** The whole `@@` line as it appeared in the patch. */
-  header: string;
-  /** The `@@ -a,b +c,d @@` prefix with omitted counts written as 1. */
-  range: string;
-  /** The hunk's body lines, each still carrying its diff marker. */
-  lines: string[];
-};
-
-// /////////////////////////////////////////////
 /* Judge */
 // /////////////////////////////////////////////
-
-/** One citation that did not check out, and why. */
-export type RejectedCodeCitation = {
-  path: string;
-  hunkHeader: string;
-  reason: CodeCitationRejection;
-};
-
-/** One judge answer and the prepared diff its citations must point into. */
-export type VerifyCodeCitationsInput = {
-  output: CodeQualityJudgeOutput;
-  diff: PreparedReviewDiff;
-};
-
-/** The judge's output with bad citations dropped, and what was dropped. */
-export type CodeCitationVerification = {
-  output: CodeQualityJudgeOutput;
-  rejected: RejectedCodeCitation[];
-  /** Dimensions left with no valid citation; the run passes only when empty. */
-  uncitedDimensions: CodeQualityDimension[];
-};
-
-/** The verification failures the retry turn names back to the judge. */
-export type CodeQualityRetryFeedback = {
-  rejected: RejectedCodeCitation[];
-  uncitedDimensions: CodeQualityDimension[];
-};
 
 /** The shared system turn's parts, which R2–R4b fill with their own contract. */
 export type BuildEvalSystemTurnInput = {
@@ -370,15 +278,6 @@ export type RenderCodeReviewScopeInput = {
   ignoredPaths: string[];
   /** Agent config files the candidate committed, moved out so they can't configure the reviewer. */
   quarantinedPaths: string[];
-};
-
-/** Everything the code-quality judge is shown for one attempt. */
-export type BuildCodeQualityMessagesInput = {
-  briefTitle: string;
-  briefBody: string;
-  diff: PreparedReviewDiff;
-  /** Null on the first attempt; the failures to correct on the retry. */
-  retry: CodeQualityRetryFeedback | null;
 };
 
 // /////////////////////////////////////////////

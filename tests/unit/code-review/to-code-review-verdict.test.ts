@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CODE_QUALITY_AGENT_PROMPT_VERSION } from "@/lib/constants/code-review";
+import { CODE_QUALITY_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
@@ -97,7 +97,7 @@ describe("toCodeReviewVerdict", () => {
     expect(verdict.judgement).toMatchObject({
       status: AssessmentEvalRunStatus.Completed,
       level: 4,
-      promptVersion: CODE_QUALITY_AGENT_PROMPT_VERSION,
+      promptVersion: CODE_QUALITY_PROMPT_VERSION,
       modelId: "served-model",
       providerSlug: "served-provider",
     });

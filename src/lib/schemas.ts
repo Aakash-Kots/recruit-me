@@ -1704,7 +1704,7 @@ export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
 /** A level on an eval's anchored 1–5 scale. */
 export const evalLevelSchema = z.number().int().min(1).max(5);
 
-/** A verbatim run of code inside one hunk of the candidate's diff. */
+/** A hunk citation from v1 code-quality runs; kept to display stored rows. */
 export const codeCitationSchema = z.object({
   path: z
     .string()
@@ -1820,15 +1820,6 @@ export function buildEvalJudgeOutputSchema<
       }
     });
 }
-
-/** What the code-quality judge returns, and what a completed run stores. */
-export const codeQualityJudgeOutputSchema = buildEvalJudgeOutputSchema({
-  dimension: CodeQualityDimension,
-  citation: codeCitationSchema,
-});
-export type CodeQualityJudgeOutput = z.infer<
-  typeof codeQualityJudgeOutputSchema
->;
 
 /** What the agent code reviewer returns, and what a completed agent run stores. */
 export const codeQualityAgentOutputSchema = buildEvalJudgeOutputSchema({

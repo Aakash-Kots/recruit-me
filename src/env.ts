@@ -1,6 +1,5 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod/v4";
-import { CodeQualityReviewEngine } from "@/lib/enums/code-review";
 
 // /////////////////////////////////////////////
 /* Env */
@@ -40,13 +39,9 @@ export const env = createEnv({
     E2B_API_KEY: z.string().min(1),
     /** The E2B template alias `sandbox-daemon`'s build script publishes. */
     E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),
-    // Optional so a checkout that never runs agent code reviews still boots.
+    // Optional so the stack boots without it; code-quality evals fail until it is set.
     /** The E2B template alias `reviewer-runner`'s build script publishes. */
     E2B_REVIEWER_TEMPLATE_ID: z.string().min(1).optional(),
-    /** Which code-quality engine the worker registers; `agent` needs the reviewer template. */
-    CODE_QUALITY_REVIEW_ENGINE: z
-      .enum(CodeQualityReviewEngine)
-      .default(CodeQualityReviewEngine.Structured),
     /** Root secret per-sandbox access secrets are derived from; never enters a sandbox. */
     WORKBENCH_DAEMON_SECRET: z.string().min(1),
     /** 32-byte AES-256-GCM key, base64-encoded, that seals stored integration secrets. */
