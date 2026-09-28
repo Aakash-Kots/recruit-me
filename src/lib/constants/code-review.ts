@@ -155,3 +155,52 @@ export const CODE_REVIEW_GIT_DIFF_FLAGS: readonly string[] = [
   "--no-ext-diff",
   "--no-textconv",
 ];
+
+// /////////////////////////////////////////////
+/* Batch review */
+// /////////////////////////////////////////////
+
+// A batch fills one VM, a slot per run, so it can never outgrow the slot users.
+/** The most code-quality runs one batch reviews; must be ≤ `CODE_REVIEW_SLOT_USERS.length`. */
+export const CODE_REVIEW_BATCH_MAX_SIZE = 8;
+
+/** How long Inngest waits for a batch to fill before it runs what it has. */
+export const CODE_REVIEW_BATCH_TIMEOUT = "45s";
+
+/** Retries per step of the batch review function. */
+export const CODE_REVIEW_BATCH_RETRIES = 2;
+
+// Leaves E2B concurrency headroom for workbench boxes on the same plan.
+/** The most review VMs, real or reserved, alive at once. */
+export const CODE_REVIEW_MAX_LIVE_SANDBOXES = 4;
+
+/** How long a batch sleeps between attempts to reserve a VM. */
+export const CODE_REVIEW_CAPACITY_WAIT = "60s";
+
+/** Reservation attempts before a batch gives up: up to 30 min queued behind others. */
+export const CODE_REVIEW_CAPACITY_ROUNDS = 30;
+
+/** How long a batch sleeps between polls of its slots. */
+export const CODE_REVIEW_POLL_INTERVAL = "30s";
+
+// 18 min: past the runner's 15-min self-deadline, plus the clone.
+/** Polls before collect treats an unfinished slot as timed out. */
+export const CODE_REVIEW_MAX_POLLS = 36;
+
+// A batch stamps this on its runs' provider_sandbox_id while it holds a slot of
+// capacity but has no VM yet, so the capacity count sees it.
+/** The prefix of a capacity reservation stored in place of a real E2B id. */
+export const CODE_REVIEW_RESERVED_SANDBOX_PREFIX = "reserved:";
+
+/** The advisory-lock key that serialises capacity reservations. */
+export const CODE_REVIEW_CAPACITY_LOCK_KEY = "code-review:capacity";
+
+// Longer than the capacity wait plus a full review, so only a lost batch trips it.
+/** How long a code-quality run may stay running before the sweep fails it. */
+export const CODE_REVIEW_STUCK_AFTER_MS = 90 * 60_000;
+
+/** How often the stuck-review sweep runs. */
+export const CODE_REVIEW_RECONCILE_CRON = "*/15 * * * *";
+
+/** Retries for the stuck-review sweep; the next tick covers anything it misses. */
+export const CODE_REVIEW_RECONCILE_RETRIES = 1;

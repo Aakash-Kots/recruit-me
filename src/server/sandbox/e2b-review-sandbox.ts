@@ -9,6 +9,7 @@ import {
 import {
   ReviewSandboxConfigurationError,
   ReviewSandboxError,
+  ReviewSandboxGoneError,
 } from "@/lib/errors/code-review";
 import type {
   CreateReviewSandboxInput,
@@ -30,13 +31,16 @@ const REVIEW_SANDBOX_METADATA = { purpose: "code_review" };
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A rejected key or an unbuilt template is the operator's to fix, so neither is
-// worth retrying; anything else from E2B may be transient.
+// A rejected key or an unbuilt template is the operator's to fix, and a gone VM
+// stays gone, so none is worth retrying; anything else from E2B may be transient.
 function toReviewSandboxError(error: unknown): Error {
   if (error instanceof AuthenticationError) {
     return new ReviewSandboxConfigurationError("E2B rejected E2B_API_KEY");
   }
-  if (error instanceof NotFoundError && !(error instanceof SandboxNotFoundError)) {
+  if (error instanceof SandboxNotFoundError) {
+    return new ReviewSandboxGoneError();
+  }
+  if (error instanceof NotFoundError) {
     return new ReviewSandboxConfigurationError(
       `E2B has no template named ${env.E2B_REVIEWER_TEMPLATE_ID}; build it with reviewer-runner's build:template`,
     );

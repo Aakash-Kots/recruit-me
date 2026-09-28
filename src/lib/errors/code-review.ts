@@ -47,3 +47,17 @@ export class CodeReviewSlotTimedOutError extends AppError {
     super("CODE_REVIEW_SLOT_TIMED_OUT", message);
   }
 }
+
+/** The review VM no longer exists: E2B killed it, or someone did by hand. */
+export class ReviewSandboxGoneError extends AppError {
+  constructor(message = "The review sandbox no longer exists") {
+    super("REVIEW_SANDBOX_GONE", message);
+  }
+}
+
+/** A batch waited every capacity round without a free review VM. */
+export class CodeReviewCapacityUnavailableError extends AppError {
+  constructor(message = "No review sandbox capacity freed up in time") {
+    super("CODE_REVIEW_CAPACITY_UNAVAILABLE", message);
+  }
+}

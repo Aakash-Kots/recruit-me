@@ -19,3 +19,10 @@ export enum CodeReviewSlotVerdictKind {
   Settled = "settled",
   Failed = "failed",
 }
+
+// TS-only: read from CODE_QUALITY_REVIEW_ENGINE, never stored.
+/** Which code-quality engine the worker registers; a rollout switch that C5 deletes. */
+export enum CodeQualityReviewEngine {
+  Structured = "structured",
+  Agent = "agent",
+}

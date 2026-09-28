@@ -32,6 +32,23 @@ It sits behind a server env switch, `CODE_QUALITY_REVIEW_ENGINE` (default `struc
 | V3 | What does `onFailure` receive for a batched function: the first event, or all of them? | If only the first, `onFailure` fails that run only, and the stuck sweep (§6) catches the rest. |
 | V4 | Do `step.sleep` loops behave normally in batched functions? | Expected yes. If not, a `step.waitForEvent` on a runner "done" callback replaces polling. That's more work, so flag it. |
 
+### Answers
+
+From the inngest `3.54.2` SDK source, 2026-09-28. **V1 and V4 are still open**: they depend on server behaviour, so they wait for the manual run (see "What the user runs"). The claim's eval filter is in place either way. Note that 3.54's `batchEvents.if` is *conditional batching*, not a filter, so the trigger `if` stays where it is.
+
+- **V2: yes.** Once a step exhausts its retries, or at once for a `NonRetriableError`, the SDK throws a `StepError` into the handler at that step's call site, and a plain `try/catch` catches it. The catch → `abandon` step is kept.
+- **V3: the first event only.** `onFailure` gets `event.data.event`, one event, plus `data.run_id`. So it fails that one run, attempt-guarded, through `executeFailEvalRunActivity`. The catch → `abandon` path and the stuck sweep (§6) cover the rest.
+
+### Changes from this plan, found while building
+
+1. **A gone VM got its own error.** `toReviewSandboxError` mapped E2B's `SandboxNotFoundError` to the retriable `ReviewSandboxError`, so poll would have retried a dead VM. It now maps to `ReviewSandboxGoneError`, which is non-retriable. Poll and collect catch it.
+2. **Collect is read-only; a new `release` step kills the VM.** A collect that kills the VM in `finally` loses every result when a later read throws a transient error and the step retries. Collect's output is memoized, so a retried `release` (kill + revoke every token) can't lose verdicts.
+3. **No `CODE_REVIEW_SLOT_FAILURE_MESSAGES`.** A slot still pending at the poll limit becomes a synthetic `TimedOut` result, and that goes through `toCodeReviewVerdict`, which already has the sentence. Only the gone-VM sentence is new, and it's local to collect.
+4. **The claim fails orphans per run.** `claimEvalRun` moves a run to running *before* it throws `AssessmentNotFoundError`, so one orphan would have failed the claim step and stranded the batch's other runs. `claimCodeReviewBatch` now fails that run and drops it.
+5. **Start is retry-safe.** It re-reads the rows at their claimed attempt, kills any real VM an earlier try stamped on them, and starts only the runs still `running`. Rows re-run since the claim (a newer attempt) are left alone, and so is their VM. Abandon filters the same way.
+6. **Poll narrows.** Each round passes the previous round's `pendingSlotIndexes`, not the full list.
+7. **Helper files.** `has-code-review-capacity` and `is-reserved-sandbox-id` became one `code-review-capacity.ts`, with `hasCodeReviewCapacity`, `toReservedSandboxId` and `listRealReviewSandboxIds`. The event type is the existing `AssessmentEvalRunRequestedEvent`, not a new `EvalRunRequest`. The error message is inlined, since there's no `toErrorMessage` helper.
+
 **Batching rules we design around** (Inngest docs):
 - `batchEvents` can't be combined with `idempotency`, `rateLimit`, `cancelOn` or `priority`.
 - A `concurrency` **key** is evaluated on the first event only, so there's no per-org key.

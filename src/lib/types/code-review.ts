@@ -102,6 +102,37 @@ export type EvalRunProvenance = {
 };
 
 // /////////////////////////////////////////////
+/* Batches */
+// /////////////////////////////////////////////
+
+/** The review VM a batch launched, and the runs whose slots started in it. */
+export type StartedCodeReviewBatch = {
+  /** Null when no slot started, so the VM was killed at once. */
+  providerSandboxId: string | null;
+  slots: StartedCodeReviewSlot[];
+};
+
+/** Which of a batch's slots are still running. */
+export type PolledCodeReviewBatch = {
+  pendingSlotIndexes: number[];
+  /** The VM was gone, so nothing is left to wait for. */
+  isSandboxGone: boolean;
+};
+
+/** One started run's verdict, read back and verified, ready to store. */
+export type CollectedCodeReviewVerdict = {
+  runId: string;
+  attempt: number;
+  verdict: CodeReviewSlotVerdict;
+};
+
+/** What one stuck-review sweep reclaimed. */
+export type ReconciledStuckCodeReviews = {
+  failedRuns: number;
+  killedSandboxes: number;
+};
+
+// /////////////////////////////////////////////
 /* Review sandbox */
 // /////////////////////////////////////////////
 
