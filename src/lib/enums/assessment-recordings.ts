@@ -144,6 +144,8 @@ export enum RecordingPlaybackSpeed {
 export enum RecordingMarkerKind {
   Commit = "commit",
   Prompt = "prompt",
+  /** Where the candidate moved onto a follow-up question. */
+  Question = "question",
 }
 
 // TS-only: derived from the takes around each gap; kept inside the coverage stamp's jsonb.

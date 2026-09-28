@@ -750,6 +750,7 @@ export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, s
   [AssessmentDetailSection.Delivered]: "Delivered",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
   [AssessmentDetailSection.Recording]: "Recording",
+  [AssessmentDetailSection.FollowUp]: "Follow-up",
   [AssessmentDetailSection.Evals]: "Evals",
 };
 

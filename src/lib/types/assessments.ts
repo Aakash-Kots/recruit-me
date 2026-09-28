@@ -154,6 +154,8 @@ export type AssessmentBusinessDetail = {
   /** The role the role candidate sits in. */
   roleId: string;
   roleName: string;
+  /** The follow-up pinned at issue; null when the attempt has none. */
+  pinnedFollowUp: PinnedFollowUpSummary | null;
   /** The recorded follow-up the submission opened; null before submit or when none was pinned. */
   followUp: AssessmentFollowUpSummary | null;
   /** Whether the attempt was pinned at issue to record the candidate's screen. */
@@ -196,6 +198,8 @@ export type ListAssessmentDetailSectionsInput = {
   workbench: AvailableWorkbenchDisclosure | null;
   /** Whether the attempt was pinned to record its work session. */
   isRecordingRequired: boolean;
+  /** Whether a follow-up is open, or pinned to open once the attempt is submitted. */
+  hasFollowUp: boolean;
 };
 
 /** What describing an assessment's delivery reads. */

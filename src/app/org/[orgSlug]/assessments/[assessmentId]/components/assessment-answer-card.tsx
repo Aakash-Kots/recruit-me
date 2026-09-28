@@ -1,5 +1,6 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
+  ChatCircleText,
   Gauge,
   HourglassMedium,
   Package,
@@ -57,6 +58,7 @@ const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
   [AssessmentDetailSection.Delivered]: Package,
   [AssessmentDetailSection.WorkingWithAi]: Sparkle,
   [AssessmentDetailSection.Recording]: VideoCamera,
+  [AssessmentDetailSection.FollowUp]: ChatCircleText,
   [AssessmentDetailSection.Evals]: Gauge,
 };
 

@@ -107,6 +107,7 @@ const SPEED_LABELS: Record<RecordingPlaybackSpeed, string> = {
 const MARKER_KIND_CLASSES: Record<RecordingMarkerKind, string> = {
   [RecordingMarkerKind.Commit]: "bg-foreground/70",
   [RecordingMarkerKind.Prompt]: "bg-status-purple",
+  [RecordingMarkerKind.Question]: "bg-status-amber",
 };
 
 // Two clocks never agree to the frame; past this the camera is visibly out of

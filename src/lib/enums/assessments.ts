@@ -262,6 +262,7 @@ export enum AssessmentDetailSection {
   Delivered = "delivered",
   WorkingWithAi = "working-with-ai",
   Recording = "recording",
+  FollowUp = "follow-up",
   /** The eval band above the board, whose sheet is also keyed by the eval. */
   Evals = "evals",
 }

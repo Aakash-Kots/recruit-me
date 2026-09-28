@@ -6,7 +6,7 @@ import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
 import type { AssessmentFollowUpSummary } from "@/lib/types/assessment-follow-ups";
 import type { DbOrTransaction } from "@/server/db/client";
 import { assessmentFollowUp } from "@/server/db/schema";
-import type { AssessmentFollowUp } from "@/server/db/types";
+import type { Assessment, AssessmentFollowUp } from "@/server/db/types";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -26,6 +26,11 @@ type ToAssessmentFollowUpSummaryInput = {
   followUp: AssessmentFollowUp;
   /** The attempt's pinned questions; an opened follow-up always has them. */
   questions: FollowUpQuestionSnapshot;
+};
+
+type ReadFollowUpSummaryInput = {
+  assessment: Assessment;
+  database: DbOrTransaction;
 };
 
 // /////////////////////////////////////////////
@@ -94,4 +99,20 @@ export function toAssessmentFollowUpSummary({
     questionCount: questions.length,
     totalSuggestedMinutes,
   };
+}
+
+/** The follow-up a submission opened, as the detail pages and the person page read it. */
+export async function readFollowUpSummary({
+  assessment: row,
+  database,
+}: ReadFollowUpSummaryInput): Promise<AssessmentFollowUpSummary | null> {
+  const followUp = await findFollowUpByAssessmentId({
+    assessmentId: row.id,
+    database,
+  });
+  if (!followUp) return null;
+  return toAssessmentFollowUpSummary({
+    followUp,
+    questions: row.followUpQuestions ?? [],
+  });
 }

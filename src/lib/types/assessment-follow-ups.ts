@@ -1,11 +1,17 @@
 import type {
   AssessmentFollowUpStatus,
+  FollowUpDiffLineKind,
+  FollowUpEditsState,
   FollowUpQuestionState,
 } from "@/lib/enums/assessment-follow-ups";
 import type {
+  AssessmentAnswerCardVariant,
   AssessmentDeadlineJobDecision,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
+import type { RecordingSpan } from "@/lib/types/assessment-recordings";
+import type { AssessmentSectionPill } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,6 +28,14 @@ export type ResolveFollowUpExpiresAtInput = {
   status: AssessmentFollowUpStatus;
   dueAt: Date;
   startedAt: Date | null;
+  totalSuggestedMinutes: number;
+};
+
+/** What deciding when a follow-up's take ends reads. */
+export type ResolveFollowUpClosedAtInput = {
+  dueAt: Date;
+  startedAt: Date | null;
+  completedAt: Date | null;
   totalSuggestedMinutes: number;
 };
 
@@ -115,4 +129,129 @@ export type FollowUpWorkbenchView = {
   /** The question being answered; null before the take starts. */
   currentQuestionId: string | null;
   serverNow: Date;
+};
+
+/** A follow-up question the candidate reached, as a company reviewer replays it. */
+export type ReachedFollowUpChapter = {
+  state: FollowUpQuestionState.Reached;
+  questionId: string;
+  /** One-based, in the order the questions are asked. */
+  position: number;
+  prompt: string;
+  suggestedMinutes: number;
+  startedAt: Date;
+  endedAt: Date;
+  durationMs: number;
+};
+
+/** A follow-up question the candidate never reached, prompt and all. */
+export type UpcomingFollowUpChapter = {
+  state: FollowUpQuestionState.Upcoming;
+  questionId: string;
+  position: number;
+  prompt: string;
+  suggestedMinutes: number;
+};
+
+/** One follow-up question as the company's replay chapters it. */
+export type FollowUpChapter = ReachedFollowUpChapter | UpcomingFollowUpChapter;
+
+/** A stored answer marker, as building chapters reads it. */
+export type FollowUpAnswerMarker = {
+  questionId: string;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+/** What building a follow-up's chapters reads. */
+export type BuildFollowUpChaptersInput = {
+  questions: FollowUpQuestionSnapshot;
+  markers: readonly FollowUpAnswerMarker[];
+  /** Where a marker left open ends: when the take finished, expired, or now. */
+  closedAt: Date;
+};
+
+/** One line of a follow-up edit diff, without its leading marker. */
+export type FollowUpDiffLine = {
+  kind: FollowUpDiffLineKind;
+  text: string;
+};
+
+/** One hunk of a follow-up edit diff. */
+export type FollowUpDiffHunk = {
+  oldStart: number;
+  newStart: number;
+  lines: FollowUpDiffLine[];
+};
+
+/** One file a follow-up edited. */
+export type FollowUpDiffFile = {
+  path: string;
+  /** The path before a rename; null when the file kept its name. */
+  previousPath: string | null;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+  hunks: FollowUpDiffHunk[];
+};
+
+/** A follow-up's edits, cut to a line budget. */
+export type FollowUpDiff = {
+  files: FollowUpDiffFile[];
+  /** Diff lines left out past the budget or in a file that could not be read. */
+  hiddenLineCount: number;
+};
+
+/** What parsing a follow-up's stored patch reads. */
+export type ParseFollowUpPatchInput = {
+  /** `git diff -p -M` output, possibly cut mid-file at the capture's byte cap. */
+  patch: string;
+  maxRenderedLines: number;
+};
+
+/** A follow-up's edits, saved and parsed. */
+export type CapturedFollowUpEdits = FollowUpDiff & {
+  state: FollowUpEditsState.Captured;
+};
+
+/** A follow-up's edits, not saved yet or never saved. */
+export type UnsavedFollowUpEdits = {
+  state: FollowUpEditsState.Pending | FollowUpEditsState.Missing;
+};
+
+/** A follow-up's edits as the company sheet shows them. */
+export type FollowUpEditsView = CapturedFollowUpEdits | UnsavedFollowUpEdits;
+
+/** What a company reviewer reads beside a follow-up's replay. */
+export type FollowUpReview = {
+  chapters: FollowUpChapter[];
+  edits: FollowUpEditsView;
+};
+
+/** The follow-up card's answer: a waiting line, or the take it can report on. */
+export type FollowUpReading =
+  | {
+      variant: AssessmentAnswerCardVariant.Pending;
+      pill: AssessmentSectionPill;
+      note: string;
+    }
+  | {
+      variant: AssessmentAnswerCardVariant.Content;
+      pill: AssessmentSectionPill;
+      answer: string;
+      footnote: string;
+      /** From when the take began to when it closed, or to now while it runs. */
+      clockWindow: RecordingSpan;
+      reachedChapters: ReachedFollowUpChapter[];
+    };
+
+/** What describing a follow-up for the answer card reads. */
+export type DescribeFollowUpInput = {
+  /** The follow-up the attempt was issued with; null when it has none. */
+  pinnedFollowUp: PinnedFollowUpSummary | null;
+  /** Null until submission opens the follow-up. */
+  followUp: AssessmentFollowUpSummary | null;
+  chapters: readonly FollowUpChapter[];
+  displayTimeZone: string;
+  now: Date;
 };

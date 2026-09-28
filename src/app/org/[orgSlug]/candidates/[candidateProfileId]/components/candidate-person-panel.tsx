@@ -25,6 +25,7 @@ import { Skeleton } from "@/shadcn-components/skeleton";
 import { requireWorkspace } from "@/server/organizations";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
+import { loadBusinessFollowUpSummary } from "@/server/services/assessment-follow-ups/load-business-follow-up-summary";
 import { loadCandidatePerson } from "@/server/services/candidates/load-candidate-person";
 import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
@@ -63,6 +64,7 @@ function startAssessmentReads({
   return {
     assessment,
     dashboard: loadBusinessAssessmentDashboard(input),
+    followUp: loadBusinessFollowUpSummary(input),
   };
 }
 

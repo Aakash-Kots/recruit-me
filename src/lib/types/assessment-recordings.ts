@@ -46,11 +46,15 @@ export type RecordingCoverage = {
   gaps: RecordingSpan[];
 };
 
-/** Input to resolving the stretch of the assessment clock a recording is measured against. */
-export type ResolveRecordingClockWindowInput = {
+/** The start, end, and deadline of the stretch one kind of recording covers; null before it begins. */
+export type RecordingClock = {
   startedAt: Date | null;
   submittedAt: Date | null;
   dueAt: Date | null;
+};
+
+/** Input to resolving the stretch of the assessment clock a recording is measured against. */
+export type ResolveRecordingClockWindowInput = RecordingClock & {
   now: Date;
 };
 

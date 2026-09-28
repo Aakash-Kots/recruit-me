@@ -11,6 +11,7 @@ import type {
   SearchTerminalRepository,
   SearchTerminalVerdict,
 } from "@/lib/schemas";
+import type { AssessmentFollowUpSummary } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentDashboard,
   AssessmentSummary,
@@ -148,8 +149,10 @@ export type CandidateNextStep = {
 
 // Built once per assessment id, so the headline and focused assessments share
 // their reads when they are the same one.
-/** One assessment on a candidate's page with its dashboard. */
+/** One assessment on a candidate's page with its dashboard and follow-up. */
 export type CandidateAssessmentReads = {
   assessment: AssessmentSummary;
   dashboard: Promise<AssessmentDashboard>;
+  /** Null when the submission opened no follow-up. */
+  followUp: Promise<AssessmentFollowUpSummary | null>;
 };

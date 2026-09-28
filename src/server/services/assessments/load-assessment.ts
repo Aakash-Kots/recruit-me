@@ -17,7 +17,6 @@ import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
 } from "@/lib/helpers/assessments/to-assessment-status";
-import type { AssessmentFollowUpSummary } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentBusinessDetail,
   AssessmentCandidateDetail,
@@ -33,11 +32,7 @@ import {
   roleAssessment,
   user,
 } from "@/server/db/schema";
-import type { Assessment } from "@/server/db/types";
-import {
-  findFollowUpByAssessmentId,
-  toAssessmentFollowUpSummary,
-} from "@/server/services/assessment-follow-ups/helpers";
+import { readFollowUpSummary } from "@/server/services/assessment-follow-ups/helpers";
 import {
   findAssessmentForCandidate,
   findAssessmentForOrganization,
@@ -66,31 +61,6 @@ type LoadCandidateAssessmentInput = {
   assessmentId: string;
   database?: DbOrTransaction;
 };
-
-type LoadFollowUpSummaryInput = {
-  row: Assessment;
-  database: DbOrTransaction;
-};
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-/** The follow-up a submission opened, as both detail pages read it. */
-async function loadFollowUpSummary({
-  row,
-  database,
-}: LoadFollowUpSummaryInput): Promise<AssessmentFollowUpSummary | null> {
-  const followUp = await findFollowUpByAssessmentId({
-    assessmentId: row.id,
-    database,
-  });
-  if (!followUp) return null;
-  return toAssessmentFollowUpSummary({
-    followUp,
-    questions: row.followUpQuestions ?? [],
-  });
-}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -195,7 +165,8 @@ export async function loadBusinessAssessment({
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     roleId: roleCandidateRow?.roleId ?? "",
     roleName: roleCandidateRow?.roleName ?? "",
-    followUp: await loadFollowUpSummary({ row, database }),
+    pinnedFollowUp: summarizePinnedFollowUp(row),
+    followUp: await readFollowUpSummary({ assessment: row, database }),
     isRecordingRequired: row.screenRecordingRequired,
   };
 }
@@ -312,6 +283,6 @@ export async function loadCandidateAssessment({
       pinnedFollowUp === null
         ? null
         : resolveFollowUpDisclosure(row.followUpDisclosureVersion),
-    followUp: await loadFollowUpSummary({ row, database }),
+    followUp: await readFollowUpSummary({ assessment: row, database }),
   };
 }

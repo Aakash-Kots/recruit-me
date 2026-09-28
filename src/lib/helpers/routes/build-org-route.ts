@@ -96,6 +96,13 @@ type BuildOrgAssessmentEvalRouteInput = {
   eval: AssessmentEval;
 };
 
+type BuildOrgAssessmentSectionRouteInput = {
+  slug: string;
+  assessmentId: string;
+  /** Evals open through `buildOrgAssessmentEvalRoute`, which also names the eval. */
+  section: Exclude<AssessmentDetailSection, AssessmentDetailSection.Evals>;
+};
+
 type BuildCopilotRouteInput = {
   slug: string;
   /** Entities to pin on the composer; omitted or empty for a bare new chat. */
@@ -227,6 +234,18 @@ export function buildOrgAssessmentEvalRoute({
   const params = new URLSearchParams({
     [ASSESSMENT_DETAIL_SECTION_PARAM]: AssessmentDetailSection.Evals,
     [ASSESSMENT_EVAL_PARAM]: assessmentEval,
+  });
+  return `${buildOrgAssessmentRoute({ slug, assessmentId })}?${params.toString()}`;
+}
+
+/** The path of an assessment's detail page with one answer card's sheet open. */
+export function buildOrgAssessmentSectionRoute({
+  slug,
+  assessmentId,
+  section,
+}: BuildOrgAssessmentSectionRouteInput): string {
+  const params = new URLSearchParams({
+    [ASSESSMENT_DETAIL_SECTION_PARAM]: section,
   });
   return `${buildOrgAssessmentRoute({ slug, assessmentId })}?${params.toString()}`;
 }

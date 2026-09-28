@@ -4,7 +4,6 @@ import {
   ASSESSMENT_RECORDING_SIGNED_URL_TTL_SECONDS,
   ASSESSMENT_RECORDING_STORAGE_PREFIX,
 } from "@/lib/constants/assessment-recordings";
-import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
 import {
   type AssessmentRecordingEndReason,
   AssessmentRecordingKind,
@@ -17,7 +16,7 @@ import {
   AssessmentRecordingNotFoundError,
   AssessmentRecordingWindowClosedError,
 } from "@/lib/errors/assessment-recordings";
-import { resolveFollowUpExpiresAt } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-expires-at";
+import { resolveFollowUpClosedAt } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-closed-at";
 import { sumFollowUpSuggestedMinutes } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
 import { toAssessmentFollowUpStatus } from "@/lib/helpers/assessment-follow-ups/to-assessment-follow-up-status";
 import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
@@ -27,6 +26,7 @@ import {
 } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type {
+  RecordingClock,
   RecordingPlaybackTake,
   RecordingSegmentUrls,
 } from "@/lib/types/assessment-recordings";
@@ -87,6 +87,12 @@ type AssertRecordingUploadWindowInput = {
   assessment: Assessment;
   kind: AssessmentRecordingKind;
   now: Date;
+  database: DbOrTransaction;
+};
+
+type ReadRecordingClockInput = {
+  assessment: Assessment;
+  kind: AssessmentRecordingKind;
   database: DbOrTransaction;
 };
 
@@ -260,28 +266,61 @@ export async function assertRecordingUploadWindow({
     assessmentId: row.id,
     database,
   });
-  const followUpStatus =
-    followUp === null ? null : toAssessmentFollowUpStatus(followUp.status);
-  const closedAt =
-    followUp === null
-      ? null
-      : followUpStatus === AssessmentFollowUpStatus.Completed
-        ? followUp.completedAt
-        : resolveFollowUpExpiresAt({
-            status: AssessmentFollowUpStatus.InProgress,
+  const isOpen = isRecordingUploadWindowOpen({
+    kind,
+    followUpStatus:
+      followUp === null ? null : toAssessmentFollowUpStatus(followUp.status),
+    closedAt:
+      followUp === null
+        ? null
+        : resolveFollowUpClosedAt({
             dueAt: followUp.dueAt,
             startedAt: followUp.startedAt,
+            completedAt: followUp.completedAt,
             totalSuggestedMinutes: sumFollowUpSuggestedMinutes(
               row.followUpQuestions ?? [],
             ),
-          });
-  const isOpen = isRecordingUploadWindowOpen({
-    kind,
-    followUpStatus,
-    closedAt,
+          }),
     now,
   });
   if (!isOpen) throw new AssessmentRecordingWindowClosedError();
+}
+
+// A follow-up is replayed against its own take, not the work session before it,
+// so its gaps are measured from when the candidate began answering.
+/** The start, end, and deadline a kind of recording on an assessment is measured against. */
+export async function readRecordingClock({
+  assessment: row,
+  kind,
+  database,
+}: ReadRecordingClockInput): Promise<RecordingClock> {
+  if (kind === AssessmentRecordingKind.WorkSession) {
+    return {
+      startedAt: row.startedAt,
+      submittedAt: row.submittedAt,
+      dueAt: row.dueAt,
+    };
+  }
+
+  const followUp = await findFollowUpByAssessmentId({
+    assessmentId: row.id,
+    database,
+  });
+  if (followUp === null) {
+    return { startedAt: null, submittedAt: null, dueAt: null };
+  }
+  return {
+    startedAt: followUp.startedAt,
+    submittedAt: followUp.completedAt,
+    dueAt: resolveFollowUpClosedAt({
+      dueAt: followUp.dueAt,
+      startedAt: followUp.startedAt,
+      completedAt: followUp.completedAt,
+      totalSuggestedMinutes: sumFollowUpSuggestedMinutes(
+        row.followUpQuestions ?? [],
+      ),
+    }),
+  };
 }
 
 // Built from server-held ids and a whitelisted extension only, so no client

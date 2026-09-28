@@ -1,4 +1,5 @@
 import { parsePatch } from "diff";
+import { toGitDiffPath } from "@/lib/helpers/common/to-git-diff-path";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
 import type { SnapshotFileDiff } from "@/lib/types/harness";
@@ -20,18 +21,6 @@ type SplitSnapshotPatchInput = {
 
 const FILE_HEADER_SEPARATOR = "\ndiff --git ";
 
-const DEV_NULL = "/dev/null";
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// Git names both sides a/ and b/; /dev/null stands for the missing side.
-function toRepoPath(fileName: string | undefined): string | null {
-  if (fileName === undefined || fileName === DEV_NULL) return null;
-  return fileName.replace(/^[ab]\//, "");
-}
-
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -49,8 +38,8 @@ export function splitSnapshotPatch({
   if (completePatch.trim() === "") return [];
 
   return parsePatch(completePatch).flatMap((file) => {
-    const oldPath = toRepoPath(file.oldFileName);
-    const newPath = toRepoPath(file.newFileName);
+    const oldPath = toGitDiffPath(file.oldFileName);
+    const newPath = toGitDiffPath(file.newFileName);
     const path = newPath ?? oldPath;
     if (path === null || file.hunks.length === 0) return [];
     if (isSensitiveFilePath(path) || isSensitiveFilePath(oldPath)) return [];
