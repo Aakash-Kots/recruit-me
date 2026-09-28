@@ -209,6 +209,7 @@ export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSumm
       deadlineDays: row.deadlineDays,
       timeLimitMinutes: row.timeLimitMinutes,
       startWindowHours: row.startWindowHours,
+      screenRecordingRequired: row.screenRecordingRequired,
       environment: toAssessmentEnvironment(row.environment),
       enabledEvals: toAssessmentEvals(row.enabledEvals),
       followUp: toRoleAssessmentFollowUp(row),

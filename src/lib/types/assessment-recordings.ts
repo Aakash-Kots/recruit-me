@@ -1,4 +1,5 @@
 import type {
+  AssessmentRecordingConsentVersion,
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
   AssessmentRecordingStatus,
@@ -11,6 +12,12 @@ import type { EndAssessmentRecordingInput } from "@/lib/schemas";
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
+
+/** One version of what a candidate agrees to when a timed assessment records them. */
+export type AssessmentRecordingConsent = {
+  version: AssessmentRecordingConsentVersion;
+  points: readonly string[];
+};
 
 /** A stretch of the assessment clock, on the server's clock. */
 export type RecordingSpan = {

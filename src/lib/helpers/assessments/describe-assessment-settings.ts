@@ -28,12 +28,16 @@ export function describeAssessmentTimeBudget(
   return [`~${settings.expectedHours}h`, pluralize(settings.deadlineDays, "day")];
 }
 
-/** A role assessment's time budget, where the candidate works, then any recorded follow-up, in display order. */
+/** A role assessment's time budget, any screen recording, where the candidate works, then any recorded follow-up, in display order. */
 export function describeAssessmentSettings(
   settings: RoleAssessmentSettings,
 ): string[] {
   return [
     ...describeAssessmentTimeBudget(settings),
+    ...(settings.format === AssessmentFormat.Timed &&
+    settings.screenRecordingRequired
+      ? ["screen + audio recorded"]
+      : []),
     ASSESSMENT_ENVIRONMENT_LABELS[settings.environment],
     ...(settings.followUp.enabled
       ? [`follow-up · ${pluralize(settings.followUp.questions.length, "question")}`]

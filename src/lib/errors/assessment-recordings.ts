@@ -27,6 +27,15 @@ export class AssessmentRecordingKindUnsupportedError extends AppError {
   }
 }
 
+// Checked at accept against the flag pinned at issue, and again before a take
+// starts, so nothing records a candidate who has not agreed to it.
+/** The assessment records its work session and the candidate has not consented. */
+export class AssessmentRecordingConsentRequiredError extends AppError {
+  constructor(message = "Agree to the screen and audio recording before continuing") {
+    super("ASSESSMENT_RECORDING_CONSENT_REQUIRED", message);
+  }
+}
+
 /** The assessment has started as many takes as it is allowed. */
 export class AssessmentRecordingTakeLimitError extends AppError {
   constructor(message = "This assessment cannot start another recording") {

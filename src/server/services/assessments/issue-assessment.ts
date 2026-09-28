@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
+  AssessmentFormat,
   AssessmentInvitationResolution,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -156,6 +157,8 @@ export async function issueAssessment({
           format,
           timeLimitMinutes: hosted.timeLimitMinutes,
           startWindowHours: hosted.startWindowHours,
+          screenRecordingRequired:
+            format === AssessmentFormat.Timed && hosted.screenRecordingRequired,
           evals: hosted.enabledEvals,
           ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
           dueAt: deadlines.dueAt,

@@ -55,6 +55,33 @@ describe("describeAssessmentSettings", () => {
       }),
     ).toEqual(["~6h", "7 days", "Browser workbench", "follow-up · 2 questions"]);
   });
+
+  test("notes the recording on a timed assessment that records", () => {
+    expect(
+      describeAssessmentSettings({
+        ...TAKE_HOME,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 90,
+        startWindowHours: 72,
+      }),
+    ).toEqual(["90 min timed", "start within 3 days", "screen + audio recorded", "Browser workbench"]);
+  });
+
+  test("leaves the recording out when a timed assessment does not record", () => {
+    expect(
+      describeAssessmentSettings({
+        ...TAKE_HOME,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 90,
+        startWindowHours: 72,
+        screenRecordingRequired: false,
+      }),
+    ).not.toContain("screen + audio recorded");
+  });
+
+  test("leaves the recording out of a take-home", () => {
+    expect(describeAssessmentSettings(TAKE_HOME)).not.toContain("screen + audio recorded");
+  });
 });
 
 describe("describeAssessmentTimeBudget", () => {

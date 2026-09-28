@@ -438,6 +438,7 @@ export const acceptAssessmentInvitation = createAuthenticatedAction({
     acceptAssessment({
       userId: user.id,
       assessmentId: input.assessmentId,
+      acknowledgedRecording: input.acknowledgedRecording,
       requestedAt: receivedAt,
     }),
 });

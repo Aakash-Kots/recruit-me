@@ -39,6 +39,12 @@ export enum AssessmentRecordingSegmentStatus {
   Uploaded = "uploaded",
 }
 
+// Numeric because `assessment.recording_consent_version` is an integer column.
+/** Which version of the recording consent a candidate agreed to at accept. */
+export enum AssessmentRecordingConsentVersion {
+  V1 = 1,
+}
+
 /** Where the browser's segmented recorder stands. */
 export enum RecorderStatus {
   Idle = "idle",

@@ -8,6 +8,7 @@ import {
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import {
+  AssessmentRecordingConsentRequiredError,
   AssessmentRecordingKindUnsupportedError,
   AssessmentRecordingTakeLimitError,
   AssessmentRecordingWindowClosedError,
@@ -40,7 +41,8 @@ type BeginRecordingInput = {
 
 // A take still live here was orphaned by a reload or a crashed tab, so it is
 // ended where its last segment stopped before the new one starts. The assessment
-// lock serialises two tabs racing to begin.
+// lock serialises two tabs racing to begin. Only an attempt pinned to record,
+// whose candidate consented at accept, may record its work session.
 /** Start a new take of one kind on an in-progress assessment. */
 export async function beginRecording({
   userId,
@@ -62,6 +64,9 @@ export async function beginRecording({
     if (!locked) throw new AssessmentNotFoundError();
     if (toAssessmentStatus(locked.status) !== AssessmentStatus.InProgress) {
       throw new AssessmentRecordingWindowClosedError();
+    }
+    if (!locked.screenRecordingRequired || locked.recordingConsentedAt === null) {
+      throw new AssessmentRecordingConsentRequiredError();
     }
 
     const sameKind = and(

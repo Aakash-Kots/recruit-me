@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
+import { ASSESSMENT_RECORDING_CONSENT_VERSION } from "@/lib/constants/assessment-recordings";
 import {
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
@@ -22,6 +23,7 @@ import {
   AssessmentInvitationExpiredError,
   AssessmentNotFoundError,
 } from "@/lib/errors/assessments";
+import { AssessmentRecordingConsentRequiredError } from "@/lib/errors/assessment-recordings";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { githubAccount, roleAssessment } from "@/server/db/schema";
@@ -40,6 +42,8 @@ import { inngest } from "@/server/inngest";
 type AcceptAssessmentInput = {
   userId: string;
   assessmentId: string;
+  /** Whether the candidate agreed to the recording; required when the attempt records. */
+  acknowledgedRecording: boolean;
   /** Server receipt time of the request; the decision is judged at it. */
   requestedAt: Date;
   database?: DbOrTransaction;
@@ -109,10 +113,12 @@ async function resolveTakeHomeDueAt({
 // the candidate is sent to link first. A take-home's deadline is fixed at
 // acceptance from the role assessment's window unless the company pinned a date
 // at issue; a timed assessment instead gets the instant it must be started by.
+// An attempt that records its screen needs the candidate's consent, stamped here.
 /** Accept an invitation, then enqueue provisioning and, for a timed row, its start-window expiry. */
 export async function acceptAssessment({
   userId,
   assessmentId,
+  acknowledgedRecording,
   requestedAt,
   database = db,
 }: AcceptAssessmentInput): Promise<void> {
@@ -125,6 +131,9 @@ export async function acceptAssessment({
     if (!locked) throw new AssessmentNotFoundError();
     if (locked.status !== AssessmentStatus.Invited) {
       throw new AssessmentInvalidTransitionError();
+    }
+    if (locked.screenRecordingRequired && !acknowledgedRecording) {
+      throw new AssessmentRecordingConsentRequiredError();
     }
 
     const { clock, invitation } = await readAssessmentClock({
@@ -170,9 +179,13 @@ export async function acceptAssessment({
       to: AssessmentStatus.Accepted,
       expectedFrom: AssessmentStatus.Invited,
       ...deadline,
-      disclosureVersion: resolveEnvironmentDisclosureVersion(
-        toAssessmentEnvironment(locked.environment),
-      ),
+      disclosureVersion: resolveEnvironmentDisclosureVersion({
+        environment: toAssessmentEnvironment(locked.environment),
+        screenRecordingRequired: locked.screenRecordingRequired,
+      }),
+      ...(locked.screenRecordingRequired
+        ? { recordingConsentVersion: ASSESSMENT_RECORDING_CONSENT_VERSION }
+        : {}),
       milestoneAt: requestedAt,
       database: transaction,
     });

@@ -217,6 +217,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: 5,
   timeLimitMinutes: null,
   startWindowHours: null,
+  screenRecordingRequired: true,
   environment: AssessmentEnvironment.Local,
   enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
@@ -270,6 +271,7 @@ const ADD_ROLE_ASSESSMENT_INPUT = {
   deadlineDays: null,
   followUpQuestions: null,
   followUpWindowHours: null,
+  screenRecordingRequired: null,
   activate: false,
 };
 
@@ -290,6 +292,7 @@ const ROLE_ASSESSMENT_EDIT_INPUT: UpdateRoleAssessmentToolInput = {
   timeLimitMinutes: null,
   deadlineDays: null,
   startWindowHours: null,
+  screenRecordingRequired: null,
   environment: null,
   enabledEvals: null,
   followUpEnabled: null,
@@ -1231,9 +1234,37 @@ describe("buildActionTools", () => {
           format: AssessmentFormat.Timed,
           expectedHours: 2,
           timeLimitMinutes: 90,
+          screenRecordingRequired: true,
         },
         activate: true,
       });
+    });
+
+    test("a timed one can go out without screen recording", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.AddRoleAssessment, {
+        ...ADD_ROLE_ASSESSMENT_INPUT,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 90,
+        screenRecordingRequired: false,
+      });
+      await result;
+
+      expect(expectOnePendingAction(fake).input).toMatchObject({
+        settings: { screenRecordingRequired: false },
+      });
+    });
+
+    test("its input refuses screen recording on a take-home", () => {
+      const { tools } = buildTools();
+      const parsed = toolNamed(
+        tools,
+        CopilotToolName.AddRoleAssessment,
+      ).inputSchema.safeParse({
+        ...ADD_ROLE_ASSESSMENT_INPUT,
+        screenRecordingRequired: false,
+      });
+
+      expect(parsed.success).toBe(false);
     });
 
     test("turns the follow-up on when given questions", async () => {
@@ -1485,6 +1516,41 @@ describe("buildActionTools", () => {
       expect(expectOnePendingAction(fake).preview).toMatchObject({
         bumpsVersion: false,
       });
+    });
+
+    test("turning screen recording off on a timed one keeps the version", async () => {
+      const { fake, result } = runTool(
+        {
+          roleAssessmentTargets: hostedWith({
+            format: AssessmentFormat.Timed,
+            timeLimitMinutes: 90,
+            expectedHours: 2,
+          }),
+        },
+        CopilotToolName.UpdateRoleAssessment,
+        { ...ROLE_ASSESSMENT_EDIT_INPUT, screenRecordingRequired: false },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "On Backend Engineer's Payments service assessment: stop recording the candidate's screen",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toMatchObject({
+        settings: { screenRecordingRequired: false },
+      });
+      expect(values.preview).toMatchObject({ bumpsVersion: false });
+    });
+
+    test("refuses screen recording on a take-home", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.UpdateRoleAssessment, {
+          ...ROLE_ASSESSMENT_EDIT_INPUT,
+          screenRecordingRequired: false,
+        }),
+        CopilotBriefEditError,
+      );
     });
 
     test("refuses a follow-up turned on with no questions", async () => {

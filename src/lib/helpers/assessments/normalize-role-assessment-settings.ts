@@ -11,14 +11,20 @@ const MINUTES_PER_HOUR = 60;
 /* Helper */
 // /////////////////////////////////////////////
 
-// A take-home keeps no timed fields, and a timed one keeps a whole-hour
+// A take-home keeps no timed fields and resets recording to its default, so a
+// later switch to timed starts recorded; a timed one keeps a whole-hour
 // `expectedHours` so lists and the copilot still read a number.
 /** The settings a role assessment is stored with, whatever was left in the fields its format ignores. */
 export function normalizeRoleAssessmentSettings(
   settings: RoleAssessmentSettings,
 ): RoleAssessmentSettings {
   if (settings.format !== AssessmentFormat.Timed) {
-    return { ...settings, timeLimitMinutes: null, startWindowHours: null };
+    return {
+      ...settings,
+      timeLimitMinutes: null,
+      startWindowHours: null,
+      screenRecordingRequired: true,
+    };
   }
   return {
     ...settings,

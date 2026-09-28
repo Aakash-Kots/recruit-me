@@ -1,6 +1,6 @@
 "use client";
 
-import { GithubLogo, Sparkle, Warning } from "@phosphor-icons/react";
+import { GithubLogo, RecordIcon, Sparkle, Warning } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,6 +12,7 @@ import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import { describeTimedFormat } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
 import type { DescribeTimedFormatInput } from "@/lib/types/assessments";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
@@ -45,10 +46,16 @@ type AssessmentAcceptanceProps = {
   briefBody: React.ReactNode;
   /** The resolved visibility disclosure, rendered on the server. */
   disclosure: React.ReactNode;
+  /** What recording the screen means, or null when the attempt does not record. */
+  recordingConsent: AssessmentRecordingConsent | null;
 };
 
 type EnvironmentNoticeProps = {
   environment: AssessmentEnvironment;
+};
+
+type RecordingConsentNoticeProps = {
+  consent: AssessmentRecordingConsent;
 };
 
 // /////////////////////////////////////////////
@@ -86,12 +93,34 @@ function EnvironmentNotice({ environment }: EnvironmentNoticeProps) {
   }
 }
 
+/** What a recorded timed assessment captures and who sees it. */
+function RecordingConsentNotice({ consent }: RecordingConsentNoticeProps) {
+  return (
+    <Alert>
+      <RecordIcon />
+      <AlertDescription className="flex flex-col gap-2">
+        <span className="text-foreground font-medium">
+          This assessment records your screen and microphone
+        </span>
+        <ul className="flex list-disc flex-col gap-1 pl-5">
+          {consent.points.map((point) => (
+            <li key={point} className="text-pretty">
+              {point}
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// The acknowledgement gates Accept rather than living only in the schema, so the
-// candidate cannot agree to the visibility terms without having seen them.
+// The acknowledgements gate Accept rather than living only in the schema, so the
+// candidate cannot agree to the visibility or recording terms without having
+// seen them.
 /** The invitation screen: brief, disclosure, and the accept/decline choice. */
 export function AssessmentAcceptance({
   assessmentId,
@@ -107,9 +136,13 @@ export function AssessmentAcceptance({
   environment,
   briefBody,
   disclosure,
+  recordingConsent,
 }: AssessmentAcceptanceProps) {
   const router = useRouter();
   const [isAcknowledged, setIsAcknowledged] = useState(false);
+  const [isRecordingAcknowledged, setIsRecordingAcknowledged] = useState(false);
+  const canAccept =
+    isAcknowledged && (recordingConsent === null || isRecordingAcknowledged);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -119,6 +152,7 @@ export function AssessmentAcceptance({
     const result = await acceptAssessmentInvitation({
       assessmentId,
       acknowledgedDisclosure: true,
+      acknowledgedRecording: isRecordingAcknowledged,
     });
     if (!result.ok) {
       setIsSubmitting(false);
@@ -189,6 +223,10 @@ export function AssessmentAcceptance({
 
       <EnvironmentNotice environment={environment} />
 
+      {recordingConsent === null ? null : (
+        <RecordingConsentNotice consent={recordingConsent} />
+      )}
+
       {errorMessage === null ? null : (
         <Alert variant="destructive">
           <Warning />
@@ -208,11 +246,26 @@ export function AssessmentAcceptance({
             I understand what {workspaceName} will and will not see of my work.
           </Label>
 
+          {recordingConsent === null ? null : (
+            <Label className="flex cursor-pointer items-start gap-2.5 text-sm text-pretty">
+              <input
+                type="checkbox"
+                checked={isRecordingAcknowledged}
+                onChange={(event) =>
+                  setIsRecordingAcknowledged(event.target.checked)
+                }
+                className="accent-primary mt-0.5 size-4 cursor-pointer"
+              />
+              I agree to {workspaceName} recording my entire screen and
+              microphone from Start until my work is collected.
+            </Label>
+          )}
+
           <div className="flex items-center gap-3">
             <PrimaryCtaButton
               type="button"
               className="cursor-pointer"
-              disabled={!isAcknowledged || isSubmitting}
+              disabled={!canAccept || isSubmitting}
               onClick={handleAccept}
             >
               {isSubmitting ? "Accepting…" : "Accept invitation"}

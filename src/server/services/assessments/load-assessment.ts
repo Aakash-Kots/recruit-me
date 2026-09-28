@@ -4,6 +4,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { isEmptySubmission } from "@/lib/helpers/assessments/is-empty-submission";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
+import { resolveRecordingConsent } from "@/lib/helpers/assessment-recordings/resolve-recording-consent";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
@@ -243,8 +244,15 @@ export async function loadCandidateAssessment({
     // Before acceptance nothing is stamped, so the preview falls back to the
     // version this environment will be accepted under.
     disclosure: resolveVisibilityDisclosure(
-      row.disclosureVersion ?? resolveEnvironmentDisclosureVersion(environment),
+      row.disclosureVersion ??
+        resolveEnvironmentDisclosureVersion({
+          environment,
+          screenRecordingRequired: row.screenRecordingRequired,
+        }),
     ),
+    recordingConsent: row.screenRecordingRequired
+      ? resolveRecordingConsent(row.recordingConsentVersion)
+      : null,
     hasLinkedGithub: linked !== undefined,
     submissionHeadSha: row.submissionHeadSha,
     repository: repository ? toAssessmentRepositoryView(repository) : null,

@@ -14,8 +14,20 @@ describe("normalizeRoleAssessmentSettings", () => {
         ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
         timeLimitMinutes: 90,
         startWindowHours: 24,
+        screenRecordingRequired: false,
       }),
     ).toEqual(ROLE_ASSESSMENT_DEFAULT_SETTINGS);
+  });
+
+  test("keeps a timed assessment's recording turned off", () => {
+    expect(
+      normalizeRoleAssessmentSettings({
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        format: AssessmentFormat.Timed,
+        timeLimitMinutes: 90,
+        screenRecordingRequired: false,
+      }),
+    ).toMatchObject({ screenRecordingRequired: false });
   });
 
   test("derives a timed assessment's expected hours from its limit, rounded up", () => {
