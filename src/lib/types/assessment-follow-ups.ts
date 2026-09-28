@@ -1,4 +1,7 @@
-import type { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
+import type {
+  AssessmentFollowUpStatus,
+  FollowUpQuestionState,
+} from "@/lib/enums/assessment-follow-ups";
 import type {
   AssessmentDeadlineJobDecision,
   AssessmentStatus,
@@ -75,4 +78,41 @@ export type BuildCandidateAssessmentRouteInput = {
 export type IsFollowUpEnterableInput = {
   assessmentStatus: AssessmentStatus;
   followUp: Pick<AssessmentFollowUpSummary, "status" | "consentedAt"> | null;
+};
+
+/** A follow-up question the candidate has reached, prompt and all. */
+export type ReachedFollowUpQuestion = {
+  state: FollowUpQuestionState.Reached;
+  id: string;
+  prompt: string;
+  suggestedMinutes: number;
+  startedAt: Date;
+  /** Null while it is the one being answered. */
+  endedAt: Date | null;
+};
+
+/** A follow-up question still ahead, whose prompt stays on the server. */
+export type UpcomingFollowUpQuestion = {
+  state: FollowUpQuestionState.Upcoming;
+  id: string;
+  suggestedMinutes: number;
+};
+
+/** One follow-up question as the candidate workbench shows it. */
+export type FollowUpQuestionView =
+  | ReachedFollowUpQuestion
+  | UpcomingFollowUpQuestion;
+
+/** Everything the candidate follow-up workbench reads. */
+export type FollowUpWorkbenchView = {
+  assessmentId: string;
+  workspaceName: string;
+  briefTitle: string;
+  /** The zone the sender set deadlines in, so every render shows the same wall clock. */
+  displayTimeZone: string;
+  followUp: AssessmentFollowUpSummary;
+  questions: FollowUpQuestionView[];
+  /** The question being answered; null before the take starts. */
+  currentQuestionId: string | null;
+  serverNow: Date;
 };

@@ -1,6 +1,7 @@
 import { INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED } from "@/lib/constants/inngest-events";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { buildFollowUpClosedEventId } from "@/lib/helpers/assessment-follow-ups/build-follow-up-closed-event-id";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { closeOpenFollowUp } from "@/server/services/assessment-follow-ups/close-open-follow-up";
 import { lockAssessmentForOrganization } from "@/server/services/assessments/helpers";
@@ -59,7 +60,7 @@ export async function completeAssessment({
 
   if (closedFollowUp) {
     await inngest.send({
-      id: `assessment-follow-up-closed-${assessmentId}`,
+      id: buildFollowUpClosedEventId(assessmentId),
       name: INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
       data: { assessmentId },
     });

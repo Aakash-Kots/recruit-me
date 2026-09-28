@@ -1,12 +1,15 @@
-import { DisplaySurface } from "@/lib/enums/assessment-recordings";
+import type { IsAcceptedDisplaySurfaceInput } from "@/lib/types/assessment-recordings";
 
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
 
 // Lenient on purpose: a browser that does not report the surface cannot be told
-// apart from one that shared the whole screen, so only a reported window or tab fails.
-/** Whether a screen share's reported `displaySurface` counts as the entire screen. */
-export function isAcceptedDisplaySurface(surface: string | undefined): boolean {
-  return surface === undefined || surface === DisplaySurface.Monitor;
+// apart from one that shared an accepted one, so only a reported other surface fails.
+/** Whether a screen share's reported `displaySurface` is one the recording accepts. */
+export function isAcceptedDisplaySurface({
+  surface,
+  accepted,
+}: IsAcceptedDisplaySurfaceInput): boolean {
+  return surface === undefined || accepted.some((candidate) => candidate === surface);
 }

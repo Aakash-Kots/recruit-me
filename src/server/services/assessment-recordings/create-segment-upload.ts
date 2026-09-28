@@ -11,6 +11,7 @@ import {
   type AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentRecordingSegmentRejectedError } from "@/lib/errors/assessment-recordings";
+import { toAssessmentRecordingKind } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { toBaseMimeType } from "@/lib/helpers/common/to-base-mime-type";
 import type { RecordingSegmentUploadTicket } from "@/lib/types/assessment-recordings";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -68,7 +69,12 @@ export async function createSegmentUpload({
     recordingId,
     database,
   });
-  assertRecordingUploadWindow({ assessment: owned.assessment, now });
+  await assertRecordingUploadWindow({
+    assessment: owned.assessment,
+    kind: toAssessmentRecordingKind(owned.recording.kind),
+    now,
+    database,
+  });
 
   const extension =
     ASSESSMENT_RECORDING_CONTAINER_EXTENSIONS[toBaseMimeType(mimeType)];

@@ -3,23 +3,21 @@
 import {
   ArrowLeft,
   Bell,
-  CheckCircle,
   CircleNotch,
   Desktop,
-  type Icon,
   Microphone,
   Monitor,
   RecordIcon,
   Warning,
 } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { MicLevelMeter } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/mic-level-meter";
 import { startTimedAssessment } from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { useServerNow } from "@/hooks/use-server-now";
 import {
+  ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES,
   ASSESSMENT_RECORDING_DISPLAY_MEDIA_REQUEST,
   ASSESSMENT_RECORDING_INTERRUPTION_TITLES,
   ASSESSMENT_RECORDING_MIME_CANDIDATES,
@@ -43,7 +41,10 @@ import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { AnimatedCollapse } from "@/shared-components/animated-collapse";
+import { MicLevelMeter } from "@/shared-components/mic-level-meter";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
+import { RecordingRequirementRow } from "@/shared-components/recording-requirement-row";
 import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
 
 // /////////////////////////////////////////////
@@ -73,27 +74,6 @@ type ResumeTimeLeftProps = {
 
 type RecordingUnsupportedNoticeProps = {
   support: RecordingSupport.Mobile | RecordingSupport.UnsupportedBrowser;
-};
-
-type RequirementRowProps = {
-  icon: Icon;
-  label: string;
-  state: RecordingRequirementState;
-  detail: string;
-  /** Shown beside the label, such as the mic's level; null for none. */
-  meter: ReactNode;
-  /** Replaces the state badge, such as a button to allow it; null for none. */
-  action: ReactNode;
-  isCollapsed: boolean;
-};
-
-type AnimatedCollapseProps = {
-  isCollapsed: boolean;
-  children: ReactNode;
-};
-
-type RequirementStateBadgeProps = {
-  state: RecordingRequirementState;
 };
 
 type ShareActionProps = {
@@ -159,13 +139,6 @@ const MIC_REQUIREMENT_DETAILS: Record<RecordingRequirementState, string> = {
   [RecordingRequirementState.Blocked]: "Not allowed yet.",
 };
 
-const REQUIREMENT_STATE_LABELS: Record<RecordingRequirementState, string> = {
-  [RecordingRequirementState.Waiting]: "Not shared",
-  [RecordingRequirementState.Requesting]: "Waiting",
-  [RecordingRequirementState.Ready]: "Ready",
-  [RecordingRequirementState.Blocked]: "Blocked",
-};
-
 // Keyed by the DOM's own permission strings, which the enum mirrors.
 const NOTIFICATION_PERMISSION_STATES: Record<NotificationPermission, NotificationPermissionState> = {
   default: NotificationPermissionState.Default,
@@ -204,85 +177,6 @@ function RecordingUnsupportedNotice({ support }: RecordingUnsupportedNoticeProps
     <AlertBanner tone={StatusTone.Amber} icon={Desktop}>
       {UNSUPPORTED_MESSAGES[support]}
     </AlertBanner>
-  );
-}
-
-function RequirementStateBadge({ state }: RequirementStateBadgeProps) {
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 text-xs font-medium",
-        state === RecordingRequirementState.Ready && "text-primary",
-        state === RecordingRequirementState.Blocked && "text-destructive",
-        (state === RecordingRequirementState.Waiting ||
-          state === RecordingRequirementState.Requesting) &&
-          "text-muted-foreground",
-      )}
-    >
-      {state === RecordingRequirementState.Ready ? (
-        <CheckCircle weight="fill" className="size-4" />
-      ) : state === RecordingRequirementState.Blocked ? (
-        <Warning weight="fill" className="size-4" />
-      ) : state === RecordingRequirementState.Requesting ? (
-        <CircleNotch className="size-4 motion-safe:animate-spin" />
-      ) : null}
-      {REQUIREMENT_STATE_LABELS[state]}
-    </span>
-  );
-}
-
-// Animates by grid row height, since `height: auto` cannot be transitioned.
-function AnimatedCollapse({ isCollapsed, children }: AnimatedCollapseProps) {
-  return (
-    <div
-      aria-hidden={isCollapsed}
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
-        isCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
-      )}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  );
-}
-
-function RequirementRow({
-  icon: RowIcon,
-  label,
-  state,
-  detail,
-  meter,
-  action,
-  isCollapsed,
-}: RequirementRowProps) {
-  return (
-    <li
-      className={cn(
-        "flex items-center gap-3 transition-[padding] duration-300 ease-out motion-reduce:transition-none",
-        isCollapsed ? "py-3" : "py-4",
-      )}
-    >
-      <span
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full",
-          state === RecordingRequirementState.Ready
-            ? "bg-primary/10 text-primary"
-            : "bg-muted text-muted-foreground",
-        )}
-      >
-        <RowIcon className="size-4" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium">{label}</span>
-          {meter}
-        </div>
-        <AnimatedCollapse isCollapsed={isCollapsed}>
-          <p className="text-muted-foreground pt-1 text-sm text-pretty">{detail}</p>
-        </AnimatedCollapse>
-      </div>
-      {action ?? <RequirementStateBadge state={state} />}
-    </li>
   );
 }
 
@@ -436,7 +330,10 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
       const [screenTrack] = display.getVideoTracks();
       if (
         screenTrack === undefined ||
-        !isAcceptedDisplaySurface(screenTrack.getSettings().displaySurface)
+        !isAcceptedDisplaySurface({
+          surface: screenTrack.getSettings().displaySurface,
+          accepted: ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES,
+        })
       ) {
         display.getTracks().forEach((track) => track.stop());
         setStatus(RecordingPreflightStatus.WrongSurface);
@@ -569,7 +466,7 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
             ) : (
               <>
                 <ul className="shrink-0 divide-y border-y">
-                  <RequirementRow
+                  <RecordingRequirementRow
                     icon={Monitor}
                     label="Entire screen"
                     state={screenState}
@@ -578,7 +475,7 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
                     action={null}
                     isCollapsed={isLive}
                   />
-                  <RequirementRow
+                  <RecordingRequirementRow
                     icon={Microphone}
                     label="Microphone"
                     state={micState}
@@ -588,7 +485,7 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
                     isCollapsed={isLive}
                   />
                   {alertPermission === null ? null : (
-                    <RequirementRow
+                    <RecordingRequirementRow
                       icon={Bell}
                       label="Alerts if recording stops"
                       state={ALERT_REQUIREMENT_STATES[alertPermission]}

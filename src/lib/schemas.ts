@@ -1550,6 +1550,27 @@ export const consentToFollowUpSchema = z.object({
 });
 export type ConsentToFollowUpInput = z.infer<typeof consentToFollowUpSchema>;
 
+/** A candidate starting their follow-up once its recording is capturing. */
+export const startFollowUpSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type StartFollowUpInput = z.infer<typeof startFollowUpSchema>;
+
+/** A candidate moving on from one follow-up question to the next. */
+export const advanceFollowUpQuestionSchema = z.object({
+  assessmentId: z.string().min(1),
+  questionId: z.string().min(1),
+});
+export type AdvanceFollowUpQuestionInput = z.infer<
+  typeof advanceFollowUpQuestionSchema
+>;
+
+/** A candidate finishing their follow-up after the last question. */
+export const finishFollowUpSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type FinishFollowUpInput = z.infer<typeof finishFollowUpSchema>;
+
 /** A candidate pressing Start on a timed assessment. */
 export const startAssessmentSchema = z.object({
   assessmentId: z.string().min(1),

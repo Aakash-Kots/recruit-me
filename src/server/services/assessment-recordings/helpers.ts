@@ -1,8 +1,9 @@
 import { addSeconds } from "date-fns";
 import { and, asc, eq } from "drizzle-orm";
 import { ASSESSMENT_RECORDING_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/assessment-recordings";
+import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
 import {
-  type AssessmentRecordingKind,
+  AssessmentRecordingKind,
   AssessmentRecordingSegmentStatus,
   AssessmentRecordingStatus,
   type AssessmentRecordingStream,
@@ -12,6 +13,9 @@ import {
   AssessmentRecordingNotFoundError,
   AssessmentRecordingWindowClosedError,
 } from "@/lib/errors/assessment-recordings";
+import { resolveFollowUpExpiresAt } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-expires-at";
+import { sumFollowUpSuggestedMinutes } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
+import { toAssessmentFollowUpStatus } from "@/lib/helpers/assessment-follow-ups/to-assessment-follow-up-status";
 import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { RecordingSegmentUrls } from "@/lib/types/assessment-recordings";
@@ -27,6 +31,7 @@ import type {
   AssessmentRecording,
   AssessmentRecordingSegment,
 } from "@/server/db/types";
+import { findFollowUpByAssessmentId } from "@/server/services/assessment-follow-ups/helpers";
 import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { createSignedUrls } from "@/server/storage";
@@ -55,7 +60,9 @@ type FindLiveRecordingInput = {
 
 type AssertRecordingUploadWindowInput = {
   assessment: Assessment;
+  kind: AssessmentRecordingKind;
   now: Date;
+  database: DbOrTransaction;
 };
 
 type BuildRecordingSegmentStorageKeyInput = {
@@ -140,14 +147,49 @@ export async function findLiveRecording({
   return live ?? null;
 }
 
-/** Throw unless the assessment still accepts recording uploads at `now`. */
-export function assertRecordingUploadWindow({
+// An expired follow-up is judged from when it was due to close in progress; one
+// a company closed early only keeps its window a little longer than it needs.
+/** Throw unless a take of this kind on the assessment still accepts uploads at `now`. */
+export async function assertRecordingUploadWindow({
   assessment: row,
+  kind,
   now,
-}: AssertRecordingUploadWindowInput): void {
+  database,
+}: AssertRecordingUploadWindowInput): Promise<void> {
+  if (kind === AssessmentRecordingKind.WorkSession) {
+    const isOpen = isRecordingUploadWindowOpen({
+      kind,
+      assessmentStatus: toAssessmentStatus(row.status),
+      submittedAt: row.submittedAt,
+      now,
+    });
+    if (!isOpen) throw new AssessmentRecordingWindowClosedError();
+    return;
+  }
+
+  const followUp = await findFollowUpByAssessmentId({
+    assessmentId: row.id,
+    database,
+  });
+  const followUpStatus =
+    followUp === null ? null : toAssessmentFollowUpStatus(followUp.status);
+  const closedAt =
+    followUp === null
+      ? null
+      : followUpStatus === AssessmentFollowUpStatus.Completed
+        ? followUp.completedAt
+        : resolveFollowUpExpiresAt({
+            status: AssessmentFollowUpStatus.InProgress,
+            dueAt: followUp.dueAt,
+            startedAt: followUp.startedAt,
+            totalSuggestedMinutes: sumFollowUpSuggestedMinutes(
+              row.followUpQuestions ?? [],
+            ),
+          });
   const isOpen = isRecordingUploadWindowOpen({
-    assessmentStatus: toAssessmentStatus(row.status),
-    submittedAt: row.submittedAt,
+    kind,
+    followUpStatus,
+    closedAt,
     now,
   });
   if (!isOpen) throw new AssessmentRecordingWindowClosedError();

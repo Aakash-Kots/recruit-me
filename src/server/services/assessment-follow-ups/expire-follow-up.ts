@@ -5,6 +5,7 @@ import {
   AssessmentFollowUpInvalidTransitionError,
   AssessmentFollowUpNotFoundError,
 } from "@/lib/errors/assessment-follow-ups";
+import { buildFollowUpClosedEventId } from "@/lib/helpers/assessment-follow-ups/build-follow-up-closed-event-id";
 import { resolveFollowUpExpiry } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-expiry";
 import { sumFollowUpSuggestedMinutes } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
 import { toAssessmentFollowUpStatus } from "@/lib/helpers/assessment-follow-ups/to-assessment-follow-up-status";
@@ -69,7 +70,7 @@ export async function expireFollowUp({
   }
 
   await inngest.send({
-    id: `assessment-follow-up-closed-${assessmentId}`,
+    id: buildFollowUpClosedEventId(assessmentId),
     name: INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
     data: { assessmentId },
   });

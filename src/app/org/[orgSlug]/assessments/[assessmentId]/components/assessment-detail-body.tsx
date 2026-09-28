@@ -20,6 +20,7 @@ import {
   ASSESSMENT_EVIDENCE_SECTION_ID,
   ASSESSMENT_LIVE_STATUSES,
 } from "@/lib/constants/assessments";
+import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
@@ -125,6 +126,7 @@ function buildRecordingEntry({
   now,
 }: RecordingEntryInput): AnswerBoardEntry {
   const isUploadWindowOpen = isRecordingUploadWindowOpen({
+    kind: AssessmentRecordingKind.WorkSession,
     assessmentStatus: detail.status,
     submittedAt: detail.milestones.submittedAt,
     now,

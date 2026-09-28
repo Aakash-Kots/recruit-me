@@ -30,6 +30,7 @@ import {
 } from "@/lib/errors/resume-revision";
 import {
   acceptAssessmentSchema,
+  advanceFollowUpQuestionSchema,
   argumentlessActionSchema,
   beginAssessmentRecordingSchema,
   candidateProfileDetailsSchema,
@@ -44,6 +45,7 @@ import {
   deleteWorktreeSchema,
   disconnectAgentCredentialSchema,
   endAssessmentRecordingSchema,
+  finishFollowUpSchema,
   listCandidateWorkbenchTerminalCommandsSchema,
   loadAgentTranscriptPageSchema,
   mintHarnessPushTokenSchema,
@@ -59,6 +61,7 @@ import {
   retryAssessmentProvisioningSchema,
   searchVisibilitySchema,
   startAssessmentSchema,
+  startFollowUpSchema,
   submitAssessmentSchema,
 } from "@/lib/schemas";
 import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
@@ -70,7 +73,10 @@ import type {
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
+import { advanceFollowUpQuestion } from "@/server/services/assessment-follow-ups/advance-follow-up-question";
 import { consentToFollowUp } from "@/server/services/assessment-follow-ups/consent-to-follow-up";
+import { finishFollowUp } from "@/server/services/assessment-follow-ups/finish-follow-up";
+import { startFollowUp } from "@/server/services/assessment-follow-ups/start-follow-up";
 import { beginRecording } from "@/server/services/assessment-recordings/begin-recording";
 import { confirmSegment } from "@/server/services/assessment-recordings/confirm-segment";
 import { createSegmentUpload } from "@/server/services/assessment-recordings/create-segment-upload";
@@ -478,6 +484,48 @@ export const consentToAssessmentFollowUp = createAuthenticatedAction({
       userId: user.id,
       assessmentId: input.assessmentId,
       requestedAt: receivedAt,
+    }),
+  refreshRouter: true,
+});
+
+// Refused unless a follow-up take is already capturing, so the first prompt is
+// never on screen unrecorded; the refresh is what sends that prompt.
+/** Start the candidate's follow-up clock and open its first question. */
+export const startAssessmentFollowUp = createAuthenticatedAction({
+  schema: startFollowUpSchema,
+  handler: ({ input, user, receivedAt }) =>
+    startFollowUp({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      startedAt: receivedAt,
+    }),
+  refreshRouter: true,
+});
+
+// Not optimistic on the client: the next prompt only exists in the refreshed props.
+/** Close the question being answered and open the next one. */
+export const advanceAssessmentFollowUpQuestion = createAuthenticatedAction({
+  schema: advanceFollowUpQuestionSchema,
+  handler: ({ input, user, receivedAt }) =>
+    advanceFollowUpQuestion({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      questionId: input.questionId,
+      advancedAt: receivedAt,
+    }),
+  refreshRouter: true,
+});
+
+// The refresh re-runs the follow-up gate, which sends a finished candidate back
+// to their assessment page.
+/** Complete the candidate's follow-up, which saves its diff and closes its box. */
+export const finishAssessmentFollowUp = createAuthenticatedAction({
+  schema: finishFollowUpSchema,
+  handler: ({ input, user, receivedAt }) =>
+    finishFollowUp({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      finishedAt: receivedAt,
     }),
   refreshRouter: true,
 });

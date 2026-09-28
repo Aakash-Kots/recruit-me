@@ -5,6 +5,7 @@ import {
   AssessmentRecordingNotFoundError,
   AssessmentRecordingSegmentIncompleteError,
 } from "@/lib/errors/assessment-recordings";
+import { toAssessmentRecordingKind } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
@@ -44,7 +45,11 @@ export async function confirmSegment({
   database = db,
 }: ConfirmSegmentInput): Promise<void> {
   const [owned] = await database
-    .select({ segment: assessmentRecordingSegment, assessment })
+    .select({
+      segment: assessmentRecordingSegment,
+      kind: assessmentRecording.kind,
+      assessment,
+    })
     .from(assessmentRecordingSegment)
     .innerJoin(
       assessmentRecording,
@@ -68,7 +73,12 @@ export async function confirmSegment({
   if (owned.segment.status === AssessmentRecordingSegmentStatus.Uploaded) {
     return;
   }
-  assertRecordingUploadWindow({ assessment: owned.assessment, now });
+  await assertRecordingUploadWindow({
+    assessment: owned.assessment,
+    kind: toAssessmentRecordingKind(owned.kind),
+    now,
+    database,
+  });
 
   const storedByteSize = await getObjectByteSize(owned.segment.storageKey);
   if (
