@@ -43,7 +43,7 @@ const evalModelProxyRateLimiter = new RateLimiterMemory({
 
 // The sandbox holds only a run token. The OpenRouter key, the model and the ZDR
 // provider block are all decided here, whatever the request body asks for.
-/** An OpenAI-compatible chat-completions endpoint for agentic evals, metered per run. */
+/** An OpenAI-compatible chat-completions endpoint for agentic evals, metered per run; OpenAI-shaped, never `{ data }`. */
 export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
   .use("*", evalRunAuthMiddleware)
   .post(
