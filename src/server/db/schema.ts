@@ -2017,6 +2017,12 @@ export const assessmentEvalRun = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     startedAt: timestamp("started_at"),
     completedAt: timestamp("completed_at"),
+    /** sha256 hex of the run-scoped model-proxy token; set only while the run is running. */
+    tokenHash: text("token_hash"),
+    /** Model spend so far on this attempt, in nano-USD, written by the proxy. */
+    costNanoUsd: bigint("cost_nano_usd", { mode: "number" }).notNull().default(0),
+    /** The E2B sandbox this run's review is (or was) running in; shared across a batch. */
+    providerSandboxId: text("provider_sandbox_id"),
   },
   (table) => [
     // The idempotency key: a replayed or re-sent orchestration inserts nothing.
@@ -2027,6 +2033,8 @@ export const assessmentEvalRun = pgTable(
     ),
     index("assessment_eval_run_assessment_idx").on(table.assessmentId),
     index("assessment_eval_run_eval_status_idx").on(table.eval, table.status),
+    // The model proxy's lookup; Postgres allows many NULLs under a unique index.
+    uniqueIndex("assessment_eval_run_token_hash_uq").on(table.tokenHash),
   ],
 );
 
