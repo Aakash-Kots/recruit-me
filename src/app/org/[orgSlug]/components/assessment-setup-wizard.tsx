@@ -49,6 +49,7 @@ import { AnimatedStepBody } from "@/shared-components/animated-step-body";
 import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { ProgressStepper } from "@/shared-components/progress-stepper";
+import { StickyActionFooter } from "@/shared-components/sticky-action-footer";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -280,21 +281,23 @@ function SetupFooter({
         : "Save settings";
 
   return (
-    <div className="bg-background/85 border-border sticky bottom-0 z-10 -mx-4 mt-10 -mb-6 flex flex-col gap-3 border-t px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
-      {errorMessage === null ? null : (
-        <AlertBanner tone={StatusTone.Red} icon={Warning}>
-          {errorMessage}
-        </AlertBanner>
-      )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {stepError !== null ? (
-          <p className="text-destructive min-w-0 text-xs text-pretty">{stepError}</p>
+    <StickyActionFooter
+      notice={
+        errorMessage === null ? null : (
+          <AlertBanner tone={StatusTone.Red} icon={Warning}>
+            {errorMessage}
+          </AlertBanner>
+        )
+      }
+      summary={
+        stepError !== null ? (
+          <p className="text-destructive text-xs text-pretty">{stepError}</p>
         ) : (
-          <p className="text-muted-foreground min-w-0 font-mono text-xs text-pretty">
-            {settingsSummary}
-          </p>
-        )}
-        <div className="flex shrink-0 items-center justify-end gap-2">
+          <p className="text-muted-foreground font-mono text-xs text-pretty">{settingsSummary}</p>
+        )
+      }
+      actions={
+        <>
           {mode === AssessmentSetupMode.Edit && !isReview ? (
             <Button
               type="button"
@@ -309,9 +312,9 @@ function SetupFooter({
           <PrimaryCtaButton type="submit" disabled={!canMoveOn || isBusy} className="cursor-pointer">
             {mode === AssessmentSetupMode.Create && !isReview ? "Continue" : saveLabel}
           </PrimaryCtaButton>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }
 

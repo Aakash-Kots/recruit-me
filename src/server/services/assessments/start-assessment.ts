@@ -4,6 +4,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
   INNGEST_EVENT_ASSESSMENT_STARTED,
 } from "@/lib/constants/inngest-events";
+import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import {
   AssessmentStartEligibility,
   AssessmentStatus,
@@ -15,6 +16,7 @@ import {
   AssessmentProvisioningError,
   AssessmentStartWindowClosedError,
 } from "@/lib/errors/assessments";
+import { AssessmentRecordingNotLiveError } from "@/lib/errors/assessment-recordings";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
 import {
   toAssessmentRepositoryStatus,
@@ -26,6 +28,7 @@ import { db, type DbOrTransaction } from "@/server/db/client";
 import type { Assessment } from "@/server/db/types";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
+import { findLiveRecording } from "@/server/services/assessment-recordings/helpers";
 import {
   findAssessmentForCandidate,
   findAssessmentGithubContext,
@@ -127,10 +130,20 @@ export async function startAssessment({
     );
   }
 
+  const liveRecording = found.screenRecordingRequired
+    ? await findLiveRecording({
+        assessmentId,
+        kind: AssessmentRecordingKind.WorkSession,
+        database,
+      })
+    : null;
+
   const eligibility = resolveStartEligibility({
     status: toAssessmentStatus(found.status),
     startBy: found.startBy,
     repositoryStatus: toAssessmentRepositoryStatus(context.repository.status),
+    isRecordingRequired: found.screenRecordingRequired,
+    isRecordingLive: liveRecording !== null,
     now: requestedAt,
   });
 
@@ -144,6 +157,8 @@ export async function startAssessment({
       throw new AssessmentStartWindowClosedError();
     case AssessmentStartEligibility.AwaitingGithubInvite:
       throw new AssessmentCollaboratorPendingError();
+    case AssessmentStartEligibility.RecordingNotLive:
+      throw new AssessmentRecordingNotLiveError();
     case AssessmentStartEligibility.Eligible:
       break;
   }

@@ -17,6 +17,8 @@ export function resolveStartEligibility({
   status,
   startBy,
   repositoryStatus,
+  isRecordingRequired,
+  isRecordingLive,
   now,
 }: ResolveStartEligibilityInput): AssessmentStartEligibility {
   if (status !== AssessmentStatus.Ready) {
@@ -27,6 +29,10 @@ export function resolveStartEligibility({
   }
   if (repositoryStatus !== AssessmentRepositoryStatus.CollaboratorAccepted) {
     return AssessmentStartEligibility.AwaitingGithubInvite;
+  }
+  // Last, since the pre-flight only makes sense once nothing else blocks Start.
+  if (isRecordingRequired && !isRecordingLive) {
+    return AssessmentStartEligibility.RecordingNotLive;
   }
   return AssessmentStartEligibility.Eligible;
 }

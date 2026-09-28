@@ -20,6 +20,7 @@ import {
 
 vi.mock("@/env", () => ({ env: {} }));
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
+vi.mock("@/server/storage", () => ({}));
 
 // /////////////////////////////////////////////
 /* Types */

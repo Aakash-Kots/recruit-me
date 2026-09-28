@@ -1,13 +1,15 @@
 "use client";
 
-import { ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
+import { ArrowRight, ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
 import { addMinutes } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RecordingSetupScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-setup-screen";
 import {
   confirmAssessmentGithubInvite,
   startTimedAssessment,
 } from "@/app/dashboard/actions";
+import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
 import {
   type AssessmentEnvironment,
@@ -36,6 +38,7 @@ import { AlertBanner } from "@/shared-components/alert-banner";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusDot } from "@/shared-components/status-dot";
+import { StickyActionFooter } from "@/shared-components/sticky-action-footer";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -281,8 +284,23 @@ export function AssessmentStartScreen({
   repository,
   startEligibility,
 }: AssessmentStartScreenProps) {
+  const recorder = useAssessmentRecordingSession();
+  const [isRecordingSetupOpen, setIsRecordingSetupOpen] = useState(false);
+  // The server reads no live take until Start begins one, so a recorded attempt
+  // is startable here and the setup screen gates the take itself.
+  const isStartable =
+    startEligibility === AssessmentStartEligibility.Eligible ||
+    startEligibility === AssessmentStartEligibility.RecordingNotLive;
+
+  const startSummary =
+    startEligibility === AssessmentStartEligibility.AwaitingGithubInvite
+      ? "Accept the GitHub invite to unlock Start."
+      : recorder !== null
+        ? "Next, you'll share your screen and microphone."
+        : `The ${timeLimitMinutes}-minute clock starts when you confirm.`;
+
   return (
-    <div className="flex flex-col gap-6">
+    <div data-layout="fill" className="flex w-full flex-1 flex-col gap-6">
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground text-xs">{workspaceName}</span>
         <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight">{briefTitle}</h1>
@@ -297,41 +315,70 @@ export function AssessmentStartScreen({
         </div>
       </div>
 
-      <Card>
-        <CardContent>
-          <StartFacts
-            timeLimitMinutes={timeLimitMinutes}
-            startBy={startBy}
-            displayTimeZone={displayTimeZone}
-            environment={environment}
-            defaultBranch={repository?.defaultBranch ?? null}
-          />
-        </CardContent>
-      </Card>
-
-      {repository === null ? null : (
+      <div className="flex flex-1 flex-col gap-6">
         <Card>
-          <CardContent className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium">Your repository</h2>
-            <AssessmentRepositoryLink repository={repository} />
+          <CardContent>
+            <StartFacts
+              timeLimitMinutes={timeLimitMinutes}
+              startBy={startBy}
+              displayTimeZone={displayTimeZone}
+              environment={environment}
+              defaultBranch={repository?.defaultBranch ?? null}
+            />
           </CardContent>
         </Card>
-      )}
 
-      {startEligibility === AssessmentStartEligibility.AwaitingGithubInvite ? (
-        <GithubInviteGate assessmentId={assessmentId} repository={repository} />
-      ) : null}
+        {repository === null ? null : (
+          <Card>
+            <CardContent className="flex flex-col gap-3">
+              <h2 className="text-sm font-medium">Your repository</h2>
+              <AssessmentRepositoryLink repository={repository} />
+            </CardContent>
+          </Card>
+        )}
 
-      {startEligibility === AssessmentStartEligibility.StartWindowClosed ? (
-        <StartWindowClosedNotice startBy={startBy} displayTimeZone={displayTimeZone} />
-      ) : (
-        <StartConfirmDialog
-          assessmentId={assessmentId}
-          timeLimitMinutes={timeLimitMinutes}
-          displayTimeZone={displayTimeZone}
-          isStartable={startEligibility === AssessmentStartEligibility.Eligible}
+        {startEligibility === AssessmentStartEligibility.AwaitingGithubInvite ? (
+          <GithubInviteGate assessmentId={assessmentId} repository={repository} />
+        ) : null}
+
+        {startEligibility === AssessmentStartEligibility.StartWindowClosed ? (
+          <StartWindowClosedNotice startBy={startBy} displayTimeZone={displayTimeZone} />
+        ) : null}
+      </div>
+
+      {startEligibility === AssessmentStartEligibility.StartWindowClosed ? null : (
+        <StickyActionFooter
+          notice={null}
+          summary={<p className="text-muted-foreground text-sm text-pretty">{startSummary}</p>}
+          actions={
+            recorder !== null ? (
+              <PrimaryCtaButton
+                className="cursor-pointer"
+                disabled={!isStartable}
+                onClick={() => setIsRecordingSetupOpen(true)}
+              >
+                Start assessment
+                <ArrowRight />
+              </PrimaryCtaButton>
+            ) : (
+              <StartConfirmDialog
+                assessmentId={assessmentId}
+                timeLimitMinutes={timeLimitMinutes}
+                displayTimeZone={displayTimeZone}
+                isStartable={isStartable}
+              />
+            )
+          }
         />
       )}
+
+      {recorder !== null && isRecordingSetupOpen && isStartable ? (
+        <RecordingSetupScreen
+          assessmentId={assessmentId}
+          timeLimitMinutes={timeLimitMinutes}
+          onBack={() => setIsRecordingSetupOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

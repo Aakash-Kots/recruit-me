@@ -1,5 +1,7 @@
 import { and, count, eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
+import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
+import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
 import { summarizePinnedFollowUp } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
@@ -45,6 +47,7 @@ import {
   toAssessmentMilestones,
   toAssessmentRepositoryView,
 } from "@/server/services/assessments/helpers";
+import { findLiveRecording } from "@/server/services/assessment-recordings/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
 // /////////////////////////////////////////////
@@ -247,6 +250,16 @@ export async function loadCandidateAssessment({
   const environment = toAssessmentEnvironment(row.environment);
   const pinnedFollowUp = summarizePinnedFollowUp(row);
   const format = toAssessmentFormat(row.format);
+  // Only a ready row that records can be waiting on a take, so nothing else pays
+  // for the read.
+  const liveRecording =
+    status === AssessmentStatus.Ready && row.screenRecordingRequired
+      ? await findLiveRecording({
+          assessmentId,
+          kind: AssessmentRecordingKind.WorkSession,
+          database,
+        })
+      : null;
 
   return {
     id: row.id,
@@ -274,6 +287,8 @@ export async function loadCandidateAssessment({
       repositoryStatus: repository
         ? toAssessmentRepositoryStatus(repository.status)
         : null,
+      isRecordingRequired: row.screenRecordingRequired,
+      isRecordingLive: liveRecording !== null,
       now,
     }),
     // Before acceptance nothing is stamped, so the preview falls back to the

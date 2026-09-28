@@ -291,16 +291,20 @@ export function useSegmentedRecorder({
 
   // The new recorder starts before the old one stops, so the seam between two
   // segments is as short as the browser can make it.
-  const start = useCallback(async () => {
+  const start = useCallback<SegmentedRecorder["start"]>(async () => {
     const { screenStream, cameraStream } =
       useAssessmentRecordingStore.getState();
+    if (screenStream === null) {
+      setStatus(RecorderStatus.Failed);
+      return { ok: false, message: "Share your screen and microphone first" };
+    }
     const mimeType = pickRecordingMimeType({
       candidates: ASSESSMENT_RECORDING_MIME_CANDIDATES,
       isTypeSupported: (candidate) => MediaRecorder.isTypeSupported(candidate),
     });
-    if (screenStream === null || mimeType === null) {
+    if (mimeType === null) {
       setStatus(RecorderStatus.Failed);
-      return;
+      return { ok: false, message: "This browser can't record your screen" };
     }
 
     const begun = await beginAssessmentRecording({ assessmentId, kind }).catch(
@@ -308,7 +312,11 @@ export function useSegmentedRecorder({
     );
     if (!begun?.ok) {
       setStatus(RecorderStatus.Failed);
-      return;
+      return {
+        ok: false,
+        message:
+          begun?.error.message ?? "The recording couldn't start. Try again.",
+      };
     }
 
     const rotations: readonly StreamRotation[] = [
@@ -351,6 +359,7 @@ export function useSegmentedRecorder({
 
     setRecordingId(begun.data.recordingId);
     setStatus(RecorderStatus.Recording);
+    return { ok: true };
   }, [assessmentId, kind, recordSegment]);
 
   // The external system is the capture itself: the browser's own "Stop sharing"

@@ -1,5 +1,12 @@
-import { AssessmentRecordingConsentVersion } from "@/lib/enums/assessment-recordings";
-import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
+import {
+  AssessmentRecordingConsentVersion,
+  DisplayMonitorTypeSurfaces,
+  DisplaySurface,
+} from "@/lib/enums/assessment-recordings";
+import type {
+  AssessmentRecordingConsent,
+  DisplayMediaRequest,
+} from "@/lib/types/assessment-recordings";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -15,6 +22,24 @@ export const ASSESSMENT_RECORDING_VIDEO_HEIGHT = 720;
 // near 400 MB without losing anything a reviewer needs to read.
 /** Frames per second the recorder asks the capture for. */
 export const ASSESSMENT_RECORDING_FRAME_RATE = 5;
+
+// `displaySurface` only preselects the Entire screen tab of the picker; the
+// candidate can still pick a window, which the pre-flight checks for after.
+/** The screen capture the pre-flight asks the browser for. */
+export const ASSESSMENT_RECORDING_DISPLAY_MEDIA_REQUEST: DisplayMediaRequest = {
+  video: {
+    displaySurface: DisplaySurface.Monitor,
+    width: { max: ASSESSMENT_RECORDING_VIDEO_WIDTH },
+    height: { max: ASSESSMENT_RECORDING_VIDEO_HEIGHT },
+    frameRate: { max: ASSESSMENT_RECORDING_FRAME_RATE },
+  },
+  audio: false,
+  monitorTypeSurfaces: DisplayMonitorTypeSurfaces.Include,
+};
+
+// Speech sits around 0.05 RMS, so this puts ordinary talking near the middle of the meter.
+/** How much the mic meter amplifies a sample window's RMS before clamping it to 1. */
+export const ASSESSMENT_RECORDING_MIC_LEVEL_GAIN = 8;
 
 /** Target video bitrate handed to MediaRecorder. */
 export const ASSESSMENT_RECORDING_VIDEO_BITS_PER_SECOND = 600_000;

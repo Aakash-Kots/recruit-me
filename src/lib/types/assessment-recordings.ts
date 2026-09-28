@@ -1,5 +1,6 @@
 import type {
   AssessmentRecordingConsentVersion,
+  DisplayMonitorTypeSurfaces,
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
   AssessmentRecordingStatus,
@@ -120,6 +121,23 @@ export type RecordingMarker = {
   label: string;
 };
 
+/** What a browser offers for capture and recording, read once before Start. */
+export type ResolveRecordingSupportInput = {
+  hasDisplayMedia: boolean;
+  hasUserMedia: boolean;
+  hasIndexedDb: boolean;
+  /** Null when MediaRecorder is missing or records none of the candidates. */
+  mimeType: string | null;
+  userAgent: string;
+  maxTouchPoints: number;
+};
+
+// lib.dom does not yet know `monitorTypeSurfaces`, which Chromium reads.
+/** A `getDisplayMedia` request that can keep whole screens in the picker. */
+export type DisplayMediaRequest = DisplayMediaStreamOptions & {
+  monitorTypeSurfaces: DisplayMonitorTypeSurfaces;
+};
+
 /** A finished segment waiting in IndexedDB until its upload is confirmed. */
 export type BufferedRecordingSegment = {
   assessmentId: string;
@@ -132,12 +150,15 @@ export type BufferedRecordingSegment = {
   blob: Blob;
 };
 
+/** Whether a take began capturing, and if not, what to tell the candidate. */
+export type RecorderStartResult = { ok: true } | { ok: false; message: string };
+
 /** What the segmented recorder hook hands its caller. */
 export type SegmentedRecorder = {
   status: RecorderStatus;
   recordingId: string | null;
   pendingUploadCount: number;
-  start: () => Promise<void>;
+  start: () => Promise<RecorderStartResult>;
   stop: (endReason: EndAssessmentRecordingInput["endReason"]) => Promise<void>;
   flush: () => Promise<void>;
 };
