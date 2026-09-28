@@ -2,12 +2,15 @@ import {
   AssessmentRecordingConsentVersion,
   AssessmentRecordingEndReason,
   DisplayMonitorTypeSurfaces,
+  DisplaySelfBrowserSurface,
   DisplaySurface,
+  DisplaySurfaceSwitching,
   RecordingGapReason,
   RecordingMarkerKind,
 } from "@/lib/enums/assessment-recordings";
 import type {
   AssessmentRecordingConsent,
+  CurrentTabDisplayMediaRequest,
   DisplayMediaRequest,
 } from "@/lib/types/assessment-recordings";
 
@@ -38,6 +41,42 @@ export const ASSESSMENT_RECORDING_DISPLAY_MEDIA_REQUEST: DisplayMediaRequest = {
   },
   audio: false,
   monitorTypeSurfaces: DisplayMonitorTypeSurfaces.Include,
+};
+
+/** The share surfaces a work-session recording accepts. */
+export const ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySurface[] = [
+  DisplaySurface.Monitor,
+];
+
+// Chromium offers the follow-up tab itself; browsers that ignore `preferCurrentTab`
+// fall back to their own picker, where only the entire screen is accepted.
+/** The screen capture the follow-up pre-flight asks the browser for. */
+export const ASSESSMENT_FOLLOW_UP_DISPLAY_MEDIA_REQUEST: CurrentTabDisplayMediaRequest = {
+  video: {
+    displaySurface: DisplaySurface.Browser,
+    width: { max: ASSESSMENT_RECORDING_VIDEO_WIDTH },
+    height: { max: ASSESSMENT_RECORDING_VIDEO_HEIGHT },
+    frameRate: { max: ASSESSMENT_RECORDING_FRAME_RATE },
+  },
+  audio: false,
+  monitorTypeSurfaces: DisplayMonitorTypeSurfaces.Include,
+  preferCurrentTab: true,
+  selfBrowserSurface: DisplaySelfBrowserSurface.Include,
+  surfaceSwitching: DisplaySurfaceSwitching.Exclude,
+};
+
+/** The share surfaces a follow-up recording accepts: this tab, or the entire screen. */
+export const ASSESSMENT_FOLLOW_UP_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySurface[] = [
+  DisplaySurface.Browser,
+  DisplaySurface.Monitor,
+];
+
+// The camera only shows who is speaking, so it is kept small beside the screen.
+/** The camera capture a follow-up asks the browser for, audio aside. */
+export const ASSESSMENT_FOLLOW_UP_CAMERA_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 640 },
+  height: { ideal: 360 },
+  frameRate: { max: 15 },
 };
 
 // Speech sits around 0.05 RMS, so this puts ordinary talking near the middle of the meter.

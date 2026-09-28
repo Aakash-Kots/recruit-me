@@ -182,6 +182,12 @@ export enum DiffFileStatus {
   Renamed = "renamed",
 }
 
+/** Whether a follow-up explorer node is a folder or a file. */
+export enum WorkbenchFileTreeNodeKind {
+  Directory = "directory",
+  File = "file",
+}
+
 /** Browser-to-daemon frames on the `control` channel. */
 export enum ControlClientFrameKind {
   Attach = "attach",
@@ -524,6 +530,8 @@ export enum WorkbenchTabsDispatchKind {
   Hydrated = "hydrated",
   /** Opens or focuses a file tab, which carries a path rather than a session id. */
   FileOpened = "file_opened",
+  /** Opens or focuses a read-only diff of one changed file against the baseline. */
+  DiffOpened = "diff_opened",
 }
 
 /** How far one open file's editable buffer has got loading. */
@@ -605,6 +613,7 @@ export enum WorkbenchToolKind {
 export enum WorkbenchTabKind {
   AgentSession = "agent_session",
   File = "file",
+  Diff = "diff",
 }
 
 /** The messages the sandbox's shell and git hooks post to the daemon's local socket. */

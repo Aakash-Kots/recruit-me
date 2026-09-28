@@ -70,6 +70,7 @@ export async function finalizeAssessmentRecording({
   if (!row) throw new AssessmentNotFoundError();
   if (
     isRecordingUploadWindowOpen({
+      kind,
       assessmentStatus: toAssessmentStatus(row.status),
       submittedAt: row.submittedAt,
       now,

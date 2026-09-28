@@ -20,13 +20,6 @@ export class AssessmentRecordingWindowClosedError extends AppError {
   }
 }
 
-/** That kind of recording cannot be started on this assessment yet. */
-export class AssessmentRecordingKindUnsupportedError extends AppError {
-  constructor(message = "This kind of recording is not available yet") {
-    super("ASSESSMENT_RECORDING_KIND_UNSUPPORTED", message);
-  }
-}
-
 // Checked at accept against the flag pinned at issue, and again before a take
 // starts, so nothing records a candidate who has not agreed to it.
 /** The assessment records its work session and the candidate has not consented. */

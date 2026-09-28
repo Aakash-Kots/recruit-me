@@ -1,3 +1,4 @@
+import type { LayoutStorage } from "react-resizable-panels";
 import {
   AgentProviderKind,
   AssessmentSessionEventKind,
@@ -54,6 +55,18 @@ export const WORKBENCH_SANDBOX_TIMEOUT_MS = 60 * 60 * 1000;
 
 /** How often the shell re-asks for a sandbox that is still `creating`. */
 export const WORKBENCH_OPEN_POLL_INTERVAL_MS = 2_000;
+
+// `useDefaultLayout` reads `localStorage` eagerly, which does not exist while
+// the shell is server-rendered; this defers every access to the browser.
+/** Where the workbench shells remember their pane sizes. */
+export const WORKBENCH_LAYOUT_STORAGE: LayoutStorage = {
+  getItem: (key) =>
+    typeof window === "undefined" ? null : window.localStorage.getItem(key),
+  setItem: (key, value) => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(key, value);
+  },
+};
 
 /** How often the daemon health probe retries while a sandbox is bootstrapping. */
 export const WORKBENCH_HEALTH_POLL_INTERVAL_MS = 1_000;

@@ -156,6 +156,19 @@ function reduceTabsAction(
         },
       });
 
+    // Beside the file's own tab rather than in place of it: the same path can be
+    // open for editing and for review at once.
+    case WorkbenchTabsDispatchKind.DiffOpened:
+      return openTab({
+        view,
+        worktreeId: action.worktreeId,
+        tab: {
+          kind: WorkbenchTabKind.Diff,
+          id: `diff:${action.path}`,
+          path: action.path,
+        },
+      });
+
     // Only ever additive: the loader's list is a snapshot from before the socket
     // opened, so a tab already on screen is the newer of the two.
     case WorkbenchTabsDispatchKind.Hydrated:

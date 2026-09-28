@@ -104,14 +104,25 @@ export enum NotificationPermissionState {
   Denied = "denied",
 }
 
-/** The `displaySurface` a screen share reports for an entire monitor. */
+/** The `displaySurface` a screen share reports: an entire monitor, or a browser tab. */
 export enum DisplaySurface {
   Monitor = "monitor",
+  Browser = "browser",
 }
 
 /** The `monitorTypeSurfaces` value that keeps whole screens in the share picker. */
 export enum DisplayMonitorTypeSurfaces {
   Include = "include",
+}
+
+/** The `selfBrowserSurface` value that offers the capturing tab itself in the share picker. */
+export enum DisplaySelfBrowserSurface {
+  Include = "include",
+}
+
+/** The `surfaceSwitching` value that hides the picker's "share this tab instead" button. */
+export enum DisplaySurfaceSwitching {
+  Exclude = "exclude",
 }
 
 /** How the recording player lays out its streams. */

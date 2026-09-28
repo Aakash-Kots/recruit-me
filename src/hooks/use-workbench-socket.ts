@@ -38,6 +38,8 @@ type UseWorkbenchSocketInput = {
   daemonUrl: string | null;
   /** The token minted when the workbench was opened; refreshes replace it. */
   accessToken: string | null;
+  /** Which of the candidate's sandboxes the socket's refreshed tokens are for. */
+  purpose: SandboxPurpose;
 };
 
 type ToAttachFrameInput = {
@@ -135,6 +137,7 @@ export function useWorkbenchSocket({
   assessmentId,
   daemonUrl,
   accessToken,
+  purpose,
 }: UseWorkbenchSocketInput): WorkbenchSocketHandle {
   const dispatch = useWorkbenchStore((state) => state.dispatch);
   const agentDispatch = useAgentSessionsStore((state) => state.dispatch);
@@ -288,7 +291,7 @@ export function useWorkbenchSocket({
       if (attempt > 0) {
         const refreshed = await refreshAssessmentWorkbenchAccess({
           assessmentId,
-          purpose: SandboxPurpose.Work,
+          purpose,
         });
         if (isCancelled) return;
 
@@ -345,7 +348,7 @@ export function useWorkbenchSocket({
       socketRef.current = null;
       socket?.close();
     };
-  }, [agentDispatch, assessmentId, daemonUrl, dispatch]);
+  }, [agentDispatch, assessmentId, daemonUrl, dispatch, purpose]);
 
   return useMemo(
     () => ({ send, subscribeChannel, attachChannel }),

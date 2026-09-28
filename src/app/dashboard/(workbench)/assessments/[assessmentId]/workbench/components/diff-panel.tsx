@@ -2,6 +2,8 @@
 
 import { ArrowsClockwise, CircleNotch } from "@phosphor-icons/react";
 import { useMemo } from "react";
+import { DiffFileList } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/diff-file-list";
+import { DiffFileView } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/diff-file-view";
 import { useDwellTelemetry } from "@/hooks/use-dwell-telemetry";
 import { useTelemetry } from "@/hooks/use-telemetry";
 import {
@@ -15,8 +17,6 @@ import {
 import type { WorkbenchFsHandle } from "@/lib/types/workbench";
 import { Button } from "@/shadcn-components/button";
 import { useWorkbenchStore } from "@/stores/workbench-store";
-import { DiffFileList } from "./diff-file-list";
-import { DiffFileView } from "./diff-file-view";
 
 // /////////////////////////////////////////////
 /* Types */
