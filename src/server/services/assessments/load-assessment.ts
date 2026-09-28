@@ -196,6 +196,7 @@ export async function loadBusinessAssessment({
     roleId: roleCandidateRow?.roleId ?? "",
     roleName: roleCandidateRow?.roleName ?? "",
     followUp: await loadFollowUpSummary({ row, database }),
+    isRecordingRequired: row.screenRecordingRequired,
   };
 }
 

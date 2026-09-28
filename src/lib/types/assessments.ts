@@ -156,6 +156,8 @@ export type AssessmentBusinessDetail = {
   roleName: string;
   /** The recorded follow-up the submission opened; null before submit or when none was pinned. */
   followUp: AssessmentFollowUpSummary | null;
+  /** Whether the attempt was pinned at issue to record the candidate's screen. */
+  isRecordingRequired: boolean;
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */
@@ -192,6 +194,8 @@ export type AssessmentTimeWindow = {
 /** What decides which sections of the assessment detail page render. */
 export type ListAssessmentDetailSectionsInput = {
   workbench: AvailableWorkbenchDisclosure | null;
+  /** Whether the attempt was pinned to record its work session. */
+  isRecordingRequired: boolean;
 };
 
 /** What describing an assessment's delivery reads. */

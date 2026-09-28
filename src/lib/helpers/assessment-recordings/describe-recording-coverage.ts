@@ -1,0 +1,95 @@
+import { ASSESSMENT_RECORDING_PARTIAL_COVERAGE_RATIO } from "@/lib/constants/assessment-recordings";
+import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
+import { RecordingGapReason } from "@/lib/enums/assessment-recordings";
+import {
+  AssessmentAnswerCardVariant,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import { StatusTone } from "@/lib/enums/status";
+import { pluralize } from "@/lib/helpers/common/pluralize";
+import type {
+  DescribeRecordingCoverageInput,
+  RecordingCoverageReading,
+} from "@/lib/types/assessment-recordings";
+
+// /////////////////////////////////////////////
+/* Helper */
+// /////////////////////////////////////////////
+
+// The percentage is floored, so a recording that missed a few seconds never
+// reads as 100%. The trailing stretch still uploading is left out of the gap
+// count: it is expected to fill, and counting it would alarm for nothing.
+/** The recording card's pill and answer, or the line it waits on. */
+export function describeRecordingCoverage({
+  status,
+  startedAt,
+  playback,
+  gaps,
+  isUploadWindowOpen,
+}: DescribeRecordingCoverageInput): RecordingCoverageReading {
+  if (startedAt === null || playback === null) {
+    return ASSESSMENT_TERMINAL_STATUSES.includes(status)
+      ? {
+          variant: AssessmentAnswerCardVariant.Pending,
+          pill: { tone: StatusTone.Gray, label: "Not recorded" },
+          note: "They never started, so nothing was recorded.",
+        }
+      : {
+          variant: AssessmentAnswerCardVariant.Pending,
+          pill: { tone: StatusTone.Gray, label: "Not started" },
+          note: "Recording starts when they press Start.",
+        };
+  }
+
+  const isLive = status === AssessmentStatus.InProgress;
+
+  if (playback.screenSegments.length === 0) {
+    if (isLive) {
+      return {
+        variant: AssessmentAnswerCardVariant.Pending,
+        pill: { tone: StatusTone.Green, label: "Live" },
+        note: "The first segments are still uploading.",
+      };
+    }
+    return isUploadWindowOpen
+      ? {
+          variant: AssessmentAnswerCardVariant.Pending,
+          pill: { tone: StatusTone.Amber, label: "Uploading" },
+          note: "The recording is still uploading.",
+        }
+      : {
+          variant: AssessmentAnswerCardVariant.Pending,
+          pill: { tone: StatusTone.Red, label: "No recording" },
+          note: "The candidate started, but no part of the recording finished uploading.",
+        };
+  }
+
+  const { coverageRatio, coveredMs, windowMs } = playback.coverage;
+  const percent = Math.floor(coverageRatio * 100);
+  const gapCount = gaps.filter(
+    (gap) => gap.reason !== RecordingGapReason.StillUploading,
+  ).length;
+  const pill = isLive
+    ? { tone: StatusTone.Green, label: "Live" }
+    : gapCount === 0
+      ? { tone: StatusTone.Purple, label: "Complete" }
+      : coverageRatio < ASSESSMENT_RECORDING_PARTIAL_COVERAGE_RATIO
+        ? { tone: StatusTone.Red, label: "Partial" }
+        : { tone: StatusTone.Amber, label: pluralize(gapCount, "gap") };
+
+  return {
+    variant: AssessmentAnswerCardVariant.Content,
+    pill,
+    answer: isLive
+      ? `Recorded ${percent}% so far`
+      : `Recorded ${percent}% of the clock`,
+    percent,
+    clockWindow: playback.clockWindow,
+    recordedMs: coveredMs,
+    windowMs,
+    gapCount,
+    isStillUploading: gaps.some(
+      (gap) => gap.reason === RecordingGapReason.StillUploading,
+    ),
+  };
+}

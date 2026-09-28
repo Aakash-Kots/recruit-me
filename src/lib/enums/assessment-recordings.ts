@@ -125,3 +125,24 @@ export enum RecordingPlaybackSpeed {
   Double = "2",
   Quadruple = "4",
 }
+
+// TS-only: which source a timeline marker came from, so the player can tell them apart.
+/** What a marker on the recording timeline stands for. */
+export enum RecordingMarkerKind {
+  Commit = "commit",
+  Prompt = "prompt",
+}
+
+// TS-only: derived on read from the takes around each gap, never stored.
+/** Why a stretch of the assessment clock has no recording, as a reviewer is told. */
+export enum RecordingGapReason {
+  /** No take had begun yet. */
+  BeforeFirstTake = "before_first_take",
+  ShareStopped = "share_stopped",
+  DeviceLost = "device_lost",
+  PageClosed = "page_closed",
+  /** A take was running, or ended cleanly, but its segments never landed. */
+  NotUploaded = "not_uploaded",
+  /** The trailing stretch, while the upload window is still open. */
+  StillUploading = "still_uploading",
+}

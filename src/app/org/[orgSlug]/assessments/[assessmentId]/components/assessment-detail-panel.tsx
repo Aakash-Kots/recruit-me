@@ -6,6 +6,7 @@ import { AssessmentDetailBodySkeleton } from "@/app/org/[orgSlug]/assessments/[a
 import { AssessmentDetailHeader } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-header";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { OrgSection } from "@/lib/enums/organizations";
 import { StatusTone } from "@/lib/enums/status";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -15,7 +16,9 @@ import { requireWorkspace } from "@/server/organizations";
 import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { loadAssessmentEvals } from "@/server/services/assessment-evals/load-assessment-evals";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
+import { listCountedCommits } from "@/server/services/assessment-activity/list-counted-commits";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
+import { loadAssessmentRecording } from "@/server/services/assessment-recordings/load-assessment-recording";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
@@ -56,6 +59,9 @@ export async function AssessmentDetailPanel({
   const isManager = ORGANIZATION_MANAGER_ROLES.includes(workspace.role);
   const isTerminal = ASSESSMENT_TERMINAL_STATUSES.includes(detail.status);
   const serverNow = new Date();
+  // Before the start there is no clock to measure against, so nothing is read.
+  const isRecordingStarted =
+    detail.isRecordingRequired && detail.milestones.startedAt !== null;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -100,6 +106,18 @@ export async function AssessmentDetailPanel({
             roleAssessmentId: detail.roleAssessmentId,
           })}
           evalsPromise={loadAssessmentEvals(scope)}
+          recordingPromise={
+            isRecordingStarted
+              ? loadAssessmentRecording({
+                  ...scope,
+                  kind: AssessmentRecordingKind.WorkSession,
+                  now: serverNow,
+                })
+              : Promise.resolve(null)
+          }
+          countedCommitsPromise={
+            isRecordingStarted ? listCountedCommits(scope) : Promise.resolve([])
+          }
           isManager={isManager}
         />
       </Suspense>

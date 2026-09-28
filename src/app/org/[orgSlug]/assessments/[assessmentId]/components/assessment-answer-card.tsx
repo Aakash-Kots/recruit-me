@@ -4,6 +4,7 @@ import {
   HourglassMedium,
   Package,
   Sparkle,
+  VideoCamera,
 } from "@phosphor-icons/react/ssr";
 import type { ReactNode } from "react";
 import { SectionDetailsLink } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
@@ -55,6 +56,7 @@ type CardHeadingProps = {
 const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
   [AssessmentDetailSection.Delivered]: Package,
   [AssessmentDetailSection.WorkingWithAi]: Sparkle,
+  [AssessmentDetailSection.Recording]: VideoCamera,
   [AssessmentDetailSection.Evals]: Gauge,
 };
 
