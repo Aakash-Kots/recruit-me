@@ -30,11 +30,28 @@ function toCitationView(
   input: ToAssessmentEvalRunViewInput,
 ): AssessmentEvalCitationView {
   const { headSha, repositoryHtmlUrl, resolutions } = input;
+  if (typeof citation !== "string" && "startLine" in citation) {
+    return {
+      kind: EvalCitationKind.CodeLines,
+      ...citation,
+      href: buildEvalCodeCitationHref({
+        repositoryHtmlUrl,
+        headSha,
+        path: citation.path,
+        lines: { start: citation.startLine, end: citation.endLine },
+      }),
+    };
+  }
   if (typeof citation !== "string") {
     return {
       kind: EvalCitationKind.Code,
       ...citation,
-      href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path: citation.path }),
+      href: buildEvalCodeCitationHref({
+        repositoryHtmlUrl,
+        headSha,
+        path: citation.path,
+        lines: null,
+      }),
     };
   }
   const resolution = resolutions.get(citation) ?? {
@@ -111,7 +128,7 @@ export function toAssessmentEvalRunView(
     wasTruncated: run.wasTruncated,
     unreviewedPaths: run.unreviewedPaths.map((path) => ({
       path,
-      href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path }),
+      href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path, lines: null }),
     })),
     judgedSessionCount,
   };

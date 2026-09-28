@@ -1,0 +1,75 @@
+import {
+  ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
+  ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
+  ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
+  CODE_QUALITY_DIMENSIONS,
+  CODE_QUALITY_PROMPT_VERSION,
+} from "@/lib/constants/assessment-evals";
+import {
+  CODE_REVIEW_MAX_CITATION_LINES,
+  CODE_REVIEW_SCOPE_DIFF_PATH,
+  CODE_REVIEW_UNTRUSTED_REPO_LINE,
+} from "@/lib/constants/code-review";
+import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
+import type {
+  BuildCodeReviewAgentPromptInput,
+  CodeReviewAgentPrompt,
+} from "@/lib/types/assessment-evals";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const CODE_REVIEW_CITATION_CONTRACT = [
+  `Every dimension, strength and concern cites 1 to ${ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM} places as { path, startLine, endLine, quote }.`,
+  "- path is relative to the repository root. Lines are 1-based line numbers in the file as it is now, at HEAD.",
+  `- A range is at most ${CODE_REVIEW_MAX_CITATION_LINES} lines and must include at least one line the candidate added or changed. Removed code cannot be cited: cite what replaced it, or the place where it is missing.`,
+  `- quote is a verbatim run of ${ASSESSMENT_EVAL_QUOTE_MIN_CHARS} to ${ASSESSMENT_EVAL_QUOTE_MAX_CHARS} characters from inside those lines, without line numbers. Never paraphrase.`,
+  "- Cite only files in the reviewable list. An absence is cited by pointing at the code that lacks it.",
+].join("\n");
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** What the agent reviewer is and how it works, for a review starting from `baselineSha`. */
+function renderInstructions(baselineSha: string): string {
+  return [
+    "You review the code a candidate wrote for a take-home coding assessment.",
+    "You are inside their repository, checked out at their submitted commit.",
+    `The assessment started from commit ${baselineSha}.`,
+    `Start from ${CODE_REVIEW_SCOPE_DIFF_PATH}, the diff of what they changed, then read whole files, callers and tests to judge it in context.`,
+    "Grade only the code they added or changed; the starting code is context, never graded.",
+    "You have read, grep and glob tools and no shell, so you cannot run the code.",
+    "When you have read enough, give your answer.",
+  ].join(" ");
+}
+
+// /////////////////////////////////////////////
+/* Helper */
+// /////////////////////////////////////////////
+
+// The user turn holds no file content, so it stays trusted; the scope the runner
+// appends after cloning is paths only.
+/** The agent reviewer's system prompt and opening turn for one submission. */
+export function buildCodeReviewAgentPrompt(
+  input: BuildCodeReviewAgentPromptInput,
+): CodeReviewAgentPrompt {
+  const system = buildEvalSystemTurn({
+    instructions: renderInstructions(input.baselineSha),
+    promptVersion: CODE_QUALITY_PROMPT_VERSION,
+    dimensions: CODE_QUALITY_DIMENSIONS,
+    briefTitle: input.briefTitle,
+    briefBody: input.briefBody,
+    citationContract: CODE_REVIEW_CITATION_CONTRACT,
+    untrustedDataLine: CODE_REVIEW_UNTRUSTED_REPO_LINE,
+  });
+
+  const user = [
+    `Baseline: ${input.baselineSha}`,
+    `Head: ${input.headSha}`,
+    "Review the reviewable files listed below, then answer.",
+  ].join("\n");
+
+  return { system, user };
+}

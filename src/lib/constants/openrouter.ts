@@ -5,6 +5,9 @@ import type { OpenRouterPlugin } from "@/lib/types/ai";
 /* Constants */
 // /////////////////////////////////////////////
 
+/** OpenRouter's OpenAI-compatible API root, shared by the SDK client and the eval model proxy. */
+export const OPENROUTER_API_BASE_URL = "https://openrouter.ai/api/v1";
+
 /** Applied to every OpenRouter call. Never construct a provider block inline. */
 export const OPENROUTER_PROVIDER_PREFERENCES = {
   // Routes past endpoints that ignore response_format, which would silently

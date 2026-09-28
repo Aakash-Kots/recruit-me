@@ -118,6 +118,20 @@ describe("toAssessmentEvalRunView", () => {
     ]);
   });
 
+  test("maps a line citation to a line-range view anchored to its lines", () => {
+    const lineCitation = { path: "src/a.ts", startLine: 3, endLine: 9, quote: "export const a = 1;" };
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: { ...STORED_RUN, concerns: [{ text: "Magic number.", citations: [lineCitation] }] },
+    });
+    if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
+    expect(view.concerns[0]?.citations[0]).toEqual({
+      kind: EvalCitationKind.CodeLines,
+      ...lineCitation,
+      href: `${HTML_URL}/blob/${HEAD_SHA}/src/a.ts#L3-L9`,
+    });
+  });
+
   test("leaves every link null without a repository", () => {
     const view = toAssessmentEvalRunView({ ...INPUT, repositoryHtmlUrl: null });
     if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");

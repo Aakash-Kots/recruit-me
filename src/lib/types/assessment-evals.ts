@@ -13,21 +13,21 @@ import type {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
   BriefCohortSortKey,
-  CodeCitationRejection,
+  CodeLineCitationRejection,
   CodeQualityDimension,
   EngineeringProcessDimension,
   EvalCitationKind,
   EvalDistributionBucket,
   EvalEvidenceKind,
   EvidenceKeyRejection,
-  ReviewDiffFileStatus,
 } from "@/lib/enums/assessment-evals";
 import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
 import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import type {
   AiCollaborationDigest,
   CodeCitation,
-  CodeQualityJudgeOutput,
+  CodeLineCitation,
+  CodeQualityAgentOutput,
   EvidenceKeyCitation,
   ReasoningEvidenceRef,
 } from "@/lib/schemas";
@@ -133,6 +133,14 @@ export type RerunEvalRun = {
   attempt: number;
 };
 
+/** A running eval run, resolved from the model-proxy token it holds. */
+export type AuthenticatedEvalRun = {
+  runId: string;
+  attempt: number;
+  eval: AssessmentEval;
+  costNanoUsd: number;
+};
+
 // /////////////////////////////////////////////
 /* Stored results */
 // /////////////////////////////////////////////
@@ -146,8 +154,8 @@ export type BuildEvalJudgeOutputSchemaInput<
   citation: TCitation;
 };
 
-/** One citation of any kind an eval can store: a code location, or an evidence key string. */
-export type EvalCitation = CodeCitation | EvidenceKeyCitation;
+/** One citation of any kind an eval can store: a hunk, a line range, or an evidence key string. */
+export type EvalCitation = CodeCitation | CodeLineCitation | EvidenceKeyCitation;
 
 /** One dimension of a completed run, as stored in `dimensions` jsonb. */
 export type StoredEvalDimension = {
@@ -189,97 +197,8 @@ export type CitationFailedEvalJudgement = {
 export type EvalJudgement = CompletedEvalJudgement | CitationFailedEvalJudgement;
 
 // /////////////////////////////////////////////
-/* Review diff */
-// /////////////////////////////////////////////
-
-/** One changed file of the baseline-to-head compare. */
-export type ReviewDiffFile = {
-  path: string;
-  previousPath: string | null;
-  status: ReviewDiffFileStatus;
-  /** Null when GitHub omits it: a binary file, or one too large to render. */
-  patch: string | null;
-  additions: number;
-  deletions: number;
-};
-
-/** A file whose patch is sent to the judge whole. */
-export type ReviewedDiffFile = Omit<ReviewDiffFile, "patch"> & {
-  patch: string;
-};
-
-/** The compare as GitHub returned it, before anything is filtered. */
-export type FetchedReviewDiff = {
-  /** The merge base actually diffed, not necessarily the stored baseline. */
-  baseSha: string;
-  files: ReviewDiffFile[];
-  /** GitHub's per-compare file cap was hit, so some files were never listed. */
-  isFileCapReached: boolean;
-};
-
-/** The compare's files and whether GitHub capped them, which preparation reads. */
-export type PrepareReviewDiffInput = {
-  files: ReviewDiffFile[];
-  isFileCapReached: boolean;
-};
-
-/** The diff the judge sees, and every path it was not shown, by reason. */
-export type PreparedReviewDiff = {
-  reviewedFiles: ReviewedDiffFile[];
-  ignoredPaths: string[];
-  nameOnlyPaths: string[];
-  unreviewedPaths: string[];
-  wasTruncated: boolean;
-  reviewedChars: number;
-};
-
-/** What `measure-diff` hands on: counts only, never the diff itself. */
-export type MeasuredReviewDiff = {
-  isReviewable: boolean;
-  reviewedFileCount: number;
-  reviewedChars: number;
-};
-
-/** One `@@` hunk of a unified-diff patch. */
-export type DiffHunk = {
-  /** The whole `@@` line as it appeared in the patch. */
-  header: string;
-  /** The `@@ -a,b +c,d @@` prefix with omitted counts written as 1. */
-  range: string;
-  /** The hunk's body lines, each still carrying its diff marker. */
-  lines: string[];
-};
-
-// /////////////////////////////////////////////
 /* Judge */
 // /////////////////////////////////////////////
-
-/** One citation that did not check out, and why. */
-export type RejectedCodeCitation = {
-  path: string;
-  hunkHeader: string;
-  reason: CodeCitationRejection;
-};
-
-/** One judge answer and the prepared diff its citations must point into. */
-export type VerifyCodeCitationsInput = {
-  output: CodeQualityJudgeOutput;
-  diff: PreparedReviewDiff;
-};
-
-/** The judge's output with bad citations dropped, and what was dropped. */
-export type CodeCitationVerification = {
-  output: CodeQualityJudgeOutput;
-  rejected: RejectedCodeCitation[];
-  /** Dimensions left with no valid citation; the run passes only when empty. */
-  uncitedDimensions: CodeQualityDimension[];
-};
-
-/** The verification failures the retry turn names back to the judge. */
-export type CodeQualityRetryFeedback = {
-  rejected: RejectedCodeCitation[];
-  uncitedDimensions: CodeQualityDimension[];
-};
 
 /** The shared system turn's parts, which R2–R4b fill with their own contract. */
 export type BuildEvalSystemTurnInput = {
@@ -292,13 +211,73 @@ export type BuildEvalSystemTurnInput = {
   untrustedDataLine: string;
 };
 
-/** Everything the code-quality judge is shown for one attempt. */
-export type BuildCodeQualityMessagesInput = {
+/** Lines of a file at head, 1-based and inclusive. */
+export type ChangedLineRange = {
+  start: number;
+  end: number;
+};
+
+/** A file at head a line citation is checked against; only cited paths need content. */
+export type ReviewScopeFile = {
+  path: string;
+  content: string;
+  changedRanges: ChangedLineRange[];
+};
+
+/** One agent answer, and the head files and scope its citations must point into. */
+export type VerifyCodeLineCitationsInput = {
+  output: CodeQualityAgentOutput;
+  /** Every cited path that exists at head. */
+  files: ReadonlyMap<string, ReviewScopeFile>;
+  /** Every reviewable changed path. */
+  scopePaths: ReadonlySet<string>;
+};
+
+/** One line citation that did not check out, and why. */
+export type RejectedCodeLineCitation = {
+  path: string;
+  startLine: number;
+  endLine: number;
+  reason: CodeLineCitationRejection;
+};
+
+/** The agent's output with bad citations dropped, and what was dropped. */
+export type CodeLineCitationVerification = {
+  output: CodeQualityAgentOutput;
+  rejected: RejectedCodeLineCitation[];
+  /** Dimensions left with no valid citation; the run passes only when empty. */
+  uncitedDimensions: CodeQualityDimension[];
+};
+
+// The agent's structured output is parsed by us, not by an SDK that retries on
+// its own, so schema refinement messages go back to it too.
+/** The failures the agent's retry turn names back to it. */
+export type CodeReviewRetryFeedback = {
+  rejected: RejectedCodeLineCitation[];
+  uncitedDimensions: CodeQualityDimension[];
+  schemaIssues: string[];
+};
+
+/** The brief and the commits one agent review runs between. */
+export type BuildCodeReviewAgentPromptInput = {
   briefTitle: string;
   briefBody: string;
-  diff: PreparedReviewDiff;
-  /** Null on the first attempt; the failures to correct on the retry. */
-  retry: CodeQualityRetryFeedback | null;
+  baselineSha: string;
+  headSha: string;
+};
+
+/** The agent reviewer's system prompt and its trusted opening user turn. */
+export type CodeReviewAgentPrompt = {
+  system: string;
+  user: string;
+};
+
+/** The changed paths the agent may cite, may ignore, and cannot see in the working tree. */
+export type RenderCodeReviewScopeInput = {
+  scopePaths: string[];
+  ignoredPaths: string[];
+  /** Agent config files the candidate committed, moved out so they can't configure the reviewer. */
+  quarantinedPaths: string[];
 };
 
 // /////////////////////////////////////////////
@@ -908,6 +887,12 @@ export type CodeEvalCitationView = CodeCitation &
     kind: EvalCitationKind.Code;
   };
 
+/** A line range a code-quality claim cites, linked to those lines at the submitted head. */
+export type CodeLinesEvalCitationView = CodeLineCitation &
+  EvalCitationLink & {
+    kind: EvalCitationKind.CodeLines;
+  };
+
 /** A cited commit, linked to it on GitHub. */
 export type CommitEvalCitationView = CommitEvidenceResolution & EvalCitationLink;
 
@@ -917,6 +902,7 @@ export type PullRequestEvalCitationView = PullRequestEvidenceResolution & EvalCi
 /** One stored citation, resolved on the server so a sheet renders it without lookups. */
 export type AssessmentEvalCitationView =
   | CodeEvalCitationView
+  | CodeLinesEvalCitationView
   | PromptEvidenceResolution
   | EventEvidenceResolution
   | MessageEvidenceResolution
@@ -1063,11 +1049,12 @@ export type IsEvalPromptStaleInput = {
   promptVersion: number | null;
 };
 
-/** A file on the assessment's repository at a commit. */
+/** A file on the assessment's repository at a commit, optionally at a line range. */
 export type BuildEvalCodeCitationHrefInput = {
   repositoryHtmlUrl: string | null;
   headSha: string;
   path: string;
+  lines: ChangedLineRange | null;
 };
 
 /** The answer board's re-runs in flight, the refusals, and the way to request one. */

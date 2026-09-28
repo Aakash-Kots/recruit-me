@@ -9,6 +9,7 @@ import {
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
+  CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import {
@@ -75,9 +76,24 @@ type EvalScopeProps = {
   detail: AssessmentBusinessDetail;
 };
 
+type IsAgentCodeReviewInput = {
+  eval: AssessmentEval;
+  run: AssessmentEvalRunView;
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+// Other evals are already past v1, so the version alone doesn't say which reviewer ran.
+/** Whether a run was a code-quality review by the agent reviewer rather than the diff judge. */
+function isAgentCodeReview({ eval: assessmentEval, run }: IsAgentCodeReviewInput): boolean {
+  return (
+    assessmentEval === AssessmentEval.CodeQuality &&
+    run.promptVersion !== null &&
+    run.promptVersion >= CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION
+  );
+}
 
 // Only what the eval actually read goes here, so a reader can tell a low level
 // from a narrow view of the work.
@@ -88,15 +104,27 @@ function listEvalScopeLines({
   detail,
 }: EvalScopeProps): string[] {
   switch (assessmentEval) {
-    case AssessmentEval.CodeQuality:
-      return [
+    case AssessmentEval.CodeQuality: {
+      const isAgent = isAgentCodeReview({ eval: assessmentEval, run });
+      const range =
         run.baseSha === null || detail.submissionHeadSha === null
           ? null
-          : `Diffed ${run.baseSha.slice(0, SHORT_SHA_LENGTH)}…${detail.submissionHeadSha.slice(0, SHORT_SHA_LENGTH)}.`,
+          : `${run.baseSha.slice(0, SHORT_SHA_LENGTH)}…${detail.submissionHeadSha.slice(0, SHORT_SHA_LENGTH)}`;
+      if (isAgent) {
+        return [
+          range === null ? null : `Reviewed ${range}.`,
+          run.wasTruncated
+            ? "The review hit its step or cost limit before finishing."
+            : null,
+        ].filter((line) => line !== null);
+      }
+      return [
+        range === null ? null : `Diffed ${range}.`,
         run.wasTruncated
           ? `The diff was over the review budget, so ${pluralize(run.unreviewedPaths.length, "file")} went unread.`
           : null,
       ].filter((line) => line !== null);
+    }
     case AssessmentEval.AiCollaboration:
       return run.judgedSessionCount === null
         ? []
@@ -297,7 +325,13 @@ function EvalScope({ eval: assessmentEval, run, detail }: EvalScopeProps) {
         </p>
       ))}
       {run.unreviewedPaths.length === 0 ? null : (
-        <SectionDisclosure label="Unread files">
+        <SectionDisclosure
+          label={
+            isAgentCodeReview({ eval: assessmentEval, run })
+              ? "Changed files the reviewer never opened"
+              : "Unread files"
+          }
+        >
           <ul className="flex flex-col gap-1">
             {run.unreviewedPaths.map((unreviewed) => (
               <li key={unreviewed.path} className="font-mono text-xs break-all">

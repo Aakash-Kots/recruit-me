@@ -6,6 +6,8 @@ Part of [README](README.md) · Track: Bugs · Parallel-safe with: P1, P2, P3, P4
 
 ## Context
 
+> Since the [agentic-code-review](../agentic-code-review/README.md) cutover (C5), code quality no longer goes through `createStructuredCompletion`: `judge-code-quality.ts` is deleted, and the agent reviewer calls the model through the eval model proxy, which forces the model and ZDR. Drop that call site from the tables below. B1 still applies to the other evals.
+
 `createStructuredCompletion` always tries `stealth/union-alpha` first. It uses the caller's `model` only if union-alpha throws. No caller can opt out. That has five consequences:
 
 - **The model bakeoff is invalid.** `scripts/eval/run-model-bakeoff.ts` passes each arm as `model`. Every fixture therefore goes to union-alpha first. An arm's numbers describe union-alpha, plus whichever fixtures fell back.

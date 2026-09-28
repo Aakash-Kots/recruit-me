@@ -1,0 +1,19 @@
+{
+  "name": "recruit-me-reviewer-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "build": "bun run e2b/build-review-runner.ts",
+    "build:template": "bun --env-file=../.env run e2b/build-template.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.23",
+    "e2b": "^2.49.1"
+  },
+  "dependencies": {
+    "@opencode-ai/sdk": "1.18.33"
+  }
+}

@@ -154,12 +154,23 @@ describe("buildEvalCodeCitationHref", () => {
         repositoryHtmlUrl: "https://github.com/acme/repo",
         headSha: "abc123",
         path: "src/my file#1.ts",
+        lines: null,
       }),
     ).toBe("https://github.com/acme/repo/blob/abc123/src/my%20file%231.ts");
   });
 
+  test("anchors a line range, and a single line without a range", () => {
+    const input = { repositoryHtmlUrl: "https://github.com/acme/repo", headSha: "abc", path: "a.ts" };
+    expect(buildEvalCodeCitationHref({ ...input, lines: { start: 3, end: 9 } })).toBe(
+      "https://github.com/acme/repo/blob/abc/a.ts#L3-L9",
+    );
+    expect(buildEvalCodeCitationHref({ ...input, lines: { start: 4, end: 4 } })).toBe(
+      "https://github.com/acme/repo/blob/abc/a.ts#L4",
+    );
+  });
+
   test("is null without a repository", () => {
-    expect(buildEvalCodeCitationHref({ repositoryHtmlUrl: null, headSha: "abc", path: "a.ts" })).toBeNull();
+    expect(buildEvalCodeCitationHref({ repositoryHtmlUrl: null, headSha: "abc", path: "a.ts", lines: null })).toBeNull();
   });
 });
 

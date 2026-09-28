@@ -34,3 +34,25 @@ export class EvalNoSessionDigestsError extends AppError {
     super("EVAL_NO_SESSION_DIGESTS", message);
   }
 }
+
+// One error for every refusal, so a caller can't probe which part failed.
+/** No token, an unknown one, a run that isn't running, or an eval barred from the model proxy. */
+export class EvalRunNotAuthenticatedError extends AppError {
+  constructor(message = "Eval run not authenticated") {
+    super("EVAL_RUN_NOT_AUTHENTICATED", message);
+  }
+}
+
+/** The run has spent its model budget. */
+export class EvalRunBudgetExhaustedError extends AppError {
+  constructor(message = "This eval run has spent its model budget") {
+    super("EVAL_RUN_BUDGET_EXHAUSTED", message);
+  }
+}
+
+/** No running row matched the run and attempt a token was minted for. */
+export class EvalRunNotRunningError extends AppError {
+  constructor(message = "This eval run is not running") {
+    super("EVAL_RUN_NOT_RUNNING", message);
+  }
+}

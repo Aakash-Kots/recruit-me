@@ -28,7 +28,7 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
     label: "Code quality",
     question: "Is the code they wrote well made?",
     description:
-      "Structure and design, readability, error handling and testing, judged on the submitted diff with every claim cited to the lines it rests on.",
+      "Structure and design, readability, error handling and testing, reviewed by an agent that reads the submitted repository, with every claim cited to the lines it rests on.",
   },
   [AssessmentEval.AiCollaboration]: {
     label: "AI collaboration",
@@ -136,7 +136,7 @@ export const ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM = 4;
 export const ASSESSMENT_EVAL_MAX_FINDINGS = 6;
 
 /** The most characters of the overall summary and of each dimension's rationale. */
-export const ASSESSMENT_EVAL_SUMMARY_MAX_CHARS = 600;
+export const ASSESSMENT_EVAL_SUMMARY_MAX_CHARS = 800;
 
 /** The most characters of one strength or concern. */
 export const ASSESSMENT_EVAL_FINDING_MAX_CHARS = 300;
@@ -160,14 +160,12 @@ export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 /* Code quality */
 // /////////////////////////////////////////////
 
-/** Bumped when the code-quality contract changes, so results stay comparable by version. */
-export const CODE_QUALITY_PROMPT_VERSION = 1;
+// v1 was the structured diff judge; every later version is the agent reviewer.
+/** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
+export const CODE_QUALITY_PROMPT_VERSION = 2;
 
-/** The most characters of reviewed patch text sent to the code-quality judge. */
-export const ASSESSMENT_EVAL_MAX_DIFF_CHARS = 120_000;
-
-/** GitHub's per-compare file cap; a compare listing this many may have dropped files. */
-export const ASSESSMENT_EVAL_COMPARE_FILE_CAP = 300;
+/** The first code-quality version the agent reviewer produced; older runs cite diff hunks. */
+export const CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION = 2;
 
 // A level describes the code written in this diff, judged against what the
 // brief asked for, never how much of it there is. Level 3 is competent,

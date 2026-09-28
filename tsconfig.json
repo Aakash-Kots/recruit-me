@@ -28,5 +28,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "sandbox-daemon", "harness-cli", "vscode-extension"]
+  "exclude": ["node_modules", "sandbox-daemon", "reviewer-runner", "harness-cli", "vscode-extension"]
 }

@@ -47,6 +47,10 @@ import {
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
 } from "@/lib/constants/assessment-evals";
+import {
+  CODE_REVIEW_ERROR_TAIL_CHARS,
+  CODE_REVIEW_MAX_CITATION_LINES,
+} from "@/lib/constants/code-review";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
@@ -106,6 +110,7 @@ import {
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import { ChunkType } from "@/lib/enums/chunks";
+import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import {
   ClaudeHookEventName,
   HarnessHookTransport,
@@ -1699,7 +1704,7 @@ export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
 /** A level on an eval's anchored 1–5 scale. */
 export const evalLevelSchema = z.number().int().min(1).max(5);
 
-/** A verbatim run of code inside one hunk of the candidate's diff. */
+/** A hunk citation from v1 code-quality runs; kept to display stored rows. */
 export const codeCitationSchema = z.object({
   path: z
     .string()
@@ -1716,6 +1721,36 @@ export const codeCitationSchema = z.object({
     .describe("A verbatim run of code copied from that hunk."),
 });
 export type CodeCitation = z.infer<typeof codeCitationSchema>;
+
+// The range rules are verifier rejections, not refinements, so one bad range
+// drops one citation instead of failing the whole answer's parse.
+/** A line range of one file at the submitted head, and a verbatim quote from inside it. */
+export const codeLineCitationSchema = z.object({
+  path: z
+    .string()
+    .min(1)
+    .describe("The file's path from the repository root, as git prints it."),
+  startLine: z
+    .number()
+    .int()
+    .min(1)
+    .describe("First cited line, 1-based, in the file at HEAD."),
+  endLine: z
+    .number()
+    .int()
+    .min(1)
+    .describe(
+      `Last cited line; at most ${CODE_REVIEW_MAX_CITATION_LINES} lines after startLine.`,
+    ),
+  quote: z
+    .string()
+    .min(1)
+    .max(ASSESSMENT_EVAL_QUOTE_MAX_CHARS)
+    .describe(
+      "A verbatim run of code copied from inside those lines, without line-number prefixes.",
+    ),
+});
+export type CodeLineCitation = z.infer<typeof codeLineCitationSchema>;
 
 // Refinements never reach the JSON schema the model sees, but safeParse
 // enforces them and the structured completion feeds the error back.
@@ -1786,13 +1821,64 @@ export function buildEvalJudgeOutputSchema<
     });
 }
 
-/** What the code-quality judge returns, and what a completed run stores. */
-export const codeQualityJudgeOutputSchema = buildEvalJudgeOutputSchema({
+/** What the agent code reviewer returns, and what a completed agent run stores. */
+export const codeQualityAgentOutputSchema = buildEvalJudgeOutputSchema({
   dimension: CodeQualityDimension,
-  citation: codeCitationSchema,
+  citation: codeLineCitationSchema,
 });
-export type CodeQualityJudgeOutput = z.infer<
-  typeof codeQualityJudgeOutputSchema
+export type CodeQualityAgentOutput = z.infer<
+  typeof codeQualityAgentOutputSchema
+>;
+
+// The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
+// inline config text gets `{env:}` expansion and the brief must never trigger it.
+/** The job the server writes into a slot, which the reviewer runner reads first. */
+export const codeReviewJobSchema = z.object({
+  runId: z.string().min(1),
+  attempt: z.number().int().min(1),
+  baselineSha: z.string().min(1),
+  headSha: z.string().min(1),
+  userPrompt: z.string().min(1),
+  outputJsonSchema: z.record(z.string(), z.unknown()),
+  maxSteps: z.number().int().min(1),
+  deadlineAt: z.iso.datetime(),
+});
+export type CodeReviewJob = z.infer<typeof codeReviewJobSchema>;
+
+// `output` is the agent's last answer, parsed or not; the server parses and
+// verifies it again, and its answer is final.
+/** A completed slot's answer and the session stats the server stores beside it. */
+export const codeReviewSlotReportSchema = z.object({
+  output: z.unknown(),
+  attempts: z.number().int().min(1),
+  steps: z.number().int().min(0),
+  wasCapped: z.boolean(),
+  openedPaths: z.array(z.string()),
+  scopePaths: z.array(z.string()),
+  mergeBaseSha: z.string().min(1),
+});
+export type CodeReviewSlotReport = z.infer<typeof codeReviewSlotReportSchema>;
+
+/** Each cited path's content at head and its changed lines, keyed by path. */
+export const codeReviewCitedFilesSchema = z.record(
+  z.string(),
+  z.object({
+    content: z.string(),
+    changedRanges: z.array(
+      z.object({ start: z.number().int().min(1), end: z.number().int().min(1) }),
+    ),
+  }),
+);
+export type CodeReviewCitedFiles = z.infer<typeof codeReviewCitedFilesSchema>;
+
+/** How a slot ended, written last so its presence means the other files are final. */
+export const codeReviewSlotOutcomeFileSchema = z.object({
+  outcome: z.enum(CodeReviewSlotOutcome),
+  error: z.string().max(CODE_REVIEW_ERROR_TAIL_CHARS).nullable(),
+  finishedAt: z.iso.datetime(),
+});
+export type CodeReviewSlotOutcomeFile = z.infer<
+  typeof codeReviewSlotOutcomeFileSchema
 >;
 
 /** An evidence key copied from a row the judge was shown, such as `C:<sha>` or `P:3`. */
@@ -1885,6 +1971,14 @@ export const aiCollaborationJudgeOutputSchema = buildEvalJudgeOutputSchema({
 export type AiCollaborationJudgeOutput = z.infer<
   typeof aiCollaborationJudgeOutputSchema
 >;
+
+// Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
+// adds tomorrow still reaches it.
+/** The fields the eval model proxy reads off an OpenAI chat-completions body; the rest passes through. */
+export const evalModelProxyRequestSchema = z.looseObject({
+  model: z.string().min(1),
+  stream: z.boolean().optional(),
+});
 
 // /////////////////////////////////////////////
 /* Workbench */

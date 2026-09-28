@@ -201,6 +201,8 @@ Every eval sheet uses the same `AssessmentEvalDetail` layout, built from `Assess
 
 `AssessmentEvalCitationView` is a discriminated union on `kind`. It is resolved on the server by the loader, so the sheet does no lookups.
 
+> Since the [agentic-code-review](../../agentic-code-review/README.md) cutover (C5), code quality cites line ranges, `{ path, startLine, endLine, quote }`, as `EvalCitationKind.CodeLines`. `Code` hunk citations are only on stored v1 runs, which still render them.
+
 | `kind` | Source | Cited by | Renders |
 |---|---|---|---|
 | `Code` | `{ path, hunkHeader, quote }` | code quality | Path linked to `buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path })`, i.e. `{htmlUrl}/blob/{headSha}/{path}`, plus the hunk header and a `<pre>` quote |

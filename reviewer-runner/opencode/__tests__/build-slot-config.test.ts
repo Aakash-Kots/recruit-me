@@ -1,0 +1,60 @@
+import { describe, expect, test } from "bun:test";
+import type { PermissionRuleConfig } from "@opencode-ai/sdk/v2";
+import { CODE_REVIEW_OPENCODE_AGENT } from "@/lib/constants/code-review";
+import { buildSlotConfig } from "../build-slot-config.ts";
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+const config = buildSlotConfig({ systemFile: "/review/0/out/system.md", maxSteps: 60 });
+const reviewer = config.agent?.[CODE_REVIEW_OPENCODE_AGENT];
+
+function permissionOf(key: string): PermissionRuleConfig | undefined {
+  const permission = reviewer?.permission;
+  return typeof permission === "object" ? permission[key] : undefined;
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("buildSlotConfig", () => {
+  test("never asks, since nobody is there to answer", () => {
+    expect(JSON.stringify(config)).not.toContain('"ask"');
+  });
+
+  test("denies everything first, so later rules win", () => {
+    const permission = reviewer?.permission;
+    expect(typeof permission === "object" && Object.entries(permission)[0]).toEqual(["*", "deny"]);
+  });
+
+  test("allows reads and denies edits, the web and paths outside the repo", () => {
+    expect(permissionOf("read")).toBe("allow");
+    expect(permissionOf("edit")).toBe("deny");
+    expect(permissionOf("webfetch")).toBe("deny");
+    expect(permissionOf("websearch")).toBe("deny");
+    expect(permissionOf("external_directory")).toBe("deny");
+    expect(permissionOf("task")).toBe("deny");
+  });
+
+  test("denies the shell outright", () => {
+    expect(permissionOf("bash")).toBe("deny");
+  });
+
+  test("takes secrets from env references and the prompt from its file", () => {
+    const provider = Object.values(config.provider ?? {})[0];
+    expect(provider?.options?.apiKey).toBe("{env:REVIEW_RUN_TOKEN}");
+    expect(provider?.options?.baseURL).toBe("{env:REVIEW_PROXY_URL}");
+    expect(reviewer?.prompt).toBe("{file:/review/0/out/system.md}");
+  });
+
+  test("disables the built-in agents and project instructions", () => {
+    for (const name of ["build", "plan", "general", "explore"]) {
+      expect(config.agent?.[name]?.disable).toBe(true);
+    }
+    expect(config.default_agent).toBe(CODE_REVIEW_OPENCODE_AGENT);
+    expect(config.instructions).toEqual([]);
+    expect(config.share).toBe("disabled");
+  });
+});
