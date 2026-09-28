@@ -36,6 +36,7 @@ import {
   searchCopilotMentionsSchema,
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
+  signRecordingSegmentUrlsSchema,
   setRoleCandidateStatusSchema,
   setRoleAssessmentOrderSchema,
   updateRoleAssessmentContentSchema,
@@ -51,6 +52,7 @@ import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
+import { signRecordingSegmentUrls } from "@/server/services/assessment-recordings/sign-recording-segment-urls";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
 import { completeAssessment } from "@/server/services/assessments/complete-assessment";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
@@ -304,6 +306,21 @@ export const signCandidateResumeUrl = createAuthenticatedAction({
       signedUrl: await createSignedUrl(storageKey, RESUME_SIGNED_URL_TTL_SECONDS),
     };
   },
+});
+
+// The player calls back before its batch lapses, since a long recording outlives
+// the URLs it was loaded with.
+/** Re-sign playback URLs for every uploaded segment of an assessment's recording. */
+export const signAssessmentRecordingSegmentUrls = createAuthenticatedAction({
+  schema: signRecordingSegmentUrlsSchema,
+  handler: ({ input, user, receivedAt }) =>
+    signRecordingSegmentUrls({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      assessmentId: input.assessmentId,
+      kind: input.kind,
+      now: receivedAt,
+    }),
 });
 
 /** Record a role candidate's outcome, or reopen it. */

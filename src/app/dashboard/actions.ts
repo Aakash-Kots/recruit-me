@@ -31,21 +31,25 @@ import {
 import {
   acceptAssessmentSchema,
   argumentlessActionSchema,
+  beginAssessmentRecordingSchema,
   candidateProfileDetailsSchema,
   closeAgentSessionSchema,
   confirmAssessmentCollaboratorSchema,
+  confirmRecordingSegmentSchema,
   confirmWorktreeMaterializedSchema,
   createAgentSessionSchema,
   createWorktreeSchema,
   declineAssessmentSchema,
   deleteWorktreeSchema,
   disconnectAgentCredentialSchema,
+  endAssessmentRecordingSchema,
   listCandidateWorkbenchTerminalCommandsSchema,
   loadAgentTranscriptPageSchema,
   mintHarnessPushTokenSchema,
   openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
   renameWorktreeSchema,
+  requestRecordingSegmentUploadSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
   resumeUploadConfirmationSchema,
@@ -64,6 +68,10 @@ import type {
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
+import { beginRecording } from "@/server/services/assessment-recordings/begin-recording";
+import { confirmSegment } from "@/server/services/assessment-recordings/confirm-segment";
+import { createSegmentUpload } from "@/server/services/assessment-recordings/create-segment-upload";
+import { endRecording } from "@/server/services/assessment-recordings/end-recording";
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
 import { confirmAssessmentCollaborator } from "@/server/services/assessments/confirm-assessment-collaborator";
 import { declineAssessment } from "@/server/services/assessments/decline-assessment";
@@ -476,6 +484,54 @@ export const confirmAssessmentGithubInvite = createAuthenticatedAction({
     confirmAssessmentCollaborator({
       userId: user.id,
       assessmentId: input.assessmentId,
+    }),
+});
+
+// The recorder calls these four in the background every rotation, so none of
+// them refreshes the router: a refresh would re-render the page once a minute.
+/** Start a new recording take on the candidate's in-progress assessment. */
+export const beginAssessmentRecording = createAuthenticatedAction({
+  schema: beginAssessmentRecordingSchema,
+  handler: ({ input, user, receivedAt }) =>
+    beginRecording({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      kind: input.kind,
+      now: receivedAt,
+    }),
+});
+
+/** Mint the upload URL for one finished recording segment. */
+export const requestAssessmentRecordingSegmentUpload = createAuthenticatedAction(
+  {
+    schema: requestRecordingSegmentUploadSchema,
+    handler: ({ input, user, receivedAt }) =>
+      createSegmentUpload({ ...input, userId: user.id, now: receivedAt }),
+  },
+);
+
+/** Verify an uploaded recording segment's stored size and mark it uploaded. */
+export const confirmAssessmentRecordingSegment = createAuthenticatedAction({
+  schema: confirmRecordingSegmentSchema,
+  handler: ({ input, user, receivedAt }) =>
+    confirmSegment({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      segmentId: input.segmentId,
+      now: receivedAt,
+    }),
+});
+
+/** End the candidate's live recording take with the reason the browser saw. */
+export const endAssessmentRecording = createAuthenticatedAction({
+  schema: endAssessmentRecordingSchema,
+  handler: ({ input, user, receivedAt }) =>
+    endRecording({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      recordingId: input.recordingId,
+      endReason: input.endReason,
+      now: receivedAt,
     }),
 });
 

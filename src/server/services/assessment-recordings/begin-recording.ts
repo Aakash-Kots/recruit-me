@@ -1,0 +1,119 @@
+import { and, count, desc, eq } from "drizzle-orm";
+import { ASSESSMENT_RECORDING_MAX_TAKES } from "@/lib/constants/assessment-recordings";
+import {
+  AssessmentRecordingEndReason,
+  AssessmentRecordingKind,
+  AssessmentRecordingStatus,
+} from "@/lib/enums/assessment-recordings";
+import { AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import {
+  AssessmentRecordingKindUnsupportedError,
+  AssessmentRecordingTakeLimitError,
+  AssessmentRecordingWindowClosedError,
+} from "@/lib/errors/assessment-recordings";
+import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import type { BegunAssessmentRecording } from "@/lib/types/assessment-recordings";
+import { db, type DbOrTransaction } from "@/server/db/client";
+import {
+  assessmentRecording,
+  assessmentRecordingSegment,
+} from "@/server/db/schema";
+import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type BeginRecordingInput = {
+  userId: string;
+  assessmentId: string;
+  kind: AssessmentRecordingKind;
+  /** Server receipt time of the request; the take starts here. */
+  now: Date;
+  database?: DbOrTransaction;
+};
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+// A take still live here was orphaned by a reload or a crashed tab, so it is
+// ended where its last segment stopped before the new one starts. The assessment
+// lock serialises two tabs racing to begin.
+/** Start a new take of one kind on an in-progress assessment. */
+export async function beginRecording({
+  userId,
+  assessmentId,
+  kind,
+  now,
+  database = db,
+}: BeginRecordingInput): Promise<BegunAssessmentRecording> {
+  if (kind !== AssessmentRecordingKind.WorkSession) {
+    throw new AssessmentRecordingKindUnsupportedError();
+  }
+
+  return database.transaction(async (transaction) => {
+    const locked = await lockAssessmentForCandidate({
+      userId,
+      assessmentId,
+      database: transaction,
+    });
+    if (!locked) throw new AssessmentNotFoundError();
+    if (toAssessmentStatus(locked.status) !== AssessmentStatus.InProgress) {
+      throw new AssessmentRecordingWindowClosedError();
+    }
+
+    const sameKind = and(
+      eq(assessmentRecording.assessmentId, assessmentId),
+      eq(assessmentRecording.kind, kind),
+    );
+
+    const [takes] = await transaction
+      .select({ total: count() })
+      .from(assessmentRecording)
+      .where(sameKind);
+    if ((takes?.total ?? 0) >= ASSESSMENT_RECORDING_MAX_TAKES) {
+      throw new AssessmentRecordingTakeLimitError();
+    }
+
+    const [orphan] = await transaction
+      .select()
+      .from(assessmentRecording)
+      .where(
+        and(
+          sameKind,
+          eq(assessmentRecording.status, AssessmentRecordingStatus.Recording),
+        ),
+      )
+      .limit(1);
+
+    if (orphan) {
+      const [lastSegment] = await transaction
+        .select({ endedAt: assessmentRecordingSegment.endedAt })
+        .from(assessmentRecordingSegment)
+        .where(eq(assessmentRecordingSegment.recordingId, orphan.id))
+        .orderBy(desc(assessmentRecordingSegment.endedAt))
+        .limit(1);
+
+      await transaction
+        .update(assessmentRecording)
+        .set({
+          status: AssessmentRecordingStatus.Ended,
+          endedAt: lastSegment?.endedAt ?? orphan.startedAt,
+          endReason: AssessmentRecordingEndReason.PageClosed,
+        })
+        .where(eq(assessmentRecording.id, orphan.id));
+    }
+
+    const [created] = await transaction
+      .insert(assessmentRecording)
+      .values({ assessmentId, kind, startedAt: now })
+      .returning({
+        recordingId: assessmentRecording.id,
+        startedAt: assessmentRecording.startedAt,
+      });
+    if (!created) throw new AssessmentNotFoundError();
+    return created;
+  });
+}

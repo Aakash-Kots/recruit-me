@@ -7,6 +7,15 @@ import {
 import type { SignedObjectUpload } from "@/lib/types/storage";
 
 // /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type SignedUploadOptions = {
+  /** Let the URL overwrite an object already at the key, so a retried upload can land. */
+  upsert: boolean;
+};
+
+// /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
@@ -50,10 +59,11 @@ export async function uploadObject(input: {
  */
 export async function createSignedUploadUrl(
   key: string,
+  options?: SignedUploadOptions,
 ): Promise<SignedObjectUpload> {
   const { data, error } = await supabase.storage
     .from(BUCKET)
-    .createSignedUploadUrl(key);
+    .createSignedUploadUrl(key, options);
   if (error) throw new StorageObjectError(error.message);
   return { key, uploadUrl: data.signedUrl };
 }
@@ -68,6 +78,26 @@ export async function createSignedUrl(
     .createSignedUrl(key, expiresInSeconds);
   if (error) throw new StorageObjectError(error.message);
   return data.signedUrl;
+}
+
+/** Sign many stored objects in one request, keyed by storage key. */
+export async function createSignedUrls(
+  keys: readonly string[],
+  expiresInSeconds: number,
+): Promise<Record<string, string>> {
+  if (keys.length === 0) return {};
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrls([...keys], expiresInSeconds);
+  if (error) throw new StorageObjectError(error.message);
+
+  return Object.fromEntries(
+    data.flatMap((entry) =>
+      entry.path !== null && entry.signedUrl !== null
+        ? [[entry.path, entry.signedUrl]]
+        : [],
+    ),
+  );
 }
 
 /** Read a stored object's bytes. */

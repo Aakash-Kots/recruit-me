@@ -100,6 +100,11 @@ import {
   CodeQualityDimension,
   EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentRecordingEndReason,
+  AssessmentRecordingKind,
+  AssessmentRecordingStream,
+} from "@/lib/enums/assessment-recordings";
 import { ChunkType } from "@/lib/enums/chunks";
 import {
   ClaudeHookEventName,
@@ -1548,6 +1553,59 @@ export const retryAssessmentProvisioningSchema = z.object({
 });
 export type RetryAssessmentProvisioningInput = z.infer<
   typeof retryAssessmentProvisioningSchema
+>;
+
+/** A candidate starting a new recording take on their assessment. */
+export const beginAssessmentRecordingSchema = z.object({
+  assessmentId: z.string().min(1),
+  kind: z.enum(AssessmentRecordingKind),
+});
+export type BeginAssessmentRecordingInput = z.infer<
+  typeof beginAssessmentRecordingSchema
+>;
+
+/** The recorder asking for somewhere to upload one finished segment. */
+export const requestRecordingSegmentUploadSchema = z.object({
+  assessmentId: z.string().min(1),
+  recordingId: z.string().min(1),
+  stream: z.enum(AssessmentRecordingStream),
+  ordinal: z.number().int().nonnegative(),
+  mimeType: z.string().min(1).max(100),
+  startedAt: z.date(),
+  endedAt: z.date(),
+  byteSize: z.number().int().positive(),
+});
+export type RequestRecordingSegmentUploadInput = z.infer<
+  typeof requestRecordingSegmentUploadSchema
+>;
+
+/** The recorder reporting that a segment's bytes have reached storage. */
+export const confirmRecordingSegmentSchema = z.object({
+  assessmentId: z.string().min(1),
+  segmentId: z.string().min(1),
+});
+export type ConfirmRecordingSegmentInput = z.infer<
+  typeof confirmRecordingSegmentSchema
+>;
+
+/** The recorder ending a take, with the reason it stopped. */
+export const endAssessmentRecordingSchema = z.object({
+  assessmentId: z.string().min(1),
+  recordingId: z.string().min(1),
+  endReason: z.enum(AssessmentRecordingEndReason),
+});
+export type EndAssessmentRecordingInput = z.infer<
+  typeof endAssessmentRecordingSchema
+>;
+
+/** A workspace member's player asking for fresh playback URLs for a recording. */
+export const signRecordingSegmentUrlsSchema = z.object({
+  organizationId: z.string().min(1),
+  assessmentId: z.string().min(1),
+  kind: z.enum(AssessmentRecordingKind),
+});
+export type SignRecordingSegmentUrlsInput = z.infer<
+  typeof signRecordingSegmentUrlsSchema
 >;
 
 /** A workspace cancelling an assessment it issued. */

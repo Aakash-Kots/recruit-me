@@ -1,0 +1,137 @@
+import type {
+  AssessmentRecordingEndReason,
+  AssessmentRecordingKind,
+  AssessmentRecordingStatus,
+  AssessmentRecordingStream,
+  RecorderStatus,
+} from "@/lib/enums/assessment-recordings";
+import type { AssessmentStatus } from "@/lib/enums/assessments";
+import type { EndAssessmentRecordingInput } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+/** A stretch of the assessment clock, on the server's clock. */
+export type RecordingSpan = {
+  startedAt: Date;
+  endedAt: Date;
+};
+
+/** How much of a clock window the recording covers, and where it does not. */
+export type RecordingCoverage = {
+  windowMs: number;
+  coveredMs: number;
+  /** Covered share of the window, 0 to 1; 0 for an empty window. */
+  coverageRatio: number;
+  gaps: RecordingSpan[];
+};
+
+/** Input to picking the first recording mime type a browser supports. */
+export type PickRecordingMimeTypeInput = {
+  candidates: readonly string[];
+  isTypeSupported: (mimeType: string) => boolean;
+};
+
+/** Input to resolving a recording's coverage of its clock window. */
+export type ResolveRecordingCoverageInput = {
+  clockWindow: RecordingSpan;
+  spans: readonly RecordingSpan[];
+};
+
+/** Input to judging whether an assessment still accepts recording uploads. */
+export type IsRecordingUploadWindowOpenInput = {
+  assessmentStatus: AssessmentStatus;
+  submittedAt: Date | null;
+  now: Date;
+};
+
+/** Input to finding the segment that plays at an instant of the recording clock. */
+export type ResolveRecordingSeekInput = {
+  segments: readonly RecordingSpan[];
+  atMs: number;
+};
+
+/** Which segment plays at a sought instant, and how far into it. */
+export type RecordingSeekTarget = {
+  segmentIndex: number;
+  offsetMs: number;
+};
+
+/** A newly started take. */
+export type BegunAssessmentRecording = {
+  recordingId: string;
+  startedAt: Date;
+};
+
+/** The segment row a minted upload URL belongs to, and the URL itself. */
+export type RecordingSegmentUploadTicket = {
+  segmentId: string;
+  uploadUrl: string;
+};
+
+/** Signed playback URLs keyed by segment id, and the instant they stop working. */
+export type RecordingSegmentUrls = {
+  signedUrls: Record<string, string>;
+  expiresAt: Date;
+};
+
+/** One take as the player shows it. */
+export type RecordingPlaybackTake = {
+  id: string;
+  status: AssessmentRecordingStatus;
+  startedAt: Date;
+  endedAt: Date | null;
+  endReason: AssessmentRecordingEndReason | null;
+};
+
+/** One uploaded segment as the player plays it. */
+export type RecordingPlaybackSegment = {
+  id: string;
+  recordingId: string;
+  stream: AssessmentRecordingStream;
+  startedAt: Date;
+  endedAt: Date;
+  mimeType: string;
+};
+
+/** Everything a player needs for one kind of recording on one assessment. */
+export type AssessmentRecordingPlayback = {
+  kind: AssessmentRecordingKind;
+  /** The clock the coverage is measured against. */
+  clockWindow: RecordingSpan;
+  takes: RecordingPlaybackTake[];
+  screenSegments: RecordingPlaybackSegment[];
+  cameraSegments: RecordingPlaybackSegment[];
+  urls: RecordingSegmentUrls;
+  coverage: RecordingCoverage;
+};
+
+/** A labelled instant the player pins to its timeline. */
+export type RecordingMarker = {
+  at: Date;
+  label: string;
+};
+
+/** A finished segment waiting in IndexedDB until its upload is confirmed. */
+export type BufferedRecordingSegment = {
+  assessmentId: string;
+  recordingId: string;
+  stream: AssessmentRecordingStream;
+  ordinal: number;
+  mimeType: string;
+  startedAt: Date;
+  endedAt: Date;
+  blob: Blob;
+};
+
+/** What the segmented recorder hook hands its caller. */
+export type SegmentedRecorder = {
+  status: RecorderStatus;
+  recordingId: string | null;
+  pendingUploadCount: number;
+  start: () => Promise<void>;
+  stop: (endReason: EndAssessmentRecordingInput["endReason"]) => Promise<void>;
+  flush: () => Promise<void>;
+};
+
