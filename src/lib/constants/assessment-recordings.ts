@@ -1,3 +1,6 @@
+import { AssessmentRecordingConsentVersion } from "@/lib/enums/assessment-recordings";
+import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -100,3 +103,21 @@ export const ASSESSMENT_RECORDING_PERMANENT_UPLOAD_FAILURE_CODES: ReadonlySet<st
     "ASSESSMENT_RECORDING_WINDOW_CLOSED",
     "ASSESSMENT_RECORDING_SEGMENT_REJECTED",
   ]);
+
+// The version a candidate agreed to is stamped on their assessment. A change of
+// wording is a new entry here, never an edit to an existing one.
+/** Every version of the recording consent, oldest first. */
+export const ASSESSMENT_RECORDING_CONSENTS: readonly AssessmentRecordingConsent[] = [
+  {
+    version: AssessmentRecordingConsentVersion.V1,
+    points: [
+      "your entire screen and your microphone are recorded from the moment you press Start until your work is collected",
+      "anything on that screen is captured, including notifications, messages and other applications, so close what you would not want seen",
+      "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
+    ],
+  },
+];
+
+/** The recording consent a candidate accepting today agrees to. */
+export const ASSESSMENT_RECORDING_CONSENT_VERSION =
+  AssessmentRecordingConsentVersion.V1;

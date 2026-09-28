@@ -91,6 +91,7 @@ export async function CandidateAssessmentPanel({
               disclosure={detail.disclosure}
             />
           }
+          recordingConsent={detail.recordingConsent}
         />
       </div>
     );

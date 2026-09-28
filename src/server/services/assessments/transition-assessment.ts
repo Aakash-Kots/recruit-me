@@ -16,10 +16,11 @@ import type { Assessment } from "@/server/db/types";
 /* Types */
 // /////////////////////////////////////////////
 
-// Extra columns some transitions set in the same atomic write: dueAt, startBy
-// and disclosureVersion at accept, the head commit and who collected it at
-// submit, provisioningError when a run gives up. Which milestone is stamped
-// follows from `to`; only its instant may be passed in.
+// Extra columns some transitions set in the same atomic write: dueAt, startBy,
+// disclosureVersion and any recording consent (stamped at the milestone instant)
+// at accept, the head commit and who collected it at submit, provisioningError
+// when a run gives up. Which milestone is stamped follows from `to`; only its
+// instant may be passed in.
 type TransitionAssessmentInput = {
   assessmentId: string;
   to: AssessmentStatus;
@@ -27,6 +28,7 @@ type TransitionAssessmentInput = {
   dueAt?: Date | null;
   startBy?: Date;
   disclosureVersion?: number;
+  recordingConsentVersion?: number;
   submissionHeadSha?: string;
   collectionReason?: AssessmentCollectionReason;
   provisioningError?: string | null;
@@ -75,6 +77,7 @@ export async function transitionAssessment({
   dueAt,
   startBy,
   disclosureVersion,
+  recordingConsentVersion,
   submissionHeadSha,
   collectionReason,
   provisioningError,
@@ -96,6 +99,9 @@ export async function transitionAssessment({
       ...(dueAt !== undefined ? { dueAt } : {}),
       ...(startBy !== undefined ? { startBy } : {}),
       ...(disclosureVersion !== undefined ? { disclosureVersion } : {}),
+      ...(recordingConsentVersion !== undefined
+        ? { recordingConsentVersion, recordingConsentedAt: stampedAt }
+        : {}),
       ...(submissionHeadSha !== undefined ? { submissionHeadSha } : {}),
       ...(collectionReason !== undefined ? { collectionReason } : {}),
       ...(provisioningError !== undefined ? { provisioningError } : {}),

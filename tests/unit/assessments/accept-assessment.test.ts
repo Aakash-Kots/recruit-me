@@ -3,12 +3,15 @@ import {
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
 } from "@/lib/constants/inngest-events";
+import { ASSESSMENT_RECORDING_CONSENT_VERSION } from "@/lib/constants/assessment-recordings";
 import {
   AssessmentClockState,
+  AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { AssessmentRecordingConsentRequiredError } from "@/lib/errors/assessment-recordings";
 import { roleAssessment } from "@/server/db/schema";
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
 
@@ -69,6 +72,7 @@ const LOCKED_TAKE_HOME = {
   format: AssessmentFormat.TakeHome,
   timeLimitMinutes: null,
   startWindowHours: null,
+  screenRecordingRequired: false,
   dueAt: null,
 };
 
@@ -77,6 +81,12 @@ const LOCKED_TIMED = {
   format: AssessmentFormat.Timed,
   timeLimitMinutes: 90,
   startWindowHours: 72,
+};
+
+const LOCKED_RECORDED = {
+  ...LOCKED_TIMED,
+  environment: AssessmentEnvironment.OwnHarness,
+  screenRecordingRequired: true,
 };
 
 // /////////////////////////////////////////////
@@ -109,6 +119,7 @@ describe("acceptAssessment", () => {
     await acceptAssessment({
       userId: USER_ID,
       assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: false,
       requestedAt: REQUESTED_AT,
     });
 
@@ -128,6 +139,7 @@ describe("acceptAssessment", () => {
     await acceptAssessment({
       userId: USER_ID,
       assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: false,
       requestedAt: REQUESTED_AT,
     });
 
@@ -150,6 +162,7 @@ describe("acceptAssessment", () => {
     await acceptAssessment({
       userId: USER_ID,
       assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: false,
       requestedAt: REQUESTED_AT,
     });
 
@@ -163,5 +176,52 @@ describe("acceptAssessment", () => {
     expect(inngestSendMock).toHaveBeenCalledWith([
       expect.objectContaining({ name: INNGEST_EVENT_ASSESSMENT_PROVISION }),
     ]);
+  });
+
+  test("refuses a recorded assessment the candidate has not agreed to record", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_RECORDED);
+
+    await expect(
+      acceptAssessment({
+        userId: USER_ID,
+        assessmentId: ASSESSMENT_ID,
+        acknowledgedRecording: false,
+        requestedAt: REQUESTED_AT,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentRecordingConsentRequiredError);
+    expect(transitionAssessmentMock).not.toHaveBeenCalled();
+  });
+
+  test("stamps the recording consent and the recorded disclosure on a recorded accept", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_RECORDED);
+
+    await acceptAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: true,
+      requestedAt: REQUESTED_AT,
+    });
+
+    expect(transitionAssessmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        disclosureVersion: AssessmentDisclosureVersion.V8,
+        recordingConsentVersion: ASSESSMENT_RECORDING_CONSENT_VERSION,
+        milestoneAt: REQUESTED_AT,
+      }),
+    );
+  });
+
+  test("an unrecorded accept stamps no consent, whatever the checkbox said", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_TIMED);
+
+    await acceptAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: true,
+      requestedAt: REQUESTED_AT,
+    });
+
+    const [transition] = transitionAssessmentMock.mock.calls[0] ?? [];
+    expect(transition).not.toHaveProperty("recordingConsentVersion");
   });
 });

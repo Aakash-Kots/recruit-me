@@ -29,6 +29,7 @@ import type {
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
+import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import type { StatusTone } from "@/lib/enums/status";
 import type {
@@ -338,6 +339,8 @@ export type AssessmentCandidateDetail = {
   startEligibility: AssessmentStartEligibility;
   /** The disclosure the candidate is shown before accepting. */
   disclosure: AssessmentVisibilityDisclosure;
+  /** What the candidate agrees to when the attempt records its screen; null when it does not. */
+  recordingConsent: AssessmentRecordingConsent | null;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
   /** The default branch's head at submit, or null before submission. */
@@ -777,6 +780,12 @@ export type AssertTimedBriefIssuableInput = {
   hasDueAt: boolean;
 };
 
+/** Where an attempt runs and whether it records the screen, which together pick its disclosure. */
+export type ResolveEnvironmentDisclosureVersionInput = {
+  environment: AssessmentEnvironment;
+  screenRecordingRequired: boolean;
+};
+
 /** A timed brief's working time and start window, to phrase for people. */
 export type DescribeTimedFormatInput = {
   timeLimitMinutes: number;
@@ -851,6 +860,7 @@ export type RoleAssessmentSettingsDraft = {
   deadlineDays: string;
   timeLimitMinutes: string;
   startWindowHours: string;
+  screenRecordingRequired: boolean;
   environment: AssessmentEnvironment;
   enabledEvals: readonly AssessmentEval[];
   followUpEnabled: boolean;

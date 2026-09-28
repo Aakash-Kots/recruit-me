@@ -76,6 +76,7 @@ const HOSTED_TIMED = {
   environment: AssessmentEnvironment.Workbench,
   timeLimitMinutes: 90,
   startWindowHours: 24,
+  screenRecordingRequired: true,
   enabledEvals: [AssessmentEval.CodeQuality],
   deadlineDays: 5,
   expectedHours: 2,
@@ -180,6 +181,7 @@ describe("issueAssessment", () => {
         format: AssessmentFormat.Timed,
         timeLimitMinutes: 90,
         startWindowHours: 24,
+        screenRecordingRequired: true,
         evals: [AssessmentEval.CodeQuality],
         followUpQuestions: null,
         followUpWindowHours: null,
@@ -222,6 +224,34 @@ describe("issueAssessment", () => {
     expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
       followUpQuestions: null,
       followUpWindowHours: null,
+    });
+  });
+
+  test("pins no recording on a timed attempt whose role assessment does not record", async () => {
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      screenRecordingRequired: false,
+    });
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
+      screenRecordingRequired: false,
+    });
+  });
+
+  test("pins no recording on a take-home, whatever the flag reads", async () => {
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      format: AssessmentFormat.TakeHome,
+      timeLimitMinutes: null,
+      startWindowHours: null,
+    });
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
+      screenRecordingRequired: false,
     });
   });
 

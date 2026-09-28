@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { PresetNumberField } from "@/app/org/[orgSlug]/components/preset-number-field";
 import {
   ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS,
@@ -19,6 +20,8 @@ import { AssessmentFormat } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
+import { Label } from "@/shadcn-components/label";
+import { Switch } from "@/shadcn-components/switch";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -64,6 +67,32 @@ function TakeHomeFields({ value, onChange }: AssessmentTimingFieldsProps) {
   );
 }
 
+/** Whether a timed attempt records the candidate's screen and mic. */
+function ScreenRecordingSwitch({ value, onChange }: AssessmentTimingFieldsProps) {
+  const switchId = useId();
+
+  return (
+    <div className="border-border flex items-center gap-3 rounded-lg border px-4 py-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Label htmlFor={switchId} className="cursor-pointer">
+          Record screen + audio
+        </Label>
+        <p className="text-muted-foreground text-xs text-pretty">
+          Their whole screen and mic, from Start until their work is collected.
+        </p>
+      </div>
+      <Switch
+        id={switchId}
+        checked={value.screenRecordingRequired}
+        className="cursor-pointer"
+        onCheckedChange={(screenRecordingRequired) =>
+          onChange({ ...value, screenRecordingRequired })
+        }
+      />
+    </div>
+  );
+}
+
 // Leaving the start window empty means the invitation's own expiry, so that is
 // offered as the first choice rather than as a blank input.
 function TimedFields({ value, onChange }: AssessmentTimingFieldsProps) {
@@ -95,6 +124,7 @@ function TimedFields({ value, onChange }: AssessmentTimingFieldsProps) {
         value={value.startWindowHours}
         onChange={(startWindowHours) => onChange({ ...value, startWindowHours })}
       />
+      <ScreenRecordingSwitch value={value} onChange={onChange} />
     </>
   );
 }

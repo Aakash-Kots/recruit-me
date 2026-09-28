@@ -1136,7 +1136,7 @@ export type FollowUpQuestionSnapshot = z.infer<
 
 // A take-home keeps no timed fields and a timed one derives its expected hours;
 // the service normalises that, so this only refuses a timed row with no limit.
-/** How a role gives out one of its assessments: its format, time budget, environment, evals and follow-up. */
+/** How a role gives out one of its assessments: its format, time budget, recording, environment, evals and follow-up. */
 export const roleAssessmentSettingsSchema = z
   .object({
     format: z.enum(AssessmentFormat),
@@ -1176,6 +1176,7 @@ export const roleAssessmentSettingsSchema = z
         `A start window can be at most ${ASSESSMENT_MAX_START_WINDOW_HOURS} hours`,
       )
       .nullable(),
+    screenRecordingRequired: z.boolean(),
     environment: z.enum(AssessmentEnvironment),
     enabledEvals: z
       .array(z.enum(AssessmentEval))
@@ -1511,13 +1512,16 @@ export type SendSearchAssessmentInput = z.infer<
 >;
 
 // The acknowledgement must be true: the candidate confirms they have read what
-// the company will see before the platform provisions anything.
-/** A candidate accepting an assessment after acknowledging the disclosure. */
+// the company will see before the platform provisions anything. Only the
+// attempt knows whether it records, so the accept service enforces the
+// recording consent against the flag pinned at issue.
+/** A candidate accepting an assessment after acknowledging the disclosure and any recording. */
 export const acceptAssessmentSchema = z.object({
   assessmentId: z.string().min(1),
   acknowledgedDisclosure: z.literal(true, {
     error: "Acknowledge what the company will see before accepting",
   }),
+  acknowledgedRecording: z.boolean(),
 });
 export type AcceptAssessmentInput = z.infer<typeof acceptAssessmentSchema>;
 
@@ -4652,6 +4656,10 @@ export const addRoleAssessmentInputSchema = z
     followUpWindowHours: copilotFollowUpWindowHoursSchema
       .nullable()
       .describe("Hours after submitting to record the follow-up; null for the default."),
+    screenRecordingRequired: z
+      .boolean()
+      .nullable()
+      .describe("Timed only: record the candidate's whole screen and mic from Start until the work is collected; null for the default (on)."),
     activate: z
       .boolean()
       .describe("Make it active so it can be sent. Only when the recruiter asked to send it or make it live."),
@@ -4662,6 +4670,16 @@ export const addRoleAssessmentInputSchema = z
         code: "custom",
         path: ["timeLimitMinutes"],
         message: "A timed assessment needs a time limit.",
+      });
+    }
+    if (
+      input.format !== AssessmentFormat.Timed &&
+      input.screenRecordingRequired !== null
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["screenRecordingRequired"],
+        message: "Screen recording only applies to timed assessments.",
       });
     }
   });
@@ -4715,6 +4733,10 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .max(ASSESSMENT_MAX_START_WINDOW_HOURS)
       .nullable()
       .describe("Hours after accepting by which a timed one must be started."),
+    screenRecordingRequired: z
+      .boolean()
+      .nullable()
+      .describe("Timed only: turn recording the candidate's whole screen and mic on or off; null keeps it."),
     environment: z
       .enum(AssessmentEnvironment)
       .nullable()
