@@ -75,6 +75,11 @@ export async function rerunEvalRun({
       baseSha: null,
       wasTruncated: false,
       unreviewedPaths: [],
+      // A re-run is a deliberate human action, so it gets a fresh model cap;
+      // llm_usage keeps the previous attempt's spend.
+      tokenHash: null,
+      costNanoUsd: 0,
+      providerSandboxId: null,
     })
     .where(
       and(

@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { env } from "@/env";
 import {
+  OPENROUTER_API_BASE_URL,
   OPENROUTER_MAX_RETRIES,
   OPENROUTER_REQUEST_TIMEOUT_MS,
 } from "@/lib/constants/openrouter";
@@ -17,7 +18,7 @@ import {
 // that never reports having failed.
 /** OpenRouter client. All LLM calls route through here — never a vendor SDK. */
 export const openrouter = new OpenAI({
-  baseURL: "https://openrouter.ai/api/v1",
+  baseURL: OPENROUTER_API_BASE_URL,
   apiKey: env.OPENROUTER_API_KEY,
   timeout: OPENROUTER_REQUEST_TIMEOUT_MS,
   maxRetries: OPENROUTER_MAX_RETRIES,

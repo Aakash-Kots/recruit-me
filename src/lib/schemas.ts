@@ -1886,6 +1886,14 @@ export type AiCollaborationJudgeOutput = z.infer<
   typeof aiCollaborationJudgeOutputSchema
 >;
 
+// Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
+// adds tomorrow still reaches it.
+/** The fields the eval model proxy reads off an OpenAI chat-completions body; the rest passes through. */
+export const evalModelProxyRequestSchema = z.looseObject({
+  model: z.string().min(1),
+  stream: z.boolean().optional(),
+});
+
 // /////////////////////////////////////////////
 /* Workbench */
 // /////////////////////////////////////////////

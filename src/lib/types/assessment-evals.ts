@@ -133,6 +133,14 @@ export type RerunEvalRun = {
   attempt: number;
 };
 
+/** A running eval run, resolved from the model-proxy token it holds. */
+export type AuthenticatedEvalRun = {
+  runId: string;
+  attempt: number;
+  eval: AssessmentEval;
+  costNanoUsd: number;
+};
+
 // /////////////////////////////////////////////
 /* Stored results */
 // /////////////////////////////////////////////
