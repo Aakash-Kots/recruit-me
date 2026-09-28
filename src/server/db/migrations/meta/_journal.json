@@ -533,6 +533,13 @@
       "when": 1790623548173,
       "tag": "0075_worried_cannonball",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1790637430166,
+      "tag": "0076_past_demogoblin",
+      "breakpoints": true
     }
   ]
 }
