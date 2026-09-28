@@ -7,13 +7,22 @@ import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
 // /////////////////////////////////////////////
 
 describe("buildAuthRouteHref", () => {
-  test("omits the query param when the callback path is the dashboard default", () => {
+  test("omits the query param when the callback path is the welcome default", () => {
+    expect(
+      buildAuthRouteHref({
+        route: AppRoute.Login,
+        callbackPath: AppRoute.Welcome,
+      }),
+    ).toBe("/login");
+  });
+
+  test("carries the dashboard, which is no longer the default, as a query param", () => {
     expect(
       buildAuthRouteHref({
         route: AppRoute.Login,
         callbackPath: AppRoute.Dashboard,
       }),
-    ).toBe("/login");
+    ).toBe("/login?callbackURL=%2Fdashboard");
   });
 
   test("carries a non-default callback path as a single-encoded query param", () => {

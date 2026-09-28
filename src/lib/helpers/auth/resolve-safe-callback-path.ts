@@ -23,5 +23,5 @@ export function resolveSafeCallbackPath(
     rawCallbackPath !== AppRoute.Login &&
     rawCallbackPath !== AppRoute.Signup;
 
-  return isSafe ? rawCallbackPath : AppRoute.Dashboard;
+  return isSafe ? rawCallbackPath : AppRoute.Welcome;
 }

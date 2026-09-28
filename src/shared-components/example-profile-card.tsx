@@ -57,7 +57,7 @@ function ExampleContributionStrip() {
 // /////////////////////////////////////////////
 
 // The candidate's own view of a profile, so verdicts keep their green / gray /
-// red tones; the company-facing ExampleSearchCard keeps them neutral.
+// red tones.
 /** A static, made-up profile showing what GitHub and a resume turn into. */
 export function ExampleProfileCard() {
   return (

@@ -27,3 +27,9 @@ export enum AppNavIcon {
   Search = "search",
   Settings = "settings",
 }
+
+/** Whether the workspace sidebar lists every section or only those the workspace has earned. */
+export enum NavVisibilityMode {
+  All = "all",
+  Progressive = "progressive",
+}

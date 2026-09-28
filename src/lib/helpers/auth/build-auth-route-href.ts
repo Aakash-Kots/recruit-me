@@ -11,7 +11,7 @@ export function buildAuthRouteHref({
   route,
   callbackPath,
 }: BuildAuthRouteHrefInput): string {
-  return callbackPath === AppRoute.Dashboard
+  return callbackPath === AppRoute.Welcome
     ? route
     : `${route}?${CALLBACK_URL_SEARCH_PARAM}=${encodeURIComponent(callbackPath)}`;
 }

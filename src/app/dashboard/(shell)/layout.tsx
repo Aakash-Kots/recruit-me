@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { SIDEBAR_STATE_COOKIE } from "@/lib/constants/app-shell";
 import { AppShellContext } from "@/lib/enums/app-shell";
-import { requireUser } from "@/server/auth";
+import { requireUserWithIntent } from "@/server/auth";
 import { findProfileSearchability } from "@/server/services/candidate-profile/find-profile-searchability";
 import { listPendingInvitationsForEmail } from "@/server/services/organizations/list-pending-invitations-for-email";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
@@ -22,8 +22,8 @@ type ShellLayoutProps = {
 
 /** The sidebar app frame shared by every candidate page except the workbench. */
 export default async function ShellLayout({ children }: ShellLayoutProps) {
-  // Repeat the root gate so this layout is safe alone; memoized getUser makes it free.
-  const user = await requireUser();
+  // Gated here rather than in the root layout, which also covers the workbench.
+  const { user, onboarding } = await requireUserWithIntent();
 
   const [isSearchable, workspaces, pendingInvitations, cookieStore] =
     await Promise.all([
@@ -40,6 +40,8 @@ export default async function ShellLayout({ children }: ShellLayoutProps) {
       workspaces={workspaces}
       pendingInvitations={pendingInvitations}
       isSearchable={isSearchable}
+      userId={user.id}
+      onboarding={onboarding}
       defaultOpen={cookieStore.get(SIDEBAR_STATE_COOKIE)?.value !== "false"}
     >
       {children}

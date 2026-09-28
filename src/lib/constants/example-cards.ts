@@ -1,5 +1,5 @@
 import { ClaimVerdict } from "@/lib/enums/claims";
-import type { ExampleProfile, ExampleSearch } from "@/lib/types/example-cards";
+import type { ExampleProfile } from "@/lib/types/example-cards";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -21,47 +21,12 @@ export const EXAMPLE_PROFILE: ExampleProfile = {
   contributionWeekCount: 20,
 };
 
-/** The made-up search shown wherever recruit-me previews what a workspace does. */
-export const EXAMPLE_SEARCH: ExampleSearch = {
-  query: "go engineers who built rate limiters, 5+ yrs",
-  results: [
-    {
-      name: "Jonas Berg",
-      topClaim: {
-        claim: "Built a production rate limiter",
-        verdict: ClaimVerdict.Corroborated,
-      },
-      score: "0.91",
-    },
-    {
-      name: "Maya Okafor",
-      topClaim: {
-        claim: "Built a Postgres job queue",
-        verdict: ClaimVerdict.Corroborated,
-      },
-      score: "0.87",
-    },
-  ],
-  assessmentSegments: [
-    { statusLabel: "Invited", candidateCount: 4 },
-    { statusLabel: "Accepted", candidateCount: 2 },
-    { statusLabel: "In progress", candidateCount: 3 },
-    { statusLabel: "Awaiting review", candidateCount: 4 },
-    { statusLabel: "Completed", candidateCount: 1 },
-  ],
-  assessmentSummary: "14 candidates · 4 awaiting review · 1 completed",
-};
-
-/** Section labels down the left of both example cards. */
+/** Section labels down the left of the example profile card. */
 export const EXAMPLE_CARD_SECTION_LABELS = {
   github: "GitHub",
   resume: "Resume",
   verified: "Verified",
-  assessments: "Assessments",
 } as const;
 
 /** The accessible name of the example profile card's contribution strip. */
 export const EXAMPLE_CONTRIBUTION_GRAPH_LABEL = "Example contribution graph";
-
-/** The accessible name of the example search card's role bar. */
-export const EXAMPLE_ASSESSMENT_BAR_LABEL = "Example role, candidates per assessment status";

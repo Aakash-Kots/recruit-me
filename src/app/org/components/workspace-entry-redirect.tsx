@@ -4,7 +4,7 @@ import type { GithubConnectOutcome } from "@/lib/enums/github-app";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
 import { AppRoute } from "@/lib/enums/routes";
 import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
-import { requireUser } from "@/server/auth";
+import { requireUserWithIntent } from "@/server/auth";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
 
 // /////////////////////////////////////////////
@@ -28,7 +28,7 @@ type WorkspaceEntryRedirectProps = {
 export async function WorkspaceEntryRedirect({
   connectOutcome,
 }: WorkspaceEntryRedirectProps) {
-  const user = await requireUser();
+  const { user } = await requireUserWithIntent();
   const [firstWorkspace] = await listUserOrganizations({ userId: user.id });
 
   if (firstWorkspace === undefined) return redirect(AppRoute.OrgNew);

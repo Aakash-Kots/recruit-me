@@ -7,6 +7,7 @@ import {
 } from "@/lib/constants/roles";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
+import { TourTarget } from "@/lib/enums/onboarding";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus, RoleView } from "@/lib/enums/roles";
 import { RoleNotFoundError } from "@/lib/errors/roles";
@@ -20,6 +21,7 @@ import type { RoleCandidatesRawSearchParams } from "@/lib/types/roles";
 import { ClampedDescription } from "@/shared-components/clamped-description";
 import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
+import { TourAnchor } from "@/shared-components/tour-anchor";
 import { requireWorkspace } from "@/server/organizations";
 import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
 
@@ -82,13 +84,15 @@ export async function RolePanel({
         actions={
           <>
             {isManager ? (
-              <GlassIconButton
-                variant={GlassIconButtonVariant.Secondary}
-                label="Add assessment"
-                href={buildOrgNewRoleAssessmentRoute({ slug: orgSlug, roleId })}
-              >
-                <Plus aria-hidden />
-              </GlassIconButton>
+              <TourAnchor target={TourTarget.RoleAddAssessment}>
+                <GlassIconButton
+                  variant={GlassIconButtonVariant.Secondary}
+                  label="Add assessment"
+                  href={buildOrgNewRoleAssessmentRoute({ slug: orgSlug, roleId })}
+                >
+                  <Plus aria-hidden />
+                </GlassIconButton>
+              </TourAnchor>
             ) : null}
             <GlassIconButton
               variant={GlassIconButtonVariant.Secondary}

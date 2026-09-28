@@ -1,5 +1,5 @@
 import type { ZodType } from "zod/v4";
-import { AuthAudience, AuthFlowMode } from "@/lib/enums/auth";
+import { AuthFlowMode } from "@/lib/enums/auth";
 import { AuthFormFieldName } from "@/lib/enums/auth-form";
 import {
   signInLinkRequestSchema,
@@ -148,59 +148,25 @@ export const AUTH_FORM_SIGN_IN_PROMPT = "Already have an account?";
 /** The link text below the card that leads from signing up to signing in. */
 export const AUTH_FORM_SIGN_IN_LINK_LABEL = "Sign in";
 
-/** The accessible name of sign-up's audience toggle. */
-export const AUTH_AUDIENCE_TOGGLE_LABEL = "What brings you to recruit-me";
-
-/** Each option in sign-up's audience toggle. */
-export const AUTH_AUDIENCE_LABELS: Record<AuthAudience, string> = {
-  [AuthAudience.Candidate]: "I'm looking for work",
-  [AuthAudience.Company]: "I'm hiring",
-};
-
-/** The links below the sign-in card that lead into sign-up with an audience preselected. */
-export const AUTH_FORM_SIGN_UP_AUDIENCE_LINK_LABELS: Record<
-  AuthAudience,
-  string
-> = {
-  [AuthAudience.Candidate]: "Find work",
-  [AuthAudience.Company]: "start hiring",
-};
-
-/** The word between the two audience links below the sign-in card. */
-export const AUTH_FORM_SIGN_UP_AUDIENCE_LINK_JOINER = "or";
-
-/** The email field's label when a company is signing up. */
-export const AUTH_FORM_WORK_EMAIL_LABEL = "Work email";
-
 /** The hint beside the password label on sign-up. */
 export const AUTH_FORM_PASSWORD_HINT = "At least 8 characters";
 
-/** The divider above the GitHub button when it comes after the email form. */
-export const AUTH_FORM_TRAILING_DIVIDER_LABEL = "or";
-
+// The middle step is the /welcome picker, which splits the rest by intent.
 /** The steps shown under the sign-up card, the first being the account itself. */
-export const SIGNUP_NEXT_STEPS: Record<AuthAudience, readonly string[]> = {
-  [AuthAudience.Candidate]: ["Account", "Connect GitHub", "Add resume"],
-  [AuthAudience.Company]: ["Account", "Company workspace", "Invite team"],
-};
+export const SIGNUP_NEXT_STEPS: readonly string[] = [
+  "Account",
+  "What you're here for",
+  "Get set up",
+];
 
 /** The accessible name of the next-steps strip under the sign-up card. */
 export const SIGNUP_NEXT_STEPS_LABEL = "What happens next";
 
-/** The copy around each audience's example card in sign-up's preview pane. */
-export const SIGNUP_PREVIEW_COPY: Record<AuthAudience, SignupPreviewCopy> = {
-  [AuthAudience.Candidate]: {
-    eyebrow: "What your profile becomes",
-    heading: "Evidence a company can check, not a list of keywords",
-    body: "Connect GitHub and add your resume. recruit-me builds the profile, and every claim on it links to the work behind it.",
-    footnote:
-      "Example profile. You choose whether companies can find yours in search.",
-  },
-  [AuthAudience.Company]: {
-    eyebrow: "What your workspace does",
-    heading: "Search by what people built, then check the evidence",
-    body: "Describe the engineer you need. recruit-me ranks candidates by their real work and shows the commits behind every claim.",
-    footnote:
-      "Example workspace. Next you'll name your company and invite teammates.",
-  },
+/** The copy around the example card in sign-up's preview pane. */
+export const SIGNUP_PREVIEW_COPY: SignupPreviewCopy = {
+  eyebrow: "What your profile becomes",
+  heading: "Evidence a company can check, not a list of keywords",
+  body: "Everyone gets a profile built from their real work. Next you'll say whether you're here to hire or to take an assessment.",
+  footnote:
+    "Example profile. You choose whether companies can find yours in search.",
 };

@@ -114,6 +114,7 @@ scripts/db/                 drizzle generate/migrate wrappers
 - **Use discriminated union props for distinct modes**.
 - **Optimistic updates by default** — `useOptimisticAction` on the client, `refreshRouter: true` on the action; never wait on the round trip to move the UI. See `.claude/rules/components.md`.
 - **Decompose large components into named sub-components**.
+- **Tours use `GuidedTour`** — never `react-joyride` directly. See `.claude/rules/components.md` → Guided Tours.
 - **Every page gets a page-shaped `loading.tsx` skeleton** — navigation paints instantly, never blank; a parent's skeleton must not cover its child routes. See `.claude/rules/components.md` → Page Loading Skeletons.
 
 ---

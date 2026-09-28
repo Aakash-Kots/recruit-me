@@ -1,3 +1,4 @@
+import { WorkspaceMilestone } from "@/lib/enums/onboarding";
 import {
   OverviewSetupStepKey,
   OverviewSetupStepState,
@@ -15,12 +16,17 @@ import type {
 // do it at any point, and the checklist says so rather than forcing an order.
 /** The overview's getting-started checklist, done steps first, each marked for the viewer, with the first takeable one as next. */
 export function buildOverviewSetupSteps({
-  hasRole,
-  hasActiveRoleAssessment,
-  isGithubConnected,
-  hasSentAssessment,
+  progress,
   isManager,
 }: BuildOverviewSetupStepsInput): OverviewSetupStep[] {
+  const { milestones, isGithubConnected } = progress;
+  const hasRole = milestones.includes(WorkspaceMilestone.HasRole);
+  const hasActiveRoleAssessment = milestones.includes(
+    WorkspaceMilestone.HasPublishedAssessment,
+  );
+  const hasSentAssessment = milestones.includes(
+    WorkspaceMilestone.HasSentAssessment,
+  );
   const steps = [
     {
       key: OverviewSetupStepKey.CreateRole,

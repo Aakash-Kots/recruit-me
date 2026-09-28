@@ -1,5 +1,4 @@
 import type {
-  AuthAudience,
   AuthFlowMode,
   AuthFormStatus,
 } from "@/lib/enums/auth";
@@ -48,20 +47,5 @@ export type SendMagicLinkInput = {
 /** Input to redirectSignedInUser. */
 export type RedirectSignedInUserInput = {
   callbackURL: string | undefined;
-};
-
-/** Input to resolveAuthDestinations and buildSignupHref: a safe callback and the chosen side. */
-export type AuthAudienceRouteInput = {
-  /** Already resolved by resolveSafeCallbackPath; the dashboard default means none was given. */
-  callbackPath: string;
-  audience: AuthAudience;
-};
-
-/** Where an account lands after authenticating, split by whether it was just created. */
-export type AuthDestinations = {
-  /** Email sign-up's redirect and GitHub's newUserCallbackURL. */
-  newUserPath: string;
-  /** GitHub's callbackURL for an existing account, and the signed-in bounce. */
-  returningPath: string;
 };
 

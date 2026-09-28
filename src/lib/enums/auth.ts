@@ -57,11 +57,3 @@ export enum SignInLinkRequestOutcome {
   Sent = "sent",
   AccountNotFound = "account_not_found",
 }
-
-// Not a stored role: it only picks copy and where a new account lands. The
-// values double as the `?as=` query values the landing page links with.
-/** Which side a visitor says they are on when they create an account. */
-export enum AuthAudience {
-  Candidate = "candidate",
-  Company = "company",
-}

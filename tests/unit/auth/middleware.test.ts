@@ -44,7 +44,7 @@ describe("middleware", () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      `http://localhost:3000${AppRoute.Login}`,
+      `http://localhost:3000${AppRoute.Login}?callbackURL=%2Fdashboard`,
     );
   });
 
@@ -85,6 +85,27 @@ describe("middleware", () => {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
       `http://localhost:3000${AppRoute.Login}?callbackURL=%2Forg%2Facme%2Fmembers`,
+    );
+  });
+
+  // /welcome is the default callback, so it rides back as a bare /login.
+  test("the welcome picker without a session redirects to a bare login", () => {
+    const response = middleware(buildRequest(AppRoute.Welcome));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000${AppRoute.Login}`,
+    );
+  });
+
+  // The picker's gate rebuilds its callback from the forwarded pathname.
+  test("a signed-in welcome request forwards its pathname", () => {
+    const response = middleware(
+      buildRequest(AppRoute.Welcome, DEV_SESSION_COOKIE),
+    );
+
+    expect(response.headers.get(OVERRIDDEN_PATHNAME_HEADER)).toBe(
+      AppRoute.Welcome,
     );
   });
 

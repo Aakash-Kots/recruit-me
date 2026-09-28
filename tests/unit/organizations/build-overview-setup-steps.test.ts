@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { WorkspaceMilestone } from "@/lib/enums/onboarding";
 import {
   OverviewSetupStepKey,
   OverviewSetupStepState,
@@ -7,16 +8,38 @@ import { buildOverviewSetupSteps } from "@/lib/helpers/organizations/build-overv
 import type { BuildOverviewSetupStepsInput } from "@/lib/types/organizations";
 
 // /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type SetupStepsFixtureInput = {
+  milestones?: readonly WorkspaceMilestone[];
+  isGithubConnected?: boolean;
+  isManager?: boolean;
+};
+
+// /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-const FRESH_WORKSPACE: BuildOverviewSetupStepsInput = {
-  hasRole: false,
-  hasActiveRoleAssessment: false,
-  isGithubConnected: false,
-  hasSentAssessment: false,
-  isManager: true,
-};
+const WITH_ROLE = [WorkspaceMilestone.HasRole];
+
+const WITH_PUBLISHED = [
+  WorkspaceMilestone.HasRole,
+  WorkspaceMilestone.HasPublishedAssessment,
+];
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Checklist input for a workspace at these milestones; a fresh manager's view by default. */
+function buildInput({
+  milestones = [],
+  isGithubConnected = false,
+  isManager = true,
+}: SetupStepsFixtureInput): BuildOverviewSetupStepsInput {
+  return { progress: { milestones, isGithubConnected }, isManager };
+}
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -24,7 +47,7 @@ const FRESH_WORKSPACE: BuildOverviewSetupStepsInput = {
 
 describe("buildOverviewSetupSteps", () => {
   test("starts a fresh workspace on creating a role, with GitHub open and the rest locked", () => {
-    expect(buildOverviewSetupSteps(FRESH_WORKSPACE)).toEqual([
+    expect(buildOverviewSetupSteps(buildInput({}))).toEqual([
       { key: OverviewSetupStepKey.CreateRole, state: OverviewSetupStepState.Next },
       { key: OverviewSetupStepKey.AddAssessment, state: OverviewSetupStepState.Locked },
       { key: OverviewSetupStepKey.ConnectGithub, state: OverviewSetupStepState.Open },
@@ -33,7 +56,7 @@ describe("buildOverviewSetupSteps", () => {
   });
 
   test("moves next to adding an assessment once a role exists", () => {
-    const states = buildOverviewSetupSteps({ ...FRESH_WORKSPACE, hasRole: true }).map(
+    const states = buildOverviewSetupSteps(buildInput({ milestones: WITH_ROLE })).map(
       (step) => step.state,
     );
     expect(states).toEqual([
@@ -46,7 +69,7 @@ describe("buildOverviewSetupSteps", () => {
 
   test("lifts done steps to the top while the rest keep their order", () => {
     expect(
-      buildOverviewSetupSteps({ ...FRESH_WORKSPACE, isGithubConnected: true }),
+      buildOverviewSetupSteps(buildInput({ isGithubConnected: true })),
     ).toEqual([
       { key: OverviewSetupStepKey.ConnectGithub, state: OverviewSetupStepState.Done },
       { key: OverviewSetupStepKey.CreateRole, state: OverviewSetupStepState.Next },
@@ -56,11 +79,9 @@ describe("buildOverviewSetupSteps", () => {
   });
 
   test("keeps sending locked until both a published assessment and GitHub are in place", () => {
-    const withoutGithub = buildOverviewSetupSteps({
-      ...FRESH_WORKSPACE,
-      hasRole: true,
-      hasActiveRoleAssessment: true,
-    });
+    const withoutGithub = buildOverviewSetupSteps(
+      buildInput({ milestones: WITH_PUBLISHED }),
+    );
     expect(withoutGithub.map((step) => step.state)).toEqual([
       OverviewSetupStepState.Done,
       OverviewSetupStepState.Done,
@@ -68,21 +89,16 @@ describe("buildOverviewSetupSteps", () => {
       OverviewSetupStepState.Locked,
     ]);
 
-    const ready = buildOverviewSetupSteps({
-      ...FRESH_WORKSPACE,
-      hasRole: true,
-      hasActiveRoleAssessment: true,
-      isGithubConnected: true,
-    });
+    const ready = buildOverviewSetupSteps(
+      buildInput({ milestones: WITH_PUBLISHED, isGithubConnected: true }),
+    );
     expect(ready.at(-1)?.state).toBe(OverviewSetupStepState.Next);
   });
 
   test("hands a plain member the manager-only steps as asks rather than actions", () => {
-    const states = buildOverviewSetupSteps({
-      ...FRESH_WORKSPACE,
-      hasRole: true,
-      isManager: false,
-    }).map((step) => step.state);
+    const states = buildOverviewSetupSteps(
+      buildInput({ milestones: WITH_ROLE, isManager: false }),
+    ).map((step) => step.state);
     expect(states).toEqual([
       OverviewSetupStepState.Done,
       OverviewSetupStepState.NeedsManager,
@@ -92,13 +108,12 @@ describe("buildOverviewSetupSteps", () => {
   });
 
   test("marks nothing next once every step is done", () => {
-    const steps = buildOverviewSetupSteps({
-      hasRole: true,
-      hasActiveRoleAssessment: true,
-      isGithubConnected: true,
-      hasSentAssessment: true,
-      isManager: true,
-    });
+    const steps = buildOverviewSetupSteps(
+      buildInput({
+        milestones: [...WITH_PUBLISHED, WorkspaceMilestone.HasSentAssessment],
+        isGithubConnected: true,
+      }),
+    );
     expect(steps.every((step) => step.state === OverviewSetupStepState.Done)).toBe(true);
   });
 });

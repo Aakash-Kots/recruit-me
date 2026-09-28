@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   loadCopilotThreadAction,
@@ -24,6 +25,7 @@ import {
 import {
   CopilotAccessFailure,
   type CopilotActionDecision,
+  CopilotActionStatus,
   CopilotClientFrameKind,
   CopilotCloseCode,
   CopilotConnectionStatus,
@@ -115,6 +117,7 @@ export function useCopilotSocket({
   orgSlug,
   initialThread,
 }: UseCopilotSocketInput): CopilotSocketHandle {
+  const router = useRouter();
   const [state, dispatch] = useReducer(
     reduceCopilot,
     initialThread,
@@ -191,6 +194,15 @@ export function useCopilotSocket({
       // provider/model/status reason the server diagnosed, invisible otherwise.
       if (parsed.data.kind === CopilotServerFrameKind.Failed) {
         console.error(`[copilot] turn failed: ${parsed.data.message}`);
+      }
+
+      // The write ran on the Hono server, which cannot refresh this router, so
+      // the page and the workspace sidebar re-read here to pick up what changed.
+      if (
+        parsed.data.kind === CopilotServerFrameKind.ActionUpdated &&
+        parsed.data.action.status === CopilotActionStatus.Confirmed
+      ) {
+        router.refresh();
       }
 
       // Only the deciding tab gets this, and the card itself just stops spinning.
@@ -297,7 +309,7 @@ export function useCopilotSocket({
       socketRef.current = null;
       socket?.close();
     };
-  }, [connectGeneration, organizationId, orgSlug, reloadThread]);
+  }, [connectGeneration, organizationId, orgSlug, reloadThread, router]);
 
   // The external system is a timer guarding a live turn: if the socket streams
   // nothing for the whole window (a hung provider, a dead server), fail the turn

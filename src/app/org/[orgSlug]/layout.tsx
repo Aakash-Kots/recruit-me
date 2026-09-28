@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { SIDEBAR_STATE_COOKIE } from "@/lib/constants/app-shell";
 import { AppShellContext } from "@/lib/enums/app-shell";
-import { requireUser } from "@/server/auth";
+import { requireUserWithIntent } from "@/server/auth";
 import { requireWorkspace } from "@/server/organizations";
+import { findWorkspaceSetupProgress } from "@/server/services/organizations/find-workspace-setup-progress";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
 import { AppShell } from "@/shared-components/app-shell";
 
@@ -25,11 +26,13 @@ export default async function OrgLayout({ children, params }: OrgLayoutProps) {
   const { orgSlug } = await params;
   const workspace = await requireWorkspace(orgSlug);
   // requireWorkspace already resolved the session, so this memoized read is free.
-  const [user, workspaces, cookieStore] = await Promise.all([
-    requireUser(),
-    listUserOrganizations({ userId: workspace.userId }),
-    cookies(),
-  ]);
+  const [{ user, onboarding }, workspaces, progress, cookieStore] =
+    await Promise.all([
+      requireUserWithIntent(),
+      listUserOrganizations({ userId: workspace.userId }),
+      findWorkspaceSetupProgress({ organizationId: workspace.organizationId }),
+      cookies(),
+    ]);
 
   return (
     <AppShell
@@ -37,6 +40,8 @@ export default async function OrgLayout({ children, params }: OrgLayoutProps) {
       account={{ name: user.name, email: user.email, image: user.image ?? null }}
       workspaces={workspaces}
       activeWorkspace={workspace}
+      onboarding={onboarding}
+      progress={progress}
       defaultOpen={cookieStore.get(SIDEBAR_STATE_COOKIE)?.value !== "false"}
     >
       {children}

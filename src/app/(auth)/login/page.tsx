@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AuthForm } from "@/app/(auth)/components/auth-form";
-import { AuthAudience, AuthFlowMode } from "@/lib/enums/auth";
+import { AuthFlowMode } from "@/lib/enums/auth";
 import { resolveAuthCallbackError } from "@/lib/helpers/auth/resolve-auth-callback-error";
 import { resolveSafeCallbackPath } from "@/lib/helpers/auth/resolve-safe-callback-path";
 import { redirectSignedInUser } from "@/server/auth";
@@ -40,7 +40,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           rawErrorCode: error,
           routeMode: AuthFlowMode.SignIn,
         })}
-        initialAudience={AuthAudience.Candidate}
       />
     </EntryFrame>
   );

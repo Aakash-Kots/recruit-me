@@ -23,7 +23,25 @@ const eslintConfig = defineConfig([
       // case and offers no actionable guidance. Disable globally rather than
       // littering the codebase with inline eslint-disable comments.
       "react-hooks/set-state-in-effect": "off",
+      // Every tour shares one look and motion (gliding spotlight, fade-out),
+      // so react-joyride is only ever used through GuidedTour.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react-joyride",
+              message:
+                "Build tours with GuidedTour from @/shared-components/guided-tour.",
+            },
+          ],
+        },
+      ],
     },
+  },
+  {
+    files: ["src/shared-components/guided-tour.tsx"],
+    rules: { "no-restricted-imports": "off" },
   },
   globalIgnores([
     ".next/**",

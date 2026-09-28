@@ -2,7 +2,6 @@
 
 import { PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import { addDays } from "date-fns";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   issueRoleCandidateAssessment,
@@ -250,7 +249,6 @@ function StartByPreview({
 /** Send one of a role's assessments to a candidate, opening a dialog to pick which. */
 export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   const { organizationId, trigger, initialRoleAssessmentId = "" } = props;
-  const router = useRouter();
   const timeZone = useLocalTimeZone();
   const targets = toTargetOptions(props);
   const [isOpen, setIsOpen] = useState(false);
@@ -335,7 +333,6 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           setErrorMessage(result.error.message);
           return;
         }
-        router.refresh();
       } else {
         const result = await sendSearchAssessment({
           ...deadlines,

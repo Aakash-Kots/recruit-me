@@ -67,6 +67,13 @@ paths:
 - **A parent's `loading.tsx` must not cover its child routes** — a boundary wraps every segment below it, so navigating into a child shows the parent's skeleton first. Put a parent page and its `loading.tsx` in a route group (`[id]/(detail)/page.tsx`) so each skeleton covers only its own page.
 - **Full-height pages opt in with `data-layout="fill"`** — a page whose footer should rest on the bottom edge (wizards, editors) marks its root, and its skeleton's root, with `data-layout="fill"` and `flex-1`; the app shell then stretches it to the card's full height.
 
+## Guided Tours
+
+- **`GuidedTour` for every tour** — build tours with `GuidedTour` from `src/shared-components/guided-tour.tsx`, never `react-joyride` directly (ESLint enforces it). It owns the look and motion: a Card tooltip with Back and Next that glides from one step to the next, and a fade-out on "Got it".
+- **Targets are `data-tour` attributes** — a step's `selector` is `[data-tour="<id>"]`, with the id from a `TourTarget`-style enum. Elements that mount conditionally register through `useTourAnchor` (or `<TourAnchor>` from a server component), and a tour runs only once all its targets are mounted.
+- **Steps are `GuidedTourStep`s; one `tourId` per run** — a new `tourId` starts a new tour. `onEnd` fires once per id with a `GuidedTourEndReason`: finished, Esc, or a click on a spotlit target, which ends the tour so the dialog it opens isn't covered.
+- **Progress lives in the caller** — `GuidedTour` doesn't remember what was seen; persist that in a zustand `persist` store, as `onboarding-tour-store.ts` does.
+
 ## React Patterns
 
 - **Avoid `useEffect` for derived state** — if a value can be computed from props/state, compute it inline or with `useMemo`. Never `useEffect` + `setState` to keep a derived value in sync.

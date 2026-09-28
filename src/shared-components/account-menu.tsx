@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
+  ArrowCounterClockwise,
   CaretUpDown,
   Desktop,
   MagnifyingGlass,
@@ -12,6 +13,7 @@ import {
   Sun,
 } from "@phosphor-icons/react";
 import { updateSearchVisibility } from "@/app/dashboard/actions";
+import { restartOnboardingTour } from "@/app/welcome/actions";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { signOut } from "@/lib/auth-client";
 import { AppShellContext } from "@/lib/enums/app-shell";
@@ -37,6 +39,7 @@ import {
   useSidebar,
 } from "@/shadcn-components/sidebar";
 import { UserAvatar } from "@/shared-components/user-avatar";
+import { useOnboardingTourStore } from "@/stores/onboarding-tour-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -126,6 +129,23 @@ function SearchVisibilityItem({ isSearchable }: SearchVisibilityItemProps) {
   );
 }
 
+function RestartTourItem() {
+  // The dismissed flag it clears belongs to the tour host; the hook is here for its toast.
+  const { commit } = useOptimisticAction(null);
+
+  function handleRestartTour() {
+    useOnboardingTourStore.getState().reset();
+    commit({ apply: () => null, action: () => restartOnboardingTour({}) });
+  }
+
+  return (
+    <DropdownMenuItem className="cursor-pointer" onSelect={handleRestartTour}>
+      <ArrowCounterClockwise aria-hidden />
+      Restart tour
+    </DropdownMenuItem>
+  );
+}
+
 function SignOutItem() {
   const router = useRouter();
   const [isSigningOut, startSignOut] = useTransition();
@@ -158,7 +178,7 @@ function SignOutItem() {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The sidebar's bottom menu for theme, sign-out and, for candidates, search visibility. */
+/** The sidebar's bottom menu for theme, tour restart, sign-out and, for candidates, search visibility. */
 export function AccountMenu(props: AccountMenuProps) {
   const { isMobile, open } = useSidebar();
   const { account } = props;
@@ -205,6 +225,7 @@ export function AccountMenu(props: AccountMenuProps) {
               </>
             ) : null}
             <DropdownMenuSeparator />
+            <RestartTourItem />
             <SignOutItem />
           </DropdownMenuContent>
         </DropdownMenu>
