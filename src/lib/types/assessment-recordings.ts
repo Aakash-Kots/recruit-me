@@ -138,6 +138,14 @@ export type DisplayMediaRequest = DisplayMediaStreamOptions & {
   monitorTypeSurfaces: DisplayMonitorTypeSurfaces;
 };
 
+/** Input to deciding whether an in-progress attempt must resume its recording, and why. */
+export type ResolveRecordingResumeReasonInput = {
+  assessmentStatus: AssessmentStatus;
+  isRecordingRequired: boolean;
+  recorderStatus: RecorderStatus;
+  lastEndReason: AssessmentRecordingEndReason | null;
+};
+
 /** A finished segment waiting in IndexedDB until its upload is confirmed. */
 export type BufferedRecordingSegment = {
   assessmentId: string;
@@ -157,6 +165,10 @@ export type RecorderStartResult = { ok: true } | { ok: false; message: string };
 export type SegmentedRecorder = {
   status: RecorderStatus;
   recordingId: string | null;
+  /** When the live take began, on the server's clock; null between takes. */
+  takeStartedAt: Date | null;
+  /** Why the last take ended; null before the first one ends. */
+  lastEndReason: AssessmentRecordingEndReason | null;
   pendingUploadCount: number;
   start: () => Promise<RecorderStartResult>;
   stop: (endReason: EndAssessmentRecordingInput["endReason"]) => Promise<void>;

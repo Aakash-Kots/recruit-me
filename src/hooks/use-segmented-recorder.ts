@@ -76,6 +76,9 @@ export function useSegmentedRecorder({
 }: UseSegmentedRecorderInput): SegmentedRecorder {
   const [status, setStatus] = useState(RecorderStatus.Idle);
   const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [takeStartedAt, setTakeStartedAt] = useState<Date | null>(null);
+  const [lastEndReason, setLastEndReason] =
+    useState<AssessmentRecordingEndReason | null>(null);
   const [pendingUploadCount, setPendingUploadCount] = useState(0);
 
   const activeSegmentsRef = useRef<ReadonlyMap<
@@ -267,6 +270,8 @@ export function useSegmentedRecorder({
     while (drainingRef.current !== null) await drainingRef.current;
   }, []);
 
+  // Uploads keep draining after the stop; a caller that needs them landed awaits
+  // `flush` itself.
   const stop = useCallback<SegmentedRecorder["stop"]>(
     async (endReason: EndAssessmentRecordingInput["endReason"]) => {
       if (recordingId === null) return;
@@ -279,10 +284,15 @@ export function useSegmentedRecorder({
         endReason,
       }).catch(() => null);
       setRecordingId(null);
-      await flush();
-      setStatus(RecorderStatus.Idle);
+      setTakeStartedAt(null);
+      setLastEndReason(endReason);
+      setStatus(
+        endReason === AssessmentRecordingEndReason.Completed
+          ? RecorderStatus.Finished
+          : RecorderStatus.Interrupted,
+      );
     },
-    [assessmentId, flush, recordingId, stopRecorders],
+    [assessmentId, recordingId, stopRecorders],
   );
 
   useEffect(() => {
@@ -358,6 +368,8 @@ export function useSegmentedRecorder({
     }, ASSESSMENT_RECORDING_SEGMENT_MS);
 
     setRecordingId(begun.data.recordingId);
+    setTakeStartedAt(begun.data.startedAt);
+    setLastEndReason(null);
     setStatus(RecorderStatus.Recording);
     return { ok: true };
   }, [assessmentId, kind, recordSegment]);
@@ -409,5 +421,14 @@ export function useSegmentedRecorder({
   // segments, which still buffer, and the take is ended by the next begin.
   useEffect(() => () => void stopRecorders(), [stopRecorders]);
 
-  return { status, recordingId, pendingUploadCount, start, stop, flush };
+  return {
+    status,
+    recordingId,
+    takeStartedAt,
+    lastEndReason,
+    pendingUploadCount,
+    start,
+    stop,
+    flush,
+  };
 }

@@ -1,5 +1,6 @@
 import {
   AssessmentRecordingConsentVersion,
+  AssessmentRecordingEndReason,
   DisplayMonitorTypeSurfaces,
   DisplaySurface,
 } from "@/lib/enums/assessment-recordings";
@@ -64,6 +65,33 @@ export const ASSESSMENT_RECORDING_SEGMENT_MAX_BYTES = 26_214_400;
 
 /** How long after submission a recording may still upload its buffered segments, in milliseconds. */
 export const ASSESSMENT_RECORDING_UPLOAD_GRACE_MS = 10 * 60 * 1_000;
+
+// Past this, submission goes ahead and the rest upload in the background, well
+// inside the grace after submission.
+/** Longest Submit waits for buffered segments to upload, in milliseconds. */
+export const ASSESSMENT_RECORDING_SUBMIT_FLUSH_TIMEOUT_MS = 30_000;
+
+// Chrome runs a hidden tab's timers at most once a minute, so a shorter cadence
+// would only bunch up while the candidate is in another app.
+/** How often an interrupted recording re-alerts the candidate until they resume, in milliseconds. */
+export const ASSESSMENT_RECORDING_ALERT_REMINDER_MS = 60_000;
+
+/** The notes of the chime an interrupted recording plays, in hertz, in order. */
+export const ASSESSMENT_RECORDING_ALERT_TONES_HZ: readonly number[] = [880, 660];
+
+/** How long each note of the interruption chime sounds, in milliseconds. */
+export const ASSESSMENT_RECORDING_ALERT_TONE_MS = 180;
+
+/** What the candidate is told when a take ends, keyed by why it ended. */
+export const ASSESSMENT_RECORDING_INTERRUPTION_TITLES: Record<
+  AssessmentRecordingEndReason,
+  string
+> = {
+  [AssessmentRecordingEndReason.ShareStopped]: "You stopped sharing your screen",
+  [AssessmentRecordingEndReason.DeviceLost]: "Your microphone disconnected",
+  [AssessmentRecordingEndReason.PageClosed]: "Recording paused when the page reloaded",
+  [AssessmentRecordingEndReason.Completed]: "Your recording stopped",
+};
 
 // The handoff between two rotations leaves a few hundred milliseconds uncovered,
 // which is not a gap anyone should be shown.

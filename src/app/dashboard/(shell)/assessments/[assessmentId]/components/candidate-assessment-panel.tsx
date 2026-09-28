@@ -176,6 +176,7 @@ export async function CandidateAssessmentPanel({
       assessmentId={detail.id}
       status={detail.status}
       isRecordingRequired={detail.recordingConsent !== null}
+      dueAt={detail.dueAt}
       serverNow={serverNow}
     >
       <div className="flex w-full flex-1 flex-col gap-6">

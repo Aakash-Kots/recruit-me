@@ -14,8 +14,11 @@ type AssessmentRecordingStreams = {
 type AssessmentRecordingStore = {
   screenStream: MediaStream | null;
   cameraStream: MediaStream | null;
+  /** Plays the interruption chime; null until a click has unlocked it. */
+  alertAudioContext: AudioContext | null;
   setStreams: (streams: AssessmentRecordingStreams) => void;
   releaseStreams: () => void;
+  primeAlertAudio: () => void;
 };
 
 // /////////////////////////////////////////////
@@ -29,6 +32,7 @@ export const useAssessmentRecordingStore = create<AssessmentRecordingStore>(
   (set, get) => ({
     screenStream: null,
     cameraStream: null,
+    alertAudioContext: null,
     setStreams: ({ screenStream, cameraStream }) =>
       set({ screenStream, cameraStream }),
     releaseStreams: () => {
@@ -37,6 +41,14 @@ export const useAssessmentRecordingStore = create<AssessmentRecordingStore>(
         stream?.getTracks().forEach((track) => track.stop()),
       );
       set({ screenStream: null, cameraStream: null });
+    },
+    // Browsers only let a page play sound from a context created or resumed in a
+    // click, so this runs inside one, long before a chime is needed.
+    primeAlertAudio: () => {
+      if (typeof AudioContext === "undefined") return;
+      const alertAudioContext = get().alertAudioContext ?? new AudioContext();
+      void alertAudioContext.resume();
+      set({ alertAudioContext });
     },
   }),
 );

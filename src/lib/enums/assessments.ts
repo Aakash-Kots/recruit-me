@@ -238,6 +238,13 @@ export enum AssessmentCountdownStage {
   TimeUp = "time_up",
 }
 
+/** Where a candidate's Submit stands: idle, saving the recording's last segments, or submitting. */
+export enum SubmitAssessmentPhase {
+  Idle = "idle",
+  SavingRecording = "saving_recording",
+  Submitting = "submitting",
+}
+
 // TS-only: derived from an assessment's status, never stored.
 /** Which deadline an assessment's time bar measures, and whether it is still running. */
 export enum AssessmentTimeWindowKind {
