@@ -1,8 +1,11 @@
+import { addMilliseconds } from "date-fns";
+import { ASSESSMENT_RECORDING_UPLOAD_GRACE_MS } from "@/lib/constants/assessment-recordings";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
+  INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
 import {
@@ -50,6 +53,8 @@ type BuildCollectionEventsInput = {
   environment: AssessmentEnvironment;
   /** The follow-up the submission opened, or null when the attempt has none. */
   followUp: AssessmentFollowUp | null;
+  screenRecordingRequired: boolean;
+  submittedAt: Date;
 };
 
 type CollectionEvents = Parameters<typeof inngest.send>[0];
@@ -76,14 +81,17 @@ const COLLECTED_STATUSES: readonly AssessmentStatus[] = [
 // Freeze and reconcile are independent: the repository stops accepting pushes
 // while the reconcile reads back whatever the deliveries missed. The evals judge
 // the submitted head. An instrumented submission also scores its prompts, now
-// that the conversation is complete, and a pinned follow-up starts its window. Every
-// id is deterministic, so a re-send is dropped by Inngest's deduplication.
+// that the conversation is complete, a pinned follow-up starts its window, and a
+// recording is finalized once its upload grace runs out. Every id is
+// deterministic, so a re-send is dropped by Inngest's deduplication.
 /** The follow-up events every collected submission sends. */
 function buildCollectionEvents({
   assessmentId,
   submissionHeadSha,
   environment,
   followUp,
+  screenRecordingRequired,
+  submittedAt,
 }: BuildCollectionEventsInput): CollectionEvents {
   return [
     {
@@ -124,6 +132,21 @@ function buildCollectionEvents({
           },
         ]
       : []),
+    ...(screenRecordingRequired
+      ? [
+          {
+            id: `assessment-recording-finalize-${assessmentId}`,
+            name: INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE as typeof INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+            data: {
+              assessmentId,
+              finalizeAt: addMilliseconds(
+                submittedAt,
+                ASSESSMENT_RECORDING_UPLOAD_GRACE_MS,
+              ).toISOString(),
+            },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -151,6 +174,8 @@ async function settleLostCollection({
       submissionHeadSha: current.submissionHeadSha,
       environment: toAssessmentEnvironment(current.environment),
       followUp,
+      screenRecordingRequired: current.screenRecordingRequired,
+      submittedAt: current.submittedAt,
     }),
   );
 
@@ -240,6 +265,8 @@ export async function collectAssessment({
       submissionHeadSha,
       environment: toAssessmentEnvironment(found.environment),
       followUp,
+      screenRecordingRequired: found.screenRecordingRequired,
+      submittedAt,
     }),
   );
 

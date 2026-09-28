@@ -15,6 +15,7 @@ import type {
   assessmentSandbox,
   assessmentPrompt,
   assessmentRecording,
+  assessmentRecordingCoverage,
   assessmentRecordingSegment,
   assessmentWorkbenchMetrics,
   assessmentWorktree,
@@ -137,6 +138,9 @@ export type AssessmentCheckRun = InferSelectModel<typeof assessmentCheckRun>;
 export type AssessmentRecording = InferSelectModel<typeof assessmentRecording>;
 export type AssessmentRecordingSegment = InferSelectModel<
   typeof assessmentRecordingSegment
+>;
+export type AssessmentRecordingCoverage = InferSelectModel<
+  typeof assessmentRecordingCoverage
 >;
 export type AssessmentFollowUp = InferSelectModel<typeof assessmentFollowUp>;
 export type AssessmentFollowUpAnswer = InferSelectModel<

@@ -3,9 +3,10 @@
 import {
   ArrowRight,
   HourglassMedium,
+  Trash,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useCallback } from "react";
+import { type ReactNode, useCallback } from "react";
 import { signAssessmentRecordingSegmentUrls } from "@/app/org/[orgSlug]/actions";
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
 import { useRecordingSeek } from "@/hooks/use-recording-seek";
@@ -19,6 +20,7 @@ import {
   RecordingPlayerMode,
 } from "@/lib/enums/assessment-recordings";
 import type { AssessmentAnswerCardVariant } from "@/lib/enums/assessments";
+import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
 import type {
@@ -27,6 +29,7 @@ import type {
   RecordingGapView,
   RecordingMarker,
 } from "@/lib/types/assessment-recordings";
+import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { ListBox, ListBoxRow, ListBoxRows } from "@/shared-components/list-box";
 import { RecordingPlayer } from "@/shared-components/recording-player";
@@ -59,6 +62,13 @@ type CoverageTile = {
 
 type RecordingGapListProps = {
   gaps: readonly RecordingGapView[];
+  displayTimeZone: string;
+  /** Null once the footage is gone and there is nothing to jump to. */
+  onJumpToGap: ((gap: RecordingGapView) => void) | null;
+};
+
+type SeekableRecordingGapListProps = {
+  gaps: readonly RecordingGapView[];
   clockWindowStartedAt: Date;
   displayTimeZone: string;
 };
@@ -66,7 +76,17 @@ type RecordingGapListProps = {
 type GapRowProps = {
   gap: RecordingGapView;
   displayTimeZone: string;
-  onJump: () => void;
+  onJump: (() => void) | null;
+};
+
+type RecordingCoverageBlocksProps = {
+  reading: AssessmentRecordingDetailProps["reading"];
+  /** Null when the recording has no gaps to list. */
+  gapList: ReactNode;
+};
+
+type FootageDeletedNoticeProps = {
+  footageDeletedAt: Date;
 };
 
 // /////////////////////////////////////////////
@@ -117,29 +137,27 @@ function GapRow({ gap, displayTimeZone, onJump }: GapRowProps) {
       <span className="min-w-0 flex-1 truncate text-sm">
         {RECORDING_GAP_REASON_LABELS[gap.reason]}
       </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onJump}
-        className="cursor-pointer"
-      >
-        Jump
-        <ArrowRight aria-hidden />
-      </Button>
+      {onJump === null ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onJump}
+          className="cursor-pointer"
+        >
+          Jump
+          <ArrowRight aria-hidden />
+        </Button>
+      )}
     </ListBoxRow>
   );
 }
 
-// Jumping lands a few seconds before a gap, so the reviewer sees what was on
-// screen as the recording stopped rather than the frame after it resumed.
 function RecordingGapList({
   gaps,
-  clockWindowStartedAt,
   displayTimeZone,
+  onJumpToGap,
 }: RecordingGapListProps) {
-  const seekTo = useRecordingSeek();
-
   return (
     <ListBox>
       <ListBoxRows>
@@ -148,15 +166,7 @@ function RecordingGapList({
             key={gap.startedAt.getTime()}
             gap={gap}
             displayTimeZone={displayTimeZone}
-            onJump={() =>
-              seekTo(
-                Math.max(
-                  clockWindowStartedAt.getTime(),
-                  gap.startedAt.getTime() -
-                    ASSESSMENT_RECORDING_GAP_JUMP_LEAD_MS,
-                ),
-              )
-            }
+            onJump={onJumpToGap === null ? null : () => onJumpToGap(gap)}
           />
         ))}
       </ListBoxRows>
@@ -164,10 +174,62 @@ function RecordingGapList({
   );
 }
 
+// Jumping lands a few seconds before a gap, so the reviewer sees what was on
+// screen as the recording stopped rather than the frame after it resumed.
+function SeekableRecordingGapList({
+  gaps,
+  clockWindowStartedAt,
+  displayTimeZone,
+}: SeekableRecordingGapListProps) {
+  const seekTo = useRecordingSeek();
+
+  return (
+    <RecordingGapList
+      gaps={gaps}
+      displayTimeZone={displayTimeZone}
+      onJumpToGap={(gap) =>
+        seekTo(
+          Math.max(
+            clockWindowStartedAt.getTime(),
+            gap.startedAt.getTime() - ASSESSMENT_RECORDING_GAP_JUMP_LEAD_MS,
+          ),
+        )
+      }
+    />
+  );
+}
+
+function RecordingCoverageBlocks({ reading, gapList }: RecordingCoverageBlocksProps) {
+  return (
+    <div className="mt-4 flex flex-col gap-7">
+      <AssessmentDetailBlock title="Coverage">
+        <CoverageTiles reading={reading} />
+      </AssessmentDetailBlock>
+      {gapList === null ? null : (
+        <AssessmentDetailBlock title="Gaps">{gapList}</AssessmentDetailBlock>
+      )}
+    </div>
+  );
+}
+
+function FootageDeletedNotice({ footageDeletedAt }: FootageDeletedNoticeProps) {
+  return (
+    <Alert>
+      <Trash />
+      <AlertDescription>
+        The footage was deleted on {formatCalendarDate(footageDeletedAt)} under
+        the recording retention policy. Its coverage and gaps were kept.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
+// Once retention has deleted the footage there is nothing to replay, so the
+// sheet keeps only the stamped coverage and gaps, without the player.
 /** The recording sheet: the replay, how much of the clock it covers, and each gap with its reason. */
 export function AssessmentRecordingDetail({
   organizationId,
@@ -188,6 +250,26 @@ export function AssessmentRecordingDetail({
     [organizationId, assessmentId],
   );
 
+  if (reading.footageDeletedAt !== null) {
+    return (
+      <div className="flex flex-col">
+        <FootageDeletedNotice footageDeletedAt={reading.footageDeletedAt} />
+        <RecordingCoverageBlocks
+          reading={reading}
+          gapList={
+            gaps.length === 0 ? null : (
+              <RecordingGapList
+                gaps={gaps}
+                displayTimeZone={displayTimeZone}
+                onJumpToGap={null}
+              />
+            )
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <RecordingPlayer
       playback={playback}
@@ -199,20 +281,18 @@ export function AssessmentRecordingDetail({
       markers={markers}
       signSegmentUrls={signSegmentUrls}
     >
-      <div className="mt-4 flex flex-col gap-7">
-        <AssessmentDetailBlock title="Coverage">
-          <CoverageTiles reading={reading} />
-        </AssessmentDetailBlock>
-        {gaps.length === 0 ? null : (
-          <AssessmentDetailBlock title="Gaps">
-            <RecordingGapList
+      <RecordingCoverageBlocks
+        reading={reading}
+        gapList={
+          gaps.length === 0 ? null : (
+            <SeekableRecordingGapList
               gaps={gaps}
               clockWindowStartedAt={playback.clockWindow.startedAt}
               displayTimeZone={displayTimeZone}
             />
-          </AssessmentDetailBlock>
-        )}
-      </div>
+          )
+        }
+      />
     </RecordingPlayer>
   );
 }

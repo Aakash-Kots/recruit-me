@@ -1,9 +1,8 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { ASSESSMENT_RECORDING_MAX_TAKES } from "@/lib/constants/assessment-recordings";
 import {
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
-  AssessmentRecordingStatus,
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -16,11 +15,11 @@ import {
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { BegunAssessmentRecording } from "@/lib/types/assessment-recordings";
 import { db, type DbOrTransaction } from "@/server/db/client";
+import { assessmentRecording } from "@/server/db/schema";
 import {
-  assessmentRecording,
-  assessmentRecordingSegment,
-} from "@/server/db/schema";
-import { findLiveRecording } from "@/server/services/assessment-recordings/helpers";
+  closeLiveRecording,
+  findLiveRecording,
+} from "@/server/services/assessment-recordings/helpers";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
 
 // /////////////////////////////////////////////
@@ -101,21 +100,11 @@ export async function beginRecording({
     });
 
     if (orphan) {
-      const [lastSegment] = await transaction
-        .select({ endedAt: assessmentRecordingSegment.endedAt })
-        .from(assessmentRecordingSegment)
-        .where(eq(assessmentRecordingSegment.recordingId, orphan.id))
-        .orderBy(desc(assessmentRecordingSegment.endedAt))
-        .limit(1);
-
-      await transaction
-        .update(assessmentRecording)
-        .set({
-          status: AssessmentRecordingStatus.Ended,
-          endedAt: lastSegment?.endedAt ?? orphan.startedAt,
-          endReason: AssessmentRecordingEndReason.PageClosed,
-        })
-        .where(eq(assessmentRecording.id, orphan.id));
+      await closeLiveRecording({
+        recording: orphan,
+        endReason: AssessmentRecordingEndReason.PageClosed,
+        database: transaction,
+      });
     }
 
     const [created] = await transaction

@@ -22,6 +22,7 @@ import type {
 const windowStartMs = Date.parse("2026-01-01T10:00:00.000Z");
 const MINUTE_MS = 60_000;
 const WINDOW_MS = 100 * MINUTE_MS;
+const DELETED_AT = new Date("2026-07-01T03:00:00.000Z");
 
 function at(minute: number): Date {
   return new Date(windowStartMs + minute * MINUTE_MS);
@@ -51,6 +52,14 @@ function playbackCovering(
       coverageRatio: coveredMs / WINDOW_MS,
       gaps: [],
     },
+    stamp: null,
+  };
+}
+
+function purgedPlaybackCovering(coveredMs: number): AssessmentRecordingPlayback {
+  return {
+    ...playbackCovering(coveredMs, 0),
+    stamp: { gaps: [], finalizedAt: at(110), footageDeletedAt: DELETED_AT },
   };
 }
 
@@ -230,6 +239,39 @@ describe("describeRecordingCoverage", () => {
       pill: { tone: StatusTone.Purple, label: "Complete" },
       gapCount: 0,
       isStillUploading: true,
+    });
+  });
+
+  test("reads deleted footage from its stamped coverage", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Completed,
+        startedAt: at(0),
+        playback: purgedPlaybackCovering(95 * MINUTE_MS),
+        gaps: [gapOf(RecordingGapReason.PageClosed)],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Content,
+      pill: { tone: StatusTone.Gray, label: "Footage deleted" },
+      percent: 95,
+      gapCount: 1,
+      footageDeletedAt: DELETED_AT,
+    });
+  });
+
+  test("still reads no recording when the deleted footage covered nothing", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Completed,
+        startedAt: at(0),
+        playback: purgedPlaybackCovering(0),
+        gaps: [],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({
+      variant: AssessmentAnswerCardVariant.Pending,
+      pill: { tone: StatusTone.Red, label: "No recording" },
     });
   });
 });

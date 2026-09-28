@@ -50,6 +50,10 @@ export const INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED =
 export const INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED =
   "assessment/follow-up.closed";
 
+/** Fired on a recorded submission, to close its takes and stamp coverage once uploads stop. */
+export const INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE =
+  "assessment-recording/recording.finalize";
+
 /** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";

@@ -12,7 +12,8 @@ import type {
 /* Constants */
 // /////////////////////////////////////////////
 
-// A take that ended cleanly and still left a hole lost segments on the way up.
+// A take that ended cleanly, or was closed by the upload window, and still left
+// a hole lost segments on the way up.
 const END_REASON_GAP_REASONS: Record<
   AssessmentRecordingEndReason,
   RecordingGapReason
@@ -21,6 +22,7 @@ const END_REASON_GAP_REASONS: Record<
   [AssessmentRecordingEndReason.DeviceLost]: RecordingGapReason.DeviceLost,
   [AssessmentRecordingEndReason.PageClosed]: RecordingGapReason.PageClosed,
   [AssessmentRecordingEndReason.Completed]: RecordingGapReason.NotUploaded,
+  [AssessmentRecordingEndReason.UploadWindowClosed]: RecordingGapReason.NotUploaded,
 };
 
 // /////////////////////////////////////////////

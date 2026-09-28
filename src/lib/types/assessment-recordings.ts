@@ -42,6 +42,14 @@ export type RecordingCoverage = {
   gaps: RecordingSpan[];
 };
 
+/** Input to resolving the stretch of the assessment clock a recording is measured against. */
+export type ResolveRecordingClockWindowInput = {
+  startedAt: Date | null;
+  submittedAt: Date | null;
+  dueAt: Date | null;
+  now: Date;
+};
+
 /** Input to picking the first recording mime type a browser supports. */
 export type PickRecordingMimeTypeInput = {
   candidates: readonly string[];
@@ -110,6 +118,21 @@ export type RecordingPlaybackSegment = {
   mimeType: string;
 };
 
+/** One gap as the coverage stamp stores it in jsonb, with ISO instants. */
+export type StampedRecordingGap = {
+  startedAt: string;
+  endedAt: string;
+  reason: RecordingGapReason;
+};
+
+/** A recording's coverage as stamped once its upload window closed. */
+export type RecordingCoverageStamp = {
+  gaps: RecordingGapView[];
+  finalizedAt: Date;
+  /** When retention deleted the footage; null while it can still be replayed. */
+  footageDeletedAt: Date | null;
+};
+
 /** Everything a player needs for one kind of recording on one assessment. */
 export type AssessmentRecordingPlayback = {
   kind: AssessmentRecordingKind;
@@ -119,7 +142,28 @@ export type AssessmentRecordingPlayback = {
   screenSegments: RecordingPlaybackSegment[];
   cameraSegments: RecordingPlaybackSegment[];
   urls: RecordingSegmentUrls;
+  /** The stamped coverage once finalized, and the live reading before then. */
   coverage: RecordingCoverage;
+  /** Null until the upload window has closed and the recording is finalized. */
+  stamp: RecordingCoverageStamp | null;
+};
+
+/** What finalizing one assessment's recording did, as counts. */
+export type FinalizedAssessmentRecording = {
+  closedTakeCount: number;
+  droppedSegmentCount: number;
+  coverageRatio: number;
+};
+
+/** What deleting one assessment's expired footage removed, as counts. */
+export type PurgedRecordingFootage = {
+  removedObjectCount: number;
+};
+
+/** What one sweep for recording folders without an assessment removed, as counts. */
+export type SweptOrphanedRecordingFootage = {
+  orphanedAssessmentCount: number;
+  removedObjectCount: number;
 };
 
 /** Moves a recording player's playhead to an instant, in epoch milliseconds. */
@@ -188,6 +232,8 @@ export type RecordingCoverageReading =
       /** Gaps a reviewer should know about; the trailing stretch still uploading is not one. */
       gapCount: number;
       isStillUploading: boolean;
+      /** When retention deleted the footage, leaving only the stamped coverage. */
+      footageDeletedAt: Date | null;
     };
 
 /** Input to describing a recording's coverage for the answer card. */

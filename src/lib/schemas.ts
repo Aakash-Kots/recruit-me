@@ -1609,7 +1609,13 @@ export type ConfirmRecordingSegmentInput = z.infer<
 export const endAssessmentRecordingSchema = z.object({
   assessmentId: z.string().min(1),
   recordingId: z.string().min(1),
-  endReason: z.enum(AssessmentRecordingEndReason),
+  // The upload window closing is the server's reason, never the recorder's.
+  endReason: z.enum([
+    AssessmentRecordingEndReason.Completed,
+    AssessmentRecordingEndReason.ShareStopped,
+    AssessmentRecordingEndReason.DeviceLost,
+    AssessmentRecordingEndReason.PageClosed,
+  ]),
 });
 export type EndAssessmentRecordingInput = z.infer<
   typeof endAssessmentRecordingSchema
@@ -4293,6 +4299,15 @@ export const assessmentFollowUpOpenedEventSchema = z.object({
 });
 export type AssessmentFollowUpOpenedEvent = z.infer<
   typeof assessmentFollowUpOpenedEventSchema
+>;
+
+/** Payload for finalizing an assessment's recording once its upload window closes. */
+export const assessmentRecordingFinalizeEventSchema = z.object({
+  assessmentId: z.string(),
+  finalizeAt: z.iso.datetime(),
+});
+export type AssessmentRecordingFinalizeEvent = z.infer<
+  typeof assessmentRecordingFinalizeEventSchema
 >;
 
 /** Payload for a follow-up that closed before its window ran out. */

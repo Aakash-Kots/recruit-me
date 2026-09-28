@@ -68,6 +68,27 @@ export const ASSESSMENT_RECORDING_SEGMENT_MAX_BYTES = 26_214_400;
 /** How long after submission a recording may still upload its buffered segments, in milliseconds. */
 export const ASSESSMENT_RECORDING_UPLOAD_GRACE_MS = 10 * 60 * 1_000;
 
+/** The bucket folder every recording segment is stored under, one subfolder per assessment. */
+export const ASSESSMENT_RECORDING_STORAGE_PREFIX = "assessment-recordings";
+
+/** How many times the finalize job retries before giving up. */
+export const ASSESSMENT_RECORDING_FINALIZE_RETRIES = 4;
+
+// Nightly: retention is measured in months, so a day's slack changes nothing.
+/** When the recording retention sweep runs. */
+export const ASSESSMENT_RECORDING_RETENTION_CRON = "0 3 * * *";
+
+/** How many times the retention sweep retries a failed step before giving up. */
+export const ASSESSMENT_RECORDING_RETENTION_RETRIES = 3;
+
+// A backlog drains over successive nights rather than in one run whose step
+// count and runtime grow without bound.
+/** Most assessments whose expired footage one retention run deletes. */
+export const ASSESSMENT_RECORDING_RETENTION_BATCH_SIZE = 100;
+
+/** Most orphaned assessment folders one retention run deletes. */
+export const ASSESSMENT_RECORDING_ORPHAN_SWEEP_BATCH_SIZE = 50;
+
 // Past this, submission goes ahead and the rest upload in the background, well
 // inside the grace after submission.
 /** Longest Submit waits for buffered segments to upload, in milliseconds. */
@@ -93,6 +114,7 @@ export const ASSESSMENT_RECORDING_INTERRUPTION_TITLES: Record<
   [AssessmentRecordingEndReason.DeviceLost]: "Your microphone disconnected",
   [AssessmentRecordingEndReason.PageClosed]: "Recording paused when the page reloaded",
   [AssessmentRecordingEndReason.Completed]: "Your recording stopped",
+  [AssessmentRecordingEndReason.UploadWindowClosed]: "The recording window has closed",
 };
 
 // The handoff between two rotations leaves a few hundred milliseconds uncovered,

@@ -15,11 +15,19 @@ type SignedUploadOptions = {
   upsert: boolean;
 };
 
+type ListObjectFoldersOptions = {
+  limit: number;
+  offset: number;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
 const BUCKET = env.SUPABASE_STORAGE_BUCKET;
+
+// Supabase refuses a larger remove, and pages a listing at this size by default.
+const STORAGE_BATCH_SIZE = 1_000;
 
 // /////////////////////////////////////////////
 /* Storage */
@@ -126,4 +134,55 @@ export async function getObjectByteSize(key: string): Promise<number> {
 export async function removeObject(key: string): Promise<void> {
   const { error } = await supabase.storage.from(BUCKET).remove([key]);
   if (error) throw new StorageObjectError(error.message);
+}
+
+// A key already gone is not an error, so a retried delete settles cleanly.
+/** Delete many stored objects, in batches the storage API accepts. */
+export async function removeObjects(keys: readonly string[]): Promise<void> {
+  for (let offset = 0; offset < keys.length; offset += STORAGE_BATCH_SIZE) {
+    const { error } = await supabase.storage
+      .from(BUCKET)
+      .remove(keys.slice(offset, offset + STORAGE_BATCH_SIZE));
+    if (error) throw new StorageObjectError(error.message);
+  }
+}
+
+// Storage has no real folders: an entry without an id is a key prefix.
+/** The names of the folders directly under a prefix, one page at a time. */
+export async function listObjectFolders(
+  prefix: string,
+  { limit, offset }: ListObjectFoldersOptions,
+): Promise<string[]> {
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .list(prefix, { limit, offset, sortBy: { column: "name", order: "asc" } });
+  if (error) throw new StorageObjectError(error.message);
+  return data.filter((entry) => entry.id === null).map((entry) => entry.name);
+}
+
+/** Every object key under a prefix, walking its folders to any depth. */
+export async function listObjectPaths(
+  prefix: string,
+  offset = 0,
+): Promise<string[]> {
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .list(prefix, {
+      limit: STORAGE_BATCH_SIZE,
+      offset,
+      sortBy: { column: "name", order: "asc" },
+    });
+  if (error) throw new StorageObjectError(error.message);
+
+  const onThisPage = await Promise.all(
+    data.map((entry) => {
+      const path = `${prefix}/${entry.name}`;
+      return entry.id === null ? listObjectPaths(path) : [path];
+    }),
+  );
+  const onLaterPages =
+    data.length < STORAGE_BATCH_SIZE
+      ? []
+      : await listObjectPaths(prefix, offset + STORAGE_BATCH_SIZE);
+  return [...onThisPage.flat(), ...onLaterPages];
 }

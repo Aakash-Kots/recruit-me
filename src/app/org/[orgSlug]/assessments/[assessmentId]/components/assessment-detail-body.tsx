@@ -115,7 +115,7 @@ type SignalsPanelProps = {
 // /////////////////////////////////////////////
 
 // A card still waiting has nothing to replay, so only a recording with some
-// footage opens a sheet.
+// footage, or the stamp its deleted footage left, opens a sheet.
 function buildRecordingEntry({
   organizationId,
   detail,
@@ -132,12 +132,13 @@ function buildRecordingEntry({
   const gaps =
     recording === null
       ? []
-      : listRecordingGaps({
+      : (recording.stamp?.gaps ??
+        listRecordingGaps({
           gaps: recording.coverage.gaps,
           takes: recording.takes,
           clockWindow: recording.clockWindow,
           isUploadWindowOpen,
-        });
+        }));
   const reading = describeRecordingCoverage({
     status: detail.status,
     startedAt: detail.milestones.startedAt,

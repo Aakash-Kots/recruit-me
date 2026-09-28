@@ -1,7 +1,11 @@
 import { addSeconds } from "date-fns";
-import { and, asc, eq } from "drizzle-orm";
-import { ASSESSMENT_RECORDING_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/assessment-recordings";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
+  ASSESSMENT_RECORDING_SIGNED_URL_TTL_SECONDS,
+  ASSESSMENT_RECORDING_STORAGE_PREFIX,
+} from "@/lib/constants/assessment-recordings";
+import {
+  type AssessmentRecordingEndReason,
   type AssessmentRecordingKind,
   AssessmentRecordingSegmentStatus,
   AssessmentRecordingStatus,
@@ -13,18 +17,27 @@ import {
   AssessmentRecordingWindowClosedError,
 } from "@/lib/errors/assessment-recordings";
 import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
+import {
+  toAssessmentRecordingEndReason,
+  toAssessmentRecordingStatus,
+} from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
-import type { RecordingSegmentUrls } from "@/lib/types/assessment-recordings";
+import type {
+  RecordingPlaybackTake,
+  RecordingSegmentUrls,
+} from "@/lib/types/assessment-recordings";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   assessmentRecording,
+  assessmentRecordingCoverage,
   assessmentRecordingSegment,
   candidateProfile,
 } from "@/server/db/schema";
 import type {
   Assessment,
   AssessmentRecording,
+  AssessmentRecordingCoverage,
   AssessmentRecordingSegment,
 } from "@/server/db/types";
 import { findAssessmentForOrganization } from "@/server/services/assessments/helpers";
@@ -48,6 +61,18 @@ type OwnedRecording = {
 };
 
 type FindLiveRecordingInput = {
+  assessmentId: string;
+  kind: AssessmentRecordingKind;
+  database: DbOrTransaction;
+};
+
+type CloseLiveRecordingInput = {
+  recording: AssessmentRecording;
+  endReason: AssessmentRecordingEndReason;
+  database: DbOrTransaction;
+};
+
+type FindRecordingCoverageStampInput = {
   assessmentId: string;
   kind: AssessmentRecordingKind;
   database: DbOrTransaction;
@@ -140,6 +165,70 @@ export async function findLiveRecording({
   return live ?? null;
 }
 
+// A take nobody ended is closed where its footage stops, at its last segment,
+// so the stretch after it reads as a gap rather than as recorded time.
+/** End a take left capturing, at its last segment's end, with the reason it was closed. */
+export async function closeLiveRecording({
+  recording,
+  endReason,
+  database,
+}: CloseLiveRecordingInput): Promise<AssessmentRecording> {
+  const [lastSegment] = await database
+    .select({ endedAt: assessmentRecordingSegment.endedAt })
+    .from(assessmentRecordingSegment)
+    .where(eq(assessmentRecordingSegment.recordingId, recording.id))
+    .orderBy(desc(assessmentRecordingSegment.endedAt))
+    .limit(1);
+
+  const [closed] = await database
+    .update(assessmentRecording)
+    .set({
+      status: AssessmentRecordingStatus.Ended,
+      endedAt: lastSegment?.endedAt ?? recording.startedAt,
+      endReason,
+    })
+    .where(
+      and(
+        eq(assessmentRecording.id, recording.id),
+        eq(assessmentRecording.status, AssessmentRecordingStatus.Recording),
+      ),
+    )
+    .returning();
+  return closed ?? recording;
+}
+
+/** One take as the player and the gap reasons read it. */
+export function toRecordingPlaybackTake(
+  take: AssessmentRecording,
+): RecordingPlaybackTake {
+  return {
+    id: take.id,
+    status: toAssessmentRecordingStatus(take.status),
+    startedAt: take.startedAt,
+    endedAt: take.endedAt,
+    endReason: toAssessmentRecordingEndReason(take.endReason),
+  };
+}
+
+/** The coverage stamped for one kind of recording on an assessment, or null before it is finalized. */
+export async function findRecordingCoverageStamp({
+  assessmentId,
+  kind,
+  database,
+}: FindRecordingCoverageStampInput): Promise<AssessmentRecordingCoverage | null> {
+  const [stamp] = await database
+    .select()
+    .from(assessmentRecordingCoverage)
+    .where(
+      and(
+        eq(assessmentRecordingCoverage.assessmentId, assessmentId),
+        eq(assessmentRecordingCoverage.kind, kind),
+      ),
+    )
+    .limit(1);
+  return stamp ?? null;
+}
+
 /** Throw unless the assessment still accepts recording uploads at `now`. */
 export function assertRecordingUploadWindow({
   assessment: row,
@@ -163,7 +252,7 @@ export function buildRecordingSegmentStorageKey({
   ordinal,
   extension,
 }: BuildRecordingSegmentStorageKeyInput): string {
-  return `assessment-recordings/${assessmentId}/${recordingId}/${stream}/${ordinal}.${extension}`;
+  return `${ASSESSMENT_RECORDING_STORAGE_PREFIX}/${assessmentId}/${recordingId}/${stream}/${ordinal}.${extension}`;
 }
 
 /** A workspace member's view of an assessment's takes and uploaded segments of one kind. */

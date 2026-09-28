@@ -18,7 +18,8 @@ import type {
 
 // The percentage is floored, so a recording that missed a few seconds never
 // reads as 100%. The trailing stretch still uploading is left out of the gap
-// count: it is expected to fill, and counting it would alarm for nothing.
+// count: it is expected to fill, and counting it would alarm for nothing. Once
+// retention deletes the footage, the stamped coverage is what was recorded.
 /** The recording card's pill and answer, or the line it waits on. */
 export function describeRecordingCoverage({
   status,
@@ -42,8 +43,13 @@ export function describeRecordingCoverage({
   }
 
   const isLive = status === AssessmentStatus.InProgress;
+  const footageDeletedAt = playback.stamp?.footageDeletedAt ?? null;
+  const hasRecording =
+    footageDeletedAt === null
+      ? playback.screenSegments.length > 0
+      : playback.coverage.coveredMs > 0;
 
-  if (playback.screenSegments.length === 0) {
+  if (!hasRecording) {
     if (isLive) {
       return {
         variant: AssessmentAnswerCardVariant.Pending,
@@ -71,11 +77,13 @@ export function describeRecordingCoverage({
   ).length;
   const pill = isLive
     ? { tone: StatusTone.Green, label: "Live" }
-    : gapCount === 0
-      ? { tone: StatusTone.Purple, label: "Complete" }
-      : coverageRatio < ASSESSMENT_RECORDING_PARTIAL_COVERAGE_RATIO
-        ? { tone: StatusTone.Red, label: "Partial" }
-        : { tone: StatusTone.Amber, label: pluralize(gapCount, "gap") };
+    : footageDeletedAt !== null
+      ? { tone: StatusTone.Gray, label: "Footage deleted" }
+      : gapCount === 0
+        ? { tone: StatusTone.Purple, label: "Complete" }
+        : coverageRatio < ASSESSMENT_RECORDING_PARTIAL_COVERAGE_RATIO
+          ? { tone: StatusTone.Red, label: "Partial" }
+          : { tone: StatusTone.Amber, label: pluralize(gapCount, "gap") };
 
   return {
     variant: AssessmentAnswerCardVariant.Content,
@@ -91,5 +99,6 @@ export function describeRecordingCoverage({
     isStillUploading: gaps.some(
       (gap) => gap.reason === RecordingGapReason.StillUploading,
     ),
+    footageDeletedAt,
   };
 }
