@@ -21,14 +21,14 @@ ALTER TABLE "role_candidate_note" DROP CONSTRAINT "lead_note_lead_id_lead_id_fk"
 --> statement-breakpoint
 ALTER TABLE "role_candidate_note" DROP CONSTRAINT "lead_note_author_user_id_user_id_fk";
 --> statement-breakpoint
-ALTER TABLE "assessment_invitation" ALTER COLUMN "resolution" SET DATA TYPE text;--> statement-breakpoint
-DROP TYPE "public"."assessment_invitation_resolution";--> statement-breakpoint
-CREATE TYPE "public"."assessment_invitation_resolution" AS ENUM('role_candidate', 'email_user', 'email_guest');--> statement-breakpoint
-ALTER TABLE "assessment_invitation" ALTER COLUMN "resolution" SET DATA TYPE "public"."assessment_invitation_resolution" USING "resolution"::"public"."assessment_invitation_resolution";--> statement-breakpoint
-ALTER TABLE "copilot_action" ALTER COLUMN "kind" SET DATA TYPE text;--> statement-breakpoint
-DROP TYPE "public"."copilot_action_kind";--> statement-breakpoint
-CREATE TYPE "public"."copilot_action_kind" AS ENUM('set_role_candidate_status', 'add_role_candidate_note', 'create_role', 'shortlist_candidate', 'issue_assessment', 'update_role', 'cancel_assessment', 'complete_assessment', 'add_role_assessment', 'remove_role_assessment', 'update_role_assessment', 'set_role_assessment_status');--> statement-breakpoint
-ALTER TABLE "copilot_action" ALTER COLUMN "kind" SET DATA TYPE "public"."copilot_action_kind" USING "kind"::"public"."copilot_action_kind";--> statement-breakpoint
+ALTER TYPE "public"."assessment_invitation_resolution" RENAME VALUE 'lead' TO 'role_candidate';--> statement-breakpoint
+ALTER TYPE "public"."assessment_invitation_resolution" ADD VALUE 'email_user';--> statement-breakpoint
+ALTER TYPE "public"."assessment_invitation_resolution" ADD VALUE 'email_guest';--> statement-breakpoint
+ALTER TYPE "public"."copilot_action_kind" RENAME VALUE 'set_lead_status' TO 'set_role_candidate_status';--> statement-breakpoint
+ALTER TYPE "public"."copilot_action_kind" RENAME VALUE 'add_lead_note' TO 'add_role_candidate_note';--> statement-breakpoint
+UPDATE "copilot_action" SET "input" = replace(replace(replace("input"::text, '"leadId"', '"roleCandidateId"'), '"set_lead_status"', '"set_role_candidate_status"'), '"add_lead_note"', '"add_role_candidate_note"')::jsonb;--> statement-breakpoint
+UPDATE "copilot_action" SET "preview" = replace(replace(replace("preview"::text, '"leadId"', '"roleCandidateId"'), '"set_lead_status"', '"set_role_candidate_status"'), '"add_lead_note"', '"add_role_candidate_note"')::jsonb;--> statement-breakpoint
+UPDATE "copilot_action" SET "outcome" = replace(replace(replace("outcome"::text, '"leadId"', '"roleCandidateId"'), '"set_lead_status"', '"set_role_candidate_status"'), '"add_lead_note"', '"add_role_candidate_note"')::jsonb WHERE "outcome" IS NOT NULL;--> statement-breakpoint
 DROP INDEX "assessment_lead_idx";--> statement-breakpoint
 DROP INDEX "lead_role_candidate_idx";--> statement-breakpoint
 DROP INDEX "lead_org_status_idx";--> statement-breakpoint
