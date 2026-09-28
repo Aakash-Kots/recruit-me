@@ -470,6 +470,13 @@
       "when": 1790532936936,
       "tag": "0066_spooky_mariko_yashida",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1790553602745,
+      "tag": "0067_strange_talisman",
+      "breakpoints": true
     }
   ]
 }
