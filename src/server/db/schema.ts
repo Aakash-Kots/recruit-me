@@ -247,6 +247,11 @@ export const copilotActionStatusEnum = pgEnum("copilot_action_status", [
   "failed",
 ]);
 
+export const workspaceMcpToolCallStatusEnum = pgEnum(
+  "workspace_mcp_tool_call_status",
+  ["ok", "error", "rate_limited"],
+);
+
 export const githubAccountTypeEnum = pgEnum("github_account_type", [
   "user",
   "organization",
@@ -2187,6 +2192,39 @@ export const copilotAction = pgTable(
     index("copilot_action_org_proposed_idx").on(
       table.organizationId,
       table.proposedAt,
+    ),
+  ],
+);
+
+// One row per tool call a connected MCP host makes, so a workspace can see what an
+// outside agent read. `clientId` has no foreign key: the log outlives a deleted client.
+export const workspaceMcpToolCall = pgTable(
+  "workspace_mcp_tool_call",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    clientId: text("client_id").notNull(),
+    toolName: text("tool_name").notNull(),
+    subjectIds: jsonb("subject_ids").$type<string[]>().notNull(),
+    status: workspaceMcpToolCallStatusEnum("status").notNull(),
+    errorCode: text("error_code"),
+    resultChars: integer("result_chars").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("workspace_mcp_tool_call_org_created_idx").on(
+      table.organizationId,
+      table.createdAt,
+    ),
+    index("workspace_mcp_tool_call_user_client_idx").on(
+      table.userId,
+      table.clientId,
     ),
   ],
 );

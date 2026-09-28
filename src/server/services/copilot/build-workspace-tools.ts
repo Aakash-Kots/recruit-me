@@ -1,5 +1,6 @@
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import {
+  CLAIM_VERIFICATION_NOTE,
   COPILOT_BRIEF_BODY_MAX_CHARS,
   COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS,
   COPILOT_LIST_LIMIT_DEFAULT,
@@ -85,9 +86,6 @@ type BudgetedEntries<T> = {
 // /////////////////////////////////////////////
 
 const MS_PER_DAY = 24 * 60 * 60 * 1_000;
-
-const CLAIM_VERIFICATION_NOTE =
-  "Model-adjudicated readings of the candidate's public GitHub against their resume claims. Not a score; unverified means no evidence either way, never a penalty.";
 
 // /////////////////////////////////////////////
 /* Helpers */

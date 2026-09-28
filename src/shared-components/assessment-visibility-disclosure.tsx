@@ -1,5 +1,6 @@
 import type { Icon } from "@phosphor-icons/react";
 import { Eye, EyeSlash } from "@phosphor-icons/react/ssr";
+import { ASSESSMENT_CONNECTED_TOOLS_NOTICE } from "@/lib/constants/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import type { AssessmentVisibilityDisclosure as AssessmentVisibilityDisclosureEntry } from "@/lib/types/assessments";
 import { ListBox, ListBoxHeader, ListBoxRows } from "@/shared-components/list-box";
@@ -69,6 +70,9 @@ export function AssessmentVisibilityDisclosure({
           title="Not shared"
           lines={disclosure.notSeen}
         />
+        <p className="text-muted-foreground px-4 py-3 text-sm text-pretty">
+          {ASSESSMENT_CONNECTED_TOOLS_NOTICE}
+        </p>
       </ListBoxRows>
     </ListBox>
   );

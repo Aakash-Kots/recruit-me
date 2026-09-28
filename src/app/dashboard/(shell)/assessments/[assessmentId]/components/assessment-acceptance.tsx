@@ -8,6 +8,7 @@ import {
   acceptAssessmentInvitation,
   declineAssessmentInvitation,
 } from "@/app/dashboard/actions";
+import { ASSESSMENT_CONNECTED_TOOLS_NOTICE } from "@/lib/constants/assessments";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import { describeTimedFormat } from "@/lib/helpers/assessments/describe-timed-format";
@@ -111,6 +112,7 @@ function RecordingConsentNotice({ consent }: RecordingConsentNoticeProps) {
             </li>
           ))}
         </ul>
+        <span className="text-pretty">{ASSESSMENT_CONNECTED_TOOLS_NOTICE}</span>
       </AlertDescription>
     </Alert>
   );
