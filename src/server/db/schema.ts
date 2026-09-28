@@ -302,6 +302,31 @@ export const assessmentEvalEnum = pgEnum("assessment_eval", [
   "runnability",
 ]);
 
+export const assessmentRecordingKindEnum = pgEnum(
+  "assessment_recording_kind",
+  ["work_session", "follow_up"],
+);
+
+export const assessmentRecordingStatusEnum = pgEnum(
+  "assessment_recording_status",
+  ["recording", "ended"],
+);
+
+export const assessmentRecordingEndReasonEnum = pgEnum(
+  "assessment_recording_end_reason",
+  ["completed", "share_stopped", "device_lost", "page_closed"],
+);
+
+export const assessmentRecordingStreamEnum = pgEnum(
+  "assessment_recording_stream",
+  ["screen", "camera"],
+);
+
+export const assessmentRecordingSegmentStatusEnum = pgEnum(
+  "assessment_recording_segment_status",
+  ["pending", "uploaded"],
+);
+
 export const assessmentEvalRunStatusEnum = pgEnum(
   "assessment_eval_run_status",
   [
@@ -2059,6 +2084,82 @@ export const assessmentCheckRun = pgTable(
     index("assessment_check_run_repo_head_sha_idx").on(
       table.assessmentRepositoryId,
       table.headSha,
+    ),
+  ],
+);
+
+// One row per take. An interruption ends the take and resuming starts a new
+// one, so the gaps between takes are the gaps the company sees.
+export const assessmentRecording = pgTable(
+  "assessment_recording",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assessmentId: text("assessment_id")
+      .notNull()
+      .references(() => assessment.id, { onDelete: "cascade" }),
+    kind: assessmentRecordingKindEnum("kind").notNull(),
+    status: assessmentRecordingStatusEnum("status")
+      .notNull()
+      .default("recording"),
+    startedAt: timestamp("started_at").notNull().defaultNow(),
+    endedAt: timestamp("ended_at"),
+    endReason: assessmentRecordingEndReasonEnum("end_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // One live take per kind, so two tabs racing to record fail loudly instead
+    // of interleaving segments from two takes on one clock.
+    uniqueIndex("assessment_recording_live_idx")
+      .on(table.assessmentId, table.kind)
+      .where(sql`status = 'recording'`),
+    check(
+      "assessment_recording_ended_check",
+      sql`(${table.status} = 'ended') = (${table.endedAt} is not null and ${table.endReason} is not null)`,
+    ),
+  ],
+);
+
+// A self-contained media file per stream per rotation. A row is `pending` from
+// the moment its upload URL is minted until the stored size has been verified.
+export const assessmentRecordingSegment = pgTable(
+  "assessment_recording_segment",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    recordingId: text("recording_id")
+      .notNull()
+      .references(() => assessmentRecording.id, { onDelete: "cascade" }),
+    stream: assessmentRecordingStreamEnum("stream").notNull(),
+    ordinal: integer("ordinal").notNull(),
+    storageKey: text("storage_key").notNull(),
+    mimeType: text("mime_type").notNull(),
+    // Server clock, as the recorder corrects its own timestamps by the offset.
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at").notNull(),
+    // The declared size while pending; the verified stored size once uploaded.
+    byteSize: integer("byte_size").notNull(),
+    status: assessmentRecordingSegmentStatusEnum("status")
+      .notNull()
+      .default("pending"),
+    uploadedAt: timestamp("uploaded_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("assessment_recording_segment_ordinal_idx").on(
+      table.recordingId,
+      table.stream,
+      table.ordinal,
     ),
   ],
 );
