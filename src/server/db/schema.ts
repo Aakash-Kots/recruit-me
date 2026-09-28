@@ -25,6 +25,10 @@ import { CHUNK_EMBEDDING_DIMENSIONS } from "@/lib/constants/chunks";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import { ClaimVerdictSource } from "@/lib/enums/claims";
 import {
+  CompanyDocumentStatus,
+  CompanySourceStatus,
+} from "@/lib/enums/company-context";
+import {
   GithubImportBatchStatus,
   GithubImportItemStatus,
 } from "@/lib/enums/imports";
@@ -37,11 +41,13 @@ import type {
   CopilotActionOutcome,
   CopilotActionPreview,
   CopilotMessagePayload,
+  CompanySourceConfig,
   FollowUpQuestionSnapshot,
   ParsedResume,
   ResumeRevisionDraft,
   RoleAssessmentFollowUpQuestion,
   SessionEventPayload,
+  SourceSyncCursor,
   SubagentTypeCounts,
 } from "@/lib/schemas";
 import type {
@@ -211,6 +217,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "claim_triage",
   "copilot",
   "assessment_eval",
+  "company_document_transcription",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
@@ -533,6 +540,31 @@ export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
   "processed",
   "ignored",
   "failed",
+]);
+
+export const companySourceKindEnum = pgEnum("company_source_kind", ["upload"]);
+
+export const companySourceStatusEnum = pgEnum("company_source_status", [
+  "idle",
+]);
+
+export const companyDocumentStatusEnum = pgEnum("company_document_status", [
+  "pending",
+  "processing",
+  "parsed",
+  "failed",
+]);
+
+export const companyDocumentTypeEnum = pgEnum("company_document_type", [
+  "handbook",
+  "prd",
+  "roadmap",
+  "engineering_standards",
+  "issue",
+  "page",
+  "blog",
+  "repo_doc",
+  "other",
 ]);
 
 // /////////////////////////////////////////////
@@ -3070,6 +3102,111 @@ export const githubImportItem = pgTable(
     ),
     index("github_import_item_batch_status_idx").on(
       table.batchId,
+      table.status,
+    ),
+  ],
+);
+
+// /////////////////////////////////////////////
+/* Company context tables */
+// /////////////////////////////////////////////
+
+// What to ingest, uniform across kinds. Auth lives on a future per-provider
+// connection, never here, so upload and URL sources need no credentials.
+export const companySource = pgTable(
+  "company_source",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    kind: companySourceKindEnum("kind").notNull(),
+    // Repeats the kind column so companySourceConfigSchema.parse(config) stands alone.
+    config: jsonb("config").$type<CompanySourceConfig>().notNull(),
+    syncCursor: jsonb("sync_cursor").$type<SourceSyncCursor>(),
+    status: companySourceStatusEnum("status")
+      .notNull()
+      .default(CompanySourceStatus.Idle),
+    lastSyncedAt: timestamp("last_synced_at"),
+    lastSyncError: text("last_sync_error"),
+    nextSyncAt: timestamp("next_sync_at"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("company_source_org_idx").on(table.organizationId),
+    // One upload source per workspace, created lazily by the first upload.
+    uniqueIndex("company_source_org_upload_uq")
+      .on(table.organizationId)
+      .where(sql`kind = 'upload'`),
+  ],
+);
+
+// One normalized document. Everything derived from it (chunks, facts) cascades
+// from this row, so one delete clears the whole trail.
+export const companyDocument = pgTable(
+  "company_document",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    // Denormalized from the source so every org-scoped read is one indexed probe.
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => companySource.id, { onDelete: "cascade" }),
+    /** The source's own id; for uploads, the document's id. */
+    externalId: text("external_id").notNull(),
+    title: text("title").notNull(),
+    /** Deep link used by citations; null for uploads. */
+    uri: text("uri"),
+    originalFilename: text("original_filename"),
+    contentType: text("content_type"),
+    byteSize: integer("byte_size"),
+    /** Null for sources that emit markdown directly and store no file. */
+    storageKey: text("storage_key"),
+    parsedMarkdown: text("parsed_markdown"),
+    /** sha256 hex of parsedMarkdown; an unchanged hash skips re-processing. */
+    contentHash: text("content_hash"),
+    version: integer("version").notNull().default(0),
+    isTruncated: boolean("is_truncated").notNull().default(false),
+    status: companyDocumentStatusEnum("status")
+      .notNull()
+      .default(CompanyDocumentStatus.Pending),
+    // Internal failure text, never shown to users.
+    ingestError: text("ingest_error"),
+    documentType: companyDocumentTypeEnum("document_type").notNull(),
+    extractFacts: boolean("extract_facts").notNull().default(true),
+    sourceUpdatedAt: timestamp("source_updated_at").notNull(),
+    ingestStartedAt: timestamp("ingest_started_at"),
+    parsedAt: timestamp("parsed_at"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("company_document_source_external_uq").on(
+      table.sourceId,
+      table.externalId,
+    ),
+    // Leads with the org, so it serves plain org scoping and the status probe.
+    index("company_document_org_status_idx").on(
+      table.organizationId,
       table.status,
     ),
   ],
