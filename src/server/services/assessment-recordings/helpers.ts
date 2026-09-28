@@ -4,6 +4,7 @@ import { ASSESSMENT_RECORDING_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/ass
 import {
   type AssessmentRecordingKind,
   AssessmentRecordingSegmentStatus,
+  AssessmentRecordingStatus,
   type AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -44,6 +45,12 @@ type FindRecordingForCandidateInput = {
 type OwnedRecording = {
   recording: AssessmentRecording;
   assessment: Assessment;
+};
+
+type FindLiveRecordingInput = {
+  assessmentId: string;
+  kind: AssessmentRecordingKind;
+  database: DbOrTransaction;
 };
 
 type AssertRecordingUploadWindowInput = {
@@ -110,6 +117,27 @@ export async function findRecordingForCandidate({
 
   if (!row) throw new AssessmentRecordingNotFoundError();
   return row;
+}
+
+// The partial unique index on live takes allows at most one per kind.
+/** The take of one kind still capturing on an assessment, or null when none is. */
+export async function findLiveRecording({
+  assessmentId,
+  kind,
+  database,
+}: FindLiveRecordingInput): Promise<AssessmentRecording | null> {
+  const [live] = await database
+    .select()
+    .from(assessmentRecording)
+    .where(
+      and(
+        eq(assessmentRecording.assessmentId, assessmentId),
+        eq(assessmentRecording.kind, kind),
+        eq(assessmentRecording.status, AssessmentRecordingStatus.Recording),
+      ),
+    )
+    .limit(1);
+  return live ?? null;
 }
 
 /** Throw unless the assessment still accepts recording uploads at `now`. */

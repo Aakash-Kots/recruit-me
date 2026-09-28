@@ -53,6 +53,39 @@ export enum RecorderStatus {
   Failed = "failed",
 }
 
+/** Whether this browser, on this device, can record an assessment. */
+export enum RecordingSupport {
+  Supported = "supported",
+  /** A phone or tablet, which cannot share a whole screen. */
+  Mobile = "mobile",
+  /** A desktop browser missing screen capture, mic capture, or a recordable format. */
+  UnsupportedBrowser = "unsupported_browser",
+}
+
+/** Where the candidate stands in sharing their screen and mic before Start. */
+export enum RecordingPreflightStatus {
+  Idle = "idle",
+  RequestingScreen = "requesting_screen",
+  /** They shared a window or a tab rather than the entire screen. */
+  WrongSurface = "wrong_surface",
+  ScreenDenied = "screen_denied",
+  /** The screen is shared; the mic has not been asked for yet. */
+  ScreenShared = "screen_shared",
+  RequestingMic = "requesting_mic",
+  MicDenied = "mic_denied",
+  Live = "live",
+}
+
+/** The `displaySurface` a screen share reports for an entire monitor. */
+export enum DisplaySurface {
+  Monitor = "monitor",
+}
+
+/** The `monitorTypeSurfaces` value that keeps whole screens in the share picker. */
+export enum DisplayMonitorTypeSurfaces {
+  Include = "include",
+}
+
 /** How the recording player lays out its streams. */
 export enum RecordingPlayerMode {
   Screen = "screen",

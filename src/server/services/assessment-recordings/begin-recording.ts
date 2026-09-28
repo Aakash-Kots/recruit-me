@@ -20,6 +20,7 @@ import {
   assessmentRecording,
   assessmentRecordingSegment,
 } from "@/server/db/schema";
+import { findLiveRecording } from "@/server/services/assessment-recordings/helpers";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
 
 // /////////////////////////////////////////////
@@ -36,6 +37,17 @@ type BeginRecordingInput = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// A take begins while the row is still ready, because Start refuses to run the
+// clock on a recording attempt until a take is capturing.
+const RECORDABLE_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Ready,
+  AssessmentStatus.InProgress,
+];
+
+// /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
@@ -43,7 +55,7 @@ type BeginRecordingInput = {
 // ended where its last segment stopped before the new one starts. The assessment
 // lock serialises two tabs racing to begin. Only an attempt pinned to record,
 // whose candidate consented at accept, may record its work session.
-/** Start a new take of one kind on an in-progress assessment. */
+/** Start a new take of one kind on a ready or in-progress assessment. */
 export async function beginRecording({
   userId,
   assessmentId,
@@ -62,7 +74,7 @@ export async function beginRecording({
       database: transaction,
     });
     if (!locked) throw new AssessmentNotFoundError();
-    if (toAssessmentStatus(locked.status) !== AssessmentStatus.InProgress) {
+    if (!RECORDABLE_STATUSES.includes(toAssessmentStatus(locked.status))) {
       throw new AssessmentRecordingWindowClosedError();
     }
     if (!locked.screenRecordingRequired || locked.recordingConsentedAt === null) {
@@ -82,16 +94,11 @@ export async function beginRecording({
       throw new AssessmentRecordingTakeLimitError();
     }
 
-    const [orphan] = await transaction
-      .select()
-      .from(assessmentRecording)
-      .where(
-        and(
-          sameKind,
-          eq(assessmentRecording.status, AssessmentRecordingStatus.Recording),
-        ),
-      )
-      .limit(1);
+    const orphan = await findLiveRecording({
+      assessmentId,
+      kind,
+      database: transaction,
+    });
 
     if (orphan) {
       const [lastSegment] = await transaction

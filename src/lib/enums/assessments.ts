@@ -209,7 +209,8 @@ export enum AssessmentClockState {
   DeadlinePassed = "deadline_passed",
 }
 
-// TS-only: derived from a timed assessment's status, start window and GitHub access.
+// TS-only: derived from a timed assessment's status, start window, GitHub access
+// and recording.
 /** Whether a candidate can press Start on a timed assessment now, and if not, why. */
 export enum AssessmentStartEligibility {
   Eligible = "eligible",
@@ -218,6 +219,8 @@ export enum AssessmentStartEligibility {
   StartWindowClosed = "start_window_closed",
   /** Ready, but GitHub doesn't list them as a collaborator yet. */
   AwaitingGithubInvite = "awaiting_github_invite",
+  /** Otherwise startable, but the attempt records and no take is capturing yet. */
+  RecordingNotLive = "recording_not_live",
 }
 
 /** Which half of the candidate's assessments list is showing, held in `?state=`. */

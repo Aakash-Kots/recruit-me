@@ -36,6 +36,15 @@ export class AssessmentRecordingConsentRequiredError extends AppError {
   }
 }
 
+// Start is refused on a recording attempt until a take is capturing, so the
+// clock never runs on a stretch nothing records.
+/** The assessment records its work session and no take is capturing yet. */
+export class AssessmentRecordingNotLiveError extends AppError {
+  constructor(message = "Share your entire screen and microphone before you start") {
+    super("ASSESSMENT_RECORDING_NOT_LIVE", message);
+  }
+}
+
 /** The assessment has started as many takes as it is allowed. */
 export class AssessmentRecordingTakeLimitError extends AppError {
   constructor(message = "This assessment cannot start another recording") {

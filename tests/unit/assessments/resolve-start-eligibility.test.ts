@@ -24,6 +24,8 @@ describe("resolveStartEligibility", () => {
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+        isRecordingRequired: false,
+        isRecordingLive: false,
         now: BEFORE_START_BY,
       }),
     ).toBe(AssessmentStartEligibility.Eligible);
@@ -39,6 +41,8 @@ describe("resolveStartEligibility", () => {
         status,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+        isRecordingRequired: false,
+        isRecordingLive: false,
         now: BEFORE_START_BY,
       }),
     ).toBe(AssessmentStartEligibility.NotReady);
@@ -50,6 +54,8 @@ describe("resolveStartEligibility", () => {
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+        isRecordingRequired: false,
+        isRecordingLive: false,
         now: START_BY,
       }),
     ).toBe(AssessmentStartEligibility.StartWindowClosed);
@@ -61,6 +67,8 @@ describe("resolveStartEligibility", () => {
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.Provisioned,
+        isRecordingRequired: false,
+        isRecordingLive: false,
         now: START_BY,
       }),
     ).toBe(AssessmentStartEligibility.StartWindowClosed);
@@ -74,6 +82,8 @@ describe("resolveStartEligibility", () => {
           status: AssessmentStatus.Ready,
           startBy: START_BY,
           repositoryStatus,
+          isRecordingRequired: false,
+          isRecordingLive: false,
           now: BEFORE_START_BY,
         }),
       ).toBe(AssessmentStartEligibility.AwaitingGithubInvite);
@@ -86,8 +96,71 @@ describe("resolveStartEligibility", () => {
         status: AssessmentStatus.Ready,
         startBy: null,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+        isRecordingRequired: false,
+        isRecordingLive: false,
         now: new Date("2030-01-01T00:00:00.000Z"),
       }),
     ).toBe(AssessmentStartEligibility.Eligible);
+  });
+
+  test("a recording row with no live take is not startable", () => {
+    expect(
+      resolveStartEligibility({
+        status: AssessmentStatus.Ready,
+        startBy: START_BY,
+        repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+        isRecordingRequired: true,
+        isRecordingLive: false,
+        now: BEFORE_START_BY,
+      }),
+    ).toBe(AssessmentStartEligibility.RecordingNotLive);
+  });
+
+  test("a recording row with a live take is eligible", () => {
+    expect(
+      resolveStartEligibility({
+        status: AssessmentStatus.Ready,
+        startBy: START_BY,
+        repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+        isRecordingRequired: true,
+        isRecordingLive: true,
+        now: BEFORE_START_BY,
+      }),
+    ).toBe(AssessmentStartEligibility.Eligible);
+  });
+
+  test.each([
+    {
+      name: "a not-ready row",
+      status: AssessmentStatus.InProgress,
+      repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+      now: BEFORE_START_BY,
+      expected: AssessmentStartEligibility.NotReady,
+    },
+    {
+      name: "a closed window",
+      status: AssessmentStatus.Ready,
+      repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
+      now: START_BY,
+      expected: AssessmentStartEligibility.StartWindowClosed,
+    },
+    {
+      name: "a pending invite",
+      status: AssessmentStatus.Ready,
+      repositoryStatus: AssessmentRepositoryStatus.Provisioned,
+      now: BEFORE_START_BY,
+      expected: AssessmentStartEligibility.AwaitingGithubInvite,
+    },
+  ])("$name wins over a recording that is not live", ({ status, repositoryStatus, now, expected }) => {
+    expect(
+      resolveStartEligibility({
+        status,
+        startBy: START_BY,
+        repositoryStatus,
+        isRecordingRequired: true,
+        isRecordingLive: false,
+        now,
+      }),
+    ).toBe(expected);
   });
 });

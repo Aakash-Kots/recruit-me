@@ -3,6 +3,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
   INNGEST_EVENT_ASSESSMENT_STARTED,
 } from "@/lib/constants/inngest-events";
+import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import {
   AssessmentRepositoryStatus,
   AssessmentStatus,
@@ -13,6 +14,7 @@ import {
   AssessmentProvisioningError,
   AssessmentStartWindowClosedError,
 } from "@/lib/errors/assessments";
+import { AssessmentRecordingNotLiveError } from "@/lib/errors/assessment-recordings";
 import { startAssessment } from "@/server/services/assessments/start-assessment";
 
 const {
@@ -22,6 +24,7 @@ const {
   addCollaboratorMock,
   transitionAssessmentMock,
   inngestSendMock,
+  findLiveRecordingMock,
 } = vi.hoisted(() => ({
   findAssessmentForCandidateMock: vi.fn(),
   findAssessmentGithubContextMock: vi.fn(),
@@ -29,6 +32,7 @@ const {
   addCollaboratorMock: vi.fn(),
   transitionAssessmentMock: vi.fn(),
   inngestSendMock: vi.fn(),
+  findLiveRecordingMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -46,6 +50,9 @@ vi.mock("@/server/services/assessments/transition-assessment", () => ({
   transitionAssessment: transitionAssessmentMock,
 }));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
+vi.mock("@/server/services/assessment-recordings/helpers", () => ({
+  findLiveRecording: findLiveRecordingMock,
+}));
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -63,7 +70,10 @@ const READY_ROW = {
   timeLimitMinutes: TIME_LIMIT_MINUTES,
   startedAt: null,
   dueAt: null,
+  screenRecordingRequired: false,
 };
+
+const RECORDING_READY_ROW = { ...READY_ROW, screenRecordingRequired: true };
 
 const STARTED_ROW = {
   status: AssessmentStatus.InProgress,
@@ -71,6 +81,7 @@ const STARTED_ROW = {
   timeLimitMinutes: TIME_LIMIT_MINUTES,
   startedAt: new Date("2026-10-01T09:00:01.000Z"),
   dueAt: new Date("2026-10-01T10:30:01.000Z"),
+  screenRecordingRequired: false,
 };
 
 const GITHUB_CONTEXT = {
@@ -114,6 +125,7 @@ describe("startAssessment", () => {
     addCollaboratorMock.mockReset().mockResolvedValue({ status: 204 });
     transitionAssessmentMock.mockReset().mockResolvedValue({});
     inngestSendMock.mockReset().mockResolvedValue(undefined);
+    findLiveRecordingMock.mockReset().mockResolvedValue(null);
   });
 
   test("upgrades to push, then starts a clock of exactly the time limit", async () => {
@@ -186,6 +198,39 @@ describe("startAssessment", () => {
       AssessmentCollaboratorPendingError,
     );
     expectNoGithubCalls();
+  });
+
+  test("a recording attempt with no live take is refused without touching GitHub", async () => {
+    findAssessmentForCandidateMock.mockResolvedValue(RECORDING_READY_ROW);
+
+    await expect(startReadyAssessment()).rejects.toBeInstanceOf(
+      AssessmentRecordingNotLiveError,
+    );
+    expectNoGithubCalls();
+    expect(transitionAssessmentMock).not.toHaveBeenCalled();
+  });
+
+  test("a recording attempt with a live take starts its clock", async () => {
+    findAssessmentForCandidateMock.mockResolvedValue(RECORDING_READY_ROW);
+    findLiveRecordingMock.mockResolvedValue({ id: "rec_1" });
+
+    await startReadyAssessment();
+
+    expect(findLiveRecordingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assessmentId: ASSESSMENT_ID,
+        kind: AssessmentRecordingKind.WorkSession,
+      }),
+    );
+    expect(transitionAssessmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: AssessmentStatus.InProgress }),
+    );
+  });
+
+  test("an attempt that does not record never looks for a take", async () => {
+    await startReadyAssessment();
+
+    expect(findLiveRecordingMock).not.toHaveBeenCalled();
   });
 
   test("a missing repository is a provisioning error", async () => {

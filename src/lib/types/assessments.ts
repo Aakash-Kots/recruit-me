@@ -225,6 +225,10 @@ export type ResolveStartEligibilityInput = {
   startBy: Date | null;
   /** Null when no repository row has been recorded yet. */
   repositoryStatus: AssessmentRepositoryStatus | null;
+  /** The attempt was pinned to record its screen and mic at issue. */
+  isRecordingRequired: boolean;
+  /** A work-session take is capturing now. */
+  isRecordingLive: boolean;
   now: Date;
 };
 

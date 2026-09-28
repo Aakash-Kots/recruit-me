@@ -4,11 +4,14 @@ import { ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
 import { addMinutes } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RecordingPreflight } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-preflight";
 import {
   confirmAssessmentGithubInvite,
   startTimedAssessment,
 } from "@/app/dashboard/actions";
+import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
+import { RecorderStatus } from "@/lib/enums/assessment-recordings";
 import {
   type AssessmentEnvironment,
   AssessmentStartEligibility,
@@ -36,6 +39,7 @@ import { AlertBanner } from "@/shared-components/alert-banner";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusDot } from "@/shared-components/status-dot";
+import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -72,6 +76,7 @@ type StartConfirmDialogProps = {
   timeLimitMinutes: number;
   displayTimeZone: string;
   isStartable: boolean;
+  isRecordingRequired: boolean;
 };
 
 type StartWindowClosedNoticeProps = {
@@ -185,8 +190,10 @@ function StartConfirmDialog({
   timeLimitMinutes,
   displayTimeZone,
   isStartable,
+  isRecordingRequired,
 }: StartConfirmDialogProps) {
   const router = useRouter();
+  const recorder = useAssessmentRecordingSession();
   const [isOpen, setIsOpen] = useState(false);
   const [estimatedDueAt, setEstimatedDueAt] = useState<Date | null>(null);
   const [isStarting, setIsStarting] = useState(false);
@@ -198,9 +205,19 @@ function StartConfirmDialog({
     setIsOpen(true);
   }
 
+  // The take begins before the clock, so no started minute goes unrecorded. A
+  // take already running from a failed press is kept and only the clock retried.
   async function handleStart() {
     setIsStarting(true);
     setErrorMessage(null);
+    if (recorder !== null && recorder.status !== RecorderStatus.Recording) {
+      const recording = await recorder.start();
+      if (!recording.ok) {
+        setIsStarting(false);
+        setErrorMessage(recording.message);
+        return;
+      }
+    }
     const result = await startTimedAssessment({ assessmentId });
     if (!result.ok) {
       setIsStarting(false);
@@ -230,6 +247,7 @@ function StartConfirmDialog({
                 ? ""
                 : `, until about ${formatDateTime({ value: estimatedDueAt, timeZone: displayTimeZone })}`}
               . The clock can&apos;t be paused.
+              {isRecordingRequired ? " Recording starts when you press Start now." : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {errorMessage === null ? null : (
@@ -281,6 +299,21 @@ export function AssessmentStartScreen({
   repository,
   startEligibility,
 }: AssessmentStartScreenProps) {
+  const recorder = useAssessmentRecordingSession();
+  const screenStream = useAssessmentRecordingStore((state) => state.screenStream);
+  const isRecordingRequired = recorder !== null;
+  // The pre-flight only asks once nothing else stands in the way of Start.
+  const isPreflightOpen =
+    isRecordingRequired &&
+    (startEligibility === AssessmentStartEligibility.RecordingNotLive ||
+      startEligibility === AssessmentStartEligibility.Eligible);
+  // The server reads no live take until Start begins one, so the shared streams
+  // stand in for it here.
+  const isStartable =
+    (startEligibility === AssessmentStartEligibility.Eligible ||
+      startEligibility === AssessmentStartEligibility.RecordingNotLive) &&
+    (!isRecordingRequired || screenStream !== null);
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -322,6 +355,8 @@ export function AssessmentStartScreen({
         <GithubInviteGate assessmentId={assessmentId} repository={repository} />
       ) : null}
 
+      {isPreflightOpen ? <RecordingPreflight /> : null}
+
       {startEligibility === AssessmentStartEligibility.StartWindowClosed ? (
         <StartWindowClosedNotice startBy={startBy} displayTimeZone={displayTimeZone} />
       ) : (
@@ -329,7 +364,8 @@ export function AssessmentStartScreen({
           assessmentId={assessmentId}
           timeLimitMinutes={timeLimitMinutes}
           displayTimeZone={displayTimeZone}
-          isStartable={startEligibility === AssessmentStartEligibility.Eligible}
+          isStartable={isStartable}
+          isRecordingRequired={isRecordingRequired}
         />
       )}
     </div>
