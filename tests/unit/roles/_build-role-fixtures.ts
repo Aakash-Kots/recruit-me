@@ -1,6 +1,6 @@
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { RoleAssessmentSummary, RoleCandidate } from "@/lib/types/roles";
 
 // /////////////////////////////////////////////
@@ -26,12 +26,12 @@ export function buildRoleAssessment(
   };
 }
 
-/** One of a role's candidates with test defaults: an active lead with no assessments. */
+/** One of a role's candidates with test defaults: an active role candidate with no assessments. */
 export function buildRoleCandidate(
   overrides: Partial<RoleCandidate> = {},
 ): RoleCandidate {
   return {
-    leadId: "lead-1",
+    roleCandidateId: "role-candidate-1",
     candidate: {
       candidateProfileId: "profile-1",
       userId: "user-1",
@@ -43,7 +43,7 @@ export function buildRoleCandidate(
       isSearchable: true,
     },
     languages: [],
-    status: LeadStatus.Active,
+    status: RoleCandidateStatus.Active,
     assessments: [],
     createdAt: new Date("2026-09-01T00:00:00Z"),
     updatedAt: new Date("2026-09-01T00:00:00Z"),

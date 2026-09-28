@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { COPILOT_ENTITY_SEARCH_LIMIT_MAX } from "@/lib/constants/copilot";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
-import { assessment, lead, role, roleAssessment } from "@/server/db/schema";
+import { assessment, roleCandidate, role, roleAssessment } from "@/server/db/schema";
 import { searchCopilotEntities } from "@/server/services/copilot/search-copilot-entities";
 import {
   fakeCopilotDatabase,
@@ -38,14 +38,14 @@ const CANDIDATE_ROWS = [
 const ROLE_ROWS = [
   {
     id: "role_1",
-    name: "Priya's team lead",
+    name: "Priya's team roleCandidate",
     updatedAt: new Date("2026-09-21T00:00:00.000Z"),
   },
 ];
 
-const LEAD_ROWS = [
+const ROLE_CANDIDATE_ROWS = [
   {
-    id: "lead_1",
+    id: "role_candidate_1",
     candidateName: "Priya Shah",
     roleName: "Backend Engineer",
     updatedAt: new Date("2026-09-19T00:00:00.000Z"),
@@ -64,8 +64,8 @@ const ROLE_ASSESSMENT_ROWS = [
 
 const ALL_ROWS = new Map<unknown, StagedCopilotRows>([
   [assessment, ASSESSMENT_ROWS],
-  // Candidates and leads both read from `lead`; only the lead query joins the role.
-  [lead, (query) => (query.joins.includes(role) ? LEAD_ROWS : CANDIDATE_ROWS)],
+  // Candidates and role candidates both read from `role_candidate`; only the role candidate query joins the role.
+  [roleCandidate, (query) => (query.joins.includes(role) ? ROLE_CANDIDATE_ROWS : CANDIDATE_ROWS)],
   [role, ROLE_ROWS],
   [roleAssessment, ROLE_ASSESSMENT_ROWS],
 ]);
@@ -96,7 +96,7 @@ describe("searchCopilotEntities", () => {
       {
         kind: CopilotEntityKind.Role,
         id: "role_1",
-        label: "Priya's team lead",
+        label: "Priya's team roleCandidate",
         sublabel: null,
       },
       {
@@ -106,8 +106,8 @@ describe("searchCopilotEntities", () => {
         sublabel: "Payments",
       },
       {
-        kind: CopilotEntityKind.Lead,
-        id: "lead_1",
+        kind: CopilotEntityKind.RoleCandidate,
+        id: "role_candidate_1",
         label: "Priya Shah",
         sublabel: "Backend Engineer",
       },
@@ -139,8 +139,8 @@ describe("searchCopilotEntities", () => {
     }
   });
 
-  // Profiles are platform-wide, so a candidate is only this workspace's through a lead.
-  test("reaches candidates only through the workspace's leads", async () => {
+  // Profiles are platform-wide, so a candidate is only this workspace's through a role candidate.
+  test("reaches candidates only through the workspace's role candidates", async () => {
     const fake = fakeCopilotDatabase(ALL_ROWS);
 
     await searchCopilotEntities({
@@ -152,33 +152,33 @@ describe("searchCopilotEntities", () => {
     });
 
     const [query] = fake.queries;
-    expect(query?.from).toBe(lead);
+    expect(query?.from).toBe(roleCandidate);
     expect(renderCondition(query?.where).sql).toContain(
-      '"lead"."organization_id" = $1',
+      '"role_candidate"."organization_id" = $1',
     );
   });
 
-  test("names a lead for its candidate and matches it on the candidate's name", async () => {
+  test("names a role candidate for its candidate and matches it on the candidate's name", async () => {
     const fake = fakeCopilotDatabase(ALL_ROWS);
 
     await searchCopilotEntities({
       organizationId: ORGANIZATION_ID,
       query: "priya",
-      kinds: [CopilotEntityKind.Lead],
+      kinds: [CopilotEntityKind.RoleCandidate],
       limit: 10,
       database: fake.database,
     });
 
     const [query] = fake.queries;
-    expect(query?.from).toBe(lead);
+    expect(query?.from).toBe(roleCandidate);
     expect(query?.joins).toContain(role);
     const { sql, params } = renderCondition(query?.where);
-    expect(sql).toContain('"lead"."organization_id" = $1');
+    expect(sql).toContain('"role_candidate"."organization_id" = $1');
     expect(sql).toContain('"user"."name" ilike $2');
     expect(params).toEqual([ORGANIZATION_ID, "%priya%"]);
   });
 
-  test("returns no candidates when the workspace holds no lead on them", async () => {
+  test("returns no candidates when the workspace holds no role candidate on them", async () => {
     const fake = fakeCopilotDatabase(new Map());
 
     const { matches } = await searchCopilotEntities({

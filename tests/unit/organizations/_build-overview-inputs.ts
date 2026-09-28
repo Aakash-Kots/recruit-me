@@ -37,7 +37,7 @@ export function buildAssessment({
 }: BuildAssessmentInput): AssessmentSummary {
   return {
     id,
-    leadId: "lead-1",
+    roleCandidateId: "role-candidate-1",
     status,
     roleAssessmentId: "role-assessment-1",
     briefTitle: "Rate limiter",

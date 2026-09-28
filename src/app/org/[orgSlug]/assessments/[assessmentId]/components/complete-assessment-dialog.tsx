@@ -51,7 +51,7 @@ export function CompleteAssessmentDialog({
             <DialogTitle>Complete this assessment?</DialogTitle>
             <DialogDescription>
               Closes the assessment for good. Record the decision on the
-              candidate from their lead.
+              candidate from their candidate page.
             </DialogDescription>
           </DialogHeader>
 

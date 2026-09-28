@@ -32,10 +32,10 @@ import {
   ASSESSMENT_STATUS_LABELS,
 } from "@/lib/constants/assessments";
 import {
-  LEAD_SOURCE_LABELS,
-  LEAD_STATUS_LABELS,
-  LEAD_TERMINAL_STATUSES,
-} from "@/lib/constants/leads";
+  ROLE_CANDIDATE_SOURCE_LABELS,
+  ROLE_CANDIDATE_STATUS_LABELS,
+  ROLE_CANDIDATE_TERMINAL_STATUSES,
+} from "@/lib/constants/role-candidates";
 import {
   ROLE_CATEGORY_LABELS,
   ROLE_STATUS_LABELS,
@@ -51,7 +51,7 @@ import {
   CopilotActionKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
-import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -60,7 +60,7 @@ import { pluralize } from "@/lib/helpers/common/pluralize";
 import { toCopilotActionDisplayStatus } from "@/lib/helpers/copilot/to-copilot-action-display-status";
 import {
   buildOrgAssessmentRoute,
-  buildOrgLeadRoute,
+  buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
   buildOrgRoleRoute,
 } from "@/lib/helpers/routes/build-org-route";
@@ -151,8 +151,8 @@ type AskAgainButtonProps = {
 // /////////////////////////////////////////////
 
 const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
-  [CopilotActionKind.SetLeadStatus]: Flag,
-  [CopilotActionKind.AddLeadNote]: NotePencil,
+  [CopilotActionKind.SetRoleCandidateStatus]: Flag,
+  [CopilotActionKind.AddRoleCandidateNote]: NotePencil,
   [CopilotActionKind.CreateRole]: Kanban,
   [CopilotActionKind.ShortlistCandidate]: UserPlus,
   [CopilotActionKind.IssueAssessment]: PaperPlaneTilt,
@@ -166,8 +166,8 @@ const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
 };
 
 const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
-  [CopilotActionKind.SetLeadStatus]: "Set status",
-  [CopilotActionKind.AddLeadNote]: "Add note",
+  [CopilotActionKind.SetRoleCandidateStatus]: "Set status",
+  [CopilotActionKind.AddRoleCandidateNote]: "Add note",
   [CopilotActionKind.CreateRole]: "Create role",
   [CopilotActionKind.ShortlistCandidate]: "Shortlist",
   [CopilotActionKind.IssueAssessment]: "Issue assessment",
@@ -185,12 +185,12 @@ const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
 const CONFIRM_LABELS: Record<
   Exclude<
     CopilotActionKind,
-    | CopilotActionKind.SetLeadStatus
+    | CopilotActionKind.SetRoleCandidateStatus
     | CopilotActionKind.SetRoleAssessmentStatus
   >,
   ConfirmLabel
 > = {
-  [CopilotActionKind.AddLeadNote]: { idle: "Add note", busy: "Adding…" },
+  [CopilotActionKind.AddRoleCandidateNote]: { idle: "Add note", busy: "Adding…" },
   [CopilotActionKind.CreateRole]: { idle: "Create", busy: "Creating…" },
   [CopilotActionKind.ShortlistCandidate]: {
     idle: "Shortlist",
@@ -228,11 +228,11 @@ const ROLE_ASSESSMENT_STATUS_CONFIRM_LABELS: Record<
   [RoleAssessmentStatus.Archived]: { idle: "Archive", busy: "Archiving…" },
 };
 
-const LEAD_STATUS_CONFIRM_LABELS: Record<LeadStatus, ConfirmLabel> = {
-  [LeadStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
-  [LeadStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
-  [LeadStatus.Rejected]: { idle: "Reject", busy: "Rejecting…" },
-  [LeadStatus.Withdrawn]: { idle: "Withdraw", busy: "Withdrawing…" },
+const ROLE_CANDIDATE_STATUS_CONFIRM_LABELS: Record<RoleCandidateStatus, ConfirmLabel> = {
+  [RoleCandidateStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
+  [RoleCandidateStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
+  [RoleCandidateStatus.Rejected]: { idle: "Reject", busy: "Rejecting…" },
+  [RoleCandidateStatus.Withdrawn]: { idle: "Withdraw", busy: "Withdrawing…" },
 };
 
 // Past either bound the note is clamped behind Show more, so a long draft
@@ -259,8 +259,8 @@ function toTargetLine(preview: CopilotActionPreview): string {
     case CopilotActionKind.UpdateRoleAssessment:
     case CopilotActionKind.SetRoleAssessmentStatus:
       return `${preview.assessmentTitle} · ${preview.roleName}`;
-    case CopilotActionKind.SetLeadStatus:
-    case CopilotActionKind.AddLeadNote:
+    case CopilotActionKind.SetRoleCandidateStatus:
+    case CopilotActionKind.AddRoleCandidateNote:
     case CopilotActionKind.IssueAssessment:
     case CopilotActionKind.CancelAssessment:
     case CopilotActionKind.CompleteAssessment:
@@ -271,8 +271,8 @@ function toTargetLine(preview: CopilotActionPreview): string {
 /** The confirm button's words, taken from the status a status change sets. */
 function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
   switch (preview.kind) {
-    case CopilotActionKind.SetLeadStatus:
-      return LEAD_STATUS_CONFIRM_LABELS[preview.toStatus];
+    case CopilotActionKind.SetRoleCandidateStatus:
+      return ROLE_CANDIDATE_STATUS_CONFIRM_LABELS[preview.toStatus];
     case CopilotActionKind.SetRoleAssessmentStatus:
       return ROLE_ASSESSMENT_STATUS_CONFIRM_LABELS[preview.to];
     case CopilotActionKind.AddRoleAssessment:
@@ -318,12 +318,12 @@ function toOutcomeLink(
         }),
         label: "Open assessment",
       };
-    case CopilotActionKind.SetLeadStatus:
-    case CopilotActionKind.AddLeadNote:
+    case CopilotActionKind.SetRoleCandidateStatus:
+    case CopilotActionKind.AddRoleCandidateNote:
     case CopilotActionKind.ShortlistCandidate:
       return {
-        href: buildOrgLeadRoute({ slug: orgSlug, leadId: outcome.leadId }),
-        label: "Open lead",
+        href: buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: outcome.roleCandidateId }),
+        label: "Open candidate",
       };
   }
 }
@@ -497,17 +497,17 @@ function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
 function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
   const { preview, outcome } = action;
   switch (preview.kind) {
-    case CopilotActionKind.SetLeadStatus:
+    case CopilotActionKind.SetRoleCandidateStatus:
       return (
         <ActionFieldRow label="Status">
           <span className="inline-flex flex-wrap items-center gap-1.5">
-            {LEAD_STATUS_LABELS[preview.fromStatus]}
+            {ROLE_CANDIDATE_STATUS_LABELS[preview.fromStatus]}
             <ArrowRight className="text-muted-foreground" />
-            {LEAD_STATUS_LABELS[preview.toStatus]}
+            {ROLE_CANDIDATE_STATUS_LABELS[preview.toStatus]}
           </span>
         </ActionFieldRow>
       );
-    case CopilotActionKind.AddLeadNote:
+    case CopilotActionKind.AddRoleCandidateNote:
       return (
         <>
           <DraftedBody body={preview.body} />
@@ -536,14 +536,14 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
       return (
         <>
           <ActionFieldRow label="Source">
-            {LEAD_SOURCE_LABELS[LeadSource.Copilot]}
+            {ROLE_CANDIDATE_SOURCE_LABELS[RoleCandidateSource.Copilot]}
           </ActionFieldRow>
-          {preview.otherLeads.length > 0 && (
+          {preview.otherRoleCandidates.length > 0 && (
             <ActionFieldRow label="Also on">
               <ul className="flex flex-col">
-                {preview.otherLeads.map((other) => (
+                {preview.otherRoleCandidates.map((other) => (
                   <li key={other.roleName}>
-                    {other.roleName} · {LEAD_STATUS_LABELS[other.status]}
+                    {other.roleName} · {ROLE_CANDIDATE_STATUS_LABELS[other.status]}
                   </li>
                 ))}
               </ul>
@@ -590,7 +590,7 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
             )}
           </ActionFieldRow>
           <ActionFieldRow label="Email">
-            None sent. Share the link from the lead page
+            None sent. Share the link from the candidate page
           </ActionFieldRow>
         </>
       );
@@ -896,8 +896,8 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
   });
   const { preview } = action;
   const hiringDecisionCandidate =
-    preview.kind === CopilotActionKind.SetLeadStatus &&
-    LEAD_TERMINAL_STATUSES.includes(preview.toStatus)
+    preview.kind === CopilotActionKind.SetRoleCandidateStatus &&
+    ROLE_CANDIDATE_TERMINAL_STATUSES.includes(preview.toStatus)
       ? preview.candidateName
       : null;
   const isDestructive =

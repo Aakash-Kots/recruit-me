@@ -1,4 +1,4 @@
-import { RoleLeadFilterKey } from "@/lib/enums/roles";
+import { RoleCandidateFilterKey } from "@/lib/enums/roles";
 import { toFilterToken } from "@/lib/helpers/common/to-filter-token";
 import type {
   FilterRoleCandidatesInput,
@@ -14,7 +14,7 @@ export function filterRoleCandidates<T extends RoleCandidate>({
   candidates,
   filter,
 }: FilterRoleCandidatesInput<T>): T[] {
-  const languageTokens = (filter.qualifiers[RoleLeadFilterKey.Lang] ?? []).map(toFilterToken);
+  const languageTokens = (filter.qualifiers[RoleCandidateFilterKey.Lang] ?? []).map(toFilterToken);
   const words = filter.text
     .toLowerCase()
     .split(/\s+/)

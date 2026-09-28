@@ -26,7 +26,7 @@ type ListCandidateAssessmentsInput = {
 // /////////////////////////////////////////////
 
 // Scoped through the candidate's own profile, so this reads only assessments
-// that belong to them. Nothing from the workspace side — lead, stage, notes,
+// that belong to them. Nothing from the workspace side — role candidate, stage, notes,
 // score — is selected here.
 /** Every assessment a candidate has, newest invitation first. */
 export async function listCandidateAssessments({

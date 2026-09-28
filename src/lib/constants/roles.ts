@@ -1,5 +1,5 @@
 import {
-  RoleLeadFilterKey,
+  RoleCandidateFilterKey,
   RoleCategory,
   RoleStatus,
 } from "@/lib/enums/roles";
@@ -168,4 +168,4 @@ export const ROLE_STATUS_TONES: Record<RoleStatus, StatePillTone> = {
 };
 
 /** Qualifier keys the role filter box parses, in the order they are written back out. */
-export const ROLE_LEAD_FILTER_KEYS: readonly RoleLeadFilterKey[] = Object.values(RoleLeadFilterKey);
+export const ROLE_CANDIDATE_FILTER_KEYS: readonly RoleCandidateFilterKey[] = Object.values(RoleCandidateFilterKey);

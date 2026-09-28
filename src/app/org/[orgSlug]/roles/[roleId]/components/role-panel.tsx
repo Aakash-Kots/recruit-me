@@ -1,7 +1,7 @@
 import { Gear, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { notFound } from "next/navigation";
 import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
-import { RoleLeads } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-leads";
+import { RoleCandidatesPanel } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidates-panel";
 import {
   ROLE_STATUS_LABELS,
   ROLE_STATUS_TONES,
@@ -13,12 +13,12 @@ import { RoleStatus, RoleView } from "@/lib/enums/roles";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { readRoleLeadsUrlState } from "@/lib/helpers/roles/read-role-leads-url-state";
+import { readRoleCandidatesUrlState } from "@/lib/helpers/roles/read-role-candidates-url-state";
 import {
   buildOrgRoleRoute,
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
-import type { RoleLeadsRawSearchParams } from "@/lib/types/roles";
+import type { RoleCandidatesRawSearchParams } from "@/lib/types/roles";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
@@ -32,7 +32,7 @@ import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
 type RolePanelProps = {
   orgSlug: string;
   roleId: string;
-  rawSearchParams: RoleLeadsRawSearchParams;
+  rawSearchParams: RoleCandidatesRawSearchParams;
 };
 
 // /////////////////////////////////////////////
@@ -69,7 +69,7 @@ export async function RolePanel({
   });
   const meta = [
     `created ${formatCalendarDate(role.createdAt)}`,
-    pluralize(role.activeLeadCount, "active lead"),
+    pluralize(role.activeCandidateCount, "active candidate"),
   ];
 
   return (
@@ -113,7 +113,7 @@ export async function RolePanel({
             >
               <Gear aria-hidden />
             </GlassIconButton>
-            {/* A closed role takes no new leads, so there is nobody to go and find. */}
+            {/* A closed role takes no new role candidates, so there is nobody to go and find. */}
             {isOpen ? (
               <GlassIconButton
                 variant={GlassIconButtonVariant.Primary}
@@ -127,7 +127,7 @@ export async function RolePanel({
         }
       />
 
-      <RoleLeads
+      <RoleCandidatesPanel
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
         roleId={roleId}
@@ -135,7 +135,7 @@ export async function RolePanel({
         roleStatus={role.status}
         roleAssessments={roleAssessments}
         candidates={candidates}
-        initialUrlState={readRoleLeadsUrlState(rawSearchParams)}
+        initialUrlState={readRoleCandidatesUrlState(rawSearchParams)}
         searchHref={searchHref}
         canManage={isManager}
       />

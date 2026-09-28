@@ -18,7 +18,7 @@ enum KitFilterKey {
 }
 
 /** The two views the kit's view toggle demo switches between. */
-enum KitLeadsView {
+enum KitRoleCandidatesView {
   List = "list",
   Grid = "grid",
 }
@@ -30,9 +30,9 @@ enum KitLeadsView {
 const KIT_FILTER_BAR_INITIAL_QUERY = "status=hired,rejected lang=go queue";
 const KIT_FILTER_QUALIFIER_KEYS = Object.values(KitFilterKey);
 
-const KIT_LEADS_VIEW_OPTIONS: readonly SegmentedControlOption<KitLeadsView>[] = [
-  { value: KitLeadsView.List, label: "List" },
-  { value: KitLeadsView.Grid, label: "Grid" },
+const KIT_ROLE_CANDIDATES_VIEW_OPTIONS: readonly SegmentedControlOption<KitRoleCandidatesView>[] = [
+  { value: KitRoleCandidatesView.List, label: "List" },
+  { value: KitRoleCandidatesView.Grid, label: "Grid" },
 ];
 
 // /////////////////////////////////////////////
@@ -42,7 +42,7 @@ const KIT_LEADS_VIEW_OPTIONS: readonly SegmentedControlOption<KitLeadsView>[] = 
 /** FilterBar wired to parseFilterQuery, with a live readout and a List/Grid toggle. */
 export function KitFilterBarSection() {
   const [query, setQuery] = useState(KIT_FILTER_BAR_INITIAL_QUERY);
-  const [view, setView] = useState<KitLeadsView>(KitLeadsView.List);
+  const [view, setView] = useState<KitRoleCandidatesView>(KitRoleCandidatesView.List);
 
   const parsed = parseFilterQuery({ query, qualifierKeys: KIT_FILTER_QUALIFIER_KEYS });
 
@@ -51,15 +51,15 @@ export function KitFilterBarSection() {
       <FilterBar
         query={query}
         onQueryChange={setQuery}
-        placeholder="Filter leads"
+        placeholder="Filter candidates"
         qualifierKeys={KIT_FILTER_QUALIFIER_KEYS}
         trailing={
           <SegmentedControl
             selection={SegmentedControlSelection.Single}
-            ariaLabel="Leads view"
+            ariaLabel="Candidates view"
             value={view}
             onValueChange={setView}
-            options={KIT_LEADS_VIEW_OPTIONS}
+            options={KIT_ROLE_CANDIDATES_VIEW_OPTIONS}
           />
         }
       />

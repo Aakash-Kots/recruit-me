@@ -379,7 +379,7 @@ export async function readAssessmentSummaries({
     const hosted = hostedById.get(row.roleAssessmentId);
     return {
       id: row.id,
-      leadId: row.leadId,
+      roleCandidateId: row.roleCandidateId,
       status,
       roleAssessmentId: row.roleAssessmentId,
       briefTitle: hosted?.title ?? "",

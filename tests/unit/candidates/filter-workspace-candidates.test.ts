@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
-  CandidateLeadScope,
+  CandidateRoleScope,
   CandidatesFilterKey,
 } from "@/lib/enums/candidates";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { filterWorkspaceCandidates } from "@/lib/helpers/candidates/filter-workspace-candidates";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import {
-  buildLead,
+  buildRoleCandidate,
   buildWorkspaceCandidate,
 } from "./_build-workspace-candidate";
 
@@ -22,20 +22,20 @@ const ADA = buildWorkspaceCandidate({
   name: "Ada Lovelace",
   headline: "Backend engineer",
   location: "London",
-  leads: [
-    buildLead({ leadId: "ada-1", roleName: "Backend" }),
-    buildLead({ leadId: "ada-2", roleName: "Platform", status: LeadStatus.Rejected }),
+  roleCandidates: [
+    buildRoleCandidate({ roleCandidateId: "ada-1", roleName: "Backend" }),
+    buildRoleCandidate({ roleCandidateId: "ada-2", roleName: "Platform", status: RoleCandidateStatus.Rejected }),
   ],
 });
 
 const GRACE = buildWorkspaceCandidate({
   id: "grace",
   name: "Grace Hopper",
-  leads: [
-    buildLead({
-      leadId: "grace-1",
+  roleCandidates: [
+    buildRoleCandidate({
+      roleCandidateId: "grace-1",
       roleName: "Backend",
-      status: LeadStatus.Hired,
+      status: RoleCandidateStatus.Hired,
     }),
   ],
 });
@@ -45,20 +45,20 @@ const GRACE = buildWorkspaceCandidate({
 // /////////////////////////////////////////////
 
 describe("filterWorkspaceCandidates", () => {
-  test("the active scope hides decided leads and drops a candidate left with none", () => {
+  test("the active scope hides decided role candidates and drops a candidate left with none", () => {
     const result = filterWorkspaceCandidates({
       candidates: [ADA, GRACE],
-      scope: CandidateLeadScope.Active,
+      scope: CandidateRoleScope.Active,
       filter: NO_FILTER,
     });
     expect(result.map((entry) => entry.candidate.name)).toEqual(["Ada Lovelace"]);
-    expect(result[0]?.leads.map((lead) => lead.leadId)).toEqual(["ada-1"]);
+    expect(result[0]?.roleCandidates.map((roleCandidate) => roleCandidate.roleCandidateId)).toEqual(["ada-1"]);
   });
 
-  test("the all scope keeps decided leads", () => {
+  test("the all scope keeps decided role candidates", () => {
     const result = filterWorkspaceCandidates({
       candidates: [ADA, GRACE],
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       filter: NO_FILTER,
     });
     expect(result.map((entry) => entry.candidate.name)).toEqual([
@@ -67,31 +67,31 @@ describe("filterWorkspaceCandidates", () => {
     ]);
   });
 
-  test("a role qualifier narrows each candidate to the lead lines that match", () => {
+  test("a role qualifier narrows each candidate to the role candidate lines that match", () => {
     const [ada] = filterWorkspaceCandidates({
       candidates: [ADA],
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       filter: { qualifiers: { [CandidatesFilterKey.Role]: ["platform"] }, text: "" },
     });
-    expect(ada?.leads.map((lead) => lead.leadId)).toEqual(["ada-2"]);
+    expect(ada?.roleCandidates.map((roleCandidate) => roleCandidate.roleCandidateId)).toEqual(["ada-2"]);
   });
 
   test("values OR within a key", () => {
     const [ada] = filterWorkspaceCandidates({
       candidates: [ADA],
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       filter: {
         qualifiers: { [CandidatesFilterKey.Status]: ["active", "rejected"] },
         text: "",
       },
     });
-    expect(ada?.leads.map((lead) => lead.leadId)).toEqual(["ada-1", "ada-2"]);
+    expect(ada?.roleCandidates.map((roleCandidate) => roleCandidate.roleCandidateId)).toEqual(["ada-1", "ada-2"]);
   });
 
-  test("keys AND, so a role and a decision from different leads match nothing", () => {
+  test("keys AND, so a role and a decision from different role candidates match nothing", () => {
     const result = filterWorkspaceCandidates({
       candidates: [ADA],
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       filter: {
         qualifiers: {
           [CandidatesFilterKey.Role]: ["backend"],
@@ -106,12 +106,12 @@ describe("filterWorkspaceCandidates", () => {
   test("free text matches the name, headline or location, case-insensitively", () => {
     const byLocation = filterWorkspaceCandidates({
       candidates: [ADA, GRACE],
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       filter: { qualifiers: {}, text: "london" },
     });
     const byName = filterWorkspaceCandidates({
       candidates: [ADA, GRACE],
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       filter: { qualifiers: {}, text: "HOPPER" },
     });
     expect(byLocation.map((entry) => entry.candidate.name)).toEqual(["Ada Lovelace"]);

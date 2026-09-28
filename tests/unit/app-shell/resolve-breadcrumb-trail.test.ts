@@ -82,7 +82,7 @@ describe("resolveBreadcrumbTrail", () => {
     ];
     expect(
       resolveBreadcrumbTrail({
-        pathname: "/org/northwind/leads/lead-1",
+        pathname: "/org/northwind/role-candidates/role-candidate-1",
         navGroups: WORKSPACE_NAV_GROUPS,
         root: WORKSPACE_ROOT,
         pageTrail,

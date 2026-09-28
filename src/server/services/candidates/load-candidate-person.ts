@@ -3,7 +3,7 @@ import { RESUME_CONTENT_TYPE_FORMATS } from "@/lib/constants/resume";
 import type { AssessmentStatus } from "@/lib/enums/assessments";
 import { CandidateNotFoundError } from "@/lib/errors/candidates";
 import { orderCandidateAssessments } from "@/lib/helpers/assessments/order-candidate-assessments";
-import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
+import { toRoleCandidateStatus } from "@/lib/helpers/role-candidates/to-role-candidate-status";
 import type {
   CandidatePersonDetail,
   CandidatePersonResume,
@@ -12,14 +12,14 @@ import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   githubAccount,
-  lead,
-  leadNote,
+  roleCandidate,
+  roleCandidateNote,
   role,
   resume,
   user,
 } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import { readLeadCandidateSummaries } from "@/server/services/leads/helpers";
+import { readRoleCandidatePeople } from "@/server/services/role-candidates/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { loadCandidateEvidence } from "@/server/services/search/load-candidate-evidence";
 
@@ -80,9 +80,9 @@ async function readCandidateResume({
 /* Service */
 // /////////////////////////////////////////////
 
-// Holding a lead is what lets a workspace see a person at all, closed leads
+// Holding a role candidate is what lets a workspace see a person at all, closed role candidates
 // included; with none here the person is a 404, whether or not they exist.
-/** One tracked candidate with every lead, assessment and signal this workspace holds on them. */
+/** One tracked candidate with every role candidate, assessment and signal this workspace holds on them. */
 export async function loadCandidatePerson({
   organizationId,
   actorUserId,
@@ -95,28 +95,28 @@ export async function loadCandidatePerson({
     database,
   });
 
-  const leadRows = await database
+  const roleCandidateRows = await database
     .select({
-      leadId: lead.id,
-      roleId: lead.roleId,
+      roleCandidateId: roleCandidate.id,
+      roleId: roleCandidate.roleId,
       roleName: role.name,
-      status: lead.status,
+      status: roleCandidate.status,
       ownerName: user.name,
-      updatedAt: lead.updatedAt,
+      updatedAt: roleCandidate.updatedAt,
     })
-    .from(lead)
-    .innerJoin(role, eq(role.id, lead.roleId))
-    .leftJoin(user, eq(user.id, lead.ownerUserId))
+    .from(roleCandidate)
+    .innerJoin(role, eq(role.id, roleCandidate.roleId))
+    .leftJoin(user, eq(user.id, roleCandidate.ownerUserId))
     .where(
       and(
-        eq(lead.organizationId, organizationId),
-        eq(lead.candidateProfileId, candidateProfileId),
+        eq(roleCandidate.organizationId, organizationId),
+        eq(roleCandidate.candidateProfileId, candidateProfileId),
       ),
     )
-    .orderBy(desc(lead.updatedAt));
-  if (leadRows.length === 0) throw new CandidateNotFoundError();
+    .orderBy(desc(roleCandidate.updatedAt));
+  if (roleCandidateRows.length === 0) throw new CandidateNotFoundError();
 
-  const leadIds = leadRows.map((row) => row.leadId);
+  const roleCandidateIds = roleCandidateRows.map((row) => row.roleCandidateId);
   const [
     candidates,
     noteCountRows,
@@ -126,21 +126,21 @@ export async function loadCandidatePerson({
     evidence,
     candidateResume,
   ] = await Promise.all([
-    readLeadCandidateSummaries({ candidateProfileIds: [candidateProfileId], database }),
+    readRoleCandidatePeople({ candidateProfileIds: [candidateProfileId], database }),
     database
-      .select({ leadId: leadNote.leadId, noteCount: count() })
-      .from(leadNote)
-      .where(inArray(leadNote.leadId, leadIds))
-      .groupBy(leadNote.leadId),
+      .select({ roleCandidateId: roleCandidateNote.roleCandidateId, noteCount: count() })
+      .from(roleCandidateNote)
+      .where(inArray(roleCandidateNote.roleCandidateId, roleCandidateIds))
+      .groupBy(roleCandidateNote.roleCandidateId),
     database
-      .selectDistinctOn([leadNote.leadId], {
-        leadId: leadNote.leadId,
-        body: leadNote.body,
-        createdAt: leadNote.createdAt,
+      .selectDistinctOn([roleCandidateNote.roleCandidateId], {
+        roleCandidateId: roleCandidateNote.roleCandidateId,
+        body: roleCandidateNote.body,
+        createdAt: roleCandidateNote.createdAt,
       })
-      .from(leadNote)
-      .where(inArray(leadNote.leadId, leadIds))
-      .orderBy(leadNote.leadId, desc(leadNote.createdAt)),
+      .from(roleCandidateNote)
+      .where(inArray(roleCandidateNote.roleCandidateId, roleCandidateIds))
+      .orderBy(roleCandidateNote.roleCandidateId, desc(roleCandidateNote.createdAt)),
     database
       .select()
       .from(assessment)
@@ -159,44 +159,44 @@ export async function loadCandidatePerson({
     readCandidateResume({ candidateProfileId, database }),
   ]);
 
-  // Imported profiles with no user are left out here as on every lead surface.
+  // Imported profiles with no user are left out here as on every role candidate surface.
   const candidate = candidates[0];
   if (candidate === undefined) throw new CandidateNotFoundError();
 
-  const noteCountByLeadId = new Map(
-    noteCountRows.map((row) => [row.leadId, row.noteCount] as const),
+  const noteCountByRoleCandidateId = new Map(
+    noteCountRows.map((row) => [row.roleCandidateId, row.noteCount] as const),
   );
-  const latestNoteByLeadId = new Map(
+  const latestNoteByRoleCandidateId = new Map(
     latestNoteRows.map(
-      (row) => [row.leadId, { body: row.body, createdAt: row.createdAt }] as const,
+      (row) => [row.roleCandidateId, { body: row.body, createdAt: row.createdAt }] as const,
     ),
   );
   const assessments = await readAssessmentSummaries({
     rows: assessmentRows,
     database,
   });
-  // The first summary seen per lead, reading newest first, is its latest.
-  const latestAssessmentStatusByLeadId = [...assessments]
+  // The first summary seen per role candidate, reading newest first, is its latest.
+  const latestAssessmentStatusByRoleCandidateId = [...assessments]
     .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())
     .reduce(
       (latest, entry) =>
-        latest.has(entry.leadId) ? latest : latest.set(entry.leadId, entry.status),
+        latest.has(entry.roleCandidateId) ? latest : latest.set(entry.roleCandidateId, entry.status),
       new Map<string, AssessmentStatus>(),
     );
 
   return {
     candidate,
     githubLogin: githubRows[0]?.login ?? null,
-    leads: leadRows.map((row) => ({
-      leadId: row.leadId,
+    roleCandidates: roleCandidateRows.map((row) => ({
+      roleCandidateId: row.roleCandidateId,
       roleId: row.roleId,
       roleName: row.roleName,
-      status: toLeadStatus(row.status),
-      latestAssessmentStatus: latestAssessmentStatusByLeadId.get(row.leadId) ?? null,
+      status: toRoleCandidateStatus(row.status),
+      latestAssessmentStatus: latestAssessmentStatusByRoleCandidateId.get(row.roleCandidateId) ?? null,
       updatedAt: row.updatedAt,
       ownerName: row.ownerName,
-      noteCount: noteCountByLeadId.get(row.leadId) ?? 0,
-      latestNote: latestNoteByLeadId.get(row.leadId) ?? null,
+      noteCount: noteCountByRoleCandidateId.get(row.roleCandidateId) ?? 0,
+      latestNote: latestNoteByRoleCandidateId.get(row.roleCandidateId) ?? null,
     })),
     assessments: orderCandidateAssessments(assessments),
     evidence,

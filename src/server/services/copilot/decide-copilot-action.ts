@@ -5,7 +5,7 @@ import {
   ROLE_ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_STATUS_LABELS,
 } from "@/lib/constants/assessments";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import {
   CopilotActionDecision,
   CopilotActionKind,
@@ -16,7 +16,7 @@ import {
   RoleAssessmentStatus,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
-import { LeadSource } from "@/lib/enums/leads";
+import { RoleCandidateSource } from "@/lib/enums/role-candidates";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { AppError } from "@/lib/errors/common";
 import {
@@ -24,7 +24,7 @@ import {
   CopilotActionStaleError,
   CopilotReadOnlyError,
 } from "@/lib/errors/copilot";
-import { LeadNotFoundError } from "@/lib/errors/leads";
+import { RoleCandidateNotFoundError } from "@/lib/errors/role-candidates";
 import {
   RoleAssessmentNotFoundError,
   RoleNotFoundError,
@@ -32,7 +32,7 @@ import {
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
-import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
+import { toRoleCandidateStatus } from "@/lib/helpers/role-candidates/to-role-candidate-status";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
 import type {
@@ -52,10 +52,10 @@ import {
   resolveCopilotThreadAccess,
   toCopilotActionView,
 } from "@/server/services/copilot/helpers";
-import { addLeadNote } from "@/server/services/leads/add-lead-note";
-import { createLead } from "@/server/services/leads/create-lead";
-import { findLeadForOrganization } from "@/server/services/leads/helpers";
-import { setLeadStatus } from "@/server/services/leads/set-lead-status";
+import { addRoleCandidateNote } from "@/server/services/role-candidates/add-role-candidate-note";
+import { createRoleCandidate } from "@/server/services/role-candidates/create-role-candidate";
+import { findRoleCandidateForOrganization } from "@/server/services/role-candidates/helpers";
+import { setRoleCandidateStatus } from "@/server/services/role-candidates/set-role-candidate-status";
 import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
 import { createRole } from "@/server/services/roles/create-role";
 import {
@@ -102,9 +102,9 @@ type ReadCopilotActionInput = {
   database: DbOrTransaction;
 };
 
-type AssertLeadUnchangedInput = {
+type AssertRoleCandidateUnchangedInput = {
   organizationId: string;
-  leadId: string;
+  roleCandidateId: string;
   preview: CopilotActionPreview;
   database: DbOrTransaction;
 };
@@ -156,23 +156,23 @@ async function readCopilotAction({
   return toCopilotActionView(row);
 }
 
-// The service would happily apply a status from wherever the lead now stands, which
+// The service would happily apply a status from wherever the role candidate now stands, which
 // is not the change the recruiter was shown, so the card's snapshot is checked first.
-/** Refuse a status change whose lead no longer matches the card. */
-async function assertLeadUnchanged({
+/** Refuse a status change whose role candidate no longer matches the card. */
+async function assertRoleCandidateUnchanged({
   organizationId,
-  leadId,
+  roleCandidateId,
   preview,
   database,
-}: AssertLeadUnchangedInput): Promise<void> {
-  const row = await findLeadForOrganization({ organizationId, leadId, database });
-  if (row === null) throw new LeadNotFoundError();
+}: AssertRoleCandidateUnchangedInput): Promise<void> {
+  const row = await findRoleCandidateForOrganization({ organizationId, roleCandidateId, database });
+  if (row === null) throw new RoleCandidateNotFoundError();
   if (
-    preview.kind === CopilotActionKind.SetLeadStatus &&
-    toLeadStatus(row.status) !== preview.fromStatus
+    preview.kind === CopilotActionKind.SetRoleCandidateStatus &&
+    toRoleCandidateStatus(row.status) !== preview.fromStatus
   ) {
     throw new CopilotActionStaleError(
-      `${preview.candidateName} is now ${LEAD_STATUS_LABELS[toLeadStatus(row.status)].toLowerCase()}`,
+      `${preview.candidateName} is now ${ROLE_CANDIDATE_STATUS_LABELS[toRoleCandidateStatus(row.status)].toLowerCase()}`,
     );
   }
 }
@@ -301,30 +301,30 @@ async function executeCopilotAction({
   database,
 }: ExecuteCopilotActionInput): Promise<CopilotActionOutcome> {
   switch (input.kind) {
-    case CopilotActionKind.SetLeadStatus:
-      await assertLeadUnchanged({
+    case CopilotActionKind.SetRoleCandidateStatus:
+      await assertRoleCandidateUnchanged({
         organizationId,
-        leadId: input.leadId,
+        roleCandidateId: input.roleCandidateId,
         preview,
         database,
       });
-      await setLeadStatus({
+      await setRoleCandidateStatus({
         organizationId,
         actorUserId,
-        leadId: input.leadId,
+        roleCandidateId: input.roleCandidateId,
         status: input.status,
         database,
       });
-      return { kind: input.kind, leadId: input.leadId };
-    case CopilotActionKind.AddLeadNote: {
-      const note = await addLeadNote({
+      return { kind: input.kind, roleCandidateId: input.roleCandidateId };
+    case CopilotActionKind.AddRoleCandidateNote: {
+      const note = await addRoleCandidateNote({
         organizationId,
         actorUserId,
-        leadId: input.leadId,
+        roleCandidateId: input.roleCandidateId,
         body: input.body,
         database,
       });
-      return { kind: input.kind, leadId: input.leadId, noteId: note.id };
+      return { kind: input.kind, roleCandidateId: input.roleCandidateId, noteId: note.id };
     }
     case CopilotActionKind.CreateRole: {
       const created = await createRole({
@@ -338,15 +338,15 @@ async function executeCopilotAction({
       return { kind: input.kind, roleId: created.id };
     }
     case CopilotActionKind.ShortlistCandidate: {
-      const created = await createLead({
+      const created = await createRoleCandidate({
         organizationId,
         actorUserId,
         roleId: input.roleId,
         candidateProfileId: input.candidateProfileId,
-        source: LeadSource.Copilot,
+        source: RoleCandidateSource.Copilot,
         database,
       });
-      return { kind: input.kind, leadId: created.leadId };
+      return { kind: input.kind, roleCandidateId: created.roleCandidateId };
     }
     case CopilotActionKind.IssueAssessment: {
       // Days count from the confirm in the decider's zone; the service rounds and
@@ -355,7 +355,7 @@ async function executeCopilotAction({
       const issued = await issueAssessment({
         organizationId,
         actorUserId,
-        leadId: input.leadId,
+        roleCandidateId: input.roleCandidateId,
         roleAssessmentId: input.roleAssessmentId,
         invitationExpiresAt: addDays(zonedNow, input.expiresInDays),
         dueAt:
@@ -427,7 +427,7 @@ async function executeCopilotAction({
       return {
         kind: input.kind,
         assessmentId: input.assessmentId,
-        leadId: row.leadId,
+        roleCandidateId: row.roleCandidateId,
       };
     }
     case CopilotActionKind.AddRoleAssessment: {

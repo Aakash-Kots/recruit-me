@@ -34,7 +34,7 @@ export enum InvitationPageState {
 export enum OrgSection {
   Candidates = "candidates",
   Roles = "roles",
-  Leads = "leads",
+  RoleCandidates = "role-candidates",
   Assessments = "assessments",
   Copilot = "copilot",
   Search = "search",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { LeadStatus } from "@/lib/enums/leads";
-import { RoleLeadFilterKey } from "@/lib/enums/roles";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import { RoleCandidateFilterKey } from "@/lib/enums/roles";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import type { RoleCandidate } from "@/lib/types/roles";
@@ -10,7 +10,7 @@ import type { RoleCandidate } from "@/lib/types/roles";
 // /////////////////////////////////////////////
 
 type BuildRoleCandidateInput = {
-  leadId: string;
+  roleCandidateId: string;
   name: string;
   headline?: string | null;
   languages?: string[];
@@ -21,24 +21,24 @@ type BuildRoleCandidateInput = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const NO_FILTER: ParsedFilterQuery<RoleLeadFilterKey> = { qualifiers: {}, text: "" };
+const NO_FILTER: ParsedFilterQuery<RoleCandidateFilterKey> = { qualifiers: {}, text: "" };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 function buildRoleCandidate({
-  leadId,
+  roleCandidateId,
   name,
   headline = null,
   languages = [],
   createdAt,
 }: BuildRoleCandidateInput): RoleCandidate {
   return {
-    leadId,
+    roleCandidateId,
     candidate: {
-      candidateProfileId: `profile-${leadId}`,
-      userId: `user-${leadId}`,
+      candidateProfileId: `profile-${roleCandidateId}`,
+      userId: `user-${roleCandidateId}`,
       name,
       image: null,
       headline,
@@ -47,7 +47,7 @@ function buildRoleCandidate({
       isSearchable: true,
     },
     languages,
-    status: LeadStatus.Active,
+    status: RoleCandidateStatus.Active,
     assessments: [],
     createdAt,
     updatedAt: createdAt,
@@ -55,7 +55,7 @@ function buildRoleCandidate({
 }
 
 const ADA = buildRoleCandidate({
-  leadId: "lead-ada",
+  roleCandidateId: "role-candidate-ada",
   name: "Ada Park",
   headline: "Backend engineer",
   languages: ["Go", "Rust"],
@@ -63,7 +63,7 @@ const ADA = buildRoleCandidate({
 });
 
 const BEN = buildRoleCandidate({
-  leadId: "lead-ben",
+  roleCandidateId: "role-candidate-ben",
   name: "Ben Ito",
   headline: "Frontend engineer",
   languages: ["TypeScript"],
@@ -82,15 +82,15 @@ describe("filterRoleCandidates", () => {
       candidates: CANDIDATES,
       filter: NO_FILTER,
     });
-    expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ben", "lead-ada"]);
+    expect(filtered.map((entry) => entry.roleCandidateId)).toEqual(["role-candidate-ben", "role-candidate-ada"]);
   });
 
   test("a lang qualifier keeps candidates with any matching language, case-insensitively", () => {
     const filtered = filterRoleCandidates({
       candidates: CANDIDATES,
-      filter: { qualifiers: { [RoleLeadFilterKey.Lang]: ["rust"] }, text: "" },
+      filter: { qualifiers: { [RoleCandidateFilterKey.Lang]: ["rust"] }, text: "" },
     });
-    expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ada"]);
+    expect(filtered.map((entry) => entry.roleCandidateId)).toEqual(["role-candidate-ada"]);
   });
 
   test("every free-text word must appear in the name or headline", () => {
@@ -98,7 +98,7 @@ describe("filterRoleCandidates", () => {
       candidates: CANDIDATES,
       filter: { qualifiers: {}, text: "frontend ben" },
     });
-    expect(filtered.map((entry) => entry.leadId)).toEqual(["lead-ben"]);
+    expect(filtered.map((entry) => entry.roleCandidateId)).toEqual(["role-candidate-ben"]);
   });
 
   test("does not mutate the input list", () => {

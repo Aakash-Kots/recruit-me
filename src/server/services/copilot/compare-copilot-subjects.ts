@@ -185,10 +185,10 @@ async function readCandidateColumns({
   return people.map((person) => {
     const latest = latestAssessment(person.assessments);
     const lastActivityMs = Math.max(
-      ...person.leads.map((entry) => entry.updatedAt.getTime()),
+      ...person.roleCandidates.map((entry) => entry.updatedAt.getTime()),
       ...person.assessments.map((entry) => entry.updatedAt.getTime()),
     );
-    const roles = person.leads
+    const roles = person.roleCandidates
       .map(
         (entry) =>
           `${entry.roleName}: ${entry.status}${entry.latestAssessmentStatus === null ? "" : ` · assessment ${entry.latestAssessmentStatus}`}`,

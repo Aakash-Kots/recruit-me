@@ -22,7 +22,7 @@ import { SearchTerminalStatus } from "@/lib/enums/search-terminal";
 import { StatusTone } from "@/lib/enums/status";
 import { cn } from "@/lib/helpers/common/cn";
 import type { SearchIntentDrop } from "@/lib/schemas";
-import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
 import type { SendAssessmentContext } from "@/lib/types/roles";
 import type { SearchRunView } from "@/lib/types/search-terminal";
 import { Button } from "@/shadcn-components/button";
@@ -45,7 +45,7 @@ type SearchRowActions = {
   viewerUserId: string;
   sendAssessment: SendAssessmentContext;
   onToggleEvidence: (lineId: string) => void;
-  onLeadAdded: (lineId: string, lead: CandidateLeadSummary) => void;
+  onRoleCandidateAdded: (lineId: string, roleCandidate: CandidateRoleSummary) => void;
 };
 
 type SearchResultsViewProps = SearchRowActions & {
@@ -137,7 +137,7 @@ function SearchRunResults({ run, ...rowActions }: SearchRunResultsProps) {
                     isViewer={line.result.userId === rowActions.viewerUserId}
                     sendAssessment={rowActions.sendAssessment}
                     onToggleEvidence={rowActions.onToggleEvidence}
-                    onLeadAdded={rowActions.onLeadAdded}
+                    onRoleCandidateAdded={rowActions.onRoleCandidateAdded}
                   />
                 </li>
               ))}

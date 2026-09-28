@@ -39,7 +39,7 @@ export function buildCopilotTools({
     defineTool({
       name: CopilotToolName.SearchWorkspace,
       description:
-        "Find this workspace's assessments, candidates, roles, leads and role assessments by name, most recently changed first. An assessment matches on its candidate's name or its title, a lead on its candidate's name, and a role assessment on its title. Use a match's id with the other tools; when several match, ask which one is meant.",
+        "Find this workspace's assessments, candidates, roles, role candidates and role assessments by name, most recently changed first. An assessment matches on its candidate's name or its title, a role candidate on its candidate's name, and a role assessment on its title. Use a match's id with the other tools; when several match, ask which one is meant.",
       inputSchema: searchWorkspaceInputSchema,
       execute: (input) =>
         searchCopilotEntities({

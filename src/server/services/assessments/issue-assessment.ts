@@ -5,7 +5,7 @@ import {
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { RoleStatus } from "@/lib/enums/roles";
-import { LeadNotFoundError } from "@/lib/errors/leads";
+import { RoleCandidateNotFoundError } from "@/lib/errors/role-candidates";
 import {
   AssessmentAlreadyOpenError,
   AssessmentRecipientNotFoundError,
@@ -31,7 +31,7 @@ import {
   user,
 } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import { findLeadForOrganization } from "@/server/services/leads/helpers";
+import { findRoleCandidateForOrganization } from "@/server/services/role-candidates/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { isUniqueViolation } from "@/server/services/organizations/helpers";
 import {
@@ -46,7 +46,7 @@ import {
 type IssueAssessmentInput = {
   organizationId: string;
   actorUserId: string;
-  leadId: string;
+  roleCandidateId: string;
   roleAssessmentId: string;
   /** An absolute deadline chosen at issue; null lets acceptance derive it. */
   dueAt: Date | null;
@@ -64,11 +64,11 @@ type IssueAssessmentInput = {
 // The role assessment's version and settings are pinned here, so the attempt
 // records what this candidate was asked to build and how. Stamping its
 // firstIssuedAt on the first issue makes later content edits bump the version.
-/** Send one of the lead's role's assessments to the lead, creating an invited attempt. */
+/** Send one of the role candidate's role's assessments to the role candidate, creating an invited attempt. */
 export async function issueAssessment({
   organizationId,
   actorUserId,
-  leadId,
+  roleCandidateId,
   roleAssessmentId,
   dueAt,
   invitationExpiresAt,
@@ -94,16 +94,16 @@ export async function issueAssessment({
   // out here. Only the open-attempt index can raise one: the invitation row is new.
   try {
     return await database.transaction(async (transaction) => {
-      const leadRow = await findLeadForOrganization({
+      const roleCandidateRow = await findRoleCandidateForOrganization({
         organizationId,
-        leadId,
+        roleCandidateId,
         database: transaction,
       });
-      if (!leadRow) throw new LeadNotFoundError();
+      if (!roleCandidateRow) throw new RoleCandidateNotFoundError();
 
       const roleRow = await findRoleForOrganization({
         organizationId,
-        roleId: leadRow.roleId,
+        roleId: roleCandidateRow.roleId,
         database: transaction,
       });
       if (!roleRow) throw new RoleNotFoundError();
@@ -138,7 +138,7 @@ export async function issueAssessment({
         .select({ email: user.email })
         .from(candidateProfile)
         .innerJoin(user, eq(user.id, candidateProfile.userId))
-        .where(eq(candidateProfile.id, leadRow.candidateProfileId))
+        .where(eq(candidateProfile.id, roleCandidateRow.candidateProfileId))
         .limit(1);
       if (!recipient) throw new AssessmentRecipientNotFoundError();
 
@@ -146,8 +146,8 @@ export async function issueAssessment({
         .insert(assessment)
         .values({
           organizationId,
-          leadId,
-          candidateProfileId: leadRow.candidateProfileId,
+          roleCandidateId,
+          candidateProfileId: roleCandidateRow.candidateProfileId,
           roleAssessmentId: hosted.id,
           roleAssessmentVersion: hosted.version,
           environment: hosted.environment,
@@ -165,7 +165,7 @@ export async function issueAssessment({
         assessmentId: created.id,
         organizationId,
         recipientEmail: normalizeEmailAddress(recipient.email),
-        resolution: AssessmentInvitationResolution.Lead,
+        resolution: AssessmentInvitationResolution.RoleCandidate,
         timeZone,
         expiresAt: deadlines.expiresAt,
       });

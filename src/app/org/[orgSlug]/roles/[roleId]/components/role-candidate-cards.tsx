@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { CandidateAssessmentLink } from "@/app/org/[orgSlug]/components/candidate-assessment-link";
 import { IssueAssessmentForm } from "@/app/org/[orgSlug]/components/issue-assessment-form";
-import { LeadDecisionMenu } from "@/app/org/[orgSlug]/components/lead-decision-menu";
+import { RoleCandidateDecisionMenu } from "@/app/org/[orgSlug]/components/role-candidate-decision-menu";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import { ASSESSMENT_RESENDABLE_STATUSES } from "@/lib/constants/assessments";
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS, ROLE_CANDIDATE_STATUS_TONES } from "@/lib/constants/role-candidates";
 import {
   RoleAssessmentStatus,
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
-import { LeadDecisionMenuTriggerKind, LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateDecisionMenuTriggerKind, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
-import { buildOrgLeadRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgRoleCandidateRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
@@ -39,9 +39,9 @@ type RoleCandidateCardsProps = {
   candidates: RoleGridCandidate[];
   /** False for anyone but a manager, and for everyone once the role is closed. */
   canSend: boolean;
-  /** Leads whose decision is on screen but not yet confirmed by the server. */
-  pendingLeadIds: ReadonlySet<string>;
-  onSetStatus: (leadId: string, status: LeadStatus) => void;
+  /** Role candidates whose decision is on screen but not yet confirmed by the server. */
+  pendingRoleCandidateIds: ReadonlySet<string>;
+  onSetStatus: (roleCandidateId: string, status: RoleCandidateStatus) => void;
 };
 
 type CandidateIdentityProps = {
@@ -53,30 +53,30 @@ type CandidateAssessmentProps = {
   organizationId: string;
   orgSlug: string;
   roleName: string;
-  leadId: string;
+  roleCandidateId: string;
   roleAssessment: RoleAssessmentSummary;
   cell: RoleGridCell;
   isSendable: boolean;
 };
 
 type CandidateDecisionProps = {
-  status: LeadStatus;
-  onSetStatus: (status: LeadStatus) => void;
+  status: RoleCandidateStatus;
+  onSetStatus: (status: RoleCandidateStatus) => void;
 };
 
 type CandidateCardProps = Omit<
   RoleCandidateCardsProps,
-  "candidates" | "pendingLeadIds" | "onSetStatus"
+  "candidates" | "pendingRoleCandidateIds" | "onSetStatus"
 > & {
   entry: RoleGridCandidate;
   isPending: boolean;
-  onSetStatus: (status: LeadStatus) => void;
+  onSetStatus: (status: RoleCandidateStatus) => void;
 };
 
 type IsCellSendableInput = {
   roleAssessment: RoleAssessmentSummary;
   cell: RoleGridCell;
-  leadStatus: LeadStatus;
+  roleCandidateStatus: RoleCandidateStatus;
 };
 
 // /////////////////////////////////////////////
@@ -85,10 +85,10 @@ type IsCellSendableInput = {
 
 // A draft or archived assessment can't be sent; nor can one the candidate
 // still has open, a duplicate.
-function isCellSendable({ roleAssessment, cell, leadStatus }: IsCellSendableInput): boolean {
+function isCellSendable({ roleAssessment, cell, roleCandidateStatus }: IsCellSendableInput): boolean {
   return (
     roleAssessment.status === RoleAssessmentStatus.Active &&
-    leadStatus === LeadStatus.Active &&
+    roleCandidateStatus === RoleCandidateStatus.Active &&
     (cell.assessment === null ||
       ASSESSMENT_RESENDABLE_STATUSES.includes(cell.assessment.status))
   );
@@ -106,7 +106,7 @@ function CandidateIdentity({ orgSlug, entry }: CandidateIdentityProps) {
       <UserAvatar name={candidate.name} image={candidate.image} size={AvatarSize.Md} />
       <div className="flex min-w-0 flex-col gap-0.5">
         <Link
-          href={buildOrgLeadRoute({ slug: orgSlug, leadId: entry.leadId })}
+          href={buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: entry.roleCandidateId })}
           className="hover:text-primary focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-sm font-semibold outline-none focus-visible:ring-[3px]"
         >
           {candidate.name}
@@ -125,7 +125,7 @@ function CandidateAssessment({
   organizationId,
   orgSlug,
   roleName,
-  leadId,
+  roleCandidateId,
   roleAssessment,
   cell,
   isSendable,
@@ -134,8 +134,8 @@ function CandidateAssessment({
     <IssueAssessmentForm
       organizationId={organizationId}
       trigger={IssueAssessmentTrigger.Inline}
-      targetKind={IssueAssessmentTargetKind.Lead}
-      leads={[{ leadId, roleName, roleAssessments: [roleAssessment] }]}
+      targetKind={IssueAssessmentTargetKind.RoleCandidate}
+      roleCandidates={[{ roleCandidateId, roleName, roleAssessments: [roleAssessment] }]}
       initialRoleAssessmentId={roleAssessment.id}
     />
   ) : null;
@@ -175,9 +175,9 @@ function CandidateAssessment({
 function CandidateDecision({ status, onSetStatus }: CandidateDecisionProps) {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <StatusLabel tone={LEAD_STATUS_TONES[status]} label={LEAD_STATUS_LABELS[status]} />
-      <LeadDecisionMenu
-        trigger={{ kind: LeadDecisionMenuTriggerKind.Icon }}
+      <StatusLabel tone={ROLE_CANDIDATE_STATUS_TONES[status]} label={ROLE_CANDIDATE_STATUS_LABELS[status]} />
+      <RoleCandidateDecisionMenu
+        trigger={{ kind: RoleCandidateDecisionMenuTriggerKind.Icon }}
         status={status}
         onSetStatus={onSetStatus}
       />
@@ -216,11 +216,11 @@ function CandidateCard({
           organizationId={organizationId}
           orgSlug={orgSlug}
           roleName={roleName}
-          leadId={entry.leadId}
+          roleCandidateId={entry.roleCandidateId}
           roleAssessment={roleAssessment}
           cell={cell}
           isSendable={
-            canSend && isCellSendable({ roleAssessment, cell, leadStatus: entry.status })
+            canSend && isCellSendable({ roleAssessment, cell, roleCandidateStatus: entry.status })
           }
         />
       )}
@@ -236,7 +236,7 @@ function CandidateCard({
 /** A role's candidates as cards, each showing their progress on one assessment. */
 export function RoleCandidateCards({
   candidates,
-  pendingLeadIds,
+  pendingRoleCandidateIds,
   onSetStatus,
   ...cardProps
 }: RoleCandidateCardsProps) {
@@ -244,11 +244,11 @@ export function RoleCandidateCards({
     <div className="flex flex-col gap-2">
       {candidates.map((entry) => (
         <CandidateCard
-          key={entry.leadId}
+          key={entry.roleCandidateId}
           {...cardProps}
           entry={entry}
-          isPending={pendingLeadIds.has(entry.leadId)}
-          onSetStatus={(status) => onSetStatus(entry.leadId, status)}
+          isPending={pendingRoleCandidateIds.has(entry.roleCandidateId)}
+          onSetStatus={(status) => onSetStatus(entry.roleCandidateId, status)}
         />
       ))}
     </div>

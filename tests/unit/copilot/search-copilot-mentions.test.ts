@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { COPILOT_MENTION_RESULT_LIMIT } from "@/lib/constants/copilot";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { OrganizationMembershipRequiredError } from "@/lib/errors/organizations";
-import { assessment, lead, role, roleAssessment } from "@/server/db/schema";
+import { assessment, roleCandidate, role, roleAssessment } from "@/server/db/schema";
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
 import {
   fakeCopilotDatabase,
@@ -43,9 +43,9 @@ const ASSESSMENT_ROWS = [
   },
 ];
 
-const LEAD_ROWS = [
+const ROLE_CANDIDATE_ROWS = [
   {
-    id: "lead_1",
+    id: "role_candidate_1",
     candidateName: "Priya Shah",
     roleName: "Backend Engineer",
     updatedAt: new Date("2026-09-19T00:00:00.000Z"),
@@ -53,8 +53,8 @@ const LEAD_ROWS = [
 ];
 
 const ROWS = new Map<unknown, StagedCopilotRows>([
-  // Candidates and leads both read from `lead`; only the lead query joins the role.
-  [lead, (query) => (query.joins.includes(role) ? LEAD_ROWS : CANDIDATE_ROWS)],
+  // Candidates and role candidates both read from `role_candidate`; only the role candidate query joins the role.
+  [roleCandidate, (query) => (query.joins.includes(role) ? ROLE_CANDIDATE_ROWS : CANDIDATE_ROWS)],
   [assessment, ASSESSMENT_ROWS],
   [role, []],
   [roleAssessment, []],
@@ -108,8 +108,8 @@ describe("searchCopilotMentions", () => {
     });
   });
 
-  // A lead's label is its candidate's name, so offering leads would list Priya twice.
-  test("searches the four mentionable kinds and never leads", async () => {
+  // A role candidate's label is its candidate's name, so offering role candidates would list Priya twice.
+  test("searches the four mentionable kinds and never role candidates", async () => {
     const fake = fakeCopilotDatabase(ROWS);
 
     await searchCopilotMentions({
@@ -121,11 +121,11 @@ describe("searchCopilotMentions", () => {
 
     expect(fake.queries).toHaveLength(4);
     expect(fake.queries.map((query) => query.from)).toEqual(
-      expect.arrayContaining([lead, role, assessment, roleAssessment]),
+      expect.arrayContaining([roleCandidate, role, assessment, roleAssessment]),
     );
     expect(
       fake.queries.some(
-        (query) => query.from === lead && query.joins.includes(role),
+        (query) => query.from === roleCandidate && query.joins.includes(role),
       ),
     ).toBe(false);
   });

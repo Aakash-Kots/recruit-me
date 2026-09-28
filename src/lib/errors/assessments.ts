@@ -17,9 +17,9 @@ export class RoleAssessmentNotActiveError extends AppError {
   }
 }
 
-// Issuing is held to the lead's role, so every attempt on a role is one of the
+// Issuing is held to the role candidate's role, so every attempt on a role is one of the
 // assessments that role gives out.
-/** The role assessment is not one the lead's role gives out. */
+/** The role assessment is not one the role candidate's role gives out. */
 export class RoleAssessmentNotOnRoleError extends AppError {
   constructor(message = "That assessment isn't one this role gives out") {
     super("ROLE_ASSESSMENT_NOT_ON_ROLE", message);
@@ -93,7 +93,7 @@ export class AssessmentDeadlinePassedError extends AppError {
   }
 }
 
-/** The lead profile has no linked user to send the invitation to. */
+/** The role candidate profile has no linked user to send the invitation to. */
 export class AssessmentRecipientNotFoundError extends AppError {
   constructor(message = "This candidate has no account to send the assessment to") {
     super("ASSESSMENT_RECIPIENT_NOT_FOUND", message);

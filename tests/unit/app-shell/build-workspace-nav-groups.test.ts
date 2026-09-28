@@ -119,10 +119,10 @@ describe("buildWorkspaceNavGroups", () => {
     expect(activeLabels).toEqual(["Overview"]);
   });
 
-  test("a lead page keeps Roles active and no other item", () => {
+  test("a role candidate page keeps Roles active and no other item", () => {
     const activeLabels = buildWorkspaceNavGroups(buildWorkspace(OrganizationRole.Owner))
       .flatMap((group) => group.items)
-      .filter((item) => isNavItemActive("/org/northwind/leads/lead-1", item))
+      .filter((item) => isNavItemActive("/org/northwind/role-candidates/role-candidate-1", item))
       .map((item) => item.label);
     expect(activeLabels).toEqual(["Roles"]);
   });

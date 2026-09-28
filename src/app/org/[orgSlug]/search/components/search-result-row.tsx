@@ -12,7 +12,7 @@ import { cn } from "@/lib/helpers/common/cn";
 import { buildCandidateFacts } from "@/lib/helpers/search/build-candidate-facts";
 import { selectDistinctVerdicts } from "@/lib/helpers/search/select-distinct-verdicts";
 import type { SearchTerminalVerdict } from "@/lib/schemas";
-import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
 import type { SendAssessmentContext } from "@/lib/types/roles";
 import type { TerminalResultLine } from "@/lib/types/search-terminal";
 import { Button } from "@/shadcn-components/button";
@@ -29,7 +29,7 @@ type SearchResultRowProps = {
   isViewer: boolean;
   sendAssessment: SendAssessmentContext;
   onToggleEvidence: (lineId: string) => void;
-  onLeadAdded: (lineId: string, lead: CandidateLeadSummary) => void;
+  onRoleCandidateAdded: (lineId: string, roleCandidate: CandidateRoleSummary) => void;
 };
 
 type SearchResultVerdictChipsProps = {
@@ -93,7 +93,7 @@ export function SearchResultRow({
   isViewer,
   sendAssessment,
   onToggleEvidence,
-  onLeadAdded,
+  onRoleCandidateAdded,
 }: SearchResultRowProps) {
   const { result, ordinal } = line;
   const evidenceId = `${line.id}:evidence`;
@@ -141,8 +141,8 @@ export function SearchResultRow({
           <SendAssessmentControl
             candidateProfileId={result.candidateProfileId}
             sendAssessment={sendAssessment}
-            leads={line.leads}
-            onLeadAdded={(lead) => onLeadAdded(line.id, lead)}
+            roleCandidates={line.roleCandidates}
+            onRoleCandidateAdded={(roleCandidate) => onRoleCandidateAdded(line.id, roleCandidate)}
           />
           <Button
             type="button"

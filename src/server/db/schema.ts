@@ -169,17 +169,18 @@ export const roleCategoryEnum = pgEnum("role_category", [
   "general",
 ]);
 
-export const leadStatusEnum = pgEnum("lead_status", [
+export const roleCandidateStatusEnum = pgEnum("role_candidate_status", [
   "active",
   "hired",
   "rejected",
   "withdrawn",
 ]);
 
-export const leadSourceEnum = pgEnum("lead_source", [
+export const roleCandidateSourceEnum = pgEnum("role_candidate_source", [
   "search",
   "manual",
   "copilot",
+  "invite",
 ]);
 
 export const llmCallStageEnum = pgEnum("llm_call_stage", [
@@ -216,8 +217,8 @@ export const copilotMessageStatusEnum = pgEnum("copilot_message_status", [
 ]);
 
 export const copilotActionKindEnum = pgEnum("copilot_action_kind", [
-  "set_lead_status",
-  "add_lead_note",
+  "set_role_candidate_status",
+  "add_role_candidate_note",
   "create_role",
   "shortlist_candidate",
   "issue_assessment",
@@ -267,7 +268,7 @@ export const assessmentStatusEnum = pgEnum("assessment_status", [
 
 export const assessmentInvitationResolutionEnum = pgEnum(
   "assessment_invitation_resolution",
-  ["lead"],
+  ["role_candidate", "email_user", "email_guest"],
 );
 
 export const assessmentRepositoryStatusEnum = pgEnum(
@@ -536,14 +537,19 @@ export const account = pgTable("account", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const verification = pgTable("verification", {
-  id: text("id").primaryKey(),
-  identifier: text("identifier").notNull(),
-  value: text("value").notNull(),
-  expiresAt: timestamp("expires_at").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+// Indexed on identifier because invitation links are adopted and revoked by it.
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
 
 // Column names follow the organization plugin's model exactly, because its
 // adapter writes `invitation` rows and reads all three tables by field name.
@@ -747,9 +753,9 @@ export const role = pgTable(
 );
 
 // organizationId is denormalized off role so every workspace-scoped read
-// filters on the lead row itself rather than joining to prove ownership.
-export const lead = pgTable(
-  "lead",
+// filters on the role candidate row itself rather than joining to prove ownership.
+export const roleCandidate = pgTable(
+  "role_candidate",
   {
     id: text("id")
       .primaryKey()
@@ -763,8 +769,8 @@ export const lead = pgTable(
     candidateProfileId: text("candidate_profile_id")
       .notNull()
       .references(() => candidateProfile.id, { onDelete: "cascade" }),
-    status: leadStatusEnum("status").notNull().default("active"),
-    source: leadSourceEnum("source").notNull(),
+    status: roleCandidateStatusEnum("status").notNull().default("active"),
+    source: roleCandidateSourceEnum("source").notNull(),
     ownerUserId: text("owner_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -778,12 +784,12 @@ export const lead = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    uniqueIndex("lead_role_candidate_idx").on(
+    uniqueIndex("role_candidate_role_profile_idx").on(
       table.roleId,
       table.candidateProfileId,
     ),
-    index("lead_org_status_idx").on(table.organizationId, table.status),
-    index("lead_candidate_idx").on(table.candidateProfileId),
+    index("role_candidate_org_status_idx").on(table.organizationId, table.status),
+    index("role_candidate_profile_idx").on(table.candidateProfileId),
   ],
 );
 
@@ -868,15 +874,15 @@ export const roleAssessment = pgTable(
   ],
 );
 
-export const leadNote = pgTable(
-  "lead_note",
+export const roleCandidateNote = pgTable(
+  "role_candidate_note",
   {
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    leadId: text("lead_id")
+    roleCandidateId: text("role_candidate_id")
       .notNull()
-      .references(() => lead.id, { onDelete: "cascade" }),
+      .references(() => roleCandidate.id, { onDelete: "cascade" }),
     authorUserId: text("author_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -887,7 +893,7 @@ export const leadNote = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [index("lead_note_lead_idx").on(table.leadId)],
+  (table) => [index("role_candidate_note_role_candidate_idx").on(table.roleCandidateId)],
 );
 
 // /////////////////////////////////////////////
@@ -1084,7 +1090,7 @@ export const githubAppInstallation = pgTable("github_app_installation", {
 /* Assessment tables */
 // /////////////////////////////////////////////
 
-// One candidate's attempt at a role's assessment: one candidate, one lead, one
+// One candidate's attempt at a role's assessment: one candidate, one role candidate, one
 // workspace. Every milestone is a
 // timestamp column rather than an event log, because the milestones are exactly
 // what the company is allowed to see and a column per milestone keeps that
@@ -1098,10 +1104,10 @@ export const assessment = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    leadId: text("lead_id")
+    roleCandidateId: text("role_candidate_id")
       .notNull()
-      .references(() => lead.id, { onDelete: "cascade" }),
-    // Denormalized so the candidate dashboard never joins through lead to find
+      .references(() => roleCandidate.id, { onDelete: "cascade" }),
+    // Denormalized so the candidate dashboard never joins through role candidate to find
     // its own assessments, and so a cascade from the profile is direct.
     candidateProfileId: text("candidate_profile_id")
       .notNull()
@@ -1161,7 +1167,7 @@ export const assessment = pgTable(
   (table) => [
     index("assessment_org_status_idx").on(table.organizationId, table.status),
     index("assessment_candidate_idx").on(table.candidateProfileId),
-    index("assessment_lead_idx").on(table.leadId),
+    index("assessment_role_candidate_idx").on(table.roleCandidateId),
     index("assessment_role_assessment_idx").on(table.roleAssessmentId),
     index("assessment_due_status_idx").on(table.status, table.dueAt),
     // One open attempt per candidate at each role assessment; a closed one
@@ -1209,6 +1215,15 @@ export const assessmentInvitation = pgTable("assessment_invitation", {
   // The sender's IANA zone; every deadline is rounded to the hour in it.
   timeZone: text("time_zone").notNull(),
   expiresAt: timestamp("expires_at").notNull(),
+  // The verification identifier of the one live magic link, so a resend or a
+  // transition out of invited can delete it.
+  currentLinkIdentifier: text("current_link_identifier"),
+  sendCount: integer("send_count").notNull().default(0),
+  firstSentAt: timestamp("first_sent_at"),
+  lastSentAt: timestamp("last_sent_at"),
+  // Stamped when the candidate page loads, not on the link click, so mail
+  // scanners that prefetch links never count as opens.
+  firstOpenedAt: timestamp("first_opened_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at")
     .notNull()

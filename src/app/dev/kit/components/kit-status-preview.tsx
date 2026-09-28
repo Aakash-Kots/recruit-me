@@ -17,7 +17,7 @@ import {
   GITHUB_INSTALLATION_STATUS_LABELS,
   GITHUB_INSTALLATION_STATUS_TONES,
 } from "@/lib/constants/github-app";
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS, ROLE_CANDIDATE_STATUS_TONES } from "@/lib/constants/role-candidates";
 import { ROLE_STATUS_LABELS, ROLE_STATUS_TONES } from "@/lib/constants/roles";
 import { RESUME_PARSE_STATUS_LABELS, RESUME_PARSE_STATUS_TONES } from "@/lib/constants/resume";
 import {
@@ -35,7 +35,7 @@ import {
 import { ClaimVerdict } from "@/lib/enums/claims";
 import { GithubInstallationStatus } from "@/lib/enums/github-app";
 import { GithubSyncStatus } from "@/lib/enums/github";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { ResumeSuggestionSeverity } from "@/lib/enums/resume-revision";
@@ -159,10 +159,10 @@ export function KitStatusLabelsSection() {
         </div>
       </div>
       <StatusDomainRow
-        domainName="Lead"
-        values={Object.values(LeadStatus)}
-        tones={LEAD_STATUS_TONES}
-        labels={LEAD_STATUS_LABELS}
+        domainName="Candidate"
+        values={Object.values(RoleCandidateStatus)}
+        tones={ROLE_CANDIDATE_STATUS_TONES}
+        labels={ROLE_CANDIDATE_STATUS_LABELS}
       />
       <StatusDomainRow
         domainName="Role"

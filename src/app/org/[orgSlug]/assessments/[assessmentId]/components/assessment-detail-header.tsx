@@ -14,7 +14,7 @@ import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
 import {
   buildOrgCandidateRoute,
-  buildOrgLeadRoute,
+  buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
@@ -72,7 +72,7 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
         <>
           <span aria-hidden>·</span>
           <Link
-            href={buildOrgLeadRoute({ slug: orgSlug, leadId: detail.leadId })}
+            href={buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: detail.roleCandidateId })}
             className="hover:text-foreground cursor-pointer transition-colors"
           >
             {detail.roleName}

@@ -5,7 +5,7 @@ import { addDays } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
-  issueLeadAssessment,
+  issueRoleCandidateAssessment,
   sendSearchAssessment,
 } from "@/app/org/[orgSlug]/actions";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
@@ -25,8 +25,8 @@ import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
-import type { IssueAssessmentLeadOption } from "@/lib/types/candidates";
-import type { SearchAssessmentSent } from "@/lib/types/leads";
+import type { IssueAssessmentRoleCandidateOption } from "@/lib/types/candidates";
+import type { SearchAssessmentSent } from "@/lib/types/role-candidates";
 import type {
   RoleAssessmentSummary,
   SendAssessmentRoleOption,
@@ -64,10 +64,10 @@ type IssueAssessmentFormBaseProps = {
   initialRoleAssessmentId?: string;
 };
 
-type IssueToLeadProps = IssueAssessmentFormBaseProps & {
-  targetKind: IssueAssessmentTargetKind.Lead;
-  /** The candidate's active leads; the first is chosen unless the sender picks another. */
-  leads: IssueAssessmentLeadOption[];
+type IssueToRoleCandidateProps = IssueAssessmentFormBaseProps & {
+  targetKind: IssueAssessmentTargetKind.RoleCandidate;
+  /** The candidate's active role candidates; the first is chosen unless the sender picks another. */
+  roleCandidates: IssueAssessmentRoleCandidateOption[];
 };
 
 type SendToRoleProps = IssueAssessmentFormBaseProps & {
@@ -75,13 +75,13 @@ type SendToRoleProps = IssueAssessmentFormBaseProps & {
   candidateProfileId: string;
   /** Open roles; the first is chosen unless the sender picks another. */
   roles: SendAssessmentRoleOption[];
-  /** Called with the lead the assessment went to, which may have just been created. */
+  /** Called with the role candidate the assessment went to, which may have just been created. */
   onSent: (sent: SearchAssessmentSent) => void;
 };
 
-type IssueAssessmentFormProps = IssueToLeadProps | SendToRoleProps;
+type IssueAssessmentFormProps = IssueToRoleCandidateProps | SendToRoleProps;
 
-/** A lead or a role, normalised so the pickers treat both alike. */
+/** A role candidate or a role, normalised so the pickers treat both alike. */
 type IssueAssessmentTargetOption = {
   id: string;
   roleName: string;
@@ -128,11 +128,11 @@ function toTargetOptions(
   props: IssueAssessmentFormProps,
 ): IssueAssessmentTargetOption[] {
   const options =
-    props.targetKind === IssueAssessmentTargetKind.Lead
-      ? props.leads.map((lead) => ({
-          id: lead.leadId,
-          roleName: lead.roleName,
-          roleAssessments: lead.roleAssessments,
+    props.targetKind === IssueAssessmentTargetKind.RoleCandidate
+      ? props.roleCandidates.map((roleCandidate) => ({
+          id: roleCandidate.roleCandidateId,
+          roleName: roleCandidate.roleName,
+          roleAssessments: roleCandidate.roleAssessments,
         }))
       : props.roles.map((role) => ({
           id: role.id,
@@ -305,8 +305,8 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
     // The action rejects, rather than returning !ok, when the request never
     // reaches the server; without the catch the button would stay "Issuing…".
     try {
-      if (props.targetKind === IssueAssessmentTargetKind.Lead) {
-        const result = await issueLeadAssessment({ ...deadlines, leadId: targetId });
+      if (props.targetKind === IssueAssessmentTargetKind.RoleCandidate) {
+        const result = await issueRoleCandidateAssessment({ ...deadlines, roleCandidateId: targetId });
         if (!result.ok) {
           setErrorMessage(result.error.message);
           return;

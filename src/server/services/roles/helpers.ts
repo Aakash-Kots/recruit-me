@@ -68,7 +68,7 @@ type RenumberRoleAssessmentsInput = {
 
 type ToRoleSummaryInput = {
   row: Role;
-  activeLeadCount: number;
+  activeCandidateCount: number;
 };
 
 // /////////////////////////////////////////////
@@ -310,7 +310,7 @@ export async function renumberRoleAssessments({
 /** Flatten a role row plus its counts into the shape pages render. */
 export function toRoleSummary({
   row,
-  activeLeadCount,
+  activeCandidateCount,
 }: ToRoleSummaryInput): RoleSummary {
   return {
     id: row.id,
@@ -318,7 +318,7 @@ export function toRoleSummary({
     description: row.description,
     status: toRoleStatus(row.status),
     category: toRoleCategory(row.category),
-    activeLeadCount,
+    activeCandidateCount,
     createdAt: row.createdAt,
   };
 }

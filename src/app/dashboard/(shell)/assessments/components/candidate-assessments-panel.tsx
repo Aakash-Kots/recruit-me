@@ -122,7 +122,7 @@ function EmptyTabBody({ listState }: EmptyTabBodyProps) {
 // /////////////////////////////////////////////
 
 // Everything a candidate is allowed to know about their own assessments and
-// nothing from the workspace side: no lead, no stage, no score.
+// nothing from the workspace side: no role candidate, no stage, no score.
 /** The assessments you have been invited to, one tab for open and one for closed. */
 export async function CandidateAssessmentsPanel({
   listState,

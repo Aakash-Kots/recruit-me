@@ -24,7 +24,7 @@ export function buildCohortAssessment({
 }: BuildCohortAssessmentInput = {}): AssessmentSummary {
   return {
     id: "assessment-1",
-    leadId: "lead-1",
+    roleCandidateId: "role-candidate-1",
     status: AssessmentStatus.Invited,
     roleAssessmentId: "role-assessment-1",
     briefTitle: "Rate limiter",

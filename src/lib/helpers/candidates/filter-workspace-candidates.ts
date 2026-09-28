@@ -1,5 +1,5 @@
 import { CandidatesFilterKey } from "@/lib/enums/candidates";
-import { isLeadInScope } from "@/lib/helpers/candidates/is-lead-in-scope";
+import { isRoleCandidateInScope } from "@/lib/helpers/candidates/is-role-candidate-in-scope";
 import { toFilterToken } from "@/lib/helpers/common/to-filter-token";
 import type {
   FilterWorkspaceCandidatesInput,
@@ -10,8 +10,8 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Role and decision narrow a candidate's lead lines rather than the candidate,
-// so a row only shows the leads that matched; one left with none drops out.
+// Role and decision narrow a candidate's role candidate lines rather than the candidate,
+// so a row only shows the role candidates that matched; one left with none drops out.
 /** Tracked candidates a scope and parsed filter query match; values OR within a key, keys AND. */
 export function filterWorkspaceCandidates({
   candidates,
@@ -31,12 +31,12 @@ export function filterWorkspaceCandidates({
       `${candidate.name} ${candidate.headline ?? ""} ${candidate.location ?? ""}`.toLowerCase();
     if (!words.every((word) => searchableText.includes(word))) return [];
 
-    const leads = entry.leads.filter(
-      (lead) =>
-        isLeadInScope(lead.status, scope) &&
-        (roleTokens.length === 0 || roleTokens.includes(toFilterToken(lead.roleName))) &&
-        (statusTokens.length === 0 || statusTokens.includes(toFilterToken(lead.status))),
+    const roleCandidates = entry.roleCandidates.filter(
+      (roleCandidate) =>
+        isRoleCandidateInScope(roleCandidate.status, scope) &&
+        (roleTokens.length === 0 || roleTokens.includes(toFilterToken(roleCandidate.roleName))) &&
+        (statusTokens.length === 0 || statusTokens.includes(toFilterToken(roleCandidate.status))),
     );
-    return leads.length === 0 ? [] : [{ ...entry, leads }];
+    return roleCandidates.length === 0 ? [] : [{ ...entry, roleCandidates }];
   });
 }

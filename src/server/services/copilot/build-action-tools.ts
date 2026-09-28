@@ -8,7 +8,7 @@ import {
   ROLE_ASSESSMENT_STATUS_LABELS,
 } from "@/lib/constants/assessments";
 import { COPILOT_BRIEF_BODY_MAX_CHARS } from "@/lib/constants/copilot";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import {
@@ -17,7 +17,7 @@ import {
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind, CopilotToolName } from "@/lib/enums/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
 import {
   AssessmentAlreadyOpenError,
@@ -32,10 +32,10 @@ import {
   CopilotEntityNotFoundError,
 } from "@/lib/errors/copilot";
 import {
-  LeadAlreadyInRoleError,
-  LeadCandidateNotSearchableError,
-  LeadNotFoundError,
-} from "@/lib/errors/leads";
+  CandidateAlreadyInRoleError,
+  CandidateNotSearchableError,
+  RoleCandidateNotFoundError,
+} from "@/lib/errors/role-candidates";
 import {
   RoleAssessmentNotFoundError,
   RoleClosedError,
@@ -49,16 +49,16 @@ import { pluralize } from "@/lib/helpers/common/pluralize";
 import { applyBriefBodyEdits } from "@/lib/helpers/copilot/apply-brief-body-edits";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
-import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
+import { toRoleCandidateStatus } from "@/lib/helpers/role-candidates/to-role-candidate-status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
 import {
-  addLeadNoteInputSchema,
+  addRoleCandidateNoteInputSchema,
   addRoleAssessmentInputSchema,
   copilotAssessmentInputSchema,
   copilotRoleAssessmentInputSchema,
   createRoleInputSchema,
   issueAssessmentInputSchema,
-  setLeadStatusInputSchema,
+  setRoleCandidateStatusInputSchema,
   setRoleAssessmentStatusInputSchema,
   shortlistCandidateInputSchema,
   updateRoleAssessmentInputSchema,
@@ -76,12 +76,12 @@ import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   candidateProfile,
-  lead,
+  roleCandidate,
   role,
   roleAssessment,
   user,
 } from "@/server/db/schema";
-import type { Lead, RoleAssessment } from "@/server/db/types";
+import type { RoleCandidate, RoleAssessment } from "@/server/db/types";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { proposeCopilotAction } from "@/server/services/copilot/propose-copilot-action";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -113,15 +113,15 @@ type ActionDraft = {
   summary: string;
 };
 
-type ReadLeadTargetInput = {
+type ReadRoleCandidateTargetInput = {
   organizationId: string;
-  leadId: string;
+  roleCandidateId: string;
   database: DbOrTransaction;
 };
 
-// A lead with the names every lead card is labelled with.
-type LeadTarget = {
-  lead: Lead;
+// A role candidate with the names every role candidate card is labelled with.
+type RoleCandidateTarget = {
+  roleCandidate: RoleCandidate;
   candidateName: string;
   roleName: string;
   roleStatus: string;
@@ -176,26 +176,26 @@ type RoleAssessmentSettingsEdit = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** One lead of a workspace with its candidate and role names, or a not-found error. */
-async function readLeadTarget({
+/** One role candidate of a workspace with its candidate and role names, or a not-found error. */
+async function readRoleCandidateTarget({
   organizationId,
-  leadId,
+  roleCandidateId,
   database,
-}: ReadLeadTargetInput): Promise<LeadTarget> {
+}: ReadRoleCandidateTargetInput): Promise<RoleCandidateTarget> {
   const [row] = await database
     .select({
-      lead,
+      roleCandidate,
       candidateName: user.name,
       roleName: role.name,
       roleStatus: role.status,
     })
-    .from(lead)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
+    .from(roleCandidate)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
     .innerJoin(user, eq(user.id, candidateProfile.userId))
-    .innerJoin(role, eq(role.id, lead.roleId))
-    .where(and(eq(lead.id, leadId), eq(lead.organizationId, organizationId)))
+    .innerJoin(role, eq(role.id, roleCandidate.roleId))
+    .where(and(eq(roleCandidate.id, roleCandidateId), eq(roleCandidate.organizationId, organizationId)))
     .limit(1);
-  if (row === undefined) throw new LeadNotFoundError();
+  if (row === undefined) throw new RoleCandidateNotFoundError();
   return row;
 }
 
@@ -346,8 +346,8 @@ export function buildActionTools({
       database,
       ...draft,
     });
-  const readLead = (leadId: string): Promise<LeadTarget> =>
-    readLeadTarget({ organizationId, leadId, database });
+  const readRoleCandidate = (roleCandidateId: string): Promise<RoleCandidateTarget> =>
+    readRoleCandidateTarget({ organizationId, roleCandidateId, database });
   const readRoleAssessment = (
     roleAssessmentId: string,
   ): Promise<RoleAssessmentTarget> =>
@@ -363,55 +363,55 @@ export function buildActionTools({
 
   return [
     defineTool({
-      name: CopilotToolName.SetLeadStatus,
+      name: CopilotToolName.SetRoleCandidateStatus,
       description:
-        "Propose recording a lead's outcome (hired, rejected, withdrawn) or reopening it as active. Nothing changes until the recruiter confirms the card.",
-      inputSchema: setLeadStatusInputSchema,
+        "Propose recording a role candidate's outcome (hired, rejected, withdrawn) or reopening it as active. Nothing changes until the recruiter confirms the card.",
+      inputSchema: setRoleCandidateStatusInputSchema,
       execute: async (input, context) => {
-        const target = await readLead(input.leadId);
-        const fromStatus = toLeadStatus(target.lead.status);
+        const target = await readRoleCandidate(input.roleCandidateId);
+        const fromStatus = toRoleCandidateStatus(target.roleCandidate.status);
         if (fromStatus === input.status) {
           throw new CopilotActionNoChangeError(
-            `${target.candidateName} is already ${LEAD_STATUS_LABELS[input.status].toLowerCase()}`,
+            `${target.candidateName} is already ${ROLE_CANDIDATE_STATUS_LABELS[input.status].toLowerCase()}`,
           );
         }
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.SetLeadStatus,
-            leadId: input.leadId,
+            kind: CopilotActionKind.SetRoleCandidateStatus,
+            roleCandidateId: input.roleCandidateId,
             status: input.status,
           },
           preview: {
-            kind: CopilotActionKind.SetLeadStatus,
+            kind: CopilotActionKind.SetRoleCandidateStatus,
             candidateName: target.candidateName,
             roleName: target.roleName,
             fromStatus,
             toStatus: input.status,
           },
           summary:
-            input.status === LeadStatus.Active
+            input.status === RoleCandidateStatus.Active
               ? `Reopen ${target.candidateName} on ${target.roleName}`
-              : `Mark ${target.candidateName} as ${LEAD_STATUS_LABELS[input.status].toLowerCase()} on ${target.roleName}`,
+              : `Mark ${target.candidateName} as ${ROLE_CANDIDATE_STATUS_LABELS[input.status].toLowerCase()} on ${target.roleName}`,
         });
       },
     }),
     defineTool({
-      name: CopilotToolName.AddLeadNote,
+      name: CopilotToolName.AddRoleCandidateNote,
       description:
-        "Propose writing a note on a lead, in the recruiter's name. Nothing is written until the recruiter confirms the card.",
-      inputSchema: addLeadNoteInputSchema,
+        "Propose writing a note on a role candidate, in the recruiter's name. Nothing is written until the recruiter confirms the card.",
+      inputSchema: addRoleCandidateNoteInputSchema,
       execute: async (input, context) => {
-        const target = await readLead(input.leadId);
+        const target = await readRoleCandidate(input.roleCandidateId);
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.AddLeadNote,
-            leadId: input.leadId,
+            kind: CopilotActionKind.AddRoleCandidateNote,
+            roleCandidateId: input.roleCandidateId,
             body: input.body,
           },
           preview: {
-            kind: CopilotActionKind.AddLeadNote,
+            kind: CopilotActionKind.AddRoleCandidateNote,
             candidateName: target.candidateName,
             roleName: target.roleName,
             body: input.body,
@@ -449,7 +449,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.ShortlistCandidate,
       description:
-        "Propose putting a candidate into an open role as a new lead. The role must already exist. Nothing is created until the recruiter confirms the card.",
+        "Propose putting a candidate into an open role as a new role candidate. The role must already exist. Nothing is created until the recruiter confirms the card.",
       inputSchema: shortlistCandidateInputSchema,
       execute: async (input, context) => {
         const roleRow = await findRoleForOrganization({
@@ -470,24 +470,24 @@ export function buildActionTools({
           .where(eq(candidateProfile.id, input.candidateProfileId))
           .limit(1);
         if (candidate === undefined) throw new CopilotEntityNotFoundError();
-        if (!candidate.isSearchable) throw new LeadCandidateNotSearchableError();
+        if (!candidate.isSearchable) throw new CandidateNotSearchableError();
 
-        const existingLeads = await database
+        const existingRoleCandidates = await database
           .select({
-            roleId: lead.roleId,
+            roleId: roleCandidate.roleId,
             roleName: role.name,
-            status: lead.status,
+            status: roleCandidate.status,
           })
-          .from(lead)
-          .innerJoin(role, eq(role.id, lead.roleId))
+          .from(roleCandidate)
+          .innerJoin(role, eq(role.id, roleCandidate.roleId))
           .where(
             and(
-              eq(lead.organizationId, organizationId),
-              eq(lead.candidateProfileId, input.candidateProfileId),
+              eq(roleCandidate.organizationId, organizationId),
+              eq(roleCandidate.candidateProfileId, input.candidateProfileId),
             ),
           );
-        if (existingLeads.some((entry) => entry.roleId === roleRow.id)) {
-          throw new LeadAlreadyInRoleError();
+        if (existingRoleCandidates.some((entry) => entry.roleId === roleRow.id)) {
+          throw new CandidateAlreadyInRoleError();
         }
 
         return propose({
@@ -501,9 +501,9 @@ export function buildActionTools({
             kind: CopilotActionKind.ShortlistCandidate,
             candidateName: candidate.name,
             roleName: roleRow.name,
-            otherLeads: existingLeads.map((entry) => ({
+            otherRoleCandidates: existingRoleCandidates.map((entry) => ({
               roleName: entry.roleName,
-              status: toLeadStatus(entry.status),
+              status: toRoleCandidateStatus(entry.status),
             })),
           },
           summary: `Shortlist ${candidate.name} into ${roleRow.name}`,
@@ -513,17 +513,17 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.IssueAssessment,
       description:
-        "Propose sending a lead one of its role's active assessments; get_role lists them. It goes out with that assessment's settings (format, time budget, environment, evals). Only an Owner or Admin can. Deadlines are in days from confirmation: expiresInDays is how long the invitation stays open (null for the default), dueInDays when the work is due (null to set it from the assessment's deadline when the candidate accepts; always null for a timed one). No email is sent. Nothing is issued until the recruiter confirms the card.",
+        "Propose sending a role candidate one of its role's active assessments; get_role lists them. It goes out with that assessment's settings (format, time budget, environment, evals). Only an Owner or Admin can. Deadlines are in days from confirmation: expiresInDays is how long the invitation stays open (null for the default), dueInDays when the work is due (null to set it from the assessment's deadline when the candidate accepts; always null for a timed one). No email is sent. Nothing is issued until the recruiter confirms the card.",
       inputSchema: issueAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
-        const target = await readLead(input.leadId);
+        const target = await readRoleCandidate(input.roleCandidateId);
         if (target.roleStatus !== RoleStatus.Open) throw new RoleClosedError();
 
         const { roleAssessment: hosted } = await readRoleAssessment(
           input.roleAssessmentId,
         );
-        if (hosted.roleId !== target.lead.roleId) {
+        if (hosted.roleId !== target.roleCandidate.roleId) {
           throw new RoleAssessmentNotOnRoleError();
         }
         if (hosted.status !== RoleAssessmentStatus.Active) {
@@ -549,7 +549,7 @@ export function buildActionTools({
           .from(assessment)
           .where(
             and(
-              eq(assessment.candidateProfileId, target.lead.candidateProfileId),
+              eq(assessment.candidateProfileId, target.roleCandidate.candidateProfileId),
               eq(assessment.roleAssessmentId, hosted.id),
               notInArray(assessment.status, [...ASSESSMENT_TERMINAL_STATUSES]),
             ),
@@ -561,7 +561,7 @@ export function buildActionTools({
           callId: context.callId,
           input: {
             kind: CopilotActionKind.IssueAssessment,
-            leadId: input.leadId,
+            roleCandidateId: input.roleCandidateId,
             roleAssessmentId: hosted.id,
             expiresInDays,
             dueInDays: input.dueInDays,

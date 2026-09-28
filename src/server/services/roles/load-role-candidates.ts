@@ -1,16 +1,16 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT } from "@/lib/constants/search-terminal";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleNotFoundError } from "@/lib/errors/roles";
-import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
+import { toRoleCandidateStatus } from "@/lib/helpers/role-candidates/to-role-candidate-status";
 import { rankLanguagesByFrequency } from "@/lib/helpers/search/rank-languages-by-frequency";
-import type { LeadCandidateSummary } from "@/lib/types/leads";
+import type { RoleCandidatePerson } from "@/lib/types/role-candidates";
 import type { RoleCandidate, RoleCandidates } from "@/lib/types/roles";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { assessment, lead } from "@/server/db/schema";
+import { assessment, roleCandidate } from "@/server/db/schema";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import { readLeadCandidateSummaries } from "@/server/services/leads/helpers";
+import { readRoleCandidatePeople } from "@/server/services/role-candidates/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import {
   findRoleForOrganization,
@@ -34,10 +34,10 @@ type LoadRoleCandidatesInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Every lead whatever its decision, so the page can switch decision tabs in the
+// Every role candidate whatever its decision, so the page can switch decision tabs in the
 // browser without a round trip.
 // An archived role assessment only exists because it has attempts, but those
-// can go with their lead, so one left with none on this role is dropped.
+// can go with their role candidate, so one left with none on this role is dropped.
 /** One role with its assessments, every candidate it holds and the attempts sent to each. */
 export async function loadRoleCandidates({
   organizationId,
@@ -58,22 +58,22 @@ export async function loadRoleCandidates({
   });
   if (!row) throw new RoleNotFoundError();
 
-  const leadRows = await database
+  const roleCandidateRows = await database
     .select({
-      leadId: lead.id,
-      candidateProfileId: lead.candidateProfileId,
-      status: lead.status,
-      createdAt: lead.createdAt,
-      updatedAt: lead.updatedAt,
+      roleCandidateId: roleCandidate.id,
+      candidateProfileId: roleCandidate.candidateProfileId,
+      status: roleCandidate.status,
+      createdAt: roleCandidate.createdAt,
+      updatedAt: roleCandidate.updatedAt,
     })
-    .from(lead)
-    .where(eq(lead.roleId, roleId))
-    .orderBy(desc(lead.createdAt));
+    .from(roleCandidate)
+    .where(eq(roleCandidate.roleId, roleId))
+    .orderBy(desc(roleCandidate.createdAt));
 
-  const leadIds = leadRows.map((entry) => entry.leadId);
-  const candidateProfileIds = leadRows.map((entry) => entry.candidateProfileId);
+  const roleCandidateIds = roleCandidateRows.map((entry) => entry.roleCandidateId);
+  const candidateProfileIds = roleCandidateRows.map((entry) => entry.candidateProfileId);
   const [candidates, activity, roleAssessments, assessmentRows] = await Promise.all([
-    readLeadCandidateSummaries({ candidateProfileIds, database }),
+    readRoleCandidatePeople({ candidateProfileIds, database }),
     loadCandidateActivity({ candidateProfileIds }),
     readRoleAssessments({
       organizationId,
@@ -81,12 +81,12 @@ export async function loadRoleCandidates({
       includeArchived: true,
       database,
     }),
-    leadIds.length === 0
+    roleCandidateIds.length === 0
       ? Promise.resolve([])
       : database
           .select()
           .from(assessment)
-          .where(inArray(assessment.leadId, leadIds))
+          .where(inArray(assessment.roleCandidateId, roleCandidateIds))
           .orderBy(desc(assessment.updatedAt)),
   ]);
   const assessments = await readAssessmentSummaries({
@@ -95,10 +95,10 @@ export async function loadRoleCandidates({
   });
   const attemptedIds = new Set(assessmentRows.map((entry) => entry.roleAssessmentId));
 
-  const candidateById = new Map<string, LeadCandidateSummary>(
+  const candidateById = new Map<string, RoleCandidatePerson>(
     candidates.map((candidate) => [candidate.candidateProfileId, candidate]),
   );
-  const assessmentsByLeadId = Map.groupBy(assessments, (entry) => entry.leadId);
+  const assessmentsByRoleCandidateId = Map.groupBy(assessments, (entry) => entry.roleCandidateId);
   const languageListsByCandidate = activity.reduce(
     (lists, window) =>
       lists.set(window.candidateProfileId, [
@@ -108,22 +108,22 @@ export async function loadRoleCandidates({
     new Map<string, string[][]>(),
   );
 
-  const roleCandidates = leadRows.flatMap((entry): RoleCandidate[] => {
+  const roleCandidates = roleCandidateRows.flatMap((entry): RoleCandidate[] => {
     const candidate = candidateById.get(entry.candidateProfileId);
-    // A lead whose candidate row has gone is unrenderable rather than an error:
-    // the cascade removes the lead too, and this only spans the race.
+    // A role candidate whose candidate row has gone is unrenderable rather than an error:
+    // the cascade removes the role candidate too, and this only spans the race.
     if (!candidate) return [];
 
     return [
       {
-        leadId: entry.leadId,
+        roleCandidateId: entry.roleCandidateId,
         candidate,
         languages: rankLanguagesByFrequency({
           languageLists: languageListsByCandidate.get(entry.candidateProfileId) ?? [],
           limit: SEARCH_CANDIDATE_CARD_LANGUAGE_LIMIT,
         }),
-        status: toLeadStatus(entry.status),
-        assessments: assessmentsByLeadId.get(entry.leadId) ?? [],
+        status: toRoleCandidateStatus(entry.status),
+        assessments: assessmentsByRoleCandidateId.get(entry.roleCandidateId) ?? [],
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
       },
@@ -133,8 +133,8 @@ export async function loadRoleCandidates({
   return {
     role: toRoleSummary({
       row,
-      activeLeadCount: roleCandidates.filter(
-        (entry) => entry.status === LeadStatus.Active,
+      activeCandidateCount: roleCandidates.filter(
+        (entry) => entry.status === RoleCandidateStatus.Active,
       ).length,
     }),
     roleAssessments: roleAssessments.filter(

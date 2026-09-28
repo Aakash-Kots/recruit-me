@@ -101,7 +101,7 @@ describe("buildRoleGridRows", () => {
   });
 
   test("keeps the candidate's own fields on the row", () => {
-    const candidate = buildRoleCandidate({ leadId: "lead-9" });
+    const candidate = buildRoleCandidate({ roleCandidateId: "role-candidate-9" });
     const [row] = buildRoleGridRows({
       roleAssessments: [],
       candidates: [candidate],

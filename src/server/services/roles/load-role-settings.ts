@@ -1,9 +1,9 @@
 import { and, count, eq } from "drizzle-orm";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import type { RoleSettings } from "@/lib/types/roles";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead } from "@/server/db/schema";
+import { roleCandidate } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import {
   findRoleForOrganization,
@@ -46,11 +46,11 @@ export async function loadRoleSettings({
   });
   if (!row) throw new RoleNotFoundError();
 
-  const [[activeLeads], roleAssessments] = await Promise.all([
+  const [[activeRoleCandidates], roleAssessments] = await Promise.all([
     database
       .select({ total: count() })
-      .from(lead)
-      .where(and(eq(lead.roleId, roleId), eq(lead.status, LeadStatus.Active))),
+      .from(roleCandidate)
+      .where(and(eq(roleCandidate.roleId, roleId), eq(roleCandidate.status, RoleCandidateStatus.Active))),
     readRoleAssessments({
       organizationId,
       roleIds: [roleId],
@@ -60,7 +60,7 @@ export async function loadRoleSettings({
   ]);
 
   return {
-    role: toRoleSummary({ row, activeLeadCount: activeLeads?.total ?? 0 }),
+    role: toRoleSummary({ row, activeCandidateCount: activeRoleCandidates?.total ?? 0 }),
     roleAssessments,
   };
 }

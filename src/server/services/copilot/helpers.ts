@@ -64,7 +64,7 @@ import {
   candidateProfile,
   copilotAction,
   copilotThread,
-  lead,
+  roleCandidate,
   role,
   roleAssessment,
   user,
@@ -149,7 +149,7 @@ function toContainsPattern(query: string): string {
 }
 
 // An assessment is named after its candidate and title, so it matches on either;
-// candidates without an account are excluded, as they are on every lead surface.
+// candidates without an account are excluded, as they are on every role candidate surface.
 /** A workspace's assessments matching a filter, most recently updated first. */
 async function findCopilotAssessments({
   organizationId,
@@ -189,8 +189,8 @@ async function findCopilotAssessments({
 }
 
 // Candidate profiles are platform-wide; a workspace only owns the ones it holds a
-// lead on, so the lead is the join that scopes them, deduped across roles.
-/** A workspace's candidates matching a filter, most recently touched lead first. */
+// role candidate on, so the role candidate is the join that scopes them, deduped across roles.
+/** A workspace's candidates matching a filter, most recently touched role candidate first. */
 async function findCopilotCandidates({
   organizationId,
   filter,
@@ -201,7 +201,7 @@ async function findCopilotCandidates({
     "ids" in filter
       ? inArray(candidateProfile.id, [...filter.ids])
       : ilike(user.name, toContainsPattern(filter.query));
-  const lastTouchedAt = max(lead.updatedAt);
+  const lastTouchedAt = max(roleCandidate.updatedAt);
   const rows = await database
     .select({
       id: candidateProfile.id,
@@ -209,10 +209,10 @@ async function findCopilotCandidates({
       headline: candidateProfile.headline,
       lastTouchedAt,
     })
-    .from(lead)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
+    .from(roleCandidate)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
     .innerJoin(user, eq(user.id, candidateProfile.userId))
-    .where(and(eq(lead.organizationId, organizationId), match))
+    .where(and(eq(roleCandidate.organizationId, organizationId), match))
     .groupBy(candidateProfile.id, user.name, candidateProfile.headline)
     .orderBy(desc(lastTouchedAt))
     .limit(limit);
@@ -226,10 +226,10 @@ async function findCopilotCandidates({
   }));
 }
 
-// A lead is a candidate in one role, so it is named for the candidate and told
+// A role candidate is a candidate in one role, so it is named for the candidate and told
 // apart by its role; it matches on the candidate's name.
-/** A workspace's leads matching a filter, most recently updated first. */
-async function findCopilotLeads({
+/** A workspace's role candidates matching a filter, most recently updated first. */
+async function findCopilotRoleCandidates({
   organizationId,
   filter,
   limit,
@@ -237,25 +237,25 @@ async function findCopilotLeads({
 }: FindCopilotEntitiesOfKindInput): Promise<CopilotEntityMatch[]> {
   const match: SQL =
     "ids" in filter
-      ? inArray(lead.id, [...filter.ids])
+      ? inArray(roleCandidate.id, [...filter.ids])
       : ilike(user.name, toContainsPattern(filter.query));
   const rows = await database
     .select({
-      id: lead.id,
+      id: roleCandidate.id,
       candidateName: user.name,
       roleName: role.name,
-      updatedAt: lead.updatedAt,
+      updatedAt: roleCandidate.updatedAt,
     })
-    .from(lead)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
+    .from(roleCandidate)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
     .innerJoin(user, eq(user.id, candidateProfile.userId))
-    .innerJoin(role, eq(role.id, lead.roleId))
-    .where(and(eq(lead.organizationId, organizationId), match))
-    .orderBy(desc(lead.updatedAt))
+    .innerJoin(role, eq(role.id, roleCandidate.roleId))
+    .where(and(eq(roleCandidate.organizationId, organizationId), match))
+    .orderBy(desc(roleCandidate.updatedAt))
     .limit(limit);
 
   return rows.map((row) => ({
-    kind: CopilotEntityKind.Lead,
+    kind: CopilotEntityKind.RoleCandidate,
     id: row.id,
     label: row.candidateName,
     sublabel: row.roleName,
@@ -264,7 +264,7 @@ async function findCopilotLeads({
 }
 
 // A role assessment belongs to one role, so it is told apart by its role, the
-// way a lead is; archived ones still match so a pinned one keeps resolving.
+// way a role candidate is; archived ones still match so a pinned one keeps resolving.
 /** A workspace's role assessments matching a filter, most recently updated first. */
 async function findCopilotRoleAssessments({
   organizationId,
@@ -427,8 +427,8 @@ export async function findCopilotEntities({
       return findCopilotCandidates(input);
     case CopilotEntityKind.Role:
       return findCopilotRoles(input);
-    case CopilotEntityKind.Lead:
-      return findCopilotLeads(input);
+    case CopilotEntityKind.RoleCandidate:
+      return findCopilotRoleCandidates(input);
     case CopilotEntityKind.RoleAssessment:
       return findCopilotRoleAssessments(input);
   }

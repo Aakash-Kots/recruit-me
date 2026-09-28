@@ -169,7 +169,9 @@ export enum DashboardAudience {
 // Mirrors the `assessment_invitation_resolution` pgEnum in schema.ts.
 /** How an invitation's recipient became this candidate's user. */
 export enum AssessmentInvitationResolution {
-  Lead = "lead",
+  RoleCandidate = "role_candidate",
+  EmailUser = "email_user",
+  EmailGuest = "email_guest",
 }
 
 // TS-only: derived from an assessment's status and its two deadlines, never stored.
@@ -291,11 +293,11 @@ export enum IssueAssessmentTrigger {
   Inline = "inline",
 }
 
-// TS-only: a lead already exists on the lead and person pages and the grid;
+// TS-only: a role candidate already exists on the role candidate and person pages and the grid;
 // from search the role may not hold the candidate yet.
-/** What an assessment is issued against: an existing lead, or a role and candidate. */
+/** What an assessment is issued against: an existing role candidate, or a role and candidate. */
 export enum IssueAssessmentTargetKind {
-  Lead = "lead",
+  RoleCandidate = "role_candidate",
   Role = "role",
 }
 

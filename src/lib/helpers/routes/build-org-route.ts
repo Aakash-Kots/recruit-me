@@ -42,9 +42,9 @@ type BuildOrgRoleRouteInput = {
   view?: RoleView;
 };
 
-type BuildOrgLeadRouteInput = {
+type BuildOrgRoleCandidateRouteInput = {
   slug: string;
-  leadId: string;
+  roleCandidateId: string;
 };
 
 type BuildOrgCandidateRouteInput = {
@@ -123,14 +123,14 @@ export function buildOrgRoleRoute({
   return view === undefined ? board : `${board}/${view}`;
 }
 
-// Leads sit beside roles rather than under one, so a lead keeps its URL
+// Role candidates sit beside roles rather than under one, so a role candidate keeps its URL
 // when its role's stages are rewritten around it.
-/** The path of one lead's page. */
-export function buildOrgLeadRoute({
+/** The path of one role candidate's page. */
+export function buildOrgRoleCandidateRoute({
   slug,
-  leadId,
-}: BuildOrgLeadRouteInput): string {
-  return `${buildOrgRoute({ slug, section: OrgSection.Leads })}/${encodeURIComponent(leadId)}`;
+  roleCandidateId,
+}: BuildOrgRoleCandidateRouteInput): string {
+  return `${buildOrgRoute({ slug, section: OrgSection.RoleCandidates })}/${encodeURIComponent(roleCandidateId)}`;
 }
 
 /** The path of one tracked candidate's page, optionally opened on one of their assessments. */

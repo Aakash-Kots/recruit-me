@@ -27,7 +27,7 @@ export const metadata: Metadata = { title: "Candidates · recruit-me" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** Everyone the workspace holds a lead on, one row per person. */
+/** Everyone the workspace holds a role candidate on, one row per person. */
 export default async function CandidatesPage({
   params,
   searchParams,

@@ -29,7 +29,7 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
-import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { StoredEvalDimension, StoredEvalFinding } from "@/lib/types/assessment-evals";
@@ -39,7 +39,7 @@ import {
   assessmentEvalRun,
   assessmentInvitation,
   candidateProfile,
-  lead,
+  roleCandidate,
   member,
   organization,
   role,
@@ -101,7 +101,7 @@ type SeedContext = {
 type SeededCandidate = {
   profileId: string;
   email: string;
-  leadId: string;
+  roleCandidateId: string;
 };
 
 type SeedBriefInput = {
@@ -381,7 +381,7 @@ function buildEvalRuns({
 
 /** Delete every candidate and role an earlier seed run wrote into the workspace. */
 async function resetSeed(organizationId: string): Promise<void> {
-  // Candidates first: their profiles cascade to leads, assessments, invitations
+  // Candidates first: their profiles cascade to role candidates, assessments, invitations
   // and eval runs, which frees the role assessments (restrict) to cascade with their role.
   const seededUsers = await db
     .delete(user)
@@ -396,7 +396,7 @@ async function resetSeed(organizationId: string): Promise<void> {
   );
 }
 
-/** The candidates' users, profiles and leads on one role. */
+/** The candidates' users, profiles and role candidates on one role. */
 async function seedCandidates(
   context: SeedContext,
   roleId: string,
@@ -420,23 +420,23 @@ async function seedCandidates(
   }));
   await db.insert(candidateProfile).values(profiles);
 
-  const leads = profiles.map((profile, index) => ({
+  const roleCandidates = profiles.map((profile, index) => ({
     id: crypto.randomUUID(),
     organizationId: context.organizationId,
     roleId,
     candidateProfileId: profile.id,
-    status: LeadStatus.Active,
-    source: LeadSource.Manual,
+    status: RoleCandidateStatus.Active,
+    source: RoleCandidateSource.Manual,
     ownerUserId: context.ownerUserId,
     createdByUserId: context.ownerUserId,
     createdAt: new Date(context.now.getTime() - (30 - index) * DAY_MS),
   }));
-  await db.insert(lead).values(leads);
+  await db.insert(roleCandidate).values(roleCandidates);
 
   return profiles.map((profile, index) => ({
     profileId: profile.id,
     email: users[index]?.email ?? "",
-    leadId: leads[index]?.id ?? "",
+    roleCandidateId: roleCandidates[index]?.id ?? "",
   }));
 }
 
@@ -532,7 +532,7 @@ async function seedBrief({
       insert: {
         id,
         organizationId: context.organizationId,
-        leadId: candidate.leadId,
+        roleCandidateId: candidate.roleCandidateId,
         candidateProfileId: candidate.profileId,
         roleAssessmentId: roleAssessmentRow.id,
         roleAssessmentVersion: outcome.briefVersion,
@@ -566,7 +566,7 @@ async function seedBrief({
       assessmentId: row.id,
       organizationId: context.organizationId,
       recipientEmail: row.candidate.email,
-      resolution: AssessmentInvitationResolution.Lead,
+      resolution: AssessmentInvitationResolution.RoleCandidate,
       timeZone: SEED_TIME_ZONE,
       expiresAt: new Date(row.insert.invitedAt.getTime() + TAKE_HOME_DEADLINE_DAYS * DAY_MS),
     })),

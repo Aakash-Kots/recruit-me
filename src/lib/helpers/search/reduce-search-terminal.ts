@@ -186,7 +186,7 @@ function reduceStreamMessage(
         ordinal: message.ordinal,
         runIndex: state.runIndex,
         result: message.result,
-        leads: message.leads,
+        roleCandidates: message.roleCandidates,
       };
 
       return state.lines.some((existing) => existing.id === id)
@@ -353,21 +353,21 @@ export function reduceSearchTerminal(
       return toggleEvidence(state, dispatch.lineId);
 
     // Set on the line the card was rendered from rather than refetched. Sending
-    // to a role that already holds them reuses that lead, so it is replaced.
-    case TerminalDispatchKind.AddLead:
+    // to a role that already holds them reuses that role candidate, so it is replaced.
+    case TerminalDispatchKind.AddRoleCandidate:
       return {
         ...state,
         lines: state.lines.map((line) =>
           line.id === dispatch.lineId && line.kind === TerminalLineKind.Result
             ? {
                 ...line,
-                leads: line.leads.some(
-                  (lead) => lead.leadId === dispatch.lead.leadId,
+                roleCandidates: line.roleCandidates.some(
+                  (roleCandidate) => roleCandidate.roleCandidateId === dispatch.roleCandidate.roleCandidateId,
                 )
-                  ? line.leads.map((lead) =>
-                      lead.leadId === dispatch.lead.leadId ? dispatch.lead : lead,
+                  ? line.roleCandidates.map((roleCandidate) =>
+                      roleCandidate.roleCandidateId === dispatch.roleCandidate.roleCandidateId ? dispatch.roleCandidate : roleCandidate,
                     )
-                  : [...line.leads, dispatch.lead],
+                  : [...line.roleCandidates, dispatch.roleCandidate],
               }
             : line,
         ),

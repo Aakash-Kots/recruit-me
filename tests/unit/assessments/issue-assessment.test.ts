@@ -23,13 +23,13 @@ import {
 
 const {
   assertOrganizationRoleMock,
-  findLeadForOrganizationMock,
+  findRoleCandidateForOrganizationMock,
   findRoleForOrganizationMock,
   lockRoleAssessmentForOrganizationMock,
   readAssessmentSummariesMock,
 } = vi.hoisted(() => ({
   assertOrganizationRoleMock: vi.fn(),
-  findLeadForOrganizationMock: vi.fn(),
+  findRoleCandidateForOrganizationMock: vi.fn(),
   findRoleForOrganizationMock: vi.fn(),
   lockRoleAssessmentForOrganizationMock: vi.fn(),
   readAssessmentSummariesMock: vi.fn(),
@@ -39,8 +39,8 @@ vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/organizations/assert-organization-role", () => ({
   assertOrganizationRole: assertOrganizationRoleMock,
 }));
-vi.mock("@/server/services/leads/helpers", () => ({
-  findLeadForOrganization: findLeadForOrganizationMock,
+vi.mock("@/server/services/role-candidates/helpers", () => ({
+  findRoleCandidateForOrganization: findRoleCandidateForOrganizationMock,
 }));
 vi.mock("@/server/services/roles/helpers", () => ({
   findRoleForOrganization: findRoleForOrganizationMock,
@@ -96,7 +96,7 @@ function issue({ dueAt }: IssueInput) {
   const result = issueAssessment({
     organizationId: "org_1",
     actorUserId: "usr_manager",
-    leadId: "lead_1",
+    roleCandidateId: "role_candidate_1",
     roleAssessmentId: ROLE_ASSESSMENT_ID,
     dueAt,
     invitationExpiresAt: addDays(new Date(), 7),
@@ -117,7 +117,7 @@ function insertsOf(queries: RecordedQuery[]): RecordedQuery[] {
 describe("issueAssessment", () => {
   beforeEach(() => {
     assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
-    findLeadForOrganizationMock
+    findRoleCandidateForOrganizationMock
       .mockReset()
       .mockResolvedValue({ roleId: ROLE_ID, candidateProfileId: "prof_1" });
     findRoleForOrganizationMock
@@ -164,7 +164,7 @@ describe("issueAssessment", () => {
     const [attempt, invitation] = insertsOf(queries());
     expect(attempt?.values).toEqual([
       expect.objectContaining({
-        leadId: "lead_1",
+        roleCandidateId: "role_candidate_1",
         roleAssessmentId: ROLE_ASSESSMENT_ID,
         roleAssessmentVersion: 2,
         environment: AssessmentEnvironment.Workbench,

@@ -49,16 +49,16 @@ const BREADCRUMB_FIVE_ITEMS: BreadcrumbItem[] = [
   { label: "northwind", href: "/org/northwind" },
   { label: "Roles", href: "/org/northwind/roles" },
   { label: "Backend Engineers", href: "/org/northwind/roles/backend" },
-  { label: "Ada Lovelace", href: "/org/northwind/leads/ada" },
+  { label: "Ada Lovelace", href: "/org/northwind/role-candidates/ada" },
   { label: "Assessment", href: null },
 ];
 
 const TIMELINE_EVENT_FIXTURES: readonly KitTimelineEventFixture[] = [
-  { tone: StatusTone.Green, icon: CheckCircle, occurredAt: new Date("2026-09-01T10:00:00Z"), children: "Lead created" },
+  { tone: StatusTone.Green, icon: CheckCircle, occurredAt: new Date("2026-09-01T10:00:00Z"), children: "Candidate added" },
   { tone: StatusTone.Amber, icon: Clock, occurredAt: new Date("2026-09-02T10:00:00Z"), children: "Assessment invited" },
   { tone: StatusTone.Purple, icon: Trophy, occurredAt: new Date("2026-09-05T10:00:00Z"), children: "Moved to Offer" },
   { tone: StatusTone.Red, icon: XCircle, occurredAt: new Date("2026-09-06T10:00:00Z"), children: "Declined the offer" },
-  { tone: StatusTone.Gray, icon: Circle, occurredAt: new Date("2026-09-07T10:00:00Z"), children: "Lead withdrawn" },
+  { tone: StatusTone.Gray, icon: Circle, occurredAt: new Date("2026-09-07T10:00:00Z"), children: "Candidate withdrawn" },
 ];
 
 // /////////////////////////////////////////////
@@ -132,7 +132,7 @@ export function KitTimelineSection() {
           <span className="text-sm">Backend engineer</span>
         </MetadataSection>
         <MetadataSection
-          title="Lead"
+          title="Candidate"
           action={
             <Link href="#" className="text-xs text-primary hover:underline">
               Manage

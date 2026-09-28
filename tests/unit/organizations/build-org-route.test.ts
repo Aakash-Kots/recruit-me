@@ -6,7 +6,7 @@ import {
   buildOrgCandidateRoute,
   buildOrgInvitationRoute,
   buildOrgJoinRoute,
-  buildOrgLeadRoute,
+  buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
   buildOrgRoleRoute,
   buildOrgRoute,
@@ -90,16 +90,16 @@ describe("buildOrgRoleRoute", () => {
   });
 });
 
-describe("buildOrgLeadRoute", () => {
-  test("nests the lead id under the workspace leads prefix", () => {
-    expect(buildOrgLeadRoute({ slug: "acme", leadId: "ld-1" })).toBe(
-      "/org/acme/leads/ld-1",
+describe("buildOrgRoleCandidateRoute", () => {
+  test("nests the role candidate id under the workspace role candidates prefix", () => {
+    expect(buildOrgRoleCandidateRoute({ slug: "acme", roleCandidateId: "ld-1" })).toBe(
+      "/org/acme/role-candidates/ld-1",
     );
   });
 
-  test("escapes the lead id so it survives as one segment", () => {
-    expect(buildOrgLeadRoute({ slug: "acme", leadId: "a/b" })).toBe(
-      "/org/acme/leads/a%2Fb",
+  test("escapes the role candidate id so it survives as one segment", () => {
+    expect(buildOrgRoleCandidateRoute({ slug: "acme", roleCandidateId: "a/b" })).toBe(
+      "/org/acme/role-candidates/a%2Fb",
     );
   });
 });

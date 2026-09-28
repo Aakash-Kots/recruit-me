@@ -7,7 +7,7 @@ import {
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 
@@ -26,23 +26,23 @@ describe("buildCopilotActionRetryPrompt", () => {
   test("a hiring decision names the new status in lower case", () => {
     expect(
       buildCopilotActionRetryPrompt({
-        kind: CopilotActionKind.SetLeadStatus,
+        kind: CopilotActionKind.SetRoleCandidateStatus,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        fromStatus: LeadStatus.Active,
-        toStatus: LeadStatus.Rejected,
+        fromStatus: RoleCandidateStatus.Active,
+        toStatus: RoleCandidateStatus.Rejected,
       }),
     ).toBe("Mark Priya Shah as rejected on Backend Engineer");
   });
 
-  test("returning a lead to active reads as a reopen", () => {
+  test("returning a role candidate to active reads as a reopen", () => {
     expect(
       buildCopilotActionRetryPrompt({
-        kind: CopilotActionKind.SetLeadStatus,
+        kind: CopilotActionKind.SetRoleCandidateStatus,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        fromStatus: LeadStatus.Withdrawn,
-        toStatus: LeadStatus.Active,
+        fromStatus: RoleCandidateStatus.Withdrawn,
+        toStatus: RoleCandidateStatus.Active,
       }),
     ).toBe("Reopen Priya Shah on Backend Engineer");
   });
@@ -50,7 +50,7 @@ describe("buildCopilotActionRetryPrompt", () => {
   test("a note carries its body", () => {
     expect(
       buildCopilotActionRetryPrompt({
-        kind: CopilotActionKind.AddLeadNote,
+        kind: CopilotActionKind.AddRoleCandidateNote,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
         body: "Strong on systems design.",
@@ -78,7 +78,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         kind: CopilotActionKind.ShortlistCandidate,
         candidateName: CANDIDATE_NAME,
         roleName: ROLE_NAME,
-        otherLeads: [],
+        otherRoleCandidates: [],
       }),
     ).toBe("Shortlist Priya Shah into Backend Engineer");
   });

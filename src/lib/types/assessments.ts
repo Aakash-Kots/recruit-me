@@ -76,10 +76,10 @@ export type AssessmentRepositoryView = {
   status: AssessmentRepositoryStatus;
 };
 
-/** One assessment as the business list and lead timeline render it. */
+/** One assessment as the business list and role candidate timeline render it. */
 export type AssessmentSummary = {
   id: string;
-  leadId: string;
+  roleCandidateId: string;
   status: AssessmentStatus;
   /** The role assessment this attempt was issued from. */
   roleAssessmentId: string;
@@ -109,7 +109,7 @@ export type AssessmentSummary = {
 /** Everything the business assessment detail page reads. */
 export type AssessmentBusinessDetail = {
   id: string;
-  leadId: string;
+  roleCandidateId: string;
   candidateProfileId: string;
   status: AssessmentStatus;
   roleAssessmentId: string;
@@ -142,7 +142,7 @@ export type AssessmentBusinessDetail = {
   invitation: AssessmentInvitationView | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** The role the lead sits in. */
+  /** The role the role candidate sits in. */
   roleId: string;
   roleName: string;
 };
@@ -300,7 +300,7 @@ export type AssessmentCandidateSummary = {
   invitedAt: Date;
 };
 
-// Never carries anything from the workspace side: not the lead, the stage,
+// Never carries anything from the workspace side: not the role candidate, the stage,
 // notes, or any score.
 /** Everything the candidate assessment page reads. */
 export type AssessmentCandidateDetail = {

@@ -70,8 +70,8 @@ function proposal(
 ): CopilotToolMessageView {
   return {
     ...tool(ordinal),
-    name: CopilotToolName.AddLeadNote,
-    args: { leadId: "lead_1", body: "Strong on systems design." },
+    name: CopilotToolName.AddRoleCandidateNote,
+    args: { roleCandidateId: "role_candidate_1", body: "Strong on systems design." },
     isError: action === null,
     action,
   };
@@ -83,7 +83,7 @@ function noteAction(callId: string): CopilotActionView {
     callId,
     status: CopilotActionStatus.Pending,
     preview: {
-      kind: CopilotActionKind.AddLeadNote,
+      kind: CopilotActionKind.AddRoleCandidateNote,
       candidateName: "Priya Shah",
       roleName: "Backend Engineer",
       body: "Strong on systems design.",

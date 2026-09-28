@@ -67,7 +67,7 @@ function RoleCard({ orgSlug, role }: RoleCardProps) {
           </div>
         </div>
         <div className="text-muted-foreground border-t px-4 py-2.5 text-xs">
-          {pluralize(role.activeLeadCount, "active lead")} · Created{" "}
+          {pluralize(role.activeCandidateCount, "active candidate")} · Created{" "}
           {formatCalendarDate(role.createdAt)}
         </div>
       </Card>
@@ -79,7 +79,7 @@ function RoleCard({ orgSlug, role }: RoleCardProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// Open roles lead and closed ones trail, each keeping the newest-first order
+// Open roles role candidate and closed ones trail, each keeping the newest-first order
 // they were loaded in, so closing one moves it out of the way without a tab.
 /** Every role as a card, narrowed by a search over name, description and category. */
 export function RoleCardGrid({

@@ -34,7 +34,7 @@ export async function AssessmentsPanel({ orgSlug }: AssessmentsPanelProps) {
         <EmptyState
           icon={PaperPlaneTilt}
           title="No assessments yet"
-          description="Issue a brief to a lead from their page to invite them to an assessment. It will appear here once you do."
+          description="Issue a brief to a candidate from their page to invite them to an assessment. It will appear here once you do."
           placement={EmptyStatePlacement.InBox}
         />
       </ListBox>

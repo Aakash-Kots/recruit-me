@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import type { CopilotEntityRef } from "@/lib/schemas";
-import { assessment, lead, role } from "@/server/db/schema";
+import { assessment, roleCandidate, role } from "@/server/db/schema";
 import { resolveCopilotFocus } from "@/server/services/copilot/resolve-copilot-focus";
 import {
   fakeCopilotDatabase,
@@ -30,7 +30,7 @@ const OWNED_ROWS = new Map<unknown, unknown[]>([
     ],
   ],
   [
-    lead,
+    roleCandidate,
     [
       {
         id: "prof_1",

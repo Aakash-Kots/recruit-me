@@ -9,8 +9,8 @@ import type { WorkspaceContext } from "@/lib/types/organizations";
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Leads have no nav item of their own; they are reached from a role, so a
-// lead page keeps Roles highlighted. Briefs live under Assessments. Search is
+// Role candidates have no nav item of their own; they are reached from a role, so a
+// role candidate page keeps Roles highlighted. Briefs live under Assessments. Search is
 // a side tool rather than a section, so it gets its own group. Members can only
 // open the Members tab of Settings, so their link goes straight there.
 /** The workspace side's sidebar nav for this viewer, in display order. */
@@ -48,7 +48,7 @@ export function buildWorkspaceNavGroups(
             type: AppNavMatch.Prefix,
             prefixes: [
               rolesRoute,
-              buildOrgRoute({ slug, section: OrgSection.Leads }),
+              buildOrgRoute({ slug, section: OrgSection.RoleCandidates }),
             ],
           },
         },

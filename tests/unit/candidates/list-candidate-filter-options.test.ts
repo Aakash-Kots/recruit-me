@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { CandidateLeadScope } from "@/lib/enums/candidates";
-import { LeadStatus } from "@/lib/enums/leads";
+import { CandidateRoleScope } from "@/lib/enums/candidates";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { listCandidateFilterOptions } from "@/lib/helpers/candidates/list-candidate-filter-options";
 import {
-  buildLead,
+  buildRoleCandidate,
   buildWorkspaceCandidate,
 } from "./_build-workspace-candidate";
 
@@ -15,20 +15,20 @@ const CANDIDATES = [
   buildWorkspaceCandidate({
     id: "ada",
     name: "Ada Lovelace",
-    leads: [
-      buildLead({ leadId: "ada-1", roleName: "Platform" }),
-      buildLead({ leadId: "ada-2", roleName: "Backend", status: LeadStatus.Hired }),
+    roleCandidates: [
+      buildRoleCandidate({ roleCandidateId: "ada-1", roleName: "Platform" }),
+      buildRoleCandidate({ roleCandidateId: "ada-2", roleName: "Backend", status: RoleCandidateStatus.Hired }),
     ],
   }),
   buildWorkspaceCandidate({
     id: "grace",
     name: "Grace Hopper",
-    leads: [
-      buildLead({ leadId: "grace-1", roleName: "Backend" }),
-      buildLead({
-        leadId: "grace-2",
+    roleCandidates: [
+      buildRoleCandidate({ roleCandidateId: "grace-1", roleName: "Backend" }),
+      buildRoleCandidate({
+        roleCandidateId: "grace-2",
         roleName: "Design",
-        status: LeadStatus.Rejected,
+        status: RoleCandidateStatus.Rejected,
       }),
     ],
   }),
@@ -39,36 +39,36 @@ const CANDIDATES = [
 // /////////////////////////////////////////////
 
 describe("listCandidateFilterOptions", () => {
-  test("lists each role in scope once by name, and the decisions present in LeadStatus order", () => {
+  test("lists each role in scope once by name, and the decisions present in RoleCandidateStatus order", () => {
     expect(
       listCandidateFilterOptions({
         candidates: CANDIDATES,
-        scope: CandidateLeadScope.Active,
+        scope: CandidateRoleScope.Active,
         selectedRoleTokens: [],
       }),
     ).toEqual({
       roleNames: ["Backend", "Platform"],
-      statuses: [LeadStatus.Active],
+      statuses: [RoleCandidateStatus.Active],
     });
   });
 
-  test("the all scope offers roles and decisions that only decided leads carry", () => {
+  test("the all scope offers roles and decisions that only decided role candidates carry", () => {
     const options = listCandidateFilterOptions({
       candidates: CANDIDATES,
-      scope: CandidateLeadScope.All,
+      scope: CandidateRoleScope.All,
       selectedRoleTokens: [],
     });
     expect(options.roleNames).toContain("Design");
-    expect(options.statuses).toEqual([LeadStatus.Active, LeadStatus.Hired, LeadStatus.Rejected]);
+    expect(options.statuses).toEqual([RoleCandidateStatus.Active, RoleCandidateStatus.Hired, RoleCandidateStatus.Rejected]);
   });
 
   test("decisions narrow to the ticked roles", () => {
     expect(
       listCandidateFilterOptions({
         candidates: CANDIDATES,
-        scope: CandidateLeadScope.All,
+        scope: CandidateRoleScope.All,
         selectedRoleTokens: ["backend"],
       }).statuses,
-    ).toEqual([LeadStatus.Active, LeadStatus.Hired]);
+    ).toEqual([RoleCandidateStatus.Active, RoleCandidateStatus.Hired]);
   });
 });

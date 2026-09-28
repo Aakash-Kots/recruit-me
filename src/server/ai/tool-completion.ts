@@ -157,7 +157,7 @@ async function* streamToolTurns<TName extends string>({
     if (turn > 0) yield { kind: ToolCompletionEventKind.RoundStarted };
 
     // OpenRouter walks `models` in order within this one request, so a 429 or 5xx
-    // on the lead model falls through before any token reaches the recruiter.
+    // on the role candidate model falls through before any token reaches the recruiter.
     const body: ToolCompletionBody = {
       model: input.models[0] ?? "",
       models: [...input.models],

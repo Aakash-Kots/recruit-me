@@ -12,7 +12,7 @@ import {
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
-import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
@@ -21,7 +21,7 @@ import {
   CopilotReadOnlyError,
 } from "@/lib/errors/copilot";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { LeadNotFoundError } from "@/lib/errors/leads";
+import { RoleCandidateNotFoundError } from "@/lib/errors/role-candidates";
 import {
   RoleAssessmentNotFoundError,
   RoleNotFoundError,
@@ -37,7 +37,7 @@ import {
   assessment,
   copilotAction,
   copilotThread,
-  lead,
+  roleCandidate,
   member,
   role,
   roleAssessment,
@@ -45,7 +45,7 @@ import {
 import type {
   Assessment,
   CopilotAction,
-  Lead,
+  RoleCandidate,
   Role,
   RoleAssessment,
 } from "@/server/db/types";
@@ -57,10 +57,10 @@ import {
 } from "./_fake-copilot-database";
 
 const {
-  setLeadStatusMock,
-  addLeadNoteMock,
+  setRoleCandidateStatusMock,
+  addRoleCandidateNoteMock,
   createRoleMock,
-  createLeadMock,
+  createRoleCandidateMock,
   issueAssessmentMock,
   updateRoleMock,
   cancelAssessmentMock,
@@ -72,10 +72,10 @@ const {
   updateRoleAssessmentMock,
   setRoleAssessmentStatusMock,
 } = vi.hoisted(() => ({
-  setLeadStatusMock: vi.fn(),
-  addLeadNoteMock: vi.fn(),
+  setRoleCandidateStatusMock: vi.fn(),
+  addRoleCandidateNoteMock: vi.fn(),
   createRoleMock: vi.fn(),
-  createLeadMock: vi.fn(),
+  createRoleCandidateMock: vi.fn(),
   issueAssessmentMock: vi.fn(),
   updateRoleMock: vi.fn(),
   cancelAssessmentMock: vi.fn(),
@@ -89,17 +89,17 @@ const {
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
-vi.mock("@/server/services/leads/set-lead-status", () => ({
-  setLeadStatus: setLeadStatusMock,
+vi.mock("@/server/services/role-candidates/set-role-candidate-status", () => ({
+  setRoleCandidateStatus: setRoleCandidateStatusMock,
 }));
-vi.mock("@/server/services/leads/add-lead-note", () => ({
-  addLeadNote: addLeadNoteMock,
+vi.mock("@/server/services/role-candidates/add-role-candidate-note", () => ({
+  addRoleCandidateNote: addRoleCandidateNoteMock,
 }));
 vi.mock("@/server/services/roles/create-role", () => ({
   createRole: createRoleMock,
 }));
-vi.mock("@/server/services/leads/create-lead", () => ({
-  createLead: createLeadMock,
+vi.mock("@/server/services/role-candidates/create-role-candidate", () => ({
+  createRoleCandidate: createRoleCandidateMock,
 }));
 vi.mock("@/server/services/assessments/issue-assessment", () => ({
   issueAssessment: issueAssessmentMock,
@@ -136,7 +136,7 @@ vi.mock("@/server/services/roles/set-role-assessment-status", () => ({
 /* Types */
 // /////////////////////////////////////////////
 
-type LeadRow = Pick<Lead, "id" | "organizationId" | "roleId" | "status">;
+type RoleCandidateRow = Pick<RoleCandidate, "id" | "organizationId" | "roleId" | "status">;
 
 type RoleRow = Pick<
   Role,
@@ -145,7 +145,7 @@ type RoleRow = Pick<
 
 type AssessmentRow = Pick<
   Assessment,
-  "id" | "organizationId" | "leadId" | "status"
+  "id" | "organizationId" | "roleCandidateId" | "status"
 >;
 
 // What the database answers for one decision; the claim and any later update
@@ -154,7 +154,7 @@ type DecisionScenario = {
   deciderRole?: OrganizationRole;
   threadAuthorId?: string;
   storedActions?: CopilotAction[];
-  leads?: LeadRow[];
+  roleCandidates?: RoleCandidateRow[];
   roles?: RoleRow[];
   assessments?: AssessmentRow[];
   roleAssessments?: RoleAssessment[];
@@ -183,7 +183,7 @@ const THREAD_ID = "thread_1";
 const ACTION_ID = "act_1";
 const ACTOR_ID = "usr_recruiter";
 const OTHER_USER_ID = "usr_other";
-const LEAD_ID = "lead_1";
+const ROLE_CANDIDATE_ID = "role_candidate_1";
 const ROLE_ID = "role_1";
 const ASSESSMENT_ID = "asmt_1";
 const ROLE_ASSESSMENT_ID = "role_assessment_1";
@@ -193,24 +193,24 @@ const PROPOSED_AT = new Date("2026-09-26T11:00:00.000Z");
 const EXPIRES_AT = new Date("2026-09-27T11:00:00.000Z");
 
 const REJECT_INPUT: CopilotActionInput = {
-  kind: CopilotActionKind.SetLeadStatus,
-  leadId: LEAD_ID,
-  status: LeadStatus.Rejected,
+  kind: CopilotActionKind.SetRoleCandidateStatus,
+  roleCandidateId: ROLE_CANDIDATE_ID,
+  status: RoleCandidateStatus.Rejected,
 };
 
 const REJECT_PREVIEW: CopilotActionPreview = {
-  kind: CopilotActionKind.SetLeadStatus,
+  kind: CopilotActionKind.SetRoleCandidateStatus,
   candidateName: "Priya Shah",
   roleName: "Backend Engineer",
-  fromStatus: LeadStatus.Active,
-  toStatus: LeadStatus.Rejected,
+  fromStatus: RoleCandidateStatus.Active,
+  toStatus: RoleCandidateStatus.Rejected,
 };
 
-const ACTIVE_LEAD: LeadRow = {
-  id: LEAD_ID,
+const ACTIVE_ROLE_CANDIDATE: RoleCandidateRow = {
+  id: ROLE_CANDIDATE_ID,
   organizationId: ORGANIZATION_ID,
   roleId: ROLE_ID,
-  status: LeadStatus.Active,
+  status: RoleCandidateStatus.Active,
 };
 
 const DESIGNER_ROLE: RoleRow = {
@@ -240,7 +240,7 @@ const CLOSE_ROLE_PREVIEW: CopilotActionPreview = {
 const IN_PROGRESS_ASSESSMENT: AssessmentRow = {
   id: ASSESSMENT_ID,
   organizationId: ORGANIZATION_ID,
-  leadId: LEAD_ID,
+  roleCandidateId: ROLE_CANDIDATE_ID,
   status: AssessmentStatus.InProgress,
 };
 
@@ -404,7 +404,7 @@ function actionRow(overrides: Partial<CopilotAction> = {}): CopilotAction {
     threadId: THREAD_ID,
     messageId: "msg_tool_1",
     callId: "call_1",
-    kind: CopilotActionKind.SetLeadStatus,
+    kind: CopilotActionKind.SetRoleCandidateStatus,
     status: CopilotActionStatus.Pending,
     input: REJECT_INPUT,
     preview: REJECT_PREVIEW,
@@ -447,7 +447,7 @@ function stageDecision({
   deciderRole = OrganizationRole.Member,
   threadAuthorId = ACTOR_ID,
   storedActions = [],
-  leads = [ACTIVE_LEAD],
+  roleCandidates = [ACTIVE_ROLE_CANDIDATE],
   roles = [],
   assessments = [],
   roleAssessments = [],
@@ -467,7 +467,7 @@ function stageDecision({
       ],
       [copilotThread, [{ createdByUserId: threadAuthorId }]],
       [copilotAction, storedActions],
-      [lead, leads],
+      [roleCandidate, roleCandidates],
       [role, roles],
       [assessment, assessments],
       [roleAssessment, roleAssessments],
@@ -498,10 +498,10 @@ function decide({
 
 function expectNoExecutorRan(): void {
   for (const executor of [
-    setLeadStatusMock,
-    addLeadNoteMock,
+    setRoleCandidateStatusMock,
+    addRoleCandidateNoteMock,
     createRoleMock,
-    createLeadMock,
+    createRoleCandidateMock,
     issueAssessmentMock,
     updateRoleMock,
     cancelAssessmentMock,
@@ -525,10 +525,10 @@ describe("decideCopilotAction", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
-    setLeadStatusMock.mockReset().mockResolvedValue(undefined);
-    addLeadNoteMock.mockReset().mockResolvedValue({ id: "note_1" });
+    setRoleCandidateStatusMock.mockReset().mockResolvedValue(undefined);
+    addRoleCandidateNoteMock.mockReset().mockResolvedValue({ id: "note_1" });
     createRoleMock.mockReset().mockResolvedValue({ id: "role_new" });
-    createLeadMock.mockReset().mockResolvedValue({ leadId: "lead_new" });
+    createRoleCandidateMock.mockReset().mockResolvedValue({ roleCandidateId: "role_candidate_new" });
     issueAssessmentMock.mockReset();
     updateRoleMock.mockReset().mockResolvedValue(undefined);
     cancelAssessmentMock.mockReset().mockResolvedValue(undefined);
@@ -558,7 +558,7 @@ describe("decideCopilotAction", () => {
   describe("confirm", () => {
     test("claims the action, sets the status as the decider inside the transaction and stores the outcome", async () => {
       const settled = claimedRow({
-        outcome: { kind: CopilotActionKind.SetLeadStatus, leadId: LEAD_ID },
+        outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
       });
       const staged = stageDecision({
         updateResults: [[claimedRow()], [settled]],
@@ -569,15 +569,15 @@ describe("decideCopilotAction", () => {
         decision: CopilotActionDecision.Confirm,
       });
 
-      expect(setLeadStatusMock).toHaveBeenCalledTimes(1);
-      expect(setLeadStatusMock).toHaveBeenCalledWith({
+      expect(setRoleCandidateStatusMock).toHaveBeenCalledTimes(1);
+      expect(setRoleCandidateStatusMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
-        leadId: LEAD_ID,
-        status: LeadStatus.Rejected,
+        roleCandidateId: ROLE_CANDIDATE_ID,
+        status: RoleCandidateStatus.Rejected,
         database: staged.fake.database,
       });
-      expect(setLeadStatusMock.mock.calls[0]?.[0].database).not.toBe(
+      expect(setRoleCandidateStatusMock.mock.calls[0]?.[0].database).not.toBe(
         staged.outer,
       );
 
@@ -590,7 +590,7 @@ describe("decideCopilotAction", () => {
         decidedAt: NOW,
       });
       expect(settle?.set).toEqual({
-        outcome: { kind: CopilotActionKind.SetLeadStatus, leadId: LEAD_ID },
+        outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
       });
       expect(renderCondition(settle?.where).params).toEqual([ACTION_ID]);
       expect(staged.fake.transactions).toBe(1);
@@ -614,21 +614,21 @@ describe("decideCopilotAction", () => {
       ]);
     });
 
-    test("sets a lead's status and returns the outcome when the settle returns no row", async () => {
+    test("sets a role candidate's status and returns the outcome when the settle returns no row", async () => {
       const input: CopilotActionInput = {
-        kind: CopilotActionKind.SetLeadStatus,
-        leadId: LEAD_ID,
-        status: LeadStatus.Hired,
+        kind: CopilotActionKind.SetRoleCandidateStatus,
+        roleCandidateId: ROLE_CANDIDATE_ID,
+        status: RoleCandidateStatus.Hired,
       };
       const claimed = claimedRow({
-        kind: CopilotActionKind.SetLeadStatus,
+        kind: CopilotActionKind.SetRoleCandidateStatus,
         input,
         preview: {
-          kind: CopilotActionKind.SetLeadStatus,
+          kind: CopilotActionKind.SetRoleCandidateStatus,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          fromStatus: LeadStatus.Active,
-          toStatus: LeadStatus.Hired,
+          fromStatus: RoleCandidateStatus.Active,
+          toStatus: RoleCandidateStatus.Hired,
         },
       });
       const staged = stageDecision({ updateResults: [[claimed], []] });
@@ -638,31 +638,31 @@ describe("decideCopilotAction", () => {
         decision: CopilotActionDecision.Confirm,
       });
 
-      expect(setLeadStatusMock).toHaveBeenCalledWith({
+      expect(setRoleCandidateStatusMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
-        leadId: LEAD_ID,
-        status: LeadStatus.Hired,
+        roleCandidateId: ROLE_CANDIDATE_ID,
+        status: RoleCandidateStatus.Hired,
         database: staged.fake.database,
       });
       expect(view).toEqual(
         toView({
           ...claimed,
-          outcome: { kind: CopilotActionKind.SetLeadStatus, leadId: LEAD_ID },
+          outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
         }),
       );
     });
 
     test("writes a note in the decider's name and records the note id", async () => {
       const claimed = claimedRow({
-        kind: CopilotActionKind.AddLeadNote,
+        kind: CopilotActionKind.AddRoleCandidateNote,
         input: {
-          kind: CopilotActionKind.AddLeadNote,
-          leadId: LEAD_ID,
+          kind: CopilotActionKind.AddRoleCandidateNote,
+          roleCandidateId: ROLE_CANDIDATE_ID,
           body: "Strong systems answers",
         },
         preview: {
-          kind: CopilotActionKind.AddLeadNote,
+          kind: CopilotActionKind.AddRoleCandidateNote,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
           body: "Strong systems answers",
@@ -675,16 +675,16 @@ describe("decideCopilotAction", () => {
         decision: CopilotActionDecision.Confirm,
       });
 
-      expect(addLeadNoteMock).toHaveBeenCalledWith({
+      expect(addRoleCandidateNoteMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
-        leadId: LEAD_ID,
+        roleCandidateId: ROLE_CANDIDATE_ID,
         body: "Strong systems answers",
         database: staged.fake.database,
       });
       expect(view.outcome).toEqual({
-        kind: CopilotActionKind.AddLeadNote,
-        leadId: LEAD_ID,
+        kind: CopilotActionKind.AddRoleCandidateNote,
+        roleCandidateId: ROLE_CANDIDATE_ID,
         noteId: "note_1",
       });
     });
@@ -727,7 +727,7 @@ describe("decideCopilotAction", () => {
       });
     });
 
-    test("shortlists a candidate as a copilot-sourced lead", async () => {
+    test("shortlists a candidate as a copilot-sourced role candidate", async () => {
       const claimed = claimedRow({
         kind: CopilotActionKind.ShortlistCandidate,
         input: {
@@ -739,7 +739,7 @@ describe("decideCopilotAction", () => {
           kind: CopilotActionKind.ShortlistCandidate,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          otherLeads: [],
+          otherRoleCandidates: [],
         },
       });
       const staged = stageDecision({ updateResults: [[claimed], []] });
@@ -749,17 +749,17 @@ describe("decideCopilotAction", () => {
         decision: CopilotActionDecision.Confirm,
       });
 
-      expect(createLeadMock).toHaveBeenCalledWith({
+      expect(createRoleCandidateMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
         roleId: "role_1",
         candidateProfileId: "prof_1",
-        source: LeadSource.Copilot,
+        source: RoleCandidateSource.Copilot,
         database: staged.fake.database,
       });
       expect(view.outcome).toEqual({
         kind: CopilotActionKind.ShortlistCandidate,
-        leadId: "lead_new",
+        roleCandidateId: "role_candidate_new",
       });
     });
   });
@@ -775,7 +775,7 @@ describe("decideCopilotAction", () => {
         decidedAt: BEFORE_DST_END,
         input: {
           kind: CopilotActionKind.IssueAssessment,
-          leadId: LEAD_ID,
+          roleCandidateId: ROLE_CANDIDATE_ID,
           roleAssessmentId: ROLE_ASSESSMENT_ID,
           expiresInDays: 7,
           dueInDays,
@@ -814,7 +814,7 @@ describe("decideCopilotAction", () => {
       expect(call).toMatchObject({
         organizationId: ORGANIZATION_ID,
         actorUserId: ACTOR_ID,
-        leadId: LEAD_ID,
+        roleCandidateId: ROLE_CANDIDATE_ID,
         roleAssessmentId: ROLE_ASSESSMENT_ID,
         timeZone: "America/New_York",
         database: staged.fake.database,
@@ -866,7 +866,7 @@ describe("decideCopilotAction", () => {
   describe("claim lost", () => {
     test("a second decision is a no-op that returns the action as it stands", async () => {
       const alreadyConfirmed = claimedRow({
-        outcome: { kind: CopilotActionKind.SetLeadStatus, leadId: LEAD_ID },
+        outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
       });
       const staged = stageDecision({
         storedActions: [alreadyConfirmed],
@@ -947,8 +947,8 @@ describe("decideCopilotAction", () => {
 
   describe("failure", () => {
     test("a domain refusal rolls the change back and marks the action failed", async () => {
-      setLeadStatusMock.mockRejectedValue(new LeadNotFoundError());
-      const error = new LeadNotFoundError();
+      setRoleCandidateStatusMock.mockRejectedValue(new RoleCandidateNotFoundError());
+      const error = new RoleCandidateNotFoundError();
       const failed = actionRow({
         status: CopilotActionStatus.Failed,
         errorCode: error.code,
@@ -987,7 +987,7 @@ describe("decideCopilotAction", () => {
     });
 
     test("a failure that loses the race returns the action as it stands", async () => {
-      setLeadStatusMock.mockRejectedValue(new LeadNotFoundError());
+      setRoleCandidateStatusMock.mockRejectedValue(new RoleCandidateNotFoundError());
       const dismissedMeanwhile = actionRow({
         status: CopilotActionStatus.Dismissed,
         decidedByUserId: OTHER_USER_ID,
@@ -1007,7 +1007,7 @@ describe("decideCopilotAction", () => {
     });
 
     test("an unexpected error is rethrown and the action is not marked failed", async () => {
-      setLeadStatusMock.mockRejectedValue(new Error("connection reset"));
+      setRoleCandidateStatusMock.mockRejectedValue(new Error("connection reset"));
       const staged = stageDecision({ updateResults: [[claimedRow()]] });
 
       await expect(
@@ -1017,30 +1017,30 @@ describe("decideCopilotAction", () => {
       expect(staged.fake.updates).toHaveLength(1);
     });
 
-    test("a lead whose status changed since the proposal fails the action as stale", async () => {
+    test("a role candidate whose status changed since the proposal fails the action as stale", async () => {
       const claimed = claimedRow({
-        kind: CopilotActionKind.SetLeadStatus,
+        kind: CopilotActionKind.SetRoleCandidateStatus,
         input: {
-          kind: CopilotActionKind.SetLeadStatus,
-          leadId: LEAD_ID,
-          status: LeadStatus.Hired,
+          kind: CopilotActionKind.SetRoleCandidateStatus,
+          roleCandidateId: ROLE_CANDIDATE_ID,
+          status: RoleCandidateStatus.Hired,
         },
         preview: {
-          kind: CopilotActionKind.SetLeadStatus,
+          kind: CopilotActionKind.SetRoleCandidateStatus,
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
-          fromStatus: LeadStatus.Active,
-          toStatus: LeadStatus.Hired,
+          fromStatus: RoleCandidateStatus.Active,
+          toStatus: RoleCandidateStatus.Hired,
         },
       });
       const staged = stageDecision({
-        leads: [{ ...ACTIVE_LEAD, status: LeadStatus.Rejected }],
+        roleCandidates: [{ ...ACTIVE_ROLE_CANDIDATE, status: RoleCandidateStatus.Rejected }],
         updateResults: [[claimed]],
       });
 
       await decide({ staged, decision: CopilotActionDecision.Confirm });
 
-      expect(setLeadStatusMock).not.toHaveBeenCalled();
+      expect(setRoleCandidateStatusMock).not.toHaveBeenCalled();
       expect(staged.fake.updates[1]?.set).toMatchObject({
         status: CopilotActionStatus.Failed,
         errorCode: new CopilotActionStaleError("").code,
@@ -1048,18 +1048,18 @@ describe("decideCopilotAction", () => {
       });
     });
 
-    test("a lead that is gone fails the action as not found", async () => {
+    test("a role candidate that is gone fails the action as not found", async () => {
       const staged = stageDecision({
-        leads: [],
+        roleCandidates: [],
         updateResults: [[claimedRow()]],
       });
 
       await decide({ staged, decision: CopilotActionDecision.Confirm });
 
-      expect(setLeadStatusMock).not.toHaveBeenCalled();
+      expect(setRoleCandidateStatusMock).not.toHaveBeenCalled();
       expect(staged.fake.updates[1]?.set).toMatchObject({
         status: CopilotActionStatus.Failed,
-        errorCode: new LeadNotFoundError().code,
+        errorCode: new RoleCandidateNotFoundError().code,
       });
     });
   });
@@ -1183,7 +1183,7 @@ describe("decideCopilotAction", () => {
       expect(view.outcome).toEqual({
         kind: CopilotActionKind.CompleteAssessment,
         assessmentId: ASSESSMENT_ID,
-        leadId: LEAD_ID,
+        roleCandidateId: ROLE_CANDIDATE_ID,
       });
     });
 

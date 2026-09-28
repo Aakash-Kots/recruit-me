@@ -1,9 +1,9 @@
 import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
@@ -79,11 +79,11 @@ export function buildCopilotActionRetryPrompt(
   preview: CopilotActionPreview,
 ): string {
   switch (preview.kind) {
-    case CopilotActionKind.SetLeadStatus:
-      return preview.toStatus === LeadStatus.Active
+    case CopilotActionKind.SetRoleCandidateStatus:
+      return preview.toStatus === RoleCandidateStatus.Active
         ? `Reopen ${preview.candidateName} on ${preview.roleName}`
-        : `Mark ${preview.candidateName} as ${LEAD_STATUS_LABELS[preview.toStatus].toLowerCase()} on ${preview.roleName}`;
-    case CopilotActionKind.AddLeadNote:
+        : `Mark ${preview.candidateName} as ${ROLE_CANDIDATE_STATUS_LABELS[preview.toStatus].toLowerCase()} on ${preview.roleName}`;
+    case CopilotActionKind.AddRoleCandidateNote:
       return `Add a note on ${preview.candidateName} for ${preview.roleName}: ${preview.body}`;
     case CopilotActionKind.CreateRole:
       return `Create a ${preview.name} role`;

@@ -9,18 +9,18 @@ import {
   ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
 import { CANDIDATE_PERSON_TOP_REPOSITORY_LIMIT } from "@/lib/constants/candidates";
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS, ROLE_CANDIDATE_STATUS_TONES } from "@/lib/constants/role-candidates";
 import { DashboardAudience } from "@/lib/enums/assessments";
 import { ClaimVerdict } from "@/lib/enums/claims";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { countClaimVerdicts } from "@/lib/helpers/claims/count-claim-verdicts";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { buildOrgLeadRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgRoleCandidateRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
   CandidateEvidence,
   CandidatePersonDetail,
-  CandidatePersonLead,
+  CandidatePersonRoleCandidate,
 } from "@/lib/types/candidates";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -38,7 +38,7 @@ type CandidatePersonRailProps = {
 
 type RolesCardProps = {
   orgSlug: string;
-  leads: CandidatePersonLead[];
+  roleCandidates: CandidatePersonRoleCandidate[];
   now: Date;
 };
 
@@ -51,54 +51,54 @@ type SignalCardProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Each line opens its lead, where the decision and notes are worked.
-function RolesCard({ orgSlug, leads, now }: RolesCardProps) {
+// Each line opens its role candidate, where the decision and notes are worked.
+function RolesCard({ orgSlug, roleCandidates, now }: RolesCardProps) {
   return (
     <Card>
       <CardContent className="flex flex-col gap-3">
         <h2 className="text-sm font-medium">Roles</h2>
         <ul className="-mx-2 flex flex-col gap-1">
-          {leads.map((lead) => (
-            <li key={lead.leadId}>
+          {roleCandidates.map((roleCandidate) => (
+            <li key={roleCandidate.roleCandidateId}>
               <Link
-                href={buildOrgLeadRoute({ slug: orgSlug, leadId: lead.leadId })}
+                href={buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: roleCandidate.roleCandidateId })}
                 className="hover:bg-muted focus-visible:ring-ring/50 flex cursor-pointer flex-col gap-1.5 rounded-md px-2 py-2 outline-none focus-visible:ring-[3px]"
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium">{lead.roleName}</span>
-                  {lead.status === LeadStatus.Active ? null : (
+                  <span className="truncate text-sm font-medium">{roleCandidate.roleName}</span>
+                  {roleCandidate.status === RoleCandidateStatus.Active ? null : (
                     <StatusLabel
-                      tone={LEAD_STATUS_TONES[lead.status]}
-                      label={LEAD_STATUS_LABELS[lead.status]}
+                      tone={ROLE_CANDIDATE_STATUS_TONES[roleCandidate.status]}
+                      label={ROLE_CANDIDATE_STATUS_LABELS[roleCandidate.status]}
                     />
                   )}
                 </span>
-                {lead.latestAssessmentStatus === null ? (
+                {roleCandidate.latestAssessmentStatus === null ? (
                   <span className="text-muted-foreground text-xs">No assessment yet</span>
                 ) : (
                   <span className="flex">
                     <StatusLabel
                       tone={
                         ASSESSMENT_STATUS_TONES[DashboardAudience.Business][
-                          lead.latestAssessmentStatus
+                          roleCandidate.latestAssessmentStatus
                         ]
                       }
                       label={
                         ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][
-                          lead.latestAssessmentStatus
+                          roleCandidate.latestAssessmentStatus
                         ]
                       }
                     />
                   </span>
                 )}
                 <span className="text-muted-foreground font-mono text-xs">
-                  {lead.ownerName ?? "Unassigned"} · {pluralize(lead.noteCount, "note")}
+                  {roleCandidate.ownerName ?? "Unassigned"} · {pluralize(roleCandidate.noteCount, "note")}
                 </span>
-                {lead.latestNote === null ? null : (
+                {roleCandidate.latestNote === null ? null : (
                   <span className="text-muted-foreground flex min-w-0 gap-1.5 text-xs">
-                    <span className="truncate italic">“{lead.latestNote.body}”</span>
+                    <span className="truncate italic">“{roleCandidate.latestNote.body}”</span>
                     <span className="shrink-0">
-                      · {formatTimeDistance({ from: lead.latestNote.createdAt, to: now })} ago
+                      · {formatTimeDistance({ from: roleCandidate.latestNote.createdAt, to: now })} ago
                     </span>
                   </span>
                 )}
@@ -171,7 +171,7 @@ function SignalCard({ evidence, isSearchable }: SignalCardProps) {
 export function CandidatePersonRail({ orgSlug, person, now }: CandidatePersonRailProps) {
   return (
     <div className="flex flex-col gap-6">
-      <RolesCard orgSlug={orgSlug} leads={person.leads} now={now} />
+      <RolesCard orgSlug={orgSlug} roleCandidates={person.roleCandidates} now={now} />
       <SignalCard evidence={person.evidence} isSearchable={person.candidate.isSearchable} />
     </div>
   );

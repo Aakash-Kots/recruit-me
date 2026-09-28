@@ -7,7 +7,7 @@ import { issueAssessmentSchema, timeZoneSchema } from "@/lib/schemas";
 
 const ISSUE_ASSESSMENT = {
   organizationId: "org-1",
-  leadId: "lead-1",
+  roleCandidateId: "role-candidate-1",
   roleAssessmentId: "ra-1",
   invitationExpiresAt: "2026-01-08T00:00:00.000Z",
   dueAt: null,

@@ -21,7 +21,7 @@ import {
   assessmentCommit,
   candidateProfile,
   githubAccount,
-  lead,
+  roleCandidate,
   organization,
   role,
   roleAssessment,
@@ -97,11 +97,11 @@ export async function loadBusinessAssessment({
     .where(eq(candidateProfile.id, row.candidateProfileId))
     .limit(1);
 
-  const [leadRow] = await database
-    .select({ roleId: lead.roleId, roleName: role.name })
-    .from(lead)
-    .innerJoin(role, eq(role.id, lead.roleId))
-    .where(eq(lead.id, row.leadId))
+  const [roleCandidateRow] = await database
+    .select({ roleId: roleCandidate.roleId, roleName: role.name })
+    .from(roleCandidate)
+    .innerJoin(role, eq(role.id, roleCandidate.roleId))
+    .where(eq(roleCandidate.id, row.roleCandidateId))
     .limit(1);
 
   const repository = await findAssessmentRepository({ assessmentId, database });
@@ -126,7 +126,7 @@ export async function loadBusinessAssessment({
 
   return {
     id: row.id,
-    leadId: row.leadId,
+    roleCandidateId: row.roleCandidateId,
     candidateProfileId: row.candidateProfileId,
     status,
     roleAssessmentId: row.roleAssessmentId,
@@ -156,13 +156,13 @@ export async function loadBusinessAssessment({
         ? null
         : { expiresAt: invitation.expiresAt, timeZone: invitation.timeZone },
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
-    roleId: leadRow?.roleId ?? "",
-    roleName: leadRow?.roleName ?? "",
+    roleId: roleCandidateRow?.roleId ?? "",
+    roleName: roleCandidateRow?.roleName ?? "",
   };
 }
 
 // The candidate view: brief prose, the resolved disclosure, whether GitHub is
-// linked, and the repository once provisioned. It never carries lead,
+// linked, and the repository once provisioned. It never carries role candidate,
 // notes, or score.
 /** Everything the candidate assessment page reads. */
 export async function loadCandidateAssessment({

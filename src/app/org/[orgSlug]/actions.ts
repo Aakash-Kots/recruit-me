@@ -13,7 +13,7 @@ import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
 import {
-  addLeadNoteSchema,
+  addRoleCandidateNoteSchema,
   addRoleAssessmentSchema,
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
@@ -24,7 +24,7 @@ import {
   inviteMemberSchema,
   issueAssessmentSchema,
   joinLinkIdSchema,
-  leadNoteIdSchema,
+  roleCandidateNoteIdSchema,
   listBusinessWorkbenchTerminalCommandsSchema,
   listCopilotThreadsSchema,
   loadCopilotThreadSchema,
@@ -36,11 +36,11 @@ import {
   searchCopilotMentionsSchema,
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
-  setLeadStatusSchema,
+  setRoleCandidateStatusSchema,
   setRoleAssessmentOrderSchema,
   updateRoleAssessmentContentSchema,
   updateRoleAssessmentSchema,
-  updateLeadNoteSchema,
+  updateRoleCandidateNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
   updateRoleSchema,
@@ -63,10 +63,10 @@ import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread
 import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
-import { addLeadNote } from "@/server/services/leads/add-lead-note";
-import { deleteLeadNote } from "@/server/services/leads/delete-lead-note";
-import { setLeadStatus } from "@/server/services/leads/set-lead-status";
-import { updateLeadNote } from "@/server/services/leads/update-lead-note";
+import { addRoleCandidateNote } from "@/server/services/role-candidates/add-role-candidate-note";
+import { deleteRoleCandidateNote } from "@/server/services/role-candidates/delete-role-candidate-note";
+import { setRoleCandidateStatus } from "@/server/services/role-candidates/set-role-candidate-status";
+import { updateRoleCandidateNote } from "@/server/services/role-candidates/update-role-candidate-note";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { createJoinLink } from "@/server/services/organizations/create-join-link";
@@ -306,38 +306,38 @@ export const signCandidateResumeUrl = createAuthenticatedAction({
   },
 });
 
-/** Record a lead's outcome, or reopen it. */
-export const setWorkspaceLeadStatus = createAuthenticatedAction({
-  schema: setLeadStatusSchema,
+/** Record a role candidate's outcome, or reopen it. */
+export const setWorkspaceRoleCandidateStatus = createAuthenticatedAction({
+  schema: setRoleCandidateStatusSchema,
   refreshRouter: true,
   handler: ({ input, user }) =>
-    setLeadStatus({
+    setRoleCandidateStatus({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      leadId: input.leadId,
+      roleCandidateId: input.roleCandidateId,
       status: input.status,
     }),
 });
 
-/** Write a note on a lead. */
-export const addWorkspaceLeadNote = createAuthenticatedAction({
-  schema: addLeadNoteSchema,
+/** Write a note on a role candidate. */
+export const addWorkspaceRoleCandidateNote = createAuthenticatedAction({
+  schema: addRoleCandidateNoteSchema,
   refreshRouter: true,
   handler: ({ input, user }) =>
-    addLeadNote({
+    addRoleCandidateNote({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      leadId: input.leadId,
+      roleCandidateId: input.roleCandidateId,
       body: input.body,
     }),
 });
 
 /** Rewrite one of your own notes. */
-export const editWorkspaceLeadNote = createAuthenticatedAction({
-  schema: updateLeadNoteSchema,
+export const editWorkspaceRoleCandidateNote = createAuthenticatedAction({
+  schema: updateRoleCandidateNoteSchema,
   refreshRouter: true,
   handler: ({ input, user }) =>
-    updateLeadNote({
+    updateRoleCandidateNote({
       organizationId: input.organizationId,
       actorUserId: user.id,
       noteId: input.noteId,
@@ -346,11 +346,11 @@ export const editWorkspaceLeadNote = createAuthenticatedAction({
 });
 
 /** Delete one of your own notes. */
-export const removeWorkspaceLeadNote = createAuthenticatedAction({
-  schema: leadNoteIdSchema,
+export const removeWorkspaceRoleCandidateNote = createAuthenticatedAction({
+  schema: roleCandidateNoteIdSchema,
   refreshRouter: true,
   handler: ({ input, user }) =>
-    deleteLeadNote({
+    deleteRoleCandidateNote({
       organizationId: input.organizationId,
       actorUserId: user.id,
       noteId: input.noteId,
@@ -460,14 +460,14 @@ export const checkTemplateRepository = createAuthenticatedAction({
 
 // The ISO due date crosses the wire as a string and becomes a Date here; left
 // null, provisioning derives the deadline from the role assessment at acceptance.
-/** Issue an active role assessment to a lead as a new assessment invitation. */
-export const issueLeadAssessment = createAuthenticatedAction({
+/** Issue an active role assessment to a role candidate as a new assessment invitation. */
+export const issueRoleCandidateAssessment = createAuthenticatedAction({
   schema: issueAssessmentSchema,
   handler: ({ input, user }) =>
     issueAssessment({
       organizationId: input.organizationId,
       actorUserId: user.id,
-      leadId: input.leadId,
+      roleCandidateId: input.roleCandidateId,
       roleAssessmentId: input.roleAssessmentId,
       dueAt: input.dueAt === null ? null : new Date(input.dueAt),
       invitationExpiresAt: new Date(input.invitationExpiresAt),

@@ -1,15 +1,15 @@
 import type { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import type {
-  RoleLeadFilterKey,
+  RoleCandidateFilterKey,
   RoleCategory,
   RoleStatus,
 } from "@/lib/enums/roles";
-import type { LeadStatus } from "@/lib/enums/leads";
+import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
-import type { LeadCandidateSummary } from "@/lib/types/leads";
+import type { RoleCandidatePerson } from "@/lib/types/role-candidates";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -28,18 +28,18 @@ export type RoleSummary = {
   description: string | null;
   status: RoleStatus;
   category: RoleCategory;
-  /** Active leads only, because a decided one is no longer being assessed. */
-  activeLeadCount: number;
+  /** Active role candidates only, because a decided one is no longer being assessed. */
+  activeCandidateCount: number;
   createdAt: Date;
 };
 
 /** One candidate a role holds, with the decision and every assessment issued to them. */
 export type RoleCandidate = {
-  leadId: string;
-  candidate: LeadCandidateSummary;
+  roleCandidateId: string;
+  candidate: RoleCandidatePerson;
   /** Most common first, from the candidate's commit activity. */
   languages: string[];
-  status: LeadStatus;
+  status: RoleCandidateStatus;
   /** Newest first. */
   assessments: AssessmentSummary[];
   createdAt: Date;
@@ -188,14 +188,14 @@ export type SendAssessmentContext = {
 };
 
 /** The filter box query and selected assessment a role page holds in its URL. */
-export type RoleLeadsUrlState = {
+export type RoleCandidatesUrlState = {
   query: string;
   /** The role assessment whose candidates are shown; null shows the assessment cards alone. */
   roleAssessmentId: string | null;
 };
 
 /** Raw search param values for a role page, before defaults are applied. */
-export type RoleLeadsRawSearchParams = {
+export type RoleCandidatesRawSearchParams = {
   lang: string | undefined;
   query: string | undefined;
   assessment: string | undefined;
@@ -204,5 +204,5 @@ export type RoleLeadsRawSearchParams = {
 /** Input to narrow and order a role's candidates for the page. */
 export type FilterRoleCandidatesInput<T extends RoleCandidate> = {
   candidates: T[];
-  filter: ParsedFilterQuery<RoleLeadFilterKey>;
+  filter: ParsedFilterQuery<RoleCandidateFilterKey>;
 };

@@ -50,7 +50,7 @@ import {
   HARNESS_GIT_WORKTREE_KEY_PATTERN,
   HARNESS_RECENT_AGENT_WRITES_LIMIT,
 } from "@/lib/constants/harness";
-import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_NOTE_MAX_CHARACTERS } from "@/lib/constants/role-candidates";
 import {
   ROLE_DESCRIPTION_MAX_CHARACTERS,
   ROLE_NAME_MAX_CHARACTERS,
@@ -180,7 +180,7 @@ import {
   COPILOT_SEARCH_LIMIT_MAX,
   COPILOT_SEARCH_QUERY_MAX_CHARS,
 } from "@/lib/constants/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
@@ -194,9 +194,9 @@ import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
 import type { BuildEvalJudgeOutputSchemaInput } from "@/lib/types/assessment-evals";
 import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
-// Type-only, so the cycle with types/leads.ts (which imports the terminal shapes
+// Type-only, so the cycle with types/role candidates.ts (which imports the terminal shapes
 // from here) is erased at compile time and never reaches the bundle.
-import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
 // Type-only, so the cycle with types/search.ts (which imports SearchIntent from
 // here) is erased at compile time and never reaches the bundle.
 import type { CitedEvidence, ScoreBreakdown } from "@/lib/types/search";
@@ -831,16 +831,16 @@ export const searchTerminalResultSchema = z.object({
 export type SearchTerminalResult = z.infer<typeof searchTerminalResultSchema>;
 
 // `satisfies` for the same reason the evidence schema uses it: the shape is
-// carried whole from src/lib/types/leads.ts and cannot be derived from it.
-/** One of a candidate's leads in this workspace, as the stream carries it. */
-export const searchTerminalLeadSchema = z.object({
-  leadId: z.string(),
+// carried whole from src/lib/types/role candidates.ts and cannot be derived from it.
+/** One of a candidate's role candidates in this workspace, as the stream carries it. */
+export const searchTerminalRoleCandidateSchema = z.object({
+  roleCandidateId: z.string(),
   candidateProfileId: z.string(),
   roleId: z.string(),
   roleName: z.string(),
-  status: z.enum(LeadStatus),
-}) satisfies z.ZodType<CandidateLeadSummary>;
-export type SearchTerminalLead = z.infer<typeof searchTerminalLeadSchema>;
+  status: z.enum(RoleCandidateStatus),
+}) satisfies z.ZodType<CandidateRoleSummary>;
+export type SearchTerminalRoleCandidate = z.infer<typeof searchTerminalRoleCandidateSchema>;
 
 /** Every message the search stream can emit, discriminated by its event name. */
 export const searchStreamMessageSchema = z.discriminatedUnion("event", [
@@ -870,8 +870,8 @@ export const searchStreamMessageSchema = z.discriminatedUnion("event", [
     ordinal: z.number().int().positive(),
     // Carried on the frame rather than fetched by the card: a reloaded search
     // shows the badge without a second round trip per person.
-    /** This person's leads in the workspace that ran the search. */
-    leads: z.array(searchTerminalLeadSchema),
+    /** This person's role candidates in the workspace that ran the search. */
+    roleCandidates: z.array(searchTerminalRoleCandidateSchema),
   }),
   // Sent only when nobody came back. Both counts, because "chunks matched but
   // nobody survived hydration" and "nothing matched at all" look identical on
@@ -1152,7 +1152,7 @@ export type SetRoleAssessmentOrderInput = z.infer<
 >;
 
 // /////////////////////////////////////////////
-/* Leads */
+/* Role candidates */
 // /////////////////////////////////////////////
 
 /** A tracked candidate whose resume a workspace member is opening. */
@@ -1162,44 +1162,44 @@ export const candidateResumeUrlSchema = z.object({
 });
 export type CandidateResumeUrlInput = z.infer<typeof candidateResumeUrlSchema>;
 
-/** A lead's outcome being recorded, or the lead being reopened. */
-export const setLeadStatusSchema = z.object({
+/** A role candidate's outcome being recorded, or the role candidate being reopened. */
+export const setRoleCandidateStatusSchema = z.object({
   organizationId: z.string().min(1),
-  leadId: z.string().min(1),
-  status: z.enum(LeadStatus),
+  roleCandidateId: z.string().min(1),
+  status: z.enum(RoleCandidateStatus),
 });
-export type SetLeadStatusInput = z.infer<typeof setLeadStatusSchema>;
+export type SetRoleCandidateStatusInput = z.infer<typeof setRoleCandidateStatusSchema>;
 
-/** A note being written on a lead. */
-export const addLeadNoteSchema = z.object({
+/** A note being written on a role candidate. */
+export const addRoleCandidateNoteSchema = z.object({
   organizationId: z.string().min(1),
-  leadId: z.string().min(1),
+  roleCandidateId: z.string().min(1),
   body: z
     .string()
     .trim()
     .min(1, "Write something first")
-    .max(LEAD_NOTE_MAX_CHARACTERS),
+    .max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type AddLeadNoteInput = z.infer<typeof addLeadNoteSchema>;
+export type AddRoleCandidateNoteInput = z.infer<typeof addRoleCandidateNoteSchema>;
 
 /** A note being rewritten by its author. */
-export const updateLeadNoteSchema = z.object({
+export const updateRoleCandidateNoteSchema = z.object({
   organizationId: z.string().min(1),
   noteId: z.string().min(1),
   body: z
     .string()
     .trim()
     .min(1, "Write something first")
-    .max(LEAD_NOTE_MAX_CHARACTERS),
+    .max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type UpdateLeadNoteInput = z.infer<typeof updateLeadNoteSchema>;
+export type UpdateRoleCandidateNoteInput = z.infer<typeof updateRoleCandidateNoteSchema>;
 
 /** Identifies one note inside a workspace. */
-export const leadNoteIdSchema = z.object({
+export const roleCandidateNoteIdSchema = z.object({
   organizationId: z.string().min(1),
   noteId: z.string().min(1),
 });
-export type LeadNoteIdInput = z.infer<typeof leadNoteIdSchema>;
+export type RoleCandidateNoteIdInput = z.infer<typeof roleCandidateNoteIdSchema>;
 
 // /////////////////////////////////////////////
 /* GitHub App */
@@ -1399,10 +1399,10 @@ export const timeZoneSchema = z
 
 // The due date is optional: left null, provisioning computes it from the role
 // assessment's deadline at acceptance; set here, this absolute date overrides that.
-/** Issuing one of a role's assessments to one of its leads. */
+/** Issuing one of a role's assessments to one of its role candidates. */
 export const issueAssessmentSchema = z.object({
   organizationId: z.string().min(1),
-  leadId: z.string().min(1),
+  roleCandidateId: z.string().min(1),
   roleAssessmentId: z.string().min(1),
   invitationExpiresAt: z.iso.datetime(),
   dueAt: z.iso.datetime().nullable(),
@@ -1412,7 +1412,7 @@ export type IssueAssessmentInput = z.infer<typeof issueAssessmentSchema>;
 
 /** Sending one of a role's assessments to a candidate found in search, adding them to the role if needed. */
 export const sendSearchAssessmentSchema = issueAssessmentSchema
-  .omit({ leadId: true })
+  .omit({ roleCandidateId: true })
   .extend({
     candidateProfileId: z.string().min(1),
   });
@@ -4226,19 +4226,19 @@ export const getRoleInputSchema = z.object({
     "The role's id, from search_workspace, list_roles or the pinned context.",
   ),
   status: z
-    .enum(LeadStatus)
+    .enum(RoleCandidateStatus)
     .nullable()
     .describe("Only candidates with this decision; null for every candidate."),
 });
 export type GetRoleToolInput = z.infer<typeof getRoleInputSchema>;
 
-/** The one lead a tool reads or proposes a change to. */
-export const copilotLeadInputSchema = z.object({
-  leadId: copilotEntityIdSchema.describe(
-    "The lead's id (a candidate in one role), from search_workspace, get_role or the pinned context.",
+/** The one role candidate a tool reads or proposes a change to. */
+export const copilotRoleCandidateInputSchema = z.object({
+  roleCandidateId: copilotEntityIdSchema.describe(
+    "The role candidate's id (a candidate in one role), from search_workspace, get_role or the pinned context.",
   ),
 });
-export type CopilotLeadInput = z.infer<typeof copilotLeadInputSchema>;
+export type CopilotRoleCandidateInput = z.infer<typeof copilotRoleCandidateInputSchema>;
 
 /** One role's assessments, or every role's, optionally only those with one status. */
 export const listRoleAssessmentsInputSchema = z.object({
@@ -4275,11 +4275,11 @@ export const listCandidatesInputSchema = z.object({
     .describe("Only candidates whose name or headline contains this text."),
   roleId: copilotEntityIdSchema
     .nullable()
-    .describe("Only candidates with a lead in this role."),
-  leadStatus: z
-    .enum(LeadStatus)
+    .describe("Only candidates with a role candidate in this role."),
+  roleCandidateStatus: z
+    .enum(RoleCandidateStatus)
     .nullable()
-    .describe("Only candidates with at least one lead in this status."),
+    .describe("Only candidates with at least one role candidate in this status."),
   cursor: z.string().nullable(),
   limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
 });
@@ -4353,17 +4353,17 @@ export const compareInputSchema = z
   });
 export type CompareToolInput = z.infer<typeof compareInputSchema>;
 
-/** Propose recording a lead's outcome, or reopening it. */
-export const setLeadStatusInputSchema = copilotLeadInputSchema.extend({
-  status: z.enum(LeadStatus),
+/** Propose recording a role candidate's outcome, or reopening it. */
+export const setRoleCandidateStatusInputSchema = copilotRoleCandidateInputSchema.extend({
+  status: z.enum(RoleCandidateStatus),
 });
-export type SetLeadStatusToolInput = z.infer<typeof setLeadStatusInputSchema>;
+export type SetRoleCandidateStatusToolInput = z.infer<typeof setRoleCandidateStatusInputSchema>;
 
-/** Propose writing a note on a lead. */
-export const addLeadNoteInputSchema = copilotLeadInputSchema.extend({
-  body: z.string().trim().min(1).max(LEAD_NOTE_MAX_CHARACTERS),
+/** Propose writing a note on a role candidate. */
+export const addRoleCandidateNoteInputSchema = copilotRoleCandidateInputSchema.extend({
+  body: z.string().trim().min(1).max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type AddLeadNoteToolInput = z.infer<typeof addLeadNoteInputSchema>;
+export type AddRoleCandidateNoteToolInput = z.infer<typeof addRoleCandidateNoteInputSchema>;
 
 /** Propose opening a new role. */
 export const createRoleInputSchema = z.object({
@@ -4389,8 +4389,8 @@ export type ShortlistCandidateToolInput = z.infer<
 
 // Days, not instants: the model does not know the recruiter's time zone, so the
 // deadlines are resolved in it when the recruiter confirms.
-/** Propose sending a lead one of its role's active assessments. */
-export const issueAssessmentInputSchema = copilotLeadInputSchema.extend({
+/** Propose sending a role candidate one of its role's active assessments. */
+export const issueAssessmentInputSchema = copilotRoleCandidateInputSchema.extend({
   roleAssessmentId: copilotEntityIdSchema.describe(
     "The role assessment's id, from get_role or list_role_assessments.",
   ),
@@ -4636,13 +4636,13 @@ export type CopilotMessagePayload = z.infer<typeof copilotMessagePayloadSchema>;
 /** The stored input of one proposed copilot action. */
 export const copilotActionInputSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.SetLeadStatus),
-    leadId: z.string(),
-    status: z.enum(LeadStatus),
+    kind: z.literal(CopilotActionKind.SetRoleCandidateStatus),
+    roleCandidateId: z.string(),
+    status: z.enum(RoleCandidateStatus),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.AddLeadNote),
-    leadId: z.string(),
+    kind: z.literal(CopilotActionKind.AddRoleCandidateNote),
+    roleCandidateId: z.string(),
     body: z.string(),
   }),
   z.object({
@@ -4658,7 +4658,7 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal(CopilotActionKind.IssueAssessment),
-    leadId: z.string(),
+    roleCandidateId: z.string(),
     roleAssessmentId: z.string(),
     expiresInDays: z.number().int(),
     dueInDays: z.number().int().nullable(),
@@ -4727,14 +4727,14 @@ export type CopilotActionRoleTextChange = z.infer<
 /** What an action card shows about the change it proposes. */
 export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.SetLeadStatus),
+    kind: z.literal(CopilotActionKind.SetRoleCandidateStatus),
     candidateName: z.string(),
     roleName: z.string(),
-    fromStatus: z.enum(LeadStatus),
-    toStatus: z.enum(LeadStatus),
+    fromStatus: z.enum(RoleCandidateStatus),
+    toStatus: z.enum(RoleCandidateStatus),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.AddLeadNote),
+    kind: z.literal(CopilotActionKind.AddRoleCandidateNote),
     candidateName: z.string(),
     roleName: z.string(),
     body: z.string(),
@@ -4752,11 +4752,11 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     candidateName: z.string(),
     roleName: z.string(),
     /** The candidate's other roles in this workspace, and the decision in each. */
-    otherLeads: z.array(
+    otherRoleCandidates: z.array(
       z.object({
         roleName: z.string(),
         /** Defaulted so previews stored before roles lost their stages still parse. */
-        status: z.enum(LeadStatus).default(LeadStatus.Active),
+        status: z.enum(RoleCandidateStatus).default(RoleCandidateStatus.Active),
       }),
     ),
   }),
@@ -4858,12 +4858,12 @@ export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
 /** What a confirmed copilot action did. */
 export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.SetLeadStatus),
-    leadId: z.string(),
+    kind: z.literal(CopilotActionKind.SetRoleCandidateStatus),
+    roleCandidateId: z.string(),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.AddLeadNote),
-    leadId: z.string(),
+    kind: z.literal(CopilotActionKind.AddRoleCandidateNote),
+    roleCandidateId: z.string(),
     noteId: z.string(),
   }),
   z.object({
@@ -4872,7 +4872,7 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal(CopilotActionKind.ShortlistCandidate),
-    leadId: z.string(),
+    roleCandidateId: z.string(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.IssueAssessment),
@@ -4892,7 +4892,7 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(CopilotActionKind.CompleteAssessment),
     assessmentId: z.string(),
-    leadId: z.string(),
+    roleCandidateId: z.string(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.AddRoleAssessment),
