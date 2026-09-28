@@ -69,6 +69,21 @@ export type ResolveWorkspaceMcpGrantInput = {
   clientId: string;
 };
 
+/** One MCP host a member connected to a workspace, as the Connected apps settings page lists it. */
+export type WorkspaceMcpConnection = {
+  consentId: string;
+  clientId: string;
+  /** Null when the client registered without a name or has been disabled. */
+  clientName: string | null;
+  userId: string;
+  memberName: string;
+  memberEmail: string;
+  memberImage: string | null;
+  connectedAt: Date;
+  /** The newest tool call this client made for this member, or null before the first. */
+  lastUsedAt: Date | null;
+};
+
 /** One tool call as the workspace MCP access log records it. */
 export type RecordWorkspaceMcpToolCallInput = {
   actor: WorkspaceMcpActor;

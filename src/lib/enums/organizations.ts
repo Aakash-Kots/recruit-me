@@ -45,6 +45,7 @@ export enum OrgSection {
 export enum OrgSettingsTab {
   Members = "members",
   Github = "github",
+  ConnectedApps = "connected-apps",
 }
 
 /** Why an item sits in the workspace overview's "Needs your attention" list. */
