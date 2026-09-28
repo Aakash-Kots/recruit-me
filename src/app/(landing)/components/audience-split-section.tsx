@@ -4,6 +4,7 @@ import { LandingSectionId } from "@/lib/enums/landing";
 import { AppRoute } from "@/lib/enums/routes";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -85,13 +86,15 @@ function AudienceCard({
         ))}
       </ul>
 
-      <Button
-        className="mt-8 w-full"
-        variant={isPrimary ? "default" : "outline"}
-        asChild
-      >
-        <Link href={href}>{cta}</Link>
-      </Button>
+      {isPrimary ? (
+        <PrimaryCtaButton className="mt-8 w-full" asChild>
+          <Link href={href}>{cta}</Link>
+        </PrimaryCtaButton>
+      ) : (
+        <Button className="mt-8 w-full" variant="outline" asChild>
+          <Link href={href}>{cta}</Link>
+        </Button>
+      )}
     </div>
   );
 }

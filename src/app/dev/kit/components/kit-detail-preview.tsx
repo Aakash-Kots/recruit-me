@@ -1,8 +1,17 @@
 import type { Icon } from "@phosphor-icons/react";
-import { CheckCircle, Circle, Clock, Trophy, XCircle } from "@phosphor-icons/react/ssr";
+import {
+  CheckCircle,
+  Circle,
+  Clock,
+  PaperPlaneTilt,
+  Prohibit,
+  Trophy,
+  XCircle,
+} from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { StatusTone } from "@/lib/enums/status";
 import { TerminalLogKindTone } from "@/lib/enums/terminal-log";
 import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
@@ -10,10 +19,10 @@ import { Button } from "@/shadcn-components/button";
 import { Textarea } from "@/shadcn-components/textarea";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { MetadataRow, MetadataSection, MetadataSidebar } from "@/shared-components/metadata-sidebar";
 import { PageHeader } from "@/shared-components/page-header";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
-import { StatePill } from "@/shared-components/state-pill";
 import { StatusLabel } from "@/shared-components/status-label";
 import { TerminalCaret } from "@/shared-components/terminal-caret";
 import { TerminalLogBox, TerminalLogLine } from "@/shared-components/terminal-log-box";
@@ -65,18 +74,23 @@ const TIMELINE_EVENT_FIXTURES: readonly KitTimelineEventFixture[] = [
 /* Component */
 // /////////////////////////////////////////////
 
-/** PageHeader with a leading avatar, a state pill, a meta sentence, and two actions. */
+/** PageHeader with a leading avatar, a status dot, a meta sentence, a description, and two icon actions. */
 export function KitPageHeaderSection() {
   return (
     <PageHeader
       title="Ada Lovelace"
       leading={<UserAvatar name="Ada Lovelace" image={KIT_AVATAR_IMAGE_URL} size={AvatarSize.Lg} />}
-      state={<StatePill tone={StatusTone.Green} label="Active" />}
+      status={{ tone: StatusTone.Green, label: "Active" }}
       meta="Senior Backend · Sourced from search · Added Sep 1, 2026"
+      description="Built the payments ledger at a Series B fintech and led its migration off a monolith; strongest on Postgres and queue-backed services."
       actions={
         <>
-          <Button variant="outline">Issue assessment</Button>
-          <Button variant="danger">Reject</Button>
+          <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Reject">
+            <Prohibit aria-hidden />
+          </GlassIconButton>
+          <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Issue assessment">
+            <PaperPlaneTilt aria-hidden />
+          </GlassIconButton>
         </>
       }
     />

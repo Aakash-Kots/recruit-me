@@ -291,6 +291,7 @@ export enum IssueAssessmentTrigger {
   Primary = "primary",
   Outline = "outline",
   Inline = "inline",
+  HeaderIcon = "header_icon",
 }
 
 // TS-only: a role candidate already exists on the role candidate and person pages and the grid;

@@ -15,6 +15,7 @@ import {
   DashboardAudience,
 } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
+import { describeAssessmentHeaderStatus } from "@/lib/helpers/assessments/describe-assessment-header-status";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route";
 import type {
@@ -28,8 +29,8 @@ import { Card, CardContent } from "@/shadcn-components/card";
 import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
-import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
+import { StatusDot } from "@/shared-components/status-dot";
 import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
 import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
 import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
@@ -70,21 +71,24 @@ function AssessmentProgressHeader({ detail }: AssessmentProgressHeaderProps) {
       <span className="text-muted-foreground text-xs">
         {detail.workspaceName}
       </span>
-      <div className="flex items-start justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {detail.briefTitle}
-        </h1>
-        <AssessmentStatusLabel
-          status={detail.status}
-          isOverdue={detail.isOverdue}
-          audience={DashboardAudience.Candidate}
+      <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight">
+        {detail.briefTitle}
+      </h1>
+      <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <StatusDot
+          {...describeAssessmentHeaderStatus({
+            status: detail.status,
+            isOverdue: detail.isOverdue,
+            audience: DashboardAudience.Candidate,
+          })}
         />
+        {detail.dueAt === null || detail.format === AssessmentFormat.Timed ? null : (
+          <>
+            <span aria-hidden>·</span>
+            <span>Due {formatCalendarDate(detail.dueAt)}</span>
+          </>
+        )}
       </div>
-      {detail.dueAt === null || detail.format === AssessmentFormat.Timed ? null : (
-        <span className="text-muted-foreground font-mono text-xs">
-          Due {formatCalendarDate(detail.dueAt)}
-        </span>
-      )}
     </div>
   );
 }

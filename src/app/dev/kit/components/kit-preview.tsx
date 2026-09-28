@@ -1,4 +1,9 @@
-import { KitAvatarsSection, KitButtonsSection, KitMarksSection } from "@/app/dev/kit/components/kit-controls-preview";
+import {
+  KitAvatarsSection,
+  KitButtonsSection,
+  KitGlassIconButtonsSection,
+  KitMarksSection,
+} from "@/app/dev/kit/components/kit-controls-preview";
 import {
   KitBreadcrumbSection,
   KitPageHeaderSection,
@@ -18,7 +23,7 @@ import { KitSection } from "@/app/dev/kit/components/kit-section";
 import { KitSegmentedControlSection } from "@/app/dev/kit/components/kit-segmented-control-preview";
 import {
   KitColorRuleSection,
-  KitStatePillsSection,
+  KitStatusDotsSection,
   KitStatusLabelsSection,
 } from "@/app/dev/kit/components/kit-status-preview";
 import { KitThemeSelector } from "@/app/dev/kit/components/kit-theme-selector";
@@ -51,12 +56,16 @@ export function KitPreview() {
         <KitStatusLabelsSection />
       </KitSection>
 
-      <KitSection filePath="src/shared-components/state-pill.tsx" title="State pills">
-        <KitStatePillsSection />
+      <KitSection filePath="src/shared-components/status-dot.tsx" title="Status dots">
+        <KitStatusDotsSection />
       </KitSection>
 
       <KitSection filePath="src/shadcn-components/button.tsx" title="Buttons">
         <KitButtonsSection />
+      </KitSection>
+
+      <KitSection filePath="src/shared-components/glass-icon-button.tsx" title="Glass icon buttons">
+        <KitGlassIconButtonsSection />
       </KitSection>
 
       <KitSection filePath="src/shared-components/segmented-control.tsx" title="Segmented control">

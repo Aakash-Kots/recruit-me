@@ -16,6 +16,7 @@ import {
   DashboardAudience,
 } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
+import { describeAssessmentHeaderStatus } from "@/lib/helpers/assessments/describe-assessment-header-status";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { AssessmentRepositoryView } from "@/lib/types/assessments";
@@ -33,8 +34,8 @@ import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
-import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
+import { StatusDot } from "@/shared-components/status-dot";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -284,12 +285,14 @@ export function AssessmentStartScreen({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground text-xs">{workspaceName}</span>
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{briefTitle}</h1>
-          <AssessmentStatusLabel
-            status={AssessmentStatus.Ready}
-            isOverdue={isOverdue}
-            audience={DashboardAudience.Candidate}
+        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight">{briefTitle}</h1>
+        <div className="text-muted-foreground text-sm">
+          <StatusDot
+            {...describeAssessmentHeaderStatus({
+              status: AssessmentStatus.Ready,
+              isOverdue,
+              audience: DashboardAudience.Candidate,
+            })}
           />
         </div>
       </div>

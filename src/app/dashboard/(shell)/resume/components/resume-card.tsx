@@ -29,6 +29,7 @@ import { ListBox, ListBoxHeader, ListBoxRows } from "@/shared-components/list-bo
 import { ListBoxDetailRow } from "@/shared-components/list-box-detail-row";
 import { LiveDot } from "@/shared-components/live-dot";
 import { LocalDateTime } from "@/shared-components/local-date-time";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -200,22 +201,29 @@ export function ResumeCard({ resume }: ResumeCardProps) {
     }
   }
 
-  const uploadButton = (
+  const openFilePicker = () => fileInputRef.current?.click();
+  const uploadButton = resume ? (
     <Button
       type="button"
-      size={resume ? "sm" : "default"}
-      variant={resume ? "outline" : "default"}
+      size="sm"
+      variant="outline"
       className="cursor-pointer"
       disabled={isUploading}
-      onClick={() => fileInputRef.current?.click()}
+      onClick={openFilePicker}
     >
       <FileText weight="fill" />
-      {isUploading
-        ? "Uploading…"
-        : resume
-          ? "Replace resume"
-          : "Upload resume"}
+      {isUploading ? "Uploading…" : "Replace resume"}
     </Button>
+  ) : (
+    <PrimaryCtaButton
+      type="button"
+      className="cursor-pointer"
+      disabled={isUploading}
+      onClick={openFilePicker}
+    >
+      <FileText weight="fill" />
+      {isUploading ? "Uploading…" : "Upload resume"}
+    </PrimaryCtaButton>
   );
 
   return (

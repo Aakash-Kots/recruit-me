@@ -2,13 +2,14 @@
 
 import { Archive, ArrowCounterClockwise, DotsThree } from "@phosphor-icons/react";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import { Button } from "@/shadcn-components/button";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shadcn-components/dropdown-menu";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -34,15 +35,12 @@ export function RoleAssessmentStatusMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="More assessment actions"
-          className="cursor-pointer"
+        <GlassIconButton
+          variant={GlassIconButtonVariant.Secondary}
+          label="More assessment actions"
         >
-          <DotsThree aria-hidden weight="bold" className="size-5" />
-        </Button>
+          <DotsThree aria-hidden weight="bold" />
+        </GlassIconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {status === RoleAssessmentStatus.Draft ? null : (

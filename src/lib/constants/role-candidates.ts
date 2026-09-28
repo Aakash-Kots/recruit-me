@@ -4,7 +4,6 @@ import {
   RoleCandidateStatus,
 } from "@/lib/enums/role-candidates";
 import { StatusTone } from "@/lib/enums/status";
-import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -18,8 +17,8 @@ export const ROLE_CANDIDATE_STATUS_LABELS: Record<RoleCandidateStatus, string> =
   [RoleCandidateStatus.Withdrawn]: "Withdrawn",
 };
 
-/** Colour of each role candidate status; pill-safe, since the role candidate page heads with it. */
-export const ROLE_CANDIDATE_STATUS_TONES: Record<RoleCandidateStatus, StatePillTone> = {
+/** Colour of each role candidate status. */
+export const ROLE_CANDIDATE_STATUS_TONES: Record<RoleCandidateStatus, StatusTone> = {
   [RoleCandidateStatus.Active]: StatusTone.Green,
   [RoleCandidateStatus.Hired]: StatusTone.Purple,
   [RoleCandidateStatus.Rejected]: StatusTone.Red,

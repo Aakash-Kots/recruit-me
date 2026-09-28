@@ -21,6 +21,7 @@ import {
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -44,6 +45,7 @@ import {
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Select,
@@ -116,6 +118,7 @@ const TRIGGER_LABELS: Record<IssueAssessmentTrigger, string> = {
   [IssueAssessmentTrigger.Primary]: "Issue assessment",
   [IssueAssessmentTrigger.Outline]: "Send assessment",
   [IssueAssessmentTrigger.Inline]: "Send",
+  [IssueAssessmentTrigger.HeaderIcon]: "Issue assessment",
 };
 
 // /////////////////////////////////////////////
@@ -148,6 +151,18 @@ function toTargetOptions(
 
 /** The control that opens the dialog, weighted for where it sits. */
 function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps) {
+  if (trigger === IssueAssessmentTrigger.HeaderIcon) {
+    return (
+      <GlassIconButton
+        {...props}
+        variant={GlassIconButtonVariant.Primary}
+        label={TRIGGER_LABELS[trigger]}
+      >
+        <PaperPlaneTilt aria-hidden />
+      </GlassIconButton>
+    );
+  }
+
   if (trigger === IssueAssessmentTrigger.Inline) {
     return (
       <Button {...props} type="button" variant="ghost" size="xs" className="cursor-pointer">
@@ -157,17 +172,26 @@ function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps
     );
   }
 
+  if (trigger === IssueAssessmentTrigger.Outline) {
+    return (
+      <Button
+        {...props}
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit cursor-pointer"
+      >
+        <PaperPlaneTilt aria-hidden />
+        {TRIGGER_LABELS[trigger]}
+      </Button>
+    );
+  }
+
   return (
-    <Button
-      {...props}
-      type="button"
-      variant={trigger === IssueAssessmentTrigger.Outline ? "outline" : "default"}
-      size={trigger === IssueAssessmentTrigger.Outline ? "sm" : "default"}
-      className="w-fit cursor-pointer"
-    >
+    <PrimaryCtaButton {...props} type="button" className="w-fit cursor-pointer">
       <PaperPlaneTilt aria-hidden />
       {TRIGGER_LABELS[trigger]}
-    </Button>
+    </PrimaryCtaButton>
   );
 }
 

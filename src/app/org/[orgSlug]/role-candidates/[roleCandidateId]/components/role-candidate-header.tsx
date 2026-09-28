@@ -5,7 +5,10 @@ import Link from "next/link";
 import { setWorkspaceRoleCandidateStatus } from "@/app/org/[orgSlug]/actions";
 import { RoleCandidateDecisionMenu } from "@/app/org/[orgSlug]/components/role-candidate-decision-menu";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
-import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
+import {
+  ROLE_CANDIDATE_STATUS_LABELS,
+  ROLE_CANDIDATE_STATUS_TONES,
+} from "@/lib/constants/role-candidates";
 import { RoleCandidateDecisionMenuTriggerKind, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import {
@@ -13,7 +16,7 @@ import {
   buildOrgRoleRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { RoleCandidatePerson, RoleCandidateHeaderSummary } from "@/lib/types/role-candidates";
-import { Badge } from "@/shadcn-components/badge";
+import { StatusDot } from "@/shared-components/status-dot";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -66,40 +69,36 @@ export function RoleCandidateHeader({
         {roleCandidate.roleName}
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              <Link
-                href={buildOrgCandidateRoute({
-                  slug: orgSlug,
-                  candidateProfileId: candidate.candidateProfileId,
-                })}
-                className="hover:text-primary cursor-pointer transition-colors"
-              >
-                {candidate.name}
-              </Link>
-            </h1>
-            <Badge
-              variant={
-                status === RoleCandidateStatus.Active ? "secondary" : "outline"
-              }
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="min-w-0 truncate text-[1.75rem] leading-tight font-semibold tracking-tight">
+            <Link
+              href={buildOrgCandidateRoute({
+                slug: orgSlug,
+                candidateProfileId: candidate.candidateProfileId,
+              })}
+              className="hover:text-primary cursor-pointer transition-colors"
             >
-              {ROLE_CANDIDATE_STATUS_LABELS[status]}
-            </Badge>
-          </div>
-
-          <span className="text-muted-foreground font-mono text-xs">
-            Added {formatCalendarDate(roleCandidate.createdAt)} ·{" "}
-            {roleCandidate.ownerName ?? "Unassigned"}
-          </span>
+              {candidate.name}
+            </Link>
+          </h1>
+          <RoleCandidateDecisionMenu
+            trigger={{ kind: RoleCandidateDecisionMenuTriggerKind.HeaderIcon }}
+            status={status}
+            onSetStatus={handleSetStatus}
+          />
         </div>
 
-        <RoleCandidateDecisionMenu
-          trigger={{ kind: RoleCandidateDecisionMenuTriggerKind.Icon }}
-          status={status}
-          onSetStatus={handleSetStatus}
-        />
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <StatusDot
+            tone={ROLE_CANDIDATE_STATUS_TONES[status]}
+            label={ROLE_CANDIDATE_STATUS_LABELS[status]}
+          />
+          <span aria-hidden>·</span>
+          <span>Added {formatCalendarDate(roleCandidate.createdAt)}</span>
+          <span aria-hidden>·</span>
+          <span>{roleCandidate.ownerName ?? "Unassigned"}</span>
+        </div>
       </div>
     </div>
   );

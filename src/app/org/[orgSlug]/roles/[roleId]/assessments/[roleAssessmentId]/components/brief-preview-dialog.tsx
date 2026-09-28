@@ -2,8 +2,8 @@
 
 import { Eye } from "@phosphor-icons/react";
 import { BriefPreview } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
-import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/shadcn-components/dialog";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -34,10 +35,9 @@ export function BriefPreviewDialog(props: BriefPreviewDialogProps) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="cursor-pointer">
+        <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Preview">
           <Eye aria-hidden />
-          Preview
-        </Button>
+        </GlassIconButton>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader className="sr-only">

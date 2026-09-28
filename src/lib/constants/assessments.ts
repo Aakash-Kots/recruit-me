@@ -25,7 +25,6 @@ import type {
   AssessmentVisibilityDisclosure,
   BriefSectionDefinition,
 } from "@/lib/types/assessments";
-import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -212,11 +211,8 @@ export const ROLE_ASSESSMENT_STATUS_LABELS: Record<
   [RoleAssessmentStatus.Archived]: "Archived",
 };
 
-/** Colour of each role assessment status; pill-safe, since the editor heads with it. */
-export const ROLE_ASSESSMENT_STATUS_TONES: Record<
-  RoleAssessmentStatus,
-  StatePillTone
-> = {
+/** Colour of each role assessment status. */
+export const ROLE_ASSESSMENT_STATUS_TONES: Record<RoleAssessmentStatus, StatusTone> = {
   [RoleAssessmentStatus.Draft]: StatusTone.Gray,
   [RoleAssessmentStatus.Active]: StatusTone.Green,
   [RoleAssessmentStatus.Archived]: StatusTone.Gray,

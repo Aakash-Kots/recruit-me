@@ -1,4 +1,3 @@
-import { CheckCircle } from "@phosphor-icons/react/ssr";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
   ROLE_ASSESSMENT_STATUS_TONES,
@@ -42,7 +41,7 @@ import { ResumeSuggestionSeverity } from "@/lib/enums/resume-revision";
 import { StatusTone } from "@/lib/enums/status";
 import { cn } from "@/lib/helpers/common/cn";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
-import { StatePill } from "@/shared-components/state-pill";
+import { StatusDot } from "@/shared-components/status-dot";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -231,14 +230,13 @@ export function KitStatusLabelsSection() {
   );
 }
 
-/** StatePill in each of its four tones, one with a leading icon. */
-export function KitStatePillsSection() {
+/** StatusDot in each of the five tones, as a page header's meta line draws it. */
+export function KitStatusDotsSection() {
   return (
-    <div className="flex flex-wrap gap-2">
-      <StatePill tone={StatusTone.Green} label="Active" />
-      <StatePill tone={StatusTone.Purple} label="Hired" icon={CheckCircle} />
-      <StatePill tone={StatusTone.Red} label="Rejected" />
-      <StatePill tone={StatusTone.Gray} label="Withdrawn" />
+    <div className="flex flex-wrap gap-4 text-sm">
+      {COLOR_RULE_EXAMPLES.map(({ tone, label }) => (
+        <StatusDot key={label} tone={tone} label={label} />
+      ))}
     </div>
   );
 }

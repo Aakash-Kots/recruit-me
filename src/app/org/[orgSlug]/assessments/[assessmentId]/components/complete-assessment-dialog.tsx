@@ -1,6 +1,9 @@
 "use client";
 
+import { CheckCircle } from "@phosphor-icons/react";
 import { useState } from "react";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Dialog,
@@ -40,9 +43,9 @@ export function CompleteAssessmentDialog({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <PrimaryCtaButton type="button" size="sm" className="cursor-pointer">
-          Complete
-        </PrimaryCtaButton>
+        <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Complete">
+          <CheckCircle aria-hidden />
+        </GlassIconButton>
       </DialogTrigger>
 
       <DialogContent>

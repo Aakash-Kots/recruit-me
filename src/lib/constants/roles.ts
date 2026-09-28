@@ -5,7 +5,6 @@ import {
 } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
 import type { RoleCategoryKeywords } from "@/lib/types/roles";
-import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -161,8 +160,8 @@ export const ROLE_STATUS_LABELS: Record<RoleStatus, string> = {
   [RoleStatus.Closed]: "Closed",
 };
 
-/** Colour of each role status; pill-safe, since the role page heads with it. */
-export const ROLE_STATUS_TONES: Record<RoleStatus, StatePillTone> = {
+/** Colour of each role status. */
+export const ROLE_STATUS_TONES: Record<RoleStatus, StatusTone> = {
   [RoleStatus.Open]: StatusTone.Green,
   [RoleStatus.Closed]: StatusTone.Purple,
 };

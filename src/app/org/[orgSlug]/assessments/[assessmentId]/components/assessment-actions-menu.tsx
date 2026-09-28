@@ -2,6 +2,7 @@
 
 import { DotsThree, Prohibit } from "@phosphor-icons/react";
 import { useState } from "react";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shadcn-components/dropdown-menu";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,15 +48,9 @@ export function AssessmentActionsMenu({ onCancel }: AssessmentActionsMenuProps) 
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label="More actions"
-            className="cursor-pointer"
-          >
+          <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="More actions">
             <DotsThree aria-hidden weight="bold" />
-          </Button>
+          </GlassIconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem

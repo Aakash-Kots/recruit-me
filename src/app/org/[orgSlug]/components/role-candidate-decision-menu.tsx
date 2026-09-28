@@ -6,6 +6,7 @@ import {
   ROLE_CANDIDATE_TERMINAL_STATUSES,
 } from "@/lib/constants/role-candidates";
 import { RoleCandidateDecisionMenuTriggerKind, RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shadcn-components/dropdown-menu";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -20,6 +22,7 @@ import {
 
 type RoleCandidateDecisionMenuTrigger =
   | { kind: RoleCandidateDecisionMenuTriggerKind.Icon }
+  | { kind: RoleCandidateDecisionMenuTriggerKind.HeaderIcon }
   | { kind: RoleCandidateDecisionMenuTriggerKind.Labelled; label: string };
 
 type RoleCandidateDecisionMenuProps = {
@@ -41,7 +44,14 @@ export function RoleCandidateDecisionMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {trigger.kind === RoleCandidateDecisionMenuTriggerKind.Icon ? (
+        {trigger.kind === RoleCandidateDecisionMenuTriggerKind.HeaderIcon ? (
+          <GlassIconButton
+            variant={GlassIconButtonVariant.Secondary}
+            label="Decide on this candidate"
+          >
+            <DotsThree aria-hidden weight="bold" />
+          </GlassIconButton>
+        ) : trigger.kind === RoleCandidateDecisionMenuTriggerKind.Icon ? (
           <Button
             type="button"
             variant="ghost"

@@ -1,5 +1,6 @@
 "use client";
 
+import { RocketLaunch } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { setWorkspaceRoleAssessmentStatus } from "@/app/org/[orgSlug]/actions";
 import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
@@ -9,10 +10,10 @@ import {
   ROLE_ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
-import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
-import { StatePill } from "@/shared-components/state-pill";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -56,28 +57,22 @@ export function RoleAssessmentEditorHeader({
   return (
     <PageHeader
       title={roleAssessment.title}
-      state={
-        <>
-          <StatePill
-            tone={ROLE_ASSESSMENT_STATUS_TONES[status]}
-            label={ROLE_ASSESSMENT_STATUS_LABELS[status]}
-          />
-          <span className="text-muted-foreground font-mono text-sm">
-            v{roleAssessment.version}
-          </span>
-        </>
-      }
+      status={{
+        tone: ROLE_ASSESSMENT_STATUS_TONES[status],
+        label: ROLE_ASSESSMENT_STATUS_LABELS[status],
+      }}
+      meta={<span className="font-mono text-xs">v{roleAssessment.version}</span>}
       actions={
         canChangeStatus ? (
           <>
             {status === RoleAssessmentStatus.Draft ? (
-              <PrimaryCtaButton
-                type="button"
-                className="cursor-pointer"
+              <GlassIconButton
+                variant={GlassIconButtonVariant.Primary}
+                label="Publish"
                 onClick={() => handleStatusChange(RoleAssessmentStatus.Active)}
               >
-                Publish
-              </PrimaryCtaButton>
+                <RocketLaunch aria-hidden />
+              </GlassIconButton>
             ) : null}
             <RoleAssessmentStatusMenu
               status={status}

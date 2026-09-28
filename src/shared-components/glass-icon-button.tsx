@@ -2,6 +2,11 @@
 
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
+import {
+  GLASS_PRIMARY_CLASSES,
+  GLASS_SECONDARY_CLASSES,
+  GLASS_SURFACE_CLASSES,
+} from "@/lib/constants/glass";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { cn } from "@/lib/helpers/common/cn";
 import { Button } from "@/shadcn-components/button";
@@ -43,16 +48,9 @@ type GlassIconButtonProps = GlassIconButtonLinkProps | GlassIconButtonActionProp
 /* Constants */
 // /////////////////////////////////////////////
 
-// The before: line is the top-edge sheen that makes the translucent fill read as glass.
-const GLASS_ICON_BUTTON_BASE_CLASSES =
-  "relative size-9 overflow-hidden border shadow-sm backdrop-blur-md transition-colors active:scale-[0.96] before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-linear-to-r before:from-transparent before:via-glass-highlight before:to-transparent [&_svg:not([class*='size-'])]:size-[18px]";
-
-// Dark mode's primary is near-white turquoise, so its tint and border sit lower.
 const GLASS_ICON_BUTTON_VARIANT_CLASSES: Record<GlassIconButtonVariant, string> = {
-  [GlassIconButtonVariant.Primary]:
-    "border-primary/40 bg-primary/10 text-primary hover:border-primary/60 hover:bg-primary/15 hover:text-primary dark:border-primary/30 dark:bg-primary/12 dark:hover:bg-primary/18",
-  [GlassIconButtonVariant.Secondary]:
-    "border-glass-border bg-glass text-muted-foreground hover:border-border hover:bg-glass hover:text-foreground dark:hover:bg-glass",
+  [GlassIconButtonVariant.Primary]: GLASS_PRIMARY_CLASSES,
+  [GlassIconButtonVariant.Secondary]: GLASS_SECONDARY_CLASSES,
 };
 
 // /////////////////////////////////////////////
@@ -62,7 +60,8 @@ const GLASS_ICON_BUTTON_VARIANT_CLASSES: Record<GlassIconButtonVariant, string> 
 /** A circular, frosted, icon-only button or link whose label shows as a tooltip. */
 export function GlassIconButton(props: GlassIconButtonProps) {
   const className = cn(
-    GLASS_ICON_BUTTON_BASE_CLASSES,
+    GLASS_SURFACE_CLASSES,
+    "size-9 active:scale-[0.96] [&_svg:not([class*='size-'])]:size-[18px]",
     GLASS_ICON_BUTTON_VARIANT_CLASSES[props.variant],
   );
 

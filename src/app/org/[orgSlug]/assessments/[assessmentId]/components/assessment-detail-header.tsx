@@ -1,6 +1,6 @@
 "use client";
 
-import { GithubLogo } from "@phosphor-icons/react";
+import { GithubLogo, UserCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import {
   cancelWorkspaceAssessment,
@@ -12,14 +12,15 @@ import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
+import { describeAssessmentHeaderStatus } from "@/lib/helpers/assessments/describe-assessment-header-status";
 import {
   buildOrgCandidateRoute,
   buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
-import { Button } from "@/shadcn-components/button";
-import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
 import { UserAvatar } from "@/shared-components/user-avatar";
 
@@ -102,7 +103,7 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// The header owns the status so Complete and Cancel flip its pill the moment they
+// The header owns the status so Complete and Cancel flip its dot the moment they
 // are confirmed; the actions refresh the route with the real one.
 /** Who took the assessment, where it stands, and the assessment, role and repository behind it. */
 export function AssessmentDetailHeader({
@@ -148,34 +149,27 @@ export function AssessmentDetailHeader({
           size={AvatarSize.Lg}
         />
       }
-      state={
-        <AssessmentStatusLabel
-          status={status}
-          isOverdue={detail.isOverdue}
-          audience={DashboardAudience.Business}
-        />
-      }
+      status={describeAssessmentHeaderStatus({
+        status,
+        isOverdue: detail.isOverdue,
+        audience: DashboardAudience.Business,
+      })}
       meta={
         <HeaderMeta orgSlug={orgSlug} detail={detail} isManager={isManager} />
       }
       actions={
         <>
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="cursor-pointer"
+          <GlassIconButton
+            variant={GlassIconButtonVariant.Secondary}
+            label="View candidate"
+            href={buildOrgCandidateRoute({
+              slug: orgSlug,
+              candidateProfileId: detail.candidateProfileId,
+              assessmentId: detail.id,
+            })}
           >
-            <Link
-              href={buildOrgCandidateRoute({
-                slug: orgSlug,
-                candidateProfileId: detail.candidateProfileId,
-                assessmentId: detail.id,
-              })}
-            >
-              View candidate
-            </Link>
-          </Button>
+            <UserCircle aria-hidden />
+          </GlassIconButton>
           {status === AssessmentStatus.Submitted ? (
             <CompleteAssessmentDialog onComplete={handleComplete} />
           ) : null}

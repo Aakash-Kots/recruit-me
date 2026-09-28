@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Warning } from "@phosphor-icons/react";
+import { Check, RocketLaunch, Warning } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   publishWorkspaceRoleAssessment,
@@ -20,6 +20,7 @@ import {
   BriefAutosaveStatus,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { cn } from "@/lib/helpers/common/cn";
 import { hasUnsavedRoleAssessmentChanges } from "@/lib/helpers/assessments/has-unsaved-role-assessment-changes";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
@@ -27,10 +28,8 @@ import type {
   RoleAssessmentDetail,
   SavedRoleAssessmentContent,
 } from "@/lib/types/roles";
-import { Button } from "@/shadcn-components/button";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
-import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
-import { StatePill } from "@/shared-components/state-pill";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -138,9 +137,8 @@ function BriefSaveStatus({
   }
 }
 
-// An unissued assessment autosaves, so once it is active there is nothing left to publish.
-// The status flips as soon as Publish is pressed, so only publishing an issued
-// assessment's edits, which waits on the new version, shows it is in flight.
+// An unissued assessment autosaves, so once it is active there is nothing to publish and
+// the meta line's dot says so. Only an issued assessment's edits wait on a new version.
 /** The header's primary action: publish a draft, or publish an issued assessment's edits as a new version. */
 function BriefPublishButton({
   status,
@@ -154,31 +152,25 @@ function BriefPublishButton({
   if (status === RoleAssessmentStatus.Archived) return null;
 
   const hasChangesToPublish = isIssued && isDirty;
-  if (status === RoleAssessmentStatus.Active && !hasChangesToPublish) {
-    return (
-      <Button type="button" variant="outline" disabled>
-        <Check aria-hidden />
-        Published
-      </Button>
-    );
-  }
+  if (status === RoleAssessmentStatus.Active && !hasChangesToPublish) return null;
 
-  const label =
-    status !== RoleAssessmentStatus.Active
+  const label = isDisabled
+    ? "Add a title to publish"
+    : status !== RoleAssessmentStatus.Active
       ? "Publish"
       : isPending
         ? "Publishing…"
         : `Publish changes (v${version + 1})`;
 
   return (
-    <PrimaryCtaButton
-      type="button"
+    <GlassIconButton
+      variant={GlassIconButtonVariant.Primary}
+      label={label}
       disabled={isDisabled}
-      className="cursor-pointer"
       onClick={onPublish}
     >
-      {label}
-    </PrimaryCtaButton>
+      <RocketLaunch aria-hidden />
+    </GlassIconButton>
   );
 }
 
@@ -283,15 +275,13 @@ export function RoleAssessmentStudio({
     <div className="flex w-full flex-col gap-6">
       <PageHeader
         title={hasTitle ? draft.title.trim() : ROLE_ASSESSMENT_UNTITLED_TITLE}
-        state={
-          <>
-            <StatePill
-              tone={ROLE_ASSESSMENT_STATUS_TONES[status]}
-              label={ROLE_ASSESSMENT_STATUS_LABELS[status]}
-            />
-            <span className="text-muted-foreground font-mono text-sm">
-              v{roleAssessment.version}
-            </span>
+        status={{
+          tone: ROLE_ASSESSMENT_STATUS_TONES[status],
+          label: ROLE_ASSESSMENT_STATUS_LABELS[status],
+        }}
+        meta={
+          <span className="flex items-center gap-2">
+            <span className="font-mono text-xs">v{roleAssessment.version}</span>
             <BriefSaveStatus
               isIssued={isIssued}
               isDirty={isDirty}
@@ -299,7 +289,7 @@ export function RoleAssessmentStudio({
               autosaveStatus={autosave.status}
               onRetry={() => void autosave.flush()}
             />
-          </>
+          </span>
         }
         actions={
           <>

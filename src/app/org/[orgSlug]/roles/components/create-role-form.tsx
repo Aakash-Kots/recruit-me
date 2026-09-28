@@ -2,7 +2,7 @@
 
 import { Plus, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { createWorkspaceRole } from "@/app/org/[orgSlug]/actions";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
@@ -36,6 +36,8 @@ import { RoleCategoryPicker } from "@/shared-components/role-category-picker";
 type CreateRoleFormProps = {
   organizationId: string;
   orgSlug: string;
+  /** What opens the dialog; a labelled "New role" button when left out. */
+  trigger?: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -48,6 +50,7 @@ type CreateRoleFormProps = {
 export function CreateRoleForm({
   organizationId,
   orgSlug,
+  trigger,
 }: CreateRoleFormProps) {
   const router = useRouter();
   const fieldId = useId();
@@ -101,10 +104,12 @@ export function CreateRoleForm({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <PrimaryCtaButton type="button" className="cursor-pointer">
-          <Plus aria-hidden />
-          New role
-        </PrimaryCtaButton>
+        {trigger ?? (
+          <PrimaryCtaButton type="button" className="cursor-pointer">
+            <Plus aria-hidden />
+            New role
+          </PrimaryCtaButton>
+        )}
       </DialogTrigger>
 
       <DialogContent>

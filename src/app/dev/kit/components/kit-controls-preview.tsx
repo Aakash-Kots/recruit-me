@@ -1,8 +1,10 @@
 import type { VariantProps } from "class-variance-authority";
-import { Plus } from "@phosphor-icons/react/ssr";
+import { Gear, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { AvatarSize } from "@/lib/enums/avatar";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { Button, buttonVariants } from "@/shadcn-components/button";
 import { BrandMark } from "@/shared-components/brand-mark";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { UserAvatar } from "@/shared-components/user-avatar";
 import { WorkspaceMark } from "@/shared-components/workspace-mark";
@@ -81,6 +83,32 @@ export function KitButtonsSection() {
           </Button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** GlassIconButton in both variants, as a link and a button, and disabled. */
+export function KitGlassIconButtonsSection() {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Settings (link)" href="#">
+        <Gear aria-hidden />
+      </GlassIconButton>
+      <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Add (button)">
+        <Plus aria-hidden />
+      </GlassIconButton>
+      <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Find candidates (link)" href="#">
+        <MagnifyingGlass aria-hidden />
+      </GlassIconButton>
+      <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Add (button)">
+        <Plus aria-hidden />
+      </GlassIconButton>
+      <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Disabled secondary" disabled>
+        <Gear aria-hidden />
+      </GlassIconButton>
+      <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Disabled primary" disabled>
+        <Plus aria-hidden />
+      </GlassIconButton>
     </div>
   );
 }

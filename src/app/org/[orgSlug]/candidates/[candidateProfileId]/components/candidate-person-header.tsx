@@ -13,7 +13,6 @@ import type {
   IssueAssessmentRoleCandidateOption,
 } from "@/lib/types/candidates";
 import { PageHeader } from "@/shared-components/page-header";
-import { StatusLabel } from "@/shared-components/status-label";
 import { UserAvatar } from "@/shared-components/user-avatar";
 
 // /////////////////////////////////////////////
@@ -57,11 +56,7 @@ export function CandidatePersonHeader({
       leading={
         <UserAvatar name={candidate.name} image={candidate.image} size={AvatarSize.Lg} />
       }
-      state={
-        nextStep === null ? undefined : (
-          <StatusLabel tone={nextStep.tone} label={nextStep.label} />
-        )
-      }
+      status={nextStep ?? undefined}
       meta={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {facts.length === 0 ? null : <span>{facts.join(" · ")}</span>}
@@ -91,7 +86,7 @@ export function CandidatePersonHeader({
           {issuableRoleCandidates.length === 0 ? null : (
             <IssueAssessmentForm
               organizationId={organizationId}
-              trigger={IssueAssessmentTrigger.Primary}
+              trigger={IssueAssessmentTrigger.HeaderIcon}
               targetKind={IssueAssessmentTargetKind.RoleCandidate}
               roleCandidates={issuableRoleCandidates}
             />

@@ -35,8 +35,9 @@ export enum RoleCandidateAssessmentMilestone {
   Completed = "completed",
 }
 
-/** How a role candidate decision menu opens: a bare icon in a row, or a labelled button in a header. */
+/** How a role candidate decision menu opens: a bare icon in a row, a glass icon in a header, or a labelled button. */
 export enum RoleCandidateDecisionMenuTriggerKind {
   Icon = "icon",
+  HeaderIcon = "header_icon",
   Labelled = "labelled",
 }

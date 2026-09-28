@@ -71,6 +71,7 @@ import type {
 } from "@/lib/schemas";
 import type { CopilotActionViewer } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -732,6 +733,17 @@ function PendingControls({
   const decision = viewer.actionDecisions[action.id];
   const isDeciding = decision !== undefined;
   const confirmLabel = toConfirmLabel(action.preview);
+  const confirm = () => viewer.onDecide(action.id, CopilotActionDecision.Confirm);
+  const confirmContent = (
+    <>
+      {decision === CopilotActionDecision.Confirm && (
+        <CircleNotch className="motion-safe:animate-spin" />
+      )}
+      {decision === CopilotActionDecision.Confirm
+        ? confirmLabel.busy
+        : confirmLabel.idle}
+    </>
+  );
 
   return (
     <div className="flex shrink-0 items-center gap-2">
@@ -747,20 +759,26 @@ function PendingControls({
         )}
         {decision === CopilotActionDecision.Dismiss ? "Dismissing…" : "Dismiss"}
       </Button>
-      <Button
-        variant={isDestructive ? "destructive" : "default"}
-        size="sm"
-        className="cursor-pointer"
-        disabled={isDeciding}
-        onClick={() => viewer.onDecide(action.id, CopilotActionDecision.Confirm)}
-      >
-        {decision === CopilotActionDecision.Confirm && (
-          <CircleNotch className="motion-safe:animate-spin" />
-        )}
-        {decision === CopilotActionDecision.Confirm
-          ? confirmLabel.busy
-          : confirmLabel.idle}
-      </Button>
+      {isDestructive ? (
+        <Button
+          variant="destructive"
+          size="sm"
+          className="cursor-pointer"
+          disabled={isDeciding}
+          onClick={confirm}
+        >
+          {confirmContent}
+        </Button>
+      ) : (
+        <PrimaryCtaButton
+          size="sm"
+          className="cursor-pointer"
+          disabled={isDeciding}
+          onClick={confirm}
+        >
+          {confirmContent}
+        </PrimaryCtaButton>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import type {
   BriefSection,
   CheckRunConclusion,
   CheckRunStatus,
+  DashboardAudience,
   PullRequestCiVerdict,
   PullRequestReviewState,
   PullRequestSizeBucket,
@@ -937,4 +938,11 @@ export type BriefCohortInsights = {
   collectedRows: BriefCohortRow[];
   inProgress: AssessmentSummary[];
   didNotFinish: AssessmentSummary[];
+};
+
+/** What a page header needs to fold an assessment's status and lateness into one dot. */
+export type DescribeAssessmentHeaderStatusInput = {
+  status: AssessmentStatus;
+  isOverdue: boolean;
+  audience: DashboardAudience;
 };
