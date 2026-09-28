@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { CANDIDATE_NAV_GROUPS } from "@/lib/constants/app-shell";
+import { NavVisibilityMode } from "@/lib/enums/app-shell";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { buildWorkspaceNavGroups } from "@/lib/helpers/app-shell/build-workspace-nav-groups";
 import { resolveBreadcrumbTrail } from "@/lib/helpers/app-shell/resolve-breadcrumb-trail";
@@ -10,12 +11,15 @@ import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
 // /////////////////////////////////////////////
 
 const WORKSPACE_NAV_GROUPS = buildWorkspaceNavGroups({
-  organizationId: "org-1",
-  organizationName: "Northwind Labs",
-  organizationSlug: "northwind",
-  memberId: "member-1",
-  userId: "user-1",
-  role: OrganizationRole.Member,
+  workspace: {
+    organizationId: "org-1",
+    organizationName: "Northwind Labs",
+    organizationSlug: "northwind",
+    memberId: "member-1",
+    userId: "user-1",
+    role: OrganizationRole.Member,
+  },
+  visibility: { type: NavVisibilityMode.All },
 });
 
 const WORKSPACE_ROOT: BreadcrumbItem = {

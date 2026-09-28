@@ -1,5 +1,11 @@
-import type { AppNavIcon, AppNavMatch } from "@/lib/enums/app-shell";
+import type {
+  AppNavIcon,
+  AppNavMatch,
+  NavVisibilityMode,
+} from "@/lib/enums/app-shell";
+import type { WorkspaceMilestone } from "@/lib/enums/onboarding";
 import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
+import type { WorkspaceContext } from "@/lib/types/organizations";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -23,12 +29,34 @@ export type AppNavItem = {
   href: string;
   icon: AppNavIcon;
   match: AppNavItemMatch;
+  /** The milestone that earns this item a place in a progressive sidebar; omitted means always shown. */
+  revealedBy?: WorkspaceMilestone;
 };
 
 /** A run of nav items, under a heading when `label` is set. */
 export type AppNavGroup = {
   label: string | null;
   items: readonly AppNavItem[];
+};
+
+/** Which workspace nav items the sidebar lists: all of them, or only those the reached milestones reveal. */
+export type NavVisibility =
+  | { type: NavVisibilityMode.All }
+  | {
+      type: NavVisibilityMode.Progressive;
+      milestones: readonly WorkspaceMilestone[];
+    };
+
+/** Input to buildWorkspaceNavGroups. */
+export type BuildWorkspaceNavGroupsInput = {
+  workspace: WorkspaceContext;
+  visibility: NavVisibility;
+};
+
+/** Input to isMilestoneRevealed. */
+export type IsMilestoneRevealedInput = {
+  visibility: NavVisibility;
+  milestone: WorkspaceMilestone;
 };
 
 /** What the shell header needs to work out its breadcrumb trail. */

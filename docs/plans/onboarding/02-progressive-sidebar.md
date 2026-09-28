@@ -26,22 +26,20 @@ Add a TS enum `WorkspaceMilestone` to `src/lib/enums/onboarding.ts`. It is never
 |---|---|
 | `HasRole` | the workspace has any role |
 | `HasDraftAssessment` | any role assessment is `draft` |
-| `HasPublishedAssessment` | any role assessment is `active` |
+| `HasPublishedAssessment` | any role assessment is `active`, or any assessment has been sent |
 | `HasSentAssessment` | any `assessment` row exists for the workspace |
 
 `src/server/services/organizations/find-workspace-setup-progress.ts` returns `WorkspaceSetupProgress = { milestones: readonly WorkspaceMilestone[]; isGithubConnected: boolean }`.
 - It runs four `exists` sub-selects in a single query, plus the GitHub installation lookup, in parallel.
 - It is scoped by `organizationId` and takes no actor, because milestones are workspace facts.
 - It must stay cheap: it runs on every workspace page render through the layout.
+- `HasPublishedAssessment` is a ladder: sending needs a published assessment, so a sent one keeps the milestone. Un-publishing the only assessment afterwards must not hide Search. The rule lives in the pure `toWorkspaceMilestones` (`src/lib/helpers/onboarding/`).
 
 `org-overview-panel.tsx` currently works out `hasRole`, `hasActiveRoleAssessment` and `isGithubConnected` from full lists, and hardcodes `hasSentAssessment: false`. It should read these from the progress service and keep its lists only for the rows it renders. `BuildOverviewSetupStepsInput` can then take `WorkspaceSetupProgress` directly.
 
 ## 2. Reveal map
 
-`AppNavItem` gains two optional fields in `src/lib/types/app-shell.ts`:
-
-- `revealedBy?: WorkspaceMilestone`. Omitted means always shown.
-- `tourId?: TourTarget`, used by 03 and rendered as `data-tour`.
+`AppNavItem` gains `revealedBy?: WorkspaceMilestone` in `src/lib/types/app-shell.ts`. Omitted means always shown. The `tourId` field belongs to 03, which is the first thing to read it.
 
 In `buildWorkspaceNavGroups`:
 
@@ -54,7 +52,7 @@ In `buildWorkspaceNavGroups`:
 | Search | `HasPublishedAssessment` |
 | Settings | none |
 
-The Copilot card isn't a nav item. `AppSidebar` gets a `showCopilot: boolean` prop, computed the same way from `HasPublishedAssessment`.
+The Copilot card isn't a nav item. `AppSidebar` gets a `showCopilot: boolean` prop, computed the same way from `HasPublishedAssessment`. The ⌘J shortcut lives in the card, so it goes with it; `/copilot` still resolves when opened directly.
 
 ## 3. Filtering
 
@@ -84,7 +82,7 @@ App Router layouts don't re-render on a soft `router.push`. The server actions t
 
 `publishWorkspaceRoleAssessment` already refreshes.
 
-Check the Copilot confirm-and-run path (`src/server/services/copilot/decide-copilot-action.ts` and its action) too. Copilot can create roles and send assessments, and its result should refresh the router as well.
+Copilot can create roles and send assessments too. Its decisions run on the Hono server (`server/routes/copilot-ws.ts`), which can't refresh a Next router, so `useCopilotSocket` calls `router.refresh()` when an `ActionUpdated` frame arrives with status `Confirmed`.
 
 ## Tests
 

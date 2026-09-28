@@ -16,3 +16,13 @@ export enum WorkspaceSetupStage {
   Assessments = "assessments",
   Candidates = "candidates",
 }
+
+// TS-only: derived from workspace data on every render and never stored, so
+// there is no pgEnum. A teammate or Copilot reaching one counts the same.
+/** A setup milestone a workspace has reached; each reveals part of the sidebar. */
+export enum WorkspaceMilestone {
+  HasRole = "has_role",
+  HasDraftAssessment = "has_draft_assessment",
+  HasPublishedAssessment = "has_published_assessment",
+  HasSentAssessment = "has_sent_assessment",
+}

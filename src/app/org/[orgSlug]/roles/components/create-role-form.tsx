@@ -93,7 +93,6 @@ export function CreateRoleForm({
       router.push(
         buildOrgRoleRoute({ slug: orgSlug, roleId: result.data.id }),
       );
-      router.refresh();
     } catch {
       setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     } finally {

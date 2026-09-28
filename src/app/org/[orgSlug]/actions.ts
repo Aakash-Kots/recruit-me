@@ -226,6 +226,7 @@ export const revokeWorkspaceJoinLink = createAuthenticatedAction({
 /** Open a new role. */
 export const createWorkspaceRole = createAuthenticatedAction({
   schema: createRoleSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     createRole({
       organizationId: input.organizationId,
@@ -268,6 +269,7 @@ export const saveWorkspaceRoleAssessmentOrder = createAuthenticatedAction({
 /** Add a draft assessment to the end of a role's assessments, with how the role gives it out. */
 export const addWorkspaceRoleAssessment = createAuthenticatedAction({
   schema: addRoleAssessmentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     addRoleAssessment({
       organizationId: input.organizationId,
@@ -480,6 +482,7 @@ export const checkTemplateRepository = createAuthenticatedAction({
 /** Issue an active role assessment to a role candidate as a new assessment invitation. */
 export const issueRoleCandidateAssessment = createAuthenticatedAction({
   schema: issueAssessmentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     issueAssessment({
       organizationId: input.organizationId,
@@ -495,6 +498,7 @@ export const issueRoleCandidateAssessment = createAuthenticatedAction({
 /** Send a role assessment to a candidate found in search, adding them to its role if needed. */
 export const sendSearchAssessment = createAuthenticatedAction({
   schema: sendSearchAssessmentSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     sendAssessmentFromSearch({
       organizationId: input.organizationId,

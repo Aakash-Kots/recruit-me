@@ -7,7 +7,7 @@ When a sidebar item appears (02), or a setup step needs doing, a react-joyride p
 ## Depends on
 
 - 01: `primaryIntent`, `onboardingTourDismissedAt`.
-- 02: `WorkspaceSetupProgress`, the `tourId` field on `AppNavItem`, and the `refreshRouter` fixes that make milestones show up without a reload.
+- 02: `WorkspaceSetupProgress`, `revealedBy` on `AppNavItem`, and the `refreshRouter` fixes that make milestones show up without a reload.
 
 It also reuses:
 
@@ -113,6 +113,7 @@ Spread joyride's `tooltipProps` on the root so focus trapping and ARIA work. The
 ## 7. Targets
 
 - `app-sidebar.tsx` renders `data-tour={item.tourId}` on each nav `SidebarMenuButton`, and `data-tour="copilot-card"` on `CopilotSidebarCard`.
+- `AppNavItem` gains `tourId?: TourTarget` in `src/lib/types/app-shell.ts`. 02 left it out because nothing read it yet.
 - `buildWorkspaceNavGroups` and `CANDIDATE_NAV_GROUPS` set `tourId` on Roles, Candidates, Assessments, Search, Settings and GitHub.
 - Page targets:
   - the Create role action in `get-started-box.tsx` (`StepAction`)

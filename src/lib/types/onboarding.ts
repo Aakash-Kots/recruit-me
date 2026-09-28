@@ -1,5 +1,6 @@
 import type {
   UserPrimaryIntent,
+  WorkspaceMilestone,
   WorkspaceSetupStage,
 } from "@/lib/enums/onboarding";
 
@@ -41,4 +42,24 @@ export type IntentChoiceResult = {
 export type WorkspaceSetupStep = {
   stage: WorkspaceSetupStage;
   label: string;
+};
+
+/** How far a workspace has got through setup, read by the sidebar and the overview checklist. */
+export type WorkspaceSetupProgress = {
+  milestones: readonly WorkspaceMilestone[];
+  isGithubConnected: boolean;
+};
+
+/** Which setup facts a workspace has, before the milestone ladder is applied. */
+export type WorkspaceSetupFlags = {
+  hasRole: boolean;
+  hasDraftAssessment: boolean;
+  hasActiveAssessment: boolean;
+  hasSentAssessment: boolean;
+};
+
+/** Input to resolveNavVisibility. */
+export type ResolveNavVisibilityInput = {
+  onboarding: UserOnboardingState;
+  milestones: readonly WorkspaceMilestone[];
 };

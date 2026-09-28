@@ -6,6 +6,7 @@ import type {
   OverviewSetupStepState,
 } from "@/lib/enums/organizations";
 import type { AssessmentSummary } from "@/lib/types/assessments";
+import type { WorkspaceSetupProgress } from "@/lib/types/onboarding";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -111,11 +112,7 @@ export type OverviewStats = {
 
 /** What the overview reads to build its getting-started checklist. */
 export type BuildOverviewSetupStepsInput = {
-  hasRole: boolean;
-  /** A role hosts a published assessment, one that can be sent. */
-  hasActiveRoleAssessment: boolean;
-  isGithubConnected: boolean;
-  hasSentAssessment: boolean;
+  progress: WorkspaceSetupProgress;
   /** Whether the viewer is an owner or admin, who alone can add, send and connect. */
   isManager: boolean;
 };

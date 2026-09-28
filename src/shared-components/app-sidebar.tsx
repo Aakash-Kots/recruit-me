@@ -67,6 +67,8 @@ type AppSidebarProps =
       navGroups: readonly AppNavGroup[];
       workspaces: readonly WorkspaceSummary[];
       activeWorkspace: WorkspaceContext;
+      /** False while a progressive sidebar hasn't revealed Copilot yet; its shortcut goes with it. */
+      showCopilot: boolean;
     };
 
 type NavGroupSectionProps = {
@@ -287,7 +289,7 @@ export function AppSidebar(props: AppSidebarProps) {
       </SidebarHeader>
 
       <SidebarContent>
-        {props.context === AppShellContext.Workspace ? (
+        {props.context === AppShellContext.Workspace && props.showCopilot ? (
           <CopilotSidebarCard
             orgSlug={props.activeWorkspace.organizationSlug}
             pathname={pathname}

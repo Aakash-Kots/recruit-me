@@ -4,15 +4,14 @@ import { OpenRolesBox } from "@/app/org/[orgSlug]/(overview)/components/open-rol
 import { OverviewHeader } from "@/app/org/[orgSlug]/(overview)/components/overview-header";
 import { OverviewStats } from "@/app/org/[orgSlug]/(overview)/components/overview-stats";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import { GithubInstallationStatus } from "@/lib/enums/github-app";
+import { WorkspaceMilestone } from "@/lib/enums/onboarding";
 import { buildOverviewAttentionItems } from "@/lib/helpers/organizations/build-overview-attention-items";
 import { buildOverviewSetupSteps } from "@/lib/helpers/organizations/build-overview-setup-steps";
 import { buildOverviewStats } from "@/lib/helpers/organizations/build-overview-stats";
 import { requireWorkspace } from "@/server/organizations";
 import { listOrganizationAssessments } from "@/server/services/assessments/list-organization-assessments";
 import { countActiveCandidates } from "@/server/services/candidates/count-active-candidates";
-import { findGithubInstallation } from "@/server/services/github-app/find-installation";
+import { findWorkspaceSetupProgress } from "@/server/services/organizations/find-workspace-setup-progress";
 import { listRoleAssessments } from "@/server/services/roles/list-role-assessments";
 import { listRoles } from "@/server/services/roles/list-roles";
 
@@ -38,14 +37,16 @@ export async function OrgOverviewPanel({ orgSlug }: OrgOverviewPanelProps) {
     organizationId: workspace.organizationId,
     actorUserId: workspace.userId,
   };
-  const [roles, assessments, activeCandidateCount, githubInstallation] =
+  const [roles, assessments, activeCandidateCount, progress] =
     await Promise.all([
       listRoles(scope),
       listOrganizationAssessments(scope),
       countActiveCandidates(scope),
-      findGithubInstallation({ organizationId: workspace.organizationId }),
+      findWorkspaceSetupProgress({ organizationId: workspace.organizationId }),
     ]);
-  const isSetUp = assessments.length > 0;
+  const isSetUp = progress.milestones.includes(
+    WorkspaceMilestone.HasSentAssessment,
+  );
 
   const roleAssessments =
     isSetUp || roles.length === 0
@@ -56,8 +57,6 @@ export async function OrgOverviewPanel({ orgSlug }: OrgOverviewPanelProps) {
             roleIds: roles.map((role) => role.id),
           })
         ).flatMap((entry) => entry.roleAssessments);
-  const isGithubConnected =
-    githubInstallation?.status === GithubInstallationStatus.Active;
 
   if (!isSetUp) {
     return (
@@ -67,13 +66,7 @@ export async function OrgOverviewPanel({ orgSlug }: OrgOverviewPanelProps) {
           organizationName={workspace.organizationName}
           orgSlug={orgSlug}
           steps={buildOverviewSetupSteps({
-            hasRole: roles.length > 0,
-            hasActiveRoleAssessment: roleAssessments.some(
-              (roleAssessment) =>
-                roleAssessment.status === RoleAssessmentStatus.Active,
-            ),
-            isGithubConnected,
-            hasSentAssessment: false,
+            progress,
             isManager: ORGANIZATION_MANAGER_ROLES.includes(workspace.role),
           })}
           roles={roles}

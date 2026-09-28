@@ -1,9 +1,13 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AppNavIcon, AppNavMatch } from "@/lib/enums/app-shell";
+import { WorkspaceMilestone } from "@/lib/enums/onboarding";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
+import { isMilestoneRevealed } from "@/lib/helpers/app-shell/is-milestone-revealed";
 import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AppNavGroup } from "@/lib/types/app-shell";
-import type { WorkspaceContext } from "@/lib/types/organizations";
+import type {
+  AppNavGroup,
+  BuildWorkspaceNavGroupsInput,
+} from "@/lib/types/app-shell";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -12,11 +16,13 @@ import type { WorkspaceContext } from "@/lib/types/organizations";
 // Role candidates have no nav item of their own; they are reached from a role, so a
 // role candidate page keeps Roles highlighted. Briefs live under Assessments. Search is
 // a side tool rather than a section, so it gets its own group. Members can only
-// open the Members tab of Settings, so their link goes straight there.
+// open the Members tab of Settings, so their link goes straight there. A
+// progressive sidebar drops items not yet revealed, then any group left empty.
 /** The workspace side's sidebar nav for this viewer, in display order. */
-export function buildWorkspaceNavGroups(
-  workspace: WorkspaceContext,
-): AppNavGroup[] {
+export function buildWorkspaceNavGroups({
+  workspace,
+  visibility,
+}: BuildWorkspaceNavGroupsInput): AppNavGroup[] {
   const slug = workspace.organizationSlug;
   const rolesRoute = buildOrgRoute({ slug, section: OrgSection.Roles });
   const candidatesRoute = buildOrgRoute({
@@ -30,7 +36,7 @@ export function buildWorkspaceNavGroups(
   const searchRoute = buildOrgRoute({ slug, section: OrgSection.Search });
   const settingsRoute = buildOrgRoute({ slug, section: OrgSection.Settings });
 
-  return [
+  const groups: AppNavGroup[] = [
     {
       label: null,
       items: [
@@ -44,6 +50,7 @@ export function buildWorkspaceNavGroups(
           label: "Roles",
           href: rolesRoute,
           icon: AppNavIcon.Roles,
+          revealedBy: WorkspaceMilestone.HasRole,
           match: {
             type: AppNavMatch.Prefix,
             prefixes: [
@@ -56,12 +63,14 @@ export function buildWorkspaceNavGroups(
           label: "Candidates",
           href: candidatesRoute,
           icon: AppNavIcon.Candidates,
+          revealedBy: WorkspaceMilestone.HasSentAssessment,
           match: { type: AppNavMatch.Prefix, prefixes: [candidatesRoute] },
         },
         {
           label: "Assessments",
           href: assessmentsRoute,
           icon: AppNavIcon.Assessments,
+          revealedBy: WorkspaceMilestone.HasSentAssessment,
           match: { type: AppNavMatch.Prefix, prefixes: [assessmentsRoute] },
         },
       ],
@@ -73,6 +82,7 @@ export function buildWorkspaceNavGroups(
           label: "Search",
           href: searchRoute,
           icon: AppNavIcon.Search,
+          revealedBy: WorkspaceMilestone.HasPublishedAssessment,
           match: { type: AppNavMatch.Prefix, prefixes: [searchRoute] },
         },
       ],
@@ -95,4 +105,15 @@ export function buildWorkspaceNavGroups(
       ],
     },
   ];
+
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          item.revealedBy === undefined ||
+          isMilestoneRevealed({ visibility, milestone: item.revealedBy }),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
 }

@@ -1,9 +1,16 @@
 import type { ReactNode } from "react";
 import { CANDIDATE_NAV_GROUPS } from "@/lib/constants/app-shell";
-import { AppShellContext } from "@/lib/enums/app-shell";
+import { AppShellContext, NavVisibilityMode } from "@/lib/enums/app-shell";
+import { WorkspaceMilestone } from "@/lib/enums/onboarding";
 import { buildWorkspaceNavGroups } from "@/lib/helpers/app-shell/build-workspace-nav-groups";
+import { isMilestoneRevealed } from "@/lib/helpers/app-shell/is-milestone-revealed";
+import { resolveNavVisibility } from "@/lib/helpers/onboarding/resolve-nav-visibility";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AppShellAccount } from "@/lib/types/app-shell";
+import type {
+  UserOnboardingState,
+  WorkspaceSetupProgress,
+} from "@/lib/types/onboarding";
 import type {
   PendingInvitationSummary,
   WorkspaceContext,
@@ -32,20 +39,70 @@ type AppShellProps =
       account: AppShellAccount;
       workspaces: readonly WorkspaceSummary[];
       activeWorkspace: WorkspaceContext;
+      onboarding: UserOnboardingState;
+      progress: WorkspaceSetupProgress;
       defaultOpen: boolean;
       children: ReactNode;
     };
+
+type WorkspaceSidebarProps = {
+  account: AppShellAccount;
+  workspaces: readonly WorkspaceSummary[];
+  activeWorkspace: WorkspaceContext;
+  onboarding: UserOnboardingState;
+  progress: WorkspaceSetupProgress;
+};
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+/** The workspace sidebar, listing only the sections this viewer's setup has revealed. */
+function WorkspaceSidebar({
+  account,
+  workspaces,
+  activeWorkspace,
+  onboarding,
+  progress,
+}: WorkspaceSidebarProps) {
+  const visibility = resolveNavVisibility({
+    onboarding,
+    milestones: progress.milestones,
+  });
+
+  return (
+    <AppSidebar
+      context={AppShellContext.Workspace}
+      account={account}
+      navGroups={buildWorkspaceNavGroups({
+        workspace: activeWorkspace,
+        visibility,
+      })}
+      workspaces={workspaces}
+      activeWorkspace={activeWorkspace}
+      showCopilot={isMilestoneRevealed({
+        visibility,
+        milestone: WorkspaceMilestone.HasPublishedAssessment,
+      })}
+    />
+  );
+}
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
+// The header resolves breadcrumbs from the full nav: a section hidden from a
+// progressive sidebar still renders when opened directly, so it keeps its crumb.
 /** The sidebar frame shared by the candidate dashboard and every workspace page. */
 export function AppShell(props: AppShellProps) {
   const isCandidate = props.context === AppShellContext.Candidate;
   const navGroups = isCandidate
     ? CANDIDATE_NAV_GROUPS
-    : buildWorkspaceNavGroups(props.activeWorkspace);
+    : buildWorkspaceNavGroups({
+        workspace: props.activeWorkspace,
+        visibility: { type: NavVisibilityMode.All },
+      });
   const root = isCandidate
     ? null
     : {
@@ -65,12 +122,12 @@ export function AppShell(props: AppShellProps) {
           isSearchable={props.isSearchable}
         />
       ) : (
-        <AppSidebar
-          context={AppShellContext.Workspace}
+        <WorkspaceSidebar
           account={props.account}
-          navGroups={navGroups}
           workspaces={props.workspaces}
           activeWorkspace={props.activeWorkspace}
+          onboarding={props.onboarding}
+          progress={props.progress}
         />
       )}
       {/* On desktop the page is a card that scrolls inside itself, so its rounded
