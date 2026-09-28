@@ -1,4 +1,8 @@
+import type { TourPlacement } from "@/lib/enums/guided-tour";
 import type {
+  TourCondition,
+  TourStep,
+  TourTarget,
   UserPrimaryIntent,
   WorkspaceMilestone,
   WorkspaceSetupStage,
@@ -62,4 +66,59 @@ export type WorkspaceSetupFlags = {
 export type ResolveNavVisibilityInput = {
   onboarding: UserOnboardingState;
   milestones: readonly WorkspaceMilestone[];
+};
+
+/** One popover in a tour step: what it spotlights and what it says. */
+export type TourStepTarget = {
+  target: TourTarget;
+  placement: TourPlacement;
+  title: string;
+  body: string;
+  /** Shown only while this holds; omitted means always. */
+  onlyIf?: TourCondition;
+};
+
+/** A guided-tour step: who sees it, the milestone that fires it, and its popovers in order. */
+export type TourStepDefinition = {
+  step: TourStep;
+  audience: UserPrimaryIntent;
+  /** Null fires on the first visit. */
+  firesWhen: WorkspaceMilestone | null;
+  /** Once reached, the step no longer fires; null means it never expires. */
+  expiresWhen: WorkspaceMilestone | null;
+  targets: readonly TourStepTarget[];
+};
+
+/** The step the tour should play now, with only the popovers this viewer gets. */
+export type PendingTourStep = {
+  step: TourStep;
+  targets: readonly TourStepTarget[];
+};
+
+/** Input to resolvePendingTourStep. */
+export type ResolvePendingTourStepInput = {
+  intent: UserPrimaryIntent;
+  isDismissed: boolean;
+  /** Hiring steps walk the workspace's creator through setup; teammates never get them. */
+  isOwner: boolean;
+  isGithubConnected: boolean;
+  /** On mobile the sidebar is a closed sheet, so its popovers point at the menu button instead. */
+  isMobile: boolean;
+  milestones: readonly WorkspaceMilestone[];
+  seenSteps: readonly TourStep[];
+  /** Targets on screen right now; a step waits until all of its targets are. */
+  mountedTargets: readonly TourTarget[];
+};
+
+/** The tour progress kept in this browser's localStorage. */
+export type PersistedOnboardingTour = {
+  /** Whose progress this is; another account signing in on the browser starts over. */
+  userId: string | null;
+  seenSteps: readonly string[];
+};
+
+/** Input to readSeenTourSteps. */
+export type ReadSeenTourStepsInput = {
+  persisted: PersistedOnboardingTour;
+  userId: string;
 };

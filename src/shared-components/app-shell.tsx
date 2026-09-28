@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CANDIDATE_NAV_GROUPS } from "@/lib/constants/app-shell";
 import { AppShellContext, NavVisibilityMode } from "@/lib/enums/app-shell";
 import { WorkspaceMilestone } from "@/lib/enums/onboarding";
+import { OrganizationRole } from "@/lib/enums/organizations";
 import { buildWorkspaceNavGroups } from "@/lib/helpers/app-shell/build-workspace-nav-groups";
 import { isMilestoneRevealed } from "@/lib/helpers/app-shell/is-milestone-revealed";
 import { resolveNavVisibility } from "@/lib/helpers/onboarding/resolve-nav-visibility";
@@ -19,6 +20,7 @@ import type {
 import { SidebarInset, SidebarProvider } from "@/shadcn-components/sidebar";
 import { AppShellHeader } from "@/shared-components/app-shell-header";
 import { AppSidebar } from "@/shared-components/app-sidebar";
+import { OnboardingTourHost } from "@/shared-components/onboarding-tour-host";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -31,6 +33,8 @@ type AppShellProps =
       workspaces: readonly WorkspaceSummary[];
       pendingInvitations: readonly PendingInvitationSummary[];
       isSearchable: boolean;
+      userId: string;
+      onboarding: UserOnboardingState;
       defaultOpen: boolean;
       children: ReactNode;
     }
@@ -113,22 +117,38 @@ export function AppShell(props: AppShellProps) {
   return (
     <SidebarProvider defaultOpen={props.defaultOpen}>
       {props.context === AppShellContext.Candidate ? (
-        <AppSidebar
-          context={AppShellContext.Candidate}
-          account={props.account}
-          navGroups={navGroups}
-          workspaces={props.workspaces}
-          pendingInvitations={props.pendingInvitations}
-          isSearchable={props.isSearchable}
-        />
+        <>
+          <OnboardingTourHost
+            context={AppShellContext.Candidate}
+            userId={props.userId}
+            onboarding={props.onboarding}
+          />
+          <AppSidebar
+            context={AppShellContext.Candidate}
+            account={props.account}
+            navGroups={navGroups}
+            workspaces={props.workspaces}
+            pendingInvitations={props.pendingInvitations}
+            isSearchable={props.isSearchable}
+          />
+        </>
       ) : (
-        <WorkspaceSidebar
-          account={props.account}
-          workspaces={props.workspaces}
-          activeWorkspace={props.activeWorkspace}
-          onboarding={props.onboarding}
-          progress={props.progress}
-        />
+        <>
+          <OnboardingTourHost
+            context={AppShellContext.Workspace}
+            userId={props.activeWorkspace.userId}
+            onboarding={props.onboarding}
+            isOwner={props.activeWorkspace.role === OrganizationRole.Owner}
+            progress={props.progress}
+          />
+          <WorkspaceSidebar
+            account={props.account}
+            workspaces={props.workspaces}
+            activeWorkspace={props.activeWorkspace}
+            onboarding={props.onboarding}
+            progress={props.progress}
+          />
+        </>
       )}
       {/* On desktop the page is a card that scrolls inside itself, so its rounded
           top edge and the sticky header stay put over the sidebar canvas. */}

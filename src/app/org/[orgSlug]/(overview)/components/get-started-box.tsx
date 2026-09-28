@@ -2,6 +2,7 @@ import { ArrowRight, Plus, Sparkle } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { CreateRoleForm } from "@/app/org/[orgSlug]/roles/components/create-role-form";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { TourTarget } from "@/lib/enums/onboarding";
 import {
   OrgSection,
   OrgSettingsTab,
@@ -20,6 +21,7 @@ import {
 import type { OverviewSetupStep } from "@/lib/types/organizations";
 import type { RoleAssessmentSummary, RoleSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
+import { TourAnchor } from "@/shared-components/tour-anchor";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -209,7 +211,11 @@ function StepAction({ step, targets }: SetupStepPartProps) {
 
   switch (step.key) {
     case OverviewSetupStepKey.CreateRole:
-      return <CreateRoleForm organizationId={organizationId} orgSlug={orgSlug} />;
+      return (
+        <TourAnchor target={TourTarget.SetupCreateRole}>
+          <CreateRoleForm organizationId={organizationId} orgSlug={orgSlug} />
+        </TourAnchor>
+      );
     case OverviewSetupStepKey.AddAssessment:
       if (draftRoleAssessment !== undefined) {
         return (

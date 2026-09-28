@@ -21,6 +21,7 @@ import {
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
+import { TourTarget } from "@/lib/enums/onboarding";
 import { cn } from "@/lib/helpers/common/cn";
 import { hasUnsavedRoleAssessmentChanges } from "@/lib/helpers/assessments/has-unsaved-role-assessment-changes";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
@@ -30,6 +31,7 @@ import type {
 } from "@/lib/types/roles";
 import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
+import { TourAnchor } from "@/shared-components/tour-anchor";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -164,14 +166,16 @@ function BriefPublishButton({
         : `Publish changes (v${version + 1})`;
 
   return (
-    <GlassIconButton
-      variant={GlassIconButtonVariant.Primary}
-      label={label}
-      disabled={isDisabled}
-      onClick={onPublish}
-    >
-      <RocketLaunch aria-hidden />
-    </GlassIconButton>
+    <TourAnchor target={TourTarget.StudioPublish}>
+      <GlassIconButton
+        variant={GlassIconButtonVariant.Primary}
+        label={label}
+        disabled={isDisabled}
+        onClick={onPublish}
+      >
+        <RocketLaunch aria-hidden />
+      </GlassIconButton>
+    </TourAnchor>
   );
 }
 

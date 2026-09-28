@@ -2,9 +2,10 @@
 import { AppRoute } from "@/lib/enums/routes";
 import { resolveSafeCallbackPath } from "@/lib/helpers/auth/resolve-safe-callback-path";
 import { resolveIntentHome } from "@/lib/helpers/onboarding/resolve-intent-home";
-import { chooseIntentSchema } from "@/lib/schemas";
+import { argumentlessActionSchema, chooseIntentSchema } from "@/lib/schemas";
 import type { IntentChoiceResult } from "@/lib/types/onboarding";
 import { createAuthenticatedAction } from "@/server/action-helpers";
+import { clearOnboardingTourDismissed } from "@/server/services/onboarding/clear-onboarding-tour-dismissed";
 import { setPrimaryIntent } from "@/server/services/onboarding/set-primary-intent";
 
 // /////////////////////////////////////////////
@@ -33,4 +34,11 @@ export const chooseIntent = createAuthenticatedAction({
           : destinationPath,
     };
   },
+});
+
+/** Bring the guided tour back from the account menu. */
+export const restartOnboardingTour = createAuthenticatedAction({
+  schema: argumentlessActionSchema,
+  refreshRouter: true,
+  handler: ({ user }) => clearOnboardingTourDismissed({ userId: user.id }),
 });

@@ -18,14 +18,20 @@ import {
   UsersThree,
 } from "@phosphor-icons/react";
 import { useCopilotShortcut } from "@/hooks/use-copilot-shortcut";
+import { useTourAnchor } from "@/hooks/use-tour-anchor";
 import { AppNavIcon, AppShellContext } from "@/lib/enums/app-shell";
+import { TourTarget } from "@/lib/enums/onboarding";
 import { AppRoute } from "@/lib/enums/routes";
 import { isNavItemActive } from "@/lib/helpers/app-shell/is-nav-item-active";
 import {
   buildCopilotRoute,
   buildOrgInvitationRoute,
 } from "@/lib/helpers/routes/build-org-route";
-import type { AppNavGroup, AppShellAccount } from "@/lib/types/app-shell";
+import type {
+  AppNavGroup,
+  AppNavItem,
+  AppShellAccount,
+} from "@/lib/types/app-shell";
 import type {
   PendingInvitationSummary,
   WorkspaceContext,
@@ -71,6 +77,12 @@ type AppSidebarProps =
       showCopilot: boolean;
     };
 
+type NavItemProps = {
+  item: AppNavItem;
+  pathname: string;
+  onNavigate: () => void;
+};
+
 type NavGroupSectionProps = {
   group: AppNavGroup;
   pathname: string;
@@ -112,6 +124,33 @@ const NAV_BUTTON_CLASS_NAME =
 /* Sub-components */
 // /////////////////////////////////////////////
 
+function NavItem({ item, pathname, onNavigate }: NavItemProps) {
+  const isActive = isNavItemActive(pathname, item);
+  const ItemIcon = NAV_ICONS[item.icon];
+  useTourAnchor(item.tourId);
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        asChild
+        isActive={isActive}
+        tooltip={item.label}
+        className={NAV_BUTTON_CLASS_NAME}
+        data-tour={item.tourId}
+      >
+        <Link
+          href={item.href}
+          aria-current={isActive ? "page" : undefined}
+          onClick={onNavigate}
+        >
+          <ItemIcon weight={isActive ? "fill" : "regular"} />
+          <span>{item.label}</span>
+        </Link>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 function NavGroupSection({ group, pathname, onNavigate }: NavGroupSectionProps) {
   return (
     <SidebarGroup className="py-1.5">
@@ -120,30 +159,14 @@ function NavGroupSection({ group, pathname, onNavigate }: NavGroupSectionProps) 
       )}
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
-          {group.items.map((item) => {
-            const isActive = isNavItemActive(pathname, item);
-            const ItemIcon = NAV_ICONS[item.icon];
-
-            return (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={isActive}
-                  tooltip={item.label}
-                  className={NAV_BUTTON_CLASS_NAME}
-                >
-                  <Link
-                    href={item.href}
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={onNavigate}
-                  >
-                    <ItemIcon weight={isActive ? "fill" : "regular"} />
-                    <span>{item.label}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            );
-          })}
+          {group.items.map((item) => (
+            <NavItem
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              onNavigate={onNavigate}
+            />
+          ))}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
@@ -158,6 +181,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
   const copilotHref = buildCopilotRoute({ slug: orgSlug });
   const isActive =
     pathname === copilotHref || pathname.startsWith(`${copilotHref}/`);
+  useTourAnchor(TourTarget.CopilotCard);
 
   useCopilotShortcut(
     useCallback(() => {
@@ -174,6 +198,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
             size="lg"
             isActive={isActive}
             tooltip="Copilot (⌘J)"
+            data-tour={TourTarget.CopilotCard}
             className="bg-background ring-border data-[active=true]:bg-accent data-[active=true]:hover:bg-accent data-[active=true]:text-accent-foreground data-[active=true]:hover:text-accent-foreground cursor-pointer shadow-xs ring-1 transition-colors data-[active=true]:font-medium data-[active=true]:shadow-none data-[active=true]:ring-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:data-[active=true]:bg-accent group-data-[collapsible=icon]:shadow-none group-data-[collapsible=icon]:ring-0"
           >
             <Link

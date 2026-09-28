@@ -1,4 +1,5 @@
 import { AppNavIcon, AppNavMatch } from "@/lib/enums/app-shell";
+import { TourTarget } from "@/lib/enums/onboarding";
 import { AppRoute } from "@/lib/enums/routes";
 import type { AppNavGroup } from "@/lib/types/app-shell";
 
@@ -26,6 +27,7 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
         label: "GitHub",
         href: AppRoute.Github,
         icon: AppNavIcon.Github,
+        tourId: TourTarget.NavGithub,
         match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Github] },
       },
       {
@@ -38,6 +40,7 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
         label: "Assessments",
         href: AppRoute.Assessments,
         icon: AppNavIcon.Assessments,
+        tourId: TourTarget.NavAssessments,
         match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Assessments] },
       },
     ],

@@ -1,6 +1,6 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AppNavIcon, AppNavMatch } from "@/lib/enums/app-shell";
-import { WorkspaceMilestone } from "@/lib/enums/onboarding";
+import { TourTarget, WorkspaceMilestone } from "@/lib/enums/onboarding";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
 import { isMilestoneRevealed } from "@/lib/helpers/app-shell/is-milestone-revealed";
 import { buildOrgRoute, buildOrgTabRoute } from "@/lib/helpers/routes/build-org-route";
@@ -50,6 +50,7 @@ export function buildWorkspaceNavGroups({
           label: "Roles",
           href: rolesRoute,
           icon: AppNavIcon.Roles,
+          tourId: TourTarget.NavRoles,
           revealedBy: WorkspaceMilestone.HasRole,
           match: {
             type: AppNavMatch.Prefix,
@@ -63,6 +64,7 @@ export function buildWorkspaceNavGroups({
           label: "Candidates",
           href: candidatesRoute,
           icon: AppNavIcon.Candidates,
+          tourId: TourTarget.NavCandidates,
           revealedBy: WorkspaceMilestone.HasSentAssessment,
           match: { type: AppNavMatch.Prefix, prefixes: [candidatesRoute] },
         },
@@ -70,6 +72,7 @@ export function buildWorkspaceNavGroups({
           label: "Assessments",
           href: assessmentsRoute,
           icon: AppNavIcon.Assessments,
+          tourId: TourTarget.NavAssessments,
           revealedBy: WorkspaceMilestone.HasSentAssessment,
           match: { type: AppNavMatch.Prefix, prefixes: [assessmentsRoute] },
         },
@@ -82,6 +85,7 @@ export function buildWorkspaceNavGroups({
           label: "Search",
           href: searchRoute,
           icon: AppNavIcon.Search,
+          tourId: TourTarget.NavSearch,
           revealedBy: WorkspaceMilestone.HasPublishedAssessment,
           match: { type: AppNavMatch.Prefix, prefixes: [searchRoute] },
         },
@@ -100,6 +104,7 @@ export function buildWorkspaceNavGroups({
                 tab: OrgSettingsTab.Members,
               }),
           icon: AppNavIcon.Settings,
+          tourId: TourTarget.NavSettings,
           match: { type: AppNavMatch.Prefix, prefixes: [settingsRoute] },
         },
       ],

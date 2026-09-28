@@ -23,7 +23,7 @@ type ShellLayoutProps = {
 /** The sidebar app frame shared by every candidate page except the workbench. */
 export default async function ShellLayout({ children }: ShellLayoutProps) {
   // Gated here rather than in the root layout, which also covers the workbench.
-  const { user } = await requireUserWithIntent();
+  const { user, onboarding } = await requireUserWithIntent();
 
   const [isSearchable, workspaces, pendingInvitations, cookieStore] =
     await Promise.all([
@@ -40,6 +40,8 @@ export default async function ShellLayout({ children }: ShellLayoutProps) {
       workspaces={workspaces}
       pendingInvitations={pendingInvitations}
       isSearchable={isSearchable}
+      userId={user.id}
+      onboarding={onboarding}
       defaultOpen={cookieStore.get(SIDEBAR_STATE_COOKIE)?.value !== "false"}
     >
       {children}

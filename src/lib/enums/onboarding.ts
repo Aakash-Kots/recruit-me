@@ -26,3 +26,35 @@ export enum WorkspaceMilestone {
   HasPublishedAssessment = "has_published_assessment",
   HasSentAssessment = "has_sent_assessment",
 }
+
+// TS-only: the guided tour lives in code and localStorage, never Postgres, so
+// steps can be reworded, reordered or deleted without a migration.
+/** One milestone-triggered spotlight sequence in the guided tour. */
+export enum TourStep {
+  CompanyStart = "company_start",
+  RolesRevealed = "roles_revealed",
+  AssessmentDraft = "assessment_draft",
+  SearchRevealed = "search_revealed",
+  AssessmentsRevealed = "assessments_revealed",
+  CandidateWelcome = "candidate_welcome",
+}
+
+/** An element the guided tour can spotlight, rendered as its `data-tour` attribute. */
+export enum TourTarget {
+  SidebarTrigger = "sidebar-trigger",
+  CopilotCard = "copilot-card",
+  NavRoles = "nav-roles",
+  NavCandidates = "nav-candidates",
+  NavAssessments = "nav-assessments",
+  NavSearch = "nav-search",
+  NavSettings = "nav-settings",
+  NavGithub = "nav-github",
+  SetupCreateRole = "setup-create-role",
+  RoleAddAssessment = "role-add-assessment",
+  StudioPublish = "studio-publish",
+}
+
+/** A condition a tour target shows only while it holds. */
+export enum TourCondition {
+  GithubNotConnected = "github_not_connected",
+}

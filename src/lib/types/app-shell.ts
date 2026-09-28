@@ -3,7 +3,7 @@ import type {
   AppNavMatch,
   NavVisibilityMode,
 } from "@/lib/enums/app-shell";
-import type { WorkspaceMilestone } from "@/lib/enums/onboarding";
+import type { TourTarget, WorkspaceMilestone } from "@/lib/enums/onboarding";
 import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
 import type { WorkspaceContext } from "@/lib/types/organizations";
 
@@ -31,6 +31,8 @@ export type AppNavItem = {
   match: AppNavItemMatch;
   /** The milestone that earns this item a place in a progressive sidebar; omitted means always shown. */
   revealedBy?: WorkspaceMilestone;
+  /** Set when the guided tour spotlights this item. */
+  tourId?: TourTarget;
 };
 
 /** A run of nav items, under a heading when `label` is set. */
