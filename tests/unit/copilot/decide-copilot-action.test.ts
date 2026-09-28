@@ -50,6 +50,7 @@ import type {
   RoleAssessment,
 } from "@/server/db/types";
 import { decideCopilotAction } from "@/server/services/copilot/decide-copilot-action";
+import { toRoleAssessmentColumns } from "@/server/services/roles/helpers";
 import {
   fakeCopilotDatabase,
   renderCondition,
@@ -266,6 +267,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   startWindowHours: null,
   environment: AssessmentEnvironment.Workbench,
   enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+  followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
 };
 
 const NEXT_SETTINGS: RoleAssessmentSettings = {
@@ -285,7 +287,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   version: 2,
   firstIssuedAt: new Date("2026-09-20T12:00:00.000Z"),
   position: 0,
-  ...HOSTED_SETTINGS,
+  ...toRoleAssessmentColumns(HOSTED_SETTINGS),
   createdByUserId: ACTOR_ID,
   createdAt: PROPOSED_AT,
   updatedAt: PROPOSED_AT,
@@ -1463,6 +1465,34 @@ describe("decideCopilotAction", () => {
       expect(view.outcome).toMatchObject({ version: 3 });
     });
 
+    test("new follow-up questions ride along with a content edit so the version bumps once", async () => {
+      const questions = [
+        { prompt: "Walk us through your ledger.", suggestedMinutes: 5 },
+      ];
+      const settings: RoleAssessmentSettings = {
+        ...HOSTED_SETTINGS,
+        followUp: { enabled: true, windowHours: 72, questions },
+      };
+      const staged = confirmOn(
+        { ...UPDATE_SETTINGS_INPUT, settings, body: "Build a ledger with refunds." },
+        {
+          ...UPDATE_SETTINGS_PREVIEW,
+          bumpsVersion: true,
+          body: { from: "Build a ledger.", to: "Build a ledger with refunds." },
+          settings: { from: HOSTED_SETTINGS, to: settings },
+        },
+      );
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleAssessmentContentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ followUpQuestions: questions }),
+      );
+      expect(updateRoleAssessmentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ settings }),
+      );
+    });
+
     test("reads the role assessment scoped to the workspace", async () => {
       const staged = confirmOn(UPDATE_SETTINGS_INPUT, UPDATE_SETTINGS_PREVIEW);
 
@@ -1480,6 +1510,14 @@ describe("decideCopilotAction", () => {
     test.each<[string, Partial<RoleAssessment>]>([
       ["edited body", { body: "Build a ledger in Rust." }],
       ["settings", { enabledEvals: [AssessmentEval.CodeQuality] }],
+      [
+        "follow-up questions",
+        {
+          followUpQuestions: [
+            { prompt: "Why a ledger?", suggestedMinutes: 3 },
+          ],
+        },
+      ],
       ["status", { status: RoleAssessmentStatus.Archived }],
     ])(
       "a role assessment whose %s changed since the proposal fails the action as stale",

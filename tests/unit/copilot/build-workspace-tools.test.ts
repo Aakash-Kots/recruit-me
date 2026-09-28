@@ -249,6 +249,7 @@ const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   startWindowHours: null,
   environment: AssessmentEnvironment.Workbench,
   enabledEvals: [AssessmentEval.CodeQuality],
+  followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
 };
 
 const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {

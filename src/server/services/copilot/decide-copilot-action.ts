@@ -493,6 +493,8 @@ async function executeCopilotAction({
         input.body !== undefined ||
         input.stackTags !== undefined ||
         input.templateRepositoryFullName !== undefined;
+      // New follow-up questions ride along with a content save, so the two
+      // version once; the settings write after it then finds them already saved.
       const saved = changesContent
         ? await updateRoleAssessmentContent({
             organizationId,
@@ -505,6 +507,7 @@ async function executeCopilotAction({
               input.templateRepositoryFullName === undefined
                 ? row.templateRepositoryFullName
                 : input.templateRepositoryFullName,
+            followUpQuestions: input.settings?.followUp.questions,
             database,
           })
         : null;

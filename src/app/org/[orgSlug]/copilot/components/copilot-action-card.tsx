@@ -52,6 +52,7 @@ import {
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
 import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -68,6 +69,7 @@ import type {
   CopilotActionOutcome,
   CopilotActionPreview,
   CopilotActionView,
+  RoleAssessmentFollowUpQuestion,
 } from "@/lib/schemas";
 import type { CopilotActionViewer } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
@@ -105,6 +107,10 @@ type ActionFieldRowProps = {
 
 type DraftedBodyProps = {
   body: string;
+};
+
+type FollowUpQuestionsRowProps = {
+  questions: RoleAssessmentFollowUpQuestion[];
 };
 
 type ActionFieldsProps = {
@@ -408,6 +414,29 @@ function DraftedBody({ body }: DraftedBodyProps) {
   );
 }
 
+/** The follow-up questions a card sets, numbered in the order they are asked. */
+function FollowUpQuestionsRow({ questions }: FollowUpQuestionsRowProps) {
+  return (
+    <ActionFieldRow label="Follow-up">
+      {questions.length === 0 ? (
+        <span className="text-muted-foreground">No questions</span>
+      ) : (
+        <ol className="flex list-decimal flex-col gap-1 pl-4">
+          {questions.map((question, index) => (
+            <li key={index}>
+              {question.prompt}
+              <span className="text-muted-foreground">
+                {" "}
+                · ~{question.suggestedMinutes} min
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </ActionFieldRow>
+  );
+}
+
 /** The warning a hiring decision carries above its destructive button. */
 function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
   return (
@@ -424,6 +453,12 @@ function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
     preview.settings === null ? "" : toEvalsLine(preview.settings.from.enabledEvals);
   const toEvals =
     preview.settings === null ? "" : toEvalsLine(preview.settings.to.enabledEvals);
+  const changesFollowUpQuestions =
+    preview.settings !== null &&
+    !areFollowUpQuestionsEqual(
+      preview.settings.from.followUp.questions,
+      preview.settings.to.followUp.questions,
+    );
   return (
     <>
       {preview.title !== null && (
@@ -468,6 +503,9 @@ function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
             {toEvals}
           </span>
         </ActionFieldRow>
+      )}
+      {preview.settings !== null && changesFollowUpQuestions && (
+        <FollowUpQuestionsRow questions={preview.settings.to.followUp.questions} />
       )}
       {preview.bumpsVersion && (
         <ActionFieldRow label="Version">
@@ -679,6 +717,9 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           <ActionFieldRow label="Evals">
             {toEvalsLine(preview.settings.enabledEvals)}
           </ActionFieldRow>
+          {preview.settings.followUp.enabled && (
+            <FollowUpQuestionsRow questions={preview.settings.followUp.questions} />
+          )}
           {preview.stackTags.length > 0 && (
             <ActionFieldRow label="Stack">{preview.stackTags.join(", ")}</ActionFieldRow>
           )}

@@ -123,6 +123,7 @@ export enum AssessmentSetupStep {
   Timing = "timing",
   Environment = "environment",
   Evals = "evals",
+  FollowUp = "follow_up",
 }
 
 // Mirrors the `assessment_collection_reason` pgEnum in schema.ts.

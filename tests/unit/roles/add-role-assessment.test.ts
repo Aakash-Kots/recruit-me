@@ -41,6 +41,10 @@ const ROLE_ID = "role_1";
 const NEW_ROW_ID = "ra_new";
 const TITLE = "Untitled assessment";
 
+// The follow-up setting is stored as three columns of its own.
+const { followUp: DEFAULT_FOLLOW_UP, ...DEFAULT_SETTING_COLUMNS } =
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS;
+
 const TIMED_SETTINGS: RoleAssessmentSettings = {
   ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   format: AssessmentFormat.Timed,
@@ -125,7 +129,10 @@ describe("addRoleAssessment", () => {
     expect(insert?.table).toBe("role_assessment");
     expect(insert?.values).toEqual([
       {
-        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        ...DEFAULT_SETTING_COLUMNS,
+        followUpEnabled: DEFAULT_FOLLOW_UP.enabled,
+        followUpWindowHours: DEFAULT_FOLLOW_UP.windowHours,
+        followUpQuestions: DEFAULT_FOLLOW_UP.questions,
         organizationId: "org_1",
         roleId: ROLE_ID,
         title: TITLE,

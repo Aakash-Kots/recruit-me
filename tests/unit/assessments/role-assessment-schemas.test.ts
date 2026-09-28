@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import {
+  ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS,
+  ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS,
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+} from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
 import { roleAssessmentSettingsSchema, updateRoleAssessmentContentSchema } from "@/lib/schemas";
 
@@ -14,6 +18,13 @@ const CONTENT = {
   body: "",
   stackTags: ["typescript"],
   templateRepositoryFullName: null,
+};
+
+const FOLLOW_UP_QUESTION = { prompt: "Walk us through your schema.", suggestedMinutes: 5 };
+
+const FOLLOW_UP_SETTINGS = {
+  ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  followUp: { enabled: true, windowHours: 72, questions: [FOLLOW_UP_QUESTION] },
 };
 
 const TIMED_SETTINGS = {
@@ -131,6 +142,97 @@ describe("roleAssessmentSettingsSchema timed format", () => {
     expect(
       roleAssessmentSettingsSchema.safeParse({ ...TIMED_SETTINGS, startWindowHours })
         .success,
+    ).toBe(isValid);
+  });
+});
+
+describe("roleAssessmentSettingsSchema follow-up", () => {
+  test("accepts a follow-up with one question", () => {
+    expect(roleAssessmentSettingsSchema.safeParse(FOLLOW_UP_SETTINGS).success).toBe(true);
+  });
+
+  test("accepts a follow-up that is off with no questions", () => {
+    expect(
+      roleAssessmentSettingsSchema.safeParse({
+        ...FOLLOW_UP_SETTINGS,
+        followUp: { ...FOLLOW_UP_SETTINGS.followUp, enabled: false, questions: [] },
+      }).success,
+    ).toBe(true);
+  });
+
+  test("asks for a question when the follow-up is on without one", () => {
+    const result = roleAssessmentSettingsSchema.safeParse({
+      ...FOLLOW_UP_SETTINGS,
+      followUp: { ...FOLLOW_UP_SETTINGS.followUp, questions: [] },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+      ["followUp", "questions"],
+    ]);
+  });
+
+  test("refuses more questions than the cap", () => {
+    expect(
+      roleAssessmentSettingsSchema.safeParse({
+        ...FOLLOW_UP_SETTINGS,
+        followUp: {
+          ...FOLLOW_UP_SETTINGS.followUp,
+          questions: Array.from(
+            { length: ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS + 1 },
+            () => FOLLOW_UP_QUESTION,
+          ),
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  test.each([
+    ["", false],
+    ["   ", false],
+    ["x".repeat(ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS), true],
+    ["x".repeat(ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS + 1), false],
+  ])("a question of %j parses: %s", (prompt, isValid) => {
+    expect(
+      roleAssessmentSettingsSchema.safeParse({
+        ...FOLLOW_UP_SETTINGS,
+        followUp: {
+          ...FOLLOW_UP_SETTINGS.followUp,
+          questions: [{ ...FOLLOW_UP_QUESTION, prompt }],
+        },
+      }).success,
+    ).toBe(isValid);
+  });
+
+  test.each([
+    [23, false],
+    [24, true],
+    [336, true],
+    [337, false],
+  ])("a %i-hour window parses: %s", (windowHours, isValid) => {
+    expect(
+      roleAssessmentSettingsSchema.safeParse({
+        ...FOLLOW_UP_SETTINGS,
+        followUp: { ...FOLLOW_UP_SETTINGS.followUp, windowHours },
+      }).success,
+    ).toBe(isValid);
+  });
+
+  test.each([
+    [0, false],
+    [1, true],
+    [30, true],
+    [31, false],
+    [2.5, false],
+  ])("a %s-minute suggestion parses: %s", (suggestedMinutes, isValid) => {
+    expect(
+      roleAssessmentSettingsSchema.safeParse({
+        ...FOLLOW_UP_SETTINGS,
+        followUp: {
+          ...FOLLOW_UP_SETTINGS.followUp,
+          questions: [{ ...FOLLOW_UP_QUESTION, suggestedMinutes }],
+        },
+      }).success,
     ).toBe(isValid);
   });
 });

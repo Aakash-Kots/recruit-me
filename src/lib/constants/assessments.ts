@@ -128,6 +128,33 @@ export const ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS: readonly number[] = [3, 5, 
 /** One-click start windows offered for a timed assessment, in hours. */
 export const ASSESSMENT_START_WINDOW_HOURS_PRESETS: readonly number[] = [24, 72, 168];
 
+/** Most questions a recorded follow-up may ask. */
+export const ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS = 10;
+
+/** Longest follow-up question accepted, in characters. */
+export const ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS = 500;
+
+/** Shortest time a candidate may be given to record the follow-up after submitting, in hours. */
+export const ASSESSMENT_FOLLOW_UP_MIN_WINDOW_HOURS = 24;
+
+/** Longest time a candidate may be given to record the follow-up after submitting, in hours. */
+export const ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS = 336;
+
+/** Time to record the follow-up a new role assessment starts with, in hours. */
+export const ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS = 72;
+
+/** One-click follow-up windows offered in the assessment settings, in hours. */
+export const ASSESSMENT_FOLLOW_UP_WINDOW_HOURS_PRESETS: readonly number[] = [48, 72, 168];
+
+/** Shortest answer time a follow-up question may suggest, in minutes. */
+export const ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES = 1;
+
+/** Longest answer time a follow-up question may suggest, in minutes. */
+export const ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES = 30;
+
+/** Answer time a new follow-up question starts with, in minutes. */
+export const ASSESSMENT_FOLLOW_UP_DEFAULT_SUGGESTED_MINUTES = 5;
+
 // The rest are listed as coming soon until they are ready to offer again.
 /** The environments a role can currently give an assessment out in. */
 export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] = [
@@ -145,6 +172,11 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   startWindowHours: null,
   environment: AssessmentEnvironment.OwnHarness,
   enabledEvals: Object.values(AssessmentEval),
+  followUp: {
+    enabled: false,
+    windowHours: ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS,
+    questions: [],
+  },
 };
 
 /** Shortest start window a timed brief may set, in hours. */

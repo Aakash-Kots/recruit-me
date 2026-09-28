@@ -28,6 +28,7 @@ import type {
   BriefEvalDistributions,
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
+import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import type { StatusTone } from "@/lib/enums/status";
 import type {
@@ -852,6 +853,24 @@ export type RoleAssessmentSettingsDraft = {
   startWindowHours: string;
   environment: AssessmentEnvironment;
   enabledEvals: readonly AssessmentEval[];
+  followUpEnabled: boolean;
+  followUpWindowHours: string;
+  followUpQuestions: readonly FollowUpQuestionDraft[];
+};
+
+// `key` only keeps a row's React identity through reorders; it is never saved.
+/** One follow-up question as the question list holds it before saving. */
+export type FollowUpQuestionDraft = {
+  key: string;
+  prompt: string;
+  suggestedMinutes: string;
+};
+
+// The two are null together: an attempt with no follow-up pins neither.
+/** A role assessment's follow-up as an attempt pins it at issue. */
+export type PinnedFollowUp = {
+  followUpQuestions: FollowUpQuestionSnapshot | null;
+  followUpWindowHours: number | null;
 };
 
 // /////////////////////////////////////////////

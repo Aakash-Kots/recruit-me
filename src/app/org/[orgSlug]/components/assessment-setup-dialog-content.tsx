@@ -4,6 +4,7 @@ import { ArrowLeft, Warning } from "@phosphor-icons/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { AssessmentEnvironmentFields } from "@/app/org/[orgSlug]/components/assessment-environment-fields";
 import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-eval-fields";
+import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessment-follow-up-fields";
 import { AssessmentFormatStep } from "@/app/org/[orgSlug]/components/assessment-format-step";
 import { AssessmentTimingFields } from "@/app/org/[orgSlug]/components/assessment-timing-fields";
 import { AssessmentFormat, AssessmentSetupStep } from "@/lib/enums/assessments";
@@ -73,12 +74,14 @@ type StepCopy = {
 
 const STEP_ORDER: readonly AssessmentSetupStep[] = Object.values(AssessmentSetupStep);
 
-// Two format cards read best wide and short, three environment cards wider still.
+// Two format cards read best wide and short, three environment cards wider still,
+// and the question list needs room for a prompt per row.
 const STEP_WIDTH_CLASSES: Record<AssessmentSetupStep, string> = {
   [AssessmentSetupStep.Format]: "sm:max-w-2xl",
   [AssessmentSetupStep.Timing]: "sm:max-w-xl",
   [AssessmentSetupStep.Environment]: "sm:max-w-3xl",
   [AssessmentSetupStep.Evals]: "sm:max-w-lg",
+  [AssessmentSetupStep.FollowUp]: "sm:max-w-2xl",
 };
 
 const TIMING_TITLES: Record<AssessmentFormat, string> = {
@@ -94,6 +97,12 @@ const ENVIRONMENT_STEP_COPY: StepCopy = {
 const EVALS_STEP_COPY: StepCopy = {
   title: "What should be judged?",
   description: "Evals run on every submission. All are on unless you switch one off.",
+};
+
+const FOLLOW_UP_STEP_COPY: StepCopy = {
+  title: "Add a recorded follow-up?",
+  description:
+    "After submitting, candidates answer your questions on camera in the workbench, on their own code, with no AI agent.",
 };
 
 // /////////////////////////////////////////////
@@ -209,7 +218,7 @@ function StepFrame({
 
 // Each step sets the dialog's width for its content; the dialog stays centred,
 // so the width eases symmetrically while the height follows the step.
-/** The body of an assessment setup dialog: format, then timing, where they work, and evals, with Back throughout. */
+/** The body of an assessment setup dialog: format, then timing, where they work, evals and the follow-up, with Back throughout. */
 export function AssessmentSetupDialogContent({
   step,
   draft,
@@ -244,7 +253,9 @@ export function AssessmentSetupDialogContent({
       ? ENVIRONMENT_STEP_COPY
       : step === AssessmentSetupStep.Evals
         ? EVALS_STEP_COPY
-        : { title: TIMING_TITLES[draft.format], description: timingDescription };
+        : step === AssessmentSetupStep.FollowUp
+          ? FOLLOW_UP_STEP_COPY
+          : { title: TIMING_TITLES[draft.format], description: timingDescription };
   const fieldProps = { value: draft, onChange: onDraftChange };
 
   return (
@@ -280,8 +291,10 @@ export function AssessmentSetupDialogContent({
               <AssessmentTimingFields {...fieldProps} />
             ) : step === AssessmentSetupStep.Environment ? (
               <AssessmentEnvironmentFields {...fieldProps} />
-            ) : (
+            ) : step === AssessmentSetupStep.Evals ? (
               <AssessmentEvalFields {...fieldProps} />
+            ) : (
+              <AssessmentFollowUpFields {...fieldProps} />
             )}
           </StepFrame>
         )}
