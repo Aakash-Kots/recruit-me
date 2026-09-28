@@ -193,6 +193,7 @@ import {
   COPILOT_SEARCH_QUERY_MAX_CHARS,
 } from "@/lib/constants/copilot";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import { UserPrimaryIntent } from "@/lib/enums/onboarding";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
@@ -961,6 +962,13 @@ export const invitationIdSchema = z.object({
   invitationId: z.string().min(1),
 });
 export type InvitationIdInput = z.infer<typeof invitationIdSchema>;
+
+/** Input to chooseIntent: the /welcome answer and the callback it was reached with. */
+export const chooseIntentSchema = z.object({
+  intent: z.enum(UserPrimaryIntent),
+  callbackPath: z.string(),
+});
+export type ChooseIntentInput = z.infer<typeof chooseIntentSchema>;
 
 /** A member's role being changed. */
 export const updateMemberRoleSchema = z.object({

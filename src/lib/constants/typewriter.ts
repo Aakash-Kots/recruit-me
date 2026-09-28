@@ -1,5 +1,3 @@
-import { AuthAudience } from "@/lib/enums/auth";
-
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -21,21 +19,11 @@ export const SIGN_IN_TYPEWRITER_LINES: readonly string[] = [
   "assessments in a real repo, reviewed like a pull request.",
 ];
 
-/** The lines sign-up cycles through under its heading, for the side the visitor chose. */
-export const AUDIENCE_TYPEWRITER_LINES: Record<
-  AuthAudience,
-  readonly string[]
-> = {
-  [AuthAudience.Candidate]: [
-    "a profile built from what you actually shipped.",
-    "let your commits make the case.",
-    "show the work behind every line of your resume.",
-    "one assessment, reviewed like a real pull request.",
-  ],
-  [AuthAudience.Company]: [
-    "hire from commits, not keywords.",
-    "every claim checked against the code behind it.",
-    "see how candidates work, not how they interview.",
-    "assessments in a real repo, reviewed like a pull request.",
-  ],
-};
+/** The lines sign-up cycles through under its heading, speaking to both sides of a hire. */
+export const SIGN_UP_TYPEWRITER_LINES: readonly string[] = [
+  "a profile built from what you actually shipped.",
+  "hire from commits, not keywords.",
+  "let your commits make the case.",
+  "see how candidates work, not how they interview.",
+  "one assessment, reviewed like a real pull request.",
+];

@@ -9,7 +9,11 @@ import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
 // /////////////////////////////////////////////
 
 // Route prefixes that require a signed-in session. Extend as the app grows.
-const PROTECTED_ROUTES: string[] = [AppRoute.Dashboard, AppRoute.OrgRoot];
+const PROTECTED_ROUTES: string[] = [
+  AppRoute.Dashboard,
+  AppRoute.OrgRoot,
+  AppRoute.Welcome,
+];
 
 // /////////////////////////////////////////////
 /* Middleware */

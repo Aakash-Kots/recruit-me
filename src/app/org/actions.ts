@@ -1,5 +1,6 @@
 "use server";
 import { headers } from "next/headers";
+import { UserPrimaryIntent } from "@/lib/enums/onboarding";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import {
   createOrganizationSchema,
@@ -9,6 +10,7 @@ import {
 import type { WorkspaceSummary } from "@/lib/types/organizations";
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { auth } from "@/server/auth-config";
+import { setPrimaryIntentIfUnset } from "@/server/services/onboarding/set-primary-intent-if-unset";
 import { acceptJoinLink } from "@/server/services/organizations/accept-join-link";
 import { createOrganization } from "@/server/services/organizations/create-organization";
 import {
@@ -44,12 +46,16 @@ export const joinWorkspace = createAuthenticatedAction({
 /** Accept an email-bound invitation as the person it was addressed to. */
 export const acceptWorkspaceInvitation = createAuthenticatedAction({
   schema: invitationIdSchema,
-  handler: async ({ input }): Promise<void> => {
+  handler: async ({ input, user }): Promise<void> => {
     await translateInvitationError(async () => {
       await auth.api.acceptInvitation({
         body: { invitationId: input.invitationId },
         headers: await headers(),
       });
+    });
+    await setPrimaryIntentIfUnset({
+      userId: user.id,
+      intent: UserPrimaryIntent.Hiring,
     });
   },
 });

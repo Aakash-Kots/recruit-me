@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { SIDEBAR_STATE_COOKIE } from "@/lib/constants/app-shell";
 import { AppShellContext } from "@/lib/enums/app-shell";
-import { requireUser } from "@/server/auth";
+import { requireUserWithIntent } from "@/server/auth";
 import { requireWorkspace } from "@/server/organizations";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
 import { AppShell } from "@/shared-components/app-shell";
@@ -25,8 +25,8 @@ export default async function OrgLayout({ children, params }: OrgLayoutProps) {
   const { orgSlug } = await params;
   const workspace = await requireWorkspace(orgSlug);
   // requireWorkspace already resolved the session, so this memoized read is free.
-  const [user, workspaces, cookieStore] = await Promise.all([
-    requireUser(),
+  const [{ user }, workspaces, cookieStore] = await Promise.all([
+    requireUserWithIntent(),
     listUserOrganizations({ userId: workspace.userId }),
     cookies(),
   ]);

@@ -2,7 +2,6 @@
 
 import { useReducer, useState } from "react";
 import Link from "next/link";
-import { AuthAudienceToggle } from "@/app/(auth)/components/auth-audience-toggle";
 import { AuthFormCard } from "@/app/(auth)/components/auth-form-card";
 import { SignupNextSteps } from "@/app/(auth)/components/signup-next-steps";
 import { AUTH_ROUTE_SELF_HREF } from "@/lib/constants/auth";
@@ -10,20 +9,17 @@ import {
   AUTH_FORM_HEADINGS,
   AUTH_FORM_SIGN_IN_LINK_LABEL,
   AUTH_FORM_SIGN_IN_PROMPT,
-  AUTH_FORM_SIGN_UP_AUDIENCE_LINK_JOINER,
-  AUTH_FORM_SIGN_UP_AUDIENCE_LINK_LABELS,
   AUTH_FORM_SIGN_UP_LINK_LABEL,
   AUTH_FORM_SIGN_UP_PROMPT,
 } from "@/lib/constants/auth-form";
 import {
-  AUDIENCE_TYPEWRITER_LINES,
   SIGN_IN_TYPEWRITER_LINES,
+  SIGN_UP_TYPEWRITER_LINES,
 } from "@/lib/constants/typewriter";
-import { AuthAudience, AuthFlowMode, AuthFormStatus } from "@/lib/enums/auth";
+import { AuthFlowMode, AuthFormStatus } from "@/lib/enums/auth";
 import { AuthFormDispatchKind } from "@/lib/enums/auth-form";
 import type { AuthFormFieldName } from "@/lib/enums/auth-form";
 import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
-import { buildSignupHref } from "@/lib/helpers/auth/build-signup-href";
 import { reduceAuthForm } from "@/lib/helpers/auth/reduce-auth-form";
 import type { AuthCallbackError, AuthFormState } from "@/lib/types/auth";
 import type {
@@ -44,12 +40,6 @@ type AuthFormProps = {
   callbackPath: string;
   /** Copy and resume flow carried back on a failed OAuth or dead sign-in link. */
   callbackError: AuthCallbackError | null;
-  /** The side preselected when the form signs up. */
-  initialAudience: AuthAudience;
-};
-
-type AuthFormAudienceLinksProps = {
-  callbackPath: string;
 };
 
 type AuthFormAltRowProps = {
@@ -79,35 +69,6 @@ function toInitialState({
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** "Find work or start hiring": one link into sign-up per audience, keeping the callback. */
-function AuthFormAudienceLinks({ callbackPath }: AuthFormAudienceLinksProps) {
-  return (
-    <>
-      <Button variant="link" className="h-auto p-0" asChild>
-        <Link
-          href={buildSignupHref({
-            callbackPath,
-            audience: AuthAudience.Candidate,
-          })}
-        >
-          {AUTH_FORM_SIGN_UP_AUDIENCE_LINK_LABELS[AuthAudience.Candidate]}
-        </Link>
-      </Button>{" "}
-      {AUTH_FORM_SIGN_UP_AUDIENCE_LINK_JOINER}{" "}
-      <Button variant="link" className="h-auto p-0" asChild>
-        <Link
-          href={buildSignupHref({
-            callbackPath,
-            audience: AuthAudience.Company,
-          })}
-        >
-          {AUTH_FORM_SIGN_UP_AUDIENCE_LINK_LABELS[AuthAudience.Company]}
-        </Link>
-      </Button>
-    </>
-  );
-}
-
 // In place when the other flow lives on this same route, so a carried email
 // survives; a link to the other route otherwise, keeping the callback.
 /** The bordered row under the card that leads between signing in and signing up. */
@@ -131,9 +92,7 @@ function AuthFormAltRow({
       {targetMode === AuthFlowMode.SignUp
         ? AUTH_FORM_SIGN_UP_PROMPT
         : AUTH_FORM_SIGN_IN_PROMPT}{" "}
-      {targetMode === AuthFlowMode.SignUp && !isTargetInPlace ? (
-        <AuthFormAudienceLinks callbackPath={callbackPath} />
-      ) : isTargetInPlace ? (
+      {isTargetInPlace ? (
         <Button
           type="button"
           variant="link"
@@ -159,14 +118,13 @@ function AuthFormAltRow({
 
 /** The whole auth column: heading, cycling lines, one flow's card and the way to the other flow. */
 export function AuthForm(props: AuthFormProps) {
-  const { routeMode, callbackPath, callbackError, initialAudience } = props;
+  const { routeMode, callbackPath, callbackError } = props;
 
   const [state, dispatch] = useReducer(reduceAuthForm, props, toInitialState);
   // An email, not a password, carried across a flow switch; kept out of the
   // URL and out of the reducer.
   const [carriedEmail, setCarriedEmail] = useState<string | null>(null);
   const [hasSwitchedMode, setHasSwitchedMode] = useState(false);
-  const [audience, setAudience] = useState(initialAudience);
   const isSignUp = state.mode === AuthFlowMode.SignUp;
 
   function handleSwitchMode(mode: AuthFlowMode, email: string | null) {
@@ -188,30 +146,20 @@ export function AuthForm(props: AuthFormProps) {
       : { status: AuthFormStatus.Idle };
 
   return (
-    // Marked only while signing up: a frame's side pane reads it to show the
-    // chosen audience's preview, and shows none in the other flows.
+    // Marked only while signing up: a frame's side pane reads it to show its
+    // preview, and shows none in the other flows.
     <div
-      data-audience={isSignUp ? audience : undefined}
+      data-signing-up={isSignUp ? "" : undefined}
       className="flex w-full flex-col items-center gap-4"
     >
       <div className="flex w-full flex-col items-center gap-3 text-center">
         <h1 className="text-[22px] font-semibold tracking-tight">
           {AUTH_FORM_HEADINGS[state.mode]}
         </h1>
-        {isSignUp ? (
-          <AuthAudienceToggle
-            audience={audience}
-            onAudienceChange={setAudience}
-          />
-        ) : null}
-        {/* Keyed so a switch of side starts the new lines from the first. */}
+        {/* Keyed so a switch of flow starts the new lines from the first. */}
         <TypewriterLines
-          key={isSignUp ? audience : AuthFlowMode.SignIn}
-          lines={
-            isSignUp
-              ? AUDIENCE_TYPEWRITER_LINES[audience]
-              : SIGN_IN_TYPEWRITER_LINES
-          }
+          key={isSignUp ? AuthFlowMode.SignUp : AuthFlowMode.SignIn}
+          lines={isSignUp ? SIGN_UP_TYPEWRITER_LINES : SIGN_IN_TYPEWRITER_LINES}
         />
       </div>
 
@@ -224,7 +172,6 @@ export function AuthForm(props: AuthFormProps) {
           routeMode={routeMode}
           fieldError={state.fieldError}
           callbackPath={callbackPath}
-          audience={audience}
           initialFormState={initialFormState}
           isCallbackErrorVisible={state.isCallbackErrorVisible}
           carriedEmail={carriedEmail}
@@ -234,7 +181,7 @@ export function AuthForm(props: AuthFormProps) {
         />
       </div>
 
-      {isSignUp ? <SignupNextSteps audience={audience} /> : null}
+      {isSignUp ? <SignupNextSteps /> : null}
 
       <AuthFormAltRow
         mode={state.mode}

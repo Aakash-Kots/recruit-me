@@ -2,8 +2,10 @@ import { eq, sql } from "drizzle-orm";
 import { OrganizationJoinLinkInvalidError } from "@/lib/errors/organizations";
 import { isJoinLinkUsable } from "@/lib/helpers/organizations/is-join-link-usable";
 import type { WorkspaceSummary } from "@/lib/types/organizations";
+import { UserPrimaryIntent } from "@/lib/enums/onboarding";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { member, organization, organizationJoinLink } from "@/server/db/schema";
+import { setPrimaryIntentIfUnset } from "@/server/services/onboarding/set-primary-intent-if-unset";
 import { findOrganizationMember } from "@/server/services/organizations/find-organization-member";
 import { toWorkspaceSummary } from "@/server/services/organizations/helpers";
 
@@ -21,6 +23,8 @@ type AcceptJoinLinkInput = {
 /* Service */
 // /////////////////////////////////////////////
 
+// Joining a workspace is as clear a hiring signal as the picker, so a fresh
+// account that arrived through a link never sees it.
 /** Admit the user through a join link, or return the membership they have. */
 export async function acceptJoinLink({
   token,
@@ -46,6 +50,12 @@ export async function acceptJoinLink({
       .where(eq(organization.id, link.organizationId))
       .limit(1);
     if (!workspace) throw new OrganizationJoinLinkInvalidError();
+
+    await setPrimaryIntentIfUnset({
+      userId,
+      intent: UserPrimaryIntent.Hiring,
+      database: transaction,
+    });
 
     // Re-following a link keeps the role already held; it never demotes.
     const existing = await findOrganizationMember({

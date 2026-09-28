@@ -148,12 +148,12 @@ describe("requestSignInLink", () => {
   });
 
   test.each(["//evil.com", "https://evil.com"])(
-    "a hostile callback path %s falls back to the dashboard",
+    "a hostile callback path %s falls back to the welcome picker",
     async (callbackPath) => {
       await requestSignInLink({ email: "ada@example.com", callbackPath });
 
       const [request] = signInMagicLinkMock.mock.lastCall ?? [];
-      expect(request.body.callbackURL).toBe(AppRoute.Dashboard);
+      expect(request.body.callbackURL).toBe(AppRoute.Welcome);
       expect(request.body.errorCallbackURL).toBe(AppRoute.Login);
     },
   );

@@ -2,29 +2,20 @@ import {
   SIGNUP_NEXT_STEPS,
   SIGNUP_NEXT_STEPS_LABEL,
 } from "@/lib/constants/auth-form";
-import type { AuthAudience } from "@/lib/enums/auth";
 import { cn } from "@/lib/helpers/common/cn";
-
-// /////////////////////////////////////////////
-/* Types */
-// /////////////////////////////////////////////
-
-type SignupNextStepsProps = {
-  audience: AuthAudience;
-};
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** The numbered steps after sign-up for the chosen side, the account being the current one. */
-export function SignupNextSteps({ audience }: SignupNextStepsProps) {
+/** The numbered steps after sign-up, the account being the current one. */
+export function SignupNextSteps() {
   return (
     <ol
       aria-label={SIGNUP_NEXT_STEPS_LABEL}
       className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 text-xs"
     >
-      {SIGNUP_NEXT_STEPS[audience].map((step, index) => (
+      {SIGNUP_NEXT_STEPS.map((step, index) => (
         <li
           key={step}
           aria-current={index === 0 ? "step" : undefined}

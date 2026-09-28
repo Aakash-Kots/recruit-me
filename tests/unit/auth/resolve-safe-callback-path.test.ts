@@ -20,8 +20,8 @@ describe("resolveSafeCallbackPath", () => {
     undefined,
     "",
     "dashboard",
-  ])("falls back to the dashboard for %j", (rawCallbackPath) => {
-    expect(resolveSafeCallbackPath(rawCallbackPath)).toBe(AppRoute.Dashboard);
+  ])("falls back to the welcome picker for %j", (rawCallbackPath) => {
+    expect(resolveSafeCallbackPath(rawCallbackPath)).toBe(AppRoute.Welcome);
   });
 
   test.each([

@@ -10,6 +10,8 @@ export enum AppRoute {
   Login = "/login",
   Signup = "/signup",
   Dashboard = "/dashboard",
+  /** The one-time intent picker, and the default post-auth destination that routes by intent. */
+  Welcome = "/welcome",
   /** Resume management tab, gated by the same protected Dashboard prefix. */
   Resume = "/dashboard/resume",
   /** Resume analyse-and-revise flow, nested under the Resume tab. */
