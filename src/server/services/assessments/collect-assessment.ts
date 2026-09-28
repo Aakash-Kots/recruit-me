@@ -1,6 +1,7 @@
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
+  INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
@@ -21,8 +22,11 @@ import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-stat
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
 import type { SubmittedAssessment } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
+import type { AssessmentFollowUp } from "@/server/db/types";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
+import { findFollowUpByAssessmentId } from "@/server/services/assessment-follow-ups/helpers";
+import { openFollowUp } from "@/server/services/assessment-follow-ups/open-follow-up";
 import {
   findAssessmentById,
   findAssessmentGithubContext,
@@ -44,6 +48,8 @@ type BuildCollectionEventsInput = {
   assessmentId: string;
   submissionHeadSha: string;
   environment: AssessmentEnvironment;
+  /** The follow-up the submission opened, or null when the attempt has none. */
+  followUp: AssessmentFollowUp | null;
 };
 
 type CollectionEvents = Parameters<typeof inngest.send>[0];
@@ -70,13 +76,14 @@ const COLLECTED_STATUSES: readonly AssessmentStatus[] = [
 // Freeze and reconcile are independent: the repository stops accepting pushes
 // while the reconcile reads back whatever the deliveries missed. The evals judge
 // the submitted head. An instrumented submission also scores its prompts, now
-// that the conversation is complete. Every id is deterministic, so a re-send is
-// dropped by Inngest's deduplication.
+// that the conversation is complete, and a pinned follow-up starts its window. Every
+// id is deterministic, so a re-send is dropped by Inngest's deduplication.
 /** The follow-up events every collected submission sends. */
 function buildCollectionEvents({
   assessmentId,
   submissionHeadSha,
   environment,
+  followUp,
 }: BuildCollectionEventsInput): CollectionEvents {
   return [
     {
@@ -104,6 +111,19 @@ function buildCollectionEvents({
           },
         ]
       : []),
+    ...(followUp
+      ? [
+          {
+            id: `assessment-follow-up-opened-${assessmentId}`,
+            name: INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED as typeof INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
+            data: {
+              assessmentId,
+              openedAt: followUp.createdAt.toISOString(),
+              dueAt: followUp.dueAt.toISOString(),
+            },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -124,11 +144,13 @@ async function settleLostCollection({
     throw new AssessmentInvalidTransitionError();
   }
 
+  const followUp = await findFollowUpByAssessmentId({ assessmentId, database });
   await inngest.send(
     buildCollectionEvents({
       assessmentId,
       submissionHeadSha: current.submissionHeadSha,
       environment: toAssessmentEnvironment(current.environment),
+      followUp,
     }),
   );
 
@@ -146,7 +168,8 @@ async function settleLostCollection({
 // Not scoped to a user: the candidate's submit and the deadline job each
 // authorise before calling. The head is read from GitHub before the transition,
 // never trusted from a client, so a failed read leaves the row in progress to
-// retry; the guarded transition decides a race between the two callers.
+// retry; the guarded transition decides a race between the two callers, and the
+// follow-up opens in the same transaction so a submission never lacks one.
 /** Collect an in-progress assessment: record its head, move it to submitted, and send the follow-ups. */
 export async function collectAssessment({
   assessmentId,
@@ -187,15 +210,24 @@ export async function collectAssessment({
     });
 
   const submittedAt = new Date();
+  let followUp: AssessmentFollowUp | null;
   try {
-    await transitionAssessment({
-      assessmentId,
-      to: AssessmentStatus.Submitted,
-      expectedFrom: AssessmentStatus.InProgress,
-      submissionHeadSha,
-      collectionReason: reason,
-      milestoneAt: submittedAt,
-      database,
+    followUp = await database.transaction(async (transaction) => {
+      await transitionAssessment({
+        assessmentId,
+        to: AssessmentStatus.Submitted,
+        expectedFrom: AssessmentStatus.InProgress,
+        submissionHeadSha,
+        collectionReason: reason,
+        milestoneAt: submittedAt,
+        database: transaction,
+      });
+      return openFollowUp({
+        assessmentId,
+        pinned: found,
+        openedAt: submittedAt,
+        database: transaction,
+      });
     });
   } catch (error) {
     if (!(error instanceof AssessmentInvalidTransitionError)) throw error;
@@ -207,6 +239,7 @@ export async function collectAssessment({
       assessmentId,
       submissionHeadSha,
       environment: toAssessmentEnvironment(found.environment),
+      followUp,
     }),
   );
 

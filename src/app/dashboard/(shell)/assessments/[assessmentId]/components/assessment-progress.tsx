@@ -1,6 +1,7 @@
 import { GitCommit, GithubLogo } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { AssessmentCountdown } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-countdown";
+import { FollowUpCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/follow-up-card";
 import { OwnHarnessSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section";
 import { RetryProvisioningButton } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/retry-provisioning-button";
 import { SubmitAssessmentForm } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-form";
@@ -58,6 +59,10 @@ type AssessmentProgressHeaderProps = {
 type CandidateWorkbenchSectionProps = {
   assessmentId: string;
   dashboard: AssessmentDashboard | null;
+};
+
+type CandidateFollowUpSectionProps = {
+  detail: AssessmentCandidateDetail;
 };
 
 // /////////////////////////////////////////////
@@ -143,6 +148,20 @@ function CandidateWorkbenchSection({
   }
 }
 
+// An attempt with no follow-up pinned, or not yet submitted, shows nothing.
+function CandidateFollowUpSection({ detail }: CandidateFollowUpSectionProps) {
+  if (detail.followUp === null || detail.followUpDisclosure === null) return null;
+  return (
+    <FollowUpCard
+      assessmentId={detail.id}
+      workspaceName={detail.workspaceName}
+      followUp={detail.followUp}
+      disclosure={detail.followUpDisclosure}
+      displayTimeZone={detail.displayTimeZone}
+    />
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -174,6 +193,7 @@ export function AssessmentProgress({
           repositoryHtmlUrl={detail.repository?.htmlUrl ?? null}
           displayTimeZone={detail.displayTimeZone}
         />
+        <CandidateFollowUpSection detail={detail} />
       </div>
     );
   }
@@ -203,6 +223,8 @@ export function AssessmentProgress({
       ) : null}
 
       <AssessmentProgressHeader detail={detail} />
+
+      <CandidateFollowUpSection detail={detail} />
 
       {isAwaitingRepository ? (
         <Alert>

@@ -4,6 +4,8 @@ import {
   INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
   INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
+  INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
+  INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
@@ -22,6 +24,8 @@ import type {
   AssessmentCollaboratorDowngradeEvent,
   AssessmentEvalRunRequestedEvent,
   AssessmentEvalsRequestedEvent,
+  AssessmentFollowUpClosedEvent,
+  AssessmentFollowUpOpenedEvent,
   AssessmentFreezeEvent,
   AssessmentProvisionEvent,
   AssessmentStartedEvent,
@@ -57,6 +61,12 @@ type InngestEvents = {
   [INNGEST_EVENT_ASSESSMENT_STARTED]: { data: AssessmentStartedEvent };
   [INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED]: {
     data: AssessmentStartWindowOpenedEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED]: {
+    data: AssessmentFollowUpOpenedEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED]: {
+    data: AssessmentFollowUpClosedEvent;
   };
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
     data: AssessmentActivityReconcileEvent;

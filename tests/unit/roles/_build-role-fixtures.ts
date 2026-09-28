@@ -21,6 +21,7 @@ export function buildRoleAssessment(
     version: 1,
     firstIssuedAt: null,
     settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+    hasBrief: true,
     updatedAt: new Date("2026-09-01T00:00:00Z"),
     ...overrides,
   };

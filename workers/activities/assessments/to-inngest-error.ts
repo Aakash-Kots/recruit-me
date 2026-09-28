@@ -1,4 +1,5 @@
 import { NonRetriableError } from "inngest";
+import { AssessmentFollowUpNotFoundError } from "@/lib/errors/assessment-follow-ups";
 import {
   AssessmentGithubNotLinkedError,
   AssessmentInvalidTransitionError,
@@ -25,6 +26,7 @@ import { WebhookDeliveryNotFoundError } from "@/lib/errors/webhooks";
 export function toInngestError(error: unknown): Error {
   if (
     error instanceof AssessmentNotFoundError ||
+    error instanceof AssessmentFollowUpNotFoundError ||
     error instanceof AssessmentInvalidTransitionError ||
     error instanceof AssessmentGithubNotLinkedError ||
     error instanceof AssessmentProvisioningError ||

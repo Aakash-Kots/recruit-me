@@ -4,6 +4,7 @@ import {
   AssessmentEnvironment,
   AssessmentEvidenceTab,
   AssessmentFormat,
+  AssessmentSetupStep,
   AssessmentStatus,
   AssessmentTimeWindowKind,
   BriefCohortSegment,
@@ -178,6 +179,40 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
     windowHours: ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS,
     questions: [],
   },
+};
+
+// The title is written in the studio alongside the brief once it exists, so
+// editing walks the settings alone.
+/** The steps of setting up a new role assessment, in order. */
+export const ASSESSMENT_CREATE_SETUP_STEPS: readonly AssessmentSetupStep[] = [
+  AssessmentSetupStep.Name,
+  AssessmentSetupStep.Format,
+  AssessmentSetupStep.Timing,
+  AssessmentSetupStep.Environment,
+  AssessmentSetupStep.Evals,
+  AssessmentSetupStep.FollowUp,
+  AssessmentSetupStep.Review,
+];
+
+/** The steps of changing how a role gives out an existing assessment, in order. */
+export const ASSESSMENT_EDIT_SETUP_STEPS: readonly AssessmentSetupStep[] = [
+  AssessmentSetupStep.Format,
+  AssessmentSetupStep.Timing,
+  AssessmentSetupStep.Environment,
+  AssessmentSetupStep.Evals,
+  AssessmentSetupStep.FollowUp,
+  AssessmentSetupStep.Review,
+];
+
+/** The short name of each setup step, as the progress stepper labels it. */
+export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> = {
+  [AssessmentSetupStep.Name]: "Name",
+  [AssessmentSetupStep.Format]: "Format",
+  [AssessmentSetupStep.Timing]: "Timing",
+  [AssessmentSetupStep.Environment]: "Environment",
+  [AssessmentSetupStep.Evals]: "Evals",
+  [AssessmentSetupStep.FollowUp]: "Follow-up",
+  [AssessmentSetupStep.Review]: "Review",
 };
 
 /** Shortest start window a timed brief may set, in hours. */

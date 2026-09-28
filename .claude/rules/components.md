@@ -59,6 +59,14 @@ paths:
 - **Create-in-list uses a temporary id** — `apply` inserts a row keyed by `crypto.randomUUID()`; the real row replaces it when the refreshed props land. Restore a cleared draft in `onError`.
 - **Not optimistic** — auth and OAuth, navigation to a server-generated id, uploads, AI calls, sandbox or repo provisioning, and anything returning a server-minted token or timer. These show immediate pending feedback instead.
 
+## Page Loading Skeletons
+
+- **Every `page.tsx` gets its own `loading.tsx`** — navigation must paint a skeleton instantly, never a frozen or blank screen while the server renders. Adding a page means adding its `loading.tsx` in the same change.
+- **Shaped like the page** — mirror the real layout: header title and meta lines, toolbars, list rows (`SkeletonRows`), form fields, sticky footers. A generic block is not enough; the swap to real content should barely shift anything.
+- **Markup** — root carries `aria-busy="true"` and a `<span className="sr-only">Loading</span>`; every `Skeleton` is `aria-hidden` with `motion-reduce:animate-none`. When two routes share a layout (create and edit of the same form), share one skeleton component and render it from both `loading.tsx` files.
+- **A parent's `loading.tsx` must not cover its child routes** — a boundary wraps every segment below it, so navigating into a child shows the parent's skeleton first. Put a parent page and its `loading.tsx` in a route group (`[id]/(detail)/page.tsx`) so each skeleton covers only its own page.
+- **Full-height pages opt in with `data-layout="fill"`** — a page whose footer should rest on the bottom edge (wizards, editors) marks its root, and its skeleton's root, with `data-layout="fill"` and `flex-1`; the app shell then stretches it to the card's full height.
+
 ## React Patterns
 
 - **Avoid `useEffect` for derived state** — if a value can be computed from props/state, compute it inline or with `useMemo`. Never `useEffect` + `setState` to keep a derived value in sync.

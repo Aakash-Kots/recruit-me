@@ -48,6 +48,8 @@ type AssessmentAcceptanceProps = {
   disclosure: React.ReactNode;
   /** What recording the screen means, or null when the attempt does not record. */
   recordingConsent: AssessmentRecordingConsent | null;
+  /** The recorded follow-up a submission opens, or null when none is pinned. */
+  followUpNotice: React.ReactNode | null;
 };
 
 type EnvironmentNoticeProps = {
@@ -137,6 +139,7 @@ export function AssessmentAcceptance({
   briefBody,
   disclosure,
   recordingConsent,
+  followUpNotice,
 }: AssessmentAcceptanceProps) {
   const router = useRouter();
   const [isAcknowledged, setIsAcknowledged] = useState(false);
@@ -220,6 +223,8 @@ export function AssessmentAcceptance({
       )}
 
       {disclosure}
+
+      {followUpNotice}
 
       <EnvironmentNotice environment={environment} />
 

@@ -118,13 +118,38 @@ export enum AssessmentFormat {
   Timed = "timed",
 }
 
-/** The screens of the assessment setup dialog, in the order they are walked through. */
+// TS-only: also the `step` search param a settings link opens on.
+/** The screens of the assessment setup flow; each mode walks its own ordered subset. */
 export enum AssessmentSetupStep {
+  Name = "name",
   Format = "format",
   Timing = "timing",
   Environment = "environment",
   Evals = "evals",
   FollowUp = "follow_up",
+  Review = "review",
+}
+
+// TS-only: creating walks a name step first; editing saves from any step.
+/** Whether the assessment setup flow is creating a new assessment or editing one. */
+export enum AssessmentSetupMode {
+  Create = "create",
+  Edit = "edit",
+}
+
+// TS-only: the search params of a role assessment's settings page.
+/** One search param of a role assessment's settings page. */
+export enum AssessmentSetupSearchParam {
+  Step = "step",
+  From = "from",
+}
+
+// TS-only: settings open from the role board and from the studio, and go back
+// to whichever sent them.
+/** The page a role assessment's settings page returns to on save or cancel. */
+export enum RoleAssessmentSettingsOrigin {
+  Role = "role",
+  Editor = "editor",
 }
 
 // Mirrors the `assessment_collection_reason` pgEnum in schema.ts.
@@ -276,6 +301,7 @@ export enum BriefCohortSegment {
 /** Sub-pages nested under one role assessment, as the last path segment of each. */
 export enum RoleAssessmentView {
   Insights = "insights",
+  Settings = "settings",
 }
 
 // TS-only: the search params a brief's Insights tab keeps its state in.

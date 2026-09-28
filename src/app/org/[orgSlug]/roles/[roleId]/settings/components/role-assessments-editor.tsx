@@ -4,7 +4,6 @@ import { ArrowDown, ArrowUp, ClipboardText, Plus, Trash } from "@phosphor-icons/
 import Link from "next/link";
 import { useState } from "react";
 import { saveWorkspaceRoleAssessmentOrder } from "@/app/org/[orgSlug]/actions";
-import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
@@ -15,7 +14,10 @@ import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { swapArrayItems } from "@/lib/helpers/common/swap-array-items";
-import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgNewRoleAssessmentRoute,
+  buildOrgRoleAssessmentRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import {
   AlertDialog,
@@ -311,22 +313,12 @@ function RoleAssessmentsEditable({
       />
 
       <ListBoxFooter>
-        <AddRoleAssessmentDialog
-          organizationId={organizationId}
-          orgSlug={orgSlug}
-          roleId={roleId}
-          trigger={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="cursor-pointer"
-            >
-              <Plus aria-hidden />
-              Add assessment
-            </Button>
-          }
-        />
+        <Button asChild variant="outline" size="sm" className="cursor-pointer">
+          <Link href={buildOrgNewRoleAssessmentRoute({ slug: orgSlug, roleId })}>
+            <Plus aria-hidden />
+            Add assessment
+          </Link>
+        </Button>
         {isPending ? (
           <span className="text-muted-foreground ml-auto text-sm">Saving…</span>
         ) : null}

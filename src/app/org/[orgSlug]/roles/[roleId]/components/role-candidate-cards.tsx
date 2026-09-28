@@ -102,7 +102,7 @@ function CandidateIdentity({ orgSlug, entry }: CandidateIdentityProps) {
   const { candidate } = entry;
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="flex min-w-0 items-center gap-3 sm:max-w-64">
       <UserAvatar name={candidate.name} image={candidate.image} size={AvatarSize.Md} />
       <div className="flex min-w-0 flex-col gap-0.5">
         <Link
@@ -120,7 +120,8 @@ function CandidateIdentity({ orgSlug, entry }: CandidateIdentityProps) {
 }
 
 // A declined, expired or cancelled assessment keeps its pill beside the Send,
-// so the reason a resend is on offer stays visible.
+// so the reason a resend is on offer stays visible. When the eval labels no
+// longer fit the row, they drop to bare meters (named on hover) between dividers.
 function CandidateAssessment({
   organizationId,
   orgSlug,
@@ -140,41 +141,37 @@ function CandidateAssessment({
     />
   ) : null;
 
-  if (cell.assessment === null) {
-    return (
-      <div className="flex items-center gap-2">
-        <span className="text-muted-foreground text-xs">Not sent</span>
-        {sendForm}
-      </div>
-    );
-  }
-
   const { assessment } = cell;
   return (
-    <div className="flex flex-col items-start gap-1.5 sm:items-end">
-      <div className="flex items-center gap-1">
-        <CandidateAssessmentLink orgSlug={orgSlug} assessment={assessment} />
-        {sendForm}
-      </div>
-      {cell.evals.length === 0 ? null : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {cell.evals.map((evalCell) => (
-            <span key={evalCell.eval} className="flex items-center gap-1.5">
-              <span className="text-muted-foreground text-xs">
-                {ASSESSMENT_EVAL_CATALOG[evalCell.eval].label}
+    <div className="@container min-w-0 sm:flex-1">
+      <div className="divide-border flex flex-wrap items-center gap-y-1 divide-x sm:justify-end">
+        <div className="flex items-center gap-2 pr-3 last:pr-0">
+          {assessment === null ? (
+            <span className="text-muted-foreground text-xs">Not sent</span>
+          ) : (
+            <CandidateAssessmentLink orgSlug={orgSlug} assessment={assessment} />
+          )}
+          {sendForm}
+        </div>
+        {assessment === null ? null : cell.evals.map((evalCell) => {
+          const { label } = ASSESSMENT_EVAL_CATALOG[evalCell.eval];
+          return (
+            <span key={evalCell.eval} title={label} className="flex items-center gap-1.5 px-3 last:pr-0">
+              <span className="text-muted-foreground sr-only shrink-0 text-xs @3xl:not-sr-only">
+                {label}
               </span>
               <EvalCellValue orgSlug={orgSlug} assessmentId={assessment.id} cell={evalCell} />
             </span>
-          ))}
-        </div>
-      )}
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 function CandidateDecision({ status, onSetStatus }: CandidateDecisionProps) {
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
       <StatusLabel tone={ROLE_CANDIDATE_STATUS_TONES[status]} label={ROLE_CANDIDATE_STATUS_LABELS[status]} />
       <RoleCandidateDecisionMenu
         trigger={{ kind: RoleCandidateDecisionMenuTriggerKind.Icon }}

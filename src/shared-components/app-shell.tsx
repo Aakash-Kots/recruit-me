@@ -49,7 +49,7 @@ export function AppShell(props: AppShellProps) {
   const root = isCandidate
     ? null
     : {
-        label: props.activeWorkspace.organizationSlug,
+        label: props.activeWorkspace.organizationName,
         href: buildOrgRoute({ slug: props.activeWorkspace.organizationSlug }),
       };
 
@@ -77,8 +77,10 @@ export function AppShell(props: AppShellProps) {
           top edge and the sticky header stay put over the sidebar canvas. */}
       <SidebarInset className="md:border-border min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:border">
         <AppShellHeader navGroups={navGroups} root={root} />
-        <div className="flex-1 px-4 py-6 has-data-[layout=full-bleed]:p-0 sm:px-6">
-          <div className="mx-auto w-full max-w-[120rem] has-data-[layout=full-bleed]:max-w-none">
+        {/* A `fill` page stretches to the card's full height, so a sticky footer
+            rests on the bottom edge even when the content is short. */}
+        <div className="flex-1 px-4 py-6 has-data-[layout=fill]:flex has-data-[layout=fill]:flex-col has-data-[layout=full-bleed]:p-0 sm:px-6">
+          <div className="mx-auto w-full max-w-[120rem] has-data-[layout=fill]:flex has-data-[layout=fill]:flex-1 has-data-[layout=fill]:flex-col has-data-[layout=full-bleed]:max-w-none">
             {props.children}
           </div>
         </div>

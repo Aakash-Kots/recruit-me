@@ -3,38 +3,47 @@
 import {
   ClipboardText,
   FunnelSimple,
-  GearSix,
+  Gear,
   MagnifyingGlass,
   Plus,
   UsersThree,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { type ReactNode, useState } from "react";
 import { setWorkspaceRoleCandidateStatus } from "@/app/org/[orgSlug]/actions";
-import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import { RoleAssessmentCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-cards";
 import { RoleAssessmentHeader } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-header";
-import { RoleAssessmentSettingsDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-settings-dialog";
 import { RoleCandidateCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidate-cards";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { ROLE_CANDIDATE_FILTER_KEYS } from "@/lib/constants/roles";
-import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentSettingsOrigin, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
-import { RoleStatus } from "@/lib/enums/roles";
+import { OrgSection } from "@/lib/enums/organizations";
+import { RoleCandidatesSearchParam, RoleStatus } from "@/lib/enums/roles";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 import { buildRoleCandidatesSearchParams } from "@/lib/helpers/roles/build-role-candidates-search-params";
 import { countRoleAssessmentProgress } from "@/lib/helpers/roles/count-role-assessment-progress";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
+import {
+  buildOrgNewRoleAssessmentRoute,
+  buildOrgRoleAssessmentSettingsRoute,
+  buildOrgRoleRoute,
+  buildOrgRoute,
+} from "@/lib/helpers/routes/build-org-route";
+import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
 import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
   RoleCandidatesUrlState,
 } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
+import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { EmptyState } from "@/shared-components/empty-state";
 import { FilterBar } from "@/shared-components/filter-bar";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
@@ -53,21 +62,30 @@ type RoleCandidatesPanelProps = {
   searchHref: string;
   /** Whether the viewer can add assessments, change their settings and send them. */
   canManage: boolean;
+  /** The role's own header, shown until an assessment is picked and takes its place. */
+  roleHeader: ReactNode;
 };
 
 type NoAssessmentsNoticeProps = {
-  organizationId: string;
   orgSlug: string;
   roleId: string;
   canManage: boolean;
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Short, eased-out and lifted a few pixels, so swapping views reads as a cut
+// rather than a dissolve.
+const VIEW_ENTER_CLASSES =
+  "animate-in fade-in-0 slide-in-from-bottom-1 flex flex-col gap-6 duration-200 ease-out motion-reduce:animate-none";
+
+// /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
 function NoAssessmentsNotice({
-  organizationId,
   orgSlug,
   roleId,
   canManage,
@@ -83,17 +101,12 @@ function NoAssessmentsNotice({
       }
       action={
         canManage ? (
-          <AddRoleAssessmentDialog
-            organizationId={organizationId}
-            orgSlug={orgSlug}
-            roleId={roleId}
-            trigger={
-              <PrimaryCtaButton size="sm" className="cursor-pointer">
-                <Plus aria-hidden />
-                Add assessment
-              </PrimaryCtaButton>
-            }
-          />
+          <PrimaryCtaButton asChild size="sm" className="cursor-pointer">
+            <Link href={buildOrgNewRoleAssessmentRoute({ slug: orgSlug, roleId })}>
+              <Plus aria-hidden />
+              Add assessment
+            </Link>
+          </PrimaryCtaButton>
         ) : undefined
       }
       placement={EmptyStatePlacement.Standalone}
@@ -119,10 +132,19 @@ export function RoleCandidatesPanel({
   initialUrlState,
   searchHref,
   canManage,
+  roleHeader,
 }: RoleCandidatesPanelProps) {
   const pathname = usePathname();
   const { state: candidates, commit } = useOptimisticAction(serverCandidates);
-  const [urlState, setUrlState] = useState(initialUrlState);
+  const searchParams = useSearchParams();
+  const [query, setQuery] = useState(initialUrlState.query);
+  // The assessment is read from the live URL rather than held in state, so a
+  // link to the bare role URL, like the breadcrumb, closes it as Back does.
+  const assessmentParam = searchParams.get(RoleCandidatesSearchParam.Assessment);
+  const urlState: RoleCandidatesUrlState = {
+    query,
+    roleAssessmentId: assessmentParam === null || assessmentParam === "" ? null : assessmentParam,
+  };
 
   const filter = parseFilterQuery({
     query: urlState.query,
@@ -143,11 +165,20 @@ export function RoleCandidatesPanel({
   // A stale or foreign ?assessment= selects nothing, which leaves the cards to pick from.
   const selectedAssessment =
     roleAssessments.find((entry) => entry.id === urlState.roleAssessmentId) ?? null;
+  // Inside an assessment the role becomes a link back to its cards.
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: "Roles", href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }) },
+    {
+      label: roleName,
+      href: selectedAssessment === null ? null : buildOrgRoleRoute({ slug: orgSlug, roleId }),
+    },
+    ...(selectedAssessment === null ? [] : [{ label: selectedAssessment.title, href: null }]),
+  ];
 
   // replaceState rather than router.replace: the page reads its search params,
   // so a router navigation would reload the role on every keystroke.
   function updateUrlState(nextUrlState: RoleCandidatesUrlState) {
-    setUrlState(nextUrlState);
+    setQuery(nextUrlState.query);
     const nextSearch = buildRoleCandidatesSearchParams(nextUrlState);
     window.history.replaceState(null, "", nextSearch.length === 0 ? pathname : `${pathname}?${nextSearch}`);
   }
@@ -238,67 +269,74 @@ export function RoleCandidatesPanel({
     );
   }
 
-  // Each view is keyed so switching remounts it, which replays the fade-in.
+  // Each view is keyed so switching remounts it, which replays the fade-in; the
+  // header sits inside the view so title and list swap as one.
   if (selectedAssessment !== null) {
     return (
-      <div
-        key={selectedAssessment.id}
-        className="animate-in fade-in-0 flex flex-col gap-4 duration-300"
-      >
+      <div key={selectedAssessment.id} className={VIEW_ENTER_CLASSES}>
+        <BreadcrumbTrailSetter items={breadcrumbs} />
         <RoleAssessmentHeader
+          organizationId={organizationId}
           orgSlug={orgSlug}
+          roleName={roleName}
           roleAssessment={selectedAssessment}
           progress={countRoleAssessmentProgress({
             candidates,
             roleAssessmentId: selectedAssessment.id,
           })}
           onBack={() => updateUrlState({ ...urlState, roleAssessmentId: null })}
+          canPublish={canManage}
           settingsAction={
             !canManage || selectedAssessment.status === RoleAssessmentStatus.Archived ? null : (
-              <RoleAssessmentSettingsDialog
-                organizationId={organizationId}
-                roleAssessment={selectedAssessment}
-                trigger={
-                  <Button variant="outline" size="sm" className="cursor-pointer">
-                    <GearSix aria-hidden />
-                    Settings
-                  </Button>
-                }
-              />
+              <GlassIconButton
+                variant={GlassIconButtonVariant.Secondary}
+                label="Settings"
+                href={buildOrgRoleAssessmentSettingsRoute({
+                  slug: orgSlug,
+                  roleId,
+                  roleAssessmentId: selectedAssessment.id,
+                  from: RoleAssessmentSettingsOrigin.Role,
+                })}
+              >
+                <Gear aria-hidden />
+              </GlassIconButton>
             )
           }
         />
-        {renderCandidates()}
+        <div className="flex flex-col gap-4">{renderCandidates()}</div>
       </div>
     );
   }
 
   // A role with no assessments has no cards to pick, so its candidates show straight away.
   return (
-    <div key="assessments" className="animate-in fade-in-0 flex flex-col gap-4 duration-300">
-      {roleAssessments.length === 0 ? (
-        <>
-          <NoAssessmentsNotice
+    <div key="assessments" className={VIEW_ENTER_CLASSES}>
+      <BreadcrumbTrailSetter items={breadcrumbs} />
+      {roleHeader}
+      <div className="flex flex-col gap-4">
+        {roleAssessments.length === 0 ? (
+          <>
+            <NoAssessmentsNotice
+              orgSlug={orgSlug}
+              roleId={roleId}
+              canManage={canManage}
+            />
+            {renderCandidates()}
+          </>
+        ) : (
+          <RoleAssessmentCards
             organizationId={organizationId}
             orgSlug={orgSlug}
             roleId={roleId}
+            roleAssessments={roleAssessments}
+            candidates={candidates}
+            onSelectRoleAssessment={(roleAssessmentId) =>
+              updateUrlState({ ...urlState, roleAssessmentId })
+            }
             canManage={canManage}
           />
-          {renderCandidates()}
-        </>
-      ) : (
-        <RoleAssessmentCards
-          organizationId={organizationId}
-          orgSlug={orgSlug}
-          roleId={roleId}
-          roleAssessments={roleAssessments}
-          candidates={candidates}
-          onSelectRoleAssessment={(roleAssessmentId) =>
-            updateUrlState({ ...urlState, roleAssessmentId })
-          }
-          canManage={canManage}
-        />
-      )}
+        )}
+      </div>
     </div>
   );
 }

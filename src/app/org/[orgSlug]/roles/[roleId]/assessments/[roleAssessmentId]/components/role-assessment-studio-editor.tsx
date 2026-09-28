@@ -1,16 +1,17 @@
 "use client";
 
 import { GearSix, Info, PencilSimple, Plus } from "@phosphor-icons/react";
+import Link from "next/link";
 import { BriefBodyEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-body-editor";
 import { BriefReadinessChecklist } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-readiness-checklist";
 import { BriefTitleField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-title-field";
 import { StackTagField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/stack-tag-field";
 import { TemplateRepositoryField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/template-repository-field";
-import { RoleAssessmentSettingsDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-settings-dialog";
-import { AssessmentSetupStep } from "@/lib/enums/assessments";
+import { AssessmentSetupStep, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { assessBriefReadiness } from "@/lib/helpers/assessments/assess-brief-readiness";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { buildOrgRoleAssessmentSettingsRoute } from "@/lib/helpers/routes/build-org-route";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
@@ -21,6 +22,7 @@ import { Button } from "@/shadcn-components/button";
 
 type RoleAssessmentStudioEditorProps = {
   organizationId: string;
+  orgSlug: string;
   roleAssessment: RoleAssessmentSummary;
   draft: BriefEditorDraft;
   /** Once issued, edits wait for Publish and each publish is a new version. */
@@ -29,13 +31,15 @@ type RoleAssessmentStudioEditorProps = {
 };
 
 type DeliverySettingsRowProps = {
-  organizationId: string;
   roleAssessment: RoleAssessmentSummary;
+  /** The settings page, or null for an archived assessment, which can't be changed. */
+  settingsHref: string | null;
 };
 
 type FollowUpQuestionsSectionProps = {
-  organizationId: string;
   roleAssessment: RoleAssessmentSummary;
+  /** The settings page opened on the follow-up step, or null when it can't be changed. */
+  settingsHref: string | null;
 };
 
 // /////////////////////////////////////////////
@@ -44,37 +48,39 @@ type FollowUpQuestionsSectionProps = {
 
 // Saved on their own rather than with the text: settings never bump the version
 // (the follow-up questions do), and attempts already sent keep what they went out with.
-/** How the role gives this assessment out, opening the settings dialog to change it. */
-function DeliverySettingsRow({ organizationId, roleAssessment }: DeliverySettingsRowProps) {
+/** How the role gives this assessment out, linking to its settings page to change it. */
+function DeliverySettingsRow({ roleAssessment, settingsHref }: DeliverySettingsRowProps) {
+  const summary = (
+    <span className="text-muted-foreground font-mono">
+      {describeAssessmentSettings(roleAssessment.settings).join(" · ")}
+    </span>
+  );
+
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">Delivery</span>
-      <RoleAssessmentSettingsDialog
-        organizationId={organizationId}
-        roleAssessment={roleAssessment}
-        trigger={
-          <button
-            type="button"
-            aria-label="Delivery settings"
-            className="border-border hover:bg-accent/40 flex w-fit cursor-pointer items-center gap-2 rounded-full border py-1 pr-2 pl-3 text-xs transition-colors"
-          >
-            <span className="text-muted-foreground font-mono">
-              {describeAssessmentSettings(roleAssessment.settings).join(" · ")}
-            </span>
-            <GearSix aria-hidden className="text-muted-foreground size-3.5" />
-          </button>
-        }
-      />
+      {settingsHref === null ? (
+        <span className="text-xs">{summary}</span>
+      ) : (
+        <Link
+          href={settingsHref}
+          aria-label="Delivery settings"
+          className="border-border hover:bg-accent/40 flex w-fit cursor-pointer items-center gap-2 rounded-full border py-1 pr-2 pl-3 text-xs transition-colors"
+        >
+          {summary}
+          <GearSix aria-hidden className="text-muted-foreground size-3.5" />
+        </Link>
+      )}
     </div>
   );
 }
 
-// Read-only here, edited in the settings dialog's follow-up step, so the
+// Read-only here, edited on the settings page's follow-up step, so the
 // questions stay out of the brief's autosave and publish.
 /** The recorded follow-up candidates answer after submitting, opening its settings step to change it. */
 function FollowUpQuestionsSection({
-  organizationId,
   roleAssessment,
+  settingsHref,
 }: FollowUpQuestionsSectionProps) {
   const { enabled, windowHours, questions } = roleAssessment.settings.followUp;
   const totalMinutes = questions.reduce(
@@ -108,22 +114,14 @@ function FollowUpQuestionsSection({
           Off. Candidates finish when they submit.
         </p>
       )}
-      <RoleAssessmentSettingsDialog
-        organizationId={organizationId}
-        roleAssessment={roleAssessment}
-        initialStep={AssessmentSetupStep.FollowUp}
-        trigger={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-fit cursor-pointer"
-          >
+      {settingsHref === null ? null : (
+        <Button asChild variant="outline" size="sm" className="w-fit cursor-pointer">
+          <Link href={settingsHref}>
             {enabled ? <PencilSimple aria-hidden /> : <Plus aria-hidden />}
             {enabled ? "Edit follow-up" : "Add a follow-up"}
-          </Button>
-        }
-      />
+          </Link>
+        </Button>
+      )}
     </div>
   );
 }
@@ -135,12 +133,19 @@ function FollowUpQuestionsSection({
 /** The studio's editing pane: every part of the assessment, top to bottom as a candidate meets it. */
 export function RoleAssessmentStudioEditor({
   organizationId,
+  orgSlug,
   roleAssessment,
   draft,
   isIssued,
   onDraftChange,
 }: RoleAssessmentStudioEditorProps) {
   const readiness = assessBriefReadiness({ title: draft.title, body: draft.body });
+  const isArchived = roleAssessment.status === RoleAssessmentStatus.Archived;
+  const settingsRoute = {
+    slug: orgSlug,
+    roleId: roleAssessment.roleId,
+    roleAssessmentId: roleAssessment.id,
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -169,10 +174,20 @@ export function RoleAssessmentStudioEditor({
             onDraftChange({ templateRepositoryFullName })
           }
         />
-        <DeliverySettingsRow organizationId={organizationId} roleAssessment={roleAssessment} />
-        <FollowUpQuestionsSection
-          organizationId={organizationId}
+        <DeliverySettingsRow
           roleAssessment={roleAssessment}
+          settingsHref={isArchived ? null : buildOrgRoleAssessmentSettingsRoute(settingsRoute)}
+        />
+        <FollowUpQuestionsSection
+          roleAssessment={roleAssessment}
+          settingsHref={
+            isArchived
+              ? null
+              : buildOrgRoleAssessmentSettingsRoute({
+                  ...settingsRoute,
+                  step: AssessmentSetupStep.FollowUp,
+                })
+          }
         />
         {isIssued ? (
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">

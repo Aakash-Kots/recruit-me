@@ -1,13 +1,19 @@
 import { describe, expect, test } from "vitest";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
-import { RoleAssessmentView } from "@/lib/enums/assessments";
+import {
+  AssessmentSetupStep,
+  RoleAssessmentSettingsOrigin,
+  RoleAssessmentView,
+} from "@/lib/enums/assessments";
 import { RoleView } from "@/lib/enums/roles";
 import {
   buildOrgCandidateRoute,
   buildOrgInvitationRoute,
   buildOrgJoinRoute,
+  buildOrgNewRoleAssessmentRoute,
   buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
+  buildOrgRoleAssessmentSettingsRoute,
   buildOrgRoleRoute,
   buildOrgRoute,
   buildOrgTabRoute,
@@ -139,5 +145,33 @@ describe("buildOrgInvitationRoute", () => {
     expect(buildOrgInvitationRoute({ invitationId: "inv-1" })).toBe(
       "/org/invitations/inv-1",
     );
+  });
+});
+
+describe("buildOrgNewRoleAssessmentRoute", () => {
+  test("points at the new-assessment page under the role", () => {
+    expect(buildOrgNewRoleAssessmentRoute({ slug: "acme", roleId: "r-1" })).toBe(
+      "/org/acme/roles/r-1/assessments/new",
+    );
+  });
+});
+
+describe("buildOrgRoleAssessmentSettingsRoute", () => {
+  test("points at the settings page with no search params by default", () => {
+    expect(
+      buildOrgRoleAssessmentSettingsRoute({ slug: "acme", roleId: "r-1", roleAssessmentId: "ra-1" }),
+    ).toBe("/org/acme/roles/r-1/assessments/ra-1/settings");
+  });
+
+  test("adds the step and the page to return to", () => {
+    expect(
+      buildOrgRoleAssessmentSettingsRoute({
+        slug: "acme",
+        roleId: "r-1",
+        roleAssessmentId: "ra-1",
+        step: AssessmentSetupStep.FollowUp,
+        from: RoleAssessmentSettingsOrigin.Role,
+      }),
+    ).toBe("/org/acme/roles/r-1/assessments/ra-1/settings?step=follow_up&from=role");
   });
 });

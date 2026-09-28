@@ -37,6 +37,7 @@ import {
   confirmAssessmentCollaboratorSchema,
   confirmRecordingSegmentSchema,
   confirmWorktreeMaterializedSchema,
+  consentToFollowUpSchema,
   createAgentSessionSchema,
   createWorktreeSchema,
   declineAssessmentSchema,
@@ -68,6 +69,7 @@ import type {
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
+import { consentToFollowUp } from "@/server/services/assessment-follow-ups/consent-to-follow-up";
 import { beginRecording } from "@/server/services/assessment-recordings/begin-recording";
 import { confirmSegment } from "@/server/services/assessment-recordings/confirm-segment";
 import { createSegmentUpload } from "@/server/services/assessment-recordings/create-segment-upload";
@@ -463,6 +465,19 @@ export const submitAssessmentWork = createAuthenticatedAction({
       assessmentId: input.assessmentId,
       requestedAt: receivedAt,
     }),
+});
+
+// Judged at `receivedAt`, so a press just before the due date still opens it.
+/** Record the candidate's consent to be recorded, before they open their follow-up. */
+export const consentToAssessmentFollowUp = createAuthenticatedAction({
+  schema: consentToFollowUpSchema,
+  handler: ({ input, user, receivedAt }) =>
+    consentToFollowUp({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      requestedAt: receivedAt,
+    }),
+  refreshRouter: true,
 });
 
 // The window is judged at `receivedAt`, as accept does, so the GitHub round-trip

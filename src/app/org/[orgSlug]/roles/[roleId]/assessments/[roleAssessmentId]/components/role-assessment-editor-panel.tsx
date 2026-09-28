@@ -76,6 +76,7 @@ export async function RoleAssessmentEditorPanel({
       />
       <RoleAssessmentStudio
         organizationId={workspace.organizationId}
+        orgSlug={orgSlug}
         workspaceName={workspace.organizationName}
         detail={detail}
         tabs={

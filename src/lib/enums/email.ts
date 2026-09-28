@@ -11,4 +11,6 @@ export enum EmailTransportKind {
 /** Every email template the server can render. */
 export enum EmailTemplateKind {
   SignInLink = "sign_in_link",
+  FollowUpOpened = "follow_up_opened",
+  FollowUpReminder = "follow_up_reminder",
 }

@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION } from "@/lib/constants/assessment-follow-ups";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { ASSESSMENT_RECORDING_CONSENT_VERSION } from "@/lib/constants/assessment-recordings";
 import {
@@ -186,6 +187,9 @@ export async function acceptAssessment({
       ...(locked.screenRecordingRequired
         ? { recordingConsentVersion: ASSESSMENT_RECORDING_CONSENT_VERSION }
         : {}),
+      ...(locked.followUpQuestions === null
+        ? {}
+        : { followUpDisclosureVersion: ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION }),
       milestoneAt: requestedAt,
       database: transaction,
     });

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
+import {
+  INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
+  INNGEST_EVENT_ASSESSMENT_FREEZE,
+} from "@/lib/constants/inngest-events";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import type { DbOrTransaction } from "@/server/db/client";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
@@ -8,11 +11,13 @@ const {
   assertOrganizationRoleMock,
   lockAssessmentForOrganizationMock,
   transitionAssessmentMock,
+  closeOpenFollowUpMock,
   inngestSendMock,
 } = vi.hoisted(() => ({
   assertOrganizationRoleMock: vi.fn(),
   lockAssessmentForOrganizationMock: vi.fn(),
   transitionAssessmentMock: vi.fn(),
+  closeOpenFollowUpMock: vi.fn(),
   inngestSendMock: vi.fn(),
 }));
 
@@ -26,6 +31,9 @@ vi.mock("@/server/services/assessments/helpers", () => ({
 vi.mock("@/server/services/assessments/transition-assessment", () => ({
   transitionAssessment: transitionAssessmentMock,
 }));
+vi.mock("@/server/services/assessment-follow-ups/close-open-follow-up", () => ({
+  closeOpenFollowUp: closeOpenFollowUpMock,
+}));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
 
 // /////////////////////////////////////////////
@@ -36,7 +44,7 @@ const ASSESSMENT_ID = "asm_1";
 
 // Runs the transaction callback against itself, which is all the service needs.
 const DATABASE = {
-  transaction: async (run: (transaction: unknown) => Promise<boolean>) =>
+  transaction: async (run: (transaction: unknown) => Promise<unknown>) =>
     run(DATABASE),
 } as unknown as DbOrTransaction;
 
@@ -63,6 +71,7 @@ describe("cancelAssessment", () => {
     assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
     lockAssessmentForOrganizationMock.mockReset();
     transitionAssessmentMock.mockReset().mockResolvedValue({});
+    closeOpenFollowUpMock.mockReset().mockResolvedValue(false);
     inngestSendMock.mockReset().mockResolvedValue(undefined);
   });
 
@@ -93,4 +102,17 @@ describe("cancelAssessment", () => {
       expect(inngestSendMock).not.toHaveBeenCalled();
     },
   );
+
+  test("a cancel from submitted closes its open follow-up", async () => {
+    closeOpenFollowUpMock.mockResolvedValue(true);
+
+    await cancelFrom(AssessmentStatus.Submitted);
+
+    expect(inngestSendMock).toHaveBeenCalledTimes(1);
+    expect(inngestSendMock).toHaveBeenCalledWith({
+      id: `assessment-follow-up-closed-${ASSESSMENT_ID}`,
+      name: INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
+      data: { assessmentId: ASSESSMENT_ID },
+    });
+  });
 });

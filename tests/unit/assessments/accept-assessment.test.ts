@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION } from "@/lib/constants/assessment-follow-ups";
 import {
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
@@ -74,6 +75,7 @@ const LOCKED_TAKE_HOME = {
   startWindowHours: null,
   screenRecordingRequired: false,
   dueAt: null,
+  followUpQuestions: null,
 };
 
 const LOCKED_TIMED = {
@@ -223,5 +225,41 @@ describe("acceptAssessment", () => {
 
     const [transition] = transitionAssessmentMock.mock.calls[0] ?? [];
     expect(transition).not.toHaveProperty("recordingConsentVersion");
+  });
+
+  test("stamps the follow-up disclosure only when a follow-up is pinned", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue({
+      ...LOCKED_TIMED,
+      followUpQuestions: [
+        { id: "q_1", prompt: "Why this schema?", suggestedMinutes: 5 },
+      ],
+    });
+
+    await acceptAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: false,
+      requestedAt: REQUESTED_AT,
+    });
+
+    expect(transitionAssessmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        followUpDisclosureVersion: ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION,
+      }),
+    );
+  });
+
+  test("an attempt without a follow-up stamps no follow-up disclosure", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_TIMED);
+
+    await acceptAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: false,
+      requestedAt: REQUESTED_AT,
+    });
+
+    const [transition] = transitionAssessmentMock.mock.calls[0] ?? [];
+    expect(transition).not.toHaveProperty("followUpDisclosureVersion");
   });
 });

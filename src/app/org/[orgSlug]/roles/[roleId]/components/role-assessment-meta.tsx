@@ -1,47 +1,29 @@
 import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import { StatusTone } from "@/lib/enums/status";
-import type {
-  RoleAssessmentProgress,
-  RoleAssessmentSummary,
-} from "@/lib/types/roles";
-import { StatusLabel } from "@/shared-components/status-label";
+import { cn } from "@/lib/helpers/common/cn";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type RoleAssessmentLabelsProps = {
-  roleAssessment: RoleAssessmentSummary;
-};
-
-type RoleAssessmentProgressLineProps = {
-  progress: RoleAssessmentProgress;
+type RoleAssessmentStatusSuffixProps = {
+  status: RoleAssessmentStatus;
+  /** Sizes the text to the title it follows. */
+  className: string;
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** Labels for an assessment a role cannot send as-is: a draft, or one archived. */
-export function RoleAssessmentLabels({ roleAssessment }: RoleAssessmentLabelsProps) {
-  return (
-    <>
-      {roleAssessment.status === RoleAssessmentStatus.Active ? null : (
-        <StatusLabel
-          tone={StatusTone.Gray}
-          label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
-        />
-      )}
-    </>
-  );
-}
+// Active is the normal state of an assessment, so only a draft or an archived one is called out.
+/** A quiet italic "(draft)" or "(archived)" set after an assessment's title; nothing when it is active. */
+export function RoleAssessmentStatusSuffix({ status, className }: RoleAssessmentStatusSuffixProps) {
+  if (status === RoleAssessmentStatus.Active) return null;
 
-/** How many of a role's candidates were sent an assessment, are on it, and have submitted it. */
-export function RoleAssessmentProgressLine({ progress }: RoleAssessmentProgressLineProps) {
   return (
-    <span className="text-muted-foreground font-mono text-xs">
-      {progress.sentCount} sent · {progress.openCount} open · {progress.submittedCount} submitted
+    <span className={cn("text-muted-foreground shrink-0 font-light italic", className)}>
+      ({ROLE_ASSESSMENT_STATUS_LABELS[status].toLowerCase()})
     </span>
   );
 }
