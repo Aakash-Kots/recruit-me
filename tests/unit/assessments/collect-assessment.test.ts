@@ -4,6 +4,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
+  INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
 import {
@@ -79,6 +80,7 @@ const HEAD_SHA = "abc1234def5678abc1234def5678abc1234def56";
 const WINNER_SHA = "fff1234def5678abc1234def5678abc1234def56";
 const WINNER_SUBMITTED_AT = new Date("2026-09-20T10:00:00.000Z");
 const FOLLOW_UP_DUE_AT = new Date("2026-09-22T10:00:00.000Z");
+const WINNER_FINALIZE_AT = "2026-09-20T10:10:00.000Z";
 
 const OPENED_FOLLOW_UP = {
   createdAt: WINNER_SUBMITTED_AT,
@@ -96,6 +98,7 @@ const GITHUB_CONTEXT = {
 const IN_PROGRESS_ROW = {
   status: AssessmentStatus.InProgress,
   environment: AssessmentEnvironment.Local,
+  screenRecordingRequired: false,
   submittedAt: null,
   submissionHeadSha: null,
   collectionReason: null,
@@ -104,6 +107,7 @@ const IN_PROGRESS_ROW = {
 const COLLECTED_BY_JOB_ROW = {
   status: AssessmentStatus.Submitted,
   environment: AssessmentEnvironment.Local,
+  screenRecordingRequired: false,
   submittedAt: WINNER_SUBMITTED_AT,
   submissionHeadSha: WINNER_SHA,
   collectionReason: AssessmentCollectionReason.TimeExpired,
@@ -331,5 +335,58 @@ describe("collectAssessment", () => {
       }),
     ).rejects.toBeInstanceOf(AssessmentInvalidTransitionError);
     expect(inngestSendMock).not.toHaveBeenCalled();
+  });
+
+  test("a recorded collection finalizes its recording once the upload grace runs out", async () => {
+    findAssessmentByIdMock.mockResolvedValue({
+      ...IN_PROGRESS_ROW,
+      screenRecordingRequired: true,
+    });
+
+    const collected = await collectAssessment({
+      assessmentId: ASSESSMENT_ID,
+      reason: AssessmentCollectionReason.Submitted,
+    });
+
+    expect(sentEvents().at(-1)).toEqual({
+      id: `assessment-recording-finalize-${ASSESSMENT_ID}`,
+      name: INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+      data: {
+        assessmentId: ASSESSMENT_ID,
+        finalizeAt: new Date(
+          collected.submittedAt.getTime() + 10 * 60_000,
+        ).toISOString(),
+      },
+    });
+  });
+
+  test("a lost race re-sends the finalize from the winner's submission", async () => {
+    findAssessmentByIdMock.mockResolvedValue({
+      ...COLLECTED_BY_JOB_ROW,
+      screenRecordingRequired: true,
+    });
+
+    await collectAssessment({
+      assessmentId: ASSESSMENT_ID,
+      reason: AssessmentCollectionReason.TimeExpired,
+    });
+
+    expect(sentEvents().at(-1)).toEqual(
+      expect.objectContaining({
+        name: INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+        data: { assessmentId: ASSESSMENT_ID, finalizeAt: WINNER_FINALIZE_AT },
+      }),
+    );
+  });
+
+  test("an unrecorded collection sends no finalize", async () => {
+    await collectAssessment({
+      assessmentId: ASSESSMENT_ID,
+      reason: AssessmentCollectionReason.Submitted,
+    });
+
+    expect(sentEvents().map((event) => event.name)).not.toContain(
+      INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+    );
   });
 });

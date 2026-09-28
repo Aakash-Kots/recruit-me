@@ -103,6 +103,7 @@ const INTERRUPTION_TITLES: Record<AssessmentRecordingEndReason, string> = {
   [AssessmentRecordingEndReason.DeviceLost]: "Your camera or microphone disconnected",
   [AssessmentRecordingEndReason.PageClosed]: "Recording paused when the page reloaded",
   [AssessmentRecordingEndReason.Completed]: "Your recording stopped",
+  [AssessmentRecordingEndReason.UploadWindowClosed]: "The recording window has closed",
 };
 
 const PREFLIGHT_FAILURE_MESSAGES: Partial<Record<FollowUpPreflightStatus, string>> = {

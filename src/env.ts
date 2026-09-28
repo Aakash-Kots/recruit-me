@@ -47,6 +47,8 @@ export const env = createEnv({
     // fails loudly, because a sandbox cannot reach a localhost API.
     /** The origin a sandbox reaches the Hono API on, a tunnel URL in development. */
     WORKBENCH_API_PUBLIC_URL: z.string().url().optional(),
+    /** Days an assessment's recording footage is kept before the retention sweep deletes it. */
+    ASSESSMENT_RECORDING_RETENTION_DAYS: z.coerce.number().int().positive().default(180),
   },
   client: {
     NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),

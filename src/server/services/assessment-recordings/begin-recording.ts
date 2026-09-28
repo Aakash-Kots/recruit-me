@@ -1,10 +1,9 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { ASSESSMENT_RECORDING_MAX_TAKES } from "@/lib/constants/assessment-recordings";
 import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
 import {
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
-  AssessmentRecordingStatus,
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -17,16 +16,16 @@ import { isDeadlinePassed } from "@/lib/helpers/assessments/is-deadline-passed";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { BegunAssessmentRecording } from "@/lib/types/assessment-recordings";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import {
-  assessmentRecording,
-  assessmentRecordingSegment,
-} from "@/server/db/schema";
+import { assessmentRecording } from "@/server/db/schema";
 import type { Assessment } from "@/server/db/types";
 import {
   lockFollowUpByAssessmentId,
   toAssessmentFollowUpSummary,
 } from "@/server/services/assessment-follow-ups/helpers";
-import { findLiveRecording } from "@/server/services/assessment-recordings/helpers";
+import {
+  closeLiveRecording,
+  findLiveRecording,
+} from "@/server/services/assessment-recordings/helpers";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
 
 // /////////////////////////////////////////////
@@ -160,21 +159,11 @@ export async function beginRecording({
     });
 
     if (orphan) {
-      const [lastSegment] = await transaction
-        .select({ endedAt: assessmentRecordingSegment.endedAt })
-        .from(assessmentRecordingSegment)
-        .where(eq(assessmentRecordingSegment.recordingId, orphan.id))
-        .orderBy(desc(assessmentRecordingSegment.endedAt))
-        .limit(1);
-
-      await transaction
-        .update(assessmentRecording)
-        .set({
-          status: AssessmentRecordingStatus.Ended,
-          endedAt: lastSegment?.endedAt ?? orphan.startedAt,
-          endReason: AssessmentRecordingEndReason.PageClosed,
-        })
-        .where(eq(assessmentRecording.id, orphan.id));
+      await closeLiveRecording({
+        recording: orphan,
+        endReason: AssessmentRecordingEndReason.PageClosed,
+        database: transaction,
+      });
     }
 
     const [created] = await transaction

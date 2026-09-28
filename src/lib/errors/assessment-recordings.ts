@@ -58,3 +58,12 @@ export class AssessmentRecordingSegmentIncompleteError extends AppError {
     super("ASSESSMENT_RECORDING_SEGMENT_INCOMPLETE", message);
   }
 }
+
+// Finalizing while segments may still land would drop footage the candidate
+// is entitled to upload, so the job waits and retries instead.
+/** The assessment still accepts recording uploads, so its recording cannot be finalized yet. */
+export class AssessmentRecordingUploadWindowOpenError extends AppError {
+  constructor(message = "This recording is still accepting uploads") {
+    super("ASSESSMENT_RECORDING_UPLOAD_WINDOW_OPEN", message);
+  }
+}

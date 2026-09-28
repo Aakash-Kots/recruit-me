@@ -23,6 +23,8 @@ export enum AssessmentRecordingEndReason {
   ShareStopped = "share_stopped",
   DeviceLost = "device_lost",
   PageClosed = "page_closed",
+  /** Still capturing when the upload window closed after collection. */
+  UploadWindowClosed = "upload_window_closed",
 }
 
 // Mirrors the `assessment_recording_stream` pgEnum in schema.ts.
@@ -144,7 +146,7 @@ export enum RecordingMarkerKind {
   Prompt = "prompt",
 }
 
-// TS-only: derived on read from the takes around each gap, never stored.
+// TS-only: derived from the takes around each gap; kept inside the coverage stamp's jsonb.
 /** Why a stretch of the assessment clock has no recording, as a reviewer is told. */
 export enum RecordingGapReason {
   /** No take had begun yet. */

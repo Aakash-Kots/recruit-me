@@ -54,6 +54,10 @@ describe("listRecordingGaps", () => {
     [AssessmentRecordingEndReason.DeviceLost, RecordingGapReason.DeviceLost],
     [AssessmentRecordingEndReason.PageClosed, RecordingGapReason.PageClosed],
     [AssessmentRecordingEndReason.Completed, RecordingGapReason.NotUploaded],
+    [
+      AssessmentRecordingEndReason.UploadWindowClosed,
+      RecordingGapReason.NotUploaded,
+    ],
   ])("explains a gap after a take ended with %s", (endReason, expected) => {
     const [gap] = listRecordingGaps({
       gaps: [spanAt(20, 25)],

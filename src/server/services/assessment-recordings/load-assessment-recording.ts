@@ -1,22 +1,24 @@
-import { min } from "date-fns";
 import {
   type AssessmentRecordingKind,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
+import { resolveRecordingClockWindow } from "@/lib/helpers/assessment-recordings/resolve-recording-clock-window";
 import { resolveRecordingCoverage } from "@/lib/helpers/assessment-recordings/resolve-recording-coverage";
-import {
-  toAssessmentRecordingEndReason,
-  toAssessmentRecordingStatus,
-  toAssessmentRecordingStream,
-} from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
+import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import type {
   AssessmentRecordingPlayback,
+  RecordingCoverage,
+  RecordingCoverageStamp,
   RecordingPlaybackSegment,
+  RecordingSpan,
 } from "@/lib/types/assessment-recordings";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
+import type { AssessmentRecordingCoverage } from "@/server/db/types";
 import {
+  findRecordingCoverageStamp,
   loadRecordingPlaybackRows,
   signRecordingSegments,
+  toRecordingPlaybackTake,
 } from "@/server/services/assessment-recordings/helpers";
 
 // /////////////////////////////////////////////
@@ -32,13 +34,58 @@ type LoadAssessmentRecordingInput = {
   database?: DbOrTransaction;
 };
 
+type MeasuredPlayback = {
+  clockWindow: RecordingSpan;
+  coverage: RecordingCoverage;
+  stamp: RecordingCoverageStamp | null;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+function toStampedPlayback(row: AssessmentRecordingCoverage): MeasuredPlayback {
+  const clockWindow = {
+    startedAt: row.windowStartedAt,
+    endedAt: row.windowEndedAt,
+  };
+  const gaps = row.gaps.map((gap) => {
+    const startedAt = new Date(gap.startedAt);
+    const endedAt = new Date(gap.endedAt);
+    return {
+      startedAt,
+      endedAt,
+      durationMs: endedAt.getTime() - startedAt.getTime(),
+      reason: gap.reason,
+    };
+  });
+
+  return {
+    clockWindow,
+    coverage: {
+      windowMs: Math.max(
+        0,
+        clockWindow.endedAt.getTime() - clockWindow.startedAt.getTime(),
+      ),
+      coveredMs: row.coveredMs,
+      coverageRatio: row.coverageRatio,
+      gaps: gaps.map(({ startedAt, endedAt }) => ({ startedAt, endedAt })),
+    },
+    stamp: {
+      gaps,
+      finalizedAt: row.finalizedAt,
+      footageDeletedAt: row.footageDeletedAt,
+    },
+  };
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
-// The clock runs from the start to the submission, or to now while the work is
-// still live, so time not yet elapsed never reads as a gap. Coverage counts the
-// screen alone: it is the stream a company is promised.
+// Once finalized the stamp is the answer, since retention may since have
+// deleted the segments it was measured from; before then coverage is read live.
+// Coverage counts the screen alone: it is the stream a company is promised.
 /** Everything a workspace member's player needs to replay one kind of recording. */
 export async function loadAssessmentRecording({
   organizationId,
@@ -55,13 +102,11 @@ export async function loadAssessmentRecording({
     kind,
     database,
   });
-
-  const clockWindow = {
-    startedAt: rows.assessment.startedAt ?? now,
-    endedAt:
-      rows.assessment.submittedAt ??
-      min([rows.assessment.dueAt ?? now, now]),
-  };
+  const stampRow = await findRecordingCoverageStamp({
+    assessmentId,
+    kind,
+    database,
+  });
 
   const segments: RecordingPlaybackSegment[] = rows.segments.map(
     (segment) => ({
@@ -77,21 +122,33 @@ export async function loadAssessmentRecording({
     (segment) => segment.stream === AssessmentRecordingStream.Screen,
   );
 
+  const liveClockWindow = resolveRecordingClockWindow({
+    startedAt: rows.assessment.startedAt,
+    submittedAt: rows.assessment.submittedAt,
+    dueAt: rows.assessment.dueAt,
+    now,
+  });
+  const measured: MeasuredPlayback = stampRow
+    ? toStampedPlayback(stampRow)
+    : {
+        clockWindow: liveClockWindow,
+        coverage: resolveRecordingCoverage({
+          clockWindow: liveClockWindow,
+          spans: screenSegments,
+        }),
+        stamp: null,
+      };
+
   return {
     kind,
-    clockWindow,
-    takes: rows.takes.map((take) => ({
-      id: take.id,
-      status: toAssessmentRecordingStatus(take.status),
-      startedAt: take.startedAt,
-      endedAt: take.endedAt,
-      endReason: toAssessmentRecordingEndReason(take.endReason),
-    })),
+    clockWindow: measured.clockWindow,
+    takes: rows.takes.map(toRecordingPlaybackTake),
     screenSegments,
     cameraSegments: segments.filter(
       (segment) => segment.stream === AssessmentRecordingStream.Camera,
     ),
     urls: await signRecordingSegments({ segments: rows.segments, now }),
-    coverage: resolveRecordingCoverage({ clockWindow, spans: screenSegments }),
+    coverage: measured.coverage,
+    stamp: measured.stamp,
   };
 }
