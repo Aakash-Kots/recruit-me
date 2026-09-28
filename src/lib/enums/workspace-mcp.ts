@@ -15,3 +15,11 @@ export enum OAuthDecision {
   Allow = "allow",
   Deny = "deny",
 }
+
+// DB-backed: mirror of the `workspace_mcp_tool_call_status` pgEnum in schema.ts.
+/** How one workspace MCP tool call ended, as its access-log row records it. */
+export enum WorkspaceMcpToolCallStatus {
+  Ok = "ok",
+  Error = "error",
+  RateLimited = "rate_limited",
+}

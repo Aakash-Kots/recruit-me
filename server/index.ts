@@ -6,6 +6,10 @@ import {
   COPILOT_WS_PING_INTERVAL_MS,
   COPILOT_WS_PONG_TIMEOUT_MS,
 } from "@/lib/constants/copilot";
+import {
+  WORKSPACE_MCP_PATH,
+  WORKSPACE_MCP_PROTECTED_RESOURCE_PATH,
+} from "@/lib/constants/workspace-mcp";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
 import { copilotWsRoutes } from "./routes/copilot-ws";
@@ -13,6 +17,7 @@ import { evalModelProxyRoutes } from "./routes/eval-model-proxy";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
 import { harnessRoutes } from "./routes/harness";
 import { workbenchDaemonRoutes } from "./routes/workbench-daemon";
+import { workspaceMcpRoutes } from "./routes/workspace-mcp";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -26,6 +31,19 @@ const FRONTEND_URL = process.env.FRONTEND_URL ?? "http://localhost:3000";
 const COPILOT_SOCKET_IDLE_TIMEOUT_SECONDS = Math.ceil(
   (COPILOT_WS_PING_INTERVAL_MS + COPILOT_WS_PONG_TIMEOUT_MS) / 1000,
 );
+
+// MCP hosts can run in a browser and authenticate by bearer token, never a cookie,
+// so any origin may call; the challenge and session headers must be readable.
+const workspaceMcpCors = cors({
+  origin: "*",
+  allowHeaders: [
+    "Authorization",
+    "Content-Type",
+    "Mcp-Session-Id",
+    "Mcp-Protocol-Version",
+  ],
+  exposeHeaders: ["WWW-Authenticate", "Mcp-Session-Id"],
+});
 
 // /////////////////////////////////////////////
 /* App */
@@ -42,6 +60,10 @@ app.use(
   }),
 );
 
+app.use(WORKSPACE_MCP_PATH, workspaceMcpCors);
+app.use(`${WORKSPACE_MCP_PROTECTED_RESOURCE_PATH}/*`, workspaceMcpCors);
+app.use(WORKSPACE_MCP_PROTECTED_RESOURCE_PATH, workspaceMcpCors);
+
 // Health probe — extend with DB/Redis pings once those are load-bearing.
 app.get("/health", (c) => c.json({ status: "ok" }));
 
@@ -50,6 +72,7 @@ app.route("/api/workbench/daemon", workbenchDaemonRoutes);
 app.route("/api/harness", harnessRoutes);
 app.route("/api/evals/model", evalModelProxyRoutes);
 app.route("/api/copilot", copilotWsRoutes);
+app.route("/", workspaceMcpRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.
 app.on(

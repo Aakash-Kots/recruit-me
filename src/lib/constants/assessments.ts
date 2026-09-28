@@ -448,6 +448,12 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
     },
   ];
 
+// Not a disclosure version: it describes who reads what is already disclosed, so
+// it sits under every version's list rather than changing any of them.
+/** The line telling a candidate the hiring team may read their work through connected AI tools. */
+export const ASSESSMENT_CONNECTED_TOOLS_NOTICE =
+  "The hiring team may review this through connected AI tools such as Claude Code; every access is logged.";
+
 /** The disclosure version a candidate accepting today is shown. */
 export const ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION =
   AssessmentDisclosureVersion.V1;

@@ -78,6 +78,11 @@ export const COPILOT_BRIEF_MAX_BODY_EDITS = 20;
 /** Longest serialised resume `get_candidate_resume` returns before it is clipped. */
 export const COPILOT_RESUME_MAX_CHARS = 8_000;
 
+// A verdict never travels without what it does and does not mean.
+/** What a claim verdict is, attached wherever claim verdicts leave the server. */
+export const CLAIM_VERIFICATION_NOTE =
+  "Model-adjudicated readings of the candidate's public GitHub against their resume claims. Not a score; unverified means no evidence either way, never a penalty.";
+
 /** Longest one experience or project description gets in `get_candidate_resume`. */
 export const COPILOT_RESUME_DESCRIPTION_MAX_CHARS = 800;
 
