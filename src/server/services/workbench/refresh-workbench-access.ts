@@ -1,4 +1,7 @@
-import { WorkbenchSandboxStatus } from "@/lib/enums/workbench";
+import {
+  type SandboxPurpose,
+  WorkbenchSandboxStatus,
+} from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { WorkbenchNotOpenableError } from "@/lib/errors/workbench";
 import { toSandboxProviderKind } from "@/lib/helpers/workbench/to-sandbox-provider-kind";
@@ -19,6 +22,7 @@ import {
 type RefreshWorkbenchAccessServiceInput = {
   userId: string;
   assessmentId: string;
+  purpose: SandboxPurpose;
   database?: DbOrTransaction;
 };
 
@@ -32,6 +36,7 @@ type RefreshWorkbenchAccessServiceInput = {
 export async function refreshWorkbenchAccess({
   userId,
   assessmentId,
+  purpose,
   database = db,
 }: RefreshWorkbenchAccessServiceInput): Promise<WorkbenchAccess> {
   const assessment = await findAssessmentForCandidate({
@@ -41,7 +46,7 @@ export async function refreshWorkbenchAccess({
   });
   if (!assessment) throw new AssessmentNotFoundError();
 
-  const sandbox = await findLiveSandbox({ assessmentId, database });
+  const sandbox = await findLiveSandbox({ assessmentId, purpose, database });
   if (
     !sandbox ||
     toWorkbenchSandboxStatus(sandbox.status) !== WorkbenchSandboxStatus.Running ||

@@ -1,4 +1,5 @@
 import {
+  type SandboxPurpose,
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
@@ -20,6 +21,7 @@ import {
 
 type PauseSandboxInput = {
   assessmentId: string;
+  purpose: SandboxPurpose;
   database?: DbOrTransaction;
 };
 
@@ -32,9 +34,10 @@ type PauseSandboxInput = {
 /** Pause an assessment's running sandbox, freeing its compute until it is reopened. */
 export async function pauseSandbox({
   assessmentId,
+  purpose,
   database = db,
 }: PauseSandboxInput): Promise<void> {
-  const sandbox = await findLiveSandbox({ assessmentId, database });
+  const sandbox = await findLiveSandbox({ assessmentId, purpose, database });
   if (!sandbox) return;
   if (
     toWorkbenchSandboxStatus(sandbox.status) !== WorkbenchSandboxStatus.Running

@@ -124,6 +124,23 @@ export const WORKBENCH_REPO_PATH = "/home/user/repo";
 export const WORKBENCH_DEFAULT_WORKTREE_NAME = "Main";
 export const WORKBENCH_DEFAULT_WORKTREE_SLUG = "main";
 
+// Never a DB row: the follow-up box has exactly this one worktree, built from the
+// submitted commit, so the terminal, editor and diff channels have an id to key on.
+/** The single worktree a follow-up sandbox checks the submitted commit out into. */
+export const WORKBENCH_FOLLOW_UP_WORKTREE_ID = "follow-up";
+
+/** The display name of a follow-up sandbox's one worktree. */
+export const WORKBENCH_FOLLOW_UP_WORKTREE_NAME = "Follow-up";
+
+/** The local branch a follow-up sandbox cuts at the submitted commit. */
+export const WORKBENCH_FOLLOW_UP_BRANCH_NAME = "follow-up";
+
+// No git remote helper answers this scheme, so every push from the box fails
+// before a byte leaves it, whatever token the credential helper would have minted.
+/** The push URL a follow-up sandbox's clone is configured with. */
+export const WORKBENCH_FOLLOW_UP_PUSH_URL =
+  "no-push://follow-up-edits-are-never-pushed";
+
 /** Where the daemon materializes every non-default worktree, one directory per slug. */
 export const WORKBENCH_WORKTREES_DIR = "/home/user/worktrees";
 
@@ -144,6 +161,13 @@ export const WORKBENCH_BRANCH_PREFIX = "workbench/";
 
 /** The username git is handed beside an installation token. */
 export const WORKBENCH_GIT_CREDENTIAL_USERNAME = "x-access-token";
+
+// Read-only at GitHub as well as at the push URL: a follow-up box may fetch the
+// submitted commit but must never be able to write to the frozen repository.
+/** The installation-token permissions a follow-up sandbox's git is minted. */
+export const WORKBENCH_FOLLOW_UP_GIT_PERMISSIONS: Record<string, string> = {
+  contents: "read",
+};
 
 // Git resolves an unqualified helper name to `git-credential-<name>` on PATH,
 // which is how the candidate's git reaches the daemon without holding a token.
@@ -492,6 +516,22 @@ export const WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS = 10_000;
 
 /** The daemon HTTP route the pause cron posts to before it pauses a sandbox. */
 export const WORKBENCH_PREPARE_PAUSE_PATH = "/prepare-pause";
+
+/** The daemon HTTP route the server reads a follow-up's final diff from before teardown. */
+export const WORKBENCH_FINAL_DIFF_PATH = "/final-diff";
+
+/** How long the server waits on the daemon to build a follow-up's final diff. */
+export const WORKBENCH_FINAL_DIFF_TIMEOUT_MS = 30_000;
+
+// Generous for hand edits made while talking through a submission; a patch past
+// it is cut rather than refused, so the recruiter still sees the start of it.
+/** The most bytes of patch a follow-up's final diff keeps. */
+export const WORKBENCH_FOLLOW_UP_DIFF_MAX_BYTES = 5 * 1024 * 1024;
+
+// Long enough for the close event's own capture step to have run, so the sweep
+// only ever terminates a box whose diff was saved or can no longer be.
+/** How long after a follow-up closes the sweep waits before terminating its box regardless. */
+export const WORKBENCH_FOLLOW_UP_TEARDOWN_GRACE_MS = 15 * 60 * 1000;
 
 // The daemon ignores the token's user for prepare-pause; only the sandbox and
 // assessment are checked, so a server-initiated pause names itself the actor.

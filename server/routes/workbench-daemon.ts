@@ -6,7 +6,7 @@ import {
   WORKBENCH_TELEMETRY_RATE_LIMIT,
   WORKBENCH_TELEMETRY_RATE_LIMIT_WINDOW_SECONDS,
 } from "@/lib/constants/workbench";
-import { SessionEventSource } from "@/lib/enums/workbench";
+import { SandboxPurpose, SessionEventSource } from "@/lib/enums/workbench";
 import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-session-events";
 import {
   daemonHeartbeatSchema,
@@ -31,6 +31,7 @@ import {
   sandboxAuthMiddleware,
   type SandboxAuthEnv,
 } from "../middleware/sandbox-auth";
+import { workSandboxOnlyMiddleware } from "../middleware/work-sandbox-only";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -66,9 +67,8 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
   .use("*", sandboxAuthMiddleware)
   .get("/bootstrap", async (c) => {
     try {
-      const bootstrap = await loadDaemonBootstrap({
-        assessmentId: c.get("sandbox").assessmentId,
-      });
+      const { assessmentId, purpose } = c.get("sandbox");
+      const bootstrap = await loadDaemonBootstrap({ assessmentId, purpose });
       return c.json<{ data: DaemonBootstrap }>({ data: bootstrap });
     } catch (error) {
       return toDaemonErrorResponse(c, error);
@@ -78,9 +78,8 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
   // git's credential helper protocol has nothing else worth asking for.
   .post("/git-credentials", async (c) => {
     try {
-      const credentials = await mintGitCredentials({
-        assessmentId: c.get("sandbox").assessmentId,
-      });
+      const { assessmentId, purpose } = c.get("sandbox");
+      const credentials = await mintGitCredentials({ assessmentId, purpose });
       return c.json<{ data: GitCredentialsResponse }>({ data: credentials });
     } catch (error) {
       return toDaemonErrorResponse(c, error);
@@ -127,7 +126,23 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
     async (c) => {
       const receivedAt = new Date();
       const batch = c.req.valid("json");
-      const { sandboxId, assessmentId } = c.get("sandbox");
+      const { sandboxId, assessmentId, purpose } = c.get("sandbox");
+
+      // Acknowledged so the daemon drains its queue, never stored: evals and
+      // rollups must not see anything a candidate did after submitting.
+      if (purpose === SandboxPurpose.FollowUp) {
+        return c.json<{ data: SessionEventIngestResult }>(
+          {
+            data: {
+              acceptedCount: 0,
+              duplicateCount: 0,
+              rejectedCount: batch.events.length,
+            },
+          },
+          200,
+        );
+      }
+
       const { events, rejectedCount } = partitionSessionEvents(batch.events);
 
       try {
@@ -154,6 +169,7 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
   // the candidate is resolved from the authenticated assessment, never the body.
   .post(
     "/agent-credentials",
+    workSandboxOnlyMiddleware,
     bodyLimit({ maxSize: AGENT_CREDENTIAL_BODY_LIMIT_BYTES }),
     zValidator("json", saveAgentCredentialBodySchema),
     async (c) => {
@@ -176,6 +192,7 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
   // A turn that failed to authenticate flags the row so the panel shows Reconnect.
   .post(
     "/agent-credentials/invalid",
+    workSandboxOnlyMiddleware,
     bodyLimit({ maxSize: AGENT_CREDENTIAL_BODY_LIMIT_BYTES }),
     zValidator("json", markAgentCredentialInvalidBodySchema),
     async (c) => {

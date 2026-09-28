@@ -24,6 +24,14 @@ export enum SandboxTerminationReason {
   AssessmentFrozen = "assessment_frozen",
   AssessmentClosed = "assessment_closed",
   ProviderGone = "provider_gone",
+  FollowUpClosed = "follow_up_closed",
+}
+
+// Mirrors the `sandbox_purpose` pgEnum in schema.ts.
+/** What a sandbox is for: the assessment's work, or the agent-free follow-up pinned to the submission. */
+export enum SandboxPurpose {
+  Work = "work",
+  FollowUp = "follow_up",
 }
 
 // A runtime probe of the provider, distinct from the persisted status: the two
@@ -442,6 +450,7 @@ export enum WorkbenchErrorCode {
   FsFileBinary = "FS_FILE_BINARY",
   FsFileNotFound = "FS_FILE_NOT_FOUND",
   FsWriteConflict = "FS_WRITE_CONFLICT",
+  FollowUpUnsupported = "FOLLOW_UP_UNSUPPORTED",
 }
 
 // A turn_result is not one of these: it resolves a turn rather than being said in

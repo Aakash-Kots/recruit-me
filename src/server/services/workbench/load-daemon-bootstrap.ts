@@ -1,7 +1,13 @@
 import { and, eq, max, ne } from "drizzle-orm";
-import { AgentSessionStatus, WorktreeStatus } from "@/lib/enums/workbench";
+import {
+  AgentSessionStatus,
+  SandboxPurpose,
+  WorktreeStatus,
+} from "@/lib/enums/workbench";
 import { AssessmentGithubNotLinkedError } from "@/lib/errors/assessments";
 import { GithubAccountNotLinkedError } from "@/lib/errors/github";
+import { WorkbenchBootstrapError } from "@/lib/errors/workbench";
+import { buildFollowUpWorktree } from "@/lib/helpers/workbench/build-follow-up-worktree";
 import { toGitCommitIdentity } from "@/lib/helpers/workbench/to-git-commit-identity";
 import type { AgentSessionBootstrap, DaemonBootstrap } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -20,6 +26,8 @@ import {
 
 type LoadDaemonBootstrapInput = {
   assessmentId: string;
+  /** Read from the authenticated sandbox row, never from the daemon. */
+  purpose: SandboxPurpose;
   database?: DbOrTransaction;
 };
 
@@ -28,10 +36,12 @@ type LoadDaemonBootstrapInput = {
 // /////////////////////////////////////////////
 
 // One round trip for everything the daemon needs before it clones: a second
-// call would be a second way for bootstrap to fail halfway.
+// call would be a second way for bootstrap to fail halfway. A follow-up box gets
+// the submitted commit and one built worktree, never the work's worktrees or sessions.
 /** What a daemon reads to turn an empty sandbox into a configured clone. */
 export async function loadDaemonBootstrap({
   assessmentId,
+  purpose,
   database = db,
 }: LoadDaemonBootstrapInput): Promise<DaemonBootstrap> {
   const [repository] = await database
@@ -52,6 +62,7 @@ export async function loadDaemonBootstrap({
     .select({
       login: githubAccount.login,
       githubUserDatabaseId: githubAccount.githubUserDatabaseId,
+      submissionHeadSha: assessment.submissionHeadSha,
     })
     .from(assessment)
     .innerJoin(
@@ -62,6 +73,23 @@ export async function loadDaemonBootstrap({
     .limit(1);
 
   if (!account) throw new GithubAccountNotLinkedError();
+  const identity = toGitCommitIdentity(account);
+
+  if (purpose === SandboxPurpose.FollowUp) {
+    if (account.submissionHeadSha === null) {
+      throw new WorkbenchBootstrapError(
+        "The follow-up has no submitted commit to check out",
+      );
+    }
+    return {
+      mode: SandboxPurpose.FollowUp,
+      checkoutSha: account.submissionHeadSha,
+      repository,
+      identity,
+      worktrees: [buildFollowUpWorktree(account.submissionHeadSha)],
+      agentSessions: [],
+    };
+  }
 
   const worktrees = await database
     .select({
@@ -114,8 +142,10 @@ export async function loadDaemonBootstrap({
   );
 
   return {
+    mode: SandboxPurpose.Work,
+    checkoutSha: null,
     repository,
-    identity: toGitCommitIdentity(account),
+    identity,
     worktrees,
     agentSessions,
   };

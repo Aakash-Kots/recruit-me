@@ -11,6 +11,8 @@ type CreateInstallationTokenInput = {
   installationId: string;
   /** Bare repository names, never `owner/repo`; omitted for an account-wide token. */
   repositoryNames?: string[];
+  /** Narrower than the installation's own grant, e.g. read-only contents; omitted for the full grant. */
+  permissions?: Record<string, string>;
 };
 
 type CreateUserOctokitInput = {
@@ -84,11 +86,13 @@ export function createAppOctokit(): Octokit {
 export async function createInstallationToken({
   installationId,
   repositoryNames,
+  permissions,
 }: CreateInstallationTokenInput): Promise<string> {
   const authentication = await readAppAuth()({
     type: "installation",
     installationId,
     ...(repositoryNames === undefined ? {} : { repositoryNames }),
+    ...(permissions === undefined ? {} : { permissions }),
   });
 
   return authentication.token;

@@ -17,6 +17,11 @@ type FindFollowUpInput = {
   database: DbOrTransaction;
 };
 
+type BuildFollowUpFinalDiffStorageKeyInput = {
+  assessmentId: string;
+  followUpId: string;
+};
+
 type ToAssessmentFollowUpSummaryInput = {
   followUp: AssessmentFollowUp;
   /** The attempt's pinned questions; an opened follow-up always has them. */
@@ -56,6 +61,15 @@ export async function lockFollowUpByAssessmentId({
     .for("update");
 
   return row ?? null;
+}
+
+// Built from server-held ids only, so no client value decides where the bytes land.
+/** The bucket key a follow-up's edits against the submitted commit are stored under. */
+export function buildFollowUpFinalDiffStorageKey({
+  assessmentId,
+  followUpId,
+}: BuildFollowUpFinalDiffStorageKeyInput): string {
+  return `assessment-follow-ups/${assessmentId}/${followUpId}/final.diff`;
 }
 
 /** An opened follow-up as the candidate card and the company header read it. */

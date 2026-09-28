@@ -4,6 +4,7 @@ import { evaluateCodeQualityFunction } from "./assessment-evals/evaluate-code-qu
 import { evaluateEngineeringProcessFunction } from "./assessment-evals/evaluate-engineering-process";
 import { runEvalsFunction } from "./assessment-evals/run-evals";
 import { reconcileAssessmentActivityFunction } from "./assessment-activity/reconcile-activity";
+import { closeFollowUpSandboxFunction } from "./assessments/close-follow-up-sandbox";
 import { downgradeAssessmentCollaboratorFunction } from "./assessments/downgrade-collaborator";
 import { enforceAssessmentDeadlineFunction } from "./assessments/enforce-deadline";
 import { expireUnstartedAssessmentFunction } from "./assessments/expire-unstarted";
@@ -32,6 +33,7 @@ export const functions: InngestFunction.Any[] = [
   evaluateEngineeringProcessFunction,
   runEvalsFunction,
   reconcileAssessmentActivityFunction,
+  closeFollowUpSandboxFunction,
   downgradeAssessmentCollaboratorFunction,
   enforceAssessmentDeadlineFunction,
   expireUnstartedAssessmentFunction,

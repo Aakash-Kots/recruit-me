@@ -7,6 +7,8 @@ import { WorkbenchBootstrapError } from "@/lib/errors/workbench";
 type RunGitInput = {
   args: readonly string[];
   cwd?: string;
+  /** Extra variables layered over the daemon's own, such as a private `GIT_INDEX_FILE`. */
+  env?: Readonly<Record<string, string>>;
 };
 
 // /////////////////////////////////////////////
@@ -16,10 +18,10 @@ type RunGitInput = {
 // `GIT_TERMINAL_PROMPT=0` is already in the image, but a daemon started outside
 // it would otherwise hang forever on a credential prompt nobody can answer.
 /** Run one git command, returning its stdout or throwing what it printed. */
-export async function runGit({ args, cwd }: RunGitInput): Promise<string> {
+export async function runGit({ args, cwd, env }: RunGitInput): Promise<string> {
   const process = Bun.spawn(["git", ...args], {
     ...(cwd === undefined ? {} : { cwd }),
-    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -42,10 +44,10 @@ export async function runGit({ args, cwd }: RunGitInput): Promise<string> {
 // The trimming `runGit` corrupts anything whitespace is significant in: a `-z`
 // NUL stream loses its final separator, and `git show` loses trailing newlines.
 /** Run one git command, returning its stdout verbatim or throwing what it printed. */
-export async function runGitRaw({ args, cwd }: RunGitInput): Promise<string> {
+export async function runGitRaw({ args, cwd, env }: RunGitInput): Promise<string> {
   const process = Bun.spawn(["git", ...args], {
     ...(cwd === undefined ? {} : { cwd }),
-    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -66,10 +68,10 @@ export async function runGitRaw({ args, cwd }: RunGitInput): Promise<string> {
 }
 
 /** Whether a git command succeeds, for the existence checks bootstrap branches on. */
-export async function succeedsGit({ args, cwd }: RunGitInput): Promise<boolean> {
+export async function succeedsGit({ args, cwd, env }: RunGitInput): Promise<boolean> {
   const process = Bun.spawn(["git", ...args], {
     ...(cwd === undefined ? {} : { cwd }),
-    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...Bun.env, GIT_TERMINAL_PROMPT: "0", ...env },
     stdout: "ignore",
     stderr: "ignore",
   });

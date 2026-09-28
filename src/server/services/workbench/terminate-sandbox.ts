@@ -1,4 +1,7 @@
-import type { SandboxTerminationReason } from "@/lib/enums/workbench";
+import type {
+  SandboxPurpose,
+  SandboxTerminationReason,
+} from "@/lib/enums/workbench";
 import { SandboxGoneError } from "@/lib/errors/workbench";
 import { toSandboxProviderKind } from "@/lib/helpers/workbench/to-sandbox-provider-kind";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -14,6 +17,7 @@ import {
 
 type TerminateSandboxInput = {
   assessmentId: string;
+  purpose: SandboxPurpose;
   reason: SandboxTerminationReason;
   database?: DbOrTransaction;
 };
@@ -27,10 +31,11 @@ type TerminateSandboxInput = {
 /** Kill an assessment's sandbox for good, recording why. */
 export async function terminateSandbox({
   assessmentId,
+  purpose,
   reason,
   database = db,
 }: TerminateSandboxInput): Promise<void> {
-  const sandbox = await findLiveSandbox({ assessmentId, database });
+  const sandbox = await findLiveSandbox({ assessmentId, purpose, database });
   if (!sandbox) return;
 
   const providerSandboxId = sandbox.providerSandboxId;
