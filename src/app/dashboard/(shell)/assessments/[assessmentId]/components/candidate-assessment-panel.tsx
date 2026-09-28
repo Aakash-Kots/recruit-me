@@ -178,7 +178,7 @@ export async function CandidateAssessmentPanel({
       isRecordingRequired={detail.recordingConsent !== null}
       serverNow={serverNow}
     >
-      <div className="flex w-full flex-col gap-6">
+      <div className="flex w-full flex-1 flex-col gap-6">
         <RefreshAtInstant
           instant={
             resolveNextRefreshAt({ assessment: detail, now: serverNow }) ??

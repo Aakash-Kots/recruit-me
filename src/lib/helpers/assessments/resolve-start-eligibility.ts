@@ -11,8 +11,7 @@ import type { ResolveStartEligibilityInput } from "@/lib/types/assessments";
 // /////////////////////////////////////////////
 
 // The window is checked before GitHub access, so a closed window never asks the
-// candidate to go accept an invite they can no longer use. Recording comes last:
-// the pre-flight only makes sense once everything else would let them start.
+// candidate to go accept an invite they can no longer use.
 /** Whether a candidate can press Start on a timed assessment at `now`, and if not, why. */
 export function resolveStartEligibility({
   status,
@@ -31,6 +30,7 @@ export function resolveStartEligibility({
   if (repositoryStatus !== AssessmentRepositoryStatus.CollaboratorAccepted) {
     return AssessmentStartEligibility.AwaitingGithubInvite;
   }
+  // Last, since the pre-flight only makes sense once nothing else blocks Start.
   if (isRecordingRequired && !isRecordingLive) {
     return AssessmentStartEligibility.RecordingNotLive;
   }

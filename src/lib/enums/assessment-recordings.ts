@@ -76,6 +76,15 @@ export enum RecordingPreflightStatus {
   Live = "live",
 }
 
+/** Where one capture the recording needs, the screen or the mic, stands before Start. */
+export enum RecordingRequirementState {
+  Waiting = "waiting",
+  /** The browser's prompt for it is open. */
+  Requesting = "requesting",
+  Ready = "ready",
+  Blocked = "blocked",
+}
+
 /** The `displaySurface` a screen share reports for an entire monitor. */
 export enum DisplaySurface {
   Monitor = "monitor",

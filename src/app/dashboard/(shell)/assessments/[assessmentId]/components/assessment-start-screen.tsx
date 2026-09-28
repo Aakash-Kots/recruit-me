@@ -1,17 +1,16 @@
 "use client";
 
-import { ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
+import { ArrowRight, ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
 import { addMinutes } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { RecordingPreflight } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-preflight";
+import { RecordingSetupScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-setup-screen";
 import {
   confirmAssessmentGithubInvite,
   startTimedAssessment,
 } from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
-import { RecorderStatus } from "@/lib/enums/assessment-recordings";
 import {
   type AssessmentEnvironment,
   AssessmentStartEligibility,
@@ -39,7 +38,7 @@ import { AlertBanner } from "@/shared-components/alert-banner";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusDot } from "@/shared-components/status-dot";
-import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
+import { StickyActionFooter } from "@/shared-components/sticky-action-footer";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -76,7 +75,6 @@ type StartConfirmDialogProps = {
   timeLimitMinutes: number;
   displayTimeZone: string;
   isStartable: boolean;
-  isRecordingRequired: boolean;
 };
 
 type StartWindowClosedNoticeProps = {
@@ -190,10 +188,8 @@ function StartConfirmDialog({
   timeLimitMinutes,
   displayTimeZone,
   isStartable,
-  isRecordingRequired,
 }: StartConfirmDialogProps) {
   const router = useRouter();
-  const recorder = useAssessmentRecordingSession();
   const [isOpen, setIsOpen] = useState(false);
   const [estimatedDueAt, setEstimatedDueAt] = useState<Date | null>(null);
   const [isStarting, setIsStarting] = useState(false);
@@ -205,19 +201,9 @@ function StartConfirmDialog({
     setIsOpen(true);
   }
 
-  // The take begins before the clock, so no started minute goes unrecorded. A
-  // take already running from a failed press is kept and only the clock retried.
   async function handleStart() {
     setIsStarting(true);
     setErrorMessage(null);
-    if (recorder !== null && recorder.status !== RecorderStatus.Recording) {
-      const recording = await recorder.start();
-      if (!recording.ok) {
-        setIsStarting(false);
-        setErrorMessage(recording.message);
-        return;
-      }
-    }
     const result = await startTimedAssessment({ assessmentId });
     if (!result.ok) {
       setIsStarting(false);
@@ -247,7 +233,6 @@ function StartConfirmDialog({
                 ? ""
                 : `, until about ${formatDateTime({ value: estimatedDueAt, timeZone: displayTimeZone })}`}
               . The clock can&apos;t be paused.
-              {isRecordingRequired ? " Recording starts when you press Start now." : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {errorMessage === null ? null : (
@@ -300,22 +285,22 @@ export function AssessmentStartScreen({
   startEligibility,
 }: AssessmentStartScreenProps) {
   const recorder = useAssessmentRecordingSession();
-  const screenStream = useAssessmentRecordingStore((state) => state.screenStream);
-  const isRecordingRequired = recorder !== null;
-  // The pre-flight only asks once nothing else stands in the way of Start.
-  const isPreflightOpen =
-    isRecordingRequired &&
-    (startEligibility === AssessmentStartEligibility.RecordingNotLive ||
-      startEligibility === AssessmentStartEligibility.Eligible);
-  // The server reads no live take until Start begins one, so the shared streams
-  // stand in for it here.
+  const [isRecordingSetupOpen, setIsRecordingSetupOpen] = useState(false);
+  // The server reads no live take until Start begins one, so a recorded attempt
+  // is startable here and the setup screen gates the take itself.
   const isStartable =
-    (startEligibility === AssessmentStartEligibility.Eligible ||
-      startEligibility === AssessmentStartEligibility.RecordingNotLive) &&
-    (!isRecordingRequired || screenStream !== null);
+    startEligibility === AssessmentStartEligibility.Eligible ||
+    startEligibility === AssessmentStartEligibility.RecordingNotLive;
+
+  const startSummary =
+    startEligibility === AssessmentStartEligibility.AwaitingGithubInvite
+      ? "Accept the GitHub invite to unlock Start."
+      : recorder !== null
+        ? "Next, you'll share your screen and microphone."
+        : `The ${timeLimitMinutes}-minute clock starts when you confirm.`;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div data-layout="fill" className="flex w-full flex-1 flex-col gap-6">
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground text-xs">{workspaceName}</span>
         <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight">{briefTitle}</h1>
@@ -330,44 +315,70 @@ export function AssessmentStartScreen({
         </div>
       </div>
 
-      <Card>
-        <CardContent>
-          <StartFacts
-            timeLimitMinutes={timeLimitMinutes}
-            startBy={startBy}
-            displayTimeZone={displayTimeZone}
-            environment={environment}
-            defaultBranch={repository?.defaultBranch ?? null}
-          />
-        </CardContent>
-      </Card>
-
-      {repository === null ? null : (
+      <div className="flex flex-1 flex-col gap-6">
         <Card>
-          <CardContent className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium">Your repository</h2>
-            <AssessmentRepositoryLink repository={repository} />
+          <CardContent>
+            <StartFacts
+              timeLimitMinutes={timeLimitMinutes}
+              startBy={startBy}
+              displayTimeZone={displayTimeZone}
+              environment={environment}
+              defaultBranch={repository?.defaultBranch ?? null}
+            />
           </CardContent>
         </Card>
-      )}
 
-      {startEligibility === AssessmentStartEligibility.AwaitingGithubInvite ? (
-        <GithubInviteGate assessmentId={assessmentId} repository={repository} />
-      ) : null}
+        {repository === null ? null : (
+          <Card>
+            <CardContent className="flex flex-col gap-3">
+              <h2 className="text-sm font-medium">Your repository</h2>
+              <AssessmentRepositoryLink repository={repository} />
+            </CardContent>
+          </Card>
+        )}
 
-      {isPreflightOpen ? <RecordingPreflight /> : null}
+        {startEligibility === AssessmentStartEligibility.AwaitingGithubInvite ? (
+          <GithubInviteGate assessmentId={assessmentId} repository={repository} />
+        ) : null}
 
-      {startEligibility === AssessmentStartEligibility.StartWindowClosed ? (
-        <StartWindowClosedNotice startBy={startBy} displayTimeZone={displayTimeZone} />
-      ) : (
-        <StartConfirmDialog
-          assessmentId={assessmentId}
-          timeLimitMinutes={timeLimitMinutes}
-          displayTimeZone={displayTimeZone}
-          isStartable={isStartable}
-          isRecordingRequired={isRecordingRequired}
+        {startEligibility === AssessmentStartEligibility.StartWindowClosed ? (
+          <StartWindowClosedNotice startBy={startBy} displayTimeZone={displayTimeZone} />
+        ) : null}
+      </div>
+
+      {startEligibility === AssessmentStartEligibility.StartWindowClosed ? null : (
+        <StickyActionFooter
+          notice={null}
+          summary={<p className="text-muted-foreground text-sm text-pretty">{startSummary}</p>}
+          actions={
+            recorder !== null ? (
+              <PrimaryCtaButton
+                className="cursor-pointer"
+                disabled={!isStartable}
+                onClick={() => setIsRecordingSetupOpen(true)}
+              >
+                Start assessment
+                <ArrowRight />
+              </PrimaryCtaButton>
+            ) : (
+              <StartConfirmDialog
+                assessmentId={assessmentId}
+                timeLimitMinutes={timeLimitMinutes}
+                displayTimeZone={displayTimeZone}
+                isStartable={isStartable}
+              />
+            )
+          }
         />
       )}
+
+      {recorder !== null && isRecordingSetupOpen && isStartable ? (
+        <RecordingSetupScreen
+          assessmentId={assessmentId}
+          timeLimitMinutes={timeLimitMinutes}
+          onBack={() => setIsRecordingSetupOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
