@@ -1,0 +1,102 @@
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+/** Widest capture the recorder asks for, in pixels. */
+export const ASSESSMENT_RECORDING_VIDEO_WIDTH = 1280;
+
+/** Tallest capture the recorder asks for, in pixels. */
+export const ASSESSMENT_RECORDING_VIDEO_HEIGHT = 720;
+
+// Screen work is mostly still text, so a low frame rate keeps a 90-minute take
+// near 400 MB without losing anything a reviewer needs to read.
+/** Frames per second the recorder asks the capture for. */
+export const ASSESSMENT_RECORDING_FRAME_RATE = 5;
+
+/** Target video bitrate handed to MediaRecorder. */
+export const ASSESSMENT_RECORDING_VIDEO_BITS_PER_SECOND = 600_000;
+
+/** Target audio bitrate handed to MediaRecorder. */
+export const ASSESSMENT_RECORDING_AUDIO_BITS_PER_SECOND = 32_000;
+
+// Each rotation stops one MediaRecorder and starts the next, so every segment is
+// a complete file that plays on its own.
+/** How long one segment records before the recorder rotates, in milliseconds. */
+export const ASSESSMENT_RECORDING_SEGMENT_MS = 60_000;
+
+// Rotation is timer-driven, and Chrome can hold a hidden tab's timers for up to
+// a minute, which is where a candidate working in their editor leaves this tab.
+/** How far past the segment length a segment's declared span may run, in milliseconds. */
+export const ASSESSMENT_RECORDING_SEGMENT_SLACK_MS = 60_000;
+
+// Well above 60 s at the target bitrate: busy screen content overshoots it, and a
+// rejected segment is a gap in the recording.
+/** Largest segment accepted, in bytes. */
+export const ASSESSMENT_RECORDING_SEGMENT_MAX_BYTES = 26_214_400;
+
+/** How long after submission a recording may still upload its buffered segments, in milliseconds. */
+export const ASSESSMENT_RECORDING_UPLOAD_GRACE_MS = 10 * 60 * 1_000;
+
+// The handoff between two rotations leaves a few hundred milliseconds uncovered,
+// which is not a gap anyone should be shown.
+/** Longest uncovered span that still reads as continuous, in milliseconds. */
+export const ASSESSMENT_RECORDING_GAP_TOLERANCE_MS = 3_000;
+
+/** Most takes one assessment may start per recording kind. */
+export const ASSESSMENT_RECORDING_MAX_TAKES = 50;
+
+// Ten hours of one-minute segments: far past any time limit, and a hard stop on a
+// client minting upload URLs in a loop.
+/** Most segments one take may upload per stream. */
+export const ASSESSMENT_RECORDING_MAX_SEGMENTS_PER_STREAM = 600;
+
+/** How long a segment's signed playback URL stays valid, in seconds. */
+export const ASSESSMENT_RECORDING_SIGNED_URL_TTL_SECONDS = 900;
+
+/** How long before its playback URLs expire the player re-signs them, in milliseconds. */
+export const ASSESSMENT_RECORDING_SIGNED_URL_REFRESH_MARGIN_MS = 60_000;
+
+/** First delay before retrying a failed segment upload, in milliseconds. */
+export const ASSESSMENT_RECORDING_UPLOAD_RETRY_BASE_MS = 2_000;
+
+/** Longest delay between segment upload retries, in milliseconds. */
+export const ASSESSMENT_RECORDING_UPLOAD_RETRY_MAX_MS = 60_000;
+
+// Past this the segment stays in IndexedDB, where the next page load retries it.
+/** Most attempts one segment upload makes before the queue moves on. */
+export const ASSESSMENT_RECORDING_UPLOAD_MAX_ATTEMPTS = 8;
+
+// WebM with Opus is what Chromium and Firefox record natively; Safari only
+// records MP4, so it falls through to the last two.
+/** Recording mime types in preference order, the first one the browser supports wins. */
+export const ASSESSMENT_RECORDING_MIME_CANDIDATES: readonly string[] = [
+  "video/webm;codecs=vp9,opus",
+  "video/webm;codecs=vp8,opus",
+  "video/webm",
+  "video/mp4;codecs=avc1,mp4a.40.2",
+  "video/mp4",
+];
+
+// The storage key's extension comes from this map, never from the client, so a
+// crafted mime type cannot steer where bytes land.
+/** Container types the server accepts, keyed by base mime type, and each one's file extension. */
+export const ASSESSMENT_RECORDING_CONTAINER_EXTENSIONS: Record<string, string> =
+  {
+    "video/webm": "webm",
+    "video/mp4": "mp4",
+  };
+
+/** Prefix of every IndexedDB key the recorder buffers a segment under. */
+export const ASSESSMENT_RECORDING_IDB_KEY_PREFIX = "assessment-recording";
+
+// Codes a retry cannot fix: the window has closed, the take is not the
+// candidate's, or the segment itself was refused.
+/** Action error codes that drop a buffered segment instead of retrying it. */
+export const ASSESSMENT_RECORDING_PERMANENT_UPLOAD_FAILURE_CODES: ReadonlySet<string> =
+  new Set([
+    "UNAUTHORIZED",
+    "VALIDATION_ERROR",
+    "ASSESSMENT_RECORDING_NOT_FOUND",
+    "ASSESSMENT_RECORDING_WINDOW_CLOSED",
+    "ASSESSMENT_RECORDING_SEGMENT_REJECTED",
+  ]);

@@ -12,6 +12,8 @@ import type {
   assessmentRepository,
   assessmentSandbox,
   assessmentPrompt,
+  assessmentRecording,
+  assessmentRecordingSegment,
   assessmentWorkbenchMetrics,
   assessmentWorktree,
   candidateAgentCredential,
@@ -130,6 +132,10 @@ export type AssessmentPullRequestReview = InferSelectModel<
 >;
 
 export type AssessmentCheckRun = InferSelectModel<typeof assessmentCheckRun>;
+export type AssessmentRecording = InferSelectModel<typeof assessmentRecording>;
+export type AssessmentRecordingSegment = InferSelectModel<
+  typeof assessmentRecordingSegment
+>;
 
 export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;
 
