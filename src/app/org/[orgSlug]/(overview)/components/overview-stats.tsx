@@ -23,7 +23,7 @@ export function OverviewStats({ stats }: OverviewStatsProps) {
         <MetricTile
           label="Active candidates"
           value={String(stats.activeCandidateCount)}
-          detail="with an active lead"
+          detail="with an active candidate"
         />
         <MetricTile
           label="Live assessments"

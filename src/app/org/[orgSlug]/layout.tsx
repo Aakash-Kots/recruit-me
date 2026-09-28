@@ -5,7 +5,6 @@ import { AppShellContext } from "@/lib/enums/app-shell";
 import { requireUser } from "@/server/auth";
 import { requireWorkspace } from "@/server/organizations";
 import { listUserOrganizations } from "@/server/services/organizations/list-user-organizations";
-import { Toaster } from "@/shadcn-components/sonner";
 import { AppShell } from "@/shared-components/app-shell";
 
 // /////////////////////////////////////////////
@@ -41,7 +40,6 @@ export default async function OrgLayout({ children, params }: OrgLayoutProps) {
       defaultOpen={cookieStore.get(SIDEBAR_STATE_COOKIE)?.value !== "false"}
     >
       {children}
-      <Toaster />
     </AppShell>
   );
 }

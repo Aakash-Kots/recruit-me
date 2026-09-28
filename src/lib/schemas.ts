@@ -50,7 +50,7 @@ import {
   HARNESS_GIT_WORKTREE_KEY_PATTERN,
   HARNESS_RECENT_AGENT_WRITES_LIMIT,
 } from "@/lib/constants/harness";
-import { LEAD_NOTE_MAX_CHARACTERS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_NOTE_MAX_CHARACTERS } from "@/lib/constants/role-candidates";
 import {
   ROLE_DESCRIPTION_MAX_CHARACTERS,
   ROLE_NAME_MAX_CHARACTERS,
@@ -83,7 +83,7 @@ import {
 } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentStatus,
@@ -180,7 +180,7 @@ import {
   COPILOT_SEARCH_LIMIT_MAX,
   COPILOT_SEARCH_QUERY_MAX_CHARS,
 } from "@/lib/constants/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
@@ -194,9 +194,9 @@ import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
 import type { BuildEvalJudgeOutputSchemaInput } from "@/lib/types/assessment-evals";
 import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
-// Type-only, so the cycle with types/leads.ts (which imports the terminal shapes
+// Type-only, so the cycle with types/role candidates.ts (which imports the terminal shapes
 // from here) is erased at compile time and never reaches the bundle.
-import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
 // Type-only, so the cycle with types/search.ts (which imports SearchIntent from
 // here) is erased at compile time and never reaches the bundle.
 import type { CitedEvidence, ScoreBreakdown } from "@/lib/types/search";
@@ -831,16 +831,16 @@ export const searchTerminalResultSchema = z.object({
 export type SearchTerminalResult = z.infer<typeof searchTerminalResultSchema>;
 
 // `satisfies` for the same reason the evidence schema uses it: the shape is
-// carried whole from src/lib/types/leads.ts and cannot be derived from it.
-/** One of a candidate's leads in this workspace, as the stream carries it. */
-export const searchTerminalLeadSchema = z.object({
-  leadId: z.string(),
+// carried whole from src/lib/types/role candidates.ts and cannot be derived from it.
+/** One of a candidate's role candidates in this workspace, as the stream carries it. */
+export const searchTerminalRoleCandidateSchema = z.object({
+  roleCandidateId: z.string(),
   candidateProfileId: z.string(),
   roleId: z.string(),
   roleName: z.string(),
-  status: z.enum(LeadStatus),
-}) satisfies z.ZodType<CandidateLeadSummary>;
-export type SearchTerminalLead = z.infer<typeof searchTerminalLeadSchema>;
+  status: z.enum(RoleCandidateStatus),
+}) satisfies z.ZodType<CandidateRoleSummary>;
+export type SearchTerminalRoleCandidate = z.infer<typeof searchTerminalRoleCandidateSchema>;
 
 /** Every message the search stream can emit, discriminated by its event name. */
 export const searchStreamMessageSchema = z.discriminatedUnion("event", [
@@ -870,8 +870,8 @@ export const searchStreamMessageSchema = z.discriminatedUnion("event", [
     ordinal: z.number().int().positive(),
     // Carried on the frame rather than fetched by the card: a reloaded search
     // shows the badge without a second round trip per person.
-    /** This person's leads in the workspace that ran the search. */
-    leads: z.array(searchTerminalLeadSchema),
+    /** This person's role candidates in the workspace that ran the search. */
+    roleCandidates: z.array(searchTerminalRoleCandidateSchema),
   }),
   // Sent only when nobody came back. Both counts, because "chunks matched but
   // nobody survived hydration" and "nothing matched at all" look identical on
@@ -1047,7 +1047,7 @@ export type RoleCategoryClassification = z.infer<
 
 // A take-home keeps no timed fields and a timed one derives its expected hours;
 // the service normalises that, so this only refuses a timed row with no limit.
-/** How one role gives out a brief: its format, time budget, environment and evals. */
+/** How a role gives out one of its assessments: its format, time budget, environment and evals. */
 export const roleAssessmentSettingsSchema = z
   .object({
     format: z.enum(AssessmentFormat),
@@ -1110,11 +1110,17 @@ export type RoleAssessmentSettings = z.infer<
   typeof roleAssessmentSettingsSchema
 >;
 
-/** One brief added to the end of a role's assessments, with how the role gives it out. */
+// Titled here and written on its own page, because the brief is too much to ask
+// for in a dialog.
+/** A draft assessment added to the end of a role's assessments, with how the role gives it out. */
 export const addRoleAssessmentSchema = z.object({
   organizationId: z.string().min(1),
   roleId: z.string().min(1),
-  briefId: z.string().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a title")
+    .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
   settings: roleAssessmentSettingsSchema,
 });
 export type AddRoleAssessmentInput = z.infer<typeof addRoleAssessmentSchema>;
@@ -1146,7 +1152,7 @@ export type SetRoleAssessmentOrderInput = z.infer<
 >;
 
 // /////////////////////////////////////////////
-/* Leads */
+/* Role candidates */
 // /////////////////////////////////////////////
 
 /** A tracked candidate whose resume a workspace member is opening. */
@@ -1156,44 +1162,44 @@ export const candidateResumeUrlSchema = z.object({
 });
 export type CandidateResumeUrlInput = z.infer<typeof candidateResumeUrlSchema>;
 
-/** A lead's outcome being recorded, or the lead being reopened. */
-export const setLeadStatusSchema = z.object({
+/** A role candidate's outcome being recorded, or the role candidate being reopened. */
+export const setRoleCandidateStatusSchema = z.object({
   organizationId: z.string().min(1),
-  leadId: z.string().min(1),
-  status: z.enum(LeadStatus),
+  roleCandidateId: z.string().min(1),
+  status: z.enum(RoleCandidateStatus),
 });
-export type SetLeadStatusInput = z.infer<typeof setLeadStatusSchema>;
+export type SetRoleCandidateStatusInput = z.infer<typeof setRoleCandidateStatusSchema>;
 
-/** A note being written on a lead. */
-export const addLeadNoteSchema = z.object({
+/** A note being written on a role candidate. */
+export const addRoleCandidateNoteSchema = z.object({
   organizationId: z.string().min(1),
-  leadId: z.string().min(1),
+  roleCandidateId: z.string().min(1),
   body: z
     .string()
     .trim()
     .min(1, "Write something first")
-    .max(LEAD_NOTE_MAX_CHARACTERS),
+    .max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type AddLeadNoteInput = z.infer<typeof addLeadNoteSchema>;
+export type AddRoleCandidateNoteInput = z.infer<typeof addRoleCandidateNoteSchema>;
 
 /** A note being rewritten by its author. */
-export const updateLeadNoteSchema = z.object({
+export const updateRoleCandidateNoteSchema = z.object({
   organizationId: z.string().min(1),
   noteId: z.string().min(1),
   body: z
     .string()
     .trim()
     .min(1, "Write something first")
-    .max(LEAD_NOTE_MAX_CHARACTERS),
+    .max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type UpdateLeadNoteInput = z.infer<typeof updateLeadNoteSchema>;
+export type UpdateRoleCandidateNoteInput = z.infer<typeof updateRoleCandidateNoteSchema>;
 
 /** Identifies one note inside a workspace. */
-export const leadNoteIdSchema = z.object({
+export const roleCandidateNoteIdSchema = z.object({
   organizationId: z.string().min(1),
   noteId: z.string().min(1),
 });
-export type LeadNoteIdInput = z.infer<typeof leadNoteIdSchema>;
+export type RoleCandidateNoteIdInput = z.infer<typeof roleCandidateNoteIdSchema>;
 
 // /////////////////////////////////////////////
 /* GitHub App */
@@ -1322,39 +1328,19 @@ export type GithubCheckSuiteDelivery = z.infer<
 >;
 
 // /////////////////////////////////////////////
-/* Assessment briefs */
+/* Role assessment content */
 // /////////////////////////////////////////////
-
-// A draft started from a role is on that role before the editor opens, so it
-// carries the role's settings for it.
-/** A brief being started inside a workspace, before it has any content. */
-export const createBriefSchema = z.object({
-  organizationId: z.string().min(1),
-  title: z
-    .string()
-    .trim()
-    .min(1, "Enter a brief title")
-    .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
-  /** A role the new draft goes straight onto, and how that role gives it out. */
-  role: z
-    .object({
-      roleId: z.string().min(1),
-      settings: roleAssessmentSettingsSchema,
-    })
-    .optional(),
-});
-export type CreateBriefInput = z.infer<typeof createBriefSchema>;
 
 // The body is allowed to be empty here: a draft is written over several
 // sittings, and it is activation that refuses to publish nothing.
-/** A brief's content, submitted as one save. */
-export const updateBriefSchema = z.object({
+/** A role assessment's content, submitted as one save. */
+export const updateRoleAssessmentContentSchema = z.object({
   organizationId: z.string().min(1),
-  briefId: z.string().min(1),
+  roleAssessmentId: z.string().min(1),
   title: z
     .string()
     .trim()
-    .min(1, "Enter a brief title")
+    .min(1, "Enter a title")
     .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
   body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
   stackTags: z
@@ -1371,15 +1357,19 @@ export const updateBriefSchema = z.object({
     )
     .nullable(),
 });
-export type UpdateBriefInput = z.infer<typeof updateBriefSchema>;
+export type UpdateRoleAssessmentContentInput = z.infer<
+  typeof updateRoleAssessmentContentSchema
+>;
 
-/** Publishing, un-publishing, or archiving one brief. */
-export const setBriefStatusSchema = z.object({
+/** Publishing, un-publishing, or archiving one role assessment. */
+export const setRoleAssessmentStatusSchema = z.object({
   organizationId: z.string().min(1),
-  briefId: z.string().min(1),
-  status: z.enum(AssessmentBriefStatus),
+  roleAssessmentId: z.string().min(1),
+  status: z.enum(RoleAssessmentStatus),
 });
-export type SetBriefStatusInput = z.infer<typeof setBriefStatusSchema>;
+export type SetRoleAssessmentStatusInput = z.infer<
+  typeof setRoleAssessmentStatusSchema
+>;
 
 /** A template repository being checked against the workspace's installation. */
 export const validateTemplateRepositorySchema = z.object({
@@ -1409,12 +1399,11 @@ export const timeZoneSchema = z
 
 // The due date is optional: left null, provisioning computes it from the role
 // assessment's deadline at acceptance; set here, this absolute date overrides that.
-// The lead's role and the brief name exactly one role assessment.
-/** Issuing one of a role's assessments to one of its leads. */
+/** Issuing one of a role's assessments to one of its role candidates. */
 export const issueAssessmentSchema = z.object({
   organizationId: z.string().min(1),
-  leadId: z.string().min(1),
-  briefId: z.string().min(1),
+  roleCandidateId: z.string().min(1),
+  roleAssessmentId: z.string().min(1),
   invitationExpiresAt: z.iso.datetime(),
   dueAt: z.iso.datetime().nullable(),
   timeZone: timeZoneSchema,
@@ -1423,9 +1412,8 @@ export type IssueAssessmentInput = z.infer<typeof issueAssessmentSchema>;
 
 /** Sending one of a role's assessments to a candidate found in search, adding them to the role if needed. */
 export const sendSearchAssessmentSchema = issueAssessmentSchema
-  .omit({ leadId: true })
+  .omit({ roleCandidateId: true })
   .extend({
-    roleId: z.string().min(1),
     candidateProfileId: z.string().min(1),
   });
 export type SendSearchAssessmentInput = z.infer<
@@ -4238,33 +4226,43 @@ export const getRoleInputSchema = z.object({
     "The role's id, from search_workspace, list_roles or the pinned context.",
   ),
   status: z
-    .enum(LeadStatus)
+    .enum(RoleCandidateStatus)
     .nullable()
     .describe("Only candidates with this decision; null for every candidate."),
 });
 export type GetRoleToolInput = z.infer<typeof getRoleInputSchema>;
 
-/** The one lead a tool reads or proposes a change to. */
-export const copilotLeadInputSchema = z.object({
-  leadId: copilotEntityIdSchema.describe(
-    "The lead's id (a candidate in one role), from search_workspace, get_role or the pinned context.",
+/** The one role candidate a tool reads or proposes a change to. */
+export const copilotRoleCandidateInputSchema = z.object({
+  roleCandidateId: copilotEntityIdSchema.describe(
+    "The role candidate's id (a candidate in one role), from search_workspace, get_role or the pinned context.",
   ),
 });
-export type CopilotLeadInput = z.infer<typeof copilotLeadInputSchema>;
+export type CopilotRoleCandidateInput = z.infer<typeof copilotRoleCandidateInputSchema>;
 
-/** Every assessment brief in the workspace, optionally only those with one status. */
-export const listBriefsInputSchema = z.object({
-  status: z.enum(AssessmentBriefStatus).nullable(),
+/** One role's assessments, or every role's, optionally only those with one status. */
+export const listRoleAssessmentsInputSchema = z.object({
+  roleId: copilotEntityIdSchema
+    .nullable()
+    .describe("Only this role's assessments; null for every role's."),
+  status: z
+    .enum(RoleAssessmentStatus)
+    .nullable()
+    .describe("Only assessments with this status; null for drafts and active ones."),
 });
-export type ListBriefsToolInput = z.infer<typeof listBriefsInputSchema>;
+export type ListRoleAssessmentsToolInput = z.infer<
+  typeof listRoleAssessmentsInputSchema
+>;
 
-/** The one brief a tool reads. */
-export const copilotBriefInputSchema = z.object({
-  briefId: copilotEntityIdSchema.describe(
-    "The brief's id, from search_workspace, list_briefs or the pinned context.",
+/** The one role assessment a tool reads or proposes a change to. */
+export const copilotRoleAssessmentInputSchema = z.object({
+  roleAssessmentId: copilotEntityIdSchema.describe(
+    "The role assessment's id, from search_workspace, get_role, list_role_assessments or the pinned context.",
   ),
 });
-export type CopilotBriefInput = z.infer<typeof copilotBriefInputSchema>;
+export type CopilotRoleAssessmentInput = z.infer<
+  typeof copilotRoleAssessmentInputSchema
+>;
 
 /** The workspace's tracked candidates, filtered and paged. */
 export const listCandidatesInputSchema = z.object({
@@ -4277,11 +4275,11 @@ export const listCandidatesInputSchema = z.object({
     .describe("Only candidates whose name or headline contains this text."),
   roleId: copilotEntityIdSchema
     .nullable()
-    .describe("Only candidates with a lead in this role."),
-  leadStatus: z
-    .enum(LeadStatus)
+    .describe("Only candidates with a role candidate in this role."),
+  roleCandidateStatus: z
+    .enum(RoleCandidateStatus)
     .nullable()
-    .describe("Only candidates with at least one lead in this status."),
+    .describe("Only candidates with at least one role candidate in this status."),
   cursor: z.string().nullable(),
   limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
 });
@@ -4300,9 +4298,9 @@ export type CopilotCandidateInput = z.infer<typeof copilotCandidateInputSchema>;
 /** The workspace's assessments, newest activity first, filtered. */
 export const listAssessmentsInputSchema = z.object({
   status: z.enum(AssessmentStatus).nullable(),
-  briefId: copilotEntityIdSchema
+  roleAssessmentId: copilotEntityIdSchema
     .nullable()
-    .describe("Only assessments issued from this brief."),
+    .describe("Only assessments sent from this role assessment."),
   updatedWithinDays: z
     .number()
     .int()
@@ -4355,17 +4353,17 @@ export const compareInputSchema = z
   });
 export type CompareToolInput = z.infer<typeof compareInputSchema>;
 
-/** Propose recording a lead's outcome, or reopening it. */
-export const setLeadStatusInputSchema = copilotLeadInputSchema.extend({
-  status: z.enum(LeadStatus),
+/** Propose recording a role candidate's outcome, or reopening it. */
+export const setRoleCandidateStatusInputSchema = copilotRoleCandidateInputSchema.extend({
+  status: z.enum(RoleCandidateStatus),
 });
-export type SetLeadStatusToolInput = z.infer<typeof setLeadStatusInputSchema>;
+export type SetRoleCandidateStatusToolInput = z.infer<typeof setRoleCandidateStatusInputSchema>;
 
-/** Propose writing a note on a lead. */
-export const addLeadNoteInputSchema = copilotLeadInputSchema.extend({
-  body: z.string().trim().min(1).max(LEAD_NOTE_MAX_CHARACTERS),
+/** Propose writing a note on a role candidate. */
+export const addRoleCandidateNoteInputSchema = copilotRoleCandidateInputSchema.extend({
+  body: z.string().trim().min(1).max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type AddLeadNoteToolInput = z.infer<typeof addLeadNoteInputSchema>;
+export type AddRoleCandidateNoteToolInput = z.infer<typeof addRoleCandidateNoteInputSchema>;
 
 /** Propose opening a new role. */
 export const createRoleInputSchema = z.object({
@@ -4391,10 +4389,10 @@ export type ShortlistCandidateToolInput = z.infer<
 
 // Days, not instants: the model does not know the recruiter's time zone, so the
 // deadlines are resolved in it when the recruiter confirms.
-/** Propose issuing an active brief to a lead as an assessment. */
-export const issueAssessmentInputSchema = copilotLeadInputSchema.extend({
-  briefId: copilotEntityIdSchema.describe(
-    "The brief's id, from search_workspace or list_briefs.",
+/** Propose sending a role candidate one of its role's active assessments. */
+export const issueAssessmentInputSchema = copilotRoleCandidateInputSchema.extend({
+  roleAssessmentId: copilotEntityIdSchema.describe(
+    "The role assessment's id, from get_role or list_role_assessments.",
   ),
   expiresInDays: z
     .number()
@@ -4410,7 +4408,7 @@ export const issueAssessmentInputSchema = copilotLeadInputSchema.extend({
     .max(ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS + ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS)
     .nullable()
     .describe(
-      "Days until the work is due, no sooner than the invitation lapses; null to set it from the brief when the candidate accepts.",
+      "Days until the work is due, no sooner than the invitation lapses; null to set it from the assessment's deadline when the candidate accepts.",
     ),
 });
 export type IssueAssessmentToolInput = z.infer<typeof issueAssessmentInputSchema>;
@@ -4433,8 +4431,8 @@ export const updateRoleInputSchema = z.object({
 });
 export type UpdateRoleToolInput = z.infer<typeof updateRoleInputSchema>;
 
-/** A brief title as a copilot tool takes it. */
-const copilotBriefTitleSchema = z
+/** A role assessment title as a copilot tool takes it. */
+const copilotRoleAssessmentTitleSchema = z
   .string()
   .trim()
   .min(1)
@@ -4448,148 +4446,59 @@ const copilotBriefBodySchema = z
   .max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS);
 
 /** A take-home's expected hours as a copilot tool takes them. */
-const copilotBriefExpectedHoursSchema = z
+const copilotExpectedHoursSchema = z
   .number()
   .int()
   .min(ASSESSMENT_BRIEF_MIN_EXPECTED_HOURS)
   .max(ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS);
 
-/** A timed brief's working time as a copilot tool takes it. */
-const copilotBriefTimeLimitSchema = z
+/** A timed assessment's working time as a copilot tool takes it. */
+const copilotTimeLimitSchema = z
   .number()
   .int()
   .min(ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES)
   .max(ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES);
 
 /** A take-home's days to submit as a copilot tool takes them. */
-const copilotBriefDeadlineDaysSchema = z
+const copilotDeadlineDaysSchema = z
   .number()
   .int()
   .min(ASSESSMENT_BRIEF_MIN_DEADLINE_DAYS)
   .max(ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS);
 
-/** A brief's stack tags as a copilot tool takes them. */
-const copilotBriefStackTagsSchema = z
+/** A role assessment's stack tags as a copilot tool takes them. */
+const copilotStackTagsSchema = z
   .array(z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS))
   .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS);
 
-// The delivery fields only apply with a role: a brief alone is content, and
-// each role that hosts it sets how it is given out.
-/** Propose writing a new brief, optionally straight onto a role and made active. */
-export const createBriefInputSchema = z
+/** Propose a new assessment on a role: its brief, how the role gives it out, and whether it goes live. */
+export const addRoleAssessmentInputSchema = z
   .object({
-    title: copilotBriefTitleSchema,
+    roleId: copilotEntityIdSchema.describe(
+      "The role's id, from search_workspace, list_roles or the pinned context.",
+    ),
+    title: copilotRoleAssessmentTitleSchema,
     body: copilotBriefBodySchema.describe(
       "The whole brief in Markdown, exactly as the candidate will read it.",
     ),
-    stackTags: copilotBriefStackTagsSchema.describe(
-      "Languages and frameworks the brief uses, e.g. TypeScript, Postgres.",
+    stackTags: copilotStackTagsSchema.describe(
+      "Languages and frameworks it uses, e.g. TypeScript, Postgres.",
     ),
-    roleId: copilotEntityIdSchema
-      .nullable()
-      .describe("A role to put the brief on, from search_workspace or list_roles; null for none."),
     format: z
       .enum(AssessmentFormat)
-      .describe("How the role gives it out: take_home, or timed for a clock that runs from Start. Ignored without roleId."),
-    expectedHours: copilotBriefExpectedHoursSchema
+      .describe("take_home, or timed for a clock that runs from when they press Start."),
+    expectedHours: copilotExpectedHoursSchema
       .nullable()
       .describe("A take-home's expected hours; null for the default. Timed derives it from the time limit."),
-    timeLimitMinutes: copilotBriefTimeLimitSchema
+    timeLimitMinutes: copilotTimeLimitSchema
       .nullable()
-      .describe("Timed working time in minutes; required when timed with a roleId, ignored for a take-home."),
-    deadlineDays: copilotBriefDeadlineDaysSchema
+      .describe("Timed working time in minutes; required when timed, ignored for a take-home."),
+    deadlineDays: copilotDeadlineDaysSchema
       .nullable()
       .describe("Days a candidate has to submit after accepting; null for the default."),
     activate: z
       .boolean()
       .describe("Make it active so it can be sent. Only when the recruiter asked to send it or make it live."),
-  })
-  .superRefine((input, context) => {
-    if (
-      input.roleId !== null &&
-      input.format === AssessmentFormat.Timed &&
-      input.timeLimitMinutes === null
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["timeLimitMinutes"],
-        message: "A timed assessment needs a time limit.",
-      });
-    }
-  });
-export type CreateBriefToolInput = z.infer<typeof createBriefInputSchema>;
-
-/** One exact passage of a brief body and the text that replaces it. */
-export const briefBodyEditSchema = z.object({
-  find: z
-    .string()
-    .min(1)
-    .describe("Text copied exactly from get_brief's body; it must appear there once."),
-  replace: z.string().describe("The text that replaces it; empty to delete it."),
-});
-export type BriefBodyEdit = z.infer<typeof briefBodyEditSchema>;
-
-// Null keeps a field as it is. Edits beat a rewrite because get_brief clips long
-// bodies, so the model may never have seen the whole of one.
-/** Propose editing a brief's title, body or stack tags. */
-export const updateBriefInputSchema = z
-  .object({
-    briefId: copilotEntityIdSchema.describe(
-      "The brief's id, from search_workspace, list_briefs or the pinned context.",
-    ),
-    title: copilotBriefTitleSchema.nullable(),
-    body: copilotBriefBodySchema
-      .nullable()
-      .describe("A whole new body; only when get_brief showed all of it. Prefer bodyEdits."),
-    bodyEdits: z
-      .array(briefBodyEditSchema)
-      .min(1)
-      .max(COPILOT_BRIEF_MAX_BODY_EDITS)
-      .nullable()
-      .describe("Find-and-replace edits applied in order; null to leave the body alone."),
-    stackTags: copilotBriefStackTagsSchema
-      .nullable()
-      .describe("The full new list of tags; null keeps them."),
-  })
-  .superRefine((input, context) => {
-    if (input.body !== null && input.bodyEdits !== null) {
-      context.addIssue({
-        code: "custom",
-        path: ["bodyEdits"],
-        message: "Pass body or bodyEdits, not both.",
-      });
-    }
-  });
-export type UpdateBriefToolInput = z.infer<typeof updateBriefInputSchema>;
-
-/** The role and brief that name one of a role's assessments. */
-export const copilotRoleAssessmentInputSchema = z.object({
-  roleId: copilotEntityIdSchema.describe(
-    "The role's id, from search_workspace, list_roles or the pinned context.",
-  ),
-  briefId: copilotEntityIdSchema.describe(
-    "The brief's id, from search_workspace, list_briefs or get_role.",
-  ),
-});
-export type CopilotRoleAssessmentInput = z.infer<
-  typeof copilotRoleAssessmentInputSchema
->;
-
-/** Propose a role giving out a brief, and how it does. */
-export const addRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
-  .extend({
-    format: z
-      .enum(AssessmentFormat)
-      .describe("take_home, or timed for a clock that runs from when they press Start."),
-    expectedHours: copilotBriefExpectedHoursSchema
-      .nullable()
-      .describe("A take-home's expected hours; null for the default. Timed derives it from the time limit."),
-    timeLimitMinutes: copilotBriefTimeLimitSchema
-      .nullable()
-      .describe("Timed working time in minutes; required when timed, ignored for a take-home."),
-    deadlineDays: copilotBriefDeadlineDaysSchema
-      .nullable()
-      .describe("Days a candidate has to submit after accepting; null for the default."),
   })
   .superRefine((input, context) => {
     if (input.format === AssessmentFormat.Timed && input.timeLimitMinutes === null) {
@@ -4604,16 +4513,45 @@ export type AddRoleAssessmentToolInput = z.infer<
   typeof addRoleAssessmentInputSchema
 >;
 
-// Null keeps a field as it is, so a proposal names only what it changes.
-/** Propose changing how a role gives out one of its assessments. */
-export const updateRoleAssessmentInputSchema =
-  copilotRoleAssessmentInputSchema.extend({
+/** One exact passage of a brief body and the text that replaces it. */
+export const briefBodyEditSchema = z.object({
+  find: z
+    .string()
+    .min(1)
+    .describe("Text copied exactly from get_role_assessment's body; it must appear there once."),
+  replace: z.string().describe("The text that replaces it; empty to delete it."),
+});
+export type BriefBodyEdit = z.infer<typeof briefBodyEditSchema>;
+
+// Null keeps a field as it is, so a proposal names only what it changes. Edits
+// beat a rewrite because get_role_assessment clips long bodies.
+/** Propose editing a role assessment's content, how its role gives it out, or both. */
+export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
+  .extend({
+    title: copilotRoleAssessmentTitleSchema.nullable(),
+    body: copilotBriefBodySchema
+      .nullable()
+      .describe("A whole new body; only when get_role_assessment showed all of it. Prefer bodyEdits."),
+    bodyEdits: z
+      .array(briefBodyEditSchema)
+      .min(1)
+      .max(COPILOT_BRIEF_MAX_BODY_EDITS)
+      .nullable()
+      .describe("Find-and-replace edits applied in order; null to leave the body alone."),
+    stackTags: copilotStackTagsSchema
+      .nullable()
+      .describe("The full new list of tags; null keeps them."),
+    templateRepositoryFullName: z
+      .string()
+      .max(200)
+      .nullable()
+      .describe("owner/name of a GitHub template repository candidates start from; an empty string for a blank repository; null keeps it."),
     format: z.enum(AssessmentFormat).nullable(),
-    expectedHours: copilotBriefExpectedHoursSchema.nullable(),
-    timeLimitMinutes: copilotBriefTimeLimitSchema
+    expectedHours: copilotExpectedHoursSchema.nullable(),
+    timeLimitMinutes: copilotTimeLimitSchema
       .nullable()
       .describe("Required when switching to timed without one already set."),
-    deadlineDays: copilotBriefDeadlineDaysSchema.nullable(),
+    deadlineDays: copilotDeadlineDaysSchema.nullable(),
     startWindowHours: z
       .number()
       .int()
@@ -4629,9 +4567,29 @@ export const updateRoleAssessmentInputSchema =
       .array(z.enum(AssessmentEval))
       .nullable()
       .describe("The full new list of evals to run on submissions; null keeps them."),
+  })
+  .superRefine((input, context) => {
+    if (input.body !== null && input.bodyEdits !== null) {
+      context.addIssue({
+        code: "custom",
+        path: ["bodyEdits"],
+        message: "Pass body or bodyEdits, not both.",
+      });
+    }
   });
 export type UpdateRoleAssessmentToolInput = z.infer<
   typeof updateRoleAssessmentInputSchema
+>;
+
+/** Propose publishing a role assessment, taking it back to draft, archiving or restoring it. */
+export const setRoleAssessmentStatusInputSchema =
+  copilotRoleAssessmentInputSchema.extend({
+    status: z
+      .enum(RoleAssessmentStatus)
+      .describe("active publishes it so its role can send it, draft takes it back, archived retires it."),
+  });
+export type SetRoleAssessmentStatusToolInput = z.infer<
+  typeof setRoleAssessmentStatusInputSchema
 >;
 
 // /////////////////////////////////////////////
@@ -4678,13 +4636,13 @@ export type CopilotMessagePayload = z.infer<typeof copilotMessagePayloadSchema>;
 /** The stored input of one proposed copilot action. */
 export const copilotActionInputSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.SetLeadStatus),
-    leadId: z.string(),
-    status: z.enum(LeadStatus),
+    kind: z.literal(CopilotActionKind.SetRoleCandidateStatus),
+    roleCandidateId: z.string(),
+    status: z.enum(RoleCandidateStatus),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.AddLeadNote),
-    leadId: z.string(),
+    kind: z.literal(CopilotActionKind.AddRoleCandidateNote),
+    roleCandidateId: z.string(),
     body: z.string(),
   }),
   z.object({
@@ -4700,8 +4658,8 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal(CopilotActionKind.IssueAssessment),
-    leadId: z.string(),
-    briefId: z.string(),
+    roleCandidateId: z.string(),
+    roleAssessmentId: z.string(),
     expiresInDays: z.number().int(),
     dueInDays: z.number().int().nullable(),
   }),
@@ -4723,40 +4681,34 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     assessmentId: z.string(),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.CreateBrief),
+    kind: z.literal(CopilotActionKind.AddRoleAssessment),
+    roleId: z.string(),
     title: z.string(),
     body: z.string(),
     stackTags: z.array(z.string()),
-    /** The role the draft goes onto and how it gives it out; null for none. */
-    role: z
-      .object({ roleId: z.string(), settings: roleAssessmentSettingsSchema })
-      .nullable(),
-    activate: z.boolean(),
-  }),
-  // An absent field is left as it stands at confirm, like a role edit.
-  z.object({
-    kind: z.literal(CopilotActionKind.UpdateBrief),
-    briefId: z.string(),
-    title: z.string().optional(),
-    body: z.string().optional(),
-    stackTags: z.array(z.string()).optional(),
-  }),
-  z.object({
-    kind: z.literal(CopilotActionKind.AddRoleAssessment),
-    roleId: z.string(),
-    briefId: z.string(),
     settings: roleAssessmentSettingsSchema,
+    activate: z.boolean(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.RemoveRoleAssessment),
-    roleId: z.string(),
-    briefId: z.string(),
+    roleAssessmentId: z.string(),
   }),
-  // The whole next settings, so confirm writes exactly what the card showed.
+  // An absent field is left as it stands at confirm, like a role edit; settings
+  // are whole, so confirm writes exactly what the card showed.
   z.object({
     kind: z.literal(CopilotActionKind.UpdateRoleAssessment),
     roleAssessmentId: z.string(),
-    settings: roleAssessmentSettingsSchema,
+    title: z.string().optional(),
+    body: z.string().optional(),
+    stackTags: z.array(z.string()).optional(),
+    /** Null starts candidates from a blank repository. */
+    templateRepositoryFullName: z.string().nullable().optional(),
+    settings: roleAssessmentSettingsSchema.optional(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetRoleAssessmentStatus),
+    roleAssessmentId: z.string(),
+    status: z.enum(RoleAssessmentStatus),
   }),
 ]);
 export type CopilotActionInput = z.infer<typeof copilotActionInputSchema>;
@@ -4775,14 +4727,14 @@ export type CopilotActionRoleTextChange = z.infer<
 /** What an action card shows about the change it proposes. */
 export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.SetLeadStatus),
+    kind: z.literal(CopilotActionKind.SetRoleCandidateStatus),
     candidateName: z.string(),
     roleName: z.string(),
-    fromStatus: z.enum(LeadStatus),
-    toStatus: z.enum(LeadStatus),
+    fromStatus: z.enum(RoleCandidateStatus),
+    toStatus: z.enum(RoleCandidateStatus),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.AddLeadNote),
+    kind: z.literal(CopilotActionKind.AddRoleCandidateNote),
     candidateName: z.string(),
     roleName: z.string(),
     body: z.string(),
@@ -4800,11 +4752,11 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     candidateName: z.string(),
     roleName: z.string(),
     /** The candidate's other roles in this workspace, and the decision in each. */
-    otherLeads: z.array(
+    otherRoleCandidates: z.array(
       z.object({
         roleName: z.string(),
         /** Defaulted so previews stored before roles lost their stages still parse. */
-        status: z.enum(LeadStatus).default(LeadStatus.Active),
+        status: z.enum(RoleCandidateStatus).default(RoleCandidateStatus.Active),
       }),
     ),
   }),
@@ -4812,14 +4764,14 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotActionKind.IssueAssessment),
     candidateName: z.string(),
     roleName: z.string(),
-    briefTitle: z.string(),
+    assessmentTitle: z.string(),
     expectedHours: z.number(),
     expiresInDays: z.number().int(),
     dueInDays: z.number().int().nullable(),
-    /** The brief's own window, which sets the due date at acceptance when none is given. */
-    briefDeadlineDays: z.number().int(),
-    /** A timed brief's clock, run from Start; defaulted so stored take-home previews parse. */
-    briefTimeLimitMinutes: z.number().int().nullable().default(null),
+    /** The role assessment's own window, which sets the due date at acceptance when none is given. */
+    deadlineDays: z.number().int(),
+    /** A timed one's clock, run from Start; null for a take-home. */
+    timeLimitMinutes: z.number().int().nullable(),
   }),
   // Each field is null when the edit leaves it alone; the from side is checked on confirm.
   z.object({
@@ -4838,7 +4790,7 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotActionKind.CancelAssessment),
     candidateName: z.string(),
     roleName: z.string(),
-    briefTitle: z.string(),
+    assessmentTitle: z.string(),
     fromStatus: z.enum(AssessmentStatus),
     /** Work had started, so cancelling also freezes the repository. */
     freezesRepository: z.boolean(),
@@ -4847,56 +4799,56 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotActionKind.CompleteAssessment),
     candidateName: z.string(),
     roleName: z.string(),
-    briefTitle: z.string(),
+    assessmentTitle: z.string(),
   }),
-  // The brief exactly as it will be stored, defaults resolved; the body is the
+  // The assessment exactly as it will be stored, defaults resolved; the body is the
   // model's text, shown verbatim so the recruiter confirms what is saved.
   z.object({
-    kind: z.literal(CopilotActionKind.CreateBrief),
+    kind: z.literal(CopilotActionKind.AddRoleAssessment),
+    roleName: z.string(),
     title: z.string(),
     body: z.string(),
     stackTags: z.array(z.string()),
-    role: z
-      .object({ roleName: z.string(), settings: roleAssessmentSettingsSchema })
-      .nullable(),
+    settings: roleAssessmentSettingsSchema,
     activate: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.RemoveRoleAssessment),
+    roleName: z.string(),
+    assessmentTitle: z.string(),
+    /** Attempts already sent from this role assessment, which keep it. */
+    sentCount: z.number().int(),
   }),
   // Each field is null when the edit leaves it alone; the from side is checked on confirm.
   z.object({
-    kind: z.literal(CopilotActionKind.UpdateBrief),
-    briefTitle: z.string(),
+    kind: z.literal(CopilotActionKind.UpdateRoleAssessment),
+    roleName: z.string(),
+    assessmentTitle: z.string(),
     version: z.number().int(),
-    /** The brief has been issued, so saving makes a new version. */
+    /** It has been sent and its content changes, so saving makes a new version. */
     bumpsVersion: z.boolean(),
     title: z.object({ from: z.string(), to: z.string() }).nullable(),
     body: z.object({ from: z.string(), to: z.string() }).nullable(),
     stackTags: z
       .object({ from: z.array(z.string()), to: z.array(z.string()) })
       .nullable(),
+    templateRepository: z
+      .object({ from: z.string().nullable(), to: z.string().nullable() })
+      .nullable(),
+    settings: z
+      .object({
+        from: roleAssessmentSettingsSchema,
+        to: roleAssessmentSettingsSchema,
+      })
+      .nullable(),
   }),
+  // The from side is checked on confirm, so a status changed meanwhile goes stale.
   z.object({
-    kind: z.literal(CopilotActionKind.AddRoleAssessment),
+    kind: z.literal(CopilotActionKind.SetRoleAssessmentStatus),
     roleName: z.string(),
-    briefTitle: z.string(),
-    briefStatus: z.enum(AssessmentBriefStatus),
-    settings: roleAssessmentSettingsSchema,
-  }),
-  z.object({
-    kind: z.literal(CopilotActionKind.RemoveRoleAssessment),
-    roleName: z.string(),
-    briefTitle: z.string(),
-    /** Attempts already sent on this role assessment, which keep it. */
-    sentCount: z.number().int(),
-  }),
-  // The from side is checked on confirm, so a change made meanwhile goes stale.
-  z.object({
-    kind: z.literal(CopilotActionKind.UpdateRoleAssessment),
-    roleName: z.string(),
-    briefTitle: z.string(),
-    settings: z.object({
-      from: roleAssessmentSettingsSchema,
-      to: roleAssessmentSettingsSchema,
-    }),
+    assessmentTitle: z.string(),
+    from: z.enum(RoleAssessmentStatus),
+    to: z.enum(RoleAssessmentStatus),
   }),
 ]);
 export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
@@ -4906,12 +4858,12 @@ export type CopilotActionPreview = z.infer<typeof copilotActionPreviewSchema>;
 /** What a confirmed copilot action did. */
 export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal(CopilotActionKind.SetLeadStatus),
-    leadId: z.string(),
+    kind: z.literal(CopilotActionKind.SetRoleCandidateStatus),
+    roleCandidateId: z.string(),
   }),
   z.object({
-    kind: z.literal(CopilotActionKind.AddLeadNote),
-    leadId: z.string(),
+    kind: z.literal(CopilotActionKind.AddRoleCandidateNote),
+    roleCandidateId: z.string(),
     noteId: z.string(),
   }),
   z.object({
@@ -4920,7 +4872,7 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal(CopilotActionKind.ShortlistCandidate),
-    leadId: z.string(),
+    roleCandidateId: z.string(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.IssueAssessment),
@@ -4940,35 +4892,32 @@ export const copilotActionOutcomeSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(CopilotActionKind.CompleteAssessment),
     assessmentId: z.string(),
-    leadId: z.string(),
-  }),
-  z.object({
-    kind: z.literal(CopilotActionKind.CreateBrief),
-    briefId: z.string(),
-    status: z.enum(AssessmentBriefStatus),
-    roleId: z.string().nullable(),
-  }),
-  z.object({
-    kind: z.literal(CopilotActionKind.UpdateBrief),
-    briefId: z.string(),
-    version: z.number().int(),
+    roleCandidateId: z.string(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.AddRoleAssessment),
     roleId: z.string(),
-    briefId: z.string(),
+    roleAssessmentId: z.string(),
+    status: z.enum(RoleAssessmentStatus),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.RemoveRoleAssessment),
     roleId: z.string(),
-    briefId: z.string(),
+    roleAssessmentId: z.string(),
     /** It had attempts, so it was archived rather than deleted. */
     isArchived: z.boolean(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.UpdateRoleAssessment),
     roleId: z.string(),
-    briefId: z.string(),
+    roleAssessmentId: z.string(),
+    version: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal(CopilotActionKind.SetRoleAssessmentStatus),
+    roleId: z.string(),
+    roleAssessmentId: z.string(),
+    status: z.enum(RoleAssessmentStatus),
   }),
 ]);
 export type CopilotActionOutcome = z.infer<typeof copilotActionOutcomeSchema>;

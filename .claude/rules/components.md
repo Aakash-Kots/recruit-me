@@ -20,6 +20,8 @@ paths:
 ## Tailwind
 
 - **Semantic tokens only** — `bg-primary`, `text-muted-foreground`, `border-input`, etc. Never raw palette classes (`bg-blue-500`, `text-gray-400`).
+- **Rounded and turquoise, not GitHub** — buttons are pills (the `Button` base is `rounded-full`), inputs and menus `rounded-md`, list boxes `rounded-lg`, cards and dialogs `rounded-xl`. `primary` is deep turquoise in light and turquoise-white in dark; green means success status only. Never copy GitHub or Primer styling.
+- **`PrimaryCtaButton` for the main action** — a surface's primary call to action (submit, create, confirm, start) uses `PrimaryCtaButton` from `src/shared-components/primary-cta-button.tsx`, not a default-variant `Button`.
 - **Email templates are exempt** — `src/server/email/templates/**` renders for email clients, which
   support neither CSS variables nor Tailwind classes. Build from `@react-email/components`
   primitives with inline `style` objects and colours from `EMAIL_THEME`; no shadcn, Phosphor, or
@@ -45,6 +47,17 @@ paths:
 
 - Zustand stores in `src/stores/`, one store per domain concern (e.g. `profile-store.ts`).
 - Keep stores flat; avoid deeply nested state.
+
+## Mutations and Optimistic Updates
+
+- **Optimistic by default** — a user-triggered change shows on screen the instant the user acts, then the server confirms it. Never await the round trip before the UI moves.
+- **`useOptimisticAction` from `src/hooks/use-optimistic-action.ts`** — pass the server prop as the base state and `commit({ apply, action })`. It rolls back and toasts on a refused result or a dropped connection, so call sites hold no snapshot, rollback, or `try/catch` of their own.
+- **Server props are the base, never a `useState` copy** — `useState(initialItems)` goes stale when the route refreshes. Read the list from the hook's `state`.
+- **The action refreshes, the client doesn't** — the action sets `refreshRouter: true` (see `api-conventions.md`), so fresh props arrive in the action's own response. No `router.refresh()` after an action.
+- **Controls stay live** — never disable a button or input while the server confirms. `isPending` drives a subtle hint only (a dimmed row, "Saving…" text).
+- **Dialogs close on submit** — confirm and settings dialogs close immediately; the optimistic state shows the result.
+- **Create-in-list uses a temporary id** — `apply` inserts a row keyed by `crypto.randomUUID()`; the real row replaces it when the refreshed props land. Restore a cleared draft in `onError`.
+- **Not optimistic** — auth and OAuth, navigation to a server-generated id, uploads, AI calls, sandbox or repo provisioning, and anything returning a server-minted token or timer. These show immediate pending feedback instead.
 
 ## React Patterns
 

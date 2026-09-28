@@ -13,6 +13,7 @@ import {
   disconnectGithub,
 } from "@/app/org/[orgSlug]/actions";
 import { SettingsBoxHeader } from "@/app/org/[orgSlug]/settings/components/settings-box-header";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
 import {
   GITHUB_ACCOUNT_TYPE_LABELS,
@@ -40,6 +41,7 @@ import {
 } from "@/shadcn-components/dialog";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { ListBox, ListBoxFooter } from "@/shared-components/list-box";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -59,7 +61,6 @@ type InstallationFactsProps = {
 
 type DisconnectDialogProps = {
   isOpen: boolean;
-  isDisconnecting: boolean;
   accountLogin: string;
   onCancel: () => void;
   onConfirm: () => void;
@@ -107,16 +108,12 @@ function InstallationFacts({ installation }: InstallationFactsProps) {
 
 function DisconnectDialog({
   isOpen,
-  isDisconnecting,
   accountLogin,
   onCancel,
   onConfirm,
 }: DisconnectDialogProps) {
   return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => !open && !isDisconnecting && onCancel()}
-    >
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onCancel()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Disconnect GitHub?</DialogTitle>
@@ -129,7 +126,6 @@ function DisconnectDialog({
           <Button
             type="button"
             variant="ghost"
-            disabled={isDisconnecting}
             className="cursor-pointer"
             onClick={onCancel}
           >
@@ -138,11 +134,10 @@ function DisconnectDialog({
           <Button
             type="button"
             variant="destructive"
-            disabled={isDisconnecting}
             className="cursor-pointer"
             onClick={onConfirm}
           >
-            {isDisconnecting ? "Disconnecting…" : "Disconnect"}
+            Disconnect
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -159,7 +154,7 @@ function DisconnectDialog({
 /** Connects the workspace's GitHub App installation, and shows what it granted. */
 export function GithubInstallationPanel({
   organizationId,
-  installation,
+  installation: serverInstallation,
   connectOutcome,
 }: GithubInstallationPanelProps) {
   const router = useRouter();
@@ -167,7 +162,7 @@ export function GithubInstallationPanel({
   // re-renders the page with no outcome, and the banner has to outlive that.
   const [bannerOutcome, setBannerOutcome] = useState(connectOutcome);
   const [isConnecting, setIsConnecting] = useState(false);
-  const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const { state: installation, commit } = useOptimisticAction(serverInstallation);
   const [isConfirmingDisconnect, setIsConfirmingDisconnect] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -182,8 +177,8 @@ export function GithubInstallationPanel({
     );
   }, [router]);
 
-  // Both actions catch as well as check `ok`: a dropped connection rejects
-  // instead of returning a failed result.
+  // Catches as well as checks `ok`: a dropped connection rejects instead of
+  // returning a failed result.
   async function handleConnectGithub() {
     setIsConnecting(true);
     setErrorMessage(null);
@@ -202,29 +197,22 @@ export function GithubInstallationPanel({
     }
   }
 
-  async function handleConfirmDisconnectGithub() {
-    setIsDisconnecting(true);
-    setErrorMessage(null);
-
-    try {
-      const result = await disconnectGithub({ organizationId });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setErrorMessage(ACTION_FALLBACK_ERROR_MESSAGE);
-    } finally {
-      setIsDisconnecting(false);
-      setIsConfirmingDisconnect(false);
-    }
+  // Marked removed rather than cleared, as the server does, so the facts stay
+  // on screen with their new status.
+  function handleConfirmDisconnectGithub() {
+    setIsConfirmingDisconnect(false);
+    commit({
+      apply: (current) =>
+        current === null
+          ? null
+          : { ...current, status: GithubInstallationStatus.Removed },
+      action: () => disconnectGithub({ organizationId }),
+    });
   }
 
   const isConnected =
     installation !== null &&
     installation.status === GithubInstallationStatus.Active;
-  const isBusy = isConnecting || isDisconnecting;
 
   return (
     <ListBox>
@@ -263,24 +251,24 @@ export function GithubInstallationPanel({
             </AlertBanner>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button
+            <PrimaryCtaButton
               type="button"
               size="sm"
-              disabled={isBusy}
+              disabled={isConnecting}
               className="cursor-pointer"
               onClick={handleConnectGithub}
             >
               <GithubLogo />
               {isConnected ? "Reconfigure on GitHub" : "Connect GitHub"}
               <ArrowSquareOut />
-            </Button>
+            </PrimaryCtaButton>
 
             {installation === null ? null : (
               <Button
                 type="button"
                 size="sm"
                 variant="danger"
-                disabled={isBusy}
+                disabled={isConnecting}
                 className="cursor-pointer"
                 onClick={() => setIsConfirmingDisconnect(true)}
               >
@@ -293,7 +281,6 @@ export function GithubInstallationPanel({
 
       <DisconnectDialog
         isOpen={isConfirmingDisconnect}
-        isDisconnecting={isDisconnecting}
         accountLogin={installation?.accountLogin ?? "GitHub"}
         onCancel={() => setIsConfirmingDisconnect(false)}
         onConfirm={handleConfirmDisconnectGithub}

@@ -24,6 +24,7 @@ export const ORGANIZATION_RESERVED_SLUGS: readonly string[] = [
   "search",
   "roles",
   "leads",
+  "role-candidates",
   "briefs",
 ];
 

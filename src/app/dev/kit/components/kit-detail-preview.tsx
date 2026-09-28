@@ -1,8 +1,17 @@
 import type { Icon } from "@phosphor-icons/react";
-import { CheckCircle, Circle, Clock, Trophy, XCircle } from "@phosphor-icons/react/ssr";
+import {
+  CheckCircle,
+  Circle,
+  Clock,
+  PaperPlaneTilt,
+  Prohibit,
+  Trophy,
+  XCircle,
+} from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { StatusTone } from "@/lib/enums/status";
 import { TerminalLogKindTone } from "@/lib/enums/terminal-log";
 import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
@@ -10,9 +19,10 @@ import { Button } from "@/shadcn-components/button";
 import { Textarea } from "@/shadcn-components/textarea";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { BreadcrumbTrail } from "@/shared-components/breadcrumb-trail";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { MetadataRow, MetadataSection, MetadataSidebar } from "@/shared-components/metadata-sidebar";
 import { PageHeader } from "@/shared-components/page-header";
-import { StatePill } from "@/shared-components/state-pill";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusLabel } from "@/shared-components/status-label";
 import { TerminalCaret } from "@/shared-components/terminal-caret";
 import { TerminalLogBox, TerminalLogLine } from "@/shared-components/terminal-log-box";
@@ -48,34 +58,39 @@ const BREADCRUMB_FIVE_ITEMS: BreadcrumbItem[] = [
   { label: "northwind", href: "/org/northwind" },
   { label: "Roles", href: "/org/northwind/roles" },
   { label: "Backend Engineers", href: "/org/northwind/roles/backend" },
-  { label: "Ada Lovelace", href: "/org/northwind/leads/ada" },
+  { label: "Ada Lovelace", href: "/org/northwind/role-candidates/ada" },
   { label: "Assessment", href: null },
 ];
 
 const TIMELINE_EVENT_FIXTURES: readonly KitTimelineEventFixture[] = [
-  { tone: StatusTone.Green, icon: CheckCircle, occurredAt: new Date("2026-09-01T10:00:00Z"), children: "Lead created" },
+  { tone: StatusTone.Green, icon: CheckCircle, occurredAt: new Date("2026-09-01T10:00:00Z"), children: "Candidate added" },
   { tone: StatusTone.Amber, icon: Clock, occurredAt: new Date("2026-09-02T10:00:00Z"), children: "Assessment invited" },
   { tone: StatusTone.Purple, icon: Trophy, occurredAt: new Date("2026-09-05T10:00:00Z"), children: "Moved to Offer" },
   { tone: StatusTone.Red, icon: XCircle, occurredAt: new Date("2026-09-06T10:00:00Z"), children: "Declined the offer" },
-  { tone: StatusTone.Gray, icon: Circle, occurredAt: new Date("2026-09-07T10:00:00Z"), children: "Lead withdrawn" },
+  { tone: StatusTone.Gray, icon: Circle, occurredAt: new Date("2026-09-07T10:00:00Z"), children: "Candidate withdrawn" },
 ];
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** PageHeader with a leading avatar, a state pill, a meta sentence, and two actions. */
+/** PageHeader with a leading avatar, a status dot, a meta sentence, a description, and two icon actions. */
 export function KitPageHeaderSection() {
   return (
     <PageHeader
       title="Ada Lovelace"
       leading={<UserAvatar name="Ada Lovelace" image={KIT_AVATAR_IMAGE_URL} size={AvatarSize.Lg} />}
-      state={<StatePill tone={StatusTone.Green} label="Active" />}
+      status={{ tone: StatusTone.Green, label: "Active" }}
       meta="Senior Backend · Sourced from search · Added Sep 1, 2026"
+      description="Built the payments ledger at a Series B fintech and led its migration off a monolith; strongest on Postgres and queue-backed services."
       actions={
         <>
-          <Button variant="outline">Issue assessment</Button>
-          <Button variant="danger">Reject</Button>
+          <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Reject">
+            <Prohibit aria-hidden />
+          </GlassIconButton>
+          <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Issue assessment">
+            <PaperPlaneTilt aria-hidden />
+          </GlassIconButton>
         </>
       }
     />
@@ -119,9 +134,9 @@ export function KitTimelineSection() {
             <Textarea placeholder="Leave a comment" rows={3} />
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">Comments are visible to the workspace.</span>
-              <Button type="button" size="sm">
+              <PrimaryCtaButton type="button" size="sm">
                 Comment
-              </Button>
+              </PrimaryCtaButton>
             </div>
           </form>
         </TimelineComment>
@@ -131,7 +146,7 @@ export function KitTimelineSection() {
           <span className="text-sm">Backend engineer</span>
         </MetadataSection>
         <MetadataSection
-          title="Lead"
+          title="Candidate"
           action={
             <Link href="#" className="text-xs text-primary hover:underline">
               Manage

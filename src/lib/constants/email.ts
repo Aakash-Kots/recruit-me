@@ -14,6 +14,6 @@ export const EMAIL_THEME = {
   foreground: "#1a1a1a",
   muted: "#666666",
   border: "#e5e5e5",
-  accent: "#1f883d",
-  accentForeground: "#ffffff",
+  accent: "#04585c",
+  accentForeground: "#f1fdfd",
 } as const;

@@ -8,10 +8,10 @@ import { CandidatePersonKpiStrip } from "@/app/org/[orgSlug]/candidates/[candida
 import { CandidatePersonRail } from "@/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-person-rail";
 import { CandidateWorkingSummary } from "@/app/org/[orgSlug]/candidates/[candidateProfileId]/components/candidate-working-summary";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus, AssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus, AssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrgSection } from "@/lib/enums/organizations";
 import { CandidateNotFoundError } from "@/lib/errors/candidates";
 import { pickSelectedAssessment } from "@/lib/helpers/assessments/pick-selected-assessment";
@@ -19,7 +19,7 @@ import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type {
   CandidateAssessmentReads,
-  IssueAssessmentLeadOption,
+  IssueAssessmentRoleCandidateOption,
 } from "@/lib/types/candidates";
 import { Skeleton } from "@/shadcn-components/skeleton";
 import { requireWorkspace } from "@/server/organizations";
@@ -91,27 +91,27 @@ export async function CandidatePersonPanel({
     throw error;
   });
 
-  // Issuing needs a live lead to hang the assessment on, and only a manager
+  // Issuing needs a live role candidate to hang the assessment on, and only a manager
   // may issue, so everyone else gets no role's assessments read at all.
-  const activeLeads = isManager
-    ? person.leads.filter((lead) => lead.status === LeadStatus.Active)
+  const activeRoleCandidates = isManager
+    ? person.roleCandidates.filter((roleCandidate) => roleCandidate.status === RoleCandidateStatus.Active)
     : [];
   const roleAssessments =
-    activeLeads.length === 0
+    activeRoleCandidates.length === 0
       ? []
       : await listRoleAssessments({
           organizationId: workspace.organizationId,
           actorUserId: workspace.userId,
-          roleIds: activeLeads.map((lead) => lead.roleId),
+          roleIds: activeRoleCandidates.map((roleCandidate) => roleCandidate.roleId),
         });
   const assessmentsByRoleId = new Map(
     roleAssessments.map((entry) => [entry.roleId, entry.roleAssessments]),
   );
-  const issuableLeads: IssueAssessmentLeadOption[] = activeLeads.map((lead) => ({
-    leadId: lead.leadId,
-    roleName: lead.roleName,
-    roleAssessments: (assessmentsByRoleId.get(lead.roleId) ?? []).filter(
-      (entry) => entry.brief.status === AssessmentBriefStatus.Active,
+  const issuableRoleCandidates: IssueAssessmentRoleCandidateOption[] = activeRoleCandidates.map((roleCandidate) => ({
+    roleCandidateId: roleCandidate.roleCandidateId,
+    roleName: roleCandidate.roleName,
+    roleAssessments: (assessmentsByRoleId.get(roleCandidate.roleId) ?? []).filter(
+      (entry) => entry.status === RoleAssessmentStatus.Active,
     ),
   }));
 
@@ -149,7 +149,7 @@ export async function CandidatePersonPanel({
       <CandidatePersonHeader
         organizationId={workspace.organizationId}
         person={person}
-        issuableLeads={issuableLeads}
+        issuableRoleCandidates={issuableRoleCandidates}
         now={now}
       />
 
@@ -186,7 +186,7 @@ export async function CandidatePersonPanel({
                   })}
                   now={now}
                   roleName={
-                    person.leads.find((lead) => lead.leadId === focused.assessment.leadId)
+                    person.roleCandidates.find((roleCandidate) => roleCandidate.roleCandidateId === focused.assessment.roleCandidateId)
                       ?.roleName ?? null
                   }
                 />
@@ -205,7 +205,7 @@ export async function CandidatePersonPanel({
                 assessments={person.assessments.filter(
                   (assessment) => assessment.id !== focused.assessment.id,
                 )}
-                leads={person.leads}
+                roleCandidates={person.roleCandidates}
               />
             </>
           )}

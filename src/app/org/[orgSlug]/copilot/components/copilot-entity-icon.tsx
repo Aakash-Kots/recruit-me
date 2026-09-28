@@ -27,8 +27,8 @@ const ENTITY_ICONS: Record<CopilotEntityKind, Icon> = {
   [CopilotEntityKind.Assessment]: ClipboardText,
   [CopilotEntityKind.Candidate]: UserCircle,
   [CopilotEntityKind.Role]: Briefcase,
-  [CopilotEntityKind.Lead]: IdentificationCard,
-  [CopilotEntityKind.Brief]: FileText,
+  [CopilotEntityKind.RoleCandidate]: IdentificationCard,
+  [CopilotEntityKind.RoleAssessment]: FileText,
 };
 
 // /////////////////////////////////////////////

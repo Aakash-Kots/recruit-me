@@ -1,11 +1,11 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { BriefNotOnRoleError } from "@/lib/errors/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import type { RemovedRoleAssessment } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { roleAssessment } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import {
+  findRoleAssessmentForOrganization,
   lockRoleForOrganization,
   renumberRoleAssessments,
   takeRoleAssessmentOffRole,
@@ -18,8 +18,7 @@ import {
 type RemoveRoleAssessmentServiceInput = {
   organizationId: string;
   actorUserId: string;
-  roleId: string;
-  briefId: string;
+  roleAssessmentId: string;
   database?: DbOrTransaction;
 };
 
@@ -29,12 +28,11 @@ type RemoveRoleAssessmentServiceInput = {
 
 // One assessment rather than the whole list, so a removal never undoes a
 // reorder saved in settings meanwhile.
-/** Take one brief off a role, archiving it when it has attempts, and close the gap in the order. */
+/** Take one assessment off its role, archiving it when it has attempts, and close the gap in the order. */
 export async function removeRoleAssessment({
   organizationId,
   actorUserId,
-  roleId,
-  briefId,
+  roleAssessmentId,
   database = db,
 }: RemoveRoleAssessmentServiceInput): Promise<RemovedRoleAssessment> {
   await assertOrganizationRole({
@@ -45,26 +43,33 @@ export async function removeRoleAssessment({
   });
 
   return database.transaction(async (transaction) => {
-    await lockRoleForOrganization({ organizationId, roleId, database: transaction });
+    const found = await findRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!found) throw new RoleAssessmentNotFoundError();
+    await lockRoleForOrganization({
+      organizationId,
+      roleId: found.roleId,
+      database: transaction,
+    });
 
-    const [row] = await transaction
-      .select({ id: roleAssessment.id })
-      .from(roleAssessment)
-      .where(
-        and(
-          eq(roleAssessment.roleId, roleId),
-          eq(roleAssessment.briefId, briefId),
-          isNull(roleAssessment.archivedAt),
-        ),
-      )
-      .limit(1);
-    if (!row) throw new BriefNotOnRoleError();
+    // Re-read under the role lock, so a concurrent removal cannot archive it twice.
+    const row = await findRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!row || row.status === RoleAssessmentStatus.Archived) {
+      throw new RoleAssessmentNotFoundError();
+    }
 
     const removed = await takeRoleAssessmentOffRole({
-      roleAssessmentId: row.id,
+      roleAssessmentId,
       transaction,
     });
-    await renumberRoleAssessments({ roleId, transaction });
+    await renumberRoleAssessments({ roleId: row.roleId, transaction });
     return removed;
   });
 }

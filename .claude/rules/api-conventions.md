@@ -30,6 +30,7 @@ paths:
 - Use `createAuthenticatedAction` from `src/server/action-helpers.ts` for straightforward actions (auth + Zod validation + service call + error translation).
 - Export directly as `export const` — no thin wrapper functions.
 - Write inline actions only for complex orchestration.
+- **Mutating actions set `refreshRouter: true`** — the action calls `refresh()` from `next/cache` after the handler succeeds, so the refreshed route rides back in the action's own response and an optimistic UI settles without a second round trip. Read actions (lists, searches, signed URLs, checks) never set it.
 
 ## Services
 

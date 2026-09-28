@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import type { PositionedRoleAssessment } from "@/lib/types/roles";
 import type { DbOrTransaction } from "@/server/db/client";
@@ -143,7 +144,7 @@ describe("setRoleAssessmentOrder", () => {
         where: toWhereParams(query),
       })),
     ).toEqual([
-      { operation: RecordedOperation.Update, set: { archivedAt: expect.any(Date) }, where: ["ra_a"] },
+      { operation: RecordedOperation.Update, set: { status: RoleAssessmentStatus.Archived }, where: ["ra_a"] },
       { operation: RecordedOperation.Delete, set: null, where: ["ra_c"] },
       { operation: RecordedOperation.Update, set: { position: 0 }, where: ["ra_b"] },
     ]);

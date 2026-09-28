@@ -3,7 +3,7 @@
 // /////////////////////////////////////////////
 
 // Mirrors the `role_status` pgEnum in schema.ts.
-/** Whether a role still accepts new leads. */
+/** Whether a role still accepts new role candidates. */
 export enum RoleStatus {
   Open = "open",
   Closed = "closed",
@@ -29,13 +29,13 @@ export enum RoleView {
 }
 
 /** Qualifier keys the role filter box understands, matching the search flags. */
-export enum RoleLeadFilterKey {
+export enum RoleCandidateFilterKey {
   Lang = "lang",
 }
 
-/** Search params that hold a role page's filters and selected brief. */
-export enum RoleLeadsSearchParam {
+/** Search params that hold a role page's filters and selected assessment. */
+export enum RoleCandidatesSearchParam {
   Lang = "lang",
   Query = "q",
-  Brief = "brief",
+  Assessment = "assessment",
 }

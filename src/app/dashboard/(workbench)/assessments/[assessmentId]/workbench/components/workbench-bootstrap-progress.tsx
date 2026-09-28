@@ -3,7 +3,7 @@
 import { Check, CircleNotch, Warning } from "@phosphor-icons/react";
 import { WorkbenchBootstrapStage } from "@/lib/enums/workbench";
 import type { WorkbenchBootstrapView } from "@/lib/types/workbench";
-import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -112,7 +112,7 @@ export function WorkbenchBootstrapProgress({
         <span className="text-muted-foreground max-w-sm text-center text-sm text-pretty">
           {bootstrap.detail ?? "The repository could not be set up."}
         </span>
-        <Button
+        <PrimaryCtaButton
           type="button"
           size="sm"
           className="cursor-pointer"
@@ -120,7 +120,7 @@ export function WorkbenchBootstrapProgress({
           onClick={onRetry}
         >
           {isRetrying ? "Starting…" : "Try again"}
-        </Button>
+        </PrimaryCtaButton>
       </div>
     );
   }

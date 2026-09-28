@@ -4,7 +4,7 @@ import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { WorkbenchView } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { assessmentBrief } from "@/server/db/schema";
+import { roleAssessment } from "@/server/db/schema";
 import {
   findAssessmentForCandidate,
   findAssessmentRepository,
@@ -41,9 +41,9 @@ export async function loadWorkbench({
   if (!row) throw new AssessmentNotFoundError();
 
   const [brief] = await database
-    .select({ title: assessmentBrief.title })
-    .from(assessmentBrief)
-    .where(eq(assessmentBrief.id, row.briefId))
+    .select({ title: roleAssessment.title })
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, row.roleAssessmentId))
     .limit(1);
 
   const repository = await findAssessmentRepository({ assessmentId, database });

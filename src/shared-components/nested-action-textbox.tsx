@@ -16,6 +16,7 @@ import {
 } from "@/lib/enums/nested-action-textbox";
 import { cn } from "@/lib/helpers/common/cn";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -200,21 +201,21 @@ export function NestedActionTextbox({
           )
         )}
         {action.mode === NestedActionMode.Send ? (
-          <Button
+          <PrimaryCtaButton
             size="icon-sm"
             aria-label={action.label}
-            className="ml-auto size-7 cursor-pointer rounded-lg"
+            className="ml-auto size-7 cursor-pointer"
             disabled={!action.canSend || isDisabled}
             onClick={action.onSend}
           >
             <ArrowUp weight="bold" />
-          </Button>
+          </PrimaryCtaButton>
         ) : (
           <Button
             variant="secondary"
             size="icon-sm"
             aria-label={action.label}
-            className="ml-auto size-7 cursor-pointer rounded-lg"
+            className="ml-auto size-7 cursor-pointer"
             onClick={action.onStop}
           >
             <Stop weight="fill" />

@@ -25,7 +25,7 @@ import {
   type SearchStreamMessage,
 } from "@/lib/schemas";
 import type { EventStreamMessage } from "@/lib/types/event-stream";
-import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
 import { embedQuery } from "@/server/ai/voyage";
 import { getUser } from "@/server/auth";
 import {
@@ -36,7 +36,7 @@ import {
   readCachedSearchIntent,
   writeCachedSearchIntent,
 } from "@/server/cache/search-intent-cache";
-import { listCandidateLeads } from "@/server/services/leads/list-candidate-leads";
+import { listCandidateRoles } from "@/server/services/role-candidates/list-candidate-roles";
 import { findOrganizationMember } from "@/server/services/organizations/find-organization-member";
 import { redis } from "@/server/redis";
 import { rerankCandidates } from "@/server/services/search/rerank-candidates";
@@ -55,7 +55,7 @@ type RunSearchStreamInput = {
   signal: AbortSignal;
   /** The workspace whose search budget this run draws down. */
   organizationId: string;
-  /** Whose leads the result frames carry, which is the searcher's own view. */
+  /** Whose role candidates the result frames carry, which is the searcher's own view. */
   actorUserId: string;
 };
 
@@ -213,18 +213,18 @@ async function* runSearchStream({
 
     // One read for the whole page rather than one per card, so a result frame
     // already knows which roles this person is in.
-    const leads = await listCandidateLeads({
+    const roleCandidates = await listCandidateRoles({
       organizationId,
       actorUserId,
       candidateProfileIds: results.map((result) => result.candidateProfileId),
     });
-    const leadsByCandidate = leads.reduce(
+    const roleCandidatesByCandidate = roleCandidates.reduce(
       (byCandidate, entry) =>
         byCandidate.set(entry.candidateProfileId, [
           ...(byCandidate.get(entry.candidateProfileId) ?? []),
           entry,
         ]),
-      new Map<string, CandidateLeadSummary[]>(),
+      new Map<string, CandidateRoleSummary[]>(),
     );
 
     // One frame per person, emitted back to back and never paced: they are all
@@ -235,7 +235,7 @@ async function* runSearchStream({
         event: SearchStreamEvent.Result,
         result: toSearchTerminalResult(result),
         ordinal: index + 1,
-        leads: leadsByCandidate.get(result.candidateProfileId) ?? [],
+        roleCandidates: roleCandidatesByCandidate.get(result.candidateProfileId) ?? [],
       };
     }
   } catch (error) {

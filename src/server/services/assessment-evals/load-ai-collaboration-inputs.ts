@@ -26,7 +26,7 @@ import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   assessmentAiCollaborationDigest,
-  assessmentBrief,
+  roleAssessment,
   assessmentCodeEdit,
   assessmentSessionEvent,
   assessmentWorkbenchMetrics,
@@ -187,13 +187,13 @@ export async function loadAiCollaborationInputs({
   const [[row], [metrics], digests, turnFeatures] = await Promise.all([
     database
       .select({
-        briefTitle: assessmentBrief.title,
-        briefBody: assessmentBrief.body,
+        briefTitle: roleAssessment.title,
+        briefBody: roleAssessment.body,
         environment: assessment.environment,
         disclosureVersion: assessment.disclosureVersion,
       })
       .from(assessment)
-      .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+      .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
       .where(eq(assessment.id, assessmentId))
       .limit(1),
     database

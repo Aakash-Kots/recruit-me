@@ -258,7 +258,7 @@ Key files: `pipelines/page.tsx`, `pipelines/components/pipelines-panel.tsx`, `pi
 | `createWorkspacePipeline` → `createPipeline` | server action | `src/app/org/[orgSlug]/actions.ts` | kept |
 
 ### Target
-Kit patterns (no frame): a page header plus one bordered list box, laid out like GitHub's issue list.
+Kit patterns (no frame): a page header plus one bordered list box.
 - **Header:** "Pipelines" and the primary "New pipeline" button (the same dialog, restyled).
 - **Box header:** an Open/Closed toggle with counts ("3 Open", "1 Closed"), held in `?status=open|closed`. No param, or an unknown value, means Open.
 - **Rows:** name (linked to the board), description, "N active leads · N stages", "Created <date>", and the pipeline status label (green Open, purple Closed).

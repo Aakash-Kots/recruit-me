@@ -2,7 +2,7 @@
 
 import { Plus, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { createWorkspaceRole } from "@/app/org/[orgSlug]/actions";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
@@ -13,7 +13,6 @@ import type { RoleCategory } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
 import { buildOrgRoleRoute } from "@/lib/helpers/routes/build-org-route";
-import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +26,7 @@ import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Textarea } from "@/shadcn-components/textarea";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { RoleCategoryPicker } from "@/shared-components/role-category-picker";
 
 // /////////////////////////////////////////////
@@ -36,6 +36,8 @@ import { RoleCategoryPicker } from "@/shared-components/role-category-picker";
 type CreateRoleFormProps = {
   organizationId: string;
   orgSlug: string;
+  /** What opens the dialog; a labelled "New role" button when left out. */
+  trigger?: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -48,6 +50,7 @@ type CreateRoleFormProps = {
 export function CreateRoleForm({
   organizationId,
   orgSlug,
+  trigger,
 }: CreateRoleFormProps) {
   const router = useRouter();
   const fieldId = useId();
@@ -101,10 +104,12 @@ export function CreateRoleForm({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button" className="cursor-pointer">
-          <Plus aria-hidden />
-          New role
-        </Button>
+        {trigger ?? (
+          <PrimaryCtaButton type="button" className="cursor-pointer">
+            <Plus aria-hidden />
+            New role
+          </PrimaryCtaButton>
+        )}
       </DialogTrigger>
 
       <DialogContent>
@@ -157,13 +162,13 @@ export function CreateRoleForm({
           )}
 
           <DialogFooter>
-            <Button
+            <PrimaryCtaButton
               type="submit"
               className="cursor-pointer"
               disabled={isSubmitting || name.trim() === ""}
             >
               {isSubmitting ? "Creating…" : "Create role"}
-            </Button>
+            </PrimaryCtaButton>
           </DialogFooter>
         </form>
       </DialogContent>

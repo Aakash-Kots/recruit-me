@@ -11,9 +11,9 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { CandidateRow } from "@/app/org/[orgSlug]/candidates/components/candidate-row";
 import { CANDIDATES_FILTER_KEYS } from "@/lib/constants/candidates";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import {
-  CandidateLeadScope,
+  CandidateRoleScope,
   CandidatesFilterKey,
 } from "@/lib/enums/candidates";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
@@ -33,6 +33,7 @@ import { Button } from "@/shadcn-components/button";
 import { EmptyState } from "@/shared-components/empty-state";
 import { FilterBar } from "@/shared-components/filter-bar";
 import { FilterValueMenu } from "@/shared-components/filter-value-menu";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   ListBox,
   ListBoxHeader,
@@ -55,7 +56,7 @@ type TrackedCandidatesBoxHeaderProps = {
   candidates: WorkspaceCandidate[];
   urlState: CandidatesUrlState;
   filter: ParsedFilterQuery<CandidatesFilterKey>;
-  onScopeChange: (scope: CandidateLeadScope) => void;
+  onScopeChange: (scope: CandidateRoleScope) => void;
   onToggleQualifier: (key: CandidatesFilterKey, value: string) => void;
 };
 
@@ -86,18 +87,18 @@ function TrackedCandidatesBoxHeader({
           {
             kind: ListBoxTabKind.Button,
             label: "Active",
-            count: filterWorkspaceCandidates({ candidates, scope: CandidateLeadScope.Active, filter }).length,
-            isActive: urlState.scope === CandidateLeadScope.Active,
+            count: filterWorkspaceCandidates({ candidates, scope: CandidateRoleScope.Active, filter }).length,
+            isActive: urlState.scope === CandidateRoleScope.Active,
             icon: Circle,
-            onSelect: () => onScopeChange(CandidateLeadScope.Active),
+            onSelect: () => onScopeChange(CandidateRoleScope.Active),
           },
           {
             kind: ListBoxTabKind.Button,
             label: "All",
-            count: filterWorkspaceCandidates({ candidates, scope: CandidateLeadScope.All, filter }).length,
-            isActive: urlState.scope === CandidateLeadScope.All,
+            count: filterWorkspaceCandidates({ candidates, scope: CandidateRoleScope.All, filter }).length,
+            isActive: urlState.scope === CandidateRoleScope.All,
             icon: UsersThree,
-            onSelect: () => onScopeChange(CandidateLeadScope.All),
+            onSelect: () => onScopeChange(CandidateRoleScope.All),
           },
         ]}
       />
@@ -112,7 +113,7 @@ function TrackedCandidatesBoxHeader({
         <FilterValueMenu
           label="Status"
           emptyLabel="No statuses"
-          options={options.statuses.map((status) => LEAD_STATUS_LABELS[status])}
+          options={options.statuses.map((status) => ROLE_CANDIDATE_STATUS_LABELS[status])}
           selectedTokens={(filter.qualifiers[CandidatesFilterKey.Status] ?? []).map(toFilterToken)}
           onToggle={(option) => onToggleQualifier(CandidatesFilterKey.Status, option)}
         />
@@ -164,12 +165,12 @@ export function TrackedCandidates({
           title="No candidates yet"
           description="Send people an assessment from search and they show up here, one row per person."
           action={
-            <Button asChild size="sm" className="cursor-pointer">
+            <PrimaryCtaButton asChild size="sm" className="cursor-pointer">
               <Link href={searchHref}>
                 <MagnifyingGlass aria-hidden />
                 Find candidates
               </Link>
-            </Button>
+            </PrimaryCtaButton>
           }
           placement={EmptyStatePlacement.InBox}
         />
@@ -201,7 +202,7 @@ export function TrackedCandidates({
       return (
         <EmptyState
           icon={UsersThree}
-          title="No active leads"
+          title="No active candidates"
           description="Everyone you track has been hired, rejected or has withdrawn. Switch to All to see them."
           placement={EmptyStatePlacement.InBox}
         />

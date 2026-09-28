@@ -3,7 +3,6 @@ import type {
   assessment,
   assessmentAgentMessage,
   assessmentAgentSession,
-  assessmentBrief,
   assessmentCheckRun,
   assessmentCommit,
   assessmentEvalRun,
@@ -27,8 +26,8 @@ import type {
   githubRepository,
   githubRepositoryLanguage,
   invitation,
-  lead,
-  leadNote,
+  roleCandidate,
+  roleCandidateNote,
   member,
   organization,
   organizationJoinLink,
@@ -83,8 +82,6 @@ export type GithubCommit = InferSelectModel<typeof githubCommit>;
 export type GithubAppInstallation = InferSelectModel<
   typeof githubAppInstallation
 >;
-
-export type AssessmentBrief = InferSelectModel<typeof assessmentBrief>;
 
 export type Assessment = InferSelectModel<typeof assessment>;
 
@@ -160,9 +157,9 @@ export type ProfileChunk = InferSelectModel<typeof profileChunk>;
 
 export type Role = InferSelectModel<typeof role>;
 
-export type Lead = InferSelectModel<typeof lead>;
+export type RoleCandidate = InferSelectModel<typeof roleCandidate>;
 
 export type RoleAssessment = InferSelectModel<typeof roleAssessment>;
 
-export type LeadNote = InferSelectModel<typeof leadNote>;
+export type RoleCandidateNote = InferSelectModel<typeof roleCandidateNote>;
 

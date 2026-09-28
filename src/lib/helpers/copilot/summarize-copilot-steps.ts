@@ -36,8 +36,11 @@ const ENTITY_NOUNS: Record<CopilotEntityKind, EntityNoun> = {
   [CopilotEntityKind.Assessment]: { singular: "assessment", plural: "assessments" },
   [CopilotEntityKind.Candidate]: { singular: "candidate", plural: "candidates" },
   [CopilotEntityKind.Role]: { singular: "role", plural: "roles" },
-  [CopilotEntityKind.Lead]: { singular: "lead", plural: "leads" },
-  [CopilotEntityKind.Brief]: { singular: "brief", plural: "briefs" },
+  [CopilotEntityKind.RoleCandidate]: { singular: "role candidate", plural: "role candidates" },
+  [CopilotEntityKind.RoleAssessment]: {
+    singular: "role assessment",
+    plural: "role assessments",
+  },
 };
 
 const SECONDS_PER_MINUTE = 60;

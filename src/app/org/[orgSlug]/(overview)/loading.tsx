@@ -6,7 +6,7 @@ import { SkeletonRows } from "@/shared-components/skeleton-rows";
 // /////////////////////////////////////////////
 
 // In a route group so it covers the overview alone, not every page under the workspace.
-/** Placeholder shaped like the overview's header, stat strip, boxes and members aside while it loads. */
+/** Placeholder shaped like the overview's header, stat strip and boxes while it loads. */
 export default function OrgOverviewLoading() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -18,13 +18,8 @@ export default function OrgOverviewLoading() {
         </div>
       </div>
       <Skeleton aria-hidden className="h-20 w-full rounded-lg motion-reduce:animate-none" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex flex-col gap-6">
-          <SkeletonRows rowCount={4} hasAvatar={false} hasTrailingLabel hasHeader />
-          <SkeletonRows rowCount={3} hasAvatar={false} hasTrailingLabel={false} hasHeader />
-        </div>
-        <SkeletonRows rowCount={4} hasAvatar hasTrailingLabel={false} hasHeader />
-      </div>
+      <SkeletonRows rowCount={4} hasAvatar={false} hasTrailingLabel hasHeader />
+      <SkeletonRows rowCount={3} hasAvatar={false} hasTrailingLabel={false} hasHeader />
     </div>
   );
 }

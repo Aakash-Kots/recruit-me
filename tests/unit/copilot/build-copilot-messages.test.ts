@@ -8,7 +8,7 @@ import {
   CopilotMessageStatus,
   CopilotToolName,
 } from "@/lib/enums/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { buildCopilotMessages } from "@/lib/helpers/copilot/build-copilot-messages";
 import type {
   CopilotActionView,
@@ -37,11 +37,11 @@ const PENDING_REJECT: CopilotActionView = {
   callId: "call_reject",
   status: CopilotActionStatus.Pending,
   preview: {
-    kind: CopilotActionKind.SetLeadStatus,
+    kind: CopilotActionKind.SetRoleCandidateStatus,
     candidateName: "Priya Shah",
     roleName: "Backend Engineer",
-    fromStatus: LeadStatus.Active,
-    toStatus: LeadStatus.Rejected,
+    fromStatus: RoleCandidateStatus.Active,
+    toStatus: RoleCandidateStatus.Rejected,
   },
   outcome: null,
   errorMessage: null,
@@ -130,8 +130,8 @@ function proposalRow(
   return {
     ...toolRow(ordinal, {
       callId: action.callId,
-      name: CopilotToolName.SetLeadStatus,
-      args: { leadId: "lead_1", status: LeadStatus.Rejected },
+      name: CopilotToolName.SetRoleCandidateStatus,
+      args: { roleCandidateId: "role_candidate_1", status: RoleCandidateStatus.Rejected },
       result: '{"actionId":"action_1","status":"pending"}',
     }),
     action,
@@ -549,7 +549,7 @@ describe("buildCopilotMessages", () => {
     const content = replayedProposal({
       ...PENDING_REJECT,
       status: CopilotActionStatus.Confirmed,
-      outcome: { kind: CopilotActionKind.SetLeadStatus, leadId: "lead_1" },
+      outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: "role_candidate_1" },
       decidedAt: new Date("2026-09-26T10:05:00.000Z"),
     });
 
@@ -566,18 +566,48 @@ describe("buildCopilotMessages", () => {
         kind: CopilotActionKind.CompleteAssessment,
         candidateName: "Priya Shah",
         roleName: "Backend Engineer",
-        briefTitle: "Rate limiter",
+        assessmentTitle: "Rate limiter",
       },
       outcome: {
         kind: CopilotActionKind.CompleteAssessment,
         assessmentId: "asmt_1",
-        leadId: "lead_1",
+        roleCandidateId: "role_candidate_1",
       },
       decidedAt: NOW,
     };
 
     expect(replayedProposal(completion)).toContain(
       "Assessment asmt_1 was completed.",
+    );
+  });
+
+  test("a confirmed role assessment edit replays its id and new version", () => {
+    const edit: CopilotActionView = {
+      ...PENDING_REJECT,
+      status: CopilotActionStatus.Confirmed,
+      preview: {
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleName: "Backend Engineer",
+        assessmentTitle: "Rate limiter",
+        version: 1,
+        bumpsVersion: true,
+        title: { from: "Rate limiter", to: "Token bucket" },
+        body: null,
+        stackTags: null,
+        templateRepository: null,
+        settings: null,
+      },
+      outcome: {
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleId: "role_1",
+        roleAssessmentId: "ra_1",
+        version: 2,
+      },
+      decidedAt: NOW,
+    };
+
+    expect(replayedProposal(edit)).toContain(
+      "Role assessment ra_1 was updated; it is now version 2, and assessments already sent keep what they were sent.",
     );
   });
 
@@ -590,13 +620,13 @@ describe("buildCopilotMessages", () => {
     const failed = replayedProposal({
       ...PENDING_REJECT,
       status: CopilotActionStatus.Failed,
-      errorMessage: "The lead has moved since this was proposed",
+      errorMessage: "The role candidate has moved since this was proposed",
       decidedAt: NOW,
     });
 
     expect(dismissed).toContain("Dismissed by the recruiter. Nothing changed.");
     expect(failed).toContain(
-      "it failed: The lead has moved since this was proposed.",
+      "it failed: The role candidate has moved since this was proposed.",
     );
   });
 
@@ -606,11 +636,11 @@ describe("buildCopilotMessages", () => {
       now: NOW,
       history: [
         userRow(0, "reject Priya"),
-        assistantRow(1, "Looking up the lead."),
+        assistantRow(1, "Looking up the role candidate."),
         toolRow(2, {
           callId: "call_read",
-          name: CopilotToolName.GetLead,
-          args: { leadId: "lead_1" },
+          name: CopilotToolName.GetRoleCandidate,
+          args: { roleCandidateId: "role_candidate_1" },
           result: "{}",
         }),
         proposalRow(3, PENDING_REJECT),
@@ -629,7 +659,7 @@ describe("buildCopilotMessages", () => {
     if (toolCall?.role !== "assistant") {
       throw new Error("expected an assistant tool_calls turn at index 2");
     }
-    expect(toolCall.content).toBe("Looking up the lead.");
+    expect(toolCall.content).toBe("Looking up the role candidate.");
     expect(toolCall.tool_calls?.map((call) => call.id)).toEqual(["call_reject"]);
     expect(messages[3]).toMatchObject({ tool_call_id: "call_reject" });
     expect(messages[4]?.content).toContain("did not complete");

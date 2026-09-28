@@ -1,10 +1,8 @@
 "use client";
 
-import { DotsThree, Prohibit, Warning } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
+import { DotsThree, Prohibit } from "@phosphor-icons/react";
 import { useState } from "react";
-import { cancelWorkspaceAssessment } from "@/app/org/[orgSlug]/actions";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
@@ -20,14 +18,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shadcn-components/dropdown-menu";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type AssessmentActionsMenuProps = {
-  organizationId: string;
-  assessmentId: string;
+  /** Cancels the assessment; the header shows it cancelled at once. */
+  onCancel: () => void;
 };
 
 // /////////////////////////////////////////////
@@ -37,46 +36,21 @@ type AssessmentActionsMenuProps = {
 // The dialog sits beside the menu, not inside it: the menu unmounts its items as
 // it closes, which would take a nested dialog down with it.
 /** The header's overflow menu; cancel freezes the candidate out of their repository, so it confirms first. */
-export function AssessmentActionsMenu({
-  organizationId,
-  assessmentId,
-}: AssessmentActionsMenuProps) {
-  const router = useRouter();
+export function AssessmentActionsMenu({ onCancel }: AssessmentActionsMenuProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleCancel() {
-    setIsSubmitting(true);
-    setErrorMessage(null);
-
-    const result = await cancelWorkspaceAssessment({
-      organizationId,
-      assessmentId,
-    });
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
-
+  function handleCancel() {
     setIsConfirmOpen(false);
-    router.refresh();
+    onCancel();
   }
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label="More actions"
-            className="cursor-pointer"
-          >
+          <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="More actions">
             <DotsThree aria-hidden weight="bold" />
-          </Button>
+          </GlassIconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
@@ -100,19 +74,11 @@ export function AssessmentActionsMenu({
             </DialogDescription>
           </DialogHeader>
 
-          {errorMessage === null ? null : (
-            <Alert variant="destructive">
-              <Warning />
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
-          )}
-
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
               className="cursor-pointer"
-              disabled={isSubmitting}
               onClick={() => setIsConfirmOpen(false)}
             >
               Keep it open
@@ -121,10 +87,9 @@ export function AssessmentActionsMenu({
               type="button"
               variant="destructive"
               className="cursor-pointer"
-              disabled={isSubmitting}
               onClick={handleCancel}
             >
-              {isSubmitting ? "Cancelling…" : "Cancel assessment"}
+              Cancel assessment
             </Button>
           </DialogFooter>
         </DialogContent>

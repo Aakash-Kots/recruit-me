@@ -8,6 +8,7 @@ import {
   createAssessmentAgentSession,
 } from "@/app/dashboard/actions";
 import { useTelemetry } from "@/hooks/use-telemetry";
+import { ACTION_FALLBACK_ERROR_MESSAGE } from "@/lib/constants/errors";
 import {
   WORKBENCH_DEFAULT_SESSION_TITLE,
   WORKBENCH_PROTOCOL_VERSION,
@@ -39,6 +40,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/shadcn-components/tabs";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 import { AgentChat } from "./agent-chat";
@@ -134,10 +136,10 @@ function EmptyTabStrip({ onCreate }: EmptyTabStripProps) {
         Claude works on this worktree beside you. Start a session to ask it for
         something.
       </p>
-      <Button type="button" size="sm" className="cursor-pointer" onClick={onCreate}>
+      <PrimaryCtaButton type="button" size="sm" className="cursor-pointer" onClick={onCreate}>
         <Plus aria-hidden className="size-4" />
         New session
-      </Button>
+      </PrimaryCtaButton>
     </div>
   );
 }
@@ -184,12 +186,14 @@ export function WorkbenchTabStrip({
       },
     });
 
+    // A dropped connection rejects instead of returning a failed result; null
+    // sends it down the same discard path.
     const result = await createAssessmentAgentSession({
       assessmentId,
       worktreeId,
-    });
+    }).catch(() => null);
 
-    if (!result.ok) {
+    if (result === null || !result.ok) {
       // Offered back rather than kept: the tab it was typed into is about to
       // stop existing, and the words are the candidate's.
       const draftText =
@@ -210,7 +214,8 @@ export function WorkbenchTabStrip({
       });
 
       toast.error("Claude could not start a new session", {
-        description: result.error.message,
+        description:
+          result === null ? ACTION_FALLBACK_ERROR_MESSAGE : result.error.message,
         action:
           draftText === ""
             ? undefined
@@ -273,11 +278,13 @@ export function WorkbenchTabStrip({
       payload: {},
     });
 
+    // A dropped connection rejects instead of returning a failed result; null
+    // sends it down the same re-open path.
     const result = await closeAssessmentAgentSession({
       agentSessionId: tab.agentSessionId,
-    });
+    }).catch(() => null);
 
-    if (!result.ok) {
+    if (result === null || !result.ok) {
       dispatch({
         kind: WorkbenchDispatchKind.Tabs,
         action: {
@@ -287,7 +294,8 @@ export function WorkbenchTabStrip({
         },
       });
       toast.error("That session could not be closed", {
-        description: result.error.message,
+        description:
+          result === null ? ACTION_FALLBACK_ERROR_MESSAGE : result.error.message,
       });
       return;
     }

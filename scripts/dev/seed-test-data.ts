@@ -2,7 +2,7 @@
 // take-home and a timed exercise), their assessments across every lifecycle
 // state, and eval runs on each collected one, so every analytics chart has more
 // than five collected candidates to draw. Every seeded candidate has a
-// SEED_EMAIL_DOMAIN email and every seeded role and brief carries SEED_MARKER,
+// SEED_EMAIL_DOMAIN email and every seeded role and assessment carries SEED_MARKER,
 // so a re-run (or --reset alone) deletes exactly what an earlier run wrote.
 //
 //   bun run dev:seed --org <slug>            reset, then seed
@@ -21,7 +21,7 @@ import {
   EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentCollectionReason,
   AssessmentEnvironment,
   AssessmentFormat,
@@ -29,18 +29,17 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
-import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { StoredEvalDimension, StoredEvalFinding } from "@/lib/types/assessment-evals";
 import { db } from "@/server/db/client";
 import {
   assessment,
-  assessmentBrief,
   assessmentEvalRun,
   assessmentInvitation,
   candidateProfile,
-  lead,
+  roleCandidate,
   member,
   organization,
   role,
@@ -102,7 +101,7 @@ type SeedContext = {
 type SeededCandidate = {
   profileId: string;
   email: string;
-  leadId: string;
+  roleCandidateId: string;
 };
 
 type SeedBriefInput = {
@@ -380,33 +379,24 @@ function buildEvalRuns({
   });
 }
 
-/** Delete every candidate, role and brief an earlier seed run wrote into the workspace. */
+/** Delete every candidate and role an earlier seed run wrote into the workspace. */
 async function resetSeed(organizationId: string): Promise<void> {
-  // Candidates first: their profiles cascade to leads, assessments, invitations
-  // and eval runs, which frees the briefs and role assessments (restrict).
+  // Candidates first: their profiles cascade to role candidates, assessments, invitations
+  // and eval runs, which frees the role assessments (restrict) to cascade with their role.
   const seededUsers = await db
     .delete(user)
     .where(like(user.email, `%@${SEED_EMAIL_DOMAIN}`))
     .returning({ id: user.id });
-  const seededBriefs = await db
-    .delete(assessmentBrief)
-    .where(
-      and(
-        eq(assessmentBrief.organizationId, organizationId),
-        like(assessmentBrief.body, `${SEED_MARKER}%`),
-      ),
-    )
-    .returning({ id: assessmentBrief.id });
   const seededRoles = await db
     .delete(role)
     .where(and(eq(role.organizationId, organizationId), eq(role.description, SEED_MARKER)))
     .returning({ id: role.id });
   console.log(
-    `Reset: removed ${seededUsers.length} candidates, ${seededBriefs.length} briefs, ${seededRoles.length} roles.`,
+    `Reset: removed ${seededUsers.length} candidates, ${seededRoles.length} roles.`,
   );
 }
 
-/** The candidates' users, profiles and leads on one role. */
+/** The candidates' users, profiles and role candidates on one role. */
 async function seedCandidates(
   context: SeedContext,
   roleId: string,
@@ -430,23 +420,23 @@ async function seedCandidates(
   }));
   await db.insert(candidateProfile).values(profiles);
 
-  const leads = profiles.map((profile, index) => ({
+  const roleCandidates = profiles.map((profile, index) => ({
     id: crypto.randomUUID(),
     organizationId: context.organizationId,
     roleId,
     candidateProfileId: profile.id,
-    status: LeadStatus.Active,
-    source: LeadSource.Manual,
+    status: RoleCandidateStatus.Active,
+    source: RoleCandidateSource.Manual,
     ownerUserId: context.ownerUserId,
     createdByUserId: context.ownerUserId,
     createdAt: new Date(context.now.getTime() - (30 - index) * DAY_MS),
   }));
-  await db.insert(lead).values(leads);
+  await db.insert(roleCandidate).values(roleCandidates);
 
   return profiles.map((profile, index) => ({
     profileId: profile.id,
     email: users[index]?.email ?? "",
-    leadId: leads[index]?.id ?? "",
+    roleCandidateId: roleCandidates[index]?.id ?? "",
   }));
 }
 
@@ -460,28 +450,18 @@ async function seedBrief({
   roleId,
   position,
 }: SeedBriefInput): Promise<void> {
-  const [briefRow] = await db
-    .insert(assessmentBrief)
-    .values({
-      organizationId: context.organizationId,
-      title: brief.title,
-      body: brief.body,
-      stackTags: brief.stackTags,
-      status: AssessmentBriefStatus.Active,
-      version: brief.version,
-      firstIssuedAt: new Date(context.now.getTime() - 30 * DAY_MS),
-      createdByUserId: context.ownerUserId,
-      createdAt: new Date(context.now.getTime() - 31 * DAY_MS),
-    })
-    .returning({ id: assessmentBrief.id });
-  if (briefRow === undefined) throw new Error(`Failed to insert brief ${brief.title}`);
-
   const [roleAssessmentRow] = await db
     .insert(roleAssessment)
     .values({
       organizationId: context.organizationId,
       roleId,
-      briefId: briefRow.id,
+      title: brief.title,
+      body: brief.body,
+      stackTags: brief.stackTags,
+      status: RoleAssessmentStatus.Active,
+      version: brief.version,
+      firstIssuedAt: new Date(context.now.getTime() - 30 * DAY_MS),
+      createdAt: new Date(context.now.getTime() - 31 * DAY_MS),
       position,
       expectedHours: brief.expectedHours,
       deadlineDays: TAKE_HOME_DEADLINE_DAYS,
@@ -552,11 +532,10 @@ async function seedBrief({
       insert: {
         id,
         organizationId: context.organizationId,
-        leadId: candidate.leadId,
+        roleCandidateId: candidate.roleCandidateId,
         candidateProfileId: candidate.profileId,
-        briefId: briefRow.id,
         roleAssessmentId: roleAssessmentRow.id,
-        briefVersion: outcome.briefVersion,
+        roleAssessmentVersion: outcome.briefVersion,
         status: outcome.status,
         environment: AssessmentEnvironment.Local,
         format: brief.format,
@@ -587,7 +566,7 @@ async function seedBrief({
       assessmentId: row.id,
       organizationId: context.organizationId,
       recipientEmail: row.candidate.email,
-      resolution: AssessmentInvitationResolution.Lead,
+      resolution: AssessmentInvitationResolution.RoleCandidate,
       timeZone: SEED_TIME_ZONE,
       expiresAt: new Date(row.insert.invitedAt.getTime() + TAKE_HOME_DEADLINE_DAYS * DAY_MS),
     })),
@@ -607,7 +586,7 @@ async function seedBrief({
   await db.insert(assessmentEvalRun).values(evalRuns);
 
   console.log(
-    `Seeded "${brief.title}": ${rows.length} assessments, ${evalRuns.length} eval runs (brief ${briefRow.id}).`,
+    `Seeded "${brief.title}": ${rows.length} assessments, ${evalRuns.length} eval runs (role assessment ${roleAssessmentRow.id}).`,
   );
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ChunkType } from "@/lib/enums/chunks";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 import { EventStreamClientEventKind } from "@/lib/enums/event-stream";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import {
   SearchStage,
   SearchStreamEvent,
@@ -97,7 +97,7 @@ function applyResults(
           event: SearchStreamEvent.Result,
           result,
           ordinal: index + 1,
-          leads: [],
+          roleCandidates: [],
         }),
       ),
     state,
@@ -373,48 +373,48 @@ describe("reduceSearchTerminal", () => {
     });
   });
 
-  test("adding a lead appends it to that card and no other", () => {
+  test("adding a role candidate appends it to that card and no other", () => {
     const withResults = applyResults(buildState(), [
       buildResult("a"),
       buildResult("b"),
     ]);
     const next = reduceSearchTerminal(withResults, {
-      kind: TerminalDispatchKind.AddLead,
+      kind: TerminalDispatchKind.AddRoleCandidate,
       lineId: "1:result:a",
-      lead: {
-        leadId: "ld-1",
+      roleCandidate: {
+        roleCandidateId: "ld-1",
         candidateProfileId: "a",
         roleId: "pl-1",
         roleName: "Backend hire",
-        status: LeadStatus.Active,
+        status: RoleCandidateStatus.Active,
       },
     });
 
-    expect(next.lines[0]).toMatchObject({ id: "1:result:a", leads: [{ leadId: "ld-1" }] });
-    expect(next.lines[1]).toMatchObject({ id: "1:result:b", leads: [] });
+    expect(next.lines[0]).toMatchObject({ id: "1:result:a", roleCandidates: [{ roleCandidateId: "ld-1" }] });
+    expect(next.lines[1]).toMatchObject({ id: "1:result:b", roleCandidates: [] });
   });
 
-  test("adding a lead the card already shows replaces it rather than doubling it", () => {
-    const lead = {
-      leadId: "ld-1",
+  test("adding a role candidate the card already shows replaces it rather than doubling it", () => {
+    const roleCandidate = {
+      roleCandidateId: "ld-1",
       candidateProfileId: "a",
       roleId: "pl-1",
       roleName: "Backend hire",
-      status: LeadStatus.Rejected,
+      status: RoleCandidateStatus.Rejected,
     };
-    const withLead = reduceSearchTerminal(
+    const withRoleCandidate = reduceSearchTerminal(
       applyResults(buildState(), [buildResult("a")]),
-      { kind: TerminalDispatchKind.AddLead, lineId: "1:result:a", lead },
+      { kind: TerminalDispatchKind.AddRoleCandidate, lineId: "1:result:a", roleCandidate },
     );
-    const next = reduceSearchTerminal(withLead, {
-      kind: TerminalDispatchKind.AddLead,
+    const next = reduceSearchTerminal(withRoleCandidate, {
+      kind: TerminalDispatchKind.AddRoleCandidate,
       lineId: "1:result:a",
-      lead: { ...lead, roleName: "Backend engineer" },
+      roleCandidate: { ...roleCandidate, roleName: "Backend engineer" },
     });
 
-    // toMatchObject holds arrays to their exact length, so a doubled lead fails.
+    // toMatchObject holds arrays to their exact length, so a doubled role candidate fails.
     expect(next.lines[0]).toMatchObject({
-      leads: [{ leadId: "ld-1", roleName: "Backend engineer" }],
+      roleCandidates: [{ roleCandidateId: "ld-1", roleName: "Backend engineer" }],
     });
   });
 

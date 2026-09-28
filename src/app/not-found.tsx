@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AppRoute } from "@/lib/enums/routes";
 import { Button } from "@/shadcn-components/button";
 import { EntryFrame } from "@/shared-components/entry-frame";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -31,9 +32,9 @@ export default function NotFound() {
       </div>
 
       <div className="flex w-full flex-col gap-2">
-        <Button className="h-9.5 w-full" asChild>
+        <PrimaryCtaButton className="h-9.5 w-full" asChild>
           <Link href={AppRoute.Landing}>Go home</Link>
-        </Button>
+        </PrimaryCtaButton>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-9.5" asChild>
             <Link href={AppRoute.Dashboard}>Your profile</Link>

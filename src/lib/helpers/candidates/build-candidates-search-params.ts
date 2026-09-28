@@ -1,6 +1,6 @@
 import { CANDIDATES_FILTER_KEYS } from "@/lib/constants/candidates";
 import {
-  CandidateLeadScope,
+  CandidateRoleScope,
   CandidatesFilterKey,
   CandidatesSearchParam,
 } from "@/lib/enums/candidates";
@@ -26,7 +26,7 @@ export function buildCandidatesSearchParams({
   const statusValues = parsed.qualifiers[CandidatesFilterKey.Status] ?? [];
 
   const params = new URLSearchParams();
-  if (scope !== CandidateLeadScope.Active) {
+  if (scope !== CandidateRoleScope.Active) {
     params.set(CandidatesSearchParam.Scope, scope);
   }
   if (roleValues.length > 0) {

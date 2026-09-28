@@ -1,10 +1,12 @@
-import { Kanban } from "@phosphor-icons/react/ssr";
+import { Kanban, Plus } from "@phosphor-icons/react/ssr";
 import { CreateRoleForm } from "@/app/org/[orgSlug]/roles/components/create-role-form";
 import { RoleCardGrid } from "@/app/org/[orgSlug]/roles/components/role-card-grid";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { requireWorkspace } from "@/server/organizations";
 import { listRoles } from "@/server/services/roles/list-roles";
 import { EmptyState } from "@/shared-components/empty-state";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
@@ -35,6 +37,11 @@ export async function RolesPanel({ orgSlug }: RolesPanelProps) {
           <CreateRoleForm
             organizationId={workspace.organizationId}
             orgSlug={orgSlug}
+            trigger={
+              <GlassIconButton variant={GlassIconButtonVariant.Primary} label="New role">
+                <Plus aria-hidden />
+              </GlassIconButton>
+            }
           />
         }
       />

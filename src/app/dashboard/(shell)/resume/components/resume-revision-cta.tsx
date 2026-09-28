@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowRight, Sparkle } from "@phosphor-icons/react/ssr";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { AppRoute } from "@/lib/enums/routes";
-import { Button } from "@/shadcn-components/button";
 import { ListBox, ListBoxHeader, ListBoxRow } from "@/shared-components/list-box";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -23,12 +23,12 @@ export function ResumeRevisionCta() {
               set the polished version as your live resume.
             </p>
           </div>
-          <Button asChild size="sm" className="w-fit shrink-0 cursor-pointer">
+          <PrimaryCtaButton asChild size="sm" className="w-fit shrink-0 cursor-pointer">
             <Link href={AppRoute.ResumeRevise}>
               Analyse &amp; improve
               <ArrowRight weight="bold" />
             </Link>
-          </Button>
+          </PrimaryCtaButton>
         </div>
       </ListBoxRow>
     </ListBox>

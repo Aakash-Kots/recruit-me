@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { submitAssessmentWork } from "@/app/dashboard/actions";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -16,7 +16,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/shadcn-components/alert-dialog";
-import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -39,8 +38,10 @@ export function SubmitAssessmentForm({
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   async function handleConfirm() {
+    setIsConfirmOpen(false);
     setIsSubmitting(true);
     setErrorMessage(null);
     const result = await submitAssessmentWork({ assessmentId });
@@ -66,11 +67,11 @@ export function SubmitAssessmentForm({
         </Alert>
       )}
 
-      <AlertDialog>
+      <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogTrigger asChild>
-          <Button className="w-fit cursor-pointer" disabled={isSubmitting}>
+          <PrimaryCtaButton className="w-fit cursor-pointer" disabled={isSubmitting}>
             {isSubmitting ? "Submitting…" : "Submit assessment"}
-          </Button>
+          </PrimaryCtaButton>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -84,9 +85,11 @@ export function SubmitAssessmentForm({
             <AlertDialogCancel className="cursor-pointer">
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction className="cursor-pointer" onClick={handleConfirm}>
+            {/* AlertDialogAction can't take the glass styling, so the dialog is
+                controlled and this closes it by hand. */}
+            <PrimaryCtaButton className="cursor-pointer" onClick={handleConfirm}>
               Submit
-            </AlertDialogAction>
+            </PrimaryCtaButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

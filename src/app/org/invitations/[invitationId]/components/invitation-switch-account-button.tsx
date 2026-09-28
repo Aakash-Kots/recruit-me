@@ -6,7 +6,7 @@ import { signOut } from "@/lib/auth-client";
 import { AppRoute } from "@/lib/enums/routes";
 import { buildAuthRouteHref } from "@/lib/helpers/auth/build-auth-route-href";
 import { buildOrgInvitationRoute } from "@/lib/helpers/routes/build-org-route";
-import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -43,13 +43,13 @@ export function InvitationSwitchAccountButton({
   }
 
   return (
-    <Button
+    <PrimaryCtaButton
       type="button"
       className="h-9.5 w-full"
       disabled={isSigningOut}
       onClick={handleSwitchAccount}
     >
       {isSigningOut ? "Signing out…" : "Sign out and switch account"}
-    </Button>
+    </PrimaryCtaButton>
   );
 }

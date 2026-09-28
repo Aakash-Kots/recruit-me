@@ -1,7 +1,7 @@
 import { SearchTerminal } from "@/app/org/[orgSlug]/search/components/search-terminal";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus } from "@/lib/enums/roles";
 import { AppRoute } from "@/lib/enums/routes";
@@ -81,7 +81,7 @@ export async function SearchTerminalShell({
       entry.roleId,
       entry.roleAssessments.filter(
         (roleAssessment) =>
-          roleAssessment.brief.status === AssessmentBriefStatus.Active,
+          roleAssessment.status === RoleAssessmentStatus.Active,
       ),
     ]),
   );

@@ -6,8 +6,8 @@ import { XCircle } from "@phosphor-icons/react";
 import { joinWorkspace } from "@/app/org/actions";
 import { StatusTone } from "@/lib/enums/status";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import { Button } from "@/shadcn-components/button";
 import { AlertBanner } from "@/shared-components/alert-banner";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -49,14 +49,14 @@ export function JoinWorkspaceForm({ token }: JoinWorkspaceFormProps) {
           {errorMessage}
         </AlertBanner>
       ) : null}
-      <Button
+      <PrimaryCtaButton
         type="button"
         className="h-9.5 w-full"
         disabled={isJoining}
         onClick={handleJoin}
       >
         {isJoining ? "Joining…" : "Join workspace"}
-      </Button>
+      </PrimaryCtaButton>
     </div>
   );
 }

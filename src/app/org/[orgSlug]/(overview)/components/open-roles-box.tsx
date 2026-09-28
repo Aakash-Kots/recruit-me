@@ -52,7 +52,7 @@ function OpenRoleRow({ orgSlug, role }: OpenRoleRowProps) {
         {role.name}
       </Link>
       <span className="text-muted-foreground shrink-0 text-xs">
-        {pluralize(role.activeLeadCount, "active lead")}
+        {pluralize(role.activeCandidateCount, "active candidate")}
       </span>
     </ListBoxRow>
   );

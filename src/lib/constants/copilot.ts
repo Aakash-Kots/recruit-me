@@ -65,13 +65,13 @@ export const COPILOT_LIST_LIMIT_MAX = 50;
 export const COPILOT_SEARCH_LIMIT_DEFAULT = 20;
 export const COPILOT_SEARCH_LIMIT_MAX = 50;
 
-/** Longest a note body gets in `get_lead` before it is clipped. */
-export const COPILOT_LEAD_NOTE_SNIPPET_MAX_CHARS = 500;
+/** Longest a note body gets in `get_role_candidate` before it is clipped. */
+export const COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS = 500;
 
-/** Longest a brief body gets in `get_brief` before it is clipped. */
+/** Longest a role assessment's brief body gets in `get_role_assessment` before it is clipped. */
 export const COPILOT_BRIEF_BODY_MAX_CHARS = 4_000;
 
-/** Most find-and-replace edits one `update_brief` proposal may carry. */
+/** Most find-and-replace edits one `update_role_assessment` proposal may carry. */
 export const COPILOT_BRIEF_MAX_BODY_EDITS = 20;
 
 // Enough for a full career history; a resume past it is clipped with a note.
@@ -154,13 +154,13 @@ export const COPILOT_FOCUS_MAX_REFS = 5;
 
 // A kind is offered only when recruiters know it by name from a page, a read tool
 // takes its id (so pinning saves a search), and one picker row means one thing.
-// Leads fail the last test, as do members the second. Order is group order.
+// Role candidates fail the last test, as do members the second. Order is group order.
 /** The kinds the composer's @ picker searches, in the order it groups them. */
 export const COPILOT_MENTION_KINDS: readonly CopilotMentionKind[] = [
   CopilotEntityKind.Candidate,
   CopilotEntityKind.Role,
   CopilotEntityKind.Assessment,
-  CopilotEntityKind.Brief,
+  CopilotEntityKind.RoleAssessment,
 ];
 
 /** The heading over each kind's matches in the @ picker. */
@@ -168,7 +168,7 @@ export const COPILOT_MENTION_GROUP_LABELS: Record<CopilotMentionKind, string> = 
   [CopilotEntityKind.Candidate]: "Candidates",
   [CopilotEntityKind.Role]: "Roles",
   [CopilotEntityKind.Assessment]: "Assessments",
-  [CopilotEntityKind.Brief]: "Briefs",
+  [CopilotEntityKind.RoleAssessment]: "Role assessments",
 };
 
 /** Most matches the @ picker shows for each kind. */
@@ -188,8 +188,8 @@ export const COPILOT_FOCUS_PARAM_PREFIX: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.Assessment]: "A",
   [CopilotEntityKind.Candidate]: "P",
   [CopilotEntityKind.Role]: "R",
-  [CopilotEntityKind.Lead]: "L",
-  [CopilotEntityKind.Brief]: "B",
+  [CopilotEntityKind.RoleCandidate]: "L",
+  [CopilotEntityKind.RoleAssessment]: "B",
 };
 
 /** The query param a copilot deep link carries its pinned entities in. */
@@ -271,7 +271,7 @@ export const COPILOT_GREETING_BY_DAYPART: Record<CopilotDaypart, string> = {
   [CopilotDaypart.Evening]: "Good evening",
 };
 
-// Role and brief pages carry no context pill yet, so their entries stay empty.
+// Role and role assessment pages carry no context pill yet, so their entries stay empty.
 /** Finished questions offered when the page opens with an entity pinned. */
 export const COPILOT_FOCUS_STARTERS: Record<
   CopilotEntityKind,
@@ -287,11 +287,11 @@ export const COPILOT_FOCUS_STARTERS: Record<
     "Which roles are they in?",
   ],
   [CopilotEntityKind.Role]: [],
-  [CopilotEntityKind.Lead]: [
+  [CopilotEntityKind.RoleCandidate]: [
     "Where are they stuck, and since when?",
     "Summarise the notes on them",
   ],
-  [CopilotEntityKind.Brief]: [],
+  [CopilotEntityKind.RoleAssessment]: [],
 };
 
 /** The ranking policy every workspace runs under in v1. */
@@ -318,27 +318,27 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.SearchActivity]: "Search activity",
   [CopilotToolName.ListRoles]: "List roles",
   [CopilotToolName.GetRole]: "Read a role's candidates",
-  [CopilotToolName.GetLead]: "Read a lead",
-  [CopilotToolName.ListBriefs]: "List briefs",
-  [CopilotToolName.GetBrief]: "Read a brief",
+  [CopilotToolName.GetRoleCandidate]: "Read a role candidate",
+  [CopilotToolName.ListRoleAssessments]: "List role assessments",
+  [CopilotToolName.GetRoleAssessment]: "Read a role assessment",
   [CopilotToolName.ListCandidates]: "List candidates",
   [CopilotToolName.GetCandidate]: "Read a candidate",
   [CopilotToolName.GetCandidateResume]: "Read a resume",
   [CopilotToolName.ListAssessments]: "List assessments",
   [CopilotToolName.Compare]: "Compare side by side",
-  [CopilotToolName.SetLeadStatus]: "Propose a status change",
-  [CopilotToolName.AddLeadNote]: "Propose a note",
+  [CopilotToolName.SetRoleCandidateStatus]: "Propose a status change",
+  [CopilotToolName.AddRoleCandidateNote]: "Propose a note",
   [CopilotToolName.CreateRole]: "Propose a role",
   [CopilotToolName.ShortlistCandidate]: "Propose a shortlist",
   [CopilotToolName.IssueAssessment]: "Propose an assessment",
   [CopilotToolName.UpdateRole]: "Propose a role edit",
   [CopilotToolName.CancelAssessment]: "Propose a cancellation",
   [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
-  [CopilotToolName.CreateBrief]: "Propose a brief",
-  [CopilotToolName.UpdateBrief]: "Propose a brief edit",
   [CopilotToolName.AddRoleAssessment]: "Propose adding an assessment to a role",
   [CopilotToolName.RemoveRoleAssessment]: "Propose taking an assessment off a role",
-  [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment settings change",
+  [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment edit",
+  [CopilotToolName.SetRoleAssessmentStatus]:
+    "Propose publishing or archiving an assessment",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -358,27 +358,26 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.SearchActivity]: CopilotToolEffect.Read,
   [CopilotToolName.ListRoles]: CopilotToolEffect.Read,
   [CopilotToolName.GetRole]: CopilotToolEffect.Read,
-  [CopilotToolName.GetLead]: CopilotToolEffect.Read,
-  [CopilotToolName.ListBriefs]: CopilotToolEffect.Read,
-  [CopilotToolName.GetBrief]: CopilotToolEffect.Read,
+  [CopilotToolName.GetRoleCandidate]: CopilotToolEffect.Read,
+  [CopilotToolName.ListRoleAssessments]: CopilotToolEffect.Read,
+  [CopilotToolName.GetRoleAssessment]: CopilotToolEffect.Read,
   [CopilotToolName.ListCandidates]: CopilotToolEffect.Read,
   [CopilotToolName.GetCandidate]: CopilotToolEffect.Read,
   [CopilotToolName.GetCandidateResume]: CopilotToolEffect.Read,
   [CopilotToolName.ListAssessments]: CopilotToolEffect.Read,
   [CopilotToolName.Compare]: CopilotToolEffect.Read,
-  [CopilotToolName.SetLeadStatus]: CopilotToolEffect.Propose,
-  [CopilotToolName.AddLeadNote]: CopilotToolEffect.Propose,
+  [CopilotToolName.SetRoleCandidateStatus]: CopilotToolEffect.Propose,
+  [CopilotToolName.AddRoleCandidateNote]: CopilotToolEffect.Propose,
   [CopilotToolName.CreateRole]: CopilotToolEffect.Propose,
   [CopilotToolName.ShortlistCandidate]: CopilotToolEffect.Propose,
   [CopilotToolName.IssueAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.UpdateRole]: CopilotToolEffect.Propose,
   [CopilotToolName.CancelAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.CompleteAssessment]: CopilotToolEffect.Propose,
-  [CopilotToolName.CreateBrief]: CopilotToolEffect.Propose,
-  [CopilotToolName.UpdateBrief]: CopilotToolEffect.Propose,
   [CopilotToolName.AddRoleAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.RemoveRoleAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.UpdateRoleAssessment]: CopilotToolEffect.Propose,
+  [CopilotToolName.SetRoleAssessmentStatus]: CopilotToolEffect.Propose,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -401,27 +400,26 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.SearchActivity]: CopilotEntityKind.Assessment,
   [CopilotToolName.ListRoles]: null,
   [CopilotToolName.GetRole]: CopilotEntityKind.Role,
-  [CopilotToolName.GetLead]: CopilotEntityKind.Lead,
-  [CopilotToolName.ListBriefs]: null,
-  [CopilotToolName.GetBrief]: CopilotEntityKind.Brief,
+  [CopilotToolName.GetRoleCandidate]: CopilotEntityKind.RoleCandidate,
+  [CopilotToolName.ListRoleAssessments]: CopilotEntityKind.Role,
+  [CopilotToolName.GetRoleAssessment]: CopilotEntityKind.RoleAssessment,
   [CopilotToolName.ListCandidates]: null,
   [CopilotToolName.GetCandidate]: CopilotEntityKind.Candidate,
   [CopilotToolName.GetCandidateResume]: CopilotEntityKind.Candidate,
   [CopilotToolName.ListAssessments]: null,
   [CopilotToolName.Compare]: null,
-  [CopilotToolName.SetLeadStatus]: CopilotEntityKind.Lead,
-  [CopilotToolName.AddLeadNote]: CopilotEntityKind.Lead,
+  [CopilotToolName.SetRoleCandidateStatus]: CopilotEntityKind.RoleCandidate,
+  [CopilotToolName.AddRoleCandidateNote]: CopilotEntityKind.RoleCandidate,
   [CopilotToolName.CreateRole]: null,
   [CopilotToolName.ShortlistCandidate]: CopilotEntityKind.Role,
-  [CopilotToolName.IssueAssessment]: CopilotEntityKind.Lead,
+  [CopilotToolName.IssueAssessment]: CopilotEntityKind.RoleCandidate,
   [CopilotToolName.UpdateRole]: CopilotEntityKind.Role,
   [CopilotToolName.CancelAssessment]: CopilotEntityKind.Assessment,
   [CopilotToolName.CompleteAssessment]: CopilotEntityKind.Assessment,
-  [CopilotToolName.CreateBrief]: null,
-  [CopilotToolName.UpdateBrief]: CopilotEntityKind.Brief,
-  [CopilotToolName.AddRoleAssessment]: CopilotEntityKind.Brief,
-  [CopilotToolName.RemoveRoleAssessment]: CopilotEntityKind.Brief,
-  [CopilotToolName.UpdateRoleAssessment]: CopilotEntityKind.Brief,
+  [CopilotToolName.AddRoleAssessment]: CopilotEntityKind.Role,
+  [CopilotToolName.RemoveRoleAssessment]: CopilotEntityKind.RoleAssessment,
+  [CopilotToolName.UpdateRoleAssessment]: CopilotEntityKind.RoleAssessment,
+  [CopilotToolName.SetRoleAssessmentStatus]: CopilotEntityKind.RoleAssessment,
 };
 
 /** The tool argument that carries each entity kind's id. */
@@ -429,6 +427,6 @@ export const COPILOT_ENTITY_ARG_KEY: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.Assessment]: "assessmentId",
   [CopilotEntityKind.Candidate]: "candidateProfileId",
   [CopilotEntityKind.Role]: "roleId",
-  [CopilotEntityKind.Lead]: "leadId",
-  [CopilotEntityKind.Brief]: "briefId",
+  [CopilotEntityKind.RoleCandidate]: "roleCandidateId",
+  [CopilotEntityKind.RoleAssessment]: "roleAssessmentId",
 };

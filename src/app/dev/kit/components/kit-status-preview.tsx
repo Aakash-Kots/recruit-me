@@ -1,7 +1,6 @@
-import { CheckCircle } from "@phosphor-icons/react/ssr";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_STATUS_TONES,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_TONES,
   ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
   ASSESSMENT_STATUS_TONES,
   CHECK_RUN_CONCLUSION_LABELS,
@@ -17,7 +16,7 @@ import {
   GITHUB_INSTALLATION_STATUS_LABELS,
   GITHUB_INSTALLATION_STATUS_TONES,
 } from "@/lib/constants/github-app";
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS, ROLE_CANDIDATE_STATUS_TONES } from "@/lib/constants/role-candidates";
 import { ROLE_STATUS_LABELS, ROLE_STATUS_TONES } from "@/lib/constants/roles";
 import { RESUME_PARSE_STATUS_LABELS, RESUME_PARSE_STATUS_TONES } from "@/lib/constants/resume";
 import {
@@ -25,7 +24,7 @@ import {
   RESUME_SUGGESTION_SEVERITY_TONES,
 } from "@/lib/constants/resume-revision";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentStatus,
   CheckRunConclusion,
   DashboardAudience,
@@ -35,14 +34,14 @@ import {
 import { ClaimVerdict } from "@/lib/enums/claims";
 import { GithubInstallationStatus } from "@/lib/enums/github-app";
 import { GithubSyncStatus } from "@/lib/enums/github";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { ResumeSuggestionSeverity } from "@/lib/enums/resume-revision";
 import { StatusTone } from "@/lib/enums/status";
 import { cn } from "@/lib/helpers/common/cn";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
-import { StatePill } from "@/shared-components/state-pill";
+import { StatusDot } from "@/shared-components/status-dot";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -159,10 +158,10 @@ export function KitStatusLabelsSection() {
         </div>
       </div>
       <StatusDomainRow
-        domainName="Lead"
-        values={Object.values(LeadStatus)}
-        tones={LEAD_STATUS_TONES}
-        labels={LEAD_STATUS_LABELS}
+        domainName="Candidate"
+        values={Object.values(RoleCandidateStatus)}
+        tones={ROLE_CANDIDATE_STATUS_TONES}
+        labels={ROLE_CANDIDATE_STATUS_LABELS}
       />
       <StatusDomainRow
         domainName="Role"
@@ -190,9 +189,9 @@ export function KitStatusLabelsSection() {
       />
       <StatusDomainRow
         domainName="Assessment brief"
-        values={Object.values(AssessmentBriefStatus)}
-        tones={ASSESSMENT_BRIEF_STATUS_TONES}
-        labels={ASSESSMENT_BRIEF_STATUS_LABELS}
+        values={Object.values(RoleAssessmentStatus)}
+        tones={ROLE_ASSESSMENT_STATUS_TONES}
+        labels={ROLE_ASSESSMENT_STATUS_LABELS}
       />
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">Pull request state</span>
@@ -231,14 +230,13 @@ export function KitStatusLabelsSection() {
   );
 }
 
-/** StatePill in each of its four tones, one with a leading icon. */
-export function KitStatePillsSection() {
+/** StatusDot in each of the five tones, as a page header's meta line draws it. */
+export function KitStatusDotsSection() {
   return (
-    <div className="flex flex-wrap gap-2">
-      <StatePill tone={StatusTone.Green} label="Active" />
-      <StatePill tone={StatusTone.Purple} label="Hired" icon={CheckCircle} />
-      <StatePill tone={StatusTone.Red} label="Rejected" />
-      <StatePill tone={StatusTone.Gray} label="Withdrawn" />
+    <div className="flex flex-wrap gap-4 text-sm">
+      {COLOR_RULE_EXAMPLES.map(({ tone, label }) => (
+        <StatusDot key={label} tone={tone} label={label} />
+      ))}
     </div>
   );
 }

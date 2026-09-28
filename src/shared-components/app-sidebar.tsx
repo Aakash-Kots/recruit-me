@@ -42,7 +42,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from "@/shadcn-components/sidebar";
 import { BorderBeam } from "@/shadcn-components/border-beam";
@@ -325,8 +324,6 @@ export function AppSidebar(props: AppSidebarProps) {
           />
         )}
       </SidebarFooter>
-
-      <SidebarRail />
     </Sidebar>
   );
 }

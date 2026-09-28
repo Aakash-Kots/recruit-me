@@ -1,5 +1,4 @@
 import type {
-  AssessmentBriefStatus,
   AssessmentClockState,
   AssessmentCollectionReason,
   AssessmentDeadlineJob,
@@ -12,8 +11,11 @@ import type {
   AssessmentTimeWindowKind,
   BriefCohortSegment,
   BriefFunnelOutcome,
+  BriefReadinessCheck,
+  BriefSection,
   CheckRunConclusion,
   CheckRunStatus,
+  DashboardAudience,
   PullRequestCiVerdict,
   PullRequestReviewState,
   PullRequestSizeBucket,
@@ -26,6 +28,7 @@ import type {
   BriefEvalDistributions,
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import type { StatusTone } from "@/lib/enums/status";
 import type {
   AvailableWorkbenchDisclosure,
@@ -54,44 +57,6 @@ export type TemplateRepositoryCheck = {
   defaultBranch: string;
 };
 
-// Content only: how it is given out (format, time budget, environment, evals)
-// belongs to each role that hosts it.
-/** One brief as the list page renders it. */
-export type AssessmentBriefSummary = {
-  id: string;
-  title: string;
-  status: AssessmentBriefStatus;
-  stackTags: string[];
-  templateRepositoryFullName: string | null;
-  version: number;
-  /** Null until the brief has been issued at least once; editing then versions. */
-  firstIssuedAt: Date | null;
-  updatedAt: Date;
-};
-
-/** How many assessments a brief has been sent as, and how many of those are still live. */
-export type AssessmentBriefIssueCounts = {
-  issuedCount: number;
-  /** Not yet in a terminal status, matching the Live tab of the issued list. */
-  liveCount: number;
-};
-
-/** One brief as the workspace brief list renders it. */
-export type AssessmentBriefListItem = AssessmentBriefSummary &
-  AssessmentBriefIssueCounts;
-
-/** The counts shown on the Assessments section's Issued and Briefs tabs. */
-export type AssessmentTabCounts = {
-  issuedCount: number;
-  briefCount: number;
-};
-
-/** Everything the brief editor and the candidate preview read. */
-export type AssessmentBriefDetail = {
-  brief: AssessmentBriefSummary;
-  body: string;
-};
-
 // The six milestone timestamps, exactly the set the disclosure promises the
 // company can see. Null until the milestone is reached.
 /** When each stage of an assessment happened. */
@@ -112,17 +77,16 @@ export type AssessmentRepositoryView = {
   status: AssessmentRepositoryStatus;
 };
 
-/** One assessment as the business list and lead timeline render it. */
+/** One assessment as the business list and role candidate timeline render it. */
 export type AssessmentSummary = {
   id: string;
-  leadId: string;
+  roleCandidateId: string;
   status: AssessmentStatus;
-  briefId: string;
   /** The role assessment this attempt was issued from. */
   roleAssessmentId: string;
   briefTitle: string;
-  /** The brief version pinned when the assessment was issued. */
-  briefVersion: number;
+  /** The role assessment version pinned when the attempt was issued. */
+  roleAssessmentVersion: number;
   /** The role assessment's time budget, so active time can be read against it. */
   expectedHours: number;
   candidateName: string;
@@ -146,13 +110,13 @@ export type AssessmentSummary = {
 /** Everything the business assessment detail page reads. */
 export type AssessmentBusinessDetail = {
   id: string;
-  leadId: string;
+  roleCandidateId: string;
   candidateProfileId: string;
   status: AssessmentStatus;
-  briefId: string;
+  roleAssessmentId: string;
   briefTitle: string;
-  briefVersion: number;
-  /** The role assessment's time budget, or null when the brief row is gone. */
+  roleAssessmentVersion: number;
+  /** The role assessment's time budget, or null when its row is gone. */
   expectedHours: number | null;
   candidateName: string;
   candidateImage: string | null;
@@ -179,7 +143,7 @@ export type AssessmentBusinessDetail = {
   invitation: AssessmentInvitationView | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** The role the lead sits in. */
+  /** The role the role candidate sits in. */
   roleId: string;
   roleName: string;
 };
@@ -337,7 +301,7 @@ export type AssessmentCandidateSummary = {
   invitedAt: Date;
 };
 
-// Never carries anything from the workspace side: not the lead, the stage,
+// Never carries anything from the workspace side: not the role candidate, the stage,
 // notes, or any score.
 /** Everything the candidate assessment page reads. */
 export type AssessmentCandidateDetail = {
@@ -838,6 +802,45 @@ export type BriefEditorDraft = {
   templateRepositoryFullName: string;
 };
 
+/** A canonical brief section's heading and the guidance shown while writing it. */
+export type BriefSectionDefinition = {
+  section: BriefSection;
+  heading: string;
+  placeholder: string;
+  tip: string;
+};
+
+// Whitespace around the text is kept apart from it, so an edited section can be
+// written back without disturbing the spacing the rest of the body was saved with.
+/** One `##` block of a brief body, holding exactly the characters it was split from. */
+export type BriefSectionBlock = {
+  headingLine: string | null;
+  heading: string | null;
+  section: BriefSection | null;
+  leading: string;
+  text: string;
+  trailing: string;
+};
+
+/** Where to put a canonical section the body does not have yet. */
+export type InsertBriefSectionInput = {
+  blocks: readonly BriefSectionBlock[];
+  section: BriefSection;
+};
+
+/** What a brief's readiness checklist is judged from. */
+export type AssessBriefReadinessInput = {
+  title: string;
+  body: string;
+};
+
+/** One advisory checklist item for a brief. */
+export type BriefReadinessItem = {
+  check: BriefReadinessCheck;
+  label: string;
+  isMet: boolean;
+};
+
 // Numbers stay as typed strings, the way the inputs hold them, so a cleared
 // field reads as a change rather than as zero.
 /** A role assessment's settings as the settings fields hold them before saving. */
@@ -855,7 +858,7 @@ export type RoleAssessmentSettingsDraft = {
 /* Brief cohort insights types */
 // /////////////////////////////////////////////
 
-/** A brief's assessments, and the instant a lapsed invitation is judged at. */
+/** A role assessment's attempts, and the instant a lapsed invitation is judged at. */
 export type BucketCohortFunnelInput = {
   assessments: readonly AssessmentSummary[];
   now: Date;
@@ -920,10 +923,11 @@ export type BriefInsightsUrlState = {
   sort: BriefCohortSort;
 };
 
-/** Everything a brief's Insights tab reads, for one version or all of them. */
+/** Everything a role assessment's Insights tab reads, for one version or all of them. */
 export type BriefCohortInsights = {
-  brief: AssessmentBriefSummary;
-  /** Every version the brief was issued at, oldest first, whatever version is in view. */
+  roleAssessment: RoleAssessmentSummary;
+  roleName: string;
+  /** Every version the role assessment was issued at, oldest first, whatever version is in view. */
   versions: BriefVersionOption[];
   /** The version in view, or null for all versions. */
   version: number | null;
@@ -934,4 +938,11 @@ export type BriefCohortInsights = {
   collectedRows: BriefCohortRow[];
   inProgress: AssessmentSummary[];
   didNotFinish: AssessmentSummary[];
+};
+
+/** What a page header needs to fold an assessment's status and lateness into one dot. */
+export type DescribeAssessmentHeaderStatusInput = {
+  status: AssessmentStatus;
+  isOverdue: boolean;
+  audience: DashboardAudience;
 };

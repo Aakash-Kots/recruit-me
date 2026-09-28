@@ -1,32 +1,38 @@
 "use client";
 
 import type { Icon } from "@phosphor-icons/react";
-import { ArrowDown, ArrowUp, ClipboardText, Plus, Trash, Warning } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, ClipboardText, Plus, Trash } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveWorkspaceRoleAssessmentOrder } from "@/app/org/[orgSlug]/actions";
 import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
-  ASSESSMENT_BRIEF_STATUS_TONES,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
-import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
-import { AssessmentBriefStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
-import { StatusTone } from "@/lib/enums/status";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
-import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AssessmentBriefSummary } from "@/lib/types/assessments";
+import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shadcn-components/alert-dialog";
 import { Button } from "@/shadcn-components/button";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/shadcn-components/tooltip";
-import { AlertBanner } from "@/shared-components/alert-banner";
 import { EmptyState } from "@/shared-components/empty-state";
 import {
   ListBox,
@@ -48,8 +54,6 @@ type RoleAssessmentsEditableProps = {
   roleId: string;
   /** The role's active assessments in its order. */
   roleAssessments: RoleAssessmentSummary[];
-  /** Non-archived briefs the role does not give out. */
-  availableBriefs: AssessmentBriefSummary[];
 };
 
 type RoleAssessmentsReadOnlyProps = {
@@ -71,7 +75,6 @@ type RoleAssessmentRowSummaryProps = {
 type RoleAssessmentRowFieldsProps = RoleAssessmentRowSummaryProps & {
   isFirst: boolean;
   isLast: boolean;
-  isBusy: boolean;
   onMove: (offset: number) => void;
   onRemove: () => void;
 };
@@ -82,6 +85,41 @@ type RowIconButtonProps = {
   isDisabled: boolean;
   onClick: () => void;
 };
+
+type RemoveRoleAssessmentDialogProps = {
+  /** The assessment awaiting confirmation, or null when the dialog is closed. */
+  roleAssessment: RoleAssessmentSummary | null;
+  onCancel: () => void;
+  onConfirm: (roleAssessment: RoleAssessmentSummary) => void;
+};
+
+type SwapRoleAssessmentsInput = {
+  rows: RoleAssessmentSummary[];
+  index: number;
+  offset: number;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** The rows with the one at `index` swapped with its neighbour `offset` away, or unchanged at an edge. */
+function swapRoleAssessments({
+  rows,
+  index,
+  offset,
+}: SwapRoleAssessmentsInput): RoleAssessmentSummary[] {
+  const target = index + offset;
+  const moving = rows[index];
+  const displaced = rows[target];
+  if (!moving || !displaced) return rows;
+
+  return rows.map((row, position) => {
+    if (position === index) return displaced;
+    if (position === target) return moving;
+    return row;
+  });
+}
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -115,15 +153,12 @@ function RowIconButton({
   );
 }
 
-// A brief archived after it was added stays on the role until removed, so its
-// status is called out: it shows in the grid but can no longer be sent.
+// A draft is called out: it shows on the role page but can't be sent until published.
 function RoleAssessmentRowSummary({
   orgSlug,
   roleAssessment,
   position,
 }: RoleAssessmentRowSummaryProps) {
-  const { brief } = roleAssessment;
-
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <span className="text-muted-foreground w-5 shrink-0 text-right font-mono text-xs">
@@ -132,15 +167,19 @@ function RoleAssessmentRowSummary({
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={buildOrgBriefRoute({ slug: orgSlug, briefId: brief.id })}
+            href={buildOrgRoleAssessmentRoute({
+              slug: orgSlug,
+              roleId: roleAssessment.roleId,
+              roleAssessmentId: roleAssessment.id,
+            })}
             className="focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-[3px]"
           >
-            {brief.title}
+            {roleAssessment.title}
           </Link>
-          {brief.status === AssessmentBriefStatus.Active ? null : (
+          {roleAssessment.status === RoleAssessmentStatus.Active ? null : (
             <StatusLabel
-              tone={ASSESSMENT_BRIEF_STATUS_TONES[brief.status]}
-              label={ASSESSMENT_BRIEF_STATUS_LABELS[brief.status]}
+              tone={ROLE_ASSESSMENT_STATUS_TONES[roleAssessment.status]}
+              label={ROLE_ASSESSMENT_STATUS_LABELS[roleAssessment.status]}
             />
           )}
         </div>
@@ -155,7 +194,6 @@ function RoleAssessmentRowSummary({
 function RoleAssessmentRowFields({
   isFirst,
   isLast,
-  isBusy,
   onMove,
   onRemove,
   ...summary
@@ -167,23 +205,65 @@ function RoleAssessmentRowFields({
         <RowIconButton
           label="Move assessment earlier"
           icon={ArrowUp}
-          isDisabled={isBusy || isFirst}
+          isDisabled={isFirst}
           onClick={() => onMove(-1)}
         />
         <RowIconButton
           label="Move assessment later"
           icon={ArrowDown}
-          isDisabled={isBusy || isLast}
+          isDisabled={isLast}
           onClick={() => onMove(1)}
         />
         <RowIconButton
           label="Remove from role"
           icon={Trash}
-          isDisabled={isBusy}
+          isDisabled={false}
           onClick={onRemove}
         />
       </div>
     </ListBoxRow>
+  );
+}
+
+// Taking one off can't be undone from here: one that was never sent is deleted
+// along with its brief, so the removal is confirmed first.
+function RemoveRoleAssessmentDialog({
+  roleAssessment,
+  onCancel,
+  onConfirm,
+}: RemoveRoleAssessmentDialogProps) {
+  return (
+    <AlertDialog
+      open={roleAssessment !== null}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onCancel();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Remove {roleAssessment?.title ?? "this assessment"}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            If anyone has been sent it, it is archived and their attempts keep
+            their column on the role page. Otherwise it is deleted, brief and
+            all.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            className="cursor-pointer"
+            onClick={() => {
+              if (roleAssessment !== null) onConfirm(roleAssessment);
+            }}
+          >
+            Remove
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -232,65 +312,34 @@ function RoleAssessmentsReadOnly({
   );
 }
 
-// Adding goes through the dialog, which saves straight away and refreshes the
-// page; the fresh list then replaces any unsaved reorder or removal here.
-/** Edits the order of a role's assessments and which it keeps, saved in one go. */
+// Each move or removal saves the whole new order at once; adding goes through
+// the dialog, which saves straight away and refreshes the page.
+/** Edits the order of a role's assessments and which it keeps, saving each change as it is made. */
 function RoleAssessmentsEditable({
   orgSlug,
   organizationId,
   roleId,
   roleAssessments,
-  availableBriefs,
 }: RoleAssessmentsEditableProps) {
-  const router = useRouter();
-  const [rows, setRows] = useState<RoleAssessmentSummary[]>(roleAssessments);
-  const [serverRows, setServerRows] = useState(roleAssessments);
-  if (serverRows !== roleAssessments) {
-    setServerRows(roleAssessments);
-    setRows(roleAssessments);
-  }
-  const [isBusy, setIsBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { state: rows, commit, isPending } = useOptimisticAction(roleAssessments);
+  const [pendingRemoval, setPendingRemoval] =
+    useState<RoleAssessmentSummary | null>(null);
 
-  const isDirty =
-    rows.map((row) => row.id).join() !==
-    roleAssessments.map((roleAssessment) => roleAssessment.id).join();
-
-  function handleMove(index: number, offset: number) {
-    const target = index + offset;
-    const moving = rows[index];
-    const displaced = rows[target];
-    if (!moving || !displaced) return;
-
-    setRows(
-      rows.map((row, position) => {
-        if (position === index) return displaced;
-        if (position === target) return moving;
-        return row;
-      }),
-    );
+  function saveRows(nextRows: RoleAssessmentSummary[]) {
+    commit({
+      apply: () => nextRows,
+      action: () =>
+        saveWorkspaceRoleAssessmentOrder({
+          organizationId,
+          roleId,
+          roleAssessmentIds: nextRows.map((row) => row.id),
+        }),
+    });
   }
 
-  async function handleSave() {
-    setIsBusy(true);
-    setErrorMessage(null);
-
-    try {
-      const result = await saveWorkspaceRoleAssessmentOrder({
-        organizationId,
-        roleId,
-        roleAssessmentIds: rows.map((row) => row.id),
-      });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsBusy(false);
-    }
+  function handleConfirmRemoval(removed: RoleAssessmentSummary) {
+    setPendingRemoval(null);
+    saveRows(rows.filter((row) => row.id !== removed.id));
   }
 
   return (
@@ -313,34 +362,31 @@ function RoleAssessmentsEditable({
               position={index + 1}
               isFirst={index === 0}
               isLast={index === rows.length - 1}
-              isBusy={isBusy}
-              onMove={(offset) => handleMove(index, offset)}
-              onRemove={() => setRows(rows.filter((entry) => entry.id !== row.id))}
+              onMove={(offset) =>
+                saveRows(swapRoleAssessments({ rows, index, offset }))
+              }
+              onRemove={() => setPendingRemoval(row)}
             />
           ))}
         </ListBoxRows>
       )}
 
-      {errorMessage === null ? null : (
-        <div className="border-border border-t p-4">
-          <AlertBanner tone={StatusTone.Red} icon={Warning}>
-            {errorMessage}
-          </AlertBanner>
-        </div>
-      )}
+      <RemoveRoleAssessmentDialog
+        roleAssessment={pendingRemoval}
+        onCancel={() => setPendingRemoval(null)}
+        onConfirm={handleConfirmRemoval}
+      />
 
       <ListBoxFooter>
         <AddRoleAssessmentDialog
           organizationId={organizationId}
           orgSlug={orgSlug}
           roleId={roleId}
-          availableBriefs={availableBriefs}
           trigger={
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={isBusy || isDirty}
               className="cursor-pointer"
             >
               <Plus aria-hidden />
@@ -348,15 +394,9 @@ function RoleAssessmentsEditable({
             </Button>
           }
         />
-        <Button
-          type="button"
-          size="sm"
-          disabled={isBusy || !isDirty}
-          className="ml-auto cursor-pointer"
-          onClick={handleSave}
-        >
-          {isBusy ? "Saving…" : "Save assessments"}
-        </Button>
+        {isPending ? (
+          <span className="text-muted-foreground ml-auto text-sm">Saving…</span>
+        ) : null}
       </ListBoxFooter>
     </ListBox>
   );

@@ -101,7 +101,7 @@ export function supportsIterativeScan(): Promise<boolean> {
 }
 
 // Shared by search, which then filters these down to the claims one query is
-// asking about, and by the lead page, which shows every one of them.
+// asking about, and by the role candidate page, which shows every one of them.
 /** Every adjudicated verdict on these people, narrowed to the enums. */
 export async function readAdjudicatedClaimVerdicts({
   candidateProfileIds,

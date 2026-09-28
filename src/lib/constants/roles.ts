@@ -1,11 +1,10 @@
 import {
-  RoleLeadFilterKey,
+  RoleCandidateFilterKey,
   RoleCategory,
   RoleStatus,
 } from "@/lib/enums/roles";
 import { StatusTone } from "@/lib/enums/status";
 import type { RoleCategoryKeywords } from "@/lib/types/roles";
-import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -16,6 +15,9 @@ export const ROLE_NAME_MAX_CHARACTERS = 80;
 
 /** Longest role description accepted, in characters. */
 export const ROLE_DESCRIPTION_MAX_CHARACTERS = 500;
+
+/** Path segment under one role's page that its assessments' editors nest beneath. */
+export const ROLE_ASSESSMENTS_PATH_SEGMENT = "assessments";
 
 /** Display copy for each role category. */
 export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
@@ -158,11 +160,11 @@ export const ROLE_STATUS_LABELS: Record<RoleStatus, string> = {
   [RoleStatus.Closed]: "Closed",
 };
 
-/** Colour of each role status; pill-safe, since the role page heads with it. */
-export const ROLE_STATUS_TONES: Record<RoleStatus, StatePillTone> = {
+/** Colour of each role status. */
+export const ROLE_STATUS_TONES: Record<RoleStatus, StatusTone> = {
   [RoleStatus.Open]: StatusTone.Green,
   [RoleStatus.Closed]: StatusTone.Purple,
 };
 
 /** Qualifier keys the role filter box parses, in the order they are written back out. */
-export const ROLE_LEAD_FILTER_KEYS: readonly RoleLeadFilterKey[] = Object.values(RoleLeadFilterKey);
+export const ROLE_CANDIDATE_FILTER_KEYS: readonly RoleCandidateFilterKey[] = Object.values(RoleCandidateFilterKey);

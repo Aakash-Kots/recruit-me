@@ -37,12 +37,11 @@ export function buildAssessment({
 }: BuildAssessmentInput): AssessmentSummary {
   return {
     id,
-    leadId: "lead-1",
+    roleCandidateId: "role-candidate-1",
     status,
-    briefId: "brief-1",
     roleAssessmentId: "role-assessment-1",
     briefTitle: "Rate limiter",
-    briefVersion: 1,
+    roleAssessmentVersion: 1,
     expectedHours: 4,
     candidateName: `Candidate ${id}`,
     environment: AssessmentEnvironment.Local,

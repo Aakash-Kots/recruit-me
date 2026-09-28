@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/shadcn-components/card";
 import { PdfDocumentView } from "@/shared-components/pdf-document-view";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -76,7 +77,7 @@ export function RevisionPreviewFrame({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
+          <PrimaryCtaButton
             type="button"
             className="w-fit cursor-pointer"
             disabled={previewUrl === null || isApplying}
@@ -88,7 +89,7 @@ export function RevisionPreviewFrame({
               <CheckCircle weight="fill" />
             )}
             {isApplying ? "Setting as current…" : "Set as current"}
-          </Button>
+          </PrimaryCtaButton>
 
           <Button
             type="button"

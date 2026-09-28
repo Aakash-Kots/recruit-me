@@ -6,7 +6,7 @@ import type { ToPreviewOriginInput } from "@/lib/types/workbench";
 // /////////////////////////////////////////////
 
 // The proxy port is what E2B must forward for the dev server to see a localhost
-// Host, so it leads; the raw port is only linked when no proxy was allocated.
+// Host, so it role candidates; the raw port is only linked when no proxy was allocated.
 /** Substitute the proxy port (or the raw port) into the provider's origin template. */
 export function toPreviewOrigin({
   template,

@@ -2,9 +2,9 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// Mirrors the `assessment_brief_status` pgEnum in schema.ts.
-/** Whether a brief can be issued to a candidate. */
-export enum AssessmentBriefStatus {
+// Mirrors the `role_assessment_status` pgEnum in schema.ts.
+/** Whether a role assessment can be sent to a candidate. */
+export enum RoleAssessmentStatus {
   Draft = "draft",
   Active = "active",
   Archived = "archived",
@@ -117,6 +117,14 @@ export enum AssessmentFormat {
   Timed = "timed",
 }
 
+/** The screens of the assessment setup dialog, in the order they are walked through. */
+export enum AssessmentSetupStep {
+  Format = "format",
+  Timing = "timing",
+  Environment = "environment",
+  Evals = "evals",
+}
+
 // Mirrors the `assessment_collection_reason` pgEnum in schema.ts.
 /** Who collected a submission: the candidate's own submit, or the deadline job at time-up. */
 export enum AssessmentCollectionReason {
@@ -161,7 +169,9 @@ export enum DashboardAudience {
 // Mirrors the `assessment_invitation_resolution` pgEnum in schema.ts.
 /** How an invitation's recipient became this candidate's user. */
 export enum AssessmentInvitationResolution {
-  Lead = "lead",
+  RoleCandidate = "role_candidate",
+  EmailUser = "email_user",
+  EmailGuest = "email_guest",
 }
 
 // TS-only: derived from an assessment's status and its two deadlines, never stored.
@@ -261,8 +271,8 @@ export enum BriefCohortSegment {
   DidNotFinish = "did_not_finish",
 }
 
-/** Sub-pages nested under one brief, as the last path segment of each. */
-export enum BriefView {
+/** Sub-pages nested under one role assessment, as the last path segment of each. */
+export enum RoleAssessmentView {
   Insights = "insights",
 }
 
@@ -281,12 +291,49 @@ export enum IssueAssessmentTrigger {
   Primary = "primary",
   Outline = "outline",
   Inline = "inline",
+  HeaderIcon = "header_icon",
 }
 
-// TS-only: a lead already exists on the lead and person pages and the grid;
+// TS-only: a role candidate already exists on the role candidate and person pages and the grid;
 // from search the role may not hold the candidate yet.
-/** What an assessment is issued against: an existing lead, or a role and candidate. */
+/** What an assessment is issued against: an existing role candidate, or a role and candidate. */
 export enum IssueAssessmentTargetKind {
-  Lead = "lead",
+  RoleCandidate = "role_candidate",
   Role = "role",
+}
+
+// TS-only: the canonical `##` sections a brief body is written in. The body stays
+// one Markdown string; these name the headings the editor and copilot write.
+/** One canonical section of a brief body. */
+export enum BriefSection {
+  WhatToBuild = "what_to_build",
+  OutOfScope = "out_of_scope",
+  WhatToSubmit = "what_to_submit",
+  WhatWeLookAt = "what_we_look_at",
+}
+
+// TS-only: advisory, never a gate. Only an empty body blocks making a brief active.
+/** One item on a brief's readiness checklist. */
+export enum BriefReadinessCheck {
+  Title = "title",
+  WhatToBuild = "what_to_build",
+  WhatToSubmit = "what_to_submit",
+  WhatWeLookAt = "what_we_look_at",
+}
+
+// TS-only: how a never-issued brief's autosave is going.
+/** Where a brief's autosave stands. */
+export enum BriefAutosaveStatus {
+  Idle = "idle",
+  Pending = "pending",
+  Saving = "saving",
+  Saved = "saved",
+  Failed = "failed",
+}
+
+// TS-only: whether candidates start from an empty repository or a template.
+/** What a brief's provisioned repository starts from. */
+export enum BriefRepositorySource {
+  Blank = "blank",
+  Template = "template",
 }

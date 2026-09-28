@@ -5,7 +5,7 @@ import { addDays } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
-  issueLeadAssessment,
+  issueRoleCandidateAssessment,
   sendSearchAssessment,
 } from "@/app/org/[orgSlug]/actions";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
@@ -21,12 +21,13 @@ import {
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
-import type { IssueAssessmentLeadOption } from "@/lib/types/candidates";
-import type { SearchAssessmentSent } from "@/lib/types/leads";
+import type { IssueAssessmentRoleCandidateOption } from "@/lib/types/candidates";
+import type { SearchAssessmentSent } from "@/lib/types/role-candidates";
 import type {
   RoleAssessmentSummary,
   SendAssessmentRoleOption,
@@ -44,6 +45,8 @@ import {
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Select,
   SelectContent,
@@ -59,14 +62,14 @@ import {
 type IssueAssessmentFormBaseProps = {
   organizationId: string;
   trigger: IssueAssessmentTrigger;
-  /** Preselects an assessment by its brief, as a grid cell does for its own column. */
-  initialBriefId?: string;
+  /** Preselects an assessment, as a grid cell does for its own column. */
+  initialRoleAssessmentId?: string;
 };
 
-type IssueToLeadProps = IssueAssessmentFormBaseProps & {
-  targetKind: IssueAssessmentTargetKind.Lead;
-  /** The candidate's active leads; the first is chosen unless the sender picks another. */
-  leads: IssueAssessmentLeadOption[];
+type IssueToRoleCandidateProps = IssueAssessmentFormBaseProps & {
+  targetKind: IssueAssessmentTargetKind.RoleCandidate;
+  /** The candidate's active role candidates; the first is chosen unless the sender picks another. */
+  roleCandidates: IssueAssessmentRoleCandidateOption[];
 };
 
 type SendToRoleProps = IssueAssessmentFormBaseProps & {
@@ -74,13 +77,13 @@ type SendToRoleProps = IssueAssessmentFormBaseProps & {
   candidateProfileId: string;
   /** Open roles; the first is chosen unless the sender picks another. */
   roles: SendAssessmentRoleOption[];
-  /** Called with the lead the assessment went to, which may have just been created. */
+  /** Called with the role candidate the assessment went to, which may have just been created. */
   onSent: (sent: SearchAssessmentSent) => void;
 };
 
-type IssueAssessmentFormProps = IssueToLeadProps | SendToRoleProps;
+type IssueAssessmentFormProps = IssueToRoleCandidateProps | SendToRoleProps;
 
-/** A lead or a role, normalised so the pickers treat both alike. */
+/** A role candidate or a role, normalised so the pickers treat both alike. */
 type IssueAssessmentTargetOption = {
   id: string;
   roleName: string;
@@ -115,6 +118,7 @@ const TRIGGER_LABELS: Record<IssueAssessmentTrigger, string> = {
   [IssueAssessmentTrigger.Primary]: "Issue assessment",
   [IssueAssessmentTrigger.Outline]: "Send assessment",
   [IssueAssessmentTrigger.Inline]: "Send",
+  [IssueAssessmentTrigger.HeaderIcon]: "Issue assessment",
 };
 
 // /////////////////////////////////////////////
@@ -127,11 +131,11 @@ function toTargetOptions(
   props: IssueAssessmentFormProps,
 ): IssueAssessmentTargetOption[] {
   const options =
-    props.targetKind === IssueAssessmentTargetKind.Lead
-      ? props.leads.map((lead) => ({
-          id: lead.leadId,
-          roleName: lead.roleName,
-          roleAssessments: lead.roleAssessments,
+    props.targetKind === IssueAssessmentTargetKind.RoleCandidate
+      ? props.roleCandidates.map((roleCandidate) => ({
+          id: roleCandidate.roleCandidateId,
+          roleName: roleCandidate.roleName,
+          roleAssessments: roleCandidate.roleAssessments,
         }))
       : props.roles.map((role) => ({
           id: role.id,
@@ -147,6 +151,18 @@ function toTargetOptions(
 
 /** The control that opens the dialog, weighted for where it sits. */
 function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps) {
+  if (trigger === IssueAssessmentTrigger.HeaderIcon) {
+    return (
+      <GlassIconButton
+        {...props}
+        variant={GlassIconButtonVariant.Primary}
+        label={TRIGGER_LABELS[trigger]}
+      >
+        <PaperPlaneTilt aria-hidden />
+      </GlassIconButton>
+    );
+  }
+
   if (trigger === IssueAssessmentTrigger.Inline) {
     return (
       <Button {...props} type="button" variant="ghost" size="xs" className="cursor-pointer">
@@ -156,17 +172,26 @@ function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps
     );
   }
 
+  if (trigger === IssueAssessmentTrigger.Outline) {
+    return (
+      <Button
+        {...props}
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit cursor-pointer"
+      >
+        <PaperPlaneTilt aria-hidden />
+        {TRIGGER_LABELS[trigger]}
+      </Button>
+    );
+  }
+
   return (
-    <Button
-      {...props}
-      type="button"
-      variant={trigger === IssueAssessmentTrigger.Outline ? "outline" : "default"}
-      size={trigger === IssueAssessmentTrigger.Outline ? "sm" : "default"}
-      className="w-fit cursor-pointer"
-    >
+    <PrimaryCtaButton {...props} type="button" className="w-fit cursor-pointer">
       <PaperPlaneTilt aria-hidden />
       {TRIGGER_LABELS[trigger]}
-    </Button>
+    </PrimaryCtaButton>
   );
 }
 
@@ -224,13 +249,13 @@ function StartByPreview({
 // one has none. The role picker only shows when there is more than one to pick.
 /** Send one of a role's assessments to a candidate, opening a dialog to pick which. */
 export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
-  const { organizationId, trigger, initialBriefId = "" } = props;
+  const { organizationId, trigger, initialRoleAssessmentId = "" } = props;
   const router = useRouter();
   const timeZone = useLocalTimeZone();
   const targets = toTargetOptions(props);
   const [isOpen, setIsOpen] = useState(false);
   const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
-  const [briefId, setBriefId] = useState(initialBriefId);
+  const [roleAssessmentId, setRoleAssessmentId] = useState(initialRoleAssessmentId);
   const [dueAtLocal, setDueAtLocal] = useState("");
   const [invitationExpiresAtLocal, setInvitationExpiresAtLocal] = useState("");
   const [invitationMinLocal, setInvitationMinLocal] = useState("");
@@ -242,7 +267,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   const roleAssessments =
     targets.find((target) => target.id === targetId)?.roleAssessments ?? [];
   const selectedSettings = roleAssessments.find(
-    (entry) => entry.brief.id === briefId,
+    (entry) => entry.id === roleAssessmentId,
   )?.settings;
   const timedLimitMinutes =
     selectedSettings?.format === AssessmentFormat.Timed
@@ -273,14 +298,14 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   // An assessment picked for one role may not be on the next, so the pick resets.
   function handleTargetChange(nextTargetId: string) {
     setTargetId(nextTargetId);
-    setBriefId("");
+    setRoleAssessmentId("");
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (
       targetId === "" ||
-      briefId === "" ||
+      roleAssessmentId === "" ||
       invitationExpiresAtLocal === "" ||
       timeZone === null
     ) {
@@ -292,7 +317,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
 
     const deadlines = {
       organizationId,
-      briefId,
+      roleAssessmentId,
       dueAt:
         timedLimitMinutes !== null || dueAtLocal === ""
           ? null
@@ -304,8 +329,8 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
     // The action rejects, rather than returning !ok, when the request never
     // reaches the server; without the catch the button would stay "Issuing…".
     try {
-      if (props.targetKind === IssueAssessmentTargetKind.Lead) {
-        const result = await issueLeadAssessment({ ...deadlines, leadId: targetId });
+      if (props.targetKind === IssueAssessmentTargetKind.RoleCandidate) {
+        const result = await issueRoleCandidateAssessment({ ...deadlines, roleCandidateId: targetId });
         if (!result.ok) {
           setErrorMessage(result.error.message);
           return;
@@ -314,7 +339,6 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
       } else {
         const result = await sendSearchAssessment({
           ...deadlines,
-          roleId: targetId,
           candidateProfileId: props.candidateProfileId,
         });
         if (!result.ok) {
@@ -331,7 +355,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
     }
 
     setIsOpen(false);
-    setBriefId(initialBriefId);
+    setRoleAssessmentId(initialRoleAssessmentId);
     setDueAtLocal("");
     setInvitationExpiresAtLocal("");
     setInvitationMinLocal("");
@@ -341,7 +365,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
   if (targets.length === 0) {
     return (
       <p className="text-muted-foreground text-sm text-pretty">
-        Add an assessment with an active brief to the role to issue one.
+        Add an active assessment to the role to issue one.
       </p>
     );
   }
@@ -357,7 +381,7 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           <DialogHeader>
             <DialogTitle>Issue an assessment</DialogTitle>
             <DialogDescription>
-              The candidate is invited to build the brief. A private repository
+              The candidate is invited to build the assessment. A private repository
               is created once they accept.
             </DialogDescription>
           </DialogHeader>
@@ -385,19 +409,19 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           ) : null}
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-brief">Assessment</Label>
-            <Select value={briefId} onValueChange={setBriefId}>
-              <SelectTrigger id="assessment-brief" className="cursor-pointer">
+            <Label htmlFor="assessment-role-assessment">Assessment</Label>
+            <Select value={roleAssessmentId} onValueChange={setRoleAssessmentId}>
+              <SelectTrigger id="assessment-role-assessment" className="cursor-pointer">
                 <SelectValue placeholder="Choose an assessment" />
               </SelectTrigger>
               <SelectContent>
                 {roleAssessments.map((entry) => (
                   <SelectItem
                     key={entry.id}
-                    value={entry.brief.id}
+                    value={entry.id}
                     className="cursor-pointer"
                   >
-                    {entry.brief.title}
+                    {entry.title}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -466,19 +490,19 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
           )}
 
           <DialogFooter>
-            <Button
+            <PrimaryCtaButton
               type="submit"
               className="cursor-pointer"
               disabled={
                 isSubmitting ||
                 targetId === "" ||
-                briefId === "" ||
+                roleAssessmentId === "" ||
                 invitationExpiresAtLocal === "" ||
                 timeZone === null
               }
             >
               {isSubmitting ? "Issuing…" : "Issue assessment"}
-            </Button>
+            </PrimaryCtaButton>
           </DialogFooter>
         </form>
       </DialogContent>

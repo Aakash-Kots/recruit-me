@@ -24,7 +24,7 @@ const styles = {
     fontSize: "14px",
     fontWeight: 600,
     padding: "12px 20px",
-    borderRadius: "6px",
+    borderRadius: "9999px",
     textDecoration: "none",
   },
   fallback: {

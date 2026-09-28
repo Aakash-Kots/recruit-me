@@ -20,6 +20,7 @@ import {
 } from "@/shared-components/list-box";
 import { MetricTile } from "@/shared-components/metric-tile";
 import { MetricTileGrid } from "@/shared-components/metric-tile-grid";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { SkeletonRows } from "@/shared-components/skeleton-rows";
 import { StatusLabel } from "@/shared-components/status-label";
 import { UserAvatar } from "@/shared-components/user-avatar";
@@ -29,7 +30,7 @@ import { UserAvatar } from "@/shared-components/user-avatar";
 // /////////////////////////////////////////////
 
 /** Which client-side tab the button-tabs ListBox example is showing. */
-enum KitLeadsTabView {
+enum KitRoleCandidatesTabView {
   Active = "active",
   Closed = "closed",
 }
@@ -38,7 +39,7 @@ enum KitLeadsTabView {
 /* Types */
 // /////////////////////////////////////////////
 
-type KitLeadRowFixture = {
+type KitRoleCandidateRowFixture = {
   name: string;
   role: string;
   meta: string;
@@ -46,27 +47,27 @@ type KitLeadRowFixture = {
   label: string;
 };
 
-type KitLeadListRowsProps = {
-  rows: readonly KitLeadRowFixture[];
+type KitRoleCandidateListRowsProps = {
+  rows: readonly KitRoleCandidateRowFixture[];
 };
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-const KIT_LEAD_ROWS: readonly KitLeadRowFixture[] = [
+const KIT_ROLE_CANDIDATE_ROWS: readonly KitRoleCandidateRowFixture[] = [
   { name: "Ada Lovelace", role: "Senior Backend", meta: "Applied 3 days ago", tone: StatusTone.Green, label: "Active" },
   { name: "Alan Turing", role: "ML Engineer", meta: "Declined offer", tone: StatusTone.Red, label: "Rejected" },
   { name: "Katherine Johnson", role: "Platform Engineer", meta: "Withdrew application", tone: StatusTone.Gray, label: "Withdrawn" },
   { name: "Margaret Hamilton", role: "Staff Engineer", meta: "Extended an offer", tone: StatusTone.Purple, label: "Hired" },
-  { name: "Radia Perlman", role: "Frontend Engineer", meta: "New lead", tone: StatusTone.Green, label: "Active" },
+  { name: "Radia Perlman", role: "Frontend Engineer", meta: "New candidate", tone: StatusTone.Green, label: "Active" },
 ];
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function KitLeadListRows({ rows }: KitLeadListRowsProps) {
+function KitRoleCandidateListRows({ rows }: KitRoleCandidateListRowsProps) {
   return (
     <ListBoxRows>
       {rows.map((row) => (
@@ -91,22 +92,22 @@ function KitLeadListRows({ rows }: KitLeadListRowsProps) {
 
 /** ListBox with a title header, link tabs, and client-state button tabs. */
 export function KitListBoxSection() {
-  const [tabView, setTabView] = useState<KitLeadsTabView>(KitLeadsTabView.Active);
+  const [tabView, setTabView] = useState<KitRoleCandidatesTabView>(KitRoleCandidatesTabView.Active);
 
   return (
     <div className="flex flex-col gap-6">
       <ListBox>
         <ListBoxHeader
           variant={ListBoxHeaderVariant.Title}
-          title="Leads"
+          title="Candidates"
           count={14}
           actions={
             <Button variant="outline" size="sm">
-              New lead
+              New candidate
             </Button>
           }
         />
-        <KitLeadListRows rows={KIT_LEAD_ROWS} />
+        <KitRoleCandidateListRows rows={KIT_ROLE_CANDIDATE_ROWS} />
         <ListBoxFooter>Showing 5 of 14</ListBoxFooter>
       </ListBox>
 
@@ -119,7 +120,7 @@ export function KitListBoxSection() {
             ]}
           />
         </ListBoxHeader>
-        <KitLeadListRows rows={KIT_LEAD_ROWS.slice(0, 2)} />
+        <KitRoleCandidateListRows rows={KIT_ROLE_CANDIDATE_ROWS.slice(0, 2)} />
       </ListBox>
 
       <ListBox>
@@ -130,22 +131,22 @@ export function KitListBoxSection() {
                 kind: ListBoxTabKind.Button,
                 label: "Active",
                 count: 3,
-                onSelect: () => setTabView(KitLeadsTabView.Active),
-                isActive: tabView === KitLeadsTabView.Active,
+                onSelect: () => setTabView(KitRoleCandidatesTabView.Active),
+                isActive: tabView === KitRoleCandidatesTabView.Active,
                 icon: Circle,
               },
               {
                 kind: ListBoxTabKind.Button,
                 label: "Closed",
                 count: 2,
-                onSelect: () => setTabView(KitLeadsTabView.Closed),
-                isActive: tabView === KitLeadsTabView.Closed,
+                onSelect: () => setTabView(KitRoleCandidatesTabView.Closed),
+                isActive: tabView === KitRoleCandidatesTabView.Closed,
                 icon: CheckCircle,
               },
             ]}
           />
         </ListBoxHeader>
-        <KitLeadListRows rows={tabView === KitLeadsTabView.Active ? KIT_LEAD_ROWS.slice(0, 3) : KIT_LEAD_ROWS.slice(3)} />
+        <KitRoleCandidateListRows rows={tabView === KitRoleCandidatesTabView.Active ? KIT_ROLE_CANDIDATE_ROWS.slice(0, 3) : KIT_ROLE_CANDIDATE_ROWS.slice(3)} />
       </ListBox>
     </div>
   );
@@ -158,17 +159,17 @@ export function KitEmptyStateSection() {
       <ListBox>
         <EmptyState
           icon={UsersThree}
-          title="No leads yet"
+          title="No candidates yet"
           description="Shortlist a candidate from search to add them to a role."
-          action={<Button size="sm">Search candidates</Button>}
+          action={<PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>}
           placement={EmptyStatePlacement.InBox}
         />
       </ListBox>
       <EmptyState
         icon={UsersThree}
-        title="No leads yet"
+        title="No candidates yet"
         description="Shortlist a candidate from search to add them to a role."
-        action={<Button size="sm">Search candidates</Button>}
+        action={<PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>}
         placement={EmptyStatePlacement.Standalone}
       />
     </div>

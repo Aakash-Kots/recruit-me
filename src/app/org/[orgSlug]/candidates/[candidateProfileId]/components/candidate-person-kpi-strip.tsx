@@ -1,5 +1,5 @@
 import { ASSESSMENT_STATUS_LABELS_BY_AUDIENCE } from "@/lib/constants/assessments";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import {
   PROMPT_QUALITY_DIMENSION_LABELS,
   WORKBENCH_PROMPT_SCORE_MAX,
@@ -11,10 +11,10 @@ import {
 } from "@/lib/enums/assessments";
 import { ClaimVerdict } from "@/lib/enums/claims";
 import { GlassmorphicCardVariant } from "@/lib/enums/glassmorphic-card";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { StatusTone } from "@/lib/enums/status";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
-import { pickHeadlineLead } from "@/lib/helpers/candidates/pick-headline-lead";
+import { pickHeadlineRoleCandidate } from "@/lib/helpers/candidates/pick-headline-role-candidate";
 import { countClaimVerdicts } from "@/lib/helpers/claims/count-claim-verdicts";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import { pluralize } from "@/lib/helpers/common/pluralize";
@@ -27,7 +27,7 @@ import type {
 import type {
   CandidateAssessmentReads,
   CandidatePersonDetail,
-  CandidatePersonLead,
+  CandidatePersonRoleCandidate,
 } from "@/lib/types/candidates";
 import {
   GlassmorphicCard,
@@ -72,26 +72,26 @@ const EMPTY_TILE_VALUE = "—";
 /* Helpers */
 // /////////////////////////////////////////////
 
-// An active lead is waiting on its assessment, so that is what the tile names;
+// An active role candidate is waiting on its assessment, so that is what the tile names;
 // a decided one is summed up by the decision.
-function describeStatusTile(leads: readonly CandidatePersonLead[]): KpiTileContent {
-  const lead = pickHeadlineLead(leads);
-  if (lead === null) return { value: EMPTY_TILE_VALUE, detail: null };
+function describeStatusTile(roleCandidates: readonly CandidatePersonRoleCandidate[]): KpiTileContent {
+  const roleCandidate = pickHeadlineRoleCandidate(roleCandidates);
+  if (roleCandidate === null) return { value: EMPTY_TILE_VALUE, detail: null };
 
-  const otherRoleCount = leads.length - 1;
+  const otherRoleCount = roleCandidates.length - 1;
   const detail = [
-    lead.roleName,
+    roleCandidate.roleName,
     otherRoleCount === 0 ? null : pluralize(otherRoleCount, "more role"),
   ].filter((part): part is string => part !== null);
 
-  if (lead.status !== LeadStatus.Active) {
-    return { value: LEAD_STATUS_LABELS[lead.status], detail: detail.join(" · ") };
+  if (roleCandidate.status !== RoleCandidateStatus.Active) {
+    return { value: ROLE_CANDIDATE_STATUS_LABELS[roleCandidate.status], detail: detail.join(" · ") };
   }
   return {
     value:
-      lead.latestAssessmentStatus === null
+      roleCandidate.latestAssessmentStatus === null
         ? "Not assessed yet"
-        : ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][lead.latestAssessmentStatus],
+        : ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][roleCandidate.latestAssessmentStatus],
     detail: detail.join(" · "),
   };
 }
@@ -200,7 +200,7 @@ function describeProfileTile(verdicts: readonly SearchTerminalVerdict[]): KpiTil
 
 // Every tile describes the person, reading the headline assessment rather than
 // whichever one is focused, so refocusing the card below never moves the strip.
-/** Where the person stands: headline lead status, headline assessment, AI workflow and profile signal. */
+/** Where the person stands: headline role candidate status, headline assessment, AI workflow and profile signal. */
 export async function CandidatePersonKpiStrip({
   person,
   headline,
@@ -208,7 +208,7 @@ export async function CandidatePersonKpiStrip({
 }: CandidatePersonKpiStripProps) {
   const dashboard = headline === null ? null : await headline.dashboard;
 
-  const status = describeStatusTile(person.leads);
+  const status = describeStatusTile(person.roleCandidates);
   const assessmentTile =
     headline === null
       ? { value: EMPTY_TILE_VALUE, detail: "None issued" }

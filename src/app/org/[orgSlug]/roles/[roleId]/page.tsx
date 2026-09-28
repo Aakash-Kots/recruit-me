@@ -12,7 +12,7 @@ type RolePageProps = {
   searchParams: Promise<{
     lang?: SearchParamValue;
     q?: SearchParamValue;
-    brief?: SearchParamValue;
+    assessment?: SearchParamValue;
   }>;
 };
 
@@ -31,7 +31,7 @@ export default async function RolePage({
   params,
   searchParams,
 }: RolePageProps) {
-  const [{ orgSlug, roleId }, { lang, q, brief }] =
+  const [{ orgSlug, roleId }, { lang, q, assessment }] =
     await Promise.all([params, searchParams]);
 
   return (
@@ -41,7 +41,7 @@ export default async function RolePage({
       rawSearchParams={{
         lang: Array.isArray(lang) ? lang[0] : lang,
         query: Array.isArray(q) ? q[0] : q,
-        brief: Array.isArray(brief) ? brief[0] : brief,
+        assessment: Array.isArray(assessment) ? assessment[0] : assessment,
       }}
     />
   );

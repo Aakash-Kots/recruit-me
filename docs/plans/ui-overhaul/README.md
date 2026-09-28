@@ -2,6 +2,8 @@
 
 Bring every page onto one visual language, so the platform is clean and demoable on the features it already has. This series is **UI only**: pages are rebuilt on the data their existing reads already return.
 
+> **Visual direction superseded (2026-09-27).** The app no longer imitates GitHub. The brand colour is deep turquoise, flipped by theme: a deep turquoise fill with turquoise-white text in light mode, and a turquoise-white fill with deep turquoise text in dark mode. Green is reserved for success status. Corners are rounder: a 12px base (sm 8 / md 10 / lg 12 / xl 16 px), buttons are pills, and a page's main action is `PrimaryCtaButton`. Where the storyboard or a slice doc below says otherwise, this note wins.
+
 Target designs live in [`storyboard.html`](./storyboard.html) (open it in a browser; every screen has light and dark). Bugs and gaps found along the way go in [`bug-log.md`](./bug-log.md).
 
 ---
@@ -36,10 +38,10 @@ Each page section has: Today, Calls (every read, action and transport the page u
 |---|---|
 | Component base | shadcn/ui (New York, Neutral). Magic UI only as an accent. Phosphor icons. |
 | Themes | Light and dark, both first-class; the theme follows the system by default. |
-| Accent | GitHub green primary on neutral grays (already in `src/app/globals.css`). |
-| Radius | `0.625rem` → `0.375rem`. |
+| Accent | Deep turquoise primary on neutral grays, flipped by theme; green only for success status. |
+| Radius | `0.75rem` base: sm 8 / md 10 / lg 12 / xl 16 px. Buttons are pills. |
 | Navigation | One shared sidebar shell for both sides: workspace switcher on top, account menu (theme, sign-out, candidate search visibility) at the bottom, breadcrumb header over the page. |
-| Page bodies | GitHub-style: bordered list boxes with header rows, issue-style detail pages (timeline plus metadata sidebar). |
+| Page bodies | Bordered list boxes with header rows; detail pages as a timeline plus a metadata sidebar. |
 | Status colour | Green live · amber waiting on the viewer · purple finished well · red ended badly · gray not started or cancelled. Assessment colour depends on the viewer's side (see `01-foundation.md`). |
 | Claim verdicts | Not statuses. Company views show them neutral (gray, no icons) with `CLAIM_VERDICT_LABELS`; only candidates see green and red on their own claims. |
 | Terminal styling | Only where content is literally a log: the workbench, command and prompt logs, and the assessment event log. |
@@ -80,11 +82,11 @@ Cross-doc dependencies:
 Each doc proposes an answer; the slice follows the proposal unless it is changed before the slice starts.
 
 **Decided**
-- **Search layout** (04): results as GitHub-style boxes, with the prompt and commands kept.
+- **Search layout** (04): results as bordered list boxes, with the prompt and commands kept.
 
 **Foundation** (01)
-- Light-theme amber and label fills use GitHub's values (`#9a6700` and fills) rather than the existing terminal yellow, which reads brown.
-- Radius scale remapped to sm 4 / md 6 / lg 6 / xl 8 px.
+- Light-theme amber and label fills use literal values (`#9a6700` and fills) rather than the existing terminal yellow, which reads brown.
+- Radius scale: sm 8 / md 10 / lg 12 / xl 16 px off a 12px base (superseded the earlier flat 6px remap).
 - Candidate sidebar top: workspace switcher plus a small group for pending invitations and "Create a workspace".
 - Candidate nav label "Profile" becomes "Overview"; nav order follows the storyboard.
 

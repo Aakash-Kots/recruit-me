@@ -112,6 +112,7 @@ scripts/db/                 drizzle generate/migrate wrappers
 - **shadcn/ui for primitives** — install with `bunx shadcn@latest add <component>`.
 - **All clickable elements need `cursor-pointer`**.
 - **Use discriminated union props for distinct modes**.
+- **Optimistic updates by default** — `useOptimisticAction` on the client, `refreshRouter: true` on the action; never wait on the round trip to move the UI. See `.claude/rules/components.md`.
 - **Decompose large components into named sub-components**.
 
 ---

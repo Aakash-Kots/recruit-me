@@ -1,14 +1,9 @@
 import type { NextConfig } from "next";
 // Relative paths: the `@/` alias is not resolved when Next loads this file.
-import {
-  OrgAssessmentsTab,
-  OrgSection,
-  OrgSettingsTab,
-} from "./src/lib/enums/organizations";
+import { OrgSection, OrgSettingsTab } from "./src/lib/enums/organizations";
 import { AppRoute } from "./src/lib/enums/routes";
 
 const WORKSPACE_ROUTE = `${AppRoute.OrgRoot}/:orgSlug`;
-const WORKSPACE_BRIEFS_ROUTE = `${WORKSPACE_ROUTE}/${OrgSection.Assessments}/${OrgAssessmentsTab.Briefs}`;
 
 const nextConfig: NextConfig = {
   // CI gates typecheck separately; keep the build focused on bundling.
@@ -30,14 +25,16 @@ const nextConfig: NextConfig = {
         destination: `${WORKSPACE_ROUTE}/${OrgSection.Settings}/${OrgSettingsTab.Members}`,
         permanent: false,
       },
+      // Briefs now live on their role as role assessments, so any old brief
+      // address lands on the roles list.
       {
-        source: `${WORKSPACE_ROUTE}/briefs`,
-        destination: WORKSPACE_BRIEFS_ROUTE,
+        source: `${WORKSPACE_ROUTE}/briefs/:path*`,
+        destination: `${WORKSPACE_ROUTE}/${OrgSection.Roles}`,
         permanent: false,
       },
       {
-        source: `${WORKSPACE_ROUTE}/briefs/:briefId`,
-        destination: `${WORKSPACE_BRIEFS_ROUTE}/:briefId`,
+        source: `${WORKSPACE_ROUTE}/${OrgSection.Assessments}/briefs/:path*`,
+        destination: `${WORKSPACE_ROUTE}/${OrgSection.Roles}`,
         permanent: false,
       },
       {

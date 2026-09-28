@@ -1,19 +1,19 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
-  AssessmentBriefStatus,
   AssessmentInvitationResolution,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { RoleStatus } from "@/lib/enums/roles";
-import { LeadNotFoundError } from "@/lib/errors/leads";
+import { RoleCandidateNotFoundError } from "@/lib/errors/role-candidates";
 import {
   AssessmentAlreadyOpenError,
   AssessmentRecipientNotFoundError,
-  BriefNotActiveError,
-  BriefNotFoundError,
-  BriefNotOnRoleError,
+  RoleAssessmentNotActiveError,
+  RoleAssessmentNotOnRoleError,
 } from "@/lib/errors/assessments";
 import {
+  RoleAssessmentNotFoundError,
   RoleClosedError,
   RoleNotFoundError,
 } from "@/lib/errors/roles";
@@ -25,18 +25,19 @@ import type { AssessmentSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentBrief,
   assessmentInvitation,
   candidateProfile,
   roleAssessment,
   user,
 } from "@/server/db/schema";
-import { lockBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
-import { findLeadForOrganization } from "@/server/services/leads/helpers";
+import { findRoleCandidateForOrganization } from "@/server/services/role-candidates/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import { isUniqueViolation } from "@/server/services/organizations/helpers";
-import { findRoleForOrganization } from "@/server/services/roles/helpers";
+import {
+  findRoleForOrganization,
+  lockRoleAssessmentForOrganization,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -45,8 +46,8 @@ import { findRoleForOrganization } from "@/server/services/roles/helpers";
 type IssueAssessmentInput = {
   organizationId: string;
   actorUserId: string;
-  leadId: string;
-  briefId: string;
+  roleCandidateId: string;
+  roleAssessmentId: string;
   /** An absolute deadline chosen at issue; null lets acceptance derive it. */
   dueAt: Date | null;
   /** When the invitation stops being acceptable, before rounding to the hour. */
@@ -60,15 +61,15 @@ type IssueAssessmentInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The brief version and the role assessment's settings are pinned here, so the
-// attempt records what this candidate was asked to build and how. Stamping the
-// brief's firstIssuedAt on the first issue makes later edits bump the version.
-/** Send one of the lead's role's assessments to the lead, creating an invited attempt. */
+// The role assessment's version and settings are pinned here, so the attempt
+// records what this candidate was asked to build and how. Stamping its
+// firstIssuedAt on the first issue makes later content edits bump the version.
+/** Send one of the role candidate's role's assessments to the role candidate, creating an invited attempt. */
 export async function issueAssessment({
   organizationId,
   actorUserId,
-  leadId,
-  briefId,
+  roleCandidateId,
+  roleAssessmentId,
   dueAt,
   invitationExpiresAt,
   timeZone,
@@ -90,19 +91,19 @@ export async function issueAssessment({
   });
 
   // Postgres aborts the transaction on a unique violation, so it is translated
-  // out here. Only the open-brief index can raise one: the invitation row is new.
+  // out here. Only the open-attempt index can raise one: the invitation row is new.
   try {
     return await database.transaction(async (transaction) => {
-      const leadRow = await findLeadForOrganization({
+      const roleCandidateRow = await findRoleCandidateForOrganization({
         organizationId,
-        leadId,
+        roleCandidateId,
         database: transaction,
       });
-      if (!leadRow) throw new LeadNotFoundError();
+      if (!roleCandidateRow) throw new RoleCandidateNotFoundError();
 
       const roleRow = await findRoleForOrganization({
         organizationId,
-        roleId: leadRow.roleId,
+        roleId: roleCandidateRow.roleId,
         database: transaction,
       });
       if (!roleRow) throw new RoleNotFoundError();
@@ -110,47 +111,34 @@ export async function issueAssessment({
         throw new RoleClosedError();
       }
 
-      // Shared, so a settings save or a removal waits for this send to land
-      // rather than changing what it pins halfway through.
-      const [hosted] = await transaction
-        .select()
-        .from(roleAssessment)
-        .where(
-          and(
-            eq(roleAssessment.roleId, roleRow.id),
-            eq(roleAssessment.briefId, briefId),
-            isNull(roleAssessment.archivedAt),
-          ),
-        )
-        .limit(1)
-        .for("share");
-      if (!hosted) throw new BriefNotOnRoleError();
-
-      const brief = await lockBriefForOrganization({
+      // Locked, so a content save, a settings save or a removal waits for this
+      // send to land rather than changing what it pins halfway through.
+      const hosted = await lockRoleAssessmentForOrganization({
         organizationId,
-        briefId,
+        roleAssessmentId,
         database: transaction,
       });
-      if (!brief) throw new BriefNotFoundError();
-      if (brief.status !== AssessmentBriefStatus.Active) {
-        throw new BriefNotActiveError("Only an active brief can be issued");
+      if (!hosted) throw new RoleAssessmentNotFoundError();
+      if (hosted.roleId !== roleRow.id) throw new RoleAssessmentNotOnRoleError();
+      if (hosted.status !== RoleAssessmentStatus.Active) {
+        throw new RoleAssessmentNotActiveError("Only an active assessment can be sent");
       }
 
       const format = toAssessmentFormat(hosted.format);
       assertTimedBriefIssuable({ format, hasDueAt: deadlines.dueAt !== null });
 
-      if (brief.firstIssuedAt === null) {
+      if (hosted.firstIssuedAt === null) {
         await transaction
-          .update(assessmentBrief)
+          .update(roleAssessment)
           .set({ firstIssuedAt: new Date() })
-          .where(eq(assessmentBrief.id, briefId));
+          .where(eq(roleAssessment.id, roleAssessmentId));
       }
 
       const [recipient] = await transaction
         .select({ email: user.email })
         .from(candidateProfile)
         .innerJoin(user, eq(user.id, candidateProfile.userId))
-        .where(eq(candidateProfile.id, leadRow.candidateProfileId))
+        .where(eq(candidateProfile.id, roleCandidateRow.candidateProfileId))
         .limit(1);
       if (!recipient) throw new AssessmentRecipientNotFoundError();
 
@@ -158,11 +146,10 @@ export async function issueAssessment({
         .insert(assessment)
         .values({
           organizationId,
-          leadId,
-          candidateProfileId: leadRow.candidateProfileId,
-          briefId,
-          briefVersion: brief.version,
+          roleCandidateId,
+          candidateProfileId: roleCandidateRow.candidateProfileId,
           roleAssessmentId: hosted.id,
+          roleAssessmentVersion: hosted.version,
           environment: hosted.environment,
           format,
           timeLimitMinutes: hosted.timeLimitMinutes,
@@ -172,13 +159,13 @@ export async function issueAssessment({
           issuedByUserId: actorUserId,
         })
         .returning();
-      if (!created) throw new BriefNotFoundError();
+      if (!created) throw new RoleAssessmentNotFoundError();
 
       await transaction.insert(assessmentInvitation).values({
         assessmentId: created.id,
         organizationId,
         recipientEmail: normalizeEmailAddress(recipient.email),
-        resolution: AssessmentInvitationResolution.Lead,
+        resolution: AssessmentInvitationResolution.RoleCandidate,
         timeZone,
         expiresAt: deadlines.expiresAt,
       });
@@ -187,7 +174,7 @@ export async function issueAssessment({
         rows: [created],
         database: transaction,
       });
-      if (!summary) throw new BriefNotFoundError();
+      if (!summary) throw new RoleAssessmentNotFoundError();
       return summary;
     });
   } catch (error) {

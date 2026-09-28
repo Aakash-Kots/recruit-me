@@ -1,5 +1,5 @@
 import type {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentStatus,
@@ -22,10 +22,9 @@ import type {
   CopilotThreadAccess,
   CopilotToolName,
 } from "@/lib/enums/copilot";
-import type { LeadStatus } from "@/lib/enums/leads";
+import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { ChangeEvent, KeyboardEvent, SyntheticEvent } from "react";
 import type { RoleCategory, RoleStatus } from "@/lib/enums/roles";
-import type { RoleName } from "@/lib/types/roles";
 import type { AgentMessageRole } from "@/lib/enums/workbench";
 import type {
   BriefBodyEdit,
@@ -102,14 +101,14 @@ export type CopilotEntitySearchResults = {
   matches: CopilotEntity[];
 };
 
-// Lead is deliberately absent: its label is its candidate's name, so a picker row
-// for it would be indistinguishable from the candidate's. Links still pin leads.
+// Role candidate is deliberately absent: its label is its candidate's name, so a picker row
+// for it would be indistinguishable from the candidate's. Links still pin role candidates.
 /** The entity kinds the composer's @ picker offers. */
 export type CopilotMentionKind =
   | CopilotEntityKind.Candidate
   | CopilotEntityKind.Role
   | CopilotEntityKind.Assessment
-  | CopilotEntityKind.Brief;
+  | CopilotEntityKind.RoleAssessment;
 
 /** One kind's matches in the @ picker. */
 export type CopilotMentionGroup = {
@@ -439,7 +438,8 @@ export type CopilotOverviewCounts = {
 /** The curated assessment summary `get_assessment_overview` returns. */
 export type CopilotOverview = {
   title: string;
-  briefVersion: number;
+  /** The role assessment version the candidate was sent. */
+  version: number;
   status: AssessmentStatus;
   disclosureVersion: number | null;
   candidateName: string;
@@ -545,43 +545,47 @@ export type CopilotSearchResults = {
   hits: CopilotSearchHit[];
 };
 
+/** One assessment a role gives out, as `list_roles` names it. */
+export type CopilotRoleAssessmentSummary = {
+  roleAssessmentId: string;
+  title: string;
+  status: RoleAssessmentStatus;
+};
+
 /** One role as `list_roles` returns it. */
 export type CopilotRoleRow = {
   roleId: string;
   name: string;
   category: RoleCategory;
   status: RoleStatus;
-  activeLeadCount: number;
+  activeCandidateCount: number;
+  /** Its draft and active assessments, in the role's order. */
+  assessments: CopilotRoleAssessmentSummary[];
   createdAt: string;
 };
 
 /** One assessment issued to a role's candidate, as `get_role` lists it. */
 export type CopilotRoleCandidateAssessment = {
   assessmentId: string;
-  briefTitle: string;
+  title: string;
   status: AssessmentStatus;
 };
 
 /** One candidate a role holds, as `get_role` returns them. */
 export type CopilotRoleCandidate = {
-  leadId: string;
+  roleCandidateId: string;
   candidateProfileId: string;
   candidateName: string;
-  status: LeadStatus;
+  status: RoleCandidateStatus;
   /** Newest first. */
   assessments: CopilotRoleCandidateAssessment[];
   addedAt: string;
 };
 
 /** One assessment a role hosts, as `get_role` returns it. */
-export type CopilotRoleAssessment = {
-  briefId: string;
-  title: string;
-  status: AssessmentBriefStatus;
-  /** How this role gives the brief out. */
+export type CopilotRoleAssessment = CopilotRoleAssessmentSummary & {
+  /** How the role sends it out. */
   settings: RoleAssessmentSettings;
-  /** Taken off the role while it had attempts; it keeps them but cannot be issued. */
-  isArchived: boolean;
 };
 
 /** One role, the assessments it hosts and the candidates it holds, as `get_role` returns it. */
@@ -595,62 +599,68 @@ export type CopilotRoleDetail = {
   candidates: CopilotRoleCandidate[];
 };
 
-/** One line of a lead's history, as `get_lead` returns it. */
-export type CopilotLeadTimelineRow = {
+/** One line of a role candidate's history, as `get_role_candidate` returns it. */
+export type CopilotRoleCandidateTimelineRow = {
   occurredAt: string;
   actorName: string | null;
   text: string;
 };
 
-/** One note on a lead, with its body clipped. */
-export type CopilotLeadNote = {
+/** One note on a role candidate, with its body clipped. */
+export type CopilotRoleCandidateNote = {
   authorName: string | null;
   createdAt: string;
   body: string;
 };
 
-/** An assessment on the lead that has not reached a terminal status. */
-export type CopilotLeadAssessment = {
+/** An assessment on the role candidate that has not reached a terminal status. */
+export type CopilotRoleCandidateOpenAssessment = {
   assessmentId: string;
-  briefTitle: string;
+  title: string;
   status: AssessmentStatus;
   dueAt: string | null;
 };
 
-/** One lead as `get_lead` returns it: a candidate's standing in one role. */
-export type CopilotLeadDetail = {
-  leadId: string;
+/** One role candidate as `get_role_candidate` returns it: a candidate's standing in one role. */
+export type CopilotRoleCandidateDetail = {
+  roleCandidateId: string;
   roleId: string;
   roleName: string;
   candidateProfileId: string;
   candidateName: string;
   headline: string | null;
-  status: LeadStatus;
-  timeline: CopilotLeadTimelineRow[];
-  notes: CopilotLeadNote[];
-  openAssessments: CopilotLeadAssessment[];
+  status: RoleCandidateStatus;
+  timeline: CopilotRoleCandidateTimelineRow[];
+  notes: CopilotRoleCandidateNote[];
+  openAssessments: CopilotRoleCandidateOpenAssessment[];
 };
 
-/** One brief as `list_briefs` returns it. */
-export type CopilotBriefRow = {
-  briefId: string;
+/** One role assessment as `list_role_assessments` returns it. */
+export type CopilotRoleAssessmentRow = {
+  roleAssessmentId: string;
+  roleId: string;
+  roleName: string;
   title: string;
-  status: AssessmentBriefStatus;
-  issuedCount: number;
-  liveCount: number;
-};
-
-/** One brief as `get_brief` returns it, with its body clipped. */
-export type CopilotBriefDetail = {
-  briefId: string;
-  title: string;
-  status: AssessmentBriefStatus;
-  stackTags: string[];
+  status: RoleAssessmentStatus;
   version: number;
-  /** It has been sent to someone, so an edit makes a new version. */
+  stackTags: string[];
+};
+
+/** One role assessment as `get_role_assessment` returns it, with its body clipped. */
+export type CopilotRoleAssessmentDetail = {
+  roleAssessmentId: string;
+  roleId: string;
+  roleName: string;
+  title: string;
+  status: RoleAssessmentStatus;
+  stackTags: string[];
+  /** The GitHub template candidates start from, or null for a blank repository. */
+  templateRepositoryFullName: string | null;
+  version: number;
+  /** It has been sent to someone, so a content edit makes a new version. */
   isIssued: boolean;
-  /** The roles that give this brief out, in no particular order. */
-  roles: RoleName[];
+  /** How the role sends it out. */
+  settings: RoleAssessmentSettings;
   body: string;
   bodyTruncated: boolean;
 };
@@ -662,12 +672,12 @@ export type ApplyBriefBodyEditsInput = {
 };
 
 /** Where a candidate stands in one role, as the candidate tools list it. */
-export type CopilotCandidateLead = {
-  leadId: string;
+export type CopilotCandidateRole = {
+  roleCandidateId: string;
   roleId: string;
   roleName: string;
-  status: LeadStatus;
-  /** The status of the lead's most recently updated assessment, if any. */
+  status: RoleCandidateStatus;
+  /** The status of the role candidate's most recently updated assessment, if any. */
   latestAssessmentStatus: AssessmentStatus | null;
   updatedAt: string;
 };
@@ -675,8 +685,8 @@ export type CopilotCandidateLead = {
 /** An assessment as the candidate tools summarise it. */
 export type CopilotCandidateAssessment = {
   assessmentId: string;
-  leadId: string;
-  briefTitle: string;
+  roleCandidateId: string;
+  title: string;
   status: AssessmentStatus;
   dueAt: string | null;
   isOverdue: boolean;
@@ -689,7 +699,7 @@ export type CopilotCandidateRow = {
   name: string;
   headline: string | null;
   location: string | null;
-  leads: CopilotCandidateLead[];
+  roleCandidates: CopilotCandidateRole[];
   latestAssessment: CopilotCandidateAssessment | null;
 };
 
@@ -702,17 +712,17 @@ export type CopilotCandidatePage = {
   totalCount: number;
 };
 
-/** The newest note on a lead, its body clipped. */
-export type CopilotCandidateLeadNote = {
+/** The newest note on a role candidate, its body clipped. */
+export type CopilotCandidateRoleNote = {
   createdAt: string;
   body: string;
 };
 
-/** One lead as `get_candidate` returns it, with its owner and newest note. */
-export type CopilotCandidateLeadDetail = CopilotCandidateLead & {
+/** One role candidate as `get_candidate` returns it, with its owner and newest note. */
+export type CopilotCandidateRoleDetail = CopilotCandidateRole & {
   ownerName: string | null;
   noteCount: number;
-  latestNote: CopilotCandidateLeadNote | null;
+  latestNote: CopilotCandidateRoleNote | null;
 };
 
 /** One resume claim and the model's verdict on it, without the reasoning behind it. */
@@ -737,7 +747,7 @@ export type CopilotCandidateDetail = {
   location: string | null;
   yearsExperience: number | null;
   githubLogin: string | null;
-  leads: CopilotCandidateLeadDetail[];
+  roleCandidates: CopilotCandidateRoleDetail[];
   assessments: CopilotCandidateAssessment[];
   /** Null when they have no active resume; read it with `get_candidate_resume`. */
   resumeFilename: string | null;
@@ -800,9 +810,9 @@ export type CopilotCandidateResume = {
 /** One assessment as `list_assessments` returns it. */
 export type CopilotAssessmentRow = {
   assessmentId: string;
-  leadId: string;
+  roleCandidateId: string;
   candidateName: string;
-  briefTitle: string;
+  title: string;
   status: AssessmentStatus;
   environment: AssessmentEnvironment;
   dueAt: string | null;

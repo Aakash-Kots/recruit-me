@@ -6,9 +6,9 @@ import {
   LockKey,
   PlugsConnected,
   Sparkle,
-  Warning,
 } from "@phosphor-icons/react";
 import { disconnectAgentCredential } from "@/app/dashboard/actions";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
   AgentCredentialStatus,
@@ -20,8 +20,8 @@ import type {
   AgentCredentialView,
   WorkbenchSocketHandle,
 } from "@/lib/types/workbench";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Card,
   CardContent,
@@ -50,8 +50,6 @@ type ClaudeConnectPromptProps = {
 
 type ClaudeConnectedDetailsProps = {
   credential: AgentCredentialView;
-  isDisconnecting: boolean;
-  errorMessage: string | null;
   onDisconnect: () => void;
 };
 
@@ -90,14 +88,14 @@ function ClaudeConnectPrompt({ isReconnect, onConnect }: ClaudeConnectPromptProp
           </span>
         </div>
 
-        <Button
+        <PrimaryCtaButton
           type="button"
           className="cursor-pointer self-start"
           onClick={onConnect}
         >
           <PlugsConnected aria-hidden />
           {isReconnect ? "Reconnect Claude" : "Connect Claude"}
-        </Button>
+        </PrimaryCtaButton>
       </CardContent>
     </Card>
   );
@@ -105,8 +103,6 @@ function ClaudeConnectPrompt({ isReconnect, onConnect }: ClaudeConnectPromptProp
 
 function ClaudeConnectedDetails({
   credential,
-  isDisconnecting,
-  errorMessage,
   onDisconnect,
 }: ClaudeConnectedDetailsProps) {
   return (
@@ -145,21 +141,13 @@ function ClaudeConnectedDetails({
           </div>
         </dl>
 
-        {errorMessage === null ? null : (
-          <Alert variant="destructive">
-            <Warning weight="fill" />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        )}
-
         <Button
           type="button"
           variant="outline"
           className="cursor-pointer self-start"
-          disabled={isDisconnecting}
           onClick={onDisconnect}
         >
-          {isDisconnecting ? "Disconnecting…" : "Disconnect"}
+          Disconnect
         </Button>
       </CardContent>
     </Card>
@@ -210,11 +198,10 @@ export function ClaudeConnectPanel({
   onDisconnected,
 }: ClaudeConnectPanelProps) {
   const [isConnecting, setIsConnecting] = useState(false);
-  const [isDisconnecting, setIsDisconnecting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { state: shownCredential, commit } = useOptimisticAction(credential);
 
-  const isActive = credential?.status === AgentCredentialStatus.Active;
-  const isReconnect = credential?.status === AgentCredentialStatus.Invalid;
+  const isActive = shownCredential?.status === AgentCredentialStatus.Active;
+  const isReconnect = shownCredential?.status === AgentCredentialStatus.Invalid;
 
   function handleConnect(): void {
     setIsConnecting(true);
@@ -227,30 +214,24 @@ export function ClaudeConnectPanel({
     });
   }
 
-  async function handleDisconnect(): Promise<void> {
-    setIsDisconnecting(true);
-    setErrorMessage(null);
-
-    const result = await disconnectAgentCredential({
-      provider: AgentProviderKind.ClaudeCode,
+  function handleDisconnect(): void {
+    commit({
+      apply: () => null,
+      action: () =>
+        disconnectAgentCredential({ provider: AgentProviderKind.ClaudeCode }),
+      onSuccess: () => {
+        // The at-rest revoke has run; this tells the live daemon to drop the
+        // in-memory token so the running sandbox stops using it without a reopen.
+        socket.send({
+          v: WORKBENCH_PROTOCOL_VERSION,
+          channel: WorkbenchChannel.Control,
+          requestId: `claude-disconnect-${Date.now()}`,
+          kind: ControlClientFrameKind.ClaudeDisconnect,
+          payload: {},
+        });
+        onDisconnected();
+      },
     });
-    setIsDisconnecting(false);
-
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
-
-    // The at-rest revoke has run; this tells the live daemon to drop the
-    // in-memory token so the running sandbox stops using it without a reopen.
-    socket.send({
-      v: WORKBENCH_PROTOCOL_VERSION,
-      channel: WorkbenchChannel.Control,
-      requestId: `claude-disconnect-${Date.now()}`,
-      kind: ControlClientFrameKind.ClaudeDisconnect,
-      payload: {},
-    });
-    onDisconnected();
   }
 
   if (isConnecting && !isActive) {
@@ -264,12 +245,10 @@ export function ClaudeConnectPanel({
 
   return (
     <div className="flex h-full items-center justify-center p-6">
-      {isActive && credential !== null ? (
+      {isActive && shownCredential !== null ? (
         <ClaudeConnectedDetails
-          credential={credential}
-          isDisconnecting={isDisconnecting}
-          errorMessage={errorMessage}
-          onDisconnect={() => void handleDisconnect()}
+          credential={shownCredential}
+          onDisconnect={handleDisconnect}
         />
       ) : (
         <ClaudeConnectPrompt isReconnect={isReconnect} onConnect={handleConnect} />

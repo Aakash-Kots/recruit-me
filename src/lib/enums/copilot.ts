@@ -21,27 +21,26 @@ export enum CopilotToolName {
   SearchActivity = "search_activity",
   ListRoles = "list_roles",
   GetRole = "get_role",
-  GetLead = "get_lead",
-  ListBriefs = "list_briefs",
-  GetBrief = "get_brief",
+  GetRoleCandidate = "get_role_candidate",
+  ListRoleAssessments = "list_role_assessments",
+  GetRoleAssessment = "get_role_assessment",
   ListCandidates = "list_candidates",
   GetCandidate = "get_candidate",
   GetCandidateResume = "get_candidate_resume",
   ListAssessments = "list_assessments",
   Compare = "compare",
-  SetLeadStatus = "set_lead_status",
-  AddLeadNote = "add_lead_note",
+  SetRoleCandidateStatus = "set_role_candidate_status",
+  AddRoleCandidateNote = "add_role_candidate_note",
   CreateRole = "create_role",
   ShortlistCandidate = "shortlist_candidate",
   IssueAssessment = "issue_assessment",
   UpdateRole = "update_role",
   CancelAssessment = "cancel_assessment",
   CompleteAssessment = "complete_assessment",
-  CreateBrief = "create_brief",
-  UpdateBrief = "update_brief",
   AddRoleAssessment = "add_role_assessment",
   RemoveRoleAssessment = "remove_role_assessment",
   UpdateRoleAssessment = "update_role_assessment",
+  SetRoleAssessmentStatus = "set_role_assessment_status",
 }
 
 // TS-only: a new tool must say whether it only reads or proposes a change, since a
@@ -55,19 +54,18 @@ export enum CopilotToolEffect {
 // DB-backed: mirror of the `copilot_action_kind` pgEnum in schema.ts.
 /** The change a copilot action proposes, one per proposal tool. */
 export enum CopilotActionKind {
-  SetLeadStatus = "set_lead_status",
-  AddLeadNote = "add_lead_note",
+  SetRoleCandidateStatus = "set_role_candidate_status",
+  AddRoleCandidateNote = "add_role_candidate_note",
   CreateRole = "create_role",
   ShortlistCandidate = "shortlist_candidate",
   IssueAssessment = "issue_assessment",
   UpdateRole = "update_role",
   CancelAssessment = "cancel_assessment",
   CompleteAssessment = "complete_assessment",
-  CreateBrief = "create_brief",
-  UpdateBrief = "update_brief",
   AddRoleAssessment = "add_role_assessment",
   RemoveRoleAssessment = "remove_role_assessment",
   UpdateRoleAssessment = "update_role_assessment",
+  SetRoleAssessmentStatus = "set_role_assessment_status",
 }
 
 // DB-backed: mirror of the `copilot_action_status` pgEnum in schema.ts. Expiry is
@@ -128,8 +126,8 @@ export enum CopilotEntityKind {
   Assessment = "assessment",
   Candidate = "candidate",
   Role = "role",
-  Lead = "lead",
-  Brief = "brief",
+  RoleCandidate = "role_candidate",
+  RoleAssessment = "role_assessment",
 }
 
 /** What a member may do on a copilot thread: the author sends, managers only read. */

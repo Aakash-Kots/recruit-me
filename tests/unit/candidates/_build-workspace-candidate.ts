@@ -1,17 +1,17 @@
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type {
   WorkspaceCandidate,
-  WorkspaceCandidateLead,
+  WorkspaceCandidateRole,
 } from "@/lib/types/candidates";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type BuildLeadInput = {
-  leadId: string;
+type BuildRoleCandidateInput = {
+  roleCandidateId: string;
   roleName: string;
-  status?: LeadStatus;
+  status?: RoleCandidateStatus;
 };
 
 type BuildWorkspaceCandidateInput = {
@@ -19,21 +19,21 @@ type BuildWorkspaceCandidateInput = {
   name: string;
   headline?: string | null;
   location?: string | null;
-  leads: WorkspaceCandidateLead[];
+  roleCandidates: WorkspaceCandidateRole[];
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** A tracked candidate's lead with test defaults. */
-export function buildLead({
-  leadId,
+/** A tracked candidate's role candidate with test defaults. */
+export function buildRoleCandidate({
+  roleCandidateId,
   roleName,
-  status = LeadStatus.Active,
-}: BuildLeadInput): WorkspaceCandidateLead {
+  status = RoleCandidateStatus.Active,
+}: BuildRoleCandidateInput): WorkspaceCandidateRole {
   return {
-    leadId,
+    roleCandidateId,
     roleId: `pl-${roleName}`,
     roleName,
     status,
@@ -48,7 +48,7 @@ export function buildWorkspaceCandidate({
   name,
   headline = null,
   location = null,
-  leads,
+  roleCandidates,
 }: BuildWorkspaceCandidateInput): WorkspaceCandidate {
   return {
     candidate: {
@@ -61,7 +61,7 @@ export function buildWorkspaceCandidate({
       yearsExperience: null,
       isSearchable: true,
     },
-    leads,
+    roleCandidates,
     latestAssessment: null,
   };
 }

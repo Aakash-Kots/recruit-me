@@ -4,7 +4,7 @@ import { DashboardAudience } from "@/lib/enums/assessments";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildOrgCandidateRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import type { CandidatePersonLead } from "@/lib/types/candidates";
+import type { CandidatePersonRoleCandidate } from "@/lib/types/candidates";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 import { ListBox, ListBoxRow, ListBoxRows } from "@/shared-components/list-box";
 
@@ -17,7 +17,7 @@ type CandidateOtherAssessmentsProps = {
   candidateProfileId: string;
   /** Every assessment but the focused one, in the page's order. */
   assessments: AssessmentSummary[];
-  leads: CandidatePersonLead[];
+  roleCandidates: CandidatePersonRoleCandidate[];
 };
 
 // /////////////////////////////////////////////
@@ -31,10 +31,10 @@ export function CandidateOtherAssessments({
   orgSlug,
   candidateProfileId,
   assessments,
-  leads,
+  roleCandidates,
 }: CandidateOtherAssessmentsProps) {
   if (assessments.length === 0) return null;
-  const roleNameByLeadId = new Map(leads.map((lead) => [lead.leadId, lead.roleName] as const));
+  const roleNameByRoleCandidateId = new Map(roleCandidates.map((roleCandidate) => [roleCandidate.roleCandidateId, roleCandidate.roleName] as const));
 
   return (
     <details className="group">
@@ -47,7 +47,7 @@ export function CandidateOtherAssessments({
           <ListBoxRows>
             {assessments.map((assessment) => {
               const context = [
-                roleNameByLeadId.get(assessment.leadId) ?? null,
+                roleNameByRoleCandidateId.get(assessment.roleCandidateId) ?? null,
                 `issued ${formatCalendarDate(assessment.milestones.invitedAt)}`,
               ].filter((part): part is string => part !== null);
               return (

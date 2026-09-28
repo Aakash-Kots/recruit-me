@@ -7,7 +7,7 @@ import type { AssessmentCandidateSummary } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentBrief,
+  roleAssessment,
   candidateProfile,
   organization,
 } from "@/server/db/schema";
@@ -26,7 +26,7 @@ type ListCandidateAssessmentsInput = {
 // /////////////////////////////////////////////
 
 // Scoped through the candidate's own profile, so this reads only assessments
-// that belong to them. Nothing from the workspace side — lead, stage, notes,
+// that belong to them. Nothing from the workspace side — role candidate, stage, notes,
 // score — is selected here.
 /** Every assessment a candidate has, newest invitation first. */
 export async function listCandidateAssessments({
@@ -44,7 +44,7 @@ export async function listCandidateAssessments({
       startBy: assessment.startBy,
       invitedAt: assessment.invitedAt,
       workspaceName: organization.name,
-      briefTitle: assessmentBrief.title,
+      briefTitle: roleAssessment.title,
     })
     .from(assessment)
     .innerJoin(
@@ -52,7 +52,7 @@ export async function listCandidateAssessments({
       eq(candidateProfile.id, assessment.candidateProfileId),
     )
     .innerJoin(organization, eq(organization.id, assessment.organizationId))
-    .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
     .where(eq(candidateProfile.userId, userId))
     .orderBy(desc(assessment.invitedAt));
 

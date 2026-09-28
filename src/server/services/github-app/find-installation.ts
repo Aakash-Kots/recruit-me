@@ -18,9 +18,10 @@ type FindGithubInstallationInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Ungated: its only caller is the settings panel, which is already behind the
-// manager-role check that renders it.
-/** The workspace's App installation as the settings panel displays it. */
+// Ungated: the settings panel is already behind the manager-role check that
+// renders it, and the overview's checklist shows any member only whether the
+// workspace is connected and to which account.
+/** The workspace's App installation as the settings panel and overview display it. */
 export async function findGithubInstallation({
   organizationId,
   database = db,

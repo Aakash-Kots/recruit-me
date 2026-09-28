@@ -36,7 +36,7 @@ export class CopilotReadOnlyError extends AppError {
   }
 }
 
-// The lead moved or changed status after the card was drawn, so confirming would
+// The role candidate moved or changed status after the card was drawn, so confirming would
 // apply a change the recruiter never saw; they re-ask and the model re-reads.
 /** A proposed action no longer matches the record it was drawn against. */
 export class CopilotActionStaleError extends AppError {

@@ -12,7 +12,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { resolveNextRefreshAt } from "@/lib/helpers/assessments/resolve-next-refresh-at";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspace } from "@/server/organizations";
-import { loadBrief } from "@/server/services/assessment-briefs/load-brief";
+import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { loadAssessmentEvals } from "@/server/services/assessment-evals/load-assessment-evals";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
@@ -94,10 +94,10 @@ export async function AssessmentDetailPanel({
           detail={detail}
           dashboardPromise={loadBusinessAssessmentDashboard(scope)}
           pullRequestsPromise={listAssessmentPullRequestViews(scope)}
-          briefPromise={loadBrief({
+          roleAssessmentPromise={loadRoleAssessment({
             organizationId: workspace.organizationId,
             actorUserId: workspace.userId,
-            briefId: detail.briefId,
+            roleAssessmentId: detail.roleAssessmentId,
           })}
           evalsPromise={loadAssessmentEvals(scope)}
           isManager={isManager}

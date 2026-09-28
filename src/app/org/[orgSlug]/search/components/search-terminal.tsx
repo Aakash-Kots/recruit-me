@@ -23,7 +23,7 @@ import {
   type SearchStreamMessage,
 } from "@/lib/schemas";
 import type { EventStreamClientEvent } from "@/lib/types/event-stream";
-import type { CandidateLeadSummary } from "@/lib/types/leads";
+import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
 import type { SendAssessmentContext } from "@/lib/types/roles";
 import type {
   SearchTerminalLine,
@@ -167,8 +167,8 @@ export function SearchTerminal(props: SearchTerminalProps) {
     dispatch({ kind: TerminalDispatchKind.ToggleEvidence, lineId });
   }
 
-  function handleLeadAdded(lineId: string, lead: CandidateLeadSummary) {
-    dispatch({ kind: TerminalDispatchKind.AddLead, lineId, lead });
+  function handleRoleCandidateAdded(lineId: string, roleCandidate: CandidateRoleSummary) {
+    dispatch({ kind: TerminalDispatchKind.AddRoleCandidate, lineId, roleCandidate });
   }
 
   function handleUseExample(example: string) {
@@ -203,7 +203,7 @@ export function SearchTerminal(props: SearchTerminalProps) {
           viewerUserId={viewerUserId}
           sendAssessment={sendAssessment}
           onToggleEvidence={handleToggleEvidence}
-          onLeadAdded={handleLeadAdded}
+          onRoleCandidateAdded={handleRoleCandidateAdded}
           onUseExample={handleUseExample}
         />
       </div>

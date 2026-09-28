@@ -1,5 +1,4 @@
 import {
-  AssessmentBriefStatus,
   AssessmentDetailSection,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
@@ -9,11 +8,14 @@ import {
   AssessmentTimeWindowKind,
   BriefCohortSegment,
   BriefFunnelOutcome,
+  BriefReadinessCheck,
+  BriefSection,
   CheckRunConclusion,
   DashboardAudience,
   PullRequestCiVerdict,
   PullRequestSizeBucket,
   PullRequestState,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
@@ -21,8 +23,8 @@ import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type {
   AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
+  BriefSectionDefinition,
 } from "@/lib/types/assessments";
-import type { StatePillTone } from "@/lib/types/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -33,6 +35,51 @@ export const ASSESSMENT_BRIEF_EDITOR_NOTES: readonly string[] = [
   "Assume the candidate will use AI tools. Ask for things that survive that: how ambiguity was handled, why a design was chosen, what the tests prove.",
   "Keep it to what a strong candidate finishes in the hours you state. Longer take-homes are finished by people with free weekends, not by better engineers.",
 ];
+
+/** The canonical sections a brief is written in, in the order they appear. */
+export const ASSESSMENT_BRIEF_SECTIONS: readonly BriefSectionDefinition[] = [
+  {
+    section: BriefSection.WhatToBuild,
+    heading: "What to build",
+    placeholder:
+      "The problem, where the candidate starts from, and what done looks like.",
+    tip: "Keep it to what a strong candidate finishes in the hours you state. Longer take-homes are finished by people with free weekends, not by better engineers.",
+  },
+  {
+    section: BriefSection.OutOfScope,
+    heading: "Out of scope",
+    placeholder: "What they can skip, so the hours go where you want them.",
+    tip: "Naming what not to build stops candidates gold-plating the parts you do not care about.",
+  },
+  {
+    section: BriefSection.WhatToSubmit,
+    heading: "What to submit",
+    placeholder:
+      "What they hand in: the code, how to run it, and a short write-up of their trade-offs.",
+    tip: "Ask for a short write-up of the choices made. It is the part of a take-home AI cannot do for them.",
+  },
+  {
+    section: BriefSection.WhatWeLookAt,
+    heading: "What we'll look at",
+    placeholder:
+      "How it will be judged: the decisions, what the tests prove, how they worked with AI.",
+    tip: "Assume the candidate will use AI tools. Ask for things that survive that: how ambiguity was handled, why a design was chosen, what the tests prove.",
+  },
+];
+
+/** The label each readiness checklist item is shown with. */
+export const ASSESSMENT_BRIEF_READINESS_LABELS: Record<BriefReadinessCheck, string> = {
+  [BriefReadinessCheck.Title]: "Title",
+  [BriefReadinessCheck.WhatToBuild]: "What to build",
+  [BriefReadinessCheck.WhatToSubmit]: "What to submit",
+  [BriefReadinessCheck.WhatWeLookAt]: "How it's judged",
+};
+
+/** How long the brief editor waits after the last keystroke before autosaving. */
+export const ASSESSMENT_BRIEF_AUTOSAVE_DELAY_MS = 1000;
+
+/** The title a role assessment started without the copilot is created with. */
+export const ROLE_ASSESSMENT_UNTITLED_TITLE = "Untitled assessment";
 
 /** Longest brief title accepted, in characters. */
 export const ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS = 120;
@@ -72,6 +119,21 @@ export const ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES = 90;
 /** One-click time limits offered in the assessment settings, in minutes. */
 export const ASSESSMENT_TIMED_TIME_LIMIT_PRESETS: readonly number[] = [60, 90, 120, 180];
 
+/** One-click amounts of work offered for a take-home, in hours. */
+export const ASSESSMENT_BRIEF_EXPECTED_HOURS_PRESETS: readonly number[] = [2, 4, 8];
+
+/** One-click days to submit offered for a take-home. */
+export const ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS: readonly number[] = [3, 5, 7, 14];
+
+/** One-click start windows offered for a timed assessment, in hours. */
+export const ASSESSMENT_START_WINDOW_HOURS_PRESETS: readonly number[] = [24, 72, 168];
+
+// The rest are listed as coming soon until they are ready to offer again.
+/** The environments a role can currently give an assessment out in. */
+export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] = [
+  AssessmentEnvironment.OwnHarness,
+];
+
 // Every eval is on, including ones whose pipeline has not shipped, matching the
 // column default, so an eval that lands later runs for attempts nobody touched.
 /** How a role gives out a brief until someone chooses otherwise. */
@@ -81,7 +143,7 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
   timeLimitMinutes: null,
   startWindowHours: null,
-  environment: AssessmentEnvironment.Local,
+  environment: AssessmentEnvironment.OwnHarness,
   enabledEvals: Object.values(AssessmentEval),
 };
 
@@ -139,24 +201,21 @@ export const ASSESSMENT_BRIEF_MAX_STACK_TAGS = 12;
 /** Longest stack tag accepted, in characters. */
 export const ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS = 24;
 
-/** Display copy for each brief status. */
-export const ASSESSMENT_BRIEF_STATUS_LABELS: Record<
-  AssessmentBriefStatus,
+/** Display copy for each role assessment status. */
+export const ROLE_ASSESSMENT_STATUS_LABELS: Record<
+  RoleAssessmentStatus,
   string
 > = {
-  [AssessmentBriefStatus.Draft]: "Draft",
-  [AssessmentBriefStatus.Active]: "Active",
-  [AssessmentBriefStatus.Archived]: "Archived",
+  [RoleAssessmentStatus.Draft]: "Draft",
+  [RoleAssessmentStatus.Active]: "Active",
+  [RoleAssessmentStatus.Archived]: "Archived",
 };
 
-/** Colour of each brief status; pill-safe, since the brief editor heads with it. */
-export const ASSESSMENT_BRIEF_STATUS_TONES: Record<
-  AssessmentBriefStatus,
-  StatePillTone
-> = {
-  [AssessmentBriefStatus.Draft]: StatusTone.Gray,
-  [AssessmentBriefStatus.Active]: StatusTone.Green,
-  [AssessmentBriefStatus.Archived]: StatusTone.Gray,
+/** Colour of each role assessment status. */
+export const ROLE_ASSESSMENT_STATUS_TONES: Record<RoleAssessmentStatus, StatusTone> = {
+  [RoleAssessmentStatus.Draft]: StatusTone.Gray,
+  [RoleAssessmentStatus.Active]: StatusTone.Green,
+  [RoleAssessmentStatus.Archived]: StatusTone.Gray,
 };
 
 // Which version a candidate accepted under is stored on their assessment, and

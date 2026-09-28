@@ -65,6 +65,7 @@ import { AlertBanner } from "@/shared-components/alert-banner";
 import { GithubAuthButton } from "@/shared-components/github-auth-button";
 import { Button } from "@/shadcn-components/button";
 import { Separator } from "@/shadcn-components/separator";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -238,13 +239,13 @@ function AccountNotFoundOffer({
       <AlertBanner tone={StatusTone.Amber} icon={Warning}>
         {SIGN_IN_LINK_ACCOUNT_NOT_FOUND_MESSAGE}
       </AlertBanner>
-      <Button
+      <PrimaryCtaButton
         type="button"
         className="h-9.5 w-full"
         onClick={() => onCreateAccount(email)}
       >
         {SIGN_IN_LINK_SIGN_UP_OFFER_LABEL}
-      </Button>
+      </PrimaryCtaButton>
       <Button
         type="button"
         variant="link"
@@ -449,7 +450,7 @@ export function AuthFormCard({
             onTryDifferentEmail={handleTryDifferentEmail}
           />
         ) : (
-          <Button
+          <PrimaryCtaButton
             type="submit"
             className="h-9.5 w-full"
             disabled={isSubmitting}
@@ -463,7 +464,7 @@ export function AuthFormCard({
             {isSubmitting
               ? AUTH_FORM_PENDING_LABELS[mode]
               : AUTH_FORM_SUBMIT_LABELS[mode]}
-          </Button>
+          </PrimaryCtaButton>
         )}
       </form>
 

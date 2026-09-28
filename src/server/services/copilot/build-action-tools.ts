@@ -5,26 +5,26 @@ import {
   ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_TERMINAL_STATUSES,
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  ROLE_ASSESSMENT_STATUS_LABELS,
 } from "@/lib/constants/assessments";
 import { COPILOT_BRIEF_BODY_MAX_CHARS } from "@/lib/constants/copilot";
-import { LEAD_STATUS_LABELS } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import {
-  AssessmentBriefStatus,
   AssessmentFormat,
   AssessmentStatus,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind, CopilotToolName } from "@/lib/enums/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
 import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
   AssessmentInvalidTransitionError,
-  BriefNotActiveError,
-  BriefNotFoundError,
-  BriefNotOnRoleError,
+  RoleAssessmentNotActiveError,
+  RoleAssessmentNotOnRoleError,
 } from "@/lib/errors/assessments";
 import {
   CopilotActionNoChangeError,
@@ -32,12 +32,11 @@ import {
   CopilotEntityNotFoundError,
 } from "@/lib/errors/copilot";
 import {
-  LeadAlreadyInRoleError,
-  LeadCandidateNotSearchableError,
-  LeadNotFoundError,
-} from "@/lib/errors/leads";
+  CandidateAlreadyInRoleError,
+  CandidateNotSearchableError,
+  RoleCandidateNotFoundError,
+} from "@/lib/errors/role-candidates";
 import {
-  BriefAlreadyOnRoleError,
   RoleAssessmentNotFoundError,
   RoleClosedError,
   RoleNotFoundError,
@@ -45,53 +44,53 @@ import {
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
-import { toAssessmentBriefStatus } from "@/lib/helpers/assessments/to-assessment-brief-status";
-import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { applyBriefBodyEdits } from "@/lib/helpers/copilot/apply-brief-body-edits";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
-import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
+import { toRoleCandidateStatus } from "@/lib/helpers/role-candidates/to-role-candidate-status";
 import { guessRoleCategory } from "@/lib/helpers/roles/guess-role-category";
 import {
-  addLeadNoteInputSchema,
+  addRoleCandidateNoteInputSchema,
   addRoleAssessmentInputSchema,
   copilotAssessmentInputSchema,
   copilotRoleAssessmentInputSchema,
-  createBriefInputSchema,
   createRoleInputSchema,
   issueAssessmentInputSchema,
-  setLeadStatusInputSchema,
+  setRoleCandidateStatusInputSchema,
+  setRoleAssessmentStatusInputSchema,
   shortlistCandidateInputSchema,
-  updateBriefInputSchema,
   updateRoleAssessmentInputSchema,
   updateRoleInputSchema,
   type AddRoleAssessmentToolInput,
   type CopilotActionInput,
   type CopilotActionPreview,
   type RoleAssessmentSettings,
+  type UpdateRoleAssessmentToolInput,
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
 import type { CopilotProposalResult } from "@/lib/types/copilot";
+import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   candidateProfile,
-  lead,
+  roleCandidate,
   role,
+  roleAssessment,
   user,
 } from "@/server/db/schema";
-import type { AssessmentBrief, Lead, Role } from "@/server/db/types";
-import { findBriefForOrganization } from "@/server/services/assessment-briefs/helpers";
+import type { RoleCandidate, RoleAssessment } from "@/server/db/types";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { proposeCopilotAction } from "@/server/services/copilot/propose-copilot-action";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import {
-  findActiveRoleAssessment,
   findRoleForOrganization,
   toRoleAssessmentSummary,
 } from "@/server/services/roles/helpers";
 import { loadRoleSettings } from "@/server/services/roles/load-role-settings";
+import { validateTemplateRepository } from "@/server/services/roles/validate-template-repository";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -114,31 +113,30 @@ type ActionDraft = {
   summary: string;
 };
 
-type ReadLeadTargetInput = {
+type ReadRoleCandidateTargetInput = {
   organizationId: string;
-  leadId: string;
+  roleCandidateId: string;
   database: DbOrTransaction;
 };
 
-// A lead with the names every lead card is labelled with.
-type LeadTarget = {
-  lead: Lead;
+// A role candidate with the names every role candidate card is labelled with.
+type RoleCandidateTarget = {
+  roleCandidate: RoleCandidate;
   candidateName: string;
   roleName: string;
   roleStatus: string;
 };
 
-type ReadRoleBriefTargetInput = {
+type ReadRoleAssessmentTargetInput = {
   organizationId: string;
-  roleId: string;
-  briefId: string;
+  roleAssessmentId: string;
   database: DbOrTransaction;
 };
 
-// The role and brief a role-assessment card adds, changes or removes.
-type RoleBriefTarget = {
-  role: Role;
-  brief: AssessmentBrief;
+// The row a role-assessment card changes, with the role name it is labelled with.
+type RoleAssessmentTarget = {
+  roleAssessment: RoleAssessment;
+  roleName: string;
 };
 
 // The delivery fields a proposal names, each null for the default.
@@ -147,52 +145,84 @@ type RoleAssessmentSettingsRequest = Pick<
   "format" | "expectedHours" | "timeLimitMinutes" | "deadlineDays"
 >;
 
+type ResolveContentEditInput = {
+  organizationId: string;
+  actorUserId: string;
+  current: RoleAssessment;
+  request: UpdateRoleAssessmentToolInput;
+  database: DbOrTransaction;
+};
+
+// Undefined marks a field left alone, as update_role does: null is a blank repository.
+type RoleAssessmentContentEdit = {
+  title: string | undefined;
+  body: string | undefined;
+  stackTags: string[] | undefined;
+  templateRepositoryFullName: string | null | undefined;
+};
+
+type ResolveSettingsEditInput = {
+  current: RoleAssessmentSummary;
+  request: UpdateRoleAssessmentToolInput;
+};
+
+// The whole next settings and the clauses naming what differs; no clauses means no change.
+type RoleAssessmentSettingsEdit = {
+  next: RoleAssessmentSettings;
+  changes: string[];
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** One lead of a workspace with its candidate and role names, or a not-found error. */
-async function readLeadTarget({
+/** One role candidate of a workspace with its candidate and role names, or a not-found error. */
+async function readRoleCandidateTarget({
   organizationId,
-  leadId,
+  roleCandidateId,
   database,
-}: ReadLeadTargetInput): Promise<LeadTarget> {
+}: ReadRoleCandidateTargetInput): Promise<RoleCandidateTarget> {
   const [row] = await database
     .select({
-      lead,
+      roleCandidate,
       candidateName: user.name,
       roleName: role.name,
       roleStatus: role.status,
     })
-    .from(lead)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, lead.candidateProfileId))
+    .from(roleCandidate)
+    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
     .innerJoin(user, eq(user.id, candidateProfile.userId))
-    .innerJoin(role, eq(role.id, lead.roleId))
-    .where(and(eq(lead.id, leadId), eq(lead.organizationId, organizationId)))
+    .innerJoin(role, eq(role.id, roleCandidate.roleId))
+    .where(and(eq(roleCandidate.id, roleCandidateId), eq(roleCandidate.organizationId, organizationId)))
     .limit(1);
-  if (row === undefined) throw new LeadNotFoundError();
+  if (row === undefined) throw new RoleCandidateNotFoundError();
   return row;
 }
 
-/** One role and one brief of a workspace, or the not-found error for whichever is missing. */
-async function readRoleBriefTarget({
+/** One role assessment of a workspace with its role's name, or a not-found error. */
+async function readRoleAssessmentTarget({
   organizationId,
-  roleId,
-  briefId,
+  roleAssessmentId,
   database,
-}: ReadRoleBriefTargetInput): Promise<RoleBriefTarget> {
-  const [roleRow, brief] = await Promise.all([
-    findRoleForOrganization({ organizationId, roleId, database }),
-    findBriefForOrganization({ organizationId, briefId, database }),
-  ]);
-  if (roleRow === null) throw new RoleNotFoundError();
-  if (brief === null) throw new BriefNotFoundError();
-  return { role: roleRow, brief };
+}: ReadRoleAssessmentTargetInput): Promise<RoleAssessmentTarget> {
+  const [row] = await database
+    .select({ roleAssessment, roleName: role.name })
+    .from(roleAssessment)
+    .innerJoin(role, eq(role.id, roleAssessment.roleId))
+    .where(
+      and(
+        eq(roleAssessment.id, roleAssessmentId),
+        eq(roleAssessment.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+  if (row === undefined) throw new RoleAssessmentNotFoundError();
+  return row;
 }
 
 // Environment and evals are not asked for up front; the recruiter changes them
 // afterwards with update_role_assessment or on the role's settings page.
-/** The settings a proposal gives a role assessment, defaults filled and normalised. */
+/** The settings a proposal gives a new role assessment, defaults filled and normalised. */
 function toRequestedRoleAssessmentSettings(
   request: RoleAssessmentSettingsRequest,
 ): RoleAssessmentSettings {
@@ -205,6 +235,92 @@ function toRequestedRoleAssessmentSettings(
     deadlineDays:
       request.deadlineDays ?? ROLE_ASSESSMENT_DEFAULT_SETTINGS.deadlineDays,
   });
+}
+
+// The template is checked now rather than at confirm, so a typo reaches the model
+// while it can still fix it; GitHub's own casing is what gets stored.
+/** The title, body, stack and template fields an edit actually changes. */
+async function resolveContentEdit({
+  organizationId,
+  actorUserId,
+  current,
+  request,
+  database,
+}: ResolveContentEditInput): Promise<RoleAssessmentContentEdit> {
+  if (request.body !== null && current.body.length > COPILOT_BRIEF_BODY_MAX_CHARS) {
+    throw new CopilotBriefEditError(
+      "This brief is longer than get_role_assessment shows, so change it with bodyEdits rather than a whole body.",
+    );
+  }
+  const nextBody =
+    request.bodyEdits === null
+      ? (request.body ?? current.body)
+      : applyBriefBodyEdits({ body: current.body, edits: request.bodyEdits });
+
+  const requestedTemplate =
+    request.templateRepositoryFullName === null
+      ? undefined
+      : request.templateRepositoryFullName.trim() || null;
+  const checkedTemplate =
+    requestedTemplate === undefined || requestedTemplate === null
+      ? requestedTemplate
+      : (
+          await validateTemplateRepository({
+            organizationId,
+            actorUserId,
+            templateRepositoryFullName: requestedTemplate,
+            database,
+          })
+        ).fullName;
+
+  return {
+    title:
+      request.title !== null && request.title !== current.title
+        ? request.title
+        : undefined,
+    body: nextBody !== current.body ? nextBody : undefined,
+    stackTags:
+      request.stackTags !== null &&
+      request.stackTags.join("\n") !== current.stackTags.join("\n")
+        ? request.stackTags
+        : undefined,
+    templateRepositoryFullName:
+      checkedTemplate !== current.templateRepositoryFullName
+        ? checkedTemplate
+        : undefined,
+  };
+}
+
+/** The whole settings an edit leaves a role assessment with, and what it changes. */
+function resolveSettingsEdit({
+  current,
+  request,
+}: ResolveSettingsEditInput): RoleAssessmentSettingsEdit {
+  const format = request.format ?? current.settings.format;
+  const timeLimitMinutes =
+    request.timeLimitMinutes ?? current.settings.timeLimitMinutes;
+  if (format === AssessmentFormat.Timed && timeLimitMinutes === null) {
+    throw new CopilotBriefEditError(
+      "A timed assessment needs a time limit; pass timeLimitMinutes.",
+    );
+  }
+  const next = normalizeRoleAssessmentSettings({
+    format,
+    expectedHours: request.expectedHours ?? current.settings.expectedHours,
+    deadlineDays: request.deadlineDays ?? current.settings.deadlineDays,
+    timeLimitMinutes,
+    startWindowHours:
+      request.startWindowHours ?? current.settings.startWindowHours,
+    environment: request.environment ?? current.settings.environment,
+    enabledEvals:
+      request.enabledEvals === null
+        ? current.settings.enabledEvals
+        : [...new Set(request.enabledEvals)],
+  });
+  return {
+    next,
+    changes: describeRoleAssessmentChanges({ from: current.settings, to: next }),
+  };
 }
 
 // /////////////////////////////////////////////
@@ -230,8 +346,12 @@ export function buildActionTools({
       database,
       ...draft,
     });
-  const readLead = (leadId: string): Promise<LeadTarget> =>
-    readLeadTarget({ organizationId, leadId, database });
+  const readRoleCandidate = (roleCandidateId: string): Promise<RoleCandidateTarget> =>
+    readRoleCandidateTarget({ organizationId, roleCandidateId, database });
+  const readRoleAssessment = (
+    roleAssessmentId: string,
+  ): Promise<RoleAssessmentTarget> =>
+    readRoleAssessmentTarget({ organizationId, roleAssessmentId, database });
   const assertManager = async (): Promise<void> => {
     await assertOrganizationRole({
       organizationId,
@@ -243,55 +363,55 @@ export function buildActionTools({
 
   return [
     defineTool({
-      name: CopilotToolName.SetLeadStatus,
+      name: CopilotToolName.SetRoleCandidateStatus,
       description:
-        "Propose recording a lead's outcome (hired, rejected, withdrawn) or reopening it as active. Nothing changes until the recruiter confirms the card.",
-      inputSchema: setLeadStatusInputSchema,
+        "Propose recording a role candidate's outcome (hired, rejected, withdrawn) or reopening it as active. Nothing changes until the recruiter confirms the card.",
+      inputSchema: setRoleCandidateStatusInputSchema,
       execute: async (input, context) => {
-        const target = await readLead(input.leadId);
-        const fromStatus = toLeadStatus(target.lead.status);
+        const target = await readRoleCandidate(input.roleCandidateId);
+        const fromStatus = toRoleCandidateStatus(target.roleCandidate.status);
         if (fromStatus === input.status) {
           throw new CopilotActionNoChangeError(
-            `${target.candidateName} is already ${LEAD_STATUS_LABELS[input.status].toLowerCase()}`,
+            `${target.candidateName} is already ${ROLE_CANDIDATE_STATUS_LABELS[input.status].toLowerCase()}`,
           );
         }
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.SetLeadStatus,
-            leadId: input.leadId,
+            kind: CopilotActionKind.SetRoleCandidateStatus,
+            roleCandidateId: input.roleCandidateId,
             status: input.status,
           },
           preview: {
-            kind: CopilotActionKind.SetLeadStatus,
+            kind: CopilotActionKind.SetRoleCandidateStatus,
             candidateName: target.candidateName,
             roleName: target.roleName,
             fromStatus,
             toStatus: input.status,
           },
           summary:
-            input.status === LeadStatus.Active
+            input.status === RoleCandidateStatus.Active
               ? `Reopen ${target.candidateName} on ${target.roleName}`
-              : `Mark ${target.candidateName} as ${LEAD_STATUS_LABELS[input.status].toLowerCase()} on ${target.roleName}`,
+              : `Mark ${target.candidateName} as ${ROLE_CANDIDATE_STATUS_LABELS[input.status].toLowerCase()} on ${target.roleName}`,
         });
       },
     }),
     defineTool({
-      name: CopilotToolName.AddLeadNote,
+      name: CopilotToolName.AddRoleCandidateNote,
       description:
-        "Propose writing a note on a lead, in the recruiter's name. Nothing is written until the recruiter confirms the card.",
-      inputSchema: addLeadNoteInputSchema,
+        "Propose writing a note on a role candidate, in the recruiter's name. Nothing is written until the recruiter confirms the card.",
+      inputSchema: addRoleCandidateNoteInputSchema,
       execute: async (input, context) => {
-        const target = await readLead(input.leadId);
+        const target = await readRoleCandidate(input.roleCandidateId);
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.AddLeadNote,
-            leadId: input.leadId,
+            kind: CopilotActionKind.AddRoleCandidateNote,
+            roleCandidateId: input.roleCandidateId,
             body: input.body,
           },
           preview: {
-            kind: CopilotActionKind.AddLeadNote,
+            kind: CopilotActionKind.AddRoleCandidateNote,
             candidateName: target.candidateName,
             roleName: target.roleName,
             body: input.body,
@@ -329,7 +449,7 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.ShortlistCandidate,
       description:
-        "Propose putting a candidate into an open role as a new lead. The role must already exist. Nothing is created until the recruiter confirms the card.",
+        "Propose putting a candidate into an open role as a new role candidate. The role must already exist. Nothing is created until the recruiter confirms the card.",
       inputSchema: shortlistCandidateInputSchema,
       execute: async (input, context) => {
         const roleRow = await findRoleForOrganization({
@@ -350,24 +470,24 @@ export function buildActionTools({
           .where(eq(candidateProfile.id, input.candidateProfileId))
           .limit(1);
         if (candidate === undefined) throw new CopilotEntityNotFoundError();
-        if (!candidate.isSearchable) throw new LeadCandidateNotSearchableError();
+        if (!candidate.isSearchable) throw new CandidateNotSearchableError();
 
-        const existingLeads = await database
+        const existingRoleCandidates = await database
           .select({
-            roleId: lead.roleId,
+            roleId: roleCandidate.roleId,
             roleName: role.name,
-            status: lead.status,
+            status: roleCandidate.status,
           })
-          .from(lead)
-          .innerJoin(role, eq(role.id, lead.roleId))
+          .from(roleCandidate)
+          .innerJoin(role, eq(role.id, roleCandidate.roleId))
           .where(
             and(
-              eq(lead.organizationId, organizationId),
-              eq(lead.candidateProfileId, input.candidateProfileId),
+              eq(roleCandidate.organizationId, organizationId),
+              eq(roleCandidate.candidateProfileId, input.candidateProfileId),
             ),
           );
-        if (existingLeads.some((entry) => entry.roleId === roleRow.id)) {
-          throw new LeadAlreadyInRoleError();
+        if (existingRoleCandidates.some((entry) => entry.roleId === roleRow.id)) {
+          throw new CandidateAlreadyInRoleError();
         }
 
         return propose({
@@ -381,9 +501,9 @@ export function buildActionTools({
             kind: CopilotActionKind.ShortlistCandidate,
             candidateName: candidate.name,
             roleName: roleRow.name,
-            otherLeads: existingLeads.map((entry) => ({
+            otherRoleCandidates: existingRoleCandidates.map((entry) => ({
               roleName: entry.roleName,
-              status: toLeadStatus(entry.status),
+              status: toRoleCandidateStatus(entry.status),
             })),
           },
           summary: `Shortlist ${candidate.name} into ${roleRow.name}`,
@@ -393,37 +513,28 @@ export function buildActionTools({
     defineTool({
       name: CopilotToolName.IssueAssessment,
       description:
-        "Propose sending a lead one of its role's assessments, from an active brief; get_role lists them. It goes out with the role's settings for that brief (format, time budget, environment, evals). Only an Owner or Admin can. Deadlines are in days from confirmation: expiresInDays is how long the invitation stays open (null for the default), dueInDays when the work is due (null to set it from the role's deadline when the candidate accepts; always null for a timed one). No email is sent. Nothing is issued until the recruiter confirms the card.",
+        "Propose sending a role candidate one of its role's active assessments; get_role lists them. It goes out with that assessment's settings (format, time budget, environment, evals). Only an Owner or Admin can. Deadlines are in days from confirmation: expiresInDays is how long the invitation stays open (null for the default), dueInDays when the work is due (null to set it from the assessment's deadline when the candidate accepts; always null for a timed one). No email is sent. Nothing is issued until the recruiter confirms the card.",
       inputSchema: issueAssessmentInputSchema,
       execute: async (input, context) => {
-        await assertOrganizationRole({
-          organizationId,
-          userId: actorUserId,
-          allowedRoles: ORGANIZATION_MANAGER_ROLES,
-          database,
-        });
-        const target = await readLead(input.leadId);
+        await assertManager();
+        const target = await readRoleCandidate(input.roleCandidateId);
         if (target.roleStatus !== RoleStatus.Open) throw new RoleClosedError();
 
-        const brief = await findBriefForOrganization({
-          organizationId,
-          briefId: input.briefId,
-          database,
-        });
-        if (brief === null) throw new BriefNotFoundError();
-        if (brief.status !== AssessmentBriefStatus.Active) {
-          throw new BriefNotActiveError("Only an active brief can be issued");
+        const { roleAssessment: hosted } = await readRoleAssessment(
+          input.roleAssessmentId,
+        );
+        if (hosted.roleId !== target.roleCandidate.roleId) {
+          throw new RoleAssessmentNotOnRoleError();
         }
-        const hosted = await findActiveRoleAssessment({
-          roleId: target.lead.roleId,
-          briefId: brief.id,
-          database,
-        });
-        if (hosted === null) throw new BriefNotOnRoleError();
-        const format = toAssessmentFormat(hosted.format);
+        if (hosted.status !== RoleAssessmentStatus.Active) {
+          throw new RoleAssessmentNotActiveError(
+            "Only an active assessment can be sent",
+          );
+        }
+        const { settings } = toRoleAssessmentSummary(hosted);
         // Refused here too, so the recruiter never sees a card bound to fail.
         assertTimedBriefIssuable({
-          format,
+          format: settings.format,
           hasDueAt: input.dueInDays !== null,
         });
 
@@ -438,8 +549,8 @@ export function buildActionTools({
           .from(assessment)
           .where(
             and(
-              eq(assessment.candidateProfileId, target.lead.candidateProfileId),
-              eq(assessment.briefId, brief.id),
+              eq(assessment.candidateProfileId, target.roleCandidate.candidateProfileId),
+              eq(assessment.roleAssessmentId, hosted.id),
               notInArray(assessment.status, [...ASSESSMENT_TERMINAL_STATUSES]),
             ),
           )
@@ -450,8 +561,8 @@ export function buildActionTools({
           callId: context.callId,
           input: {
             kind: CopilotActionKind.IssueAssessment,
-            leadId: input.leadId,
-            briefId: brief.id,
+            roleCandidateId: input.roleCandidateId,
+            roleAssessmentId: hosted.id,
             expiresInDays,
             dueInDays: input.dueInDays,
           },
@@ -459,15 +570,17 @@ export function buildActionTools({
             kind: CopilotActionKind.IssueAssessment,
             candidateName: target.candidateName,
             roleName: target.roleName,
-            briefTitle: brief.title,
-            expectedHours: hosted.expectedHours,
+            assessmentTitle: hosted.title,
+            expectedHours: settings.expectedHours,
             expiresInDays,
             dueInDays: input.dueInDays,
-            briefDeadlineDays: hosted.deadlineDays,
-            briefTimeLimitMinutes:
-              format === AssessmentFormat.Timed ? hosted.timeLimitMinutes : null,
+            deadlineDays: settings.deadlineDays,
+            timeLimitMinutes:
+              settings.format === AssessmentFormat.Timed
+                ? settings.timeLimitMinutes
+                : null,
           },
-          summary: `Issue the ${brief.title} assessment to ${target.candidateName} for ${target.roleName}, the invitation open for ${expiresInDays} days`,
+          summary: `Issue the ${hosted.title} assessment to ${target.candidateName} for ${target.roleName}, the invitation open for ${expiresInDays} days`,
         });
       },
     }),
@@ -595,7 +708,7 @@ export function buildActionTools({
             kind: CopilotActionKind.CancelAssessment,
             candidateName: detail.candidateName,
             roleName: detail.roleName,
-            briefTitle: detail.briefTitle,
+            assessmentTitle: detail.briefTitle,
             fromStatus: detail.status,
             freezesRepository,
           },
@@ -631,286 +744,216 @@ export function buildActionTools({
             kind: CopilotActionKind.CompleteAssessment,
             candidateName: detail.candidateName,
             roleName: detail.roleName,
-            briefTitle: detail.briefTitle,
+            assessmentTitle: detail.briefTitle,
           },
           summary: `Complete ${detail.candidateName}'s ${detail.briefTitle} assessment for ${detail.roleName}`,
         });
       },
     }),
     defineTool({
-      name: CopilotToolName.CreateBrief,
-      description: `Propose writing a new assessment brief. Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Pass roleId to put it straight on a role as one of its assessments, with the format, time budget and deadline that role gives it out with; without roleId those are ignored. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active brief can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
-      inputSchema: createBriefInputSchema,
+      name: CopilotToolName.AddRoleAssessment,
+      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit). Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
+      inputSchema: addRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
-        const roleRow =
-          input.roleId === null
-            ? null
-            : await findRoleForOrganization({
-                organizationId,
-                roleId: input.roleId,
-                database,
-              });
-        if (input.roleId !== null && roleRow === null) {
-          throw new RoleNotFoundError();
-        }
+        const roleRow = await findRoleForOrganization({
+          organizationId,
+          roleId: input.roleId,
+          database,
+        });
+        if (roleRow === null) throw new RoleNotFoundError();
         const settings = toRequestedRoleAssessmentSettings(input);
-        const brief = {
+        const content = {
           title: input.title,
           body: input.body,
           stackTags: input.stackTags,
+          settings,
+          activate: input.activate,
         };
 
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.CreateBrief,
-            ...brief,
-            role: roleRow === null ? null : { roleId: roleRow.id, settings },
-            activate: input.activate,
-          },
-          preview: {
-            kind: CopilotActionKind.CreateBrief,
-            ...brief,
-            role:
-              roleRow === null ? null : { roleName: roleRow.name, settings },
-            activate: input.activate,
-          },
-          summary: `${input.activate ? "Create and activate" : "Create the draft"} brief ${input.title}${roleRow === null ? "" : ` on ${roleRow.name}`}`,
-        });
-      },
-    }),
-    defineTool({
-      name: CopilotToolName.UpdateBrief,
-      description:
-        "Propose editing an assessment brief's title, body or stack tags. Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_brief's body and appearing there once; pass a whole body only when get_brief showed all of it. How a role gives the brief out is not part of the brief; use update_role_assessment for that. If the brief has been sent, saving makes a new version and sent assessments keep theirs. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
-      inputSchema: updateBriefInputSchema,
-      execute: async (input, context) => {
-        await assertManager();
-        const current = await findBriefForOrganization({
-          organizationId,
-          briefId: input.briefId,
-          database,
-        });
-        if (current === null) throw new BriefNotFoundError();
-        if (
-          input.body !== null &&
-          current.body.length > COPILOT_BRIEF_BODY_MAX_CHARS
-        ) {
-          throw new CopilotBriefEditError(
-            "This brief is longer than get_brief shows, so change it with bodyEdits rather than a whole body.",
-          );
-        }
-
-        const nextBody =
-          input.bodyEdits === null
-            ? (input.body ?? current.body)
-            : applyBriefBodyEdits({ body: current.body, edits: input.bodyEdits });
-
-        // Undefined marks a field left alone, as update_role does.
-        const title =
-          input.title !== null && input.title !== current.title
-            ? input.title
-            : undefined;
-        const body = nextBody !== current.body ? nextBody : undefined;
-        const stackTags =
-          input.stackTags !== null &&
-          input.stackTags.join("\n") !== current.stackTags.join("\n")
-            ? input.stackTags
-            : undefined;
-        if (
-          title === undefined &&
-          body === undefined &&
-          stackTags === undefined
-        ) {
-          throw new CopilotActionNoChangeError(
-            `${current.title} already reads that way`,
-          );
-        }
-
-        const changes = [
-          title === undefined ? null : `retitle it ${title}`,
-          body === undefined ? null : "edit its body",
-          stackTags === undefined ? null : "retag its stack",
-        ].filter((change) => change !== null);
-        return propose({
-          callId: context.callId,
-          input: {
-            kind: CopilotActionKind.UpdateBrief,
-            briefId: current.id,
-            title,
-            body,
-            stackTags,
-          },
-          preview: {
-            kind: CopilotActionKind.UpdateBrief,
-            briefTitle: current.title,
-            version: current.version,
-            bumpsVersion: current.firstIssuedAt !== null,
-            title: title === undefined ? null : { from: current.title, to: title },
-            body: body === undefined ? null : { from: current.body, to: body },
-            stackTags:
-              stackTags === undefined
-                ? null
-                : { from: current.stackTags, to: stackTags },
-          },
-          summary: `On ${current.title}: ${changes.join(", ")}`,
-        });
-      },
-    }),
-    defineTool({
-      name: CopilotToolName.AddRoleAssessment,
-      description:
-        "Propose a role giving out a brief as one of its assessments, so it can send it to its candidates, and how: take-home or timed, the time budget and the days to submit. Environment and evals start at the defaults; change them afterwards with update_role_assessment. A draft brief may go on but can only be sent once it is active; an archived brief cannot. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
-      inputSchema: addRoleAssessmentInputSchema,
-      execute: async (input, context) => {
-        await assertManager();
-        const target = await readRoleBriefTarget({
-          organizationId,
-          roleId: input.roleId,
-          briefId: input.briefId,
-          database,
-        });
-        const briefStatus = toAssessmentBriefStatus(target.brief.status);
-        if (briefStatus === AssessmentBriefStatus.Archived) {
-          throw new BriefNotActiveError("An archived brief can't be added to a role");
-        }
-        const existing = await findActiveRoleAssessment({
-          roleId: target.role.id,
-          briefId: target.brief.id,
-          database,
-        });
-        if (existing !== null) throw new BriefAlreadyOnRoleError();
-        const settings = toRequestedRoleAssessmentSettings(input);
-
-        return propose({
-          callId: context.callId,
-          input: {
             kind: CopilotActionKind.AddRoleAssessment,
-            roleId: target.role.id,
-            briefId: target.brief.id,
-            settings,
+            roleId: roleRow.id,
+            ...content,
           },
           preview: {
             kind: CopilotActionKind.AddRoleAssessment,
-            roleName: target.role.name,
-            briefTitle: target.brief.title,
-            briefStatus,
-            settings,
+            roleName: roleRow.name,
+            ...content,
           },
-          summary: `Add ${target.brief.title} to ${target.role.name} as ${describeAssessmentTimeBudget(settings).join(", ")}`,
+          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}`,
         });
       },
     }),
     defineTool({
       name: CopilotToolName.UpdateRoleAssessment,
       description:
-        "Propose changing how a role gives out one of its assessments: format, expected hours, time limit, days to submit, start window, environment or evals. Pass only what changes; null leaves a setting as it is. Assessments already sent keep the settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose editing one of a role's assessments: its title, brief body, stack tags or template repository, and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
-        const target = await readRoleBriefTarget({
-          organizationId,
-          roleId: input.roleId,
-          briefId: input.briefId,
-          database,
-        });
-        const row = await findActiveRoleAssessment({
-          roleId: target.role.id,
-          briefId: target.brief.id,
-          database,
-        });
-        if (row === null) throw new RoleAssessmentNotFoundError();
-
-        const current = toRoleAssessmentSummary({ row, brief: target.brief })
-          .settings;
-        const format = input.format ?? current.format;
-        const timeLimitMinutes =
-          input.timeLimitMinutes ?? current.timeLimitMinutes;
-        if (format === AssessmentFormat.Timed && timeLimitMinutes === null) {
-          throw new CopilotBriefEditError(
-            "A timed assessment needs a time limit; pass timeLimitMinutes.",
+        const { roleAssessment: current, roleName } = await readRoleAssessment(
+          input.roleAssessmentId,
+        );
+        if (current.status === RoleAssessmentStatus.Archived) {
+          throw new RoleAssessmentNotActiveError(
+            "An archived assessment can't be edited; restore it first",
           );
         }
-        const next = normalizeRoleAssessmentSettings({
-          format,
-          expectedHours: input.expectedHours ?? current.expectedHours,
-          deadlineDays: input.deadlineDays ?? current.deadlineDays,
-          timeLimitMinutes,
-          startWindowHours: input.startWindowHours ?? current.startWindowHours,
-          environment: input.environment ?? current.environment,
-          enabledEvals:
-            input.enabledEvals === null
-              ? current.enabledEvals
-              : [...new Set(input.enabledEvals)],
+        const content = await resolveContentEdit({
+          organizationId,
+          actorUserId,
+          current,
+          request: input,
+          database,
         });
-        const changes = describeRoleAssessmentChanges({
-          from: current,
-          to: next,
-        });
-        if (changes.length === 0) {
+        const summary = toRoleAssessmentSummary(current);
+        const settings = resolveSettingsEdit({ current: summary, request: input });
+        const changesSettings = settings.changes.length > 0;
+        const changesContent =
+          content.title !== undefined ||
+          content.body !== undefined ||
+          content.stackTags !== undefined ||
+          content.templateRepositoryFullName !== undefined;
+        if (!changesContent && !changesSettings) {
           throw new CopilotActionNoChangeError(
-            `${target.role.name} already gives out ${target.brief.title} that way`,
+            `${current.title} already reads that way`,
+          );
+        }
+
+        const changes = [
+          content.title === undefined ? null : `retitle it ${content.title}`,
+          content.body === undefined ? null : "edit its brief",
+          content.stackTags === undefined ? null : "retag its stack",
+          content.templateRepositoryFullName === undefined
+            ? null
+            : "change its starting repository",
+          ...settings.changes,
+        ].filter((change) => change !== null);
+        return propose({
+          callId: context.callId,
+          input: {
+            kind: CopilotActionKind.UpdateRoleAssessment,
+            roleAssessmentId: current.id,
+            ...content,
+            settings: changesSettings ? settings.next : undefined,
+          },
+          preview: {
+            kind: CopilotActionKind.UpdateRoleAssessment,
+            roleName,
+            assessmentTitle: current.title,
+            version: current.version,
+            bumpsVersion: changesContent && current.firstIssuedAt !== null,
+            title:
+              content.title === undefined
+                ? null
+                : { from: current.title, to: content.title },
+            body:
+              content.body === undefined
+                ? null
+                : { from: current.body, to: content.body },
+            stackTags:
+              content.stackTags === undefined
+                ? null
+                : { from: current.stackTags, to: content.stackTags },
+            templateRepository:
+              content.templateRepositoryFullName === undefined
+                ? null
+                : {
+                    from: current.templateRepositoryFullName,
+                    to: content.templateRepositoryFullName,
+                  },
+            settings: changesSettings
+              ? { from: summary.settings, to: settings.next }
+              : null,
+          },
+          summary: `On ${roleName}'s ${current.title} assessment: ${changes.join(", ")}`,
+        });
+      },
+    }),
+    defineTool({
+      name: CopilotToolName.SetRoleAssessmentStatus,
+      description:
+        "Propose publishing one of a role's assessments (active) so the role can send it, taking it back to draft, archiving it, or restoring an archived one. Save any edits first with update_role_assessment; an empty brief cannot be published. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+      inputSchema: setRoleAssessmentStatusInputSchema,
+      execute: async (input, context) => {
+        await assertManager();
+        const { roleAssessment: current, roleName } = await readRoleAssessment(
+          input.roleAssessmentId,
+        );
+        const from = toRoleAssessmentStatus(current.status);
+        if (from === input.status) {
+          throw new CopilotActionNoChangeError(
+            `${current.title} is already ${ROLE_ASSESSMENT_STATUS_LABELS[from].toLowerCase()}`,
+          );
+        }
+        if (
+          input.status === RoleAssessmentStatus.Active &&
+          current.body.trim() === ""
+        ) {
+          throw new RoleAssessmentNotActiveError(
+            "Write the brief before making it active",
           );
         }
 
         return propose({
           callId: context.callId,
           input: {
-            kind: CopilotActionKind.UpdateRoleAssessment,
-            roleAssessmentId: row.id,
-            settings: next,
+            kind: CopilotActionKind.SetRoleAssessmentStatus,
+            roleAssessmentId: current.id,
+            status: input.status,
           },
           preview: {
-            kind: CopilotActionKind.UpdateRoleAssessment,
-            roleName: target.role.name,
-            briefTitle: target.brief.title,
-            settings: { from: current, to: next },
+            kind: CopilotActionKind.SetRoleAssessmentStatus,
+            roleName,
+            assessmentTitle: current.title,
+            from,
+            to: input.status,
           },
-          summary: `On ${target.role.name}'s ${target.brief.title} assessment: ${changes.join(", ")}`,
+          summary:
+            input.status === RoleAssessmentStatus.Active
+              ? `Publish ${current.title} on ${roleName}`
+              : `Move ${current.title} on ${roleName} to ${ROLE_ASSESSMENT_STATUS_LABELS[input.status].toLowerCase()}`,
         });
       },
     }),
     defineTool({
       name: CopilotToolName.RemoveRoleAssessment,
       description:
-        "Propose taking an assessment off a role, so the role stops sending that brief. If any were already sent from it they are kept and it is archived rather than deleted. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose taking an assessment off its role, so the role stops sending it. If any were already sent from it they are kept and it is archived rather than deleted. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: copilotRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
-        const target = await readRoleBriefTarget({
-          organizationId,
-          roleId: input.roleId,
-          briefId: input.briefId,
-          database,
-        });
-        const row = await findActiveRoleAssessment({
-          roleId: target.role.id,
-          briefId: target.brief.id,
-          database,
-        });
-        if (row === null) throw new BriefNotOnRoleError();
+        const { roleAssessment: current, roleName } = await readRoleAssessment(
+          input.roleAssessmentId,
+        );
+        if (current.status === RoleAssessmentStatus.Archived) {
+          throw new CopilotActionNoChangeError(
+            `${current.title} is already archived`,
+          );
+        }
 
         const [sent] = await database
           .select({ total: count() })
           .from(assessment)
-          .where(eq(assessment.roleAssessmentId, row.id));
+          .where(eq(assessment.roleAssessmentId, current.id));
         const sentCount = sent?.total ?? 0;
 
         return propose({
           callId: context.callId,
           input: {
             kind: CopilotActionKind.RemoveRoleAssessment,
-            roleId: target.role.id,
-            briefId: target.brief.id,
+            roleAssessmentId: current.id,
           },
           preview: {
             kind: CopilotActionKind.RemoveRoleAssessment,
-            roleName: target.role.name,
-            briefTitle: target.brief.title,
+            roleName,
+            assessmentTitle: current.title,
             sentCount,
           },
-          summary: `Take ${target.brief.title} off ${target.role.name}${sentCount === 0 ? "" : `, keeping the ${pluralize(sentCount, "assessment")} already sent`}`,
+          summary: `Take ${current.title} off ${roleName}${sentCount === 0 ? "" : `, keeping the ${pluralize(sentCount, "assessment")} already sent`}`,
         });
       },
     }),

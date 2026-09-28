@@ -8,8 +8,8 @@ export enum CandidatesFilterKey {
   Status = "status",
 }
 
-/** Which of a candidate's leads the tracked list counts: only active ones, or every one. */
-export enum CandidateLeadScope {
+/** Which of a candidate's role candidates the tracked list counts: only active ones, or every one. */
+export enum CandidateRoleScope {
   Active = "active",
   All = "all",
 }

@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { Label } from "@/shadcn-components/label";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -208,14 +209,14 @@ export function AssessmentAcceptance({
           </Label>
 
           <div className="flex items-center gap-3">
-            <Button
+            <PrimaryCtaButton
               type="button"
               className="cursor-pointer"
               disabled={!isAcknowledged || isSubmitting}
               onClick={handleAccept}
             >
               {isSubmitting ? "Accepting…" : "Accept invitation"}
-            </Button>
+            </PrimaryCtaButton>
             <Button
               type="button"
               variant="outline"
@@ -238,12 +239,12 @@ export function AssessmentAcceptance({
           </Alert>
 
           <div className="flex items-center gap-3">
-            <Button asChild className="cursor-pointer">
+            <PrimaryCtaButton asChild className="cursor-pointer">
               <Link href={AppRoute.Github}>
                 <GithubLogo aria-hidden />
                 Link GitHub
               </Link>
-            </Button>
+            </PrimaryCtaButton>
             <Button
               type="button"
               variant="outline"

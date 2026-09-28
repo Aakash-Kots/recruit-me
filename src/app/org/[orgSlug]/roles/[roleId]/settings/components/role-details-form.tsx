@@ -1,10 +1,8 @@
 "use client";
 
-import { Warning } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { updateWorkspaceRole } from "@/app/org/[orgSlug]/actions";
-import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ROLE_DESCRIPTION_MAX_CHARACTERS,
   ROLE_NAME_MAX_CHARACTERS,
@@ -13,14 +11,12 @@ import {
 } from "@/lib/constants/roles";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { RoleStatus } from "@/lib/enums/roles";
-import { StatusTone } from "@/lib/enums/status";
 import type { RoleSummary } from "@/lib/types/roles";
-import { Button } from "@/shadcn-components/button";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
 import { Switch } from "@/shadcn-components/switch";
 import { Textarea } from "@/shadcn-components/textarea";
-import { AlertBanner } from "@/shared-components/alert-banner";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { RoleCategoryPicker } from "@/shared-components/role-category-picker";
 import {
   ListBox,
@@ -48,7 +44,7 @@ type StatusFieldProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// The label shows the saved status, so it only changes once a save lands.
+// The label shows the saved status, so it only changes once Save is pressed.
 function StatusField({ savedStatus, isOpen, onOpenChange }: StatusFieldProps) {
   return (
     <div className="flex items-center justify-between gap-3">
@@ -84,40 +80,28 @@ export function RoleDetailsForm({
   organizationId,
   role,
 }: RoleDetailsFormProps) {
-  const router = useRouter();
+  const { state: savedRole, commit, isPending } = useOptimisticAction(role);
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description ?? "");
   const [category, setCategory] = useState(role.category);
   const [isOpen, setIsOpen] = useState(
     role.status === RoleStatus.Open,
   );
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleSubmit(event: React.FormEvent) {
+  // A refused save leaves the typed values in the fields, ready to retry.
+  function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setIsSubmitting(true);
-    setErrorMessage(null);
-
-    try {
-      const result = await updateWorkspaceRole({
-        organizationId,
-        roleId: role.id,
-        name,
-        description: description.trim() === "" ? null : description,
-        status: isOpen ? RoleStatus.Open : RoleStatus.Closed,
-        category,
-      });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsSubmitting(false);
-    }
+    const details = {
+      name,
+      description: description.trim() === "" ? null : description,
+      status: isOpen ? RoleStatus.Open : RoleStatus.Closed,
+      category,
+    };
+    commit({
+      apply: (current) => ({ ...current, ...details }),
+      action: () =>
+        updateWorkspaceRole({ organizationId, roleId: role.id, ...details }),
+    });
   }
 
   return (
@@ -152,26 +136,20 @@ export function RoleDetailsForm({
           </div>
 
           <StatusField
-            savedStatus={role.status}
+            savedStatus={savedRole.status}
             isOpen={isOpen}
             onOpenChange={setIsOpen}
           />
-
-          {errorMessage === null ? null : (
-            <AlertBanner tone={StatusTone.Red} icon={Warning}>
-              {errorMessage}
-            </AlertBanner>
-          )}
         </div>
 
         <ListBoxFooter>
-          <Button
+          <PrimaryCtaButton
             type="submit"
             className="cursor-pointer"
-            disabled={isSubmitting || name.trim() === ""}
+            disabled={name.trim() === ""}
           >
-            {isSubmitting ? "Saving…" : "Save details"}
-          </Button>
+            {isPending ? "Saving…" : "Save details"}
+          </PrimaryCtaButton>
         </ListBoxFooter>
       </ListBox>
     </form>

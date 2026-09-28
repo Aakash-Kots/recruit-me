@@ -4,17 +4,17 @@ import {
   ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
   ASSESSMENT_STATUS_TONES,
 } from "@/lib/constants/assessments";
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONES } from "@/lib/constants/leads";
+import { ROLE_CANDIDATE_STATUS_LABELS, ROLE_CANDIDATE_STATUS_TONES } from "@/lib/constants/role-candidates";
 import { DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import {
   buildOrgCandidateRoute,
-  buildOrgLeadRoute,
+  buildOrgRoleCandidateRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type {
   WorkspaceCandidate,
-  WorkspaceCandidateLead,
+  WorkspaceCandidateRole,
 } from "@/lib/types/candidates";
 import { ListBoxRow } from "@/shared-components/list-box";
 import { StatusLabel } from "@/shared-components/status-label";
@@ -29,43 +29,43 @@ type CandidateRowProps = {
   entry: WorkspaceCandidate;
 };
 
-type CandidateLeadLineProps = {
+type CandidateRoleLineProps = {
   orgSlug: string;
-  lead: WorkspaceCandidateLead;
+  roleCandidate: WorkspaceCandidateRole;
 };
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function CandidateLeadLine({ orgSlug, lead }: CandidateLeadLineProps) {
+function CandidateRoleLine({ orgSlug, roleCandidate }: CandidateRoleLineProps) {
   return (
     <li>
       <Link
-        href={buildOrgLeadRoute({ slug: orgSlug, leadId: lead.leadId })}
+        href={buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: roleCandidate.roleCandidateId })}
         className="hover:bg-muted focus-visible:ring-ring/50 flex min-w-0 cursor-pointer items-center gap-3 rounded-sm px-1.5 py-0.5 outline-none focus-visible:ring-[3px]"
       >
         <span className="text-muted-foreground w-36 shrink-0 truncate font-mono text-xs">
-          {lead.roleName}
+          {roleCandidate.roleName}
         </span>
         <span className="flex min-w-0 flex-1 items-center">
-          {lead.latestAssessmentStatus === null ? (
+          {roleCandidate.latestAssessmentStatus === null ? (
             <span className="text-muted-foreground text-xs">No assessment yet</span>
           ) : (
             <StatusLabel
-              tone={ASSESSMENT_STATUS_TONES[DashboardAudience.Business][lead.latestAssessmentStatus]}
+              tone={ASSESSMENT_STATUS_TONES[DashboardAudience.Business][roleCandidate.latestAssessmentStatus]}
               label={
                 ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][
-                  lead.latestAssessmentStatus
+                  roleCandidate.latestAssessmentStatus
                 ]
               }
             />
           )}
         </span>
-        {lead.status === LeadStatus.Active ? null : (
+        {roleCandidate.status === RoleCandidateStatus.Active ? null : (
           <StatusLabel
-            tone={LEAD_STATUS_TONES[lead.status]}
-            label={LEAD_STATUS_LABELS[lead.status]}
+            tone={ROLE_CANDIDATE_STATUS_TONES[roleCandidate.status]}
+            label={ROLE_CANDIDATE_STATUS_LABELS[roleCandidate.status]}
           />
         )}
       </Link>
@@ -77,9 +77,9 @@ function CandidateLeadLine({ orgSlug, lead }: CandidateLeadLineProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** One tracked person: who they are, their latest assessment, and a line per lead. */
+/** One tracked person: who they are, their latest assessment, and a line per role candidate. */
 export function CandidateRow({ orgSlug, entry }: CandidateRowProps) {
-  const { candidate, leads, latestAssessment } = entry;
+  const { candidate, roleCandidates, latestAssessment } = entry;
   const facts = [candidate.headline, candidate.location].filter(
     (fact): fact is string => fact !== null && fact.length > 0,
   );
@@ -114,9 +114,9 @@ export function CandidateRow({ orgSlug, entry }: CandidateRowProps) {
           </div>
         </div>
 
-        <ul aria-label={`${candidate.name}'s leads`} className="-mx-1.5 flex flex-col gap-0.5">
-          {leads.map((lead) => (
-            <CandidateLeadLine key={lead.leadId} orgSlug={orgSlug} lead={lead} />
+        <ul aria-label={`${candidate.name}'s roleCandidates`} className="-mx-1.5 flex flex-col gap-0.5">
+          {roleCandidates.map((roleCandidate) => (
+            <CandidateRoleLine key={roleCandidate.roleCandidateId} orgSlug={orgSlug} roleCandidate={roleCandidate} />
           ))}
         </ul>
       </div>

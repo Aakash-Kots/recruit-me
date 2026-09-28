@@ -4,7 +4,7 @@ import type { FormEvent, RefObject } from "react";
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import { SEARCH_TERMINAL_COUNTER_VISIBLE_RATIO } from "@/lib/constants/search-terminal";
 import { SearchTerminalStatus } from "@/lib/enums/search-terminal";
-import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -83,9 +83,9 @@ export function SearchQueryBar({
         </kbd>
       </div>
 
-      <Button type="submit" className="h-10 cursor-pointer">
+      <PrimaryCtaButton type="submit" className="h-10 cursor-pointer">
         Search
-      </Button>
+      </PrimaryCtaButton>
 
       <p id="search-query-commands" className="sr-only">
         Type a search, or a command: open N to expand a result, close N to

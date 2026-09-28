@@ -1,11 +1,10 @@
 "use client";
 
-import { Warning } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
+import { CheckCircle } from "@phosphor-icons/react";
 import { useState } from "react";
-import { completeWorkspaceAssessment } from "@/app/org/[orgSlug]/actions";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
-import { Button } from "@/shadcn-components/button";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Dialog,
   DialogContent,
@@ -21,8 +20,8 @@ import {
 // /////////////////////////////////////////////
 
 type CompleteAssessmentDialogProps = {
-  organizationId: string;
-  assessmentId: string;
+  /** Completes the assessment; the header shows it completed at once. */
+  onComplete: () => void;
 };
 
 // /////////////////////////////////////////////
@@ -31,39 +30,22 @@ type CompleteAssessmentDialogProps = {
 
 /** The header's Complete button: closes a submitted assessment for good. */
 export function CompleteAssessmentDialog({
-  organizationId,
-  assessmentId,
+  onComplete,
 }: CompleteAssessmentDialogProps) {
-  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsBusy(true);
-    setErrorMessage(null);
-
-    const result = await completeWorkspaceAssessment({
-      organizationId,
-      assessmentId,
-    });
-    setIsBusy(false);
-    if (!result.ok) {
-      setErrorMessage(result.error.message);
-      return;
-    }
-
     setIsOpen(false);
-    router.refresh();
+    onComplete();
   }
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button type="button" size="sm" className="cursor-pointer">
-          Complete
-        </Button>
+        <GlassIconButton variant={GlassIconButtonVariant.Primary} label="Complete">
+          <CheckCircle aria-hidden />
+        </GlassIconButton>
       </DialogTrigger>
 
       <DialogContent>
@@ -72,25 +54,14 @@ export function CompleteAssessmentDialog({
             <DialogTitle>Complete this assessment?</DialogTitle>
             <DialogDescription>
               Closes the assessment for good. Record the decision on the
-              candidate from their lead.
+              candidate from their candidate page.
             </DialogDescription>
           </DialogHeader>
 
-          {errorMessage === null ? null : (
-            <Alert variant="destructive">
-              <Warning />
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
-          )}
-
           <DialogFooter>
-            <Button
-              type="submit"
-              disabled={isBusy}
-              className="cursor-pointer"
-            >
-              {isBusy ? "Completing…" : "Complete assessment"}
-            </Button>
+            <PrimaryCtaButton type="submit" className="cursor-pointer">
+              Complete assessment
+            </PrimaryCtaButton>
           </DialogFooter>
         </form>
       </DialogContent>

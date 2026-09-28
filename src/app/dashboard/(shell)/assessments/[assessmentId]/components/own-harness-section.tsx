@@ -21,6 +21,7 @@ import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type { HarnessActivity, HarnessConnection } from "@/lib/types/harness";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -258,7 +259,7 @@ function ConnectFlow({
 
   return (
     <div className="flex flex-col gap-2">
-      <Button
+      <PrimaryCtaButton
         type="button"
         className="w-fit cursor-pointer"
         disabled={isMinting}
@@ -266,7 +267,7 @@ function ConnectFlow({
       >
         <Plugs aria-hidden />
         {isMinting ? "Generating…" : generateLabel}
-      </Button>
+      </PrimaryCtaButton>
       {errorMessage === null ? null : (
         <span className="text-destructive text-xs">{errorMessage}</span>
       )}

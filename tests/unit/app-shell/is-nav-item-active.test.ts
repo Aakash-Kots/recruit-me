@@ -20,7 +20,7 @@ const ROLES_ITEM: AppNavItem = {
   icon: AppNavIcon.Roles,
   match: {
     type: AppNavMatch.Prefix,
-    prefixes: ["/org/northwind/roles", "/org/northwind/leads"],
+    prefixes: ["/org/northwind/roles", "/org/northwind/role-candidates"],
   },
 };
 
@@ -37,8 +37,8 @@ describe("isNavItemActive", () => {
   test.each([
     ["/org/northwind/roles", true],
     ["/org/northwind/roles/p1/settings", true],
-    ["/org/northwind/leads/l1", true],
-    ["/org/northwind/leads", true],
+    ["/org/northwind/role-candidates/l1", true],
+    ["/org/northwind/role-candidates", true],
     ["/org/northwind/rolesx", false],
     ["/org/northwind/briefs", false],
     ["/org/northwind", false],

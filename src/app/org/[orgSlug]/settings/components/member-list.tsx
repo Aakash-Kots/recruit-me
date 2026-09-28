@@ -9,6 +9,7 @@ import {
   removeWorkspaceMember,
 } from "@/app/org/[orgSlug]/actions";
 import { ConfirmActionDialog } from "@/app/org/[orgSlug]/settings/components/confirm-action-dialog";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ORGANIZATION_ROLE_LABELS,
   WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE,
@@ -57,7 +58,6 @@ type MemberRowProps = {
   isViewer: boolean;
   isManageable: boolean;
   assignableRoles: OrganizationRole[];
-  isBusy: boolean;
   onRoleChange: (role: OrganizationRole) => void;
   onRemove: () => void;
 };
@@ -66,7 +66,6 @@ type MemberRoleControlProps = {
   member: WorkspaceMemberRow;
   isManageable: boolean;
   assignableRoles: OrganizationRole[];
-  isBusy: boolean;
   onRoleChange: (role: OrganizationRole) => void;
 };
 
@@ -78,7 +77,6 @@ function MemberRoleControl({
   member,
   isManageable,
   assignableRoles,
-  isBusy,
   onRoleChange,
 }: MemberRoleControlProps) {
   if (!isManageable) {
@@ -93,7 +91,6 @@ function MemberRoleControl({
   return (
     <Select
       value={member.role}
-      disabled={isBusy}
       onValueChange={(value) => onRoleChange(value as OrganizationRole)}
     >
       <SelectTrigger
@@ -119,7 +116,6 @@ function MemberRow({
   isViewer,
   isManageable,
   assignableRoles,
-  isBusy,
   onRoleChange,
   onRemove,
 }: MemberRowProps) {
@@ -146,7 +142,6 @@ function MemberRow({
             member={member}
             isManageable={isManageable}
             assignableRoles={assignableRoles}
-            isBusy={isBusy}
             onRoleChange={onRoleChange}
           />
           {isManageable || isViewer ? (
@@ -155,7 +150,6 @@ function MemberRow({
               variant="danger"
               size="sm"
               className="cursor-pointer"
-              disabled={isBusy}
               onClick={onRemove}
             >
               {isViewer ? <SignOut /> : <UserMinus />}
@@ -175,13 +169,12 @@ function MemberRow({
 /** Everyone in the workspace, with role and removal controls where allowed. */
 export function MemberList({
   organizationId,
-  members: initialMembers,
+  members: serverMembers,
   viewerMemberId,
   viewerRole,
 }: MemberListProps) {
   const router = useRouter();
-  const [members, setMembers] = useState(initialMembers);
-  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+  const { state: members, commit } = useOptimisticAction(serverMembers);
   const [memberToRemove, setMemberToRemove] =
     useState<WorkspaceMemberRow | null>(null);
   const [isConfirmBusy, setIsConfirmBusy] = useState(false);
@@ -190,43 +183,19 @@ export function MemberList({
   const assignableRoles = toGrantableRoles(viewerRole);
   const isLeaving = memberToRemove?.memberId === viewerMemberId;
 
-  async function handleRoleChange(
-    member: WorkspaceMemberRow,
-    role: OrganizationRole,
-  ) {
+  // Moved first and rolled back on failure: the last-owner rule is the only
+  // thing likely to refuse, and it reads better as a message than a wait.
+  function handleRoleChange(member: WorkspaceMemberRow, role: OrganizationRole) {
     if (role === member.role) return;
 
-    // Moved first and rolled back on failure: the last-owner rule is the only
-    // thing likely to refuse, and it reads better as a message than a wait.
-    const previousMembers = members;
-    setMembers(
-      members.map((entry) =>
-        entry.memberId === member.memberId ? { ...entry, role } : entry,
-      ),
-    );
-    setBusyMemberId(member.memberId);
-    setErrorMessage(null);
-
-    // A dropped connection rejects instead of returning a failed result, so
-    // both paths roll back.
-    try {
-      const result = await changeMemberRole({
-        organizationId,
-        memberId: member.memberId,
-        role,
-      });
-      if (!result.ok) {
-        setMembers(previousMembers);
-        setErrorMessage(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setMembers(previousMembers);
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusyMemberId(null);
-    }
+    commit({
+      apply: (current) =>
+        current.map((entry) =>
+          entry.memberId === member.memberId ? { ...entry, role } : entry,
+        ),
+      action: () =>
+        changeMemberRole({ organizationId, memberId: member.memberId, role }),
+    });
   }
 
   async function handleConfirmLeave() {
@@ -248,30 +217,14 @@ export function MemberList({
     setMemberToRemove(null);
   }
 
-  async function handleConfirmRemove(target: WorkspaceMemberRow) {
-    const previousMembers = members;
-    setMembers(members.filter((entry) => entry.memberId !== target.memberId));
-    setIsConfirmBusy(true);
-    setErrorMessage(null);
-
-    try {
-      const result = await removeWorkspaceMember({
-        organizationId,
-        memberId: target.memberId,
-      });
-      if (result.ok) {
-        router.refresh();
-      } else {
-        setMembers(previousMembers);
-        setErrorMessage(result.error.message);
-      }
-    } catch {
-      setMembers(previousMembers);
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsConfirmBusy(false);
-      setMemberToRemove(null);
-    }
+  function handleConfirmRemove(target: WorkspaceMemberRow) {
+    setMemberToRemove(null);
+    commit({
+      apply: (current) =>
+        current.filter((entry) => entry.memberId !== target.memberId),
+      action: () =>
+        removeWorkspaceMember({ organizationId, memberId: target.memberId }),
+    });
   }
 
   return (
@@ -301,7 +254,6 @@ export function MemberList({
               member,
             })}
             assignableRoles={assignableRoles}
-            isBusy={busyMemberId === member.memberId}
             onRoleChange={(role) => handleRoleChange(member, role)}
             onRemove={() => setMemberToRemove(member)}
           />
@@ -318,7 +270,7 @@ export function MemberList({
         }
         cancelLabel="Cancel"
         confirmLabel={isLeaving ? "Leave" : "Remove"}
-        busyConfirmLabel={isLeaving ? "Leaving…" : "Removing…"}
+        busyConfirmLabel="Leaving…"
         isBusy={isConfirmBusy}
         onCancel={() => setMemberToRemove(null)}
         onConfirm={() => {

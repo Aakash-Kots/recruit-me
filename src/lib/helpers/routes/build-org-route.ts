@@ -2,7 +2,7 @@ import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentDetailSection,
   type AssessmentView,
-  type BriefView,
+  type RoleAssessmentView,
 } from "@/lib/enums/assessments";
 import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
 import {
@@ -13,12 +13,9 @@ import {
   COPILOT_FOCUS_PARAM,
   COPILOT_FOCUS_PARAM_PREFIX,
 } from "@/lib/constants/copilot";
-import {
-  OrgAssessmentsTab,
-  OrgSection,
-  type OrgSettingsTab,
-} from "@/lib/enums/organizations";
+import { OrgSection, type OrgSettingsTab } from "@/lib/enums/organizations";
 import type { RoleView } from "@/lib/enums/roles";
+import { ROLE_ASSESSMENTS_PATH_SEGMENT } from "@/lib/constants/roles";
 import { AppRoute } from "@/lib/enums/routes";
 import type { CopilotEntityRef } from "@/lib/schemas";
 
@@ -32,22 +29,11 @@ type BuildOrgRouteInput = {
   section?: OrgSection;
 };
 
-type BuildOrgSettingsTabRouteInput = {
+type BuildOrgTabRouteInput = {
   slug: string;
   section: OrgSection.Settings;
   tab: OrgSettingsTab;
 };
-
-type BuildOrgAssessmentsTabRouteInput = {
-  slug: string;
-  section: OrgSection.Assessments;
-  tab: OrgAssessmentsTab;
-};
-
-// A union so each section only accepts its own tabs.
-type BuildOrgTabRouteInput =
-  | BuildOrgSettingsTabRouteInput
-  | BuildOrgAssessmentsTabRouteInput;
 
 type BuildOrgRoleRouteInput = {
   slug: string;
@@ -56,9 +42,9 @@ type BuildOrgRoleRouteInput = {
   view?: RoleView;
 };
 
-type BuildOrgLeadRouteInput = {
+type BuildOrgRoleCandidateRouteInput = {
   slug: string;
-  leadId: string;
+  roleCandidateId: string;
 };
 
 type BuildOrgCandidateRouteInput = {
@@ -68,11 +54,12 @@ type BuildOrgCandidateRouteInput = {
   assessmentId?: string;
 };
 
-type BuildOrgBriefRouteInput = {
+type BuildOrgRoleAssessmentRouteInput = {
   slug: string;
-  briefId: string;
-  /** Omitted for the editor, which is the brief's own page. */
-  view?: BriefView;
+  roleId: string;
+  roleAssessmentId: string;
+  /** Omitted for the editor, which is the role assessment's own page. */
+  view?: RoleAssessmentView;
 };
 
 type BuildOrgAssessmentRouteInput = {
@@ -136,14 +123,14 @@ export function buildOrgRoleRoute({
   return view === undefined ? board : `${board}/${view}`;
 }
 
-// Leads sit beside roles rather than under one, so a lead keeps its URL
+// Role candidates sit beside roles rather than under one, so a role candidate keeps its URL
 // when its role's stages are rewritten around it.
-/** The path of one lead's page. */
-export function buildOrgLeadRoute({
+/** The path of one role candidate's page. */
+export function buildOrgRoleCandidateRoute({
   slug,
-  leadId,
-}: BuildOrgLeadRouteInput): string {
-  return `${buildOrgRoute({ slug, section: OrgSection.Leads })}/${encodeURIComponent(leadId)}`;
+  roleCandidateId,
+}: BuildOrgRoleCandidateRouteInput): string {
+  return `${buildOrgRoute({ slug, section: OrgSection.RoleCandidates })}/${encodeURIComponent(roleCandidateId)}`;
 }
 
 /** The path of one tracked candidate's page, optionally opened on one of their assessments. */
@@ -160,18 +147,14 @@ export function buildOrgCandidateRoute({
   return `${person}?${params.toString()}`;
 }
 
-/** The path of one assessment brief's editor, or one of its nested views, under the Briefs tab. */
-export function buildOrgBriefRoute({
+/** The path of one role assessment's editor under its role, or one of its nested views. */
+export function buildOrgRoleAssessmentRoute({
   slug,
-  briefId,
+  roleId,
+  roleAssessmentId,
   view,
-}: BuildOrgBriefRouteInput): string {
-  const briefsRoute = buildOrgTabRoute({
-    slug,
-    section: OrgSection.Assessments,
-    tab: OrgAssessmentsTab.Briefs,
-  });
-  const editor = `${briefsRoute}/${encodeURIComponent(briefId)}`;
+}: BuildOrgRoleAssessmentRouteInput): string {
+  const editor = `${buildOrgRoleRoute({ slug, roleId })}/${ROLE_ASSESSMENTS_PATH_SEGMENT}/${encodeURIComponent(roleAssessmentId)}`;
   return view === undefined ? editor : `${editor}/${view}`;
 }
 

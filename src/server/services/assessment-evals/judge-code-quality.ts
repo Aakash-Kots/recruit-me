@@ -19,7 +19,7 @@ import type {
 } from "@/lib/types/assessment-evals";
 import { createStructuredCompletion } from "@/server/ai/structured-completion";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessment, assessmentBrief } from "@/server/db/schema";
+import { assessment, roleAssessment } from "@/server/db/schema";
 import { fetchReviewDiff } from "@/server/services/assessment-evals/fetch-review-diff";
 
 // /////////////////////////////////////////////
@@ -46,9 +46,9 @@ export async function judgeCodeQuality({
   database = db,
 }: JudgeCodeQualityInput): Promise<EvalJudgement> {
   const [brief] = await database
-    .select({ title: assessmentBrief.title, body: assessmentBrief.body })
+    .select({ title: roleAssessment.title, body: roleAssessment.body })
     .from(assessment)
-    .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
     .where(eq(assessment.id, assessmentId))
     .limit(1);
 

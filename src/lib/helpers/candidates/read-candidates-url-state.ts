@@ -1,6 +1,6 @@
 import { CANDIDATES_FILTER_KEYS } from "@/lib/constants/candidates";
 import {
-  CandidateLeadScope,
+  CandidateRoleScope,
   CandidatesFilterKey,
 } from "@/lib/enums/candidates";
 import { formatFilterQuery } from "@/lib/helpers/common/format-filter-query";
@@ -31,8 +31,8 @@ export function readCandidatesUrlState({
 
   return {
     scope:
-      Object.values(CandidateLeadScope).find((entry) => entry === scope) ??
-      CandidateLeadScope.Active,
+      Object.values(CandidateRoleScope).find((entry) => entry === scope) ??
+      CandidateRoleScope.Active,
     query: formatFilterQuery({
       parsed: parseFilterQuery({
         query: rawQuery,

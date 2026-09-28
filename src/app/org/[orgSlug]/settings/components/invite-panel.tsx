@@ -1,20 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { PaperPlaneTilt, Warning, X } from "@phosphor-icons/react";
+import { PaperPlaneTilt, X } from "@phosphor-icons/react";
 import {
   cancelInvitation,
   inviteMember,
 } from "@/app/org/[orgSlug]/actions";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ORGANIZATION_ROLE_DESCRIPTIONS,
   ORGANIZATION_ROLE_LABELS,
-  WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE,
 } from "@/lib/constants/organizations";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { StatusTone } from "@/lib/enums/status";
+import { cn } from "@/lib/helpers/common/cn";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { buildOrgInvitationRoute } from "@/lib/helpers/routes/build-org-route";
@@ -29,7 +29,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shadcn-components/select";
-import { AlertBanner } from "@/shared-components/alert-banner";
 import { CopyLinkButton } from "@/shared-components/copy-link-button";
 import {
   ListBox,
@@ -37,6 +36,7 @@ import {
   ListBoxRow,
   ListBoxRows,
 } from "@/shared-components/list-box";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusLabel } from "@/shared-components/status-label";
 
 // /////////////////////////////////////////////
@@ -53,7 +53,6 @@ type InviteFormProps = {
   email: string;
   role: OrganizationRole;
   invitableRoles: OrganizationRole[];
-  isSending: boolean;
   onEmailChange: (email: string) => void;
   onRoleChange: (role: OrganizationRole) => void;
   onSubmit: (event: React.FormEvent) => void;
@@ -61,6 +60,8 @@ type InviteFormProps = {
 
 type PendingInvitationRowProps = {
   invitation: PendingInvitationSummary;
+  /** Still a stand-in: the server has not returned the real invitation yet. */
+  isSending: boolean;
   onCancel: () => void;
 };
 
@@ -72,7 +73,6 @@ function InviteForm({
   email,
   role,
   invitableRoles,
-  isSending,
   onEmailChange,
   onRoleChange,
   onSubmit,
@@ -112,10 +112,10 @@ function InviteForm({
             </SelectContent>
           </Select>
         </div>
-        <Button type="submit" className="cursor-pointer" disabled={isSending}>
+        <PrimaryCtaButton type="submit" className="cursor-pointer">
           <PaperPlaneTilt />
-          {isSending ? "Sending…" : "Invite"}
-        </Button>
+          Invite
+        </PrimaryCtaButton>
       </form>
       <p className="text-muted-foreground text-xs">
         {ORGANIZATION_ROLE_DESCRIPTIONS[role]}
@@ -124,13 +124,21 @@ function InviteForm({
   );
 }
 
+// A stand-in row has no real id yet, so it hides the link and cancel controls
+// rather than offering ones that would point at nothing.
 function PendingInvitationRow({
   invitation,
+  isSending,
   onCancel,
 }: PendingInvitationRowProps) {
   return (
     <ListBoxRow>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+          isSending && "opacity-60",
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate font-mono text-sm">{invitation.email}</span>
@@ -140,26 +148,29 @@ function PendingInvitationRow({
             />
           </div>
           <span className="text-muted-foreground text-xs">
-            invited by {invitation.inviterName} · expires{" "}
-            {formatCalendarDate(invitation.expiresAt)}
+            {isSending
+              ? "Sending…"
+              : `invited by ${invitation.inviterName} · expires ${formatCalendarDate(invitation.expiresAt)}`}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <CopyLinkButton
-            path={buildOrgInvitationRoute({ invitationId: invitation.id })}
-            label="Copy link"
-          />
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            className="cursor-pointer"
-            onClick={onCancel}
-          >
-            <X />
-            Cancel
-          </Button>
-        </div>
+        {isSending ? null : (
+          <div className="flex shrink-0 items-center gap-2">
+            <CopyLinkButton
+              path={buildOrgInvitationRoute({ invitationId: invitation.id })}
+              label="Copy link"
+            />
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              className="cursor-pointer"
+              onClick={onCancel}
+            >
+              <X />
+              Cancel
+            </Button>
+          </div>
+        )}
       </div>
     </ListBoxRow>
   );
@@ -177,55 +188,41 @@ export function InvitePanel({
   viewerRole,
   pendingInvitations,
 }: InvitePanelProps) {
-  const router = useRouter();
-  const [invitations, setInvitations] = useState(pendingInvitations);
+  const { state: invitations, commit } =
+    useOptimisticAction(pendingInvitations);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrganizationRole>(OrganizationRole.Member);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSending, setIsSending] = useState(false);
 
   const invitableRoles = toGrantableRoles(viewerRole);
 
-  async function handleSubmitInvite(event: React.FormEvent) {
+  function handleSubmitInvite(event: React.FormEvent) {
     event.preventDefault();
-    setIsSending(true);
-    setErrorMessage(null);
-
-    try {
-      const result = await inviteMember({ organizationId, email, role });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        return;
-      }
-      setInvitations(result.data);
-      setEmail("");
-      router.refresh();
-    } catch {
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    } finally {
-      setIsSending(false);
-    }
+    const submittedEmail = email;
+    // Appended because the list is oldest first. Only the email and role show
+    // while it is sending; the refreshed list replaces the rest.
+    const standIn: PendingInvitationSummary = {
+      id: crypto.randomUUID(),
+      organizationId,
+      organizationName: "",
+      organizationSlug: "",
+      email: submittedEmail,
+      role,
+      inviterName: "",
+      expiresAt: new Date(),
+    };
+    setEmail("");
+    commit({
+      apply: (current) => [...current, standIn],
+      action: () => inviteMember({ organizationId, email: submittedEmail, role }),
+      onError: () => setEmail(submittedEmail),
+    });
   }
 
-  async function handleCancelInvitation(invitation: PendingInvitationSummary) {
-    const previousInvitations = invitations;
-    setInvitations(invitations.filter((entry) => entry.id !== invitation.id));
-    setErrorMessage(null);
-
-    // A dropped connection rejects instead of returning a failed result, so
-    // both paths roll back.
-    try {
-      const result = await cancelInvitation({ invitationId: invitation.id });
-      if (!result.ok) {
-        setInvitations(previousInvitations);
-        setErrorMessage(result.error.message);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setInvitations(previousInvitations);
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-    }
+  function handleCancelInvitation(invitation: PendingInvitationSummary) {
+    commit({
+      apply: (current) => current.filter((entry) => entry.id !== invitation.id),
+      action: () => cancelInvitation({ invitationId: invitation.id }),
+    });
   }
 
   return (
@@ -244,19 +241,10 @@ export function InvitePanel({
         email={email}
         role={role}
         invitableRoles={invitableRoles}
-        isSending={isSending}
         onEmailChange={setEmail}
         onRoleChange={setRole}
         onSubmit={handleSubmitInvite}
       />
-
-      {errorMessage ? (
-        <div className="border-border border-b px-4 py-3">
-          <AlertBanner tone={StatusTone.Red} icon={Warning}>
-            {errorMessage}
-          </AlertBanner>
-        </div>
-      ) : null}
 
       <ListBoxRows>
         {invitations.length === 0 ? (
@@ -268,6 +256,9 @@ export function InvitePanel({
             <PendingInvitationRow
               key={invitation.id}
               invitation={invitation}
+              isSending={
+                !pendingInvitations.some((entry) => entry.id === invitation.id)
+              }
               onCancel={() => handleCancelInvitation(invitation)}
             />
           ))

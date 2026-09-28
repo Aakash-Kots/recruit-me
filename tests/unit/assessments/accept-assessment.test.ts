@@ -62,7 +62,6 @@ const REQUESTED_AT = new Date("2026-09-20T10:15:00.000Z");
 const LOCKED_TAKE_HOME = {
   id: ASSESSMENT_ID,
   organizationId: "org_1",
-  briefId: "brief_1",
   roleAssessmentId: "ra_1",
   candidateProfileId: "cand_1",
   status: AssessmentStatus.Invited,

@@ -1,30 +1,28 @@
 import { Gear, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
-import { RoleLeads } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-leads";
+import { RoleCandidatesPanel } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidates-panel";
 import {
   ROLE_STATUS_LABELS,
   ROLE_STATUS_TONES,
 } from "@/lib/constants/roles";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus, RoleView } from "@/lib/enums/roles";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { readRoleLeadsUrlState } from "@/lib/helpers/roles/read-role-leads-url-state";
+import { readRoleCandidatesUrlState } from "@/lib/helpers/roles/read-role-candidates-url-state";
 import {
   buildOrgRoleRoute,
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
-import type { RoleLeadsRawSearchParams } from "@/lib/types/roles";
-import { Button } from "@/shadcn-components/button";
+import type { RoleCandidatesRawSearchParams } from "@/lib/types/roles";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
-import { StatePill } from "@/shared-components/state-pill";
 import { requireWorkspace } from "@/server/organizations";
-import { listAvailableRoleBriefs } from "@/server/services/roles/list-available-role-briefs";
 import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
 
 // /////////////////////////////////////////////
@@ -34,7 +32,7 @@ import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
 type RolePanelProps = {
   orgSlug: string;
   roleId: string;
-  rawSearchParams: RoleLeadsRawSearchParams;
+  rawSearchParams: RoleCandidatesRawSearchParams;
 };
 
 // /////////////////////////////////////////////
@@ -52,20 +50,11 @@ export async function RolePanel({
 
   // A role of another workspace and one that never existed are the same
   // answer here, which is what keeps an id from leaking a workspace's contents.
-  const [{ role, roleAssessments, candidates }, availableBriefs] = await Promise.all([
-    loadRoleGrid({
-      organizationId: workspace.organizationId,
-      actorUserId: workspace.userId,
-      roleId,
-    }),
-    isManager
-      ? listAvailableRoleBriefs({
-          organizationId: workspace.organizationId,
-          actorUserId: workspace.userId,
-          roleId,
-        })
-      : null,
-  ]).catch((error: unknown) => {
+  const { role, roleAssessments, candidates } = await loadRoleGrid({
+    organizationId: workspace.organizationId,
+    actorUserId: workspace.userId,
+    roleId,
+  }).catch((error: unknown) => {
     if (error instanceof RoleNotFoundError) notFound();
     throw error;
   });
@@ -79,10 +68,9 @@ export async function RolePanel({
     view: RoleView.Settings,
   });
   const meta = [
-    role.description,
     `created ${formatCalendarDate(role.createdAt)}`,
-    pluralize(role.activeLeadCount, "active lead"),
-  ].filter((part): part is string => part !== null && part.length > 0);
+    pluralize(role.activeCandidateCount, "active candidate"),
+  ];
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -95,49 +83,51 @@ export async function RolePanel({
 
       <PageHeader
         title={role.name}
-        state={
-          <StatePill
-            tone={ROLE_STATUS_TONES[role.status]}
-            label={ROLE_STATUS_LABELS[role.status]}
-          />
-        }
+        status={{
+          tone: ROLE_STATUS_TONES[role.status],
+          label: ROLE_STATUS_LABELS[role.status],
+        }}
         meta={meta.join(" · ")}
+        description={role.description}
         actions={
           <>
-            {availableBriefs === null ? null : (
+            {isManager ? (
               <AddRoleAssessmentDialog
                 organizationId={workspace.organizationId}
                 orgSlug={orgSlug}
                 roleId={roleId}
-                availableBriefs={availableBriefs}
                 trigger={
-                  <Button variant="outline" size="sm" className="cursor-pointer">
+                  <GlassIconButton
+                    variant={GlassIconButtonVariant.Secondary}
+                    label="Add assessment"
+                  >
                     <Plus aria-hidden />
-                    Add assessment
-                  </Button>
+                  </GlassIconButton>
                 }
               />
-            )}
-            <Button asChild variant="outline" size="sm" className="cursor-pointer">
-              <Link href={settingsHref}>
-                <Gear aria-hidden />
-                Role settings
-              </Link>
-            </Button>
-            {/* A closed role takes no new leads, so there is nobody to go and find. */}
+            ) : null}
+            <GlassIconButton
+              variant={GlassIconButtonVariant.Secondary}
+              label="Role settings"
+              href={settingsHref}
+            >
+              <Gear aria-hidden />
+            </GlassIconButton>
+            {/* A closed role takes no new role candidates, so there is nobody to go and find. */}
             {isOpen ? (
-              <Button asChild size="sm" className="cursor-pointer">
-                <Link href={searchHref}>
-                  <MagnifyingGlass aria-hidden />
-                  Find candidates
-                </Link>
-              </Button>
+              <GlassIconButton
+                variant={GlassIconButtonVariant.Primary}
+                label="Find candidates"
+                href={searchHref}
+              >
+                <MagnifyingGlass aria-hidden />
+              </GlassIconButton>
             ) : null}
           </>
         }
       />
 
-      <RoleLeads
+      <RoleCandidatesPanel
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
         roleId={roleId}
@@ -145,9 +135,9 @@ export async function RolePanel({
         roleStatus={role.status}
         roleAssessments={roleAssessments}
         candidates={candidates}
-        initialUrlState={readRoleLeadsUrlState(rawSearchParams)}
+        initialUrlState={readRoleCandidatesUrlState(rawSearchParams)}
         searchHref={searchHref}
-        availableBriefs={availableBriefs}
+        canManage={isManager}
       />
     </div>
   );

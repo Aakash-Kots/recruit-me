@@ -1,15 +1,18 @@
 import { and, eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { LeadSource } from "@/lib/enums/leads";
-import { RoleNotFoundError } from "@/lib/errors/roles";
-import { toLeadStatus } from "@/lib/helpers/leads/to-lead-status";
-import type { CandidateLeadSummary, SearchAssessmentSent } from "@/lib/types/leads";
+import { RoleCandidateSource } from "@/lib/enums/role-candidates";
+import { RoleAssessmentNotFoundError, RoleNotFoundError } from "@/lib/errors/roles";
+import { toRoleCandidateStatus } from "@/lib/helpers/role-candidates/to-role-candidate-status";
+import type { CandidateRoleSummary, SearchAssessmentSent } from "@/lib/types/role-candidates";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { lead } from "@/server/db/schema";
+import { roleCandidate } from "@/server/db/schema";
 import { issueAssessment } from "@/server/services/assessments/issue-assessment";
-import { createLead } from "@/server/services/leads/create-lead";
+import { createRoleCandidate } from "@/server/services/role-candidates/create-role-candidate";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
-import { findRoleForOrganization } from "@/server/services/roles/helpers";
+import {
+  findRoleAssessmentForOrganization,
+  findRoleForOrganization,
+} from "@/server/services/roles/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,9 +21,8 @@ import { findRoleForOrganization } from "@/server/services/roles/helpers";
 type SendAssessmentFromSearchInput = {
   organizationId: string;
   actorUserId: string;
-  roleId: string;
   candidateProfileId: string;
-  briefId: string;
+  roleAssessmentId: string;
   /** An absolute deadline chosen at issue; null lets acceptance derive it. */
   dueAt: Date | null;
   /** When the invitation stops being acceptable, before rounding to the hour. */
@@ -34,16 +36,15 @@ type SendAssessmentFromSearchInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// One transaction so a refused issue (brief not on the role, one already open)
-// never leaves a fresh lead behind. An existing lead is reused whatever its
+// One transaction so a refused issue (assessment not active, one already open)
+// never leaves a fresh role candidate behind. An existing role candidate is reused whatever its
 // decision, since a role holds a candidate at most once.
-/** Send one of a role's briefs to a candidate found in search, adding them to the role if needed. */
+/** Send a role assessment to a candidate found in search, adding them to its role if needed. */
 export async function sendAssessmentFromSearch({
   organizationId,
   actorUserId,
-  roleId,
   candidateProfileId,
-  briefId,
+  roleAssessmentId,
   dueAt,
   invitationExpiresAt,
   timeZone,
@@ -57,6 +58,13 @@ export async function sendAssessmentFromSearch({
   });
 
   return database.transaction(async (transaction) => {
+    const hosted = await findRoleAssessmentForOrganization({
+      organizationId,
+      roleAssessmentId,
+      database: transaction,
+    });
+    if (!hosted) throw new RoleAssessmentNotFoundError();
+    const roleId = hosted.roleId;
     const roleRow = await findRoleForOrganization({
       organizationId,
       roleId,
@@ -65,45 +73,45 @@ export async function sendAssessmentFromSearch({
     if (!roleRow) throw new RoleNotFoundError();
 
     const [existing] = await transaction
-      .select({ id: lead.id, status: lead.status })
-      .from(lead)
+      .select({ id: roleCandidate.id, status: roleCandidate.status })
+      .from(roleCandidate)
       .where(
         and(
-          eq(lead.organizationId, organizationId),
-          eq(lead.roleId, roleId),
-          eq(lead.candidateProfileId, candidateProfileId),
+          eq(roleCandidate.organizationId, organizationId),
+          eq(roleCandidate.roleId, roleId),
+          eq(roleCandidate.candidateProfileId, candidateProfileId),
         ),
       )
       .limit(1);
 
-    const leadSummary: CandidateLeadSummary = existing
+    const roleCandidateSummary: CandidateRoleSummary = existing
       ? {
-          leadId: existing.id,
+          roleCandidateId: existing.id,
           candidateProfileId,
           roleId,
           roleName: roleRow.name,
-          status: toLeadStatus(existing.status),
+          status: toRoleCandidateStatus(existing.status),
         }
-      : await createLead({
+      : await createRoleCandidate({
           organizationId,
           actorUserId,
           roleId,
           candidateProfileId,
-          source: LeadSource.Search,
+          source: RoleCandidateSource.Search,
           database: transaction,
         });
 
     const assessment = await issueAssessment({
       organizationId,
       actorUserId,
-      leadId: leadSummary.leadId,
-      briefId,
+      roleCandidateId: roleCandidateSummary.roleCandidateId,
+      roleAssessmentId,
       dueAt,
       invitationExpiresAt,
       timeZone,
       database: transaction,
     });
 
-    return { lead: leadSummary, assessment };
+    return { roleCandidate: roleCandidateSummary, assessment };
   });
 }

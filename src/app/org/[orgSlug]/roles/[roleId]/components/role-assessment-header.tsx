@@ -8,7 +8,7 @@ import {
   RoleAssessmentProgressLine,
 } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-meta";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
-import { buildOrgBriefRoute } from "@/lib/helpers/routes/build-org-route";
+import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
   RoleAssessmentProgress,
   RoleAssessmentSummary,
@@ -52,10 +52,14 @@ export function RoleAssessmentHeader({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Link
-            href={buildOrgBriefRoute({ slug: orgSlug, briefId: roleAssessment.brief.id })}
+            href={buildOrgRoleAssessmentRoute({
+              slug: orgSlug,
+              roleId: roleAssessment.roleId,
+              roleAssessmentId: roleAssessment.id,
+            })}
             className="focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-lg font-semibold outline-none hover:underline focus-visible:ring-[3px]"
           >
-            {roleAssessment.brief.title}
+            {roleAssessment.title}
           </Link>
           <span className="text-muted-foreground font-mono text-xs">
             {describeAssessmentSettings(roleAssessment.settings).join(" · ")}

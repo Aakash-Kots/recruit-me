@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NotFoundError } from "@/lib/errors/common";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead, resume } from "@/server/db/schema";
+import { roleCandidate, resume } from "@/server/db/schema";
 import type {
   ResumeCertification,
   ResumeEducation,
@@ -47,7 +47,7 @@ export type OrganizationCandidateResume = {
 // /////////////////////////////////////////////
 
 // The same gate as the resume file itself: the section readers are keyed by resume id
-// alone, so the lead join is what keeps another workspace's candidate out.
+// alone, so the role candidate join is what keeps another workspace's candidate out.
 /** A tracked candidate's parsed resume, throwing if this workspace may not read it. */
 export async function loadCandidateResumeForOrganization({
   organizationId,
@@ -68,12 +68,12 @@ export async function loadCandidateResumeForOrganization({
       summaryText: resume.summaryText,
     })
     .from(resume)
-    .innerJoin(lead, eq(lead.candidateProfileId, resume.candidateProfileId))
+    .innerJoin(roleCandidate, eq(roleCandidate.candidateProfileId, resume.candidateProfileId))
     .where(
       and(
         eq(resume.candidateProfileId, candidateProfileId),
         eq(resume.isActive, true),
-        eq(lead.organizationId, organizationId),
+        eq(roleCandidate.organizationId, organizationId),
       ),
     )
     .limit(1);

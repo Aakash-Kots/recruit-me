@@ -38,7 +38,7 @@ type CandidateCurrentAssessmentProps = {
   orgSlug: string;
   reads: CandidateAssessmentReads;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
-  /** The role the assessment's lead sits in, or null when that lead is not listed. */
+  /** The role the assessment's role candidate sits in, or null when that role candidate is not listed. */
   roleName: string | null;
   now: Date;
 };

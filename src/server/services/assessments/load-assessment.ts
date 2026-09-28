@@ -18,11 +18,10 @@ import type {
 } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
-  assessmentBrief,
   assessmentCommit,
   candidateProfile,
   githubAccount,
-  lead,
+  roleCandidate,
   organization,
   role,
   roleAssessment,
@@ -60,7 +59,7 @@ type LoadCandidateAssessmentInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// The workspace view: milestones, the pinned brief version, the repository link,
+// The workspace view: milestones, the pinned assessment version, the repository link,
 // and the invitation's expiry. isOverdue is judged at read, for display only.
 /** Everything the business assessment detail page reads. */
 export async function loadBusinessAssessment({
@@ -82,14 +81,13 @@ export async function loadBusinessAssessment({
   });
   if (!row) throw new AssessmentNotFoundError();
 
-  const [brief] = await database
+  const [hosted] = await database
     .select({
-      title: assessmentBrief.title,
+      title: roleAssessment.title,
       expectedHours: roleAssessment.expectedHours,
     })
-    .from(assessmentBrief)
-    .innerJoin(roleAssessment, eq(roleAssessment.id, row.roleAssessmentId))
-    .where(eq(assessmentBrief.id, row.briefId))
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, row.roleAssessmentId))
     .limit(1);
 
   const [candidate] = await database
@@ -99,11 +97,11 @@ export async function loadBusinessAssessment({
     .where(eq(candidateProfile.id, row.candidateProfileId))
     .limit(1);
 
-  const [leadRow] = await database
-    .select({ roleId: lead.roleId, roleName: role.name })
-    .from(lead)
-    .innerJoin(role, eq(role.id, lead.roleId))
-    .where(eq(lead.id, row.leadId))
+  const [roleCandidateRow] = await database
+    .select({ roleId: roleCandidate.roleId, roleName: role.name })
+    .from(roleCandidate)
+    .innerJoin(role, eq(role.id, roleCandidate.roleId))
+    .where(eq(roleCandidate.id, row.roleCandidateId))
     .limit(1);
 
   const repository = await findAssessmentRepository({ assessmentId, database });
@@ -128,13 +126,13 @@ export async function loadBusinessAssessment({
 
   return {
     id: row.id,
-    leadId: row.leadId,
+    roleCandidateId: row.roleCandidateId,
     candidateProfileId: row.candidateProfileId,
     status,
-    briefId: row.briefId,
-    briefTitle: brief?.title ?? "",
-    briefVersion: row.briefVersion,
-    expectedHours: brief?.expectedHours ?? null,
+    roleAssessmentId: row.roleAssessmentId,
+    briefTitle: hosted?.title ?? "",
+    roleAssessmentVersion: row.roleAssessmentVersion,
+    expectedHours: hosted?.expectedHours ?? null,
     candidateName: candidate?.name ?? "",
     candidateImage: candidate?.image ?? null,
     disclosureVersion: row.disclosureVersion,
@@ -158,13 +156,13 @@ export async function loadBusinessAssessment({
         ? null
         : { expiresAt: invitation.expiresAt, timeZone: invitation.timeZone },
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
-    roleId: leadRow?.roleId ?? "",
-    roleName: leadRow?.roleName ?? "",
+    roleId: roleCandidateRow?.roleId ?? "",
+    roleName: roleCandidateRow?.roleName ?? "",
   };
 }
 
 // The candidate view: brief prose, the resolved disclosure, whether GitHub is
-// linked, and the repository once provisioned. It never carries lead,
+// linked, and the repository once provisioned. It never carries role candidate,
 // notes, or score.
 /** Everything the candidate assessment page reads. */
 export async function loadCandidateAssessment({
@@ -181,14 +179,13 @@ export async function loadCandidateAssessment({
 
   const [brief] = await database
     .select({
-      title: assessmentBrief.title,
-      body: assessmentBrief.body,
+      title: roleAssessment.title,
+      body: roleAssessment.body,
       expectedHours: roleAssessment.expectedHours,
       deadlineDays: roleAssessment.deadlineDays,
     })
-    .from(assessmentBrief)
-    .innerJoin(roleAssessment, eq(roleAssessment.id, row.roleAssessmentId))
-    .where(eq(assessmentBrief.id, row.briefId))
+    .from(roleAssessment)
+    .where(eq(roleAssessment.id, row.roleAssessmentId))
     .limit(1);
   if (!brief) throw new AssessmentNotFoundError();
 

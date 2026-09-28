@@ -1,9 +1,9 @@
 import type {
-  CandidateLeadScope,
+  CandidateRoleScope,
   CandidatesFilterKey,
 } from "@/lib/enums/candidates";
 import type { AssessmentStatus } from "@/lib/enums/assessments";
-import type { LeadStatus } from "@/lib/enums/leads";
+import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { ResumeFileFormat } from "@/lib/enums/resume";
 import type { StatusTone } from "@/lib/enums/status";
 import type {
@@ -16,35 +16,35 @@ import type {
   AssessmentSummary,
 } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
-import type { LeadCandidateSummary } from "@/lib/types/leads";
+import type { RoleCandidatePerson } from "@/lib/types/role-candidates";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-/** One of a tracked candidate's leads, with where its assessments stand. */
-export type WorkspaceCandidateLead = {
-  leadId: string;
+/** One of a tracked candidate's role candidates, with where its assessments stand. */
+export type WorkspaceCandidateRole = {
+  roleCandidateId: string;
   roleId: string;
   roleName: string;
-  status: LeadStatus;
-  /** The lead's most recently updated assessment's status; null before one is issued. */
+  status: RoleCandidateStatus;
+  /** The role candidate's most recently updated assessment's status; null before one is issued. */
   latestAssessmentStatus: AssessmentStatus | null;
   updatedAt: Date;
 };
 
-/** One person a workspace is tracking, with every lead it holds on them. */
+/** One person a workspace is tracking, with every role candidate it holds on them. */
 export type WorkspaceCandidate = {
-  candidate: LeadCandidateSummary;
+  candidate: RoleCandidatePerson;
   /** Most recently updated first. */
-  leads: WorkspaceCandidateLead[];
+  roleCandidates: WorkspaceCandidateRole[];
   latestAssessment: AssessmentSummary | null;
 };
 
 /** The tracked candidates list's scope and filter box query, as held in the URL. */
 export type CandidatesUrlState = {
-  scope: CandidateLeadScope;
+  scope: CandidateRoleScope;
   query: string;
 };
 
@@ -59,14 +59,14 @@ export type CandidatesRawSearchParams = {
 /** Input to narrow tracked candidates to a scope and a parsed filter query. */
 export type FilterWorkspaceCandidatesInput = {
   candidates: WorkspaceCandidate[];
-  scope: CandidateLeadScope;
+  scope: CandidateRoleScope;
   filter: ParsedFilterQuery<CandidatesFilterKey>;
 };
 
 /** Input to list the role names and decisions the tracked list's filter menus offer. */
 export type ListCandidateFilterOptionsInput = {
   candidates: WorkspaceCandidate[];
-  scope: CandidateLeadScope;
+  scope: CandidateRoleScope;
   /** Role tokens already ticked; decisions are narrowed to those roles when any are. */
   selectedRoleTokens: string[];
 };
@@ -75,8 +75,8 @@ export type ListCandidateFilterOptionsInput = {
 export type CandidateFilterOptions = {
   /** Sorted by name. */
   roleNames: string[];
-  /** In `LeadStatus` order. */
-  statuses: LeadStatus[];
+  /** In `RoleCandidateStatus` order. */
+  statuses: RoleCandidateStatus[];
 };
 
 /** What search already concluded about one candidate, read back for a workspace page. */
@@ -86,17 +86,17 @@ export type CandidateEvidence = {
   citedEvidence: SearchTerminalEvidence[];
 };
 
-/** The newest note left on a lead, as a one-line preview. */
-export type CandidatePersonLeadNote = {
+/** The newest note left on a role candidate, as a one-line preview. */
+export type CandidatePersonRoleCandidateNote = {
   body: string;
   createdAt: Date;
 };
 
-/** One of a person's leads as their page's roles card lists it. */
-export type CandidatePersonLead = WorkspaceCandidateLead & {
+/** One of a person's role candidates as their page's roles card lists it. */
+export type CandidatePersonRoleCandidate = WorkspaceCandidateRole & {
   ownerName: string | null;
   noteCount: number;
-  latestNote: CandidatePersonLeadNote | null;
+  latestNote: CandidatePersonRoleCandidateNote | null;
 };
 
 /** The candidate's active resume, described well enough to open it later. */
@@ -109,19 +109,19 @@ export type CandidatePersonResume = {
 
 /** Everything one tracked candidate's page reads. */
 export type CandidatePersonDetail = {
-  candidate: LeadCandidateSummary;
+  candidate: RoleCandidatePerson;
   githubLogin: string | null;
   /** Most recently updated first. */
-  leads: CandidatePersonLead[];
+  roleCandidates: CandidatePersonRoleCandidate[];
   /** Every assessment this workspace issued them, unfinished first, then most recently updated. */
   assessments: AssessmentSummary[];
   evidence: CandidateEvidence;
   resume: CandidatePersonResume | null;
 };
 
-/** One lead an assessment can be issued against, named by its role, with the assessments that role gives out. */
-export type IssueAssessmentLeadOption = {
-  leadId: string;
+/** One role candidate an assessment can be issued against, named by its role, with the assessments that role gives out. */
+export type IssueAssessmentRoleCandidateOption = {
+  roleCandidateId: string;
   roleName: string;
   /** Those whose brief is active, in the role's order. */
   roleAssessments: RoleAssessmentSummary[];

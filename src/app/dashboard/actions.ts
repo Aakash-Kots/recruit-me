@@ -400,6 +400,7 @@ export const discardResumeRevisionAction = createAuthenticatedAction({
 /** Opt the candidate into or out of appearing in recruiter search. */
 export const updateSearchVisibility = createAuthenticatedAction({
   schema: searchVisibilitySchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     setProfileSearchability({
       userId: user.id,
@@ -410,6 +411,7 @@ export const updateSearchVisibility = createAuthenticatedAction({
 /** Save the candidate's hand-entered headline, location, and experience. */
 export const updateCandidateProfileDetails = createAuthenticatedAction({
   schema: candidateProfileDetailsSchema,
+  refreshRouter: true,
   handler: ({ input, user }) =>
     setCandidateProfileDetails({
       userId: user.id,

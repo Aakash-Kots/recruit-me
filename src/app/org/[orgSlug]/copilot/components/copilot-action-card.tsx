@@ -11,14 +11,13 @@ import {
   type Icon,
   Kanban,
   LinkBreak,
-  LinkSimple,
   NotePencil,
   PaperPlaneTilt,
   PencilLine,
   PencilSimple,
   Prohibit,
+  Rocket,
   SealCheck,
-  SlidersHorizontal,
   UserPlus,
   Warning,
   XCircle,
@@ -29,21 +28,21 @@ import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import { useNow } from "@/hooks/use-now";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import {
-  ASSESSMENT_BRIEF_STATUS_LABELS,
+  ROLE_ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_STATUS_LABELS,
 } from "@/lib/constants/assessments";
 import {
-  LEAD_SOURCE_LABELS,
-  LEAD_STATUS_LABELS,
-  LEAD_TERMINAL_STATUSES,
-} from "@/lib/constants/leads";
+  ROLE_CANDIDATE_SOURCE_LABELS,
+  ROLE_CANDIDATE_STATUS_LABELS,
+  ROLE_CANDIDATE_TERMINAL_STATUSES,
+} from "@/lib/constants/role-candidates";
 import {
   ROLE_CATEGORY_LABELS,
   ROLE_STATUS_LABELS,
 } from "@/lib/constants/roles";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
-  AssessmentBriefStatus,
+  RoleAssessmentStatus,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
@@ -52,7 +51,7 @@ import {
   CopilotActionKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
-import { LeadSource, LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -61,8 +60,8 @@ import { pluralize } from "@/lib/helpers/common/pluralize";
 import { toCopilotActionDisplayStatus } from "@/lib/helpers/copilot/to-copilot-action-display-status";
 import {
   buildOrgAssessmentRoute,
-  buildOrgBriefRoute,
-  buildOrgLeadRoute,
+  buildOrgRoleCandidateRoute,
+  buildOrgRoleAssessmentRoute,
   buildOrgRoleRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type {
@@ -72,6 +71,7 @@ import type {
 } from "@/lib/schemas";
 import type { CopilotActionViewer } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -114,6 +114,13 @@ type ActionFieldsProps = {
   timeZone: string | null;
 };
 
+type RoleAssessmentEditFieldsProps = {
+  preview: Extract<
+    CopilotActionPreview,
+    { kind: CopilotActionKind.UpdateRoleAssessment }
+  >;
+};
+
 type HiringDecisionWarningProps = {
   candidateName: string;
 };
@@ -145,44 +152,46 @@ type AskAgainButtonProps = {
 // /////////////////////////////////////////////
 
 const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
-  [CopilotActionKind.SetLeadStatus]: Flag,
-  [CopilotActionKind.AddLeadNote]: NotePencil,
+  [CopilotActionKind.SetRoleCandidateStatus]: Flag,
+  [CopilotActionKind.AddRoleCandidateNote]: NotePencil,
   [CopilotActionKind.CreateRole]: Kanban,
   [CopilotActionKind.ShortlistCandidate]: UserPlus,
   [CopilotActionKind.IssueAssessment]: PaperPlaneTilt,
   [CopilotActionKind.UpdateRole]: PencilSimple,
   [CopilotActionKind.CancelAssessment]: Prohibit,
   [CopilotActionKind.CompleteAssessment]: SealCheck,
-  [CopilotActionKind.CreateBrief]: FilePlus,
-  [CopilotActionKind.UpdateBrief]: PencilLine,
-  [CopilotActionKind.AddRoleAssessment]: LinkSimple,
+  [CopilotActionKind.AddRoleAssessment]: FilePlus,
   [CopilotActionKind.RemoveRoleAssessment]: LinkBreak,
-  [CopilotActionKind.UpdateRoleAssessment]: SlidersHorizontal,
+  [CopilotActionKind.UpdateRoleAssessment]: PencilLine,
+  [CopilotActionKind.SetRoleAssessmentStatus]: Rocket,
 };
 
 const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
-  [CopilotActionKind.SetLeadStatus]: "Set status",
-  [CopilotActionKind.AddLeadNote]: "Add note",
+  [CopilotActionKind.SetRoleCandidateStatus]: "Set status",
+  [CopilotActionKind.AddRoleCandidateNote]: "Add note",
   [CopilotActionKind.CreateRole]: "Create role",
   [CopilotActionKind.ShortlistCandidate]: "Shortlist",
   [CopilotActionKind.IssueAssessment]: "Issue assessment",
   [CopilotActionKind.UpdateRole]: "Edit role",
   [CopilotActionKind.CancelAssessment]: "Cancel assessment",
   [CopilotActionKind.CompleteAssessment]: "Complete assessment",
-  [CopilotActionKind.CreateBrief]: "Write brief",
-  [CopilotActionKind.UpdateBrief]: "Edit brief",
-  [CopilotActionKind.AddRoleAssessment]: "Add assessment to role",
-  [CopilotActionKind.RemoveRoleAssessment]: "Remove assessment from role",
-  [CopilotActionKind.UpdateRoleAssessment]: "Edit role assessment",
+  [CopilotActionKind.AddRoleAssessment]: "Add assessment",
+  [CopilotActionKind.RemoveRoleAssessment]: "Remove assessment",
+  [CopilotActionKind.UpdateRoleAssessment]: "Edit assessment",
+  [CopilotActionKind.SetRoleAssessmentStatus]: "Change assessment status",
 };
 
 // The button names the change it makes, so a Reject never reads as a bland
 // Confirm; a status change takes its verb from the status it sets.
 const CONFIRM_LABELS: Record<
-  Exclude<CopilotActionKind, CopilotActionKind.SetLeadStatus>,
+  Exclude<
+    CopilotActionKind,
+    | CopilotActionKind.SetRoleCandidateStatus
+    | CopilotActionKind.SetRoleAssessmentStatus
+  >,
   ConfirmLabel
 > = {
-  [CopilotActionKind.AddLeadNote]: { idle: "Add note", busy: "Adding…" },
+  [CopilotActionKind.AddRoleCandidateNote]: { idle: "Add note", busy: "Adding…" },
   [CopilotActionKind.CreateRole]: { idle: "Create", busy: "Creating…" },
   [CopilotActionKind.ShortlistCandidate]: {
     idle: "Shortlist",
@@ -198,9 +207,7 @@ const CONFIRM_LABELS: Record<
     idle: "Complete",
     busy: "Completing…",
   },
-  [CopilotActionKind.CreateBrief]: { idle: "Create draft", busy: "Creating…" },
-  [CopilotActionKind.UpdateBrief]: { idle: "Save", busy: "Saving…" },
-  [CopilotActionKind.AddRoleAssessment]: { idle: "Add", busy: "Adding…" },
+  [CopilotActionKind.AddRoleAssessment]: { idle: "Add draft", busy: "Adding…" },
   [CopilotActionKind.RemoveRoleAssessment]: {
     idle: "Remove",
     busy: "Removing…",
@@ -208,16 +215,25 @@ const CONFIRM_LABELS: Record<
   [CopilotActionKind.UpdateRoleAssessment]: { idle: "Save", busy: "Saving…" },
 };
 
-const CREATE_ACTIVE_BRIEF_CONFIRM_LABEL: ConfirmLabel = {
-  idle: "Create and activate",
-  busy: "Creating…",
+const ADD_ACTIVE_ROLE_ASSESSMENT_CONFIRM_LABEL: ConfirmLabel = {
+  idle: "Add and publish",
+  busy: "Adding…",
 };
 
-const LEAD_STATUS_CONFIRM_LABELS: Record<LeadStatus, ConfirmLabel> = {
-  [LeadStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
-  [LeadStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
-  [LeadStatus.Rejected]: { idle: "Reject", busy: "Rejecting…" },
-  [LeadStatus.Withdrawn]: { idle: "Withdraw", busy: "Withdrawing…" },
+const ROLE_ASSESSMENT_STATUS_CONFIRM_LABELS: Record<
+  RoleAssessmentStatus,
+  ConfirmLabel
+> = {
+  [RoleAssessmentStatus.Active]: { idle: "Publish", busy: "Publishing…" },
+  [RoleAssessmentStatus.Draft]: { idle: "Move to draft", busy: "Moving…" },
+  [RoleAssessmentStatus.Archived]: { idle: "Archive", busy: "Archiving…" },
+};
+
+const ROLE_CANDIDATE_STATUS_CONFIRM_LABELS: Record<RoleCandidateStatus, ConfirmLabel> = {
+  [RoleCandidateStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
+  [RoleCandidateStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
+  [RoleCandidateStatus.Rejected]: { idle: "Reject", busy: "Rejecting…" },
+  [RoleCandidateStatus.Withdrawn]: { idle: "Withdraw", busy: "Withdrawing…" },
 };
 
 // Past either bound the note is clamped behind Show more, so a long draft
@@ -238,20 +254,34 @@ function toTargetLine(preview: CopilotActionPreview): string {
       return `${preview.candidateName} → ${preview.roleName}`;
     case CopilotActionKind.UpdateRole:
       return preview.roleName;
-    case CopilotActionKind.CreateBrief:
-      return preview.title;
-    case CopilotActionKind.UpdateBrief:
-      return preview.briefTitle;
     case CopilotActionKind.AddRoleAssessment:
+      return `${preview.title} · ${preview.roleName}`;
     case CopilotActionKind.RemoveRoleAssessment:
     case CopilotActionKind.UpdateRoleAssessment:
-      return `${preview.briefTitle} · ${preview.roleName}`;
-    case CopilotActionKind.SetLeadStatus:
-    case CopilotActionKind.AddLeadNote:
+    case CopilotActionKind.SetRoleAssessmentStatus:
+      return `${preview.assessmentTitle} · ${preview.roleName}`;
+    case CopilotActionKind.SetRoleCandidateStatus:
+    case CopilotActionKind.AddRoleCandidateNote:
     case CopilotActionKind.IssueAssessment:
     case CopilotActionKind.CancelAssessment:
     case CopilotActionKind.CompleteAssessment:
       return `${preview.candidateName} · ${preview.roleName}`;
+  }
+}
+
+/** The confirm button's words, taken from the status a status change sets. */
+function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
+  switch (preview.kind) {
+    case CopilotActionKind.SetRoleCandidateStatus:
+      return ROLE_CANDIDATE_STATUS_CONFIRM_LABELS[preview.toStatus];
+    case CopilotActionKind.SetRoleAssessmentStatus:
+      return ROLE_ASSESSMENT_STATUS_CONFIRM_LABELS[preview.to];
+    case CopilotActionKind.AddRoleAssessment:
+      return preview.activate
+        ? ADD_ACTIVE_ROLE_ASSESSMENT_CONFIRM_LABEL
+        : CONFIRM_LABELS[preview.kind];
+    default:
+      return CONFIRM_LABELS[preview.kind];
   }
 }
 
@@ -263,18 +293,21 @@ function toOutcomeLink(
   switch (outcome.kind) {
     case CopilotActionKind.CreateRole:
     case CopilotActionKind.UpdateRole:
-    case CopilotActionKind.AddRoleAssessment:
     case CopilotActionKind.RemoveRoleAssessment:
-    case CopilotActionKind.UpdateRoleAssessment:
       return {
         href: buildOrgRoleRoute({ slug: orgSlug, roleId: outcome.roleId }),
         label: "Open role",
       };
-    case CopilotActionKind.CreateBrief:
-    case CopilotActionKind.UpdateBrief:
+    case CopilotActionKind.AddRoleAssessment:
+    case CopilotActionKind.UpdateRoleAssessment:
+    case CopilotActionKind.SetRoleAssessmentStatus:
       return {
-        href: buildOrgBriefRoute({ slug: orgSlug, briefId: outcome.briefId }),
-        label: "Open brief",
+        href: buildOrgRoleAssessmentRoute({
+          slug: orgSlug,
+          roleId: outcome.roleId,
+          roleAssessmentId: outcome.roleAssessmentId,
+        }),
+        label: "Open assessment",
       };
     case CopilotActionKind.IssueAssessment:
     case CopilotActionKind.CancelAssessment:
@@ -286,12 +319,12 @@ function toOutcomeLink(
         }),
         label: "Open assessment",
       };
-    case CopilotActionKind.SetLeadStatus:
-    case CopilotActionKind.AddLeadNote:
+    case CopilotActionKind.SetRoleCandidateStatus:
+    case CopilotActionKind.AddRoleCandidateNote:
     case CopilotActionKind.ShortlistCandidate:
       return {
-        href: buildOrgLeadRoute({ slug: orgSlug, leadId: outcome.leadId }),
-        label: "Open lead",
+        href: buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: outcome.roleCandidateId }),
+        label: "Open candidate",
       };
   }
 }
@@ -343,7 +376,7 @@ function ActionFieldRow({ label, children }: ActionFieldRowProps) {
   );
 }
 
-// A note or a brief is model-written text, so it is rendered as plain text
+// A note or a brief body is model-written text, so it is rendered as plain text
 // under a rule, never as Markdown.
 /** A drafted note or brief body, clamped behind Show more once it runs long. */
 function DraftedBody({ body }: DraftedBodyProps) {
@@ -385,23 +418,97 @@ function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
   );
 }
 
+/** The before → after rows of a role assessment edit, content and settings alike. */
+function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
+  const fromEvals =
+    preview.settings === null ? "" : toEvalsLine(preview.settings.from.enabledEvals);
+  const toEvals =
+    preview.settings === null ? "" : toEvalsLine(preview.settings.to.enabledEvals);
+  return (
+    <>
+      {preview.title !== null && (
+        <ActionFieldRow label="Title">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {preview.title.from}
+            <ArrowRight className="text-muted-foreground" />
+            {preview.title.to}
+          </span>
+        </ActionFieldRow>
+      )}
+      {preview.stackTags !== null && (
+        <ActionFieldRow label="Stack">
+          {preview.stackTags.to.length === 0 ? (
+            <span className="text-muted-foreground">Cleared</span>
+          ) : (
+            preview.stackTags.to.join(", ")
+          )}
+        </ActionFieldRow>
+      )}
+      {preview.templateRepository !== null && (
+        <ActionFieldRow label="Starts from">
+          {preview.templateRepository.to ?? (
+            <span className="text-muted-foreground">A blank repository</span>
+          )}
+        </ActionFieldRow>
+      )}
+      {preview.settings !== null && (
+        <ActionFieldRow label="Given as">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {describeAssessmentSettings(preview.settings.from).join(" · ")}
+            <ArrowRight className="text-muted-foreground" />
+            {describeAssessmentSettings(preview.settings.to).join(" · ")}
+          </span>
+        </ActionFieldRow>
+      )}
+      {fromEvals !== toEvals && (
+        <ActionFieldRow label="Evals">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {fromEvals}
+            <ArrowRight className="text-muted-foreground" />
+            {toEvals}
+          </span>
+        </ActionFieldRow>
+      )}
+      {preview.bumpsVersion && (
+        <ActionFieldRow label="Version">
+          v{preview.version}
+          <ArrowRight className="mx-1.5 inline text-muted-foreground" />
+          v{preview.version + 1}
+          <span className="text-muted-foreground">
+            {" "}
+            · sent assessments keep v{preview.version}
+          </span>
+        </ActionFieldRow>
+      )}
+      {preview.body !== null && (
+        <CopilotBriefBodyDiff from={preview.body.from} to={preview.body.to} />
+      )}
+      {preview.settings !== null && (
+        <p className="text-xs text-muted-foreground">
+          Assessments already sent keep the settings they went out with.
+        </p>
+      )}
+    </>
+  );
+}
+
 // Deadlines read as relative to the confirm until one happens, then as the
 // instants the confirm actually set.
 /** The labelled before → after rows for each kind of change. */
 function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
   const { preview, outcome } = action;
   switch (preview.kind) {
-    case CopilotActionKind.SetLeadStatus:
+    case CopilotActionKind.SetRoleCandidateStatus:
       return (
         <ActionFieldRow label="Status">
           <span className="inline-flex flex-wrap items-center gap-1.5">
-            {LEAD_STATUS_LABELS[preview.fromStatus]}
+            {ROLE_CANDIDATE_STATUS_LABELS[preview.fromStatus]}
             <ArrowRight className="text-muted-foreground" />
-            {LEAD_STATUS_LABELS[preview.toStatus]}
+            {ROLE_CANDIDATE_STATUS_LABELS[preview.toStatus]}
           </span>
         </ActionFieldRow>
       );
-    case CopilotActionKind.AddLeadNote:
+    case CopilotActionKind.AddRoleCandidateNote:
       return (
         <>
           <DraftedBody body={preview.body} />
@@ -430,14 +537,14 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
       return (
         <>
           <ActionFieldRow label="Source">
-            {LEAD_SOURCE_LABELS[LeadSource.Copilot]}
+            {ROLE_CANDIDATE_SOURCE_LABELS[RoleCandidateSource.Copilot]}
           </ActionFieldRow>
-          {preview.otherLeads.length > 0 && (
+          {preview.otherRoleCandidates.length > 0 && (
             <ActionFieldRow label="Also on">
               <ul className="flex flex-col">
-                {preview.otherLeads.map((other) => (
+                {preview.otherRoleCandidates.map((other) => (
                   <li key={other.roleName}>
-                    {other.roleName} · {LEAD_STATUS_LABELS[other.status]}
+                    {other.roleName} · {ROLE_CANDIDATE_STATUS_LABELS[other.status]}
                   </li>
                 ))}
               </ul>
@@ -454,8 +561,8 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           : "after confirmation";
       return (
         <>
-          <ActionFieldRow label="Brief">
-            {preview.briefTitle}
+          <ActionFieldRow label="Assessment">
+            {preview.assessmentTitle}
             <span className="text-muted-foreground"> · ~{preview.expectedHours}h</span>
           </ActionFieldRow>
           <ActionFieldRow label="Invitation">
@@ -472,19 +579,19 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
                 value: new Date(issued.dueAt),
                 timeZone: timeZone ?? issued.timeZone,
               })
-            ) : preview.briefTimeLimitMinutes !== null ? (
-              `No due date · ${pluralize(preview.briefTimeLimitMinutes, "minute")} from when they press Start`
+            ) : preview.timeLimitMinutes !== null ? (
+              `No due date · ${pluralize(preview.timeLimitMinutes, "minute")} from when they press Start`
             ) : preview.dueInDays === null ? (
               <>
-                {pluralize(preview.briefDeadlineDays, "day")} after they accept
-                <span className="text-muted-foreground"> (brief default)</span>
+                {pluralize(preview.deadlineDays, "day")} after they accept
+                <span className="text-muted-foreground"> (assessment default)</span>
               </>
             ) : (
               `${pluralize(preview.dueInDays, "day")} ${confirmWhen}`
             )}
           </ActionFieldRow>
           <ActionFieldRow label="Email">
-            None sent. Share the link from the lead page
+            None sent. Share the link from the candidate page
           </ActionFieldRow>
         </>
       );
@@ -533,7 +640,7 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.CancelAssessment:
       return (
         <>
-          <ActionFieldRow label="Brief">{preview.briefTitle}</ActionFieldRow>
+          <ActionFieldRow label="Assessment">{preview.assessmentTitle}</ActionFieldRow>
           <ActionFieldRow label="Status">
             <span className="inline-flex flex-wrap items-center gap-1.5">
               {ASSESSMENT_STATUS_LABELS[preview.fromStatus]}
@@ -553,7 +660,7 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.CompleteAssessment:
       return (
         <>
-          <ActionFieldRow label="Brief">{preview.briefTitle}</ActionFieldRow>
+          <ActionFieldRow label="Assessment">{preview.assessmentTitle}</ActionFieldRow>
           <ActionFieldRow label="Status">
             <span className="inline-flex flex-wrap items-center gap-1.5">
               {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Submitted]}
@@ -563,87 +670,41 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           </ActionFieldRow>
         </>
       );
-    case CopilotActionKind.CreateBrief:
-      return (
-        <>
-          <ActionFieldRow label="Role">
-            {preview.role?.roleName ?? (
-              <span className="text-muted-foreground">None</span>
-            )}
-          </ActionFieldRow>
-          {preview.role !== null && (
-            <ActionFieldRow label="Given as">
-              {describeAssessmentSettings(preview.role.settings).join(" · ")}
-            </ActionFieldRow>
-          )}
-          {preview.stackTags.length > 0 && (
-            <ActionFieldRow label="Stack">{preview.stackTags.join(", ")}</ActionFieldRow>
-          )}
-          <ActionFieldRow label="Status">
-            {preview.activate
-              ? `${ASSESSMENT_BRIEF_STATUS_LABELS[AssessmentBriefStatus.Active]}, ready to send`
-              : `${ASSESSMENT_BRIEF_STATUS_LABELS[AssessmentBriefStatus.Draft]}, not sendable until made active`}
-          </ActionFieldRow>
-          <DraftedBody body={preview.body} />
-        </>
-      );
-    case CopilotActionKind.UpdateBrief:
-      return (
-        <>
-          {preview.title !== null && (
-            <ActionFieldRow label="Title">
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {preview.title.from}
-                <ArrowRight className="text-muted-foreground" />
-                {preview.title.to}
-              </span>
-            </ActionFieldRow>
-          )}
-          {preview.stackTags !== null && (
-            <ActionFieldRow label="Stack">
-              {preview.stackTags.to.length === 0 ? (
-                <span className="text-muted-foreground">Cleared</span>
-              ) : (
-                preview.stackTags.to.join(", ")
-              )}
-            </ActionFieldRow>
-          )}
-          {preview.bumpsVersion && (
-            <ActionFieldRow label="Version">
-              v{preview.version}
-              <ArrowRight className="mx-1.5 inline text-muted-foreground" />
-              v{preview.version + 1}
-              <span className="text-muted-foreground">
-                {" "}
-                · sent assessments keep v{preview.version}
-              </span>
-            </ActionFieldRow>
-          )}
-          {preview.body !== null && (
-            <CopilotBriefBodyDiff from={preview.body.from} to={preview.body.to} />
-          )}
-        </>
-      );
     case CopilotActionKind.AddRoleAssessment:
       return (
         <>
-          <ActionFieldRow label="Brief">
-            {preview.briefTitle}
-            <span className="text-muted-foreground">
-              {" "}
-              · {ASSESSMENT_BRIEF_STATUS_LABELS[preview.briefStatus]}
-            </span>
-          </ActionFieldRow>
-          <ActionFieldRow label="Role">{preview.roleName}</ActionFieldRow>
           <ActionFieldRow label="Given as">
             {describeAssessmentSettings(preview.settings).join(" · ")}
           </ActionFieldRow>
           <ActionFieldRow label="Evals">
             {toEvalsLine(preview.settings.enabledEvals)}
           </ActionFieldRow>
-          {preview.briefStatus === AssessmentBriefStatus.Draft && (
+          {preview.stackTags.length > 0 && (
+            <ActionFieldRow label="Stack">{preview.stackTags.join(", ")}</ActionFieldRow>
+          )}
+          <ActionFieldRow label="Status">
+            {preview.activate
+              ? `${ROLE_ASSESSMENT_STATUS_LABELS[RoleAssessmentStatus.Active]}, ready to send`
+              : `${ROLE_ASSESSMENT_STATUS_LABELS[RoleAssessmentStatus.Draft]}, not sendable until published`}
+          </ActionFieldRow>
+          <DraftedBody body={preview.body} />
+        </>
+      );
+    case CopilotActionKind.UpdateRoleAssessment:
+      return <RoleAssessmentEditFields preview={preview} />;
+    case CopilotActionKind.SetRoleAssessmentStatus:
+      return (
+        <>
+          <ActionFieldRow label="Status">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {ROLE_ASSESSMENT_STATUS_LABELS[preview.from]}
+              <ArrowRight className="text-muted-foreground" />
+              {ROLE_ASSESSMENT_STATUS_LABELS[preview.to]}
+            </span>
+          </ActionFieldRow>
+          {preview.to === RoleAssessmentStatus.Active && (
             <p className="text-xs text-muted-foreground">
-              A draft can&apos;t be sent until it is made active.
+              {preview.roleName} can send it to candidates once it is published.
             </p>
           )}
         </>
@@ -651,42 +712,15 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.RemoveRoleAssessment:
       return (
         <>
-          <ActionFieldRow label="Brief">{preview.briefTitle}</ActionFieldRow>
+          <ActionFieldRow label="Assessment">{preview.assessmentTitle}</ActionFieldRow>
           <ActionFieldRow label="Role">{preview.roleName}</ActionFieldRow>
           <ActionFieldRow label="Sent">
             {preview.sentCount === 0
-              ? "None sent from it on this role, so it is deleted"
+              ? "None sent from it, so it is deleted"
               : `${pluralize(preview.sentCount, "assessment")} kept, so it is archived rather than deleted`}
           </ActionFieldRow>
         </>
       );
-    case CopilotActionKind.UpdateRoleAssessment: {
-      const fromEvals = toEvalsLine(preview.settings.from.enabledEvals);
-      const toEvals = toEvalsLine(preview.settings.to.enabledEvals);
-      return (
-        <>
-          <ActionFieldRow label="Given as">
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              {describeAssessmentSettings(preview.settings.from).join(" · ")}
-              <ArrowRight className="text-muted-foreground" />
-              {describeAssessmentSettings(preview.settings.to).join(" · ")}
-            </span>
-          </ActionFieldRow>
-          {fromEvals !== toEvals && (
-            <ActionFieldRow label="Evals">
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {fromEvals}
-                <ArrowRight className="text-muted-foreground" />
-                {toEvals}
-              </span>
-            </ActionFieldRow>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Assessments already sent keep the settings they went out with.
-          </p>
-        </>
-      );
-    }
   }
 }
 
@@ -698,13 +732,18 @@ function PendingControls({
 }: PendingControlsProps) {
   const decision = viewer.actionDecisions[action.id];
   const isDeciding = decision !== undefined;
-  const confirmLabel =
-    action.preview.kind === CopilotActionKind.SetLeadStatus
-      ? LEAD_STATUS_CONFIRM_LABELS[action.preview.toStatus]
-      : action.preview.kind === CopilotActionKind.CreateBrief &&
-          action.preview.activate
-        ? CREATE_ACTIVE_BRIEF_CONFIRM_LABEL
-        : CONFIRM_LABELS[action.preview.kind];
+  const confirmLabel = toConfirmLabel(action.preview);
+  const confirm = () => viewer.onDecide(action.id, CopilotActionDecision.Confirm);
+  const confirmContent = (
+    <>
+      {decision === CopilotActionDecision.Confirm && (
+        <CircleNotch className="motion-safe:animate-spin" />
+      )}
+      {decision === CopilotActionDecision.Confirm
+        ? confirmLabel.busy
+        : confirmLabel.idle}
+    </>
+  );
 
   return (
     <div className="flex shrink-0 items-center gap-2">
@@ -720,20 +759,26 @@ function PendingControls({
         )}
         {decision === CopilotActionDecision.Dismiss ? "Dismissing…" : "Dismiss"}
       </Button>
-      <Button
-        variant={isDestructive ? "destructive" : "default"}
-        size="sm"
-        className="cursor-pointer"
-        disabled={isDeciding}
-        onClick={() => viewer.onDecide(action.id, CopilotActionDecision.Confirm)}
-      >
-        {decision === CopilotActionDecision.Confirm && (
-          <CircleNotch className="motion-safe:animate-spin" />
-        )}
-        {decision === CopilotActionDecision.Confirm
-          ? confirmLabel.busy
-          : confirmLabel.idle}
-      </Button>
+      {isDestructive ? (
+        <Button
+          variant="destructive"
+          size="sm"
+          className="cursor-pointer"
+          disabled={isDeciding}
+          onClick={confirm}
+        >
+          {confirmContent}
+        </Button>
+      ) : (
+        <PrimaryCtaButton
+          size="sm"
+          className="cursor-pointer"
+          disabled={isDeciding}
+          onClick={confirm}
+        >
+          {confirmContent}
+        </PrimaryCtaButton>
+      )}
     </div>
   );
 }
@@ -869,8 +914,8 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
   });
   const { preview } = action;
   const hiringDecisionCandidate =
-    preview.kind === CopilotActionKind.SetLeadStatus &&
-    LEAD_TERMINAL_STATUSES.includes(preview.toStatus)
+    preview.kind === CopilotActionKind.SetRoleCandidateStatus &&
+    ROLE_CANDIDATE_TERMINAL_STATUSES.includes(preview.toStatus)
       ? preview.candidateName
       : null;
   const isDestructive =

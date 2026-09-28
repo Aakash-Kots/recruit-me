@@ -34,7 +34,7 @@ export enum InvitationPageState {
 export enum OrgSection {
   Candidates = "candidates",
   Roles = "roles",
-  Leads = "leads",
+  RoleCandidates = "role-candidates",
   Assessments = "assessments",
   Copilot = "copilot",
   Search = "search",
@@ -47,13 +47,29 @@ export enum OrgSettingsTab {
   Github = "github",
 }
 
-/** Tabs under the workspace Assessments page, as the path segment after `assessments`. */
-export enum OrgAssessmentsTab {
-  Briefs = "briefs",
-}
-
 /** Why an item sits in the workspace overview's "Needs your attention" list. */
 export enum OverviewAttentionKind {
   AssessmentSubmitted = "assessment_submitted",
   AssessmentOverdue = "assessment_overdue",
+}
+
+/** One step of the overview's getting-started checklist, in the order it is shown. */
+export enum OverviewSetupStepKey {
+  CreateRole = "create_role",
+  AddAssessment = "add_assessment",
+  ConnectGithub = "connect_github",
+  SendAssessment = "send_assessment",
+}
+
+/** Where one getting-started step stands for the viewer. */
+export enum OverviewSetupStepState {
+  Done = "done",
+  /** The first step the viewer can take now; it gets the primary button. */
+  Next = "next",
+  /** Takeable now, but after the next step. */
+  Open = "open",
+  /** Waiting on an earlier step. */
+  Locked = "locked",
+  /** Takeable, but only by an owner or admin. */
+  NeedsManager = "needs_manager",
 }

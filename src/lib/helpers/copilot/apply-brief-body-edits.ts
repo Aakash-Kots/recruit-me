@@ -17,7 +17,7 @@ export function applyBriefBodyEdits({
     const start = current.indexOf(edit.find);
     if (start === -1) {
       throw new CopilotBriefEditError(
-        `Edit ${editNumber}: its find text is not in the brief. Copy it exactly from get_brief.`,
+        `Edit ${editNumber}: its find text is not in the brief. Copy it exactly from get_role_assessment.`,
       );
     }
     if (current.indexOf(edit.find, start + 1) !== -1) {

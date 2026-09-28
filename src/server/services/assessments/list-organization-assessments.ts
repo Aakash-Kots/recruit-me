@@ -15,8 +15,8 @@ type ListOrganizationAssessmentsInput = {
   actorUserId: string;
   /** Narrow to one status, or omit for every assessment in the workspace. */
   status?: AssessmentStatus;
-  /** Narrow to the assessments sent from one brief. */
-  briefId?: string;
+  /** Narrow to the attempts at one role assessment. */
+  roleAssessmentId?: string;
   /** Narrow to the assessments with any activity at or after this instant. */
   updatedSince?: Date;
   database?: DbOrTransaction;
@@ -31,7 +31,7 @@ export async function listOrganizationAssessments({
   organizationId,
   actorUserId,
   status,
-  briefId,
+  roleAssessmentId,
   updatedSince,
   database = dbRead,
 }: ListOrganizationAssessmentsInput): Promise<AssessmentSummary[]> {
@@ -48,7 +48,9 @@ export async function listOrganizationAssessments({
       and(
         eq(assessment.organizationId, organizationId),
         status === undefined ? undefined : eq(assessment.status, status),
-        briefId === undefined ? undefined : eq(assessment.briefId, briefId),
+        roleAssessmentId === undefined
+          ? undefined
+          : eq(assessment.roleAssessmentId, roleAssessmentId),
         updatedSince === undefined
           ? undefined
           : gte(assessment.updatedAt, updatedSince),

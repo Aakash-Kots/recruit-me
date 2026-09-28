@@ -35,7 +35,7 @@ describe("COPILOT_MENTION_KINDS", () => {
     }
   });
 
-  test("leaves leads out", () => {
-    expect(COPILOT_MENTION_KINDS).not.toContain(CopilotEntityKind.Lead);
+  test("leaves role candidates out", () => {
+    expect(COPILOT_MENTION_KINDS).not.toContain(CopilotEntityKind.RoleCandidate);
   });
 });

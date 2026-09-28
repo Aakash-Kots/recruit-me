@@ -5,16 +5,16 @@ import {
   Check,
   MapPin,
   PencilSimple,
-  Warning,
   X,
 } from "@phosphor-icons/react";
 import { updateCandidateProfileDetails } from "@/app/dashboard/actions";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import type { CandidateProfileDetails } from "@/lib/types/candidate-profile";
-import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent, CardTitle } from "@/shadcn-components/card";
 import { Input } from "@/shadcn-components/input";
 import { Label } from "@/shadcn-components/label";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -35,7 +35,6 @@ type ProfileHeaderViewProps = {
 
 type ProfileHeaderEditProps = {
   details: CandidateProfileDetails;
-  isSaving: boolean;
   onSave: (next: CandidateProfileDetails) => void;
   onCancel: () => void;
 };
@@ -111,7 +110,6 @@ function ProfileHeaderView({
 
 function ProfileHeaderEdit({
   details,
-  isSaving,
   onSave,
   onCancel,
 }: ProfileHeaderEditProps) {
@@ -171,16 +169,15 @@ function ProfileHeaderEdit({
       </div>
 
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" className="cursor-pointer" disabled={isSaving}>
+        <PrimaryCtaButton type="submit" size="sm" className="cursor-pointer">
           <Check />
-          {isSaving ? "Saving…" : "Save"}
-        </Button>
+          Save
+        </PrimaryCtaButton>
         <Button
           type="button"
           variant="ghost"
           size="sm"
           className="cursor-pointer"
-          disabled={isSaving}
           onClick={onCancel}
         >
           <X />
@@ -197,56 +194,38 @@ function ProfileHeaderEdit({
 
 /** Identity block with inline editors for the three hand-entered fields. */
 export function ProfileHeader({ name, email, details }: ProfileHeaderProps) {
-  const [currentDetails, setCurrentDetails] = useState(details);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { state: currentDetails, commit } = useOptimisticAction(details);
+  // The values the open editor starts from, or null while it is closed.
+  const [draft, setDraft] = useState<CandidateProfileDetails | null>(null);
 
-  async function handleSave(next: CandidateProfileDetails) {
-    // Closed and shown as saved at once; the failure path below restores the
-    // previous values and reopens the editor with the reason.
-    const previous = currentDetails;
-    setCurrentDetails(next);
-    setIsEditing(false);
-    setIsSaving(true);
-    setErrorMessage(null);
-
-    const result = await updateCandidateProfileDetails(next);
-    setIsSaving(false);
-    if (!result.ok) {
-      setCurrentDetails(previous);
-      setIsEditing(true);
-      setErrorMessage(result.error.message);
-      return;
-    }
-    setCurrentDetails(result.data);
+  function handleSave(next: CandidateProfileDetails) {
+    // Closed and shown as saved at once; a failure rolls back and reopens the
+    // editor with what was typed.
+    setDraft(null);
+    commit({
+      apply: () => next,
+      action: () => updateCandidateProfileDetails(next),
+      onError: () => setDraft(next),
+    });
   }
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-4 pt-6">
-        {isEditing ? (
-          <ProfileHeaderEdit
-            details={currentDetails}
-            isSaving={isSaving}
-            onSave={handleSave}
-            onCancel={() => setIsEditing(false)}
-          />
-        ) : (
+        {draft === null ? (
           <ProfileHeaderView
             name={name}
             email={email}
             details={currentDetails}
-            onEdit={() => setIsEditing(true)}
+            onEdit={() => setDraft(currentDetails)}
+          />
+        ) : (
+          <ProfileHeaderEdit
+            details={draft}
+            onSave={handleSave}
+            onCancel={() => setDraft(null)}
           />
         )}
-
-        {errorMessage ? (
-          <Alert variant="destructive">
-            <Warning weight="fill" />
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        ) : null}
       </CardContent>
     </Card>
   );

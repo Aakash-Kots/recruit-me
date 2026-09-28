@@ -23,7 +23,6 @@ import type {
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentBrief,
   assessmentInvitation,
   assessmentRepository,
   candidateProfile,
@@ -322,7 +321,7 @@ export function toAssessmentRepositoryView(
   };
 }
 
-// One extra query each for brief titles, candidate names and invitations rather
+// One extra query each for role assessments, candidate names and invitations rather
 // than a wide join per row, so the list page and the issue action share one
 // shape without repeating the join. Overdue is judged at the moment of read.
 /** Turn assessment rows into the summaries the business list renders. */
@@ -333,28 +332,23 @@ export async function readAssessmentSummaries({
   if (rows.length === 0) return [];
   const now = new Date();
 
-  const briefIds = [...new Set(rows.map((row) => row.briefId))];
   const candidateProfileIds = [
     ...new Set(rows.map((row) => row.candidateProfileId)),
   ];
 
-  const briefRows = await database
-    .select({ id: assessmentBrief.id, title: assessmentBrief.title })
-    .from(assessmentBrief)
-    .where(inArray(assessmentBrief.id, briefIds));
-  const briefById = new Map(briefRows.map((row) => [row.id, row] as const));
-
   const hostedRows = await database
-    .select({ id: roleAssessment.id, expectedHours: roleAssessment.expectedHours })
+    .select({
+      id: roleAssessment.id,
+      title: roleAssessment.title,
+      expectedHours: roleAssessment.expectedHours,
+    })
     .from(roleAssessment)
     .where(
       inArray(roleAssessment.id, [
         ...new Set(rows.map((row) => row.roleAssessmentId)),
       ]),
     );
-  const expectedHoursById = new Map(
-    hostedRows.map((row) => [row.id, row.expectedHours] as const),
-  );
+  const hostedById = new Map(hostedRows.map((row) => [row.id, row] as const));
 
   const candidateRows = await database
     .select({ id: candidateProfile.id, name: user.name })
@@ -382,16 +376,15 @@ export async function readAssessmentSummaries({
     const status = toAssessmentStatus(row.status);
     const format = toAssessmentFormat(row.format);
     const invitation = invitationByAssessmentId.get(row.id) ?? null;
-    const brief = briefById.get(row.briefId);
+    const hosted = hostedById.get(row.roleAssessmentId);
     return {
       id: row.id,
-      leadId: row.leadId,
+      roleCandidateId: row.roleCandidateId,
       status,
-      briefId: row.briefId,
-      briefTitle: brief?.title ?? "",
-      briefVersion: row.briefVersion,
       roleAssessmentId: row.roleAssessmentId,
-      expectedHours: expectedHoursById.get(row.roleAssessmentId) ?? 0,
+      briefTitle: hosted?.title ?? "",
+      roleAssessmentVersion: row.roleAssessmentVersion,
+      expectedHours: hosted?.expectedHours ?? 0,
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
       environment: toAssessmentEnvironment(row.environment),
       format,

@@ -5,7 +5,7 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotCompareField, CopilotCompareKind } from "@/lib/enums/copilot";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { compareInputSchema } from "@/lib/schemas";
 import type {
@@ -106,7 +106,7 @@ function person(
   return {
     candidate: { candidateProfileId, name },
     githubLogin: null,
-    leads: [],
+    roleCandidates: [],
     assessments: [],
     evidence: { verdicts: [], repositories: [], citedEvidence: [] },
     resume: null,
@@ -185,7 +185,7 @@ describe("compareCopilotSubjects", () => {
     ]);
     expect(cellsFor(comparison.rows, CopilotCompareField.ExpectedHours)).toEqual([
       { value: 4, note: null },
-      { value: null, note: "The brief has been deleted." },
+      { value: null, note: "The role assessment has been deleted." },
     ]);
   });
 
@@ -238,19 +238,19 @@ describe("compareCopilotSubjects", () => {
         Promise.resolve(
           candidateProfileId === "prof_1"
             ? person("prof_1", "Priya Shah", {
-                leads: [
+                roleCandidates: [
                   {
                     roleName: "Backend Engineer",
-                    status: LeadStatus.Active,
+                    status: RoleCandidateStatus.Active,
                     latestAssessmentStatus: AssessmentStatus.Submitted,
                     updatedAt: new Date("2026-09-20T00:00:00.000Z"),
-                  } as CandidatePersonDetail["leads"][number],
+                  } as CandidatePersonDetail["roleCandidates"][number],
                   {
                     roleName: "Platform Engineer",
-                    status: LeadStatus.Rejected,
+                    status: RoleCandidateStatus.Rejected,
                     latestAssessmentStatus: null,
                     updatedAt: new Date("2026-09-18T00:00:00.000Z"),
-                  } as CandidatePersonDetail["leads"][number],
+                  } as CandidatePersonDetail["roleCandidates"][number],
                 ],
                 assessments: [latest],
               })

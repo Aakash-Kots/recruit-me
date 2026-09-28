@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NotFoundError } from "@/lib/errors/common";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead, resume } from "@/server/db/schema";
+import { roleCandidate, resume } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
 // /////////////////////////////////////////////
@@ -20,8 +20,8 @@ type FindCandidateResumeForOrganizationInput = {
 // /////////////////////////////////////////////
 
 // The workspace gate for a candidate's resume: storage runs under the service-role
-// key, so the lead join is all that stops a member signing any profile's file.
-// Withdrawing from search does not hide it, as it does not hide the lead page.
+// key, so the role candidate join is all that stops a member signing any profile's file.
+// Withdrawing from search does not hide it, as it does not hide the role candidate page.
 /** The storage key of a tracked candidate's active resume, throwing if this workspace may not read it. */
 export async function findCandidateResumeForOrganization({
   organizationId,
@@ -38,12 +38,12 @@ export async function findCandidateResumeForOrganization({
   const [row] = await database
     .select({ storageKey: resume.storageKey })
     .from(resume)
-    .innerJoin(lead, eq(lead.candidateProfileId, resume.candidateProfileId))
+    .innerJoin(roleCandidate, eq(roleCandidate.candidateProfileId, resume.candidateProfileId))
     .where(
       and(
         eq(resume.candidateProfileId, candidateProfileId),
         eq(resume.isActive, true),
-        eq(lead.organizationId, organizationId),
+        eq(roleCandidate.organizationId, organizationId),
       ),
     )
     .limit(1);

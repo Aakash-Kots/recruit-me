@@ -47,7 +47,7 @@ describe("applyBriefBodyEdits", () => {
       }),
     ).toThrow(
       new CopilotBriefEditError(
-        "Edit 2: its find text is not in the brief. Copy it exactly from get_brief.",
+        "Edit 2: its find text is not in the brief. Copy it exactly from get_role_assessment.",
       ),
     );
   });

@@ -9,7 +9,6 @@ import {
 } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { AppRoute } from "@/lib/enums/routes";
-import { Toaster } from "@/shadcn-components/sonner";
 import { requireUser } from "@/server/auth";
 import { loadWorkbench } from "@/server/services/workbench/load-workbench";
 
@@ -64,7 +63,6 @@ export default async function WorkbenchLayout({
       <div className="flex h-dvh flex-col overflow-hidden">
         <WorkbenchHeader view={view} />
         <div className="min-h-0 flex-1">{children}</div>
-        <Toaster />
       </div>
     </WorkbenchTelemetryProvider>
   );

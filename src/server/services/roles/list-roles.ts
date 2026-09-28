@@ -1,8 +1,8 @@
 import { and, count, desc, eq } from "drizzle-orm";
-import { LeadStatus } from "@/lib/enums/leads";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { RoleSummary } from "@/lib/types/roles";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import { lead, role } from "@/server/db/schema";
+import { roleCandidate, role } from "@/server/db/schema";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 import { toRoleSummary } from "@/server/services/roles/helpers";
 
@@ -41,25 +41,25 @@ export async function listRoles({
 
   // A grouped count rather than a count per role: the list is unbounded, so
   // one query keeps it at two round trips however many roles exist.
-  const leadCounts = await database
-    .select({ roleId: lead.roleId, total: count() })
-    .from(lead)
+  const candidateCounts = await database
+    .select({ roleId: roleCandidate.roleId, total: count() })
+    .from(roleCandidate)
     .where(
       and(
-        eq(lead.organizationId, organizationId),
-        eq(lead.status, LeadStatus.Active),
+        eq(roleCandidate.organizationId, organizationId),
+        eq(roleCandidate.status, RoleCandidateStatus.Active),
       ),
     )
-    .groupBy(lead.roleId);
+    .groupBy(roleCandidate.roleId);
 
-  const leadCountByRole = new Map(
-    leadCounts.map((row) => [row.roleId, row.total]),
+  const candidateCountByRole = new Map(
+    candidateCounts.map((row) => [row.roleId, row.total]),
   );
 
   return rows.map((row) =>
     toRoleSummary({
       row,
-      activeLeadCount: leadCountByRole.get(row.id) ?? 0,
+      activeCandidateCount: candidateCountByRole.get(row.id) ?? 0,
     }),
   );
 }

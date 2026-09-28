@@ -10,10 +10,9 @@ import { describeCandidateNextStep } from "@/lib/helpers/candidates/describe-can
 import { buildCandidateFacts } from "@/lib/helpers/search/build-candidate-facts";
 import type {
   CandidatePersonDetail,
-  IssueAssessmentLeadOption,
+  IssueAssessmentRoleCandidateOption,
 } from "@/lib/types/candidates";
 import { PageHeader } from "@/shared-components/page-header";
-import { StatusLabel } from "@/shared-components/status-label";
 import { UserAvatar } from "@/shared-components/user-avatar";
 
 // /////////////////////////////////////////////
@@ -23,8 +22,8 @@ import { UserAvatar } from "@/shared-components/user-avatar";
 type CandidatePersonHeaderProps = {
   organizationId: string;
   person: CandidatePersonDetail;
-  /** Active leads with their role's active briefs; empty for members who cannot issue. */
-  issuableLeads: IssueAssessmentLeadOption[];
+  /** Active role candidates with their role's active briefs; empty for members who cannot issue. */
+  issuableRoleCandidates: IssueAssessmentRoleCandidateOption[];
   now: Date;
 };
 
@@ -36,7 +35,7 @@ type CandidatePersonHeaderProps = {
 export function CandidatePersonHeader({
   organizationId,
   person,
-  issuableLeads,
+  issuableRoleCandidates,
   now,
 }: CandidatePersonHeaderProps) {
   const { candidate, githubLogin, resume } = person;
@@ -57,11 +56,7 @@ export function CandidatePersonHeader({
       leading={
         <UserAvatar name={candidate.name} image={candidate.image} size={AvatarSize.Lg} />
       }
-      state={
-        nextStep === null ? undefined : (
-          <StatusLabel tone={nextStep.tone} label={nextStep.label} />
-        )
-      }
+      status={nextStep ?? undefined}
       meta={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {facts.length === 0 ? null : <span>{facts.join(" · ")}</span>}
@@ -88,12 +83,12 @@ export function CandidatePersonHeader({
               resume={resume}
             />
           )}
-          {issuableLeads.length === 0 ? null : (
+          {issuableRoleCandidates.length === 0 ? null : (
             <IssueAssessmentForm
               organizationId={organizationId}
-              trigger={IssueAssessmentTrigger.Primary}
-              targetKind={IssueAssessmentTargetKind.Lead}
-              leads={issuableLeads}
+              trigger={IssueAssessmentTrigger.HeaderIcon}
+              targetKind={IssueAssessmentTargetKind.RoleCandidate}
+              roleCandidates={issuableRoleCandidates}
             />
           )}
         </>

@@ -41,8 +41,8 @@ IDs increase globally and are never reused.
   The candidate and company shells duplicate the same sidebar scaffolding and sticky header JSX instead of sharing one component. The header holds only a sidebar trigger (no breadcrumb). Theme and sign-out live only in the sidebar footer and disappear when it collapses, and the org switcher is a plain `Select`.
   Repro: `src/app/dashboard/(shell)/layout.tsx`, `src/app/org/[orgSlug]/layout.tsx`.
 
-- **UI-002** · `visual` · `polish` · open
-  `--radius` is `0.625rem` (10px), rounder than the GitHub look (~6px).
+- **UI-002** · `visual` · `polish` · superseded
+  The radius was flattened to 6px and is now a 12px graded scale with pill buttons.
   Repro: `src/app/globals.css`.
 
 - **UI-003** · `ux` · `polish` · fixed ([#58](https://github.com/Aakash-Kots/recruit-me/pull/58) system default; [#61](https://github.com/Aakash-Kots/recruit-me/pull/61) auth-page toggle)
@@ -102,7 +102,7 @@ IDs increase globally and are never reused.
 ### `/login`
 
 - **UI-005** · `ux` · `major` · fixed ([#61](https://github.com/Aakash-Kots/recruit-me/pull/61))
-  Sign-in and sign-up are a full-page terminal. Fields appear one at a time, which can stop password managers filling both at once, and the page needs a note explaining it's "an ordinary form". A recruiter landing here for the first time meets a developer-tool metaphor. Redesign as a GitHub-style sign-in form with all fields visible (see storyboard). Keep the typewriter, cycling through hiring lines, and keep the flow logic: error resume, carried email, sign-in link, unknown-email offer.
+  Sign-in and sign-up are a full-page terminal. Fields appear one at a time, which can stop password managers filling both at once, and the page needs a note explaining it's "an ordinary form". A recruiter landing here for the first time meets a developer-tool metaphor. Redesign as a plain sign-in form with all fields visible (see storyboard). Keep the typewriter, cycling through hiring lines, and keep the flow logic: error resume, carried email, sign-in link, unknown-email offer.
   Repro: `/login` or `/signup`. `src/app/(auth)/components/auth-terminal.tsx`.
 
 ### `/signup`

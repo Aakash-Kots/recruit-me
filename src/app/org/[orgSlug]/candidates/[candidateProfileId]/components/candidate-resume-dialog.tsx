@@ -3,6 +3,7 @@
 import { DownloadSimple, FileDoc, FileText, Warning } from "@phosphor-icons/react";
 import { useState } from "react";
 import { signCandidateResumeUrl } from "@/app/org/[orgSlug]/actions";
+import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { ResumeFileFormat } from "@/lib/enums/resume";
 import type { CandidatePersonResume } from "@/lib/types/candidates";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
@@ -16,6 +17,7 @@ import {
   DialogTrigger,
 } from "@/shadcn-components/dialog";
 import { Skeleton } from "@/shadcn-components/skeleton";
+import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PdfDocumentView } from "@/shared-components/pdf-document-view";
 
 // /////////////////////////////////////////////
@@ -126,10 +128,9 @@ export function CandidateResumeDialog({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="cursor-pointer">
+        <GlassIconButton variant={GlassIconButtonVariant.Secondary} label="Resume">
           <FileText aria-hidden />
-          Resume
-        </Button>
+        </GlassIconButton>
       </DialogTrigger>
 
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-4xl">

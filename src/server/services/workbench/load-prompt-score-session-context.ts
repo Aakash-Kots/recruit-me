@@ -15,7 +15,7 @@ import {
   assessment,
   assessmentAgentMessage,
   assessmentAgentSession,
-  assessmentBrief,
+  roleAssessment,
   assessmentPrompt,
   assessmentSessionEvent,
 } from "@/server/db/schema";
@@ -70,14 +70,14 @@ export async function loadPromptScoreSessionContext({
     database
       .select({
         title: assessmentAgentSession.title,
-        briefBody: assessmentBrief.body,
+        briefBody: roleAssessment.body,
       })
       .from(assessmentAgentSession)
       .innerJoin(
         assessment,
         eq(assessment.id, assessmentAgentSession.assessmentId),
       )
-      .innerJoin(assessmentBrief, eq(assessmentBrief.id, assessment.briefId))
+      .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
       .where(eq(assessmentAgentSession.id, agentSessionId))
       .limit(1)
       .then((rows) => rows[0] ?? null),

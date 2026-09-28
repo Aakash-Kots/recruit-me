@@ -6,6 +6,7 @@ import { ResumeDocumentKind } from "@/lib/enums/resume-revision";
 import type { ResumeRevisionDocument } from "@/lib/types/resume-revision";
 import { Button } from "@/shadcn-components/button";
 import { PdfDocumentView } from "@/shared-components/pdf-document-view";
+import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
   Card,
   CardContent,
@@ -111,7 +112,7 @@ export function RevisionDocumentFrame({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
+          <PrimaryCtaButton
             type="button"
             className="w-fit cursor-pointer"
             disabled={isAnalysing}
@@ -119,7 +120,7 @@ export function RevisionDocumentFrame({
           >
             <Sparkle weight="fill" />
             {isAnalysing ? "Analysing…" : "Analyse"}
-          </Button>
+          </PrimaryCtaButton>
 
           <Button
             type="button"
