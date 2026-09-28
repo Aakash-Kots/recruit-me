@@ -60,6 +60,8 @@ export type RoleAssessmentSummary = {
   /** Null until first issued; content edits after that bump the version. */
   firstIssuedAt: Date | null;
   settings: RoleAssessmentSettings;
+  /** Whether the brief has any words yet; an empty one cannot be published. */
+  hasBrief: boolean;
   updatedAt: Date;
 };
 

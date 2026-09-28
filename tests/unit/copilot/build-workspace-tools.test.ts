@@ -263,6 +263,7 @@ const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {
   version: 2,
   firstIssuedAt: CREATED_AT,
   settings: ROLE_ASSESSMENT_SETTINGS,
+  hasBrief: true,
   updatedAt: CREATED_AT,
 };
 

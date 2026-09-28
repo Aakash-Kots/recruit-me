@@ -1,8 +1,11 @@
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentDetailSection,
+  AssessmentSetupSearchParam,
+  type AssessmentSetupStep,
   type AssessmentView,
-  type RoleAssessmentView,
+  RoleAssessmentView,
+  type RoleAssessmentSettingsOrigin,
 } from "@/lib/enums/assessments";
 import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
 import {
@@ -15,7 +18,10 @@ import {
 } from "@/lib/constants/copilot";
 import { OrgSection, type OrgSettingsTab } from "@/lib/enums/organizations";
 import type { RoleView } from "@/lib/enums/roles";
-import { ROLE_ASSESSMENTS_PATH_SEGMENT } from "@/lib/constants/roles";
+import {
+  ROLE_ASSESSMENT_NEW_PATH_SEGMENT,
+  ROLE_ASSESSMENTS_PATH_SEGMENT,
+} from "@/lib/constants/roles";
 import { AppRoute } from "@/lib/enums/routes";
 import type { CopilotEntityRef } from "@/lib/schemas";
 
@@ -60,6 +66,21 @@ type BuildOrgRoleAssessmentRouteInput = {
   roleAssessmentId: string;
   /** Omitted for the editor, which is the role assessment's own page. */
   view?: RoleAssessmentView;
+};
+
+type BuildOrgNewRoleAssessmentRouteInput = {
+  slug: string;
+  roleId: string;
+};
+
+type BuildOrgRoleAssessmentSettingsRouteInput = {
+  slug: string;
+  roleId: string;
+  roleAssessmentId: string;
+  /** Omitted to open on the page's default step. */
+  step?: AssessmentSetupStep;
+  /** Omitted to return to the studio. */
+  from?: RoleAssessmentSettingsOrigin;
 };
 
 type BuildOrgAssessmentRouteInput = {
@@ -156,6 +177,35 @@ export function buildOrgRoleAssessmentRoute({
 }: BuildOrgRoleAssessmentRouteInput): string {
   const editor = `${buildOrgRoleRoute({ slug, roleId })}/${ROLE_ASSESSMENTS_PATH_SEGMENT}/${encodeURIComponent(roleAssessmentId)}`;
   return view === undefined ? editor : `${editor}/${view}`;
+}
+
+/** The path of the page that sets up a new assessment on a role. */
+export function buildOrgNewRoleAssessmentRoute({
+  slug,
+  roleId,
+}: BuildOrgNewRoleAssessmentRouteInput): string {
+  return `${buildOrgRoleRoute({ slug, roleId })}/${ROLE_ASSESSMENTS_PATH_SEGMENT}/${ROLE_ASSESSMENT_NEW_PATH_SEGMENT}`;
+}
+
+/** The path of one role assessment's settings page, optionally opened on a step and told where to return. */
+export function buildOrgRoleAssessmentSettingsRoute({
+  slug,
+  roleId,
+  roleAssessmentId,
+  step,
+  from,
+}: BuildOrgRoleAssessmentSettingsRouteInput): string {
+  const page = buildOrgRoleAssessmentRoute({
+    slug,
+    roleId,
+    roleAssessmentId,
+    view: RoleAssessmentView.Settings,
+  });
+  const params = new URLSearchParams();
+  if (step !== undefined) params.set(AssessmentSetupSearchParam.Step, step);
+  if (from !== undefined) params.set(AssessmentSetupSearchParam.From, from);
+  const query = params.toString();
+  return query === "" ? page : `${page}?${query}`;
 }
 
 /** The path of one assessment's business detail page, or one of its nested views. */

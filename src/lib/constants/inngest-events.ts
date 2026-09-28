@@ -42,6 +42,14 @@ export const INNGEST_EVENT_ASSESSMENT_STARTED = "assessment/clock.started";
 export const INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED =
   "assessment/start-window.opened";
 
+/** Fired when a submission opens a recorded follow-up, to email, remind, and expire it. */
+export const INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED =
+  "assessment/follow-up.opened";
+
+/** Fired when a follow-up closes early, by completion, cancellation, or expiry. */
+export const INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED =
+  "assessment/follow-up.closed";
+
 /** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";

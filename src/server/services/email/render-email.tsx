@@ -2,6 +2,10 @@ import { render } from "@react-email/components";
 import { EmailTemplateKind } from "@/lib/enums/email";
 import { EmailRenderError } from "@/lib/errors/email";
 import type { EmailTemplateInput, RenderedEmail } from "@/lib/types/email";
+import {
+  FollowUpOpenedEmail,
+  FollowUpReminderEmail,
+} from "@/server/email/templates/follow-up-email";
 import { SignInLinkEmail } from "@/server/email/templates/sign-in-link-email";
 
 // /////////////////////////////////////////////
@@ -25,6 +29,16 @@ function resolveEmailTemplate(template: EmailTemplateInput): ResolvedEmailTempla
       return {
         subject: "Your recruit-me sign-in link",
         element: <SignInLinkEmail {...template.props} />,
+      };
+    case EmailTemplateKind.FollowUpOpened:
+      return {
+        subject: "Your recorded follow-up is open",
+        element: <FollowUpOpenedEmail {...template.props} />,
+      };
+    case EmailTemplateKind.FollowUpReminder:
+      return {
+        subject: "Reminder: your recorded follow-up is still open",
+        element: <FollowUpReminderEmail {...template.props} />,
       };
   }
 }

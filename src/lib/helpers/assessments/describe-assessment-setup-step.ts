@@ -1,0 +1,59 @@
+import { ASSESSMENT_EVALS_AVAILABLE } from "@/lib/constants/assessment-evals";
+import {
+  ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
+  ASSESSMENT_FORMAT_LABELS,
+} from "@/lib/constants/assessments";
+import { AssessmentSetupStep } from "@/lib/enums/assessments";
+import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
+import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { pluralize } from "@/lib/helpers/common/pluralize";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type DescribeAssessmentSetupStepInput = {
+  step: AssessmentSetupStep;
+  settings: RoleAssessmentSettings;
+  title: string;
+};
+
+// /////////////////////////////////////////////
+/* Helper */
+// /////////////////////////////////////////////
+
+// Only evals with a shipped pipeline are counted: the rest are on by default
+// but can't be toggled, so counting them would never match what was chosen.
+/** What one setup step was set to, in a few words; null for a step with nothing to report. */
+export function describeAssessmentSetupStep({
+  step,
+  settings,
+  title,
+}: DescribeAssessmentSetupStepInput): string | null {
+  switch (step) {
+    case AssessmentSetupStep.Name: {
+      const trimmedTitle = title.trim();
+      return trimmedTitle === "" ? null : trimmedTitle;
+    }
+    case AssessmentSetupStep.Format:
+      return ASSESSMENT_FORMAT_LABELS[settings.format];
+    case AssessmentSetupStep.Timing:
+      return describeAssessmentTimeBudget(settings).join(" · ");
+    case AssessmentSetupStep.Environment:
+      return ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
+    case AssessmentSetupStep.Evals: {
+      const enabledCount = ASSESSMENT_EVALS_AVAILABLE.filter((entry) =>
+        settings.enabledEvals.includes(entry),
+      ).length;
+      return enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");
+    }
+    case AssessmentSetupStep.FollowUp: {
+      const { enabled, windowHours, questions } = settings.followUp;
+      if (!enabled) return "Off";
+      return `${pluralize(questions.length, "question")} · within ${describeStartWindow(windowHours)}`;
+    }
+    case AssessmentSetupStep.Review:
+      return null;
+  }
+}

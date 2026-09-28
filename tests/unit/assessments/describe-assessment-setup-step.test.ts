@@ -1,0 +1,129 @@
+import { describe, expect, test } from "vitest";
+import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+  AssessmentSetupStep,
+} from "@/lib/enums/assessments";
+import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
+import type { RoleAssessmentSettings } from "@/lib/schemas";
+
+// /////////////////////////////////////////////
+/* Fixtures */
+// /////////////////////////////////////////////
+
+const TAKE_HOME: RoleAssessmentSettings = {
+  ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  expectedHours: 4,
+  deadlineDays: 7,
+  environment: AssessmentEnvironment.OwnHarness,
+};
+
+const TIMED: RoleAssessmentSettings = {
+  ...TAKE_HOME,
+  format: AssessmentFormat.Timed,
+  timeLimitMinutes: 90,
+  startWindowHours: 48,
+};
+
+const WITH_FOLLOW_UP: RoleAssessmentSettings = {
+  ...TAKE_HOME,
+  followUp: {
+    enabled: true,
+    windowHours: 72,
+    questions: [
+      { prompt: "Walk us through the trade-offs.", suggestedMinutes: 3 },
+      { prompt: "What would you change with another day?", suggestedMinutes: 2 },
+    ],
+  },
+};
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("describeAssessmentSetupStep", () => {
+  test("names the trimmed title, or nothing when it is blank", () => {
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Name,
+        settings: TAKE_HOME,
+        title: "  Rate limiter  ",
+      }),
+    ).toBe("Rate limiter");
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.Name, settings: TAKE_HOME, title: " " }),
+    ).toBeNull();
+  });
+
+  test("labels the format", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.Format, settings: TIMED, title: "" }),
+    ).toBe("Timed");
+  });
+
+  test("describes a take-home's time budget", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.Timing, settings: TAKE_HOME, title: "" }),
+    ).toBe("~4h · 7 days");
+  });
+
+  test("describes a timed assessment's clock and start window", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.Timing, settings: TIMED, title: "" }),
+    ).toBe("90 min timed · start within 2 days");
+  });
+
+  test("uses the short environment label", () => {
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Environment,
+        settings: TAKE_HOME,
+        title: "",
+      }),
+    ).toBe("Own harness");
+  });
+
+  test("counts the enabled evals that can be toggled", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.Evals, settings: TAKE_HOME, title: "" }),
+    ).toBe("3 evals");
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Evals,
+        settings: { ...TAKE_HOME, enabledEvals: [AssessmentEval.CodeQuality] },
+        title: "",
+      }),
+    ).toBe("1 eval");
+  });
+
+  test("says when no evals are on", () => {
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Evals,
+        settings: { ...TAKE_HOME, enabledEvals: [] },
+        title: "",
+      }),
+    ).toBe("No evals");
+  });
+
+  test("says the follow-up is off, or counts its questions and window", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.FollowUp, settings: TAKE_HOME, title: "" }),
+    ).toBe("Off");
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.FollowUp,
+        settings: WITH_FOLLOW_UP,
+        title: "",
+      }),
+    ).toBe("2 questions · within 3 days");
+  });
+
+  test("has nothing to report for the review step", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.Review, settings: TAKE_HOME, title: "x" }),
+    ).toBeNull();
+  });
+});

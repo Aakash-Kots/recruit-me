@@ -9,6 +9,7 @@ import { enforceAssessmentDeadlineFunction } from "./assessments/enforce-deadlin
 import { expireUnstartedAssessmentFunction } from "./assessments/expire-unstarted";
 import { freezeAssessmentRepositoryFunction } from "./assessments/freeze-repository";
 import { provisionAssessmentRepositoryFunction } from "./assessments/provision-repository";
+import { runFollowUpWindowFunction } from "./assessments/run-follow-up-window";
 import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
@@ -36,6 +37,7 @@ export const functions: InngestFunction.Any[] = [
   expireUnstartedAssessmentFunction,
   freezeAssessmentRepositoryFunction,
   provisionAssessmentRepositoryFunction,
+  runFollowUpWindowFunction,
   embedProfileChunksFunction,
   extractProfileClaimsFunction,
   ingestGithubAccountFunction,

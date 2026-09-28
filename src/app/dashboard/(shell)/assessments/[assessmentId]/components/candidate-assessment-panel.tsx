@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
 import { AssessmentStartScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-start-screen";
+import { FollowUpAcceptanceNotice } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/follow-up-acceptance-notice";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import {
   AssessmentEnvironment,
@@ -9,6 +10,7 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { resolveFollowUpRefreshAt } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-refresh-at";
 import { resolveNextRefreshAt } from "@/lib/helpers/assessments/resolve-next-refresh-at";
 import type { AssessmentDashboard } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
@@ -47,11 +49,14 @@ export async function CandidateAssessmentPanel({
     throw error;
   });
   const serverNow = new Date();
-  // Mounted in every branch, so a ready row flips to expired and a running one
-  // to its receipt without a reload.
+  // Mounted in every branch, so a ready row flips to expired, a running one to
+  // its receipt, and an open follow-up to closed without a reload.
   const refreshAtInstant = (
     <RefreshAtInstant
-      instant={resolveNextRefreshAt({ assessment: detail, now: serverNow })}
+      instant={
+        resolveNextRefreshAt({ assessment: detail, now: serverNow }) ??
+        resolveFollowUpRefreshAt({ followUp: detail.followUp, now: serverNow })
+      }
       serverNow={serverNow}
     />
   );
@@ -92,6 +97,16 @@ export async function CandidateAssessmentPanel({
             />
           }
           recordingConsent={detail.recordingConsent}
+          followUpNotice={
+            detail.pinnedFollowUp === null ||
+            detail.followUpDisclosure === null ? null : (
+              <FollowUpAcceptanceNotice
+                workspaceName={detail.workspaceName}
+                pinnedFollowUp={detail.pinnedFollowUp}
+                disclosure={detail.followUpDisclosure}
+              />
+            )
+          }
         />
       </div>
     );

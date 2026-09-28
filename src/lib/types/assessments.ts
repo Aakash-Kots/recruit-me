@@ -6,6 +6,7 @@ import type {
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentRepositoryStatus,
+  AssessmentSetupStep,
   AssessmentStartEligibility,
   AssessmentStatus,
   AssessmentTimeWindowKind,
@@ -20,6 +21,7 @@ import type {
   PullRequestReviewState,
   PullRequestSizeBucket,
   PullRequestState,
+  RoleAssessmentSettingsOrigin,
 } from "@/lib/enums/assessments";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import type {
@@ -30,6 +32,10 @@ import type {
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
 import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
+import type {
+  AssessmentFollowUpSummary,
+  PinnedFollowUpSummary,
+} from "@/lib/types/assessment-follow-ups";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import type { StatusTone } from "@/lib/enums/status";
 import type {
@@ -148,6 +154,8 @@ export type AssessmentBusinessDetail = {
   /** The role the role candidate sits in. */
   roleId: string;
   roleName: string;
+  /** The recorded follow-up the submission opened; null before submit or when none was pinned. */
+  followUp: AssessmentFollowUpSummary | null;
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */
@@ -346,6 +354,12 @@ export type AssessmentCandidateDetail = {
   /** The default branch's head at submit, or null before submission. */
   submissionHeadSha: string | null;
   repository: AssessmentRepositoryView | null;
+  /** The follow-up pinned at issue, told before accepting; null when the attempt has none. */
+  pinnedFollowUp: PinnedFollowUpSummary | null;
+  /** What the follow-up records, shown beside the disclosure; null when the attempt has none. */
+  followUpDisclosure: AssessmentVisibilityDisclosure | null;
+  /** The follow-up the submission opened; null before submit or when none was pinned. */
+  followUp: AssessmentFollowUpSummary | null;
 };
 
 /** A proposed move between two assessment statuses. */
@@ -868,6 +882,18 @@ export type RoleAssessmentSettingsDraft = {
   followUpQuestions: readonly FollowUpQuestionDraft[];
 };
 
+/** A role assessment settings page's search params, as they arrive raw. */
+export type RoleAssessmentSettingsRawSearchParams = {
+  step?: string;
+  from?: string;
+};
+
+/** A role assessment settings page's step and where it returns to, read from its URL. */
+export type RoleAssessmentSettingsUrlState = {
+  step: AssessmentSetupStep;
+  from: RoleAssessmentSettingsOrigin;
+};
+
 // `key` only keeps a row's React identity through reorders; it is never saved.
 /** One follow-up question as the question list holds it before saving. */
 export type FollowUpQuestionDraft = {
@@ -974,4 +1000,10 @@ export type DescribeAssessmentHeaderStatusInput = {
   status: AssessmentStatus;
   isOverdue: boolean;
   audience: DashboardAudience;
+};
+
+/** One labelled line of a role assessment's settings, as the details dialog lists them. */
+export type AssessmentSettingRow = {
+  label: string;
+  value: string;
 };

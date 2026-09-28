@@ -19,6 +19,9 @@ export const ROLE_DESCRIPTION_MAX_CHARACTERS = 500;
 /** Path segment under one role's page that its assessments' editors nest beneath. */
 export const ROLE_ASSESSMENTS_PATH_SEGMENT = "assessments";
 
+/** Path segment under a role's assessments where a new one is set up. */
+export const ROLE_ASSESSMENT_NEW_PATH_SEGMENT = "new";
+
 /** Display copy for each role category. */
 export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
   [RoleCategory.Engineering]: "Engineering",

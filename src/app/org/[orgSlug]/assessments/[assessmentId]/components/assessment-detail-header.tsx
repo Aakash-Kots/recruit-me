@@ -171,7 +171,12 @@ export function AssessmentDetailHeader({
             <UserCircle aria-hidden />
           </GlassIconButton>
           {status === AssessmentStatus.Submitted ? (
-            <CompleteAssessmentDialog onComplete={handleComplete} />
+            <CompleteAssessmentDialog
+              candidateName={detail.candidateName}
+              followUp={detail.followUp}
+              displayTimeZone={detail.displayTimeZone}
+              onComplete={handleComplete}
+            />
           ) : null}
           {isCancellable ? (
             <AssessmentActionsMenu onCancel={handleCancel} />

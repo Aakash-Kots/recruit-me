@@ -12,6 +12,8 @@ type AssessmentVisibilityDisclosureProps = {
   workspaceName: string;
   /** The entry the assessment's environment and stamped version resolve to. */
   disclosure: AssessmentVisibilityDisclosureEntry;
+  /** Defaults to what the workspace will see of the assessment itself. */
+  title?: string;
 };
 
 type DisclosureSectionProps = {
@@ -52,12 +54,13 @@ function DisclosureSection({ icon: IconComponent, title, lines }: DisclosureSect
 export function AssessmentVisibilityDisclosure({
   workspaceName,
   disclosure,
+  title = `What ${workspaceName} will see`,
 }: AssessmentVisibilityDisclosureProps) {
   return (
     <ListBox>
       <ListBoxHeader
         variant={ListBoxHeaderVariant.Title}
-        title={`What ${workspaceName} will see`}
+        title={title}
       />
       <ListBoxRows>
         <DisclosureSection icon={Eye} title="Shared" lines={disclosure.seen} />

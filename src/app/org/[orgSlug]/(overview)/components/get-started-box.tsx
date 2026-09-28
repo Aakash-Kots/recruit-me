@@ -1,6 +1,5 @@
 import { ArrowRight, Plus, Sparkle } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import { CreateRoleForm } from "@/app/org/[orgSlug]/roles/components/create-role-form";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import {
@@ -12,6 +11,7 @@ import {
 import { cn } from "@/lib/helpers/common/cn";
 import {
   buildCopilotRoute,
+  buildOrgNewRoleAssessmentRoute,
   buildOrgRoleAssessmentRoute,
   buildOrgRoleRoute,
   buildOrgRoute,
@@ -228,17 +228,12 @@ function StepAction({ step, targets }: SetupStepPartProps) {
       }
       if (newestRole === undefined) return null;
       return (
-        <AddRoleAssessmentDialog
-          organizationId={organizationId}
-          orgSlug={orgSlug}
-          roleId={newestRole.id}
-          trigger={
-            <Button variant={variant} size={size} className="cursor-pointer">
-              <Plus aria-hidden />
-              Add an assessment
-            </Button>
-          }
-        />
+        <Button asChild variant={variant} size={size} className="cursor-pointer">
+          <Link href={buildOrgNewRoleAssessmentRoute({ slug: orgSlug, roleId: newestRole.id })}>
+            <Plus aria-hidden />
+            Add an assessment
+          </Link>
+        </Button>
       );
     case OverviewSetupStepKey.ConnectGithub:
       return (

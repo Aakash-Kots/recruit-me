@@ -1201,17 +1201,20 @@ export type RoleAssessmentSettings = z.infer<
   typeof roleAssessmentSettingsSchema
 >;
 
-// Titled here and written on its own page, because the brief is too much to ask
-// for in a dialog.
+/** The name a new role assessment is created with. */
+export const roleAssessmentTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "Name the assessment")
+  .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS);
+
+// Named and set up on its own page, then written in the studio, because the
+// brief is too much to ask for up front.
 /** A draft assessment added to the end of a role's assessments, with how the role gives it out. */
 export const addRoleAssessmentSchema = z.object({
   organizationId: z.string().min(1),
   roleId: z.string().min(1),
-  title: z
-    .string()
-    .trim()
-    .min(1, "Enter a title")
-    .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
+  title: roleAssessmentTitleSchema,
   settings: roleAssessmentSettingsSchema,
 });
 export type AddRoleAssessmentInput = z.infer<typeof addRoleAssessmentSchema>;
@@ -1536,6 +1539,15 @@ export const submitAssessmentSchema = z.object({
   assessmentId: z.string().min(1),
 });
 export type SubmitAssessmentInput = z.infer<typeof submitAssessmentSchema>;
+
+/** A candidate agreeing to be recorded before opening their follow-up. */
+export const consentToFollowUpSchema = z.object({
+  assessmentId: z.string().min(1),
+  acknowledgedRecording: z.literal(true, {
+    error: "Acknowledge what the follow-up records before opening it",
+  }),
+});
+export type ConsentToFollowUpInput = z.infer<typeof consentToFollowUpSchema>;
 
 /** A candidate pressing Start on a timed assessment. */
 export const startAssessmentSchema = z.object({
@@ -4236,6 +4248,24 @@ export const assessmentStartWindowOpenedEventSchema = z.object({
 });
 export type AssessmentStartWindowOpenedEvent = z.infer<
   typeof assessmentStartWindowOpenedEventSchema
+>;
+
+/** Payload for a submission's recorded follow-up, with when it opened and when it is due. */
+export const assessmentFollowUpOpenedEventSchema = z.object({
+  assessmentId: z.string(),
+  openedAt: z.iso.datetime(),
+  dueAt: z.iso.datetime(),
+});
+export type AssessmentFollowUpOpenedEvent = z.infer<
+  typeof assessmentFollowUpOpenedEventSchema
+>;
+
+/** Payload for a follow-up that closed before its window ran out. */
+export const assessmentFollowUpClosedEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentFollowUpClosedEvent = z.infer<
+  typeof assessmentFollowUpClosedEventSchema
 >;
 
 /** Payload for recomputing one assessment's workbench metrics rollup. */

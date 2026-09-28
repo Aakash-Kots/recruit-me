@@ -6,6 +6,8 @@ import type {
   assessmentCheckRun,
   assessmentCommit,
   assessmentEvalRun,
+  assessmentFollowUp,
+  assessmentFollowUpAnswer,
   assessmentInvitation,
   assessmentPullRequest,
   assessmentPullRequestReview,
@@ -135,6 +137,10 @@ export type AssessmentCheckRun = InferSelectModel<typeof assessmentCheckRun>;
 export type AssessmentRecording = InferSelectModel<typeof assessmentRecording>;
 export type AssessmentRecordingSegment = InferSelectModel<
   typeof assessmentRecordingSegment
+>;
+export type AssessmentFollowUp = InferSelectModel<typeof assessmentFollowUp>;
+export type AssessmentFollowUpAnswer = InferSelectModel<
+  typeof assessmentFollowUpAnswer
 >;
 
 export type WebhookDelivery = InferSelectModel<typeof webhookDelivery>;

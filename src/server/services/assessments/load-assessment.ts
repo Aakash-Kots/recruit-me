@@ -1,6 +1,8 @@
 import { and, count, eq } from "drizzle-orm";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
+import { summarizePinnedFollowUp } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { isEmptySubmission } from "@/lib/helpers/assessments/is-empty-submission";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
@@ -13,6 +15,7 @@ import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
 } from "@/lib/helpers/assessments/to-assessment-status";
+import type { AssessmentFollowUpSummary } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentBusinessDetail,
   AssessmentCandidateDetail,
@@ -28,6 +31,11 @@ import {
   roleAssessment,
   user,
 } from "@/server/db/schema";
+import type { Assessment } from "@/server/db/types";
+import {
+  findFollowUpByAssessmentId,
+  toAssessmentFollowUpSummary,
+} from "@/server/services/assessment-follow-ups/helpers";
 import {
   findAssessmentForCandidate,
   findAssessmentForOrganization,
@@ -55,6 +63,31 @@ type LoadCandidateAssessmentInput = {
   assessmentId: string;
   database?: DbOrTransaction;
 };
+
+type LoadFollowUpSummaryInput = {
+  row: Assessment;
+  database: DbOrTransaction;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** The follow-up a submission opened, as both detail pages read it. */
+async function loadFollowUpSummary({
+  row,
+  database,
+}: LoadFollowUpSummaryInput): Promise<AssessmentFollowUpSummary | null> {
+  const followUp = await findFollowUpByAssessmentId({
+    assessmentId: row.id,
+    database,
+  });
+  if (!followUp) return null;
+  return toAssessmentFollowUpSummary({
+    followUp,
+    questions: row.followUpQuestions ?? [],
+  });
+}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -159,6 +192,7 @@ export async function loadBusinessAssessment({
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
     roleId: roleCandidateRow?.roleId ?? "",
     roleName: roleCandidateRow?.roleName ?? "",
+    followUp: await loadFollowUpSummary({ row, database }),
   };
 }
 
@@ -211,6 +245,7 @@ export async function loadCandidateAssessment({
   });
   const status = toAssessmentStatus(row.status);
   const environment = toAssessmentEnvironment(row.environment);
+  const pinnedFollowUp = summarizePinnedFollowUp(row);
   const format = toAssessmentFormat(row.format);
 
   return {
@@ -256,5 +291,11 @@ export async function loadCandidateAssessment({
     hasLinkedGithub: linked !== undefined,
     submissionHeadSha: row.submissionHeadSha,
     repository: repository ? toAssessmentRepositoryView(repository) : null,
+    pinnedFollowUp,
+    followUpDisclosure:
+      pinnedFollowUp === null
+        ? null
+        : resolveFollowUpDisclosure(row.followUpDisclosureVersion),
+    followUp: await loadFollowUpSummary({ row, database }),
   };
 }

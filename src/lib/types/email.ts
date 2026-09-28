@@ -10,11 +10,32 @@ export type SignInLinkEmailProps = {
   expiresInMinutes: number;
 };
 
-/** A template and its props; the kind selects the component and the subject. */
-export type EmailTemplateInput = {
-  kind: EmailTemplateKind.SignInLink;
-  props: SignInLinkEmailProps;
+/** The two emails a candidate's recorded follow-up sends. */
+export type FollowUpEmailTemplateKind =
+  | EmailTemplateKind.FollowUpOpened
+  | EmailTemplateKind.FollowUpReminder;
+
+/** Props for the follow-up opened and reminder emails. */
+export type FollowUpEmailProps = {
+  workspaceName: string;
+  briefTitle: string;
+  questionCount: number;
+  totalSuggestedMinutes: number;
+  /** The due date already formatted in the candidate's time zone. */
+  dueAtLabel: string;
+  followUpUrl: string;
 };
+
+/** A template and its props; the kind selects the component and the subject. */
+export type EmailTemplateInput =
+  | {
+      kind: EmailTemplateKind.SignInLink;
+      props: SignInLinkEmailProps;
+    }
+  | {
+      kind: FollowUpEmailTemplateKind;
+      props: FollowUpEmailProps;
+    };
 
 /** What `sendEmail` needs from a caller. */
 export type SendEmailInput = {

@@ -214,6 +214,7 @@ export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSumm
       enabledEvals: toAssessmentEvals(row.enabledEvals),
       followUp: toRoleAssessmentFollowUp(row),
     },
+    hasBrief: row.body.trim().length > 0,
     updatedAt: row.updatedAt,
   };
 }

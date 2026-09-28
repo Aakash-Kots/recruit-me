@@ -9,6 +9,8 @@ import { StatusDot } from "@/shared-components/status-dot";
 
 type PageHeaderProps = {
   title: string;
+  /** Quiet text set on the title's baseline, after it. */
+  titleSuffix?: ReactNode;
   leading?: ReactNode;
   /** Leads the meta line as a tone dot and label. */
   status?: PageHeaderStatus;
@@ -19,6 +21,8 @@ type PageHeaderProps = {
   actions?: ReactNode;
   /** A tab strip under the title row, sitting on the header's bottom border. */
   tabs?: ReactNode;
+  /** Whether a rule closes the header off from the page below; on by default. */
+  divider?: boolean;
 };
 
 type PageHeaderMetaLineProps = {
@@ -49,22 +53,33 @@ function PageHeaderMetaLine({ status, meta }: PageHeaderMetaLineProps) {
 /** The title band at the top of a page: title and icon actions on one line, then status, metadata and a description. */
 export function PageHeader({
   title,
+  titleSuffix,
   leading,
   status,
   meta,
   description,
   actions,
   tabs,
+  divider = true,
 }: PageHeaderProps) {
   return (
-    <header className={cn("flex flex-col gap-3 border-b border-border", tabs === undefined && "pb-4")}>
+    <header
+      className={cn(
+        "flex flex-col gap-3",
+        divider && "border-b border-border",
+        divider && tabs === undefined && "pb-4",
+      )}
+    >
       <div className="flex min-w-0 items-start gap-3">
         {leading}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center justify-between gap-4">
-            <h1 className="min-w-0 truncate text-[1.75rem] leading-tight font-semibold tracking-tight">
-              {title}
-            </h1>
+            <div className="flex min-w-0 items-baseline gap-2">
+              <h1 className="min-w-0 truncate text-[1.75rem] leading-tight font-semibold tracking-tight">
+                {title}
+              </h1>
+              {titleSuffix}
+            </div>
             {actions === undefined ? null : (
               <div className="flex shrink-0 items-center gap-2">{actions}</div>
             )}

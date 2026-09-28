@@ -149,6 +149,7 @@ describe("updateRoleAssessment", () => {
         timeLimitMinutes: 150,
         startWindowHours: 48,
       },
+      hasBrief: false,
       updatedAt: UPDATED_AT,
     });
   });

@@ -1,6 +1,5 @@
 import { Gear, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { notFound } from "next/navigation";
-import { AddRoleAssessmentDialog } from "@/app/org/[orgSlug]/roles/[roleId]/components/add-role-assessment-dialog";
 import { RoleCandidatesPanel } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidates-panel";
 import {
   ROLE_STATUS_LABELS,
@@ -11,15 +10,14 @@ import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleStatus, RoleView } from "@/lib/enums/roles";
 import { RoleNotFoundError } from "@/lib/errors/roles";
-import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
-import { pluralize } from "@/lib/helpers/common/pluralize";
 import { readRoleCandidatesUrlState } from "@/lib/helpers/roles/read-role-candidates-url-state";
 import {
+  buildOrgNewRoleAssessmentRoute,
   buildOrgRoleRoute,
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type { RoleCandidatesRawSearchParams } from "@/lib/types/roles";
-import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
+import { ClampedDescription } from "@/shared-components/clamped-description";
 import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PageHeader } from "@/shared-components/page-header";
 import { requireWorkspace } from "@/server/organizations";
@@ -59,7 +57,6 @@ export async function RolePanel({
     throw error;
   });
 
-  const rolesHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles });
   const searchHref = buildOrgRoute({ slug: orgSlug, section: OrgSection.Search });
   const isOpen = role.status === RoleStatus.Open;
   const settingsHref = buildOrgRoleRoute({
@@ -67,44 +64,31 @@ export async function RolePanel({
     roleId,
     view: RoleView.Settings,
   });
-  const meta = [
-    `created ${formatCalendarDate(role.createdAt)}`,
-    pluralize(role.activeCandidateCount, "active candidate"),
-  ];
 
-  return (
-    <div className="flex w-full flex-col gap-6">
-      <BreadcrumbTrailSetter
-        items={[
-          { label: "Roles", href: rolesHref },
-          { label: role.name, href: null },
-        ]}
-      />
-
+  const roleHeader = (
+    <div className="flex flex-col gap-2">
       <PageHeader
         title={role.name}
-        status={{
-          tone: ROLE_STATUS_TONES[role.status],
-          label: ROLE_STATUS_LABELS[role.status],
-        }}
-        meta={meta.join(" · ")}
-        description={role.description}
+        // Open is the normal state of a role, so only a closed one is called out.
+        status={
+          isOpen
+            ? undefined
+            : {
+                tone: ROLE_STATUS_TONES[role.status],
+                label: ROLE_STATUS_LABELS[role.status],
+              }
+        }
+        divider={false}
         actions={
           <>
             {isManager ? (
-              <AddRoleAssessmentDialog
-                organizationId={workspace.organizationId}
-                orgSlug={orgSlug}
-                roleId={roleId}
-                trigger={
-                  <GlassIconButton
-                    variant={GlassIconButtonVariant.Secondary}
-                    label="Add assessment"
-                  >
-                    <Plus aria-hidden />
-                  </GlassIconButton>
-                }
-              />
+              <GlassIconButton
+                variant={GlassIconButtonVariant.Secondary}
+                label="Add assessment"
+                href={buildOrgNewRoleAssessmentRoute({ slug: orgSlug, roleId })}
+              >
+                <Plus aria-hidden />
+              </GlassIconButton>
             ) : null}
             <GlassIconButton
               variant={GlassIconButtonVariant.Secondary}
@@ -127,6 +111,14 @@ export async function RolePanel({
         }
       />
 
+      {role.description === null || role.description.length === 0 ? null : (
+        <ClampedDescription text={role.description} />
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex w-full flex-col gap-6">
       <RoleCandidatesPanel
         organizationId={workspace.organizationId}
         orgSlug={orgSlug}
@@ -138,6 +130,7 @@ export async function RolePanel({
         initialUrlState={readRoleCandidatesUrlState(rawSearchParams)}
         searchHref={searchHref}
         canManage={isManager}
+        roleHeader={roleHeader}
       />
     </div>
   );

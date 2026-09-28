@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
+  INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
@@ -19,16 +20,27 @@ const {
   findAssessmentGithubContextMock,
   getBranchMock,
   transitionAssessmentMock,
+  openFollowUpMock,
+  findFollowUpByAssessmentIdMock,
   inngestSendMock,
 } = vi.hoisted(() => ({
   findAssessmentByIdMock: vi.fn(),
   findAssessmentGithubContextMock: vi.fn(),
   getBranchMock: vi.fn(),
   transitionAssessmentMock: vi.fn(),
+  openFollowUpMock: vi.fn(),
+  findFollowUpByAssessmentIdMock: vi.fn(),
   inngestSendMock: vi.fn(),
 }));
 
-vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
+// Runs the transaction callback against the same stub, which is all the service needs.
+vi.mock("@/server/db/client", () => {
+  const db = {
+    transaction: async (run: (transaction: unknown) => Promise<unknown>) =>
+      run(db),
+  };
+  return { db, dbRead: db };
+});
 vi.mock("@/server/services/assessments/helpers", () => ({
   findAssessmentById: findAssessmentByIdMock,
   findAssessmentGithubContext: findAssessmentGithubContextMock,
@@ -40,6 +52,12 @@ vi.mock("@/server/github/app-auth", () => ({
 }));
 vi.mock("@/server/services/assessments/transition-assessment", () => ({
   transitionAssessment: transitionAssessmentMock,
+}));
+vi.mock("@/server/services/assessment-follow-ups/open-follow-up", () => ({
+  openFollowUp: openFollowUpMock,
+}));
+vi.mock("@/server/services/assessment-follow-ups/helpers", () => ({
+  findFollowUpByAssessmentId: findFollowUpByAssessmentIdMock,
 }));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
 
@@ -60,6 +78,12 @@ const ASSESSMENT_ID = "asm_1";
 const HEAD_SHA = "abc1234def5678abc1234def5678abc1234def56";
 const WINNER_SHA = "fff1234def5678abc1234def5678abc1234def56";
 const WINNER_SUBMITTED_AT = new Date("2026-09-20T10:00:00.000Z");
+const FOLLOW_UP_DUE_AT = new Date("2026-09-22T10:00:00.000Z");
+
+const OPENED_FOLLOW_UP = {
+  createdAt: WINNER_SUBMITTED_AT,
+  dueAt: FOLLOW_UP_DUE_AT,
+};
 
 const GITHUB_CONTEXT = {
   installationId: 42,
@@ -108,6 +132,8 @@ describe("collectAssessment", () => {
       .mockReset()
       .mockResolvedValue({ data: { commit: { sha: HEAD_SHA } } });
     transitionAssessmentMock.mockReset().mockResolvedValue({});
+    openFollowUpMock.mockReset().mockResolvedValue(null);
+    findFollowUpByAssessmentIdMock.mockReset().mockResolvedValue(null);
     inngestSendMock.mockReset().mockResolvedValue(undefined);
   });
 
@@ -180,6 +206,32 @@ describe("collectAssessment", () => {
     ]);
   });
 
+  test("a pinned follow-up opens with the submission and starts its window", async () => {
+    openFollowUpMock.mockResolvedValue(OPENED_FOLLOW_UP);
+
+    const collected = await collectAssessment({
+      assessmentId: ASSESSMENT_ID,
+      reason: AssessmentCollectionReason.Submitted,
+    });
+
+    expect(openFollowUpMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assessmentId: ASSESSMENT_ID,
+        pinned: IN_PROGRESS_ROW,
+        openedAt: collected.submittedAt,
+      }),
+    );
+    expect(sentEvents().at(-1)).toEqual({
+      id: `assessment-follow-up-opened-${ASSESSMENT_ID}`,
+      name: INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
+      data: {
+        assessmentId: ASSESSMENT_ID,
+        openedAt: WINNER_SUBMITTED_AT.toISOString(),
+        dueAt: FOLLOW_UP_DUE_AT.toISOString(),
+      },
+    });
+  });
+
   test("an already collected row re-sends its follow-ups without reading GitHub", async () => {
     findAssessmentByIdMock.mockResolvedValue(COLLECTED_BY_JOB_ROW);
 
@@ -238,6 +290,26 @@ describe("collectAssessment", () => {
     });
     expect(sentEvents().map((event) => event.id)).toContain(
       `evals-${ASSESSMENT_ID}-${WINNER_SHA}`,
+    );
+  });
+
+  test("a lost race re-sends the winner's follow-up window too", async () => {
+    findAssessmentByIdMock
+      .mockResolvedValueOnce(IN_PROGRESS_ROW)
+      .mockResolvedValueOnce(COLLECTED_BY_JOB_ROW);
+    transitionAssessmentMock.mockRejectedValue(
+      new AssessmentInvalidTransitionError(),
+    );
+    findFollowUpByAssessmentIdMock.mockResolvedValue(OPENED_FOLLOW_UP);
+
+    await collectAssessment({
+      assessmentId: ASSESSMENT_ID,
+      reason: AssessmentCollectionReason.Submitted,
+    });
+
+    expect(openFollowUpMock).not.toHaveBeenCalled();
+    expect(sentEvents().map((event) => event.id)).toContain(
+      `assessment-follow-up-opened-${ASSESSMENT_ID}`,
     );
   });
 

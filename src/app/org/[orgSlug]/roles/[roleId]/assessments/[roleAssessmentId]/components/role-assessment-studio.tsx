@@ -37,6 +37,7 @@ import { PageHeader } from "@/shared-components/page-header";
 
 type RoleAssessmentStudioProps = {
   organizationId: string;
+  orgSlug: string;
   workspaceName: string;
   detail: RoleAssessmentDetail;
   /** The Assessment · Insights strip, left out until it has been sent. */
@@ -183,6 +184,7 @@ function BriefPublishButton({
 /** One role assessment's studio: a live editor that autosaves a draft or publishes an issued one's edits. */
 export function RoleAssessmentStudio({
   organizationId,
+  orgSlug,
   workspaceName,
   detail,
   tabs,
@@ -320,6 +322,7 @@ export function RoleAssessmentStudio({
       <RoleAssessmentStudioEditor
         key={state.seed}
         organizationId={organizationId}
+        orgSlug={orgSlug}
         roleAssessment={roleAssessment}
         draft={draft}
         isIssued={isIssued}
