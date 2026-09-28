@@ -241,7 +241,14 @@ export function AssessmentProgress({
       {isWorkbenchOpenable ? (
         <div className="flex">
           <PrimaryCtaButton asChild className="cursor-pointer">
-            <Link href={buildWorkbenchRoute({ assessmentId: detail.id })}>
+            {/* The recorder lives on this page, so a recorded attempt keeps it
+                capturing by opening the workbench beside it. */}
+            <Link
+              href={buildWorkbenchRoute({ assessmentId: detail.id })}
+              {...(detail.recordingConsent === null
+                ? {}
+                : { target: "_blank", rel: "noreferrer" })}
+            >
               Open workbench
             </Link>
           </PrimaryCtaButton>

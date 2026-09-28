@@ -50,7 +50,17 @@ export enum RecorderStatus {
   Idle = "idle",
   Recording = "recording",
   Stopping = "stopping",
+  /** The take was cut short by a stopped share or a lost device, and needs resuming. */
+  Interrupted = "interrupted",
+  /** The take ended cleanly, at submission or time-up. */
+  Finished = "finished",
   Failed = "failed",
+}
+
+/** Whether the recording setup screen starts the clock or resumes a take mid-session. */
+export enum RecordingSetupMode {
+  Start = "start",
+  Resume = "resume",
 }
 
 /** Whether this browser, on this device, can record an assessment. */
@@ -83,6 +93,13 @@ export enum RecordingRequirementState {
   Requesting = "requesting",
   Ready = "ready",
   Blocked = "blocked",
+}
+
+/** The browser's `Notification.permission` for this site. */
+export enum NotificationPermissionState {
+  Default = "default",
+  Granted = "granted",
+  Denied = "denied",
 }
 
 /** The `displaySurface` a screen share reports for an entire monitor. */

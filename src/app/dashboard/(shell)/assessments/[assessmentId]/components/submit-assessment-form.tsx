@@ -4,6 +4,13 @@ import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { submitAssessmentWork } from "@/app/dashboard/actions";
+import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
+import { ASSESSMENT_RECORDING_SUBMIT_FLUSH_TIMEOUT_MS } from "@/lib/constants/assessment-recordings";
+import {
+  AssessmentRecordingEndReason,
+  RecorderStatus,
+} from "@/lib/enums/assessment-recordings";
+import { SubmitAssessmentPhase } from "@/lib/enums/assessments";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import {
@@ -25,29 +32,72 @@ type SubmitAssessmentFormProps = {
   assessmentId: string;
 };
 
+type DescribeSubmitButtonInput = {
+  phase: SubmitAssessmentPhase;
+  pendingUploadCount: number;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+function describeSubmitButton({
+  phase,
+  pendingUploadCount,
+}: DescribeSubmitButtonInput): string {
+  switch (phase) {
+    case SubmitAssessmentPhase.Idle:
+      return "Submit assessment";
+    case SubmitAssessmentPhase.SavingRecording:
+      return pendingUploadCount > 0
+        ? `Saving recording (${pendingUploadCount} left)…`
+        : "Saving recording…";
+    case SubmitAssessmentPhase.Submitting:
+      return "Submitting…";
+  }
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 // Submitting freezes the repository and cannot be undone, so it sits behind an
-// explicit confirmation.
+// explicit confirmation. A recorded attempt ends its take and gives the upload
+// queue a bounded head start first; what is left uploads inside the grace.
 /** Confirm and submit the assessment as the candidate's final work. */
 export function SubmitAssessmentForm({
   assessmentId,
 }: SubmitAssessmentFormProps) {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const recorder = useAssessmentRecordingSession();
+  const [phase, setPhase] = useState(SubmitAssessmentPhase.Idle);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const isSubmitting = phase !== SubmitAssessmentPhase.Idle;
 
   async function handleConfirm() {
     setIsConfirmOpen(false);
-    setIsSubmitting(true);
     setErrorMessage(null);
+    if (recorder !== null) {
+      setPhase(SubmitAssessmentPhase.SavingRecording);
+      if (recorder.status === RecorderStatus.Recording) {
+        await recorder.stop(AssessmentRecordingEndReason.Completed);
+      }
+      await Promise.race([
+        recorder.flush(),
+        new Promise((resolve) =>
+          window.setTimeout(resolve, ASSESSMENT_RECORDING_SUBMIT_FLUSH_TIMEOUT_MS),
+        ),
+      ]);
+    }
+    setPhase(SubmitAssessmentPhase.Submitting);
     const result = await submitAssessmentWork({ assessmentId });
     if (!result.ok) {
-      setIsSubmitting(false);
+      setPhase(SubmitAssessmentPhase.Idle);
       setErrorMessage(result.error.message);
+      // The capture is still live, so the candidate keeps working on a new take;
+      // if it cannot begin, the resume gate takes over.
+      if (recorder !== null) void recorder.start();
       return;
     }
     router.refresh();
@@ -70,7 +120,10 @@ export function SubmitAssessmentForm({
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogTrigger asChild>
           <PrimaryCtaButton className="w-fit cursor-pointer" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting…" : "Submit assessment"}
+            {describeSubmitButton({
+              phase,
+              pendingUploadCount: recorder?.pendingUploadCount ?? 0,
+            })}
           </PrimaryCtaButton>
         </AlertDialogTrigger>
         <AlertDialogContent>

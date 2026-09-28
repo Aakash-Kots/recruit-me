@@ -11,6 +11,7 @@ import {
 } from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
+import { RecordingSetupMode } from "@/lib/enums/assessment-recordings";
 import {
   type AssessmentEnvironment,
   AssessmentStartEligibility,
@@ -374,6 +375,7 @@ export function AssessmentStartScreen({
 
       {recorder !== null && isRecordingSetupOpen && isStartable ? (
         <RecordingSetupScreen
+          mode={RecordingSetupMode.Start}
           assessmentId={assessmentId}
           timeLimitMinutes={timeLimitMinutes}
           onBack={() => setIsRecordingSetupOpen(false)}

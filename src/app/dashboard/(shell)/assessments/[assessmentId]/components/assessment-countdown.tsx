@@ -1,12 +1,16 @@
 "use client";
 
 import { Timer } from "@phosphor-icons/react";
+import { MicLevelMeter } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/mic-level-meter";
+import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { useServerNow } from "@/hooks/use-server-now";
+import { RecorderStatus } from "@/lib/enums/assessment-recordings";
 import { AssessmentCountdownStage } from "@/lib/enums/assessments";
 import { resolveCountdownStage } from "@/lib/helpers/assessments/resolve-countdown-stage";
 import { formatCountdown } from "@/lib/helpers/common/format-countdown";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
+import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -16,6 +20,11 @@ type AssessmentCountdownProps = {
   dueAt: Date;
   serverNow: Date;
   displayTimeZone: string;
+};
+
+type RecordingIndicatorProps = {
+  /** The server's current instant; null until mounted. */
+  now: Date | null;
 };
 
 type CountdownStageMessageProps = {
@@ -31,6 +40,35 @@ const COUNTDOWN_TICK_MS = 1_000;
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+// Only a capturing take shows here; a lost one is the resume gate's to show.
+function RecordingIndicator({ now }: RecordingIndicatorProps) {
+  const recorder = useAssessmentRecordingSession();
+  const screenStream = useAssessmentRecordingStore((state) => state.screenStream);
+  if (
+    recorder?.status !== RecorderStatus.Recording ||
+    recorder.takeStartedAt === null ||
+    screenStream === null
+  ) {
+    return null;
+  }
+
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        aria-hidden
+        className="bg-destructive size-2.5 shrink-0 rounded-full motion-safe:animate-pulse"
+      />
+      <span className="text-destructive text-xs font-semibold">Recording</span>
+      <span className="text-muted-foreground font-mono text-xs tabular-nums">
+        {now === null
+          ? "--:--"
+          : formatCountdown((now.getTime() - recorder.takeStartedAt.getTime()) / 1000)}
+      </span>
+      <MicLevelMeter stream={screenStream} className="w-16 flex-none" />
+    </span>
+  );
+}
 
 function CountdownStageMessage({ stage }: CountdownStageMessageProps) {
   switch (stage) {
@@ -93,8 +131,11 @@ export function AssessmentCountdown({
           </span>
           <span className="text-muted-foreground text-sm">left</span>
         </span>
-        <span className="text-muted-foreground text-xs">
-          Time up at {formatDateTime({ value: dueAt, timeZone: displayTimeZone })}
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <RecordingIndicator now={now} />
+          <span className="text-muted-foreground text-xs">
+            Time up at {formatDateTime({ value: dueAt, timeZone: displayTimeZone })}
+          </span>
         </span>
       </div>
       <div aria-live="polite">

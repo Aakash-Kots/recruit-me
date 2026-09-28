@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  Bell,
   CheckCircle,
   CircleNotch,
   Desktop,
@@ -14,17 +15,22 @@ import {
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { MicLevelMeter } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/mic-level-meter";
 import { startTimedAssessment } from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
-import { useAudioLevel } from "@/hooks/use-audio-level";
+import { useServerNow } from "@/hooks/use-server-now";
 import {
   ASSESSMENT_RECORDING_DISPLAY_MEDIA_REQUEST,
+  ASSESSMENT_RECORDING_INTERRUPTION_TITLES,
   ASSESSMENT_RECORDING_MIME_CANDIDATES,
 } from "@/lib/constants/assessment-recordings";
 import {
+  type AssessmentRecordingEndReason,
+  NotificationPermissionState,
   RecorderStatus,
   RecordingPreflightStatus,
   RecordingRequirementState,
+  RecordingSetupMode,
   RecordingSupport,
 } from "@/lib/enums/assessment-recordings";
 import { StatusTone } from "@/lib/enums/status";
@@ -32,6 +38,7 @@ import { isAcceptedDisplaySurface } from "@/lib/helpers/assessment-recordings/is
 import { pickRecordingMimeType } from "@/lib/helpers/assessment-recordings/pick-recording-mime-type";
 import { resolveRecordingSupport } from "@/lib/helpers/assessment-recordings/resolve-recording-support";
 import { cn } from "@/lib/helpers/common/cn";
+import { formatCountdown } from "@/lib/helpers/common/format-countdown";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -43,10 +50,25 @@ import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store
 /* Types */
 // /////////////////////////////////////////////
 
-type RecordingSetupScreenProps = {
-  assessmentId: string;
-  timeLimitMinutes: number;
-  onBack: () => void;
+type RecordingSetupScreenProps =
+  | {
+      mode: RecordingSetupMode.Start;
+      assessmentId: string;
+      timeLimitMinutes: number;
+      onBack: () => void;
+    }
+  | {
+      mode: RecordingSetupMode.Resume;
+      /** Why the last take ended, which the screen explains. */
+      reason: AssessmentRecordingEndReason;
+      /** Null only for an untimed attempt, which shows no time left. */
+      dueAt: Date | null;
+      serverNow: Date;
+    };
+
+type ResumeTimeLeftProps = {
+  dueAt: Date;
+  serverNow: Date;
 };
 
 type RecordingUnsupportedNoticeProps = {
@@ -60,6 +82,8 @@ type RequirementRowProps = {
   detail: string;
   /** Shown beside the label, such as the mic's level; null for none. */
   meter: ReactNode;
+  /** Replaces the state badge, such as a button to allow it; null for none. */
+  action: ReactNode;
   isCollapsed: boolean;
 };
 
@@ -70,10 +94,6 @@ type AnimatedCollapseProps = {
 
 type RequirementStateBadgeProps = {
   state: RecordingRequirementState;
-};
-
-type MicLevelMeterProps = {
-  stream: MediaStream;
 };
 
 type ShareActionProps = {
@@ -146,6 +166,29 @@ const REQUIREMENT_STATE_LABELS: Record<RecordingRequirementState, string> = {
   [RecordingRequirementState.Blocked]: "Blocked",
 };
 
+// Keyed by the DOM's own permission strings, which the enum mirrors.
+const NOTIFICATION_PERMISSION_STATES: Record<NotificationPermission, NotificationPermissionState> = {
+  default: NotificationPermissionState.Default,
+  granted: NotificationPermissionState.Granted,
+  denied: NotificationPermissionState.Denied,
+};
+
+const ALERT_REQUIREMENT_STATES: Record<NotificationPermissionState, RecordingRequirementState> = {
+  [NotificationPermissionState.Default]: RecordingRequirementState.Waiting,
+  [NotificationPermissionState.Granted]: RecordingRequirementState.Ready,
+  [NotificationPermissionState.Denied]: RecordingRequirementState.Blocked,
+};
+
+const ALERT_REQUIREMENT_DETAILS: Record<NotificationPermissionState, string> = {
+  [NotificationPermissionState.Default]:
+    "Optional. Get a notification if your screen share or microphone drops while you're in another app.",
+  [NotificationPermissionState.Granted]: "You'll be notified if recording stops.",
+  [NotificationPermissionState.Denied]:
+    "Blocked in your browser's settings. You'll still hear a chime.",
+};
+
+const RESUME_TICK_MS = 1_000;
+
 const WAITING_STATUSES: readonly RecordingPreflightStatus[] = [
   RecordingPreflightStatus.RequestingScreen,
   RecordingPreflightStatus.ScreenShared,
@@ -209,6 +252,7 @@ function RequirementRow({
   state,
   detail,
   meter,
+  action,
   isCollapsed,
 }: RequirementRowProps) {
   return (
@@ -237,27 +281,20 @@ function RequirementRow({
           <p className="text-muted-foreground pt-1 text-sm text-pretty">{detail}</p>
         </AnimatedCollapse>
       </div>
-      <RequirementStateBadge state={state} />
+      {action ?? <RequirementStateBadge state={state} />}
     </li>
   );
 }
 
-function MicLevelMeter({ stream }: MicLevelMeterProps) {
-  const micLevel = useAudioLevel(stream);
+function ResumeTimeLeft({ dueAt, serverNow }: ResumeTimeLeftProps) {
+  const now = useServerNow({ serverNow, tickMs: RESUME_TICK_MS });
   return (
-    <div
-      role="meter"
-      aria-label="Microphone level"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(micLevel * 100)}
-      className="bg-muted animate-in fade-in h-1.5 max-w-40 flex-1 overflow-hidden rounded-full duration-300 motion-reduce:animate-none"
-    >
-      <div
-        className="bg-primary h-full rounded-full transition-[width] duration-75"
-        style={{ width: `${micLevel * 100}%` }}
-      />
-    </div>
+    <p className="text-muted-foreground text-center text-xs text-pretty">
+      <span className="text-foreground font-mono font-medium tabular-nums">
+        {now === null ? "--:--" : formatCountdown((dueAt.getTime() - now.getTime()) / 1000)}
+      </span>{" "}
+      left. The clock keeps running while you&apos;re not recording.
+    </p>
   );
 }
 
@@ -290,12 +327,9 @@ function ShareAction({ status, onShare, onAllowMic }: ShareActionProps) {
 // Portalled to the body so it covers the app shell, whose glass surfaces would
 // otherwise trap a fixed overlay. The screen and mic come from one click: the
 // browser opens the screen picker only from a click, and the mic prompt needs none.
-/** The full-screen step before a recorded Start: share the screen and mic, then start. */
-export function RecordingSetupScreen({
-  assessmentId,
-  timeLimitMinutes,
-  onBack,
-}: RecordingSetupScreenProps) {
+/** The full-screen step to share the screen and mic, then start the clock or resume the recording. */
+export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
+  const isResume = props.mode === RecordingSetupMode.Resume;
   const router = useRouter();
   const titleId = useId();
   const recorder = useAssessmentRecordingSession();
@@ -316,6 +350,12 @@ export function RecordingSetupScreen({
       userAgent: navigator.userAgent,
       maxTouchPoints: navigator.maxTouchPoints,
     }),
+  );
+  // Null where the browser has no notifications, which hides the optional row.
+  const [alertPermission, setAlertPermission] = useState(() =>
+    typeof Notification === "undefined"
+      ? null
+      : NOTIFICATION_PERMISSION_STATES[Notification.permission],
   );
   const [status, setStatus] = useState(RecordingPreflightStatus.Idle);
   const [isStarting, setIsStarting] = useState(false);
@@ -385,6 +425,7 @@ export function RecordingSetupScreen({
   }
 
   async function handleShareScreen() {
+    useAssessmentRecordingStore.getState().primeAlertAudio();
     pendingDisplayRef.current?.getTracks().forEach((track) => track.stop());
     pendingDisplayRef.current = null;
     setStatus(RecordingPreflightStatus.RequestingScreen);
@@ -410,6 +451,11 @@ export function RecordingSetupScreen({
     await handleAllowMic();
   }
 
+  async function handleAllowAlerts() {
+    const permission = await Notification.requestPermission();
+    setAlertPermission(NOTIFICATION_PERMISSION_STATES[permission]);
+  }
+
   function handleChangeScreen() {
     useAssessmentRecordingStore.getState().releaseStreams();
     setStatus(RecordingPreflightStatus.Idle);
@@ -417,7 +463,7 @@ export function RecordingSetupScreen({
 
   function handleClosed() {
     useAssessmentRecordingStore.getState().releaseStreams();
-    onBack();
+    if (props.mode === RecordingSetupMode.Start) props.onBack();
   }
 
   // Reduced motion skips the exit animation, whose end would otherwise never fire.
@@ -432,6 +478,7 @@ export function RecordingSetupScreen({
   // The take begins before the clock, so no started minute goes unrecorded. A
   // take already running from a failed press is kept and only the clock retried.
   async function handleStart() {
+    useAssessmentRecordingStore.getState().primeAlertAudio();
     setIsStarting(true);
     setStartErrorMessage(null);
     if (recorder !== null && recorder.status !== RecorderStatus.Recording) {
@@ -442,7 +489,10 @@ export function RecordingSetupScreen({
         return;
       }
     }
-    const result = await startTimedAssessment({ assessmentId });
+    // The clock already runs mid-session; a live take is all a resume needs, and
+    // the host lets this screen go the moment it is capturing.
+    if (props.mode === RecordingSetupMode.Resume) return;
+    const result = await startTimedAssessment({ assessmentId: props.assessmentId });
     if (!result.ok) {
       setIsStarting(false);
       setStartErrorMessage(result.error.message);
@@ -465,16 +515,18 @@ export function RecordingSetupScreen({
         if (isClosing && event.target === event.currentTarget) handleClosed();
       }}
     >
-      <header className="shrink-0 px-6 py-4">
-        <Button
-          variant="ghost"
-          className="cursor-pointer"
-          disabled={isStarting || isRecording || isClosing}
-          onClick={handleBack}
-        >
-          <ArrowLeft />
-          Back to assessment
-        </Button>
+      <header className="flex h-17 shrink-0 items-center px-6">
+        {isResume ? null : (
+          <Button
+            variant="ghost"
+            className="cursor-pointer"
+            disabled={isStarting || isRecording || isClosing}
+            onClick={handleBack}
+          >
+            <ArrowLeft />
+            Back to assessment
+          </Button>
+        )}
       </header>
       <main className="flex min-h-0 flex-1 items-center justify-center px-6 pb-6 sm:pb-10">
         <Card
@@ -495,12 +547,19 @@ export function RecordingSetupScreen({
                 id={titleId}
                 className="animate-in fade-in slide-in-from-bottom-1 text-2xl font-semibold tracking-tight text-balance duration-300 motion-reduce:animate-none"
               >
-                {isLive ? "You're ready to start" : "Screen recording and microphone needed"}
+                {isLive
+                  ? isResume
+                    ? "You're ready to resume"
+                    : "You're ready to start"
+                  : isResume
+                    ? ASSESSMENT_RECORDING_INTERRUPTION_TITLES[props.reason]
+                    : "Screen recording and microphone needed"}
               </h1>
               <AnimatedCollapse isCollapsed={isLive}>
                 <p className="text-muted-foreground mx-auto max-w-md pt-3 text-sm text-pretty">
-                  This assessment records your entire screen and your microphone from the moment
-                  you start until you submit. Nothing is recorded until you press Start assessment.
+                  {isResume
+                    ? "This assessment records your entire screen and your microphone until you submit. Share them again to keep recording."
+                    : "This assessment records your entire screen and your microphone from the moment you start until you submit. Nothing is recorded until you press Start assessment."}
                 </p>
               </AnimatedCollapse>
             </div>
@@ -516,6 +575,7 @@ export function RecordingSetupScreen({
                     state={screenState}
                     detail={SCREEN_REQUIREMENT_DETAILS[screenState]}
                     meter={null}
+                    action={null}
                     isCollapsed={isLive}
                   />
                   <RequirementRow
@@ -524,8 +584,31 @@ export function RecordingSetupScreen({
                     state={micState}
                     detail={MIC_REQUIREMENT_DETAILS[micState]}
                     meter={isLive ? <MicLevelMeter stream={screenStream} /> : null}
+                    action={null}
                     isCollapsed={isLive}
                   />
+                  {alertPermission === null ? null : (
+                    <RequirementRow
+                      icon={Bell}
+                      label="Alerts if recording stops"
+                      state={ALERT_REQUIREMENT_STATES[alertPermission]}
+                      detail={ALERT_REQUIREMENT_DETAILS[alertPermission]}
+                      meter={null}
+                      action={
+                        alertPermission === NotificationPermissionState.Default ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="cursor-pointer"
+                            onClick={() => void handleAllowAlerts()}
+                          >
+                            Allow
+                          </Button>
+                        ) : null
+                      }
+                      isCollapsed={isLive}
+                    />
+                  )}
                 </ul>
 
                 {failureMessage === undefined || isLive ? null : (
@@ -561,12 +644,22 @@ export function RecordingSetupScreen({
                     ) : (
                       <RecordIcon weight="fill" />
                     )}
-                    {isStarting ? "Starting…" : "Start assessment"}
+                    {isResume
+                      ? isStarting
+                        ? "Resuming…"
+                        : "Resume recording"
+                      : isStarting
+                        ? "Starting…"
+                        : "Start assessment"}
                   </PrimaryCtaButton>
-                  <p className="text-muted-foreground text-center text-xs text-pretty">
-                    Your {timeLimitMinutes}-minute clock and the recording begin together. Only
-                    the screen you shared is recorded, so keep your work on it.
-                  </p>
+                  {props.mode === RecordingSetupMode.Start ? (
+                    <p className="text-muted-foreground text-center text-xs text-pretty">
+                      Your {props.timeLimitMinutes}-minute clock and the recording begin together.
+                      Only the screen you shared is recorded, so keep your work on it.
+                    </p>
+                  ) : props.dueAt === null ? null : (
+                    <ResumeTimeLeft dueAt={props.dueAt} serverNow={props.serverNow} />
+                  )}
                   {isStarting || isRecording ? null : (
                     <Button
                       variant="ghost"
