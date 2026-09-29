@@ -1,18 +1,29 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CODE_REVIEW_MAX_COST_NANO_USD } from "@/lib/constants/code-review";
 import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
-import { OPENROUTER_PROVIDER_PREFERENCES } from "@/lib/constants/openrouter";
+import {
+  OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES,
+  OPENROUTER_PROVIDER_PREFERENCES,
+} from "@/lib/constants/openrouter";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { EvalRunNotAuthenticatedError } from "@/lib/errors/assessment-evals";
 
-const { authenticateEvalRunTokenMock, recordEvalRunModelUsageMock } = vi.hoisted(
-  () => ({
+const { authenticateEvalRunTokenMock, recordEvalRunModelUsageMock, FREE_MODEL } =
+  vi.hoisted(() => ({
     authenticateEvalRunTokenMock: vi.fn(),
     recordEvalRunModelUsageMock: vi.fn(),
-  }),
-);
+    FREE_MODEL: "vendor/model:free",
+  }));
 
 vi.mock("@/env", () => ({ env: { OPENROUTER_API_KEY: "sk-or-test" } }));
+// Both kinds of model allowed at once, whichever the reviewer is on today.
+vi.mock("@/lib/constants/code-review", async (importOriginal) => {
+  const models = await import("@/lib/constants/models");
+  return {
+    ...(await importOriginal<typeof import("@/lib/constants/code-review")>()),
+    EVAL_MODEL_PROXY_MODELS: [models.MODEL_ASSESSMENT_EVAL, FREE_MODEL],
+  };
+});
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/assessment-evals/authenticate-eval-run-token", () => ({
   authenticateEvalRunToken: authenticateEvalRunTokenMock,
@@ -170,6 +181,14 @@ describe("eval model proxy", () => {
     expect(forwarded.messages).toEqual([{ role: "user", content: "hi" }]);
     const init = fetchMock.mock.calls[0]?.[1];
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer sk-or-test");
+  });
+
+  test("a free model is sent the free block, since no free endpoint is ZDR", async () => {
+    fetchMock.mockResolvedValue(Response.json(COMPLETION));
+
+    await post({ body: { model: FREE_MODEL, provider: { zdr: false } } });
+
+    expect(forwardedBody().provider).toEqual(OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES);
   });
 
   test("a streamed request also asks for usage in the stream", async () => {

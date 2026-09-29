@@ -9,6 +9,7 @@ import {
   CODE_REVIEW_SLOT_TIMEOUT_MS,
   CODE_REVIEW_SLOT_USERS,
 } from "@/lib/constants/code-review";
+import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
 import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import {
@@ -176,6 +177,7 @@ export async function startCodeReviewSlot({
     headSha: run.headSha,
     userPrompt: prompt.user,
     outputJsonSchema: AGENT_OUTPUT_JSON_SCHEMA,
+    model: MODEL_CODE_REVIEW,
     maxSteps: CODE_REVIEW_AGENT_MAX_STEPS,
     deadlineAt: new Date(Date.now() + CODE_REVIEW_SLOT_TIMEOUT_MS).toISOString(),
   };

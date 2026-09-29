@@ -66,6 +66,12 @@ export const MODEL_WORKBENCH_PROMPT_SCORE = "google/gemini-2.5-flash";
 /** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_ASSESSMENT_EVAL = "deepseek/deepseek-v4-pro-0813";
 
+// Free while code review is under test: the only free model that answered within
+// the contract on both test repos. Free endpoints log prompts, so this must go back
+// to a paid model before a real candidate's code is reviewed.
+/** The agentic code reviewer's model, sent through the eval model proxy; verify the slug against OpenRouter's catalogue. */
+export const MODEL_CODE_REVIEW = "qwen/qwen3.8-27b:free";
+
 // Benchmarked on a live streamed tool loop: fastest to first token, narrates before
 // each tool batch, and cites every key; the fallbacks absorb a vanished stealth slug.
 /** Lead tool-calling model for the workspace copilot, via OpenRouter. */

@@ -7,7 +7,13 @@ import { buildSlotConfig } from "../build-slot-config.ts";
 /* Helpers */
 // /////////////////////////////////////////////
 
-const config = buildSlotConfig({ systemFile: "/review/0/out/system.md", maxSteps: 60 });
+const MODEL = "vendor/model:free";
+
+const config = buildSlotConfig({
+  systemFile: "/review/0/out/system.md",
+  maxSteps: 60,
+  model: MODEL,
+});
 const reviewer = config.agent?.[CODE_REVIEW_OPENCODE_AGENT];
 
 function permissionOf(key: string): PermissionRuleConfig | undefined {
@@ -47,6 +53,12 @@ describe("buildSlotConfig", () => {
     expect(provider?.options?.apiKey).toBe("{env:REVIEW_RUN_TOKEN}");
     expect(provider?.options?.baseURL).toBe("{env:REVIEW_PROXY_URL}");
     expect(reviewer?.prompt).toBe("{file:/review/0/out/system.md}");
+  });
+
+  test("serves the job's model through the proxy provider", () => {
+    const [providerId, provider] = Object.entries(config.provider ?? {})[0] ?? [];
+    expect(config.model).toBe(`${providerId}/${MODEL}`);
+    expect(Object.keys(provider?.models ?? {})).toEqual([MODEL]);
   });
 
   test("disables the built-in agents and project instructions", () => {

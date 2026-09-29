@@ -5,6 +5,8 @@ import { env } from "@/env";
 import { EVAL_MODEL_PROXY_MODELS } from "@/lib/constants/code-review";
 import {
   OPENROUTER_API_BASE_URL,
+  OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES,
+  OPENROUTER_FREE_MODEL_SUFFIX,
   OPENROUTER_PROVIDER_PREFERENCES,
 } from "@/lib/constants/openrouter";
 import { evalModelProxyRequestSchema } from "@/lib/schemas";
@@ -41,7 +43,7 @@ const evalModelProxyRateLimiter = new RateLimiterMemory({
 /* Routes */
 // /////////////////////////////////////////////
 
-// The sandbox holds only a run token. The OpenRouter key, the model and the ZDR
+// The sandbox holds only a run token. The OpenRouter key, the model and the
 // provider block are all decided here, whatever the request body asks for.
 /** An OpenAI-compatible chat-completions endpoint for agentic evals, metered per run; OpenAI-shaped, never `{ data }`. */
 export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
@@ -117,10 +119,15 @@ export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
       }
 
       const isStream = request.stream === true;
-      // Spread last so our provider block replaces any the client sent: the ZDR guarantee.
+      // No free endpoint is ZDR, so an allowed free model gets the free block;
+      // every paid one keeps the ZDR guarantee.
+      const provider = request.model.endsWith(OPENROUTER_FREE_MODEL_SUFFIX)
+        ? OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES
+        : OPENROUTER_PROVIDER_PREFERENCES;
+      // Spread last so our provider block replaces any the client sent.
       const upstreamBody = {
         ...request,
-        provider: OPENROUTER_PROVIDER_PREFERENCES,
+        provider,
         usage: { include: true },
         ...(isStream ? { stream_options: { include_usage: true } } : {}),
       };

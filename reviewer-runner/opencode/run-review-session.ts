@@ -21,6 +21,7 @@ import {
 } from "@/lib/errors/code-review";
 import { buildCodeReviewRetryPrompt } from "@/lib/helpers/assessment-evals/build-code-review-retry-prompt";
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
+import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { listCitedCodePaths } from "@/lib/helpers/code-review/list-cited-code-paths";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import {
@@ -32,7 +33,7 @@ import type { CodeReviewRetryFeedback } from "@/lib/types/assessment-evals";
 import { loadCitedFiles } from "../scope/load-cited-files.ts";
 import type { ReviewScope } from "../scope/list-review-scope.ts";
 import { buildSlotConfig } from "./build-slot-config.ts";
-import { extractReviewAnswer } from "./extract-review-answer.ts";
+import { type ExtractedReviewAnswer, extractReviewAnswer } from "./extract-review-answer.ts";
 import { readSessionStats } from "./read-session-stats.ts";
 import type { SessionMessage } from "./session-message.ts";
 
@@ -79,13 +80,12 @@ type Turn = {
   wasCapped: boolean;
 };
 
-type AnsweredTurn = {
-  answer: unknown;
+type AnsweredTurn = ExtractedReviewAnswer & {
   wasCapped: boolean;
 };
 
 type CheckAnswerInput = {
-  answer: unknown;
+  answered: ExtractedReviewAnswer;
   repo: string;
   scope: ReviewScope;
 };
@@ -126,6 +126,9 @@ const ANSWER_NOW_PROMPT = `You are out of steps. Answer now from what you have a
 
 const NO_ANSWER_ISSUE = "No JSON answer was found in your reply.";
 
+const UNPARSEABLE_ANSWER_ISSUE =
+  "Your ```json block is not valid JSON; check every bracket, comma and escaped quote. The parser said:";
+
 const BUDGET_EXHAUSTED_CODE = new EvalRunBudgetExhaustedError().code;
 
 // /////////////////////////////////////////////
@@ -145,6 +148,11 @@ function renderAnswerFormat(outputJsonSchema: Record<string, unknown>): string {
     JSON.stringify(outputJsonSchema),
     "```",
   ].join("\n");
+}
+
+/** Why a turn's reply held no answer, in the words the next turn shows the agent. */
+function describeMissingAnswer(parseError: string | null): string {
+  return parseError === null ? NO_ANSWER_ISSUE : `${UNPARSEABLE_ANSWER_ISSUE} ${parseError}`;
 }
 
 /** Every message in the session so far. */
@@ -240,43 +248,54 @@ async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn>
 }
 
 // A turn that ends without an answer gets one more, tools off, so an agent that
-// read everything but never wrote its answer still produces one.
+// read everything but never wrote its answer still produces one. One whose JSON
+// did not parse is told why, since "no answer" alone gets the same JSON back.
 /** Run one answer attempt, with a tools-off follow-up when it ends without an answer. */
 async function runAnswerTurn({ driver, text, withTools }: RunTurnInput): Promise<AnsweredTurn> {
   const turn = await runTurn({ driver, text, withTools });
-  const answer = extractReviewAnswer(turn.messages);
-  if (answer !== undefined) return { answer, wasCapped: turn.wasCapped };
+  const answered = extractReviewAnswer(turn.messages);
+  if (answered.answer !== undefined) return { ...answered, wasCapped: turn.wasCapped };
 
   const turnError = findTurnError(turn.messages);
   const failure = turnError === undefined ? null : toSessionError(turnError);
   if (failure instanceof EvalRunBudgetExhaustedError) throw failure;
   if (!withTools) {
     if (failure !== null) throw failure;
-    return { answer: undefined, wasCapped: turn.wasCapped };
+    return { ...answered, wasCapped: turn.wasCapped };
   }
 
-  const answerNow = await runTurn({ driver, text: ANSWER_NOW_PROMPT, withTools: false });
-  const lateAnswer = extractReviewAnswer(answerNow.messages);
+  const followUp =
+    answered.parseError === null
+      ? ANSWER_NOW_PROMPT
+      : `${describeMissingAnswer(answered.parseError)}\nAnswer again without calling any tools. ${ANSWER_REMINDER}`;
+  const answerNow = await runTurn({ driver, text: followUp, withTools: false });
+  const lateAnswered = extractReviewAnswer(answerNow.messages);
   const lateError = findTurnError(answerNow.messages);
-  if (lateAnswer === undefined && lateError !== undefined) throw toSessionError(lateError);
-  return { answer: lateAnswer, wasCapped: turn.wasCapped || answerNow.wasCapped };
+  if (lateAnswered.answer === undefined && lateError !== undefined) {
+    throw toSessionError(lateError);
+  }
+  return { ...lateAnswered, wasCapped: turn.wasCapped || answerNow.wasCapped };
 }
 
+// Over-long prose and quotes are clamped rather than sent back, so a retry is
+// only spent on what the agent must actually fix.
 /** Check an answer's shape and citations, loading the head files it cites. */
-async function checkAnswer({ answer, repo, scope }: CheckAnswerInput): Promise<AnswerCheck> {
+async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise<AnswerCheck> {
   const noFeedback: CodeReviewRetryFeedback = {
     rejected: [],
     uncitedDimensions: [],
     schemaIssues: [],
   };
-  if (answer === undefined) {
+  if (answered.answer === undefined) {
     return {
-      output: answer,
+      output: undefined,
       citedFiles: {},
-      feedback: { ...noFeedback, schemaIssues: [NO_ANSWER_ISSUE] },
+      feedback: { ...noFeedback, schemaIssues: [describeMissingAnswer(answered.parseError)] },
       isAccepted: false,
     };
   }
+
+  const answer = clampCodeReviewAnswer(answered.answer);
 
   const parsed = codeQualityAgentOutputSchema.safeParse(answer);
   if (!parsed.success) {
@@ -330,7 +349,7 @@ export async function runReviewSession({
     hostname: "127.0.0.1",
     port,
     timeout: CODE_REVIEW_OPENCODE_START_TIMEOUT_MS,
-    config: buildSlotConfig({ systemFile, maxSteps: job.maxSteps }),
+    config: buildSlotConfig({ systemFile, maxSteps: job.maxSteps, model: job.model }),
   });
 
   try {
@@ -360,13 +379,18 @@ export async function runReviewSession({
         break;
       }
       wasCapped = wasCapped || answered.wasCapped;
-      lastCheck = await checkAnswer({ answer: answered.answer, repo, scope });
+      lastCheck = await checkAnswer({ answered, repo, scope });
       if (lastCheck.isAccepted) break;
       prompt = `${buildCodeReviewRetryPrompt(lastCheck.feedback)}\n${ANSWER_REMINDER}`;
     }
 
     if (lastCheck?.output === undefined) {
-      throw new CodeReviewRunnerError("The agent returned no answer");
+      const [reason] = lastCheck?.feedback.schemaIssues ?? [];
+      throw new CodeReviewRunnerError(
+        reason === undefined
+          ? "The agent returned no answer"
+          : `The agent returned no answer. ${reason}`,
+      );
     }
     const stats = readSessionStats({ messages: await listMessages(driver), repo });
     return {

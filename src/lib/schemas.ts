@@ -2264,6 +2264,8 @@ export const codeReviewJobSchema = z.object({
   headSha: z.string().min(1),
   userPrompt: z.string().min(1),
   outputJsonSchema: z.record(z.string(), z.unknown()),
+  /** Chosen by the server, so switching models needs no template rebuild. */
+  model: z.string().min(1),
   maxSteps: z.number().int().min(1),
   deadlineAt: z.iso.datetime(),
 });

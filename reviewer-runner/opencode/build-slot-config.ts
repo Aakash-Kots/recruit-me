@@ -4,7 +4,6 @@ import {
   CODE_REVIEW_OPENCODE_AGENT,
   CODE_REVIEW_OPENCODE_PROVIDER,
 } from "@/lib/constants/code-review";
-import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -13,6 +12,8 @@ import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
 type BuildSlotConfigInput = {
   systemFile: string;
   maxSteps: number;
+  /** The OpenRouter slug the proxy serves this review with. */
+  model: string;
 };
 
 // /////////////////////////////////////////////
@@ -45,8 +46,9 @@ const REVIEWER_PERMISSION: PermissionConfig = {
 const DISABLED_BUILT_IN_AGENTS = ["build", "plan", "general", "explore"];
 
 // Generous for any model the proxy allows; the proxy's budget is the real cap.
+// A reasoning model can think for 13k tokens before its answer, which 16k cut off.
 const MODEL_CONTEXT_TOKENS = 128_000;
-const MODEL_OUTPUT_TOKENS = 16_000;
+const MODEL_OUTPUT_TOKENS = 32_000;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -55,11 +57,11 @@ const MODEL_OUTPUT_TOKENS = 16_000;
 // Secrets arrive as `{env:}` references, and the prompt as a `{file:}` one because
 // OpenCode expands `{env:}` across inline config text but never inside file content.
 /** The whole OpenCode config for one slot: one read-only agent on the metered proxy. */
-export function buildSlotConfig({ systemFile, maxSteps }: BuildSlotConfigInput): Config {
-  const model = `${CODE_REVIEW_OPENCODE_PROVIDER}/${MODEL_ASSESSMENT_EVAL}`;
+export function buildSlotConfig({ systemFile, maxSteps, model }: BuildSlotConfigInput): Config {
+  const providerModel = `${CODE_REVIEW_OPENCODE_PROVIDER}/${model}`;
   return {
-    model,
-    small_model: model,
+    model: providerModel,
+    small_model: providerModel,
     default_agent: CODE_REVIEW_OPENCODE_AGENT,
     enabled_providers: [CODE_REVIEW_OPENCODE_PROVIDER],
     provider: {
@@ -72,8 +74,8 @@ export function buildSlotConfig({ systemFile, maxSteps }: BuildSlotConfigInput):
         },
         models: {
           // A custom model defaults to no temperature support, which would drop ours.
-          [MODEL_ASSESSMENT_EVAL]: {
-            name: MODEL_ASSESSMENT_EVAL,
+          [model]: {
+            name: model,
             temperature: true,
             tool_call: true,
             limit: { context: MODEL_CONTEXT_TOKENS, output: MODEL_OUTPUT_TOKENS },

@@ -12,6 +12,8 @@ export const EVAL_MODEL_PROXY_RATE_LIMIT = 120;
 /** The eval model proxy's rate-limit window, in seconds. */
 export const EVAL_MODEL_PROXY_RATE_LIMIT_WINDOW_SECONDS = 60;
 
-// A long agent turn can stream for minutes; this only stops a hung upstream.
+// A long agent turn can stream for minutes: a free endpoint writes about 60
+// tokens a second, so a full 32k-token answer turn takes most of ten. This only
+// stops a hung upstream.
 /** Wall time one forwarded call may take before the proxy aborts it. */
-export const EVAL_MODEL_PROXY_UPSTREAM_TIMEOUT_MS = 180_000;
+export const EVAL_MODEL_PROXY_UPSTREAM_TIMEOUT_MS = 600_000;

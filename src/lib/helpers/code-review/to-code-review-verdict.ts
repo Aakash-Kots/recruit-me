@@ -9,6 +9,7 @@ import {
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
+import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import { codeQualityAgentOutputSchema } from "@/lib/schemas";
 import type {
@@ -37,7 +38,8 @@ const FAILED_SLOT_SENTENCES: Record<
 // /////////////////////////////////////////////
 
 // The runner's own check only drove its retry; this re-parse and re-verify is
-// the one whose answer is stored.
+// the one whose answer is stored. It clamps too, since a runner built before
+// clamping returns its answer uncut.
 /** Decide what one finished slot's result stores: a judgement, a settle, or a failure. */
 export function toCodeReviewVerdict({
   result,
@@ -74,7 +76,9 @@ export function toCodeReviewVerdict({
     providerSlug,
   };
 
-  const parsed = codeQualityAgentOutputSchema.safeParse(report.output);
+  const parsed = codeQualityAgentOutputSchema.safeParse(
+    clampCodeReviewAnswer(report.output),
+  );
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "answer"}: ${issue.message}`)
