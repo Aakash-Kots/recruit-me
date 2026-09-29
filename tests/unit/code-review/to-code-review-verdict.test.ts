@@ -130,6 +130,17 @@ describe("toCodeReviewVerdict", () => {
     });
   });
 
+  test("an over-long quote is clamped rather than failing the whole answer", () => {
+    const longQuote = [QUEUE_SOURCE.split("\n")[3], "x".repeat(400)].join("\n");
+    const verdict = toCodeReviewVerdict({
+      result: completedResult({ output: buildOutput({ ...GOOD, endLine: 5, quote: longQuote }) }),
+      ...PROVENANCE,
+    });
+
+    if (verdict.kind !== CodeReviewSlotVerdictKind.Judged) throw new Error("not judged");
+    expect(verdict.judgement.status).toBe(AssessmentEvalRunStatus.Completed);
+  });
+
   test("a dimension left with no verified citation is citation-failed", () => {
     const verdict = toCodeReviewVerdict({
       result: completedResult({ output: buildOutput(INVENTED) }),

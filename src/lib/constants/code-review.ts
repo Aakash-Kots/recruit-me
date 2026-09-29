@@ -1,4 +1,4 @@
-import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
+import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
 import {
   AssessmentEval,
   CodeLineCitationRejection,
@@ -19,7 +19,7 @@ export const EVAL_MODEL_PROXY_EVALS: readonly AssessmentEval[] = [
 ];
 
 /** The models the proxy forwards; anything else is config drift and refused. */
-export const EVAL_MODEL_PROXY_MODELS: readonly string[] = [MODEL_ASSESSMENT_EVAL];
+export const EVAL_MODEL_PROXY_MODELS: readonly string[] = [MODEL_CODE_REVIEW];
 
 // /////////////////////////////////////////////
 /* Agent review contract */

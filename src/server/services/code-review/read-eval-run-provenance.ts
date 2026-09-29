@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
+import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
 import type { EvalRunProvenance } from "@/lib/types/code-review";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentEvalRun } from "@/server/db/schema";
@@ -34,7 +34,7 @@ export async function readEvalRunProvenance({
     .limit(1);
 
   return {
-    modelId: row?.modelId ?? MODEL_ASSESSMENT_EVAL,
+    modelId: row?.modelId ?? MODEL_CODE_REVIEW,
     providerSlug: row?.providerSlug ?? null,
   };
 }
