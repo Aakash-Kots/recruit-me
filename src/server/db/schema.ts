@@ -484,6 +484,13 @@ export const agentCredentialStatusEnum = pgEnum("agent_credential_status", [
   "invalid",
 ]);
 
+export const aiKeyProviderEnum = pgEnum("ai_key_provider", [
+  "anthropic",
+  "openai",
+  "openrouter",
+  "gemini",
+]);
+
 export const agentSessionStatusEnum = pgEnum("agent_session_status", [
   "idle",
   "running",
@@ -955,6 +962,40 @@ export const organizationJoinLink = pgTable(
   (table) => [index("organization_join_link_org_idx").on(table.organizationId)],
 );
 
+// A workspace's own model-provider keys, which candidates spend through the AI
+// key proxy without ever seeing. At most one per provider; removing deletes it.
+export const organizationAiKey = pgTable(
+  "organization_ai_key",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    provider: aiKeyProviderEnum("provider").notNull(),
+    // AES-256-GCM via src/server/lib/crypto/encrypt-secret.ts.
+    encryptedKey: text("encrypted_key").notNull(),
+    // Last 4 chars, for a "•••• 4a2f" display line. Never the key.
+    keyHint: text("key_hint").notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    lastVerifiedAt: timestamp("last_verified_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("organization_ai_key_org_provider_idx").on(
+      table.organizationId,
+      table.provider,
+    ),
+  ],
+);
+
 // /////////////////////////////////////////////
 /* Role tables */
 // /////////////////////////////////////////////
@@ -1092,6 +1133,13 @@ export const roleAssessment = pgTable(
         "engineering_process",
         "runnability",
       ]),
+    // Providers the candidate may call through the AI key proxy on the
+    // workspace's keys, sharing one budget in whole US dollars.
+    aiKeyProviders: aiKeyProviderEnum("ai_key_providers")
+      .array()
+      .notNull()
+      .default([]),
+    aiBudgetUsd: integer("ai_budget_usd"),
     // Whether a submitted attempt is followed by a recorded interview.
     followUpEnabled: boolean("follow_up_enabled").notNull().default(false),
     // Hours after submitting within which the follow-up must be recorded.
@@ -1123,6 +1171,10 @@ export const roleAssessment = pgTable(
     check(
       "role_assessment_timed_time_limit_check",
       sql`${table.format} <> 'timed' or ${table.timeLimitMinutes} is not null`,
+    ),
+    check(
+      "role_assessment_ai_budget_check",
+      sql`cardinality(${table.aiKeyProviders}) = 0 or ${table.aiBudgetUsd} is not null`,
     ),
   ],
 );
@@ -1398,6 +1450,16 @@ export const assessment = pgTable(
       "follow_up_questions",
     ).$type<FollowUpQuestionSnapshot>(),
     followUpWindowHours: integer("follow_up_window_hours"),
+    // Pinned from the role assessment at issue. Spend accrues per proxied
+    // request in nano-USD and is checked against the budget before each one.
+    aiKeyProviders: aiKeyProviderEnum("ai_key_providers")
+      .array()
+      .notNull()
+      .default([]),
+    aiBudgetUsd: integer("ai_budget_usd"),
+    aiSpentNanoUsd: bigint("ai_spent_nano_usd", { mode: "number" })
+      .notNull()
+      .default(0),
     disclosureVersion: integer("disclosure_version"),
     // Stamped at accept when a follow-up is pinned: the follow-up disclosure the
     // candidate was shown alongside the environment one.
