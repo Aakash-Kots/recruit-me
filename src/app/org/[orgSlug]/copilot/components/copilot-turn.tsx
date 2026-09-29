@@ -1,19 +1,21 @@
 "use client";
 
-import { Copy, Sparkle } from "@phosphor-icons/react";
+import { memo } from "react";
+import { Copy } from "@phosphor-icons/react";
+import { motion, useReducedMotion, type Transition } from "motion/react";
 import { toast } from "sonner";
 import { CopilotActionCard } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card";
 import { CopilotMessage } from "@/app/org/[orgSlug]/copilot/components/copilot-message";
 import { CopilotStepsSummary } from "@/app/org/[orgSlug]/copilot/components/copilot-steps-summary";
 import { CopilotThinkingIndicator } from "@/app/org/[orgSlug]/copilot/components/copilot-thinking-indicator";
-import {
-  COPILOT_DEFAULT_RANKING_POLICY,
-  COPILOT_POLICY_FOOTNOTE,
-} from "@/lib/constants/copilot";
+import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import { CopilotMessageStatus } from "@/lib/enums/copilot";
 import { buildCompanyCitationLinks } from "@/lib/helpers/company-context/build-company-citation-links";
+import { areCopilotTurnsEqual } from "@/lib/helpers/copilot/are-copilot-turns-equal";
+import { stripCopilotEntityLinks } from "@/lib/helpers/copilot/strip-copilot-entity-links";
 import type {
   CopilotActionViewer,
+  CopilotTurnRetry,
   CopilotTurnView,
 } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
@@ -22,12 +24,6 @@ import { Button } from "@/shadcn-components/button";
 /* Types */
 // /////////////////////////////////////////////
 
-/** The failure a retryable turn shows, and how to ask its question again. */
-type CopilotTurnRetry = {
-  error: string | null;
-  onRetry: () => void;
-};
-
 type CopilotTurnProps = {
   turn: CopilotTurnView;
   /** Set only on the thread's last turn, when it failed and the author may resend. */
@@ -35,6 +31,8 @@ type CopilotTurnProps = {
   /** Set only on the thread's last turn while the copilot is still answering it. */
   isLive: boolean;
   viewer: CopilotActionViewer;
+  /** False for turns already on screen when the thread opened, so history never animates in. */
+  animateEntrance: boolean;
 };
 
 type AnswerFooterProps = {
@@ -52,37 +50,58 @@ type RetryNoticeProps = {
 // The prompt carries no citations, so it links nothing.
 const NO_CITATION_LINKS: ReadonlyMap<string, string> = new Map();
 
+const ENTRANCE_TRANSITION: Transition = { duration: 0.18, ease: "easeOut" };
+
+// The answer block follows the bubble a beat later, so the send reads as a reply.
+const ANSWER_ENTRANCE_TRANSITION: Transition = {
+  ...ENTRANCE_TRANSITION,
+  delay: 0.08,
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Every turn is rebuilt on each streamed frame, so without this the whole thread
+// would re-render (and re-parse its Markdown) per token, not just the live turn.
+/** Whether a turn's props changed in a way it would render differently. */
+function areTurnPropsEqual(
+  previous: CopilotTurnProps,
+  next: CopilotTurnProps,
+): boolean {
+  return (
+    areCopilotTurnsEqual(previous.turn, next.turn) &&
+    previous.retry === next.retry &&
+    previous.isLive === next.isLive &&
+    previous.viewer === next.viewer &&
+    previous.animateEntrance === next.animateEntrance
+  );
+}
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// The footnote sits where the policy applies, under an answer, rather than on the
-// composer where it would be read on every keystroke.
-/** A completed answer's policy footnote and its hover copy button. */
+/** A completed answer's hover copy button. */
 function AnswerFooter({ answerText }: AnswerFooterProps) {
   function handleCopyAnswer(): void {
-    navigator.clipboard.writeText(answerText).then(
+    navigator.clipboard.writeText(stripCopilotEntityLinks(answerText)).then(
       () => toast.success("Answer copied"),
       () => toast.error("Could not copy the answer"),
     );
   }
 
   return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="text-xs text-muted-foreground">
-        ─ {COPILOT_POLICY_FOOTNOTE[COPILOT_DEFAULT_RANKING_POLICY]}
-      </p>
-      {answerText !== "" && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Copy answer"
-          className="size-7 cursor-pointer opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-          onClick={handleCopyAnswer}
-        >
-          <Copy />
-        </Button>
-      )}
+    <div className="flex justify-end">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Copy answer"
+        className="size-7 cursor-pointer opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        onClick={handleCopyAnswer}
+      >
+        <Copy />
+      </Button>
     </div>
   );
 }
@@ -117,10 +136,29 @@ function RetryNotice({ retry }: RetryNoticeProps) {
 // (minting, connecting, the model's first token) it has no rows at all, and
 // between rounds every row is settled though the answer is not done.
 /** One question and its answer: the prompt, the folded steps, the prose, its cards and footer. */
-export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
+export const CopilotTurn = memo(function CopilotTurn({
+  turn,
+  retry,
+  isLive,
+  viewer,
+  animateEntrance,
+}: CopilotTurnProps) {
   const { user, steps, actions, segments, status, durationMs } = turn;
+  const prefersReducedMotion = useReducedMotion();
   const hasAnswer =
     steps.length > 0 || actions.length > 0 || segments.length > 0;
+  const isLookupRunning = steps.some(
+    (step) => step.status === CopilotMessageStatus.Streaming,
+  );
+  const newestSegment = segments.at(-1);
+  // One slot below the prose, so it never remounts as rows arrive; a running
+  // lookup already says "Working…" on the steps line.
+  const isThinking =
+    isLive &&
+    !isLookupRunning &&
+    (newestSegment === undefined ||
+      newestSegment.status !== CopilotMessageStatus.Streaming ||
+      newestSegment.text === "");
   const answerText = segments
     .map((segment) => segment.text)
     .filter((text) => text !== "")
@@ -132,14 +170,26 @@ export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <CopilotMessage message={user} citationLinks={NO_CITATION_LINKS} />
+      <motion.div
+        initial={animateEntrance ? { opacity: 0, y: 6 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={
+          prefersReducedMotion ? REDUCED_MOTION_TRANSITION : ENTRANCE_TRANSITION
+        }
+      >
+        <CopilotMessage message={user} citationLinks={NO_CITATION_LINKS} />
+      </motion.div>
       {(hasAnswer || isLive) && (
-        <div className="group flex flex-col gap-2">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Sparkle weight="fill" className="text-primary" />
-            Copilot
-          </p>
-          {!hasAnswer && <CopilotThinkingIndicator />}
+        <motion.div
+          className="group flex flex-col gap-2"
+          initial={animateEntrance ? { opacity: 0, y: 6 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            prefersReducedMotion
+              ? REDUCED_MOTION_TRANSITION
+              : ANSWER_ENTRANCE_TRANSITION
+          }
+        >
           {steps.length > 0 && (
             <CopilotStepsSummary
               steps={steps}
@@ -154,6 +204,7 @@ export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
               citationLinks={citationLinks}
             />
           ))}
+          {isThinking && <CopilotThinkingIndicator />}
           {actions.map(
             (row) =>
               row.action !== null && (
@@ -164,12 +215,24 @@ export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
                 />
               ),
           )}
-          {!isLive && status === CopilotMessageStatus.Completed && (
-            <AnswerFooter answerText={answerText} />
-          )}
-        </div>
+          {!isLive &&
+            status === CopilotMessageStatus.Completed &&
+            answerText !== "" && (
+              <motion.div
+                initial={animateEntrance ? { opacity: 0 } : false}
+                animate={{ opacity: 1 }}
+                transition={
+                  prefersReducedMotion
+                    ? REDUCED_MOTION_TRANSITION
+                    : ENTRANCE_TRANSITION
+                }
+              >
+                <AnswerFooter answerText={answerText} />
+              </motion.div>
+            )}
+        </motion.div>
       )}
       {retry !== null && <RetryNotice retry={retry} />}
     </div>
   );
-}
+}, areTurnPropsEqual);

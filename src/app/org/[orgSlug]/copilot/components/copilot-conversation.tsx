@@ -1,18 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowClockwise, Plus } from "@phosphor-icons/react";
+import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import { ArrowClockwise, ArrowDown, Plus } from "@phosphor-icons/react";
+import { motion, useReducedMotion, type Transition } from "motion/react";
 import { useRouter } from "next/navigation";
+import {
+  type StickToBottomInstance,
+  useStickToBottom,
+} from "use-stick-to-bottom";
 import { CopilotComposer } from "@/app/org/[orgSlug]/copilot/components/copilot-composer";
-import { CopilotEmptyState } from "@/app/org/[orgSlug]/copilot/components/copilot-empty-state";
+import { CopilotFocusStarters } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-starters";
+import { CopilotGreeting } from "@/app/org/[orgSlug]/copilot/components/copilot-greeting";
 import { CopilotHeader } from "@/app/org/[orgSlug]/copilot/components/copilot-header";
 import { CopilotReaderBanner } from "@/app/org/[orgSlug]/copilot/components/copilot-reader-banner";
 import { CopilotTurn } from "@/app/org/[orgSlug]/copilot/components/copilot-turn";
+import { CopilotEntityLinksContext } from "@/hooks/use-copilot-entity-links";
 import { useCopilotSocket } from "@/hooks/use-copilot-socket";
 import {
   COPILOT_FOCUS_MAX_REFS,
   COPILOT_TAB_LIMIT,
 } from "@/lib/constants/copilot";
+import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
@@ -34,7 +42,9 @@ import type {
   CopilotActionViewer,
   CopilotConnectionClosure,
   CopilotCurrentTab,
+  CopilotEntityLinks,
   CopilotThreadSummary,
+  CopilotTurnRetry,
   CopilotTurnView,
   CopilotUserMessageView,
   LoadedCopilotThread,
@@ -70,10 +80,15 @@ type CopilotSessionProps = CopilotConversationProps & {
 type CopilotMessageListProps = {
   turns: CopilotTurnView[];
   isTurnActive: boolean;
-  error: string | null;
-  canRetry: boolean;
-  onRetry: () => void;
+  /** Set only while the thread's last turn failed and its author may resend. */
+  retry: CopilotTurnRetry | null;
   viewer: CopilotActionViewer;
+  /** Turns on screen when the session opened; only later ones animate in. */
+  mountedTurnCount: number;
+  scrollRef: StickToBottomInstance["scrollRef"];
+  contentRef: StickToBottomInstance["contentRef"];
+  isAtBottom: boolean;
+  onJumpToLatest: () => void;
 };
 
 /** One placeholder exchange: the question bubble's width and each answer line's. */
@@ -92,9 +107,12 @@ type CopilotClosedNoticeProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-// A reader scrolled further up than this is reading history, so a streaming
-// answer must not yank them back down.
-const PIN_TO_BOTTOM_THRESHOLD_PX = 80;
+// Moves the composer from the new chat's centre to its dock on the first send.
+const COMPOSER_DOCK_TRANSITION: Transition = {
+  type: "spring",
+  bounce: 0,
+  duration: 0.35,
+};
 
 const SKELETON_TURNS: readonly SkeletonTurn[] = [
   { questionWidth: "w-2/5", answerWidths: ["w-full", "w-11/12", "w-3/5"] },
@@ -105,53 +123,52 @@ const SKELETON_TURNS: readonly SkeletonTurn[] = [
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** The scrolling message column, pinned to the newest row while the reader is at the bottom. */
+// Keyed by position: a thread only ever appends turns, and an ordinal key would
+// remount the live turn when the server's row replaces the optimistic one.
+/** The scrolling message column, following the newest row until the reader scrolls up. */
 function CopilotMessageList({
   turns,
   isTurnActive,
-  error,
-  canRetry,
-  onRetry,
+  retry,
   viewer,
+  mountedTurnCount,
+  scrollRef,
+  contentRef,
+  isAtBottom,
+  onJumpToLatest,
 }: CopilotMessageListProps) {
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const isPinnedRef = useRef(true);
-
-  function handleScroll(): void {
-    const viewport = viewportRef.current;
-    if (viewport === null) return;
-    const distanceFromBottom =
-      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-    isPinnedRef.current = distanceFromBottom <= PIN_TO_BOTTOM_THRESHOLD_PX;
-  }
-
-  // The external system is the scroll viewport: each new frame keeps a pinned
-  // reader on the newest row so a streaming answer stays in view.
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (viewport === null || !isPinnedRef.current) return;
-    viewport.scrollTop = viewport.scrollHeight;
-  }, [turns]);
+  const lastIndex = turns.length - 1;
 
   return (
-    <div
-      ref={viewportRef}
-      onScroll={handleScroll}
-      className="min-h-0 flex-1 overflow-y-auto"
-    >
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 sm:px-6">
-        {turns.map((turn, index) => (
-          <CopilotTurn
-            key={turn.user.ordinal}
-            turn={turn}
-            retry={
-              canRetry && index === turns.length - 1 ? { error, onRetry } : null
-            }
-            isLive={isTurnActive && index === turns.length - 1}
-            viewer={viewer}
-          />
-        ))}
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={contentRef}
+          className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 sm:px-6"
+        >
+          {turns.map((turn, index) => (
+            <CopilotTurn
+              key={index}
+              turn={turn}
+              retry={index === lastIndex ? retry : null}
+              isLive={isTurnActive && index === lastIndex}
+              viewer={viewer}
+              animateEntrance={index >= mountedTurnCount}
+            />
+          ))}
+        </div>
       </div>
+      {!isAtBottom && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 cursor-pointer rounded-full shadow-sm"
+          onClick={onJumpToLatest}
+        >
+          <ArrowDown />
+          Jump to latest
+        </Button>
+      )}
     </div>
   );
 }
@@ -223,7 +240,7 @@ function CopilotClosedNotice({
 
 // One mounted session is one thread: starting a new chat remounts it, so the
 // reducer, the socket and the pinned draft all start clean together. Until the
-// first send, the composer sits centred under the greeting rather than docked.
+// first send, the composer sits centred between the greeting and the starters.
 // Switching threads shows the target as open at once; the page that lands
 // remounts the panel, which ends the switch.
 /** A single thread's live view: header, messages, and the composer or reader banner. */
@@ -252,9 +269,13 @@ function CopilotSession({
   const [draft, setDraft] = useState("");
   const [focusDraft, setFocusDraft] = useState<CopilotEntity[]>(initialFocus);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollRef, contentRef, scrollToBottom, isAtBottom } =
+    useStickToBottom({ initial: "instant", resize: "smooth" });
 
   const { threadId, messages, isTurnActive, closure, error } = state;
   const turns = useMemo(() => groupCopilotTurns(messages), [messages]);
+  const [mountedTurnCount] = useState(turns.length);
   const isReader = initialThread?.access === CopilotThreadAccess.Reader;
   const isEmpty = messages.length === 0 && !isReader;
   const userMessages = messages.filter(
@@ -291,19 +312,50 @@ function CopilotSession({
     !isTurnActive &&
     closure === null &&
     messages.at(-1)?.status === CopilotMessageStatus.Failed;
-  const viewer: CopilotActionViewer = isReader
-    ? {
-        access: CopilotThreadAccess.Reader,
-        orgSlug,
-        authorName: initialThread.authorName,
-      }
-    : {
-        access: CopilotThreadAccess.Author,
-        orgSlug,
-        actionDecisions: state.actionDecisions,
-        onDecide: decideAction,
-        onAskAgain: handleAskAgain,
-      };
+
+  const handleRetry = useCallback((): void => {
+    if (lastUserMessage === undefined) return;
+    sendMessage(lastUserMessage.text, lastUserMessage.focus);
+  }, [lastUserMessage, sendMessage]);
+
+  const handleAskAgain = useCallback((preview: CopilotActionPreview): void => {
+    setDraft(buildCopilotActionRetryPrompt(preview));
+    composerRef.current?.focus();
+  }, []);
+
+  // Stable across streamed frames, so the memoised settled turns skip them.
+  const retry = useMemo(
+    () => (canRetry ? { error, onRetry: handleRetry } : null),
+    [canRetry, error, handleRetry],
+  );
+  const entityLinks = useMemo(
+    (): CopilotEntityLinks => ({ orgSlug, targets: state.entityTargets }),
+    [orgSlug, state.entityTargets],
+  );
+  const viewer = useMemo(
+    (): CopilotActionViewer =>
+      isReader
+        ? {
+            access: CopilotThreadAccess.Reader,
+            orgSlug,
+            authorName: initialThread.authorName,
+          }
+        : {
+            access: CopilotThreadAccess.Author,
+            orgSlug,
+            actionDecisions: state.actionDecisions,
+            onDecide: decideAction,
+            onAskAgain: handleAskAgain,
+          },
+    [
+      isReader,
+      initialThread,
+      orgSlug,
+      state.actionDecisions,
+      decideAction,
+      handleAskAgain,
+    ],
+  );
 
   function handleOpenThread(nextThreadId: string): void {
     if (nextThreadId === threadId) return;
@@ -315,19 +367,11 @@ function CopilotSession({
     });
   }
 
+  // A send always follows the new message down, even from far up the history.
   function handleSend(text: string): void {
     sendMessage(text, focusDraft);
     setFocusDraft([]);
-  }
-
-  function handleRetry(): void {
-    if (lastUserMessage === undefined) return;
-    sendMessage(lastUserMessage.text, lastUserMessage.focus);
-  }
-
-  function handleAskAgain(preview: CopilotActionPreview): void {
-    setDraft(buildCopilotActionRetryPrompt(preview));
-    composerRef.current?.focus();
+    void scrollToBottom();
   }
 
   function handleAddFocus(entity: CopilotEntity): void {
@@ -393,31 +437,56 @@ function CopilotSession({
       />
       {switchingToThreadId !== null ? (
         <CopilotThreadSkeleton />
-      ) : isEmpty ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-6 sm:px-6">
-          <div className="w-full max-w-3xl">
-            <CopilotEmptyState
-              firstName={firstName}
-              pinnedEntity={focusDraft[0] ?? null}
-              onPickStarter={handleSend}
-            >
-              {composer}
-            </CopilotEmptyState>
-          </div>
-        </div>
       ) : (
         <>
-          <CopilotMessageList
-            turns={turns}
-            isTurnActive={isTurnActive}
-            error={error}
-            canRetry={canRetry}
-            onRetry={handleRetry}
-            viewer={viewer}
-          />
-          <div className="mx-auto w-full max-w-3xl px-4 pb-4 sm:px-6">
+          {isEmpty ? (
+            <div className="flex min-h-0 flex-1 flex-col justify-end px-4 pt-6 pb-5 sm:px-6">
+              <div className="mx-auto w-full max-w-3xl">
+                <CopilotGreeting
+                  firstName={firstName}
+                  pinnedEntity={focusDraft[0] ?? null}
+                />
+              </div>
+            </div>
+          ) : (
+            <CopilotEntityLinksContext value={entityLinks}>
+              <CopilotMessageList
+                turns={turns}
+                isTurnActive={isTurnActive}
+                retry={retry}
+                viewer={viewer}
+                mountedTurnCount={mountedTurnCount}
+                scrollRef={scrollRef}
+                contentRef={contentRef}
+                isAtBottom={isAtBottom}
+                onJumpToLatest={() => void scrollToBottom()}
+              />
+            </CopilotEntityLinksContext>
+          )}
+          {/* One slot in both states, so the first send glides it to the dock and the
+              textarea never remounts or loses focus. */}
+          <motion.div
+            layout="position"
+            layoutDependency={isEmpty}
+            transition={
+              prefersReducedMotion
+                ? REDUCED_MOTION_TRANSITION
+                : COMPOSER_DOCK_TRANSITION
+            }
+            className="mx-auto w-full max-w-3xl px-4 pb-4 sm:px-6"
+          >
             {composer}
-          </div>
+          </motion.div>
+          {isEmpty && (
+            <div className="flex min-h-0 flex-1 flex-col px-4 pt-1 pb-6 sm:px-6">
+              <div className="mx-auto w-full max-w-3xl">
+                <CopilotFocusStarters
+                  pinnedEntity={focusDraft[0] ?? null}
+                  onPickStarter={handleSend}
+                />
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

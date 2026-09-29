@@ -23,6 +23,7 @@ import type {
   CopilotServerFrame,
 } from "@/lib/schemas";
 import type {
+  CopilotDispatch,
   CopilotState,
   CopilotTextMessageView,
   CopilotToolMessageView,
@@ -74,11 +75,8 @@ const CONFIRMED_NOTE: CopilotActionView = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-function serverFrame(frame: CopilotServerFrame): {
-  kind: CopilotDispatchKind.ServerFrame;
-  frame: CopilotServerFrame;
-} {
-  return { kind: CopilotDispatchKind.ServerFrame, frame };
+function serverFrame(frame: CopilotServerFrame): CopilotDispatch {
+  return { kind: CopilotDispatchKind.ServerFrames, frames: [frame] };
 }
 
 function textAt(
@@ -487,7 +485,7 @@ describe("reduceCopilot", () => {
     expect(failed.isTurnActive).toBe(false);
   });
 
-  test("accumulates reasoning apart from the answer text on the same row", () => {
+  test("reasoning opens the round's row but never grows the message list", () => {
     const thought = reduceCopilot(
       EMPTY_COPILOT_STATE,
       serverFrame({
@@ -519,10 +517,95 @@ describe("reduceCopilot", () => {
       }),
     );
 
+    expect(textAt(thought, 1).status).toBe(CopilotMessageStatus.Streaming);
+    expect(moreThought.messages).toBe(thought.messages);
+    expect(moreThought.lastSeq).toBe(2);
     const row = textAt(answered, 1);
-    expect(row.reasoning).toBe("Check the commits first.");
     expect(row.text).toBe("Looking at commits.");
     expect(row.status).toBe(CopilotMessageStatus.Streaming);
+  });
+
+  test("folding frames in one batch equals folding them one at a time", () => {
+    const frames: CopilotServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.UserAccepted,
+        ordinal: 0,
+        text: "Who is strongest?",
+        focus: [],
+      },
+      {
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Priya ",
+      },
+      {
+        v: V,
+        seq: 3,
+        kind: CopilotServerFrameKind.ReasoningDelta,
+        ordinal: 1,
+        text: "hmm",
+      },
+      {
+        v: V,
+        seq: 4,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "leads.",
+      },
+    ];
+
+    const batched = reduceCopilot(EMPTY_COPILOT_STATE, {
+      kind: CopilotDispatchKind.ServerFrames,
+      frames,
+    });
+    const oneByOne = frames.reduce(
+      (state, frame) => reduceCopilot(state, serverFrame(frame)),
+      EMPTY_COPILOT_STATE,
+    );
+
+    expect(batched).toEqual(oneByOne);
+    expect(textAt(batched, 1).text).toBe("Priya leads.");
+    expect(batched.lastSeq).toBe(4);
+  });
+
+  test("a delta on an existing row keeps every other row's reference", () => {
+    const opened = reduceCopilot(EMPTY_COPILOT_STATE, {
+      kind: CopilotDispatchKind.ServerFrames,
+      frames: [
+        {
+          v: V,
+          seq: 1,
+          kind: CopilotServerFrameKind.UserAccepted,
+          ordinal: 0,
+          text: "Who is strongest?",
+          focus: [],
+        },
+        {
+          v: V,
+          seq: 2,
+          kind: CopilotServerFrameKind.Delta,
+          ordinal: 1,
+          text: "Priya",
+        },
+      ],
+    });
+    const grown = reduceCopilot(
+      opened,
+      serverFrame({
+        v: V,
+        seq: 3,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: " leads.",
+      }),
+    );
+
+    expect(userAt(grown, 0)).toBe(userAt(opened, 0));
+    expect(textAt(grown, 1).text).toBe("Priya leads.");
   });
 
   test("settles a round's segment once its tool call arrives", () => {
@@ -650,11 +733,9 @@ describe("reduceCopilot", () => {
     );
 
     expect(textAt(started, 1).status).toBe(CopilotMessageStatus.Completed);
-    expect(textAt(started, 1).reasoning).toBe("thinking");
     const opened = textAt(started, 3);
     expect(opened.status).toBe(CopilotMessageStatus.Streaming);
     expect(opened.text).toBe("");
-    expect(opened.reasoning).toBe("");
   });
 
   test("a failed frame fails only the live segment and keeps earlier prose completed", () => {
@@ -709,7 +790,6 @@ describe("reduceCopilot", () => {
             ordinal: 1,
             status: CopilotMessageStatus.Completed,
             text: "answer",
-            reasoning: "",
             durationMs: null,
           },
           {
@@ -838,5 +918,111 @@ describe("reduceCopilot", () => {
 
     expect(closed.actionDecisions).toEqual({});
     expect(reloaded.actionDecisions).toEqual({});
+  });
+});
+
+describe("reduceCopilot entity link targets", () => {
+  const ROLE_READ: CopilotToolMessageView = {
+    kind: CopilotMessagePayloadKind.Tool,
+    ordinal: 1,
+    status: CopilotMessageStatus.Completed,
+    callId: "call_roles",
+    name: CopilotToolName.ListRoles,
+    args: {},
+    result: JSON.stringify([{ roleId: "role_1", name: "Backend" }]),
+    truncated: false,
+    isError: false,
+    action: null,
+  };
+
+  function loadThread(
+    threadId: string,
+    messages: CopilotToolMessageView[],
+  ): CopilotState {
+    return reduceCopilot(EMPTY_COPILOT_STATE, {
+      kind: CopilotDispatchKind.ThreadLoaded,
+      thread: {
+        threadId,
+        title: "t",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
+        access: CopilotThreadAccess.Author,
+        authorName: "Sam",
+        messages,
+      },
+    });
+  }
+
+  test("a loaded thread seeds the targets its reads named", () => {
+    expect([...loadThread("thread_1", [ROLE_READ]).entityTargets.keys()]).toEqual([
+      "role:role_1",
+    ]);
+  });
+
+  test("a tool result adds the records it names", () => {
+    const called = reduceCopilot(
+      loadThread("thread_1", [ROLE_READ]),
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.ToolCall,
+        ordinal: 2,
+        callId: "call_candidate",
+        name: CopilotToolName.GetCandidate,
+        args: { candidateProfileId: "prof_1" },
+      }),
+    );
+    const returned = reduceCopilot(
+      called,
+      serverFrame({
+        v: V,
+        seq: 2,
+        kind: CopilotServerFrameKind.ToolResult,
+        ordinal: 2,
+        callId: "call_candidate",
+        name: CopilotToolName.GetCandidate,
+        result: JSON.stringify({ candidateProfileId: "prof_1", name: "Priya" }),
+        truncated: false,
+        isError: false,
+      }),
+    );
+
+    expect(called.entityTargets.has("candidate:prof_1")).toBe(false);
+    expect([...returned.entityTargets.keys()]).toEqual([
+      "role:role_1",
+      "candidate:prof_1",
+    ]);
+  });
+
+  test("a streamed delta keeps the same targets map", () => {
+    const loaded = loadThread("thread_1", [ROLE_READ]);
+    const streamed = reduceCopilot(
+      loaded,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 2,
+        text: "[Backend](R:role_1) is open.",
+      }),
+    );
+
+    expect(streamed.entityTargets).toBe(loaded.entityTargets);
+  });
+
+  test("loading another thread replaces the previous thread's targets", () => {
+    const first = loadThread("thread_1", [ROLE_READ]);
+    const second = reduceCopilot(first, {
+      kind: CopilotDispatchKind.ThreadLoaded,
+      thread: {
+        threadId: "thread_2",
+        title: "t",
+        createdAt: new Date("2026-09-24T09:00:00.000Z"),
+        access: CopilotThreadAccess.Author,
+        authorName: "Sam",
+        messages: [],
+      },
+    });
+
+    expect(second.entityTargets.size).toBe(0);
   });
 });

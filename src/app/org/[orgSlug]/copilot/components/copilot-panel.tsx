@@ -5,7 +5,6 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { CopilotHistoryScope } from "@/lib/enums/copilot";
 import { CopilotThreadNotFoundError } from "@/lib/errors/copilot";
 import { parseCopilotFocusParam } from "@/lib/helpers/copilot/parse-copilot-focus-param";
-import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { requireUser } from "@/server/auth";
 import { db } from "@/server/db/client";
 import { requireWorkspace } from "@/server/organizations";
@@ -24,12 +23,6 @@ type CopilotPanelProps = {
   /** The raw `?focus=` value, parsed and re-resolved against the workspace here. */
   focusParam: string | string[] | undefined;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const COPILOT_BREADCRUMBS = [{ label: "Copilot", href: null }];
 
 // /////////////////////////////////////////////
 /* Component */
@@ -74,9 +67,9 @@ export async function CopilotPanel({
   return (
     <div
       data-layout="full-bleed"
-      className="flex h-[calc(100svh-3.25rem)] flex-col md:h-[calc(100svh-4.25rem-2px)]"
+      data-shell-header="hidden"
+      className="flex h-svh flex-col md:h-[calc(100svh-1rem-2px)]"
     >
-      <BreadcrumbTrailSetter items={COPILOT_BREADCRUMBS} />
       {/* Keyed by thread so opening another tab or History row always starts a clean
           reducer and socket, whatever the router decides to reuse. */}
       <CopilotConversation

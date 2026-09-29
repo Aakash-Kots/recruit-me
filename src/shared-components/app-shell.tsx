@@ -151,8 +151,9 @@ export function AppShell(props: AppShellProps) {
         </>
       )}
       {/* On desktop the page is a card that scrolls inside itself, so its rounded
-          top edge and the sticky header stay put over the sidebar canvas. */}
-      <SidebarInset className="md:border-border min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:border">
+          top edge and the sticky header stay put over the sidebar canvas. A page
+          marked `data-shell-header="hidden"` brings its own top bar instead. */}
+      <SidebarInset className="md:border-border min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:border [&:has([data-shell-header=hidden])>header]:hidden">
         <AppShellHeader navGroups={navGroups} root={root} />
         {/* A `fill` page stretches to the card's full height, so a sticky footer
             rests on the bottom edge even when the content is short. */}

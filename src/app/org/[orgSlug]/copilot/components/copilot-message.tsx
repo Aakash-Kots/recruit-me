@@ -1,18 +1,19 @@
 "use client";
 
+import { Streamdown, type StreamdownProps } from "streamdown";
+import { CopilotAnswerLink } from "@/app/org/[orgSlug]/copilot/components/copilot-entity-link";
 import { CopilotFocusChips } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-chips";
-import { CopilotThinkingIndicator } from "@/app/org/[orgSlug]/copilot/components/copilot-thinking-indicator";
+import { useSmoothReveal } from "@/hooks/use-smooth-reveal";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
 } from "@/lib/enums/copilot";
-import { cn } from "@/lib/helpers/common/cn";
 import { linkCompanyCitations } from "@/lib/helpers/company-context/build-company-citation-links";
 import type {
   CopilotTextMessageView,
   CopilotUserMessageView,
 } from "@/lib/types/copilot";
-import { MarkdownContent } from "@/shared-components/markdown-content";
+import { MARKDOWN_COMPONENTS } from "@/shared-components/markdown-components";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -35,24 +36,32 @@ type AssistantMessageProps = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Streamdown's defaults parse raw HTML and harden links, which would strip relative
+// citation links; like `MarkdownContent`, an answer renders no HTML at all.
+const NO_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [];
+
+// A module constant, since Streamdown's blocks re-render whenever a renderer changes.
+const COPILOT_MARKDOWN_COMPONENTS: StreamdownProps["components"] = {
+  ...MARKDOWN_COMPONENTS,
+  a: CopilotAnswerLink,
+};
+
+// /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Dimmed while optimistic, until `user_accepted` confirms the server stored it.
+// Full strength while optimistic: the send is not in doubt until it fails.
 /** A recruiter's prompt with its pinned chips, right-aligned in a filled bubble. */
 function UserMessage({ message }: UserMessageProps) {
-  const isPending = message.status === CopilotMessageStatus.Streaming;
   const isFailed = message.status === CopilotMessageStatus.Failed;
 
   return (
     <div className="flex flex-col items-end gap-1.5">
       <CopilotFocusChips entities={message.focus} onRemove={null} />
-      <p
-        className={cn(
-          "max-w-[80%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground",
-          isPending && "opacity-70",
-        )}
-      >
+      <p className="max-w-[80%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
         {message.text}
       </p>
       {isFailed && <p className="text-xs text-muted-foreground">Not sent.</p>}
@@ -60,24 +69,31 @@ function UserMessage({ message }: UserMessageProps) {
   );
 }
 
-// One row per model round: a settled round that streamed no prose renders nothing,
-// so the thread shows no blank gap between tool cards.
-/** One round's Markdown answer, with thinking, streaming and failed affordances. */
+// One row per model round: a round with no prose yet renders nothing, so the
+// thread shows no blank gap between tool cards; the turn owns "Thinking…".
+/** One round's Markdown answer, typed out while it streams, with its failed affordances. */
 function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
   const { text, status } = message;
   const isStreaming = status === CopilotMessageStatus.Streaming;
   const isFailed = status === CopilotMessageStatus.Failed;
+  const visibleText = useSmoothReveal({ text, isStreaming });
+  const isRevealing = isStreaming || visibleText.length < text.length;
 
-  if (!isStreaming && !isFailed && text === "") return null;
+  if (!isFailed && text === "") return null;
 
   return (
     <div className="flex flex-col gap-2">
-      {isStreaming && text === "" && <CopilotThinkingIndicator />}
-      {text !== "" && (
-        <MarkdownContent content={linkCompanyCitations(text, citationLinks)} />
-      )}
-      {isStreaming && text !== "" && (
-        <span className="inline-block h-4 w-2 animate-pulse rounded-sm bg-foreground/60" />
+      {/* Live and settled prose share this renderer, so nothing reflows at the end. */}
+      {visibleText !== "" && (
+        <Streamdown
+          className="flex flex-col gap-3 space-y-0 text-sm"
+          components={COPILOT_MARKDOWN_COMPONENTS}
+          rehypePlugins={NO_REHYPE_PLUGINS}
+          parseIncompleteMarkdown={isRevealing}
+          controls={false}
+        >
+          {linkCompanyCitations(visibleText, citationLinks)}
+        </Streamdown>
       )}
       {isFailed && text === "" && (
         <p className="text-sm text-muted-foreground">
