@@ -18,7 +18,7 @@ There is nothing to *view* yet: no digests, no profile, no recruiter surface. Th
 
 - **[01](01-connection-and-devices.md):** `mintAgenticSetupToken`, `listAgenticDevices`, `revokeAgenticDevice`.
 - **[03](03-ingest-and-storage.md):** `listAgenticProjects`, `setAgenticProjectStatus`, `deleteAllAgenticData` (§4), and the storage layout the seed script writes to (§3).
-- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @kismet/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3 ships `profile`; until then the token is exchanged by hand (Verification).
+- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @kismet/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3a ships `profile` and the CLI is published; until then the token is exchanged by hand, or the CLI runs from source (Verification).
 - **The candidate shell:**
   - pages under `src/app/dashboard/(shell)/`, with `github/` (`page.tsx`, `components/github-panel.tsx`, `github-link-card.tsx`) as the nearest example of a "connect an external thing" page;
   - the nav in `CANDIDATE_NAV_GROUPS` (`src/lib/constants/app-shell.ts`), with icons mapped from `AppNavIcon` (`src/lib/enums/app-shell.ts`) in `src/shared-components/app-sidebar.tsx`;
@@ -120,9 +120,9 @@ Marking and reset:
 - Seeded project keys come from a fixed list in the script: `github.com/kismet-seed/<repo>`, plus a `local:` key hashed from a fixed string.
 - Reset removes seeded projects through `deleteAgenticProjectData` (storage first, then rows), deletes those project rows, and deletes the seeded devices. It never touches the candidate's real rows. **Delete all** on the page removes everything, seeded or not.
 
-## 5. Opt-in follow-ups (PR 3)
+## 5. Opt-in follow-ups (PR 3a)
 
-PR 1 shipped when a `pending` project could already hold sessions. Under the [opt-in rule](03-ingest-and-storage.md#opt-in-rule) it never does, so PR 3 adjusts the page and the seed script to match:
+PR 1 shipped when a `pending` project could already hold sessions. Under the [opt-in rule](03-ingest-and-storage.md#opt-in-rule) it never does, so PR 3a adjusts the page and the seed script to match:
 
 - **Pending rows** show "Nothing uploaded yet" in `ProjectActivity` instead of "0 sessions · 0 prompts".
 - **Keep** stays optimistic, with the toast "Sessions upload from this machine's next Claude Code turn in this project, or run `kismet profile sync`."
@@ -161,7 +161,7 @@ PR 1 shipped when a `pending` project could already hold sessions. Under the [op
    - after `--reset` on an account with no real data, both empty states show;
    - the loading skeleton matches the page shape and appears instantly on navigation;
    - light and dark themes both use semantic tokens only.
-3. Manual, **PR 3**, with the CLI:
+3. Manual, **PR 3a/3b**, with the CLI:
    - running the copied command shows the device on reload, and a backfill shows its projects as `included`;
    - a Claude Code session in a new repo shows up as `pending` with "Nothing uploaded yet", and **Keep** followed by one more turn fills in its sessions;
    - the next hook in an excluded repo gets 410;
