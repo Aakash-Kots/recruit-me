@@ -183,7 +183,7 @@ export enum CopilotDispatchKind {
   ConnectionChanged = "connection_changed",
   ConnectionClosed = "connection_closed",
   UserMessageSent = "user_message_sent",
-  ServerFrame = "server_frame",
+  ServerFrames = "server_frames",
   TurnTimedOut = "turn_timed_out",
   ActionDecisionSent = "action_decision_sent",
 }
@@ -261,10 +261,4 @@ export enum CopilotDaypart {
   Morning = "morning",
   Afternoon = "afternoon",
   Evening = "evening",
-}
-
-// TS-only: a new value (ranking) must make every Record keyed by it decide what to do.
-/** What the copilot may conclude about candidates. */
-export enum CopilotRankingPolicy {
-  FactsOnly = "facts_only",
 }

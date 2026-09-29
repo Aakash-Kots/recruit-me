@@ -17,25 +17,23 @@ const KIND_BY_PREFIX = new Map<string, CopilotEntityKind>(
 );
 
 // /////////////////////////////////////////////
-/* Helpers */
+/* Helpers — export */
 // /////////////////////////////////////////////
 
-/** Parse one `A:<id>` entry, or null when its prefix or id is malformed. */
-function parseFocusEntry(entry: string): CopilotEntityRef | null {
-  const separator = entry.indexOf(":");
+// The deep link and an answer's entity links share this grammar, so a code the
+// copilot writes means exactly what the same code means in a URL.
+/** Parse one `A:<id>` code, or null when its prefix or id is malformed. */
+export function parseCopilotEntityCode(code: string): CopilotEntityRef | null {
+  const separator = code.indexOf(":");
   if (separator === -1) return null;
-  const kind = KIND_BY_PREFIX.get(entry.slice(0, separator));
+  const kind = KIND_BY_PREFIX.get(code.slice(0, separator));
   if (kind === undefined) return null;
   const parsed = copilotEntityRefSchema.safeParse({
     kind,
-    id: entry.slice(separator + 1).trim(),
+    id: code.slice(separator + 1).trim(),
   });
   return parsed.success ? parsed.data : null;
 }
-
-// /////////////////////////////////////////////
-/* Helpers — export */
-// /////////////////////////////////////////////
 
 // A deep link is user-editable, so bad entries are dropped rather than failing the
 // page; whether each id belongs to the workspace is the server's check, not this one.
@@ -46,7 +44,7 @@ export function parseCopilotFocusParam(
   const raw = Array.isArray(value) ? value.join(",") : (value ?? "");
   const refs = raw
     .split(",")
-    .map((entry) => parseFocusEntry(entry.trim()))
+    .map((entry) => parseCopilotEntityCode(entry.trim()))
     .filter((ref): ref is CopilotEntityRef => ref !== null);
   const unique = refs.filter(
     (ref, index) =>

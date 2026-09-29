@@ -191,14 +191,12 @@ export type CopilotUserMessageView = {
   focus: CopilotEntity[];
 };
 
-/** A rendered assistant answer: one model round's prose and reasoning. */
+/** A rendered assistant answer: one model round's prose; its stored reasoning is never shown. */
 export type CopilotTextMessageView = {
   kind: CopilotMessagePayloadKind.Text;
   ordinal: number;
   status: CopilotMessageStatus;
   text: string;
-  /** The model round's thinking; empty on non-reasoning rounds. */
-  reasoning: string;
   /** Wall time from the turn's prompt to this round completing; null until it has. */
   durationMs: number | null;
 };
@@ -240,6 +238,12 @@ export type CopilotTurnView = {
   status: CopilotMessageStatus;
   /** Set only on a completed turn. */
   durationMs: number | null;
+};
+
+/** The failure a retryable turn shows, and how to ask its question again. */
+export type CopilotTurnRetry = {
+  error: string | null;
+  onRetry: () => void;
 };
 
 /** What a turn's collapsed steps line says about its tool calls. */
@@ -344,6 +348,41 @@ export type CopilotState = {
   error: string | null;
   /** Decisions sent and not yet settled, keyed by action id, so their cards show a spinner. */
   actionDecisions: Readonly<Record<string, CopilotActionDecision>>;
+  /** Every record this thread has seen an id for, keyed by `toCopilotEntityKey`, so answers may link it. */
+  entityTargets: ReadonlyMap<string, CopilotEntityLinkTarget>;
+};
+
+/** A linkable record that opens from its own id. */
+export type CopilotRecordLinkTarget = {
+  kind: Exclude<CopilotEntityKind, CopilotEntityKind.RoleAssessment>;
+  id: string;
+  roleId: null;
+};
+
+/** A linkable role assessment, whose page sits under its role. */
+export type CopilotRoleAssessmentLinkTarget = {
+  kind: CopilotEntityKind.RoleAssessment;
+  id: string;
+  roleId: string;
+};
+
+// A role assessment is only kept once its role is known, so every target can build
+// its page path.
+/** A workspace record an answer may link to. */
+export type CopilotEntityLinkTarget =
+  | CopilotRecordLinkTarget
+  | CopilotRoleAssessmentLinkTarget;
+
+/** What an answer's entity links resolve against: the thread's seen records and the org they live in. */
+export type CopilotEntityLinks = {
+  orgSlug: string;
+  targets: ReadonlyMap<string, CopilotEntityLinkTarget>;
+};
+
+/** Build the page path of one record an answer links to. */
+export type BuildCopilotEntityHrefInput = {
+  orgSlug: string;
+  target: CopilotEntityLinkTarget;
 };
 
 /** What the copilot socket hook needs to authorize and open its stream. */
@@ -408,9 +447,10 @@ export type CopilotDispatch =
       text: string;
       focus: CopilotEntity[];
     }
+  // Batched per animation frame, so a burst of deltas costs one render, not one each.
   | {
-      kind: CopilotDispatchKind.ServerFrame;
-      frame: CopilotServerFrame;
+      kind: CopilotDispatchKind.ServerFrames;
+      frames: CopilotServerFrame[];
     }
   // The client watchdog fired: a turn went silent with no terminal frame, so the
   // streaming row is failed locally and the recruiter is offered a retry.

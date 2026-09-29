@@ -5,7 +5,6 @@ import {
   CopilotDaypart,
   CopilotEntityKind,
   CopilotHistoryScope,
-  CopilotRankingPolicy,
   CopilotToolEffect,
   CopilotToolName,
 } from "@/lib/enums/copilot";
@@ -237,6 +236,17 @@ export const COPILOT_WS_RECONNECT_JITTER_RATIO = 0.25;
 /** Transient connect failures the client tolerates in a row before it gives up. */
 export const COPILOT_RECONNECT_MAX_ATTEMPTS = 8;
 
+// Providers send prose in uneven bursts; the answer types out at no less than this
+// pace, and faster whenever it falls behind what has arrived.
+/** The slowest a streamed answer is revealed, in characters per second. */
+export const COPILOT_REVEAL_MIN_CHARS_PER_SECOND = 90;
+
+/** How far a live answer's reveal may trail the text that has arrived. */
+export const COPILOT_REVEAL_MAX_LAG_MS = 300;
+
+/** How far the reveal may trail once the answer is complete, so it finishes promptly. */
+export const COPILOT_REVEAL_DRAIN_LAG_MS = 120;
+
 // Codes a retry cannot fix: the member is signed out or gone, the thread is not
 // theirs to open or write, or the request itself is malformed.
 /** Action error codes that close the copilot socket for good instead of retrying. */
@@ -297,14 +307,6 @@ export const COPILOT_FOCUS_STARTERS: Record<
     "Summarise the notes on them",
   ],
   [CopilotEntityKind.RoleAssessment]: [],
-};
-
-/** The ranking policy every workspace runs under in v1. */
-export const COPILOT_DEFAULT_RANKING_POLICY = CopilotRankingPolicy.FactsOnly;
-
-/** The line under each completed answer stating what the copilot will not conclude. */
-export const COPILOT_POLICY_FOOTNOTE: Record<CopilotRankingPolicy, string> = {
-  [CopilotRankingPolicy.FactsOnly]: "Facts only. Copilot doesn't rank candidates.",
 };
 
 // The wire enum values are snake_case tool ids; recruiters read a plain label.

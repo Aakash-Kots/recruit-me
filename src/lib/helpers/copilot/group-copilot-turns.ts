@@ -41,21 +41,19 @@ function isActionRow(row: CopilotToolMessageView): boolean {
 // /////////////////////////////////////////////
 
 // A turn is a user row and every row after it up to the next user row; rows before
-// the first prompt belong to no question and are dropped.
+// the first prompt belong to no question and are dropped. One pass, since it runs
+// on every streamed frame.
 /** Group ordinal-sorted copilot rows into one view per question asked. */
 export function groupCopilotTurns(
   messages: CopilotMessageView[],
 ): CopilotTurnView[] {
-  return messages.flatMap<CopilotTurnView>((message, index) => {
-    if (message.kind !== CopilotMessagePayloadKind.User) return [];
-    const nextPromptIndex = messages.findIndex(
-      (later, laterIndex) =>
-        laterIndex > index && later.kind === CopilotMessagePayloadKind.User,
-    );
-    const answerRows = messages.slice(
-      index + 1,
-      nextPromptIndex === -1 ? undefined : nextPromptIndex,
-    );
+  const prompts = messages.flatMap((message, index) =>
+    message.kind === CopilotMessagePayloadKind.User
+      ? [{ user: message, index }]
+      : [],
+  );
+  return prompts.map(({ user, index }, turnIndex) => {
+    const answerRows = messages.slice(index + 1, prompts[turnIndex + 1]?.index);
     const tools = answerRows.filter(
       (row): row is CopilotToolMessageView =>
         row.kind === CopilotMessagePayloadKind.Tool,
@@ -64,19 +62,17 @@ export function groupCopilotTurns(
       (row): row is CopilotTextMessageView =>
         row.kind === CopilotMessagePayloadKind.Text,
     );
-    const status = toTurnStatus([message, ...answerRows]);
-    return [
-      {
-        user: message,
-        steps: tools.filter((row) => !isActionRow(row)),
-        actions: tools.filter(isActionRow),
-        segments,
-        status,
-        durationMs:
-          status === CopilotMessageStatus.Completed
-            ? (segments.at(-1)?.durationMs ?? null)
-            : null,
-      },
-    ];
+    const status = toTurnStatus([user, ...answerRows]);
+    return {
+      user,
+      steps: tools.filter((row) => !isActionRow(row)),
+      actions: tools.filter(isActionRow),
+      segments,
+      status,
+      durationMs:
+        status === CopilotMessageStatus.Completed
+          ? (segments.at(-1)?.durationMs ?? null)
+          : null,
+    };
   });
 }

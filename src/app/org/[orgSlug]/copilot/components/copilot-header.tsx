@@ -9,6 +9,8 @@ import { cn } from "@/lib/helpers/common/cn";
 import { buildCopilotThreadRoute } from "@/lib/helpers/routes/build-org-route";
 import type { CopilotTab, CopilotThreadTab } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
+import { Separator } from "@/shadcn-components/separator";
+import { SidebarTrigger } from "@/shadcn-components/sidebar";
 import {
   Tooltip,
   TooltipContent,
@@ -152,7 +154,8 @@ function NewChatButton({ onNewChat }: NewChatButtonProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The copilot's top bar: a pill per recent chat, then New chat and History. */
+// It replaces the shell's breadcrumb bar, so it carries that bar's sidebar toggle.
+/** The copilot's top bar: the sidebar toggle, a pill per recent chat, then New chat and History. */
 export function CopilotHeader({
   organizationId,
   orgSlug,
@@ -164,7 +167,12 @@ export function CopilotHeader({
   onOpenThread,
 }: CopilotHeaderProps) {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border pr-4 pl-3">
+      <SidebarTrigger className="cursor-pointer" />
+      <Separator
+        orientation="vertical"
+        className="-ml-1.5 data-[orientation=vertical]:h-4"
+      />
       <nav
         aria-label="Recent chats"
         className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
