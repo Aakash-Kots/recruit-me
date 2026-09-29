@@ -60,6 +60,7 @@ import {
   updateOrganizationSchema,
   updateRoleSchema,
   validateTemplateRepositorySchema,
+  workspaceMcpConnectionIdSchema,
 } from "@/lib/schemas";
 import type { CompanyDocumentUploadTicket } from "@/lib/types/company-context";
 import type { GithubInstallStart } from "@/lib/types/github-app";
@@ -110,6 +111,7 @@ import { findCandidateResumeForOrganization } from "@/server/services/resume/fin
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
 import { redis } from "@/server/redis";
+import { revokeWorkspaceMcpConnection } from "@/server/services/workspace-mcp/revoke-workspace-mcp-connection";
 import { createSignedUrl } from "@/server/storage";
 
 // /////////////////////////////////////////////
@@ -259,6 +261,18 @@ export const revokeWorkspaceJoinLink = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       joinLinkId: input.joinLinkId,
+    }),
+});
+
+/** Revoke a connected app's access to the workspace: your own, or anyone's as a manager. */
+export const revokeWorkspaceConnectedApp = createAuthenticatedAction({
+  schema: workspaceMcpConnectionIdSchema,
+  refreshRouter: true,
+  handler: ({ input, user }) =>
+    revokeWorkspaceMcpConnection({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      consentId: input.consentId,
     }),
 });
 

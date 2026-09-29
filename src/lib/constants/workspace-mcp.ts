@@ -10,6 +10,9 @@ import type { WorkspaceMcpToolName } from "@/lib/types/workspace-mcp";
 /** Where the Hono server mounts the workspace MCP endpoint. */
 export const WORKSPACE_MCP_PATH = "/mcp";
 
+/** The name `claude mcp add` registers the workspace MCP server under in Claude Code. */
+export const WORKSPACE_MCP_CLAUDE_CODE_SERVER_NAME = "recruit-me";
+
 /** Every scope the authorization server grants, in the order it advertises them. */
 export const WORKSPACE_MCP_SCOPES = [
   WorkspaceMcpScope.Read,

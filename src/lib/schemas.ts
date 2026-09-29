@@ -1074,6 +1074,15 @@ export const joinLinkIdSchema = z.object({
 });
 export type JoinLinkIdInput = z.infer<typeof joinLinkIdSchema>;
 
+/** Identifies one connected app (an MCP host's consent) inside a workspace. */
+export const workspaceMcpConnectionIdSchema = z.object({
+  organizationId: z.string().min(1),
+  consentId: z.string().min(1),
+});
+export type WorkspaceMcpConnectionIdInput = z.infer<
+  typeof workspaceMcpConnectionIdSchema
+>;
+
 /** The token carried by an open join link. */
 export const joinLinkTokenSchema = z.object({
   token: z.string().min(1),

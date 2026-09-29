@@ -20,9 +20,9 @@ type SettingsLayoutProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Members can only see the Members tab, and a strip of one tab is noise, so
-// they get the header alone.
-/** The Settings header and its General · Members · GitHub · Company context tabs. */
+// Members see Members and Connected apps, where they manage their own
+// connections; General, GitHub and Company context are for owners and admins.
+/** The Settings header and its General · Members · GitHub · Company context · Connected apps tabs. */
 export default async function SettingsLayout({
   children,
   params,
@@ -36,6 +36,15 @@ export default async function SettingsLayout({
       slug,
       section: OrgSection.Settings,
       tab: OrgSettingsTab.Members,
+    }),
+    count: null,
+  };
+  const connectedAppsTab: SectionTabItem = {
+    label: "Connected apps",
+    href: buildOrgTabRoute({
+      slug,
+      section: OrgSection.Settings,
+      tab: OrgSettingsTab.ConnectedApps,
     }),
     count: null,
   };
@@ -67,18 +76,15 @@ export default async function SettingsLayout({
           }),
           count: null,
         },
+        connectedAppsTab,
       ]
-    : [membersTab];
+    : [membersTab, connectedAppsTab];
 
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
         title="Settings"
-        tabs={
-          tabs.length > 1 ? (
-            <SectionTabs label="Settings sections" items={tabs} />
-          ) : undefined
-        }
+        tabs={<SectionTabs label="Settings sections" items={tabs} />}
       />
       {children}
     </div>
