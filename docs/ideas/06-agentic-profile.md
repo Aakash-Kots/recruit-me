@@ -1,5 +1,7 @@
 # 06 — Agentic Profile
 
+> **Plan:** v1, collection only (connect a machine, backfill, live capture, condensed on the device), is designed in [`../plans/agentic-profile/`](../plans/agentic-profile/README.md). Digests, the profile view and search remain as described here.
+
 Let a candidate opt in once and have every Claude Code session on their machine feed a profile of how they work with AI agents, including the sessions they ran before they signed up. The profile is summarised, embedded, and searchable in natural language.
 
 ---
