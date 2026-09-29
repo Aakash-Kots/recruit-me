@@ -13,7 +13,7 @@ type OrgOverviewPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Overview · recruit-me" };
+export const metadata: Metadata = { title: "Overview · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

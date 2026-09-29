@@ -1,6 +1,6 @@
 # Ideas
 
-Product surfaces `recruit-me` might grow, written down before anyone designs them.
+Product surfaces Kismet might grow, written down before anyone designs them.
 
 This folder exists because there is nowhere else for unbuilt thinking to live. `.claude/rules/code-style.md` forbids TODO comments outright — *"implement it or don't commit it"* — and design docs under `docs/plans/` describe systems that someone has already committed to building. An idea that has not earned a plan yet has no home in either place, and the alternative to writing it here is losing it.
 

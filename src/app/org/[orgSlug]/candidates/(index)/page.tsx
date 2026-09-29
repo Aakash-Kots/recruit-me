@@ -21,7 +21,7 @@ type CandidatesPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Candidates · recruit-me" };
+export const metadata: Metadata = { title: "Candidates · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

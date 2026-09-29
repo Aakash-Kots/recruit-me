@@ -452,10 +452,10 @@ export const URL_SOURCE_SITEMAP_CONTENT_TYPES: readonly string[] = [
 // Its product token is what robots.txt groups match. Add a "(+url)" contact once
 // a public bot page exists.
 /** The user agent every company-context fetch sends. */
-export const COMPANY_CONTEXT_FETCH_USER_AGENT = "RecruitMeContextBot/1.0";
+export const COMPANY_CONTEXT_FETCH_USER_AGENT = "KismetContextBot/1.0";
 
 /** The product token robots.txt groups are matched against. */
-export const COMPANY_CONTEXT_ROBOTS_USER_AGENT_TOKEN = "RecruitMeContextBot";
+export const COMPANY_CONTEXT_ROBOTS_USER_AGENT_TOKEN = "KismetContextBot";
 
 /** The message a URL page with no readable text is failed with. */
 export const URL_SOURCE_UNREADABLE_MESSAGE =

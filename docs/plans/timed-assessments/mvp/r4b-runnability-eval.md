@@ -22,7 +22,7 @@ There is no schema change. R4a added `report`, `token_hash`, `cost_nano_usd` and
   - `e2b-review-sandbox.ts`;
   - `mintEvalRunToken` / `revokeEvalRunToken`;
   - `build-review-runner-envs.ts` and `build-review-clone-commands.ts`;
-  - the runner and the `recruit-me-reviewer` template;
+  - the runner and the `kismet-reviewer` template;
   - `runnabilityReportSchema`, `logCitationSchema`, `reviewJobSchema`, `reviewCommandLogEntrySchema` and `reviewRunnerOutcomeSchema`;
   - `RunnabilityDimension`, `ReviewRunnerOutcome` and the `RunnabilityStep*` enums;
   - the runnability constants;

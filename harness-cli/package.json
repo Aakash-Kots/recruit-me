@@ -1,10 +1,10 @@
 {
-  "name": "@recruit-me/cli",
+  "name": "@kismet/cli",
   "version": "0.1.0",
-  "description": "Capture and submit recruit-me assessments from your terminal.",
+  "description": "Capture and submit Kismet assessments from your terminal.",
   "type": "module",
   "bin": {
-    "recruit-me": "./dist/recruit-me.js"
+    "kismet": "./dist/kismet.js"
   },
   "files": ["dist", "README.md"],
   "engines": {

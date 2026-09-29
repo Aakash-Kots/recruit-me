@@ -5,7 +5,7 @@ import type { ExampleProfile } from "@/lib/types/example-cards";
 /* Constants */
 // /////////////////////////////////////////////
 
-/** The made-up candidate shown wherever recruit-me previews what a profile becomes. */
+/** The made-up candidate shown wherever Kismet previews what a profile becomes. */
 export const EXAMPLE_PROFILE: ExampleProfile = {
   name: "Priya Raman",
   handleAndLocation: "praman · Bengaluru",

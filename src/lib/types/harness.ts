@@ -154,7 +154,7 @@ export type ClaudeHookMatcherGroup = {
   hooks: ClaudeHookHandler[];
 };
 
-/** The capture keys recruit-me writes into a Claude Code settings file. */
+/** The capture keys Kismet writes into a Claude Code settings file. */
 export type ClaudeCaptureSettings = {
   $comment?: string;
   disableAllHooks?: boolean;

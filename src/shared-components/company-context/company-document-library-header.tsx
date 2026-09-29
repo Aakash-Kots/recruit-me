@@ -98,7 +98,7 @@ export function CompanyDocumentLibraryHeader({
         </div>
         {isSettings ? (
           <p className="text-muted-foreground text-xs">
-            Handbooks, engineering standards and roadmaps that teach recruit-me how your team
+            Handbooks, engineering standards and roadmaps that teach Kismet how your team
             works. Every workspace manager can add or remove them.
           </p>
         ) : null}

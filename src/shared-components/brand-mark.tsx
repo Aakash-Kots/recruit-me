@@ -10,7 +10,7 @@ type BrandMarkProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The recruit-me logomark, with an optional wordmark alongside it. */
+/** The Kismet logomark, with an optional wordmark alongside it. */
 export function BrandMark({ hasWordmark }: BrandMarkProps) {
   return (
     <span className="inline-flex items-center gap-2">
@@ -18,14 +18,14 @@ export function BrandMark({ hasWordmark }: BrandMarkProps) {
         aria-hidden
         className="inline-flex size-7.5 items-center justify-center rounded-md bg-foreground font-mono text-xs font-semibold tracking-tighter text-background"
       >
-        r/
+        k/
       </span>
       {hasWordmark ? (
         <span className="font-mono text-sm font-semibold tracking-tight text-foreground">
-          recruit-me
+          Kismet
         </span>
       ) : (
-        <span className="sr-only">recruit-me</span>
+        <span className="sr-only">Kismet</span>
       )}
     </span>
   );

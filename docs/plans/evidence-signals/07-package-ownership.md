@@ -222,7 +222,7 @@ Making them so touches the extraction prompt (mark that subset `partially_verifi
 
 - **Registry OAuth or token verification.** See above.
 - **Trusting a maintainer username the candidate types in.** npm's `maintainers` array lists usernames; anyone can claim to be any of them. The URL check does not have that hole.
-- **A challenge token published in a release** ("add `recruit-me: <token>` to your next `package.json`"). Proves publish access, but asks candidates to cut a release to prove ownership, and pollutes their package metadata with the platform's name.
+- **A challenge token published in a release** ("add `kismet: <token>` to your next `package.json`"). Proves publish access, but asks candidates to cut a release to prove ownership, and pollutes their package metadata with the platform's name.
 - **Reading manifests from every ingested repository.** Fifty by `candidateCommitCount` covers the repositories a candidate would actually claim; the declaration form covers the tail.
 - **Storing the full registry record.** A large, changing blob with maintainers' names in it. The columns above are what the bundle renders; nothing else is kept.
 

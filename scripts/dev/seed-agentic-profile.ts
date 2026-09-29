@@ -54,7 +54,7 @@ type SeedSession = {
 };
 
 type SeedProject = {
-  /** The repo under github.com/recruit-me-seed/; null for the `local:` project. */
+  /** The repo under github.com/kismet-seed/; null for the `local:` project. */
   repo: string | null;
   displayName: string;
   status: AgenticCaptureProjectStatus;
@@ -92,9 +92,9 @@ type SeedProjectsInput = {
 
 const SEED_NONCE_PREFIX = "seed:";
 
-const SEED_REMOTE_HOST = "github.com/recruit-me-seed";
+const SEED_REMOTE_HOST = "github.com/kismet-seed";
 
-const SEED_LOCAL_PROJECT_KEY = `local:${createHash("sha256").update("recruit-me-seed/scratch").digest("hex")}`;
+const SEED_LOCAL_PROJECT_KEY = `local:${createHash("sha256").update("kismet-seed/scratch").digest("hex")}`;
 
 const SEED_PLACEHOLDER_BODY = new TextEncoder().encode('{"seed":true}\n');
 
@@ -142,7 +142,7 @@ const SEED_DEVICES: SeedDevice[] = [
 const SEED_PROJECTS: SeedProject[] = [
   {
     repo: "payments-api",
-    displayName: "recruit-me-seed/payments-api",
+    displayName: "kismet-seed/payments-api",
     status: AgenticCaptureProjectStatus.Pending,
     sessions: [
       {
@@ -163,7 +163,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "infra-scripts",
-    displayName: "recruit-me-seed/infra-scripts",
+    displayName: "kismet-seed/infra-scripts",
     status: AgenticCaptureProjectStatus.Pending,
     sessions: [
       {
@@ -177,7 +177,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "web-dashboard",
-    displayName: "recruit-me-seed/web-dashboard",
+    displayName: "kismet-seed/web-dashboard",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
@@ -219,7 +219,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "cli-tools",
-    displayName: "recruit-me-seed/cli-tools",
+    displayName: "kismet-seed/cli-tools",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
@@ -240,7 +240,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "ml-experiments",
-    displayName: "recruit-me-seed/ml-experiments",
+    displayName: "kismet-seed/ml-experiments",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
@@ -254,7 +254,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "client-work",
-    displayName: "recruit-me-seed/client-work",
+    displayName: "kismet-seed/client-work",
     status: AgenticCaptureProjectStatus.Excluded,
     sessions: [],
   },

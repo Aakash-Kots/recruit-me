@@ -32,7 +32,7 @@ type ErrorCase = {
 // /////////////////////////////////////////////
 
 const OUTBOUND: OutboundEmail = {
-  from: "recruit-me <onboarding@resend.dev>",
+  from: "Kismet <onboarding@resend.dev>",
   to: "candidate@example.com",
   subject: "Subject",
   html: "<p>Body</p>",

@@ -1,8 +1,8 @@
-# 04 — `recruit-me submit`
+# 04 — `kismet submit`
 
 ## Goal
 
-A candidate types `recruit-me submit` in their assessment repository, and the CLI:
+A candidate types `kismet submit` in their assessment repository, and the CLI:
 
 1. works out which assessment the repository belongs to;
 2. checks that their work is committed and pushed;
@@ -13,7 +13,7 @@ A candidate types `recruit-me submit` in their assessment repository, and the CL
 7. tears down local capture;
 8. prints the final commit and the fact that the repository is now read-only.
 
-`recruit-me status` also learns the server-side state and deadline.
+`kismet status` also learns the server-side state and deadline.
 
 ## Depends on
 
@@ -76,7 +76,7 @@ The first two results are still checked against the list, so the CLI never submi
 
 A new `harness-cli/git/read-work-state.ts` returns a named `WorkState`:
 
-- `dirtyPaths` from `git status --porcelain=v1`, excluding the CLI's own local files: `.claude/settings.local.json` and `.claude/recruit-me-harness.json`
+- `dirtyPaths` from `git status --porcelain=v1`, excluding the CLI's own local files: `.claude/settings.local.json` and `.claude/kismet-harness.json`
 - `currentBranch` from `git symbolic-ref --quiet --short HEAD`
 - `defaultBranch` from `git rev-parse --abbrev-ref origin/HEAD`, stripped of `origin/`, with the default branch from the assessment list as the fallback
 - `ahead` / `behind` of `@{upstream}` from `git rev-list --left-right --count`, after a `git fetch --quiet origin` with a 10-second timeout that's skipped if it fails
@@ -95,7 +95,7 @@ A new `harness-cli/git/read-work-state.ts` returns a named `WorkState`:
 ### 4. Summary and confirmation
 
 ```text
-recruit-me submit
+kismet submit
 
   Assessment   Payments API take-home · Acme Inc
   Repository   acme-assessments/priya-payments
@@ -109,7 +109,7 @@ recruit-me submit
 ```
 
 - **The final commit** shown is `remoteDefaultHead`, which is what the server will read.
-- **No TTY** (`process.stdin.isTTY` and `process.stdout.isTTY` are both false): print "`recruit-me submit` must be run by you in an interactive terminal." and exit 2. There is **no** `--yes`, `--force` or env override, so an agent's shell tool can't submit for the candidate (README constraint 1).
+- **No TTY** (`process.stdin.isTTY` and `process.stdout.isTTY` are both false): print "`kismet submit` must be run by you in an interactive terminal." and exit 2. There is **no** `--yes`, `--force` or env override, so an agent's shell tool can't submit for the candidate (README constraint 1).
 - **Wrong input**: "Cancelled. Nothing was submitted." Exit 1.
 - **The prompt** uses `node:readline/promises`, in a new `runtime/prompt.ts` shared with the push question.
 
@@ -142,7 +142,7 @@ It stays usable offline: a server failure prints a single "(server unreachable)"
 
 ### 7. The dashboard points at the CLI
 
-On the candidate assessment page, next to 01's submit button, `assessment-progress.tsx` adds: "Or from your repository: `npx @recruit-me/cli submit`". It uses the existing copy-command pattern from `own-harness-section.tsx`.
+On the candidate assessment page, next to 01's submit button, `assessment-progress.tsx` adds: "Or from your repository: `npx @kismet/cli submit`". It uses the existing copy-command pattern from `own-harness-section.tsx`.
 
 ## Schema changes
 
@@ -173,7 +173,7 @@ None.
 
 ## Rejected alternatives
 
-- **Committing a `.recruit-me.json` with the assessment id at provisioning.** The remote plus the user's list already identifies the assessment, and it avoids another file in 08a's provisioning commit.
+- **Committing a `.kismet.json` with the assessment id at provisioning.** The remote plus the user's list already identifies the assessment, and it avoids another file in 08a's provisioning commit.
 - **Auto-committing dirty files.** The candidate should decide what goes in their final commit.
 - **A `--yes` flag for scripting.** No legitimate candidate workflow submits unattended, and it's exactly what an agent would use.
 
@@ -194,14 +194,14 @@ None.
    - the happy path flushes, submits, then disconnects, in that order;
    - a submit failure leaves the connection intact.
 4. **Manual, on your running stack:**
-   1. Log in, then in a provisioned repository make a commit without pushing and run `recruit-me submit`. Accept the push, type the name, and see the success output.
+   1. Log in, then in a provisioned repository make a commit without pushing and run `kismet submit`. Accept the push, type the name, and see the success output.
    2. Confirm the assessment is `submitted` with the right `submission_head_sha`.
    3. Confirm the candidate is read-only on GitHub after the freeze runs.
    4. Confirm `.claude/settings.local.json` hooks are gone for a CLI-connected clone.
    5. Run it again and see "Already submitted".
-   6. Ask Claude Code in that repository to run `recruit-me submit` and confirm it refuses.
+   6. Ask Claude Code in that repository to run `kismet submit` and confirm it refuses.
 
 ## Open questions
 
 - Should `submit` refuse, not just warn, when the current branch has unmerged work? It warns in this doc (README open question 1).
-- After submit, should the CLI offer `recruit-me logout` on shared machines?
+- After submit, should the CLI offer `kismet logout` on shared machines?

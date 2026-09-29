@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@recruit-me/cli",
+      "name": "@kismet/cli",
       "devDependencies": {
         "@types/bun": "^1.2.23",
         "@types/node": "^20",

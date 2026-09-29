@@ -20,7 +20,7 @@ type SignupPageProps = {
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Create your account · recruit-me",
+  title: "Create your account · Kismet",
 };
 
 // /////////////////////////////////////////////

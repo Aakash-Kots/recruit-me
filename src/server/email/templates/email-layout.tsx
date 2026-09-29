@@ -53,11 +53,11 @@ export function EmailLayout({ previewText, children }: EmailLayoutProps) {
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Text style={styles.wordmark}>recruit-me</Text>
+          <Text style={styles.wordmark}>Kismet</Text>
           {children}
           <Hr style={styles.hr} />
           <Text style={styles.footer}>
-            You received this because an account on recruit-me uses this address.
+            You received this because an account on Kismet uses this address.
           </Text>
         </Container>
       </Body>

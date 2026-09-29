@@ -1,10 +1,10 @@
 {
-  "name": "recruit-me-harness",
-  "displayName": "recruit-me: assessment activity",
-  "description": "Reports your editor presence, saves, terminal commands and diff review for a recruit-me own-harness assessment. Captures no agent traffic.",
+  "name": "kismet-harness",
+  "displayName": "Kismet: assessment activity",
+  "description": "Reports your editor presence, saves, terminal commands and diff review for a Kismet own-harness assessment. Captures no agent traffic.",
   "version": "0.1.0",
   "type": "module",
-  "publisher": "recruit-me",
+  "publisher": "kismet",
   "private": true,
   "engines": {
     "vscode": "^1.93.0"
@@ -15,16 +15,16 @@
   "contributes": {
     "commands": [
       {
-        "command": "recruitMe.connect",
-        "title": "recruit-me: Connect assessment"
+        "command": "kismet.connect",
+        "title": "Kismet: Connect assessment"
       },
       {
-        "command": "recruitMe.disconnect",
-        "title": "recruit-me: Disconnect assessment"
+        "command": "kismet.disconnect",
+        "title": "Kismet: Disconnect assessment"
       },
       {
-        "command": "recruitMe.showStatus",
-        "title": "recruit-me: Show capture status"
+        "command": "kismet.showStatus",
+        "title": "Kismet: Show capture status"
       }
     ]
   },

@@ -46,11 +46,11 @@ export async function runDisconnect({
 
   if (!removal.removed) {
     console.log(
-      `recruit-me: disconnected. ${removal.settingsFile} was edited after connect; ` +
-        "remove the recruit-me hook block from it by hand.",
+      `kismet: disconnected. ${removal.settingsFile} was edited after connect; ` +
+        "remove the Kismet hook block from it by hand.",
     );
     return 0;
   }
-  console.log("recruit-me: disconnected. Hooks removed and stored token deleted.");
+  console.log("kismet: disconnected. Hooks removed and stored token deleted.");
   return 0;
 }

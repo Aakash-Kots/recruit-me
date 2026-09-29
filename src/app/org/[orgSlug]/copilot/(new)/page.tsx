@@ -14,7 +14,7 @@ type CopilotPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Copilot · recruit-me" };
+export const metadata: Metadata = { title: "Copilot · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

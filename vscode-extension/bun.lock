@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "recruit-me-harness",
+      "name": "kismet-harness",
       "devDependencies": {
         "@types/bun": "^1.2.23",
         "@types/vscode": "^1.93.0",

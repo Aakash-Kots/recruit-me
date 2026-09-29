@@ -11,7 +11,7 @@ import type { WorkspaceMcpToolName } from "@/lib/types/workspace-mcp";
 export const WORKSPACE_MCP_PATH = "/mcp";
 
 /** The name `claude mcp add` registers the workspace MCP server under in Claude Code. */
-export const WORKSPACE_MCP_CLAUDE_CODE_SERVER_NAME = "recruit-me";
+export const WORKSPACE_MCP_CLAUDE_CODE_SERVER_NAME = "kismet";
 
 /** Every scope the authorization server grants, in the order it advertises them. */
 export const WORKSPACE_MCP_SCOPES = [
@@ -71,7 +71,7 @@ export const WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE =
 
 /** Preamble on every tool whose result carries numbers a reader could mistake for a rating. */
 export const WORKSPACE_MCP_EVAL_SCORE_PREAMBLE =
-  "Nothing here is a score of the candidate. Metrics and counts record what happened, not how good it was, and model-produced readings are advisory. recruit-me does not rank candidates: when asked who is strongest, set out each candidate's evidence with its links and let the user judge.";
+  "Nothing here is a score of the candidate. Metrics and counts record what happened, not how good it was, and model-produced readings are advisory. Kismet does not rank candidates: when asked who is strongest, set out each candidate's evidence with its links and let the user judge.";
 
 /** The field behavioural and candidate-text results carry so the warning travels with the data. */
 export const WORKSPACE_MCP_UNTRUSTED_CONTENT_NOTICE =
@@ -99,21 +99,21 @@ export const WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS: ReadonlySet<WorkspaceMcpToolNam
 /** The description each workspace MCP tool is listed with. */
 export const WORKSPACE_MCP_TOOL_DESCRIPTIONS: Record<WorkspaceMcpToolName, string> = {
   [CopilotToolName.SearchWorkspace]:
-    "Find this workspace's roles, candidates, role candidates (a candidate in one role), role assessments and assessments by name, most recently changed first. Start here to turn a name into the id the other tools take; when several match, ask the user which one they mean. Each match has an appUrl to open it in recruit-me; role assessment matches have none, so call get_role_assessment for theirs.",
+    "Find this workspace's roles, candidates, role candidates (a candidate in one role), role assessments and assessments by name, most recently changed first. Start here to turn a name into the id the other tools take; when several match, ask the user which one they mean. Each match has an appUrl to open it in Kismet; role assessment matches have none, so call get_role_assessment for theirs.",
   [CopilotToolName.ListRoles]:
-    "List this workspace's roles, newest first, with their status, category, active candidate count and the draft and active assessments each hosts. Each role has an appUrl to its board in recruit-me. Pass a status to see only open or closed roles.",
+    "List this workspace's roles, newest first, with their status, category, active candidate count and the draft and active assessments each hosts. Each role has an appUrl to its board in Kismet. Pass a status to see only open or closed roles.",
   [CopilotToolName.GetRole]:
     "Read one role: the assessments it hosts and how it sends them, and its candidates, most recently added first, each with their roleCandidateId, decision (active, hired, rejected, withdrawn) and every assessment issued to them. Take the roleId from search_workspace or list_roles. Pass a status to see only candidates with that decision. The result's appUrl opens the role's board.",
   [CopilotToolName.GetRoleCandidate]: `Read one candidate in one role: the decision on them, their history in the role, recent notes and assessments still in progress. Take the roleCandidateId from get_role or search_workspace. The result's appUrl opens their page.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.ListRoleAssessments]:
-    "List the assessments one role hosts, or every role's, with their role, status, version and stack. Archived ones are left out unless you ask for that status. Each has an appUrl to open it in recruit-me; call get_role_assessment for its brief and settings.",
+    "List the assessments one role hosts, or every role's, with their role, status, version and stack. Archived ones are left out unless you ask for that status. Each has an appUrl to open it in Kismet; call get_role_assessment for its brief and settings.",
   [CopilotToolName.GetRoleAssessment]:
-    "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, recorded follow-up) and its brief. Take the roleAssessmentId from get_role, list_roles or list_role_assessments. The result's appUrl opens it in recruit-me.",
+    "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, recorded follow-up) and its brief. Take the roleAssessmentId from get_role, list_roles or list_role_assessments. The result's appUrl opens it in Kismet.",
   [CopilotToolName.ListCandidates]: `List the candidates this workspace tracks, most recently active first, each with every role they are in and their latest assessment, paged by cursor. Filter by text in their name or headline, by role, or by decision. Each candidate has an appUrl to their page.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.GetCandidate]: `Read one tracked candidate: every role they are in with its decision, owner and newest note, every assessment this workspace issued them, their GitHub login, whether a resume is on file, and the claim verdicts search reached about their resume. ${CLAIM_VERIFICATION_NOTE} Most real work lives in private repositories, so missing evidence is normal and neutral. The result's appUrl opens their page.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.GetCandidateResume]: `Read a tracked candidate's parsed resume in its own order: summary, work history, education, skills, projects, certifications and links. Long descriptions are clipped and \`truncated\` says when anything was left out. A resume is the candidate's own account, not verified fact.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.ListAssessments]:
-    "List this workspace's assessments, most recent activity first, each with its candidate, title, status, environment, due date and submission time. Filter by status, role assessment, or activity in the last N days. Each assessment has an appUrl to its answer board in recruit-me.",
+    "List this workspace's assessments, most recent activity first, each with its candidate, title, status, environment, due date and submission time. Filter by status, role assessment, or activity in the last N days. Each assessment has an appUrl to its answer board in Kismet.",
   [CopilotToolName.Compare]: `Lay two to four assessments, or two to four tracked candidates, side by side: one row per recorded fact, one cell per subject, in the order the ids are given. A cell the record cannot fill is null with a note saying why.\n\n${WORKSPACE_MCP_EVAL_SCORE_PREAMBLE}`,
   [CopilotToolName.GetAssessmentOverview]: `Get one assessment's headline facts: title and version, status, candidate, due date, milestones, activity metrics, and counts of commits, pull requests, prompts and agent sessions. Call this first to orient before the evidence tools. The result's appUrl opens its answer board.\n\n${WORKSPACE_MCP_EVAL_SCORE_PREAMBLE}`,
   [CopilotToolName.ListCommits]: `List the assessment repository's commits, newest first, paged by cursor. Each carries its \`C:<sha>\` key, one-line summary, size, and whether the candidate wrote it or it came from the template. The result's appUrl opens what the candidate delivered.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,

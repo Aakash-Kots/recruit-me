@@ -36,7 +36,7 @@ export const AGENTIC_DEVICE_PLATFORM_MAX_LENGTH = 32;
 export const AGENTIC_CLI_VERSION_MAX_LENGTH = 64;
 
 /** The header the CLI reports its own version in on every authenticated request. */
-export const AGENTIC_CLI_VERSION_HEADER = "X-Recruit-Me-Cli-Version";
+export const AGENTIC_CLI_VERSION_HEADER = "X-Kismet-Cli-Version";
 
 /** The Storage folder every candidate's condensed transcripts live under. */
 export const AGENTIC_TRANSCRIPT_STORAGE_PREFIX = "agentic-transcripts";
@@ -47,7 +47,7 @@ export const AGENTIC_TRANSCRIPT_STORAGE_PREFIX = "agentic-transcripts";
 export const AGENTIC_TRANSCRIPT_OFFSET_PAD_WIDTH = 12;
 
 /** The CLI command the candidate page prints, before the setup token and origin. */
-export const AGENTIC_CONNECT_COMMAND = "npx @recruit-me/cli profile connect";
+export const AGENTIC_CONNECT_COMMAND = "npx @kismet/cli profile connect";
 
 // The page's consent columns; the CLI README repeats them word for word.
 /** What leaves the candidate's machine once a device is connected. */

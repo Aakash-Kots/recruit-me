@@ -32,7 +32,7 @@ Recommendation: (a). Take-homes skip `ready` and go `accepted → in_progress` e
   3. Moves it to `in_progress` with `startedAt = now` and `dueAt = startedAt + time_limit_minutes`.
   4. Sends the deadline event.
 - Web start screen: the rules, the time limit, what counts as submission, what happens at time-up, and a confirm dialog. Starting can't be undone.
-- The CLI could later get `recruit-me start` (it already appears in `candidate-cli` under "Beyond v1").
+- The CLI could later get `kismet start` (it already appears in `candidate-cli` under "Beyond v1").
 
 ### 3. Deadline job and auto-collect
 
@@ -41,7 +41,7 @@ Recommendation: (a). Take-homes skip `ready` and go `accepted → in_progress` e
   2. Re-read the row inside a lock. Exit if it is no longer `in_progress` (a verifying job, as in 02c).
   3. Run the shared collect path for **both formats**: read the default branch HEAD, record it with `collection_reason = time_expired`, move to `submitted`, and send freeze, reconcile, scoring and review events. **Decided (2026-09-26):** the last pushed commit counts as the submission.
   4. **Empty submissions (decided 2026-09-26):** if the candidate never pushed anything beyond the baseline (HEAD equals `baselineSha`), the assessment is still moved to `submitted` and records the baseline SHA. The company sees "Submitted: no changes" on the Delivered card, and reviewers are marked `skipped`, not run, so we never spend a review on an empty repository. `in_progress → expired` stays unused. `expired` is only for invitations never accepted and timed assessments never started (`ready → expired`).
-- The collect path is one service shared by web submit, `recruit-me submit` and the deadline job. It is `submitAssessment`'s core, split out, taking a `reason` input.
+- The collect path is one service shared by web submit, `kismet submit` and the deadline job. It is `submitAssessment`'s core, split out, taking a `reason` input.
 - Delays longer than Inngest's plan cap (7 days on free) need 02c's re-arming hop. Timed assessments never hit that cap.
 - An ops backfill for stuck rows (02c's `ops:send-deadline-jobs --stuck`).
 
@@ -82,7 +82,7 @@ Consequences to state plainly in the editor and on the candidate start screen:
 - **No pause (decided 2026-09-26).** Once started, the clock runs to `dueAt`. The start screen says so.
 - Warnings at T-15 and T-5 in the web UI (in-page only; email is too slow for a timed window).
 - Reminders (`assessment-invitations/07`): "you accepted but haven't started" before the start window closes.
-- CLI: `recruit-me status` / `recruit-me time` shows the time remaining.
+- CLI: `kismet status` / `kismet time` shows the time remaining.
 
 ### 8. Company surfaces
 

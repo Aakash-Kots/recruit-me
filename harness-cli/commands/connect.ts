@@ -28,7 +28,7 @@ export async function runConnect({
   apiOrigin,
 }: RunConnectInput): Promise<number> {
   if (token === undefined) {
-    console.error("Usage: recruit-me connect <push-token> [--api <origin>]");
+    console.error("Usage: kismet connect <push-token> [--api <origin>]");
     return 1;
   }
 
@@ -63,9 +63,9 @@ export async function runConnect({
   }
 
   console.log(
-    "recruit-me: connected. Start `claude` in this directory and your activity " +
+    "kismet: connected. Start `claude` in this directory and your activity " +
       "is captured on-device and pushed here.",
   );
-  console.log("recruit-me: to disconnect, run `npx @recruit-me/cli disconnect`.");
+  console.log("kismet: to disconnect, run `npx @kismet/cli disconnect`.");
   return 0;
 }

@@ -44,8 +44,8 @@ const styles = {
 /** The generic sign-in-link email every requested sign-in flow sends. */
 export function SignInLinkEmail({ signInUrl, expiresInMinutes }: SignInLinkEmailProps) {
   return (
-    <EmailLayout previewText="Sign in to recruit-me">
-      <Heading style={styles.heading}>Sign in to recruit-me</Heading>
+    <EmailLayout previewText="Sign in to Kismet">
+      <Heading style={styles.heading}>Sign in to Kismet</Heading>
       <Text style={styles.text}>
         Click the button below to sign in. This link works once and expires in{" "}
         {expiresInMinutes} minutes.

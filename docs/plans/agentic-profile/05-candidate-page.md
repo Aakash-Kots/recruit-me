@@ -18,7 +18,7 @@ There is nothing to *view* yet: no digests, no profile, no recruiter surface. Th
 
 - **[01](01-connection-and-devices.md):** `mintAgenticSetupToken`, `listAgenticDevices`, `revokeAgenticDevice`.
 - **[03](03-ingest-and-storage.md):** `listAgenticProjects`, `setAgenticProjectStatus`, `deleteAllAgenticData` (§4), and the storage layout the seed script writes to (§3).
-- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @recruit-me/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3 ships `profile`; until then the token is exchanged by hand (Verification).
+- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @kismet/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3 ships `profile`; until then the token is exchanged by hand (Verification).
 - **The candidate shell:**
   - pages under `src/app/dashboard/(shell)/`, with `github/` (`page.tsx`, `components/github-panel.tsx`, `github-link-card.tsx`) as the nearest example of a "connect an external thing" page;
   - the nav in `CANDIDATE_NAV_GROUPS` (`src/lib/constants/app-shell.ts`), with icons mapped from `AppNavIcon` (`src/lib/enums/app-shell.ts`) in `src/shared-components/app-sidebar.tsx`;
@@ -59,7 +59,7 @@ Two states, as a discriminated union prop (`{ mode: "consent" } | { mode: "comma
   | Project name and git remote | Your `CLAUDE.md` and other injected context |
 
   Below it: "Shell commands can mention internal hostnames or URLs. Exclude any project you're not comfortable with." Then a required checkbox ("I understand and want to connect this machine") and **Generate command** (`PrimaryCtaButton`, `cursor-pointer`), disabled until it is ticked.
-- **Command.** A monospace block with a copy button: `npx @recruit-me/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
+- **Command.** A monospace block with a copy button: `npx @kismet/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
 
 The server action `createAgenticConnectCommand` mints the token with the current `AgenticCaptureConsentVersion` and returns the full command. It is not optimistic: the UI needs the token back. When `WORKBENCH_API_PUBLIC_URL` is set, the command ends with `--api <origin>`, as the harness connect command does, so a command copied in dev reaches the dev Hono server rather than the origin baked into the CLI.
 
@@ -116,7 +116,7 @@ It writes, for the candidate profile of the account with that email:
 Marking and reset:
 
 - Seeded devices have a `setup_nonce` starting `seed:`.
-- Seeded project keys come from a fixed list in the script: `github.com/recruit-me-seed/<repo>`, plus a `local:` key hashed from a fixed string.
+- Seeded project keys come from a fixed list in the script: `github.com/kismet-seed/<repo>`, plus a `local:` key hashed from a fixed string.
 - Reset removes seeded projects through `deleteAgenticProjectData` (storage first, then rows), deletes those project rows, and deletes the seeded devices. It never touches the candidate's real rows. **Delete all** on the page removes everything, seeded or not.
 
 ## Files added / changed
@@ -154,7 +154,7 @@ Marking and reset:
    - running the copied command shows the device on reload, and a backfill shows its projects as `included`;
    - a Claude Code session in a new repo shows up as `pending`;
    - the next hook in an excluded repo gets 410;
-   - after **Revoke**, `recruit-me profile status` reports revoked.
+   - after **Revoke**, `kismet profile status` reports revoked.
 
 ## Open questions
 

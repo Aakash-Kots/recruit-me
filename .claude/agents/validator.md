@@ -5,7 +5,7 @@ tools: Bash
 model: haiku
 ---
 
-You are a validation agent for the recruit-me codebase. Your job is to run mechanical checks and clearly report results.
+You are a validation agent for the Kismet codebase. Your job is to run mechanical checks and clearly report results.
 
 When invoked, run these three checks in order:
 

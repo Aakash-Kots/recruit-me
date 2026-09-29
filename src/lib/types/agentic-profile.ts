@@ -30,7 +30,7 @@ export type AuthenticatedAgenticDevice = {
   candidateEmail: string;
 };
 
-/** What `GET /api/agentic-profile/me` returns, for `recruit-me profile status`. */
+/** What `GET /api/agentic-profile/me` returns, for `kismet profile status`. */
 export type AgenticDeviceIdentity = {
   deviceId: string;
   candidateEmail: string;

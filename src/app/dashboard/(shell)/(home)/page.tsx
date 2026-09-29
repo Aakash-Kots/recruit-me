@@ -6,7 +6,7 @@ import { ProfileView } from "@/app/dashboard/components/profile-view";
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Profile · recruit-me",
+  title: "Profile · Kismet",
 };
 
 // /////////////////////////////////////////////
