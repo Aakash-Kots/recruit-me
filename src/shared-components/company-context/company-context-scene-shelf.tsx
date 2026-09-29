@@ -2,9 +2,11 @@
 
 import { WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
-import { COMPANY_CONTEXT_SCENE_MAX_SHELF_ROWS } from "@/lib/constants/company-context";
+import {
+  COMPANY_CONTEXT_SCENE_MAX_SHELF_ROWS,
+  COMPANY_DOCUMENT_READ_STAGES,
+} from "@/lib/constants/company-context";
 import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
-import { CompanyDocumentStage } from "@/lib/enums/company-context";
 import { resolveCompanyDocumentItemTitle } from "@/lib/helpers/company-context/resolve-company-document-item-title";
 import type { CompanyDocumentItem } from "@/lib/types/company-context";
 import { CompanyDocumentCheckMark } from "@/shared-components/company-context/company-document-check-mark";
@@ -38,7 +40,7 @@ const SHELF_ROW_TRANSITION: Transition = { type: "spring", bounce: 0.25, duratio
 // Rows arrive from the left, as if handed over from the sheet stack.
 function ShelfRow({ item }: ShelfRowProps) {
   const prefersReducedMotion = useReducedMotion();
-  const isReady = item.stage === CompanyDocumentStage.Ready;
+  const isReady = COMPANY_DOCUMENT_READ_STAGES.includes(item.stage);
 
   return (
     <motion.li
@@ -78,7 +80,7 @@ export function CompanyContextSceneShelf({ settledItems, totalCount }: CompanyCo
   );
 
   return (
-    <div aria-hidden className="flex h-full flex-col justify-center p-4 pl-0">
+    <div aria-hidden className="flex h-full flex-col justify-center py-4">
       <div className="border-border bg-background overflow-hidden rounded-lg border shadow-sm">
         <div className="border-border bg-muted/50 dark:bg-card flex items-center gap-1.5 border-b px-2.5 py-1.5">
           <span className="text-xs font-semibold">Documents</span>

@@ -56,6 +56,7 @@ export function buildTestDocument({
     isTruncated: false,
     createdAt,
     parsedAt: null,
+    chunkCount: 0,
   };
 }
 

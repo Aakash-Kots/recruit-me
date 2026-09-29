@@ -72,6 +72,10 @@ export enum LlmCallStage {
   AssessmentEval = "assessment_eval",
   /** Reading a scanned company document into markdown when it has no text layer. */
   CompanyDocumentTranscription = "company_document_transcription",
+  /** The one-line situating context written for each company document chunk. */
+  CompanyChunkContext = "company_chunk_context",
+  /** Reranking company document chunks for a workspace search. */
+  CompanyContextRerank = "company_context_rerank",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.

@@ -75,6 +75,22 @@ describe("summarizeCompanyContextScene", () => {
     });
   });
 
+  test("counts a document still indexing as ready, since it has been read", () => {
+    expect(
+      summarizeCompanyContextScene({
+        items: [
+          buildTestItem({ key: "a", stage: CompanyDocumentStage.Indexing }),
+          buildTestItem({ key: "b", stage: CompanyDocumentStage.Ready }),
+        ],
+        focusIndex: 0,
+      }),
+    ).toMatchObject({
+      beat: CompanyContextSceneBeat.Done,
+      readyCount: 2,
+      statusLabel: "All 2 documents are ready",
+    });
+  });
+
   test("words a clean finish by count", () => {
     const ready = (key: string) => buildTestItem({ key, stage: CompanyDocumentStage.Ready });
     expect(

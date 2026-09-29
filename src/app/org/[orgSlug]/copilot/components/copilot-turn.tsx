@@ -11,6 +11,7 @@ import {
   COPILOT_POLICY_FOOTNOTE,
 } from "@/lib/constants/copilot";
 import { CopilotMessageStatus } from "@/lib/enums/copilot";
+import { buildCompanyCitationLinks } from "@/lib/helpers/company-context/build-company-citation-links";
 import type {
   CopilotActionViewer,
   CopilotTurnView,
@@ -43,6 +44,13 @@ type AnswerFooterProps = {
 type RetryNoticeProps = {
   retry: CopilotTurnRetry;
 };
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// The prompt carries no citations, so it links nothing.
+const NO_CITATION_LINKS: ReadonlyMap<string, string> = new Map();
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -117,10 +125,14 @@ export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
     .map((segment) => segment.text)
     .filter((text) => text !== "")
     .join("\n\n");
+  const citationLinks = buildCompanyCitationLinks({
+    steps,
+    orgSlug: viewer.orgSlug,
+  });
 
   return (
     <div className="flex flex-col gap-4">
-      <CopilotMessage message={user} />
+      <CopilotMessage message={user} citationLinks={NO_CITATION_LINKS} />
       {(hasAnswer || isLive) && (
         <div className="group flex flex-col gap-2">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -136,7 +148,11 @@ export function CopilotTurn({ turn, retry, isLive, viewer }: CopilotTurnProps) {
             />
           )}
           {segments.map((segment) => (
-            <CopilotMessage key={segment.ordinal} message={segment} />
+            <CopilotMessage
+              key={segment.ordinal}
+              message={segment}
+              citationLinks={citationLinks}
+            />
           ))}
           {actions.map(
             (row) =>

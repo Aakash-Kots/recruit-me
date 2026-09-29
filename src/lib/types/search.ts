@@ -9,6 +9,18 @@ import type { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 // it on both paths moves up to 2 x 200 full-size chunks per search and fusion
 // discards nearly all of it. The survivors are hydrated afterwards, by id.
 
+/** Anything one retrieval path ranked, keyed by id. */
+export type RankedItem = {
+  id: string;
+  /** The path's native score. Kept for debugging; fusion reads position, never this. */
+  score: number;
+};
+
+/** A ranked item after every list has been folded together by reciprocal rank. */
+export type FusedItem<TItem extends RankedItem> = Omit<TItem, "score"> & {
+  fusedScore: number;
+};
+
 /** One chunk as a single retrieval path ranked it. */
 export type RankedChunk = {
   id: string;
@@ -21,13 +33,7 @@ export type RankedChunk = {
 };
 
 /** One chunk after both ranked lists have been folded together. */
-export type FusedChunk = {
-  id: string;
-  candidateProfileId: string;
-  chunkType: ChunkType;
-  sourceId: string;
-  fusedScore: number;
-};
+export type FusedChunk = FusedItem<RankedChunk>;
 
 /** A fused chunk with its text attached, for the reader asking why this person. */
 export type MatchedChunk = FusedChunk & {

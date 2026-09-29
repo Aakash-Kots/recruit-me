@@ -22,6 +22,8 @@ export enum CompanyDocumentStatus {
   Processing = "processing",
   Parsed = "parsed",
   Failed = "failed",
+  Indexing = "indexing",
+  Indexed = "indexed",
 }
 
 // Mirrors the `company_document_type` pgEnum in schema.ts.
@@ -76,6 +78,8 @@ export enum CompanyDocumentStage {
   Uploading = "uploading",
   Queued = "queued",
   Reading = "reading",
+  /** Read, and now being split and embedded; the processing scene may already end. */
+  Indexing = "indexing",
   Ready = "ready",
   Unreadable = "unreadable",
   NotUploaded = "not_uploaded",
@@ -117,4 +121,12 @@ export enum CompanyDocumentDropzoneVariant {
 export enum CompanyContextEditorPlacement {
   Settings = "settings",
   Onboarding = "onboarding",
+}
+
+// TS-only.
+/** Which step of indexing a company chunk is still waiting on. */
+export enum CompanyChunkPending {
+  /** The situating line was never written, or its call failed. */
+  Context = "context",
+  Embedding = "embedding",
 }

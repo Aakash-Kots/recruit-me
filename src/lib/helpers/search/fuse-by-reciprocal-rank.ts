@@ -1,5 +1,5 @@
 import { SEARCH_RRF_K } from "@/lib/constants/search";
-import type { FusedChunk, RankedChunk } from "@/lib/types/search";
+import type { FusedItem, RankedItem } from "@/lib/types/search";
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -8,19 +8,19 @@ import type { FusedChunk, RankedChunk } from "@/lib/types/search";
 // Ranks only, never raw scores. Cosine similarity is bounded and corpus-shaped
 // while ts_rank is unbounded and document-length-shaped, so any weighted blend of
 // the two needs constants that rot silently as the corpus grows.
-/** Fuse ranked lists by reciprocal rank, best first. */
-export function fuseByReciprocalRank(lists: RankedChunk[][]): FusedChunk[] {
-  const fused = new Map<string, FusedChunk>();
+/** Fuse ranked lists by reciprocal rank, best first, keeping each item's other fields. */
+export function fuseByReciprocalRank<TItem extends RankedItem>(
+  lists: TItem[][],
+): FusedItem<TItem>[] {
+  const fused = new Map<string, FusedItem<TItem>>();
 
   for (const list of lists) {
-    list.forEach((chunk, index) => {
-      const current = fused.get(chunk.id);
+    list.forEach((item, index) => {
+      const { score: _score, ...fields } = item;
+      const current = fused.get(item.id);
       const contribution = 1 / (SEARCH_RRF_K + index + 1);
-      fused.set(chunk.id, {
-        id: chunk.id,
-        candidateProfileId: chunk.candidateProfileId,
-        chunkType: chunk.chunkType,
-        sourceId: chunk.sourceId,
+      fused.set(item.id, {
+        ...fields,
         fusedScore: (current?.fusedScore ?? 0) + contribution,
       });
     });

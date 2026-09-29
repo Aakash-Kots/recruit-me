@@ -1,4 +1,5 @@
 import { CHUNK_EMBED_BATCH_SIZE } from "@/lib/constants/chunks";
+import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -9,12 +10,5 @@ import { CHUNK_EMBED_BATCH_SIZE } from "@/lib/constants/chunks";
  * preserved, because the workflow derives step ids from it.
  */
 export function batchChunkIdsForEmbedding(chunkIds: string[]): string[][] {
-  return Array.from(
-    { length: Math.ceil(chunkIds.length / CHUNK_EMBED_BATCH_SIZE) },
-    (_, batchIndex) =>
-      chunkIds.slice(
-        batchIndex * CHUNK_EMBED_BATCH_SIZE,
-        batchIndex * CHUNK_EMBED_BATCH_SIZE + CHUNK_EMBED_BATCH_SIZE,
-      ),
-  );
+  return splitIntoBatches(chunkIds, CHUNK_EMBED_BATCH_SIZE);
 }

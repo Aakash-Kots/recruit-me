@@ -1,5 +1,6 @@
 import {
   COMPANY_DOCUMENT_FAILED_STAGES,
+  COMPANY_DOCUMENT_READ_STAGES,
   COMPANY_DOCUMENT_SETTLED_STAGES,
 } from "@/lib/constants/company-context";
 import {
@@ -105,8 +106,8 @@ export function summarizeCompanyContextScene({
     beatItems.length === 0 ? null : (beatItems[focusIndex % beatItems.length] ?? null);
 
   const totalCount = items.length;
-  const readyCount = items.filter(
-    (item) => item.stage === CompanyDocumentStage.Ready,
+  const readyCount = items.filter((item) =>
+    COMPANY_DOCUMENT_READ_STAGES.includes(item.stage),
   ).length;
   const failedCount = items.filter((item) =>
     COMPANY_DOCUMENT_FAILED_STAGES.includes(item.stage),

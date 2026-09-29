@@ -42,6 +42,11 @@ export const MODEL_RESUME_PARSE = "z-ai/glm-5.3-flash";
 export const MODEL_COMPANY_DOCUMENT_TRANSCRIPTION =
   "dots-studio/dots-3-note-preview:free";
 
+// Free for the same reason as transcription; one situating line per chunk needs
+// no stronger model once quality matters either.
+/** Writes the one-line context that situates each company document chunk. */
+export const MODEL_COMPANY_CHUNK_CONTEXT = "dots-studio/dots-3-note-preview:free";
+
 /** Small parse on the user-facing latency path. */
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 

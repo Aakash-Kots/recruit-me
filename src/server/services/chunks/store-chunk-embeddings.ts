@@ -2,13 +2,14 @@ import { sql } from "drizzle-orm";
 import { VOYAGE_INDEX_MODEL } from "@/lib/constants/chunks";
 import type { ChunkEmbedding } from "@/lib/types/chunks";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { profileChunk } from "@/server/db/schema";
+import type { companyChunk, profileChunk } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type StoreChunkEmbeddingsInput = {
+  table: typeof profileChunk | typeof companyChunk;
   embeddings: ChunkEmbedding[];
   database?: DbOrTransaction;
 };
@@ -36,12 +37,12 @@ export async function storeChunkEmbeddings(
   );
 
   await database.execute(sql`
-    update ${profileChunk}
+    update ${input.table}
     set embedding = batch.embedding,
         embedding_model = ${VOYAGE_INDEX_MODEL},
         updated_at = now()
     from (values ${rows}) as batch(id, embedding)
-    where ${profileChunk.id} = batch.id
+    where ${input.table.id} = batch.id
   `);
 
   return input.embeddings.length;

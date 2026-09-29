@@ -344,6 +344,7 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment edit",
   [CopilotToolName.SetRoleAssessmentStatus]:
     "Propose publishing or archiving an assessment",
+  [CopilotToolName.SearchCompanyContext]: "Search company docs",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -383,6 +384,7 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.RemoveRoleAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.UpdateRoleAssessment]: CopilotToolEffect.Propose,
   [CopilotToolName.SetRoleAssessmentStatus]: CopilotToolEffect.Propose,
+  [CopilotToolName.SearchCompanyContext]: CopilotToolEffect.Read,
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
@@ -425,6 +427,7 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.RemoveRoleAssessment]: CopilotEntityKind.RoleAssessment,
   [CopilotToolName.UpdateRoleAssessment]: CopilotEntityKind.RoleAssessment,
   [CopilotToolName.SetRoleAssessmentStatus]: CopilotEntityKind.RoleAssessment,
+  [CopilotToolName.SearchCompanyContext]: null,
 };
 
 /** The tool argument that carries each entity kind's id. */

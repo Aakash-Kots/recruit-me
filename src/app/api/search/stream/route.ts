@@ -26,12 +26,7 @@ import {
 } from "@/lib/schemas";
 import type { EventStreamMessage } from "@/lib/types/event-stream";
 import type { CandidateRoleSummary } from "@/lib/types/role-candidates";
-import { embedQuery } from "@/server/ai/voyage";
 import { getUser } from "@/server/auth";
-import {
-  readCachedQueryEmbedding,
-  writeCachedQueryEmbedding,
-} from "@/server/cache/query-embedding-cache";
 import {
   readCachedSearchIntent,
   writeCachedSearchIntent,
@@ -40,6 +35,7 @@ import { listCandidateRoles } from "@/server/services/role-candidates/list-candi
 import { findOrganizationMember } from "@/server/services/organizations/find-organization-member";
 import { redis } from "@/server/redis";
 import { rerankCandidates } from "@/server/services/search/rerank-candidates";
+import { resolveQueryEmbedding } from "@/server/services/search/resolve-query-embedding";
 import { retrieveCandidates } from "@/server/services/search/retrieve-candidates";
 import { scoreCandidates } from "@/server/services/search/score-candidates";
 import { understandQuery } from "@/server/services/search/understand-query";
@@ -163,15 +159,7 @@ async function* runSearchStream({
 
     // Keyed on the parsed phrase, which drops never touch — so removing a filter
     // chip reuses this vector as well as the parse.
-    const cachedEmbedding = await readCachedQueryEmbedding(intent.semanticQuery);
-    const queryEmbedding =
-      cachedEmbedding ?? (await embedQuery({ text: intent.semanticQuery }));
-    if (cachedEmbedding === null) {
-      await writeCachedQueryEmbedding({
-        semanticQuery: intent.semanticQuery,
-        embedding: queryEmbedding,
-      });
-    }
+    const queryEmbedding = await resolveQueryEmbedding(intent.semanticQuery);
 
     const retrieval = await retrieveCandidates({ intent, queryEmbedding });
 
