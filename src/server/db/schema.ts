@@ -220,6 +220,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "company_document_transcription",
   "company_chunk_context",
   "company_context_rerank",
+  "recording_observation",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
