@@ -27,12 +27,3 @@ export const CONTRIBUTION_CELL_COUNT =
 
 /** Fixed seed so the landing graph is identical on every render. */
 export const CONTRIBUTION_GRAPH_SEED = 20_260_831;
-
-/** Per-cell entrance delay, producing a left-to-right paint. */
-export const CONTRIBUTION_CELL_STAGGER_MS = 3.5;
-
-/** How often a single idle cell pulses once the entrance finishes. */
-export const CONTRIBUTION_PULSE_INTERVAL_MS = 2_500;
-
-/** Lifetime of one idle pulse; must match the CSS animation duration. */
-export const CONTRIBUTION_PULSE_DURATION_MS = 700;

@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, GitBranch } from "@phosphor-icons/react/ssr";
+import { ArrowRight, ClipboardText, Pulse } from "@phosphor-icons/react/ssr";
 import { LandingSectionId } from "@/lib/enums/landing";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 
@@ -16,25 +16,52 @@ type ClaimEvidenceRowProps = {
 // /////////////////////////////////////////////
 
 const CLAIM_TO_EVIDENCE = [
-  { claim: "Proficient in Go", evidence: "47 commits · Go 68% · 3 repos" },
-  { claim: "Led backend work", evidence: "8-month unbroken streak" },
-  { claim: "Built a dashboard", evidence: "Live demo captured on video" },
+  { claim: "Tests pass", evidence: "bun test run 6× · first green at 00:41" },
+  {
+    claim: "Clean, well-structured code",
+    evidence: "3 agent edits rejected · 2 rewritten by hand",
+  },
+  {
+    claim: "Solved it in 3 hours",
+    evidence: "14 prompts · 4 commits · steady increments",
+  },
+  {
+    claim: "Used AI responsibly",
+    evidence: "Checked the agent's output before every commit",
+  },
 ];
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function ProblemHeading() {
+function ShiftHeading() {
   return (
     <div className="mx-auto max-w-2xl text-center">
       <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-        A résumé flattens everything a candidate built.
+        The code isn&apos;t the signal anymore. The process is.
       </h2>
       <p className="text-muted-foreground mt-4 text-pretty">
-        Every line on the left is an assertion you are asked to trust. Every
-        line on the right already exists, timestamped and public.
+        Any candidate&apos;s agent can produce working code. You&apos;re hiring
+        for how they got there: what they asked for, what they checked, and
+        what they changed.
       </p>
+    </div>
+  );
+}
+
+function ClaimEvidenceColumnLabels() {
+  return (
+    <div className="text-muted-foreground grid grid-cols-1 gap-3 text-xs font-medium tracking-wide uppercase sm:grid-cols-[1fr_auto_1fr]">
+      <span className="flex items-center gap-2">
+        <ClipboardText className="size-3.5" />
+        What a take-home tells you today
+      </span>
+      <span className="hidden w-4 sm:block" />
+      <span className="text-primary flex items-center gap-2">
+        <Pulse className="size-3.5" />
+        What recruit-me shows you
+      </span>
     </div>
   );
 }
@@ -57,28 +84,17 @@ function ClaimEvidenceRow({ claim, evidence }: ClaimEvidenceRowProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Contrasts résumé claims against the evidence already on GitHub. */
-export function ProblemSection() {
+/** Contrasts what a take-home outcome claims with what the captured session shows. */
+export function ShiftSection() {
   return (
-    <section id={LandingSectionId.Problem} className="scroll-mt-14 px-6 py-24">
+    <section id={LandingSectionId.Why} className="scroll-mt-14 px-6 py-24">
       <div className="mx-auto max-w-4xl">
         <BlurFade inView>
-          <ProblemHeading />
+          <ShiftHeading />
         </BlurFade>
 
         <div className="mt-12 space-y-3">
-          <div className="text-muted-foreground grid grid-cols-1 gap-3 text-xs font-medium tracking-wide uppercase sm:grid-cols-[1fr_auto_1fr]">
-            <span className="flex items-center gap-2">
-              <FileText className="size-3.5" />
-              What the résumé says
-            </span>
-            <span className="hidden w-4 sm:block" />
-            <span className="text-primary flex items-center gap-2">
-              <GitBranch className="size-3.5" />
-              What actually happened
-            </span>
-          </div>
-
+          <ClaimEvidenceColumnLabels />
           {CLAIM_TO_EVIDENCE.map(({ claim, evidence }, index) => (
             <BlurFade key={claim} inView delay={0.1 + index * 0.1}>
               <ClaimEvidenceRow claim={claim} evidence={evidence} />
