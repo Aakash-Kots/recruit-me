@@ -13,7 +13,7 @@ type RoleSettingsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Role settings · recruit-me" };
+export const metadata: Metadata = { title: "Role settings · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

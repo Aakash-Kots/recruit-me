@@ -13,7 +13,7 @@ type WelcomePageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Welcome · recruit-me" };
+export const metadata: Metadata = { title: "Welcome · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

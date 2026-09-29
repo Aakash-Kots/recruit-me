@@ -16,7 +16,7 @@ type GithubSettingsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "GitHub · Settings · recruit-me" };
+export const metadata: Metadata = { title: "GitHub · Settings · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

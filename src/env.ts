@@ -33,7 +33,7 @@ export const env = createEnv({
     /** Resend API key; unset on a local stack, where emails print to the console. */
     RESEND_API_KEY: z.string().min(1).optional(),
     /** Sender for every email, on a domain verified in Resend. */
-    EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
+    EMAIL_FROM: z.string().min(1).default("Kismet <onboarding@resend.dev>"),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
     // Optional so the stack boots without it; recording observations fail until it is set.

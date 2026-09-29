@@ -106,7 +106,7 @@ function toSetupCommand(
 // The published CLI is the install path for Windows and anyone who will not pipe
 // to sh: it spools on-device, redacts locally, and enriches turns with token use.
 function toCliCommand(connection: HarnessConnection): string {
-  return `npx @recruit-me/cli connect ${connection.pushToken} --api ${connection.apiOrigin}`;
+  return `npx @kismet/cli connect ${connection.pushToken} --api ${connection.apiOrigin}`;
 }
 
 // /////////////////////////////////////////////

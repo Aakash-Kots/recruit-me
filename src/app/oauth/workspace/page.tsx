@@ -13,7 +13,7 @@ type OAuthWorkspacePageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Choose a workspace · recruit-me" };
+export const metadata: Metadata = { title: "Choose a workspace · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

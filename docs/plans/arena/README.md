@@ -1,6 +1,6 @@
 # Arena
 
-Design docs for the candidate-growth side of `recruit-me`: per-university arenas where school-verified students vote on pairs of classmates' evidence cards — real GitHub work plus resume claims verified against it — and an Elo rating per school emerges from the votes.
+Design docs for the candidate-growth side of Kismet: per-university arenas where school-verified students vote on pairs of classmates' evidence cards — real GitHub work plus resume claims verified against it — and an Elo rating per school emerges from the votes.
 
 This series graduates [`docs/ideas/04-campus-arena.md`](../../ideas/04-campus-arena.md). The *why* lives there; the *how* lives here.
 

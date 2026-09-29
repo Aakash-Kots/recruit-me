@@ -10,16 +10,16 @@ describe("renderEmail", () => {
   test("renders the sign-in-link template's subject, HTML and text", async () => {
     const rendered = await renderEmail({
       kind: EmailTemplateKind.SignInLink,
-      props: { signInUrl: "https://recruit-me.example/login", expiresInMinutes: 15 },
+      props: { signInUrl: "https://kismet.example/login", expiresInMinutes: 15 },
     });
 
-    expect(rendered.subject).toBe("Your recruit-me sign-in link");
-    expect(rendered.html).toContain('href="https://recruit-me.example/login"');
+    expect(rendered.subject).toBe("Your Kismet sign-in link");
+    expect(rendered.html).toContain('href="https://kismet.example/login"');
     expect(rendered.html).toContain(
-      "You received this because an account on recruit-me uses this address.",
+      "You received this because an account on Kismet uses this address.",
     );
 
-    expect(rendered.text).toContain("https://recruit-me.example/login");
+    expect(rendered.text).toContain("https://kismet.example/login");
     expect(rendered.text).toContain("expires in 15 minutes");
     expect(rendered.text).not.toContain("<");
   });
@@ -28,7 +28,7 @@ describe("renderEmail", () => {
     const rendered = await renderEmail({
       kind: EmailTemplateKind.SignInLink,
       props: {
-        signInUrl: 'https://recruit-me.example/login?a=1&b="2"',
+        signInUrl: 'https://kismet.example/login?a=1&b="2"',
         expiresInMinutes: 15,
       },
     });

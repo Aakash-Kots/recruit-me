@@ -17,7 +17,7 @@ An optional extension for VS Code-family editors (VS Code, Cursor, Windsurf) tha
 
 ### 2. Connect
 
-A command-palette entry, "Recruit-me: Connect assessment", prompts for the push token and the API origin (both shown on the candidate's dashboard), verifies them with a `GET /api/harness/me` that answers with the assessment id when the token is valid, and stores them in `SecretStorage`. A status-bar item shows connected, queued-event count, and last flush; clicking it offers disconnect. Nothing is written into the workspace.
+A command-palette entry, "Kismet: Connect assessment", prompts for the push token and the API origin (both shown on the candidate's dashboard), verifies them with a `GET /api/harness/me` that answers with the assessment id when the token is valid, and stores them in `SecretStorage`. A status-bar item shows connected, queued-event count, and last flush; clicking it offers disconnect. Nothing is written into the workspace.
 
 ### 3. Event mapping
 

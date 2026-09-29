@@ -1,4 +1,4 @@
-# recruit-me
+# Kismet
 
 A recruiter-focused tool: candidates assemble a living profile from GitHub, a resume, and live project demos; businesses browse and evaluate them.
 

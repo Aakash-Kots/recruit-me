@@ -14,7 +14,7 @@ type CompanyContextOnboardingPageProps = {
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Company context · Set up · recruit-me",
+  title: "Company context · Set up · Kismet",
 };
 
 // /////////////////////////////////////////////

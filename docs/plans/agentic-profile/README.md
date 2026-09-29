@@ -26,7 +26,7 @@ These are design documents, and no application code ships with them. The docs ar
 
 | Decision | Chosen |
 |---|---|
-| How a machine connects | **Copy a command.** The dashboard mints a 10-minute, single-use setup token and shows `npx @recruit-me/cli profile connect <token>`. The CLI exchanges it for a revocable device token |
+| How a machine connects | **Copy a command.** The dashboard mints a 10-minute, single-use setup token and shows `npx @kismet/cli profile connect <token>`. The CLI exchanges it for a revocable device token |
 | What leaves the machine | **Condensed transcripts only.** Prompts, assistant text, tool names and redacted tool inputs, token usage. Tool outputs, file contents, edit bodies, images and thinking text never leave the device |
 | Who decides what is captured | **The candidate, per project.** Backfill uploads only projects they tick. A project first seen by live capture uploads as `pending` and is shown for review. Excluding a project deletes its data and stops future uploads |
 | Where it lives | **A new domain**, not nullable `assessment_id` on the assessment tables (idea 06). The two share pure helpers, not tables |
@@ -40,7 +40,7 @@ Candidate machine                               Next.js :3000                   
 ┌──────────────────────────────────────┐       ┌───────────────────────────┐     ┌────────────────────────────────────┐
 │                                      │       │ /dashboard/agentic-profile│     │ /api/agentic-profile                │
 │                                      │       │  consent + "Generate"     │     │  POST /devices/exchange  (setup tok)│
-│ recruit-me profile connect <token> ──┼───────┼──► (setup token, 10 min)  │     │  GET  /me                (device)   │
+│ kismet profile connect <token> ──┼───────┼──► (setup token, 10 min)  │     │  GET  /me                (device)   │
 │   exchange ──────────────────────────┼───────┼───────────────────────────┼───► │  DELETE /devices/current (device)   │
 │   scan ~/.claude/projects            │       │  devices / projects /     │     │  POST /sessions/ranges   (device)   │
 │   pick projects, condense, upload ───┼───────┼───────────────────────────┼───► │     │                               │
@@ -49,7 +49,7 @@ Candidate machine                               Next.js :3000                   
 │   ~/.claude/settings.json            │       └───────────────────────────┘     └────────────────────────────────────┘
 │                                      │
 │ claude (any repo) ── Stop/SubagentStop/SessionEnd (async)
-│   └─ recruit-me profile hook ── read transcript past offset, condense, POST range
+│   └─ kismet profile hook ── read transcript past offset, condense, POST range
 └──────────────────────────────────────┘
 ```
 
@@ -73,7 +73,7 @@ The web app never calls Hono (CLAUDE.md topology). The dashboard page reads and 
 | 01 | [01-connection-and-devices.md](01-connection-and-devices.md) | Setup token, device token, `agentic_capture_device`, auth middleware, revoke | PR 1 |
 | 02 | [02-transcript-condensing.md](02-transcript-condensing.md) | The pure transcript parser (the split 08e planned) and the condenser: condensed format v1 | PR 2 |
 | 03 | [03-ingest-and-storage.md](03-ingest-and-storage.md) | Projects and sessions tables, the range upload protocol, storage layout, exclusion and deletion | PR 1 (§1, §3, §4), PR 3 (§2) |
-| 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `recruit-me profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | PR 3 |
+| 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `kismet profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | PR 3 |
 | 05 | [05-candidate-page.md](05-candidate-page.md) | `/dashboard/agentic-profile`: consent, connect command, devices, projects, delete, seed data | PR 1 |
 
 ---
@@ -86,10 +86,10 @@ The candidate page ships first, so the UI can be exercised long before any trans
 |---|---|---|---|
 | **1. Connection, data model and candidate page** | All of [01](01-connection-and-devices.md) (tokens, device table, Hono exchange / `me` / revoke routes, middleware, device services); [03](03-ingest-and-storage.md) §1 (project and session tables), §3 (storage layout) and §4 (candidate-control services); all of [05](05-candidate-page.md) (the page, its actions, and the `dev:seed-agentic-profile` script) | — | Vitest; the page against seeded data; a setup token exchanged with `curl` |
 | **2. Condenser** | All of [02](02-transcript-condensing.md) | — (parallel with PR 1) | Vitest over fixtures |
-| **3. Capture end to end** | [03](03-ingest-and-storage.md) §2 (the range route, `ingestAgenticRange`, `normalizeGitRemote`) and all of [04](04-cli-profile-commands.md) (every `recruit-me profile` command) | PR 1, PR 2 | Manual: copy the command from the page, run it, and watch projects and live sessions appear |
+| **3. Capture end to end** | [03](03-ingest-and-storage.md) §2 (the range route, `ingestAgenticRange`, `normalizeGitRemote`) and all of [04](04-cli-profile-commands.md) (every `kismet profile` command) | PR 1, PR 2 | Manual: copy the command from the page, run it, and watch projects and live sessions appear |
 
 - **One migration.** PR 1 adds all three tables and all three pgEnums, so the user runs `db:generate` and `db:migrate` once for the whole series.
-- **The printed command is inert until PR 3.** The page shows `npx @recruit-me/cli profile connect <token>` from PR 1, but `profile` only exists once PR 3 publishes it. Until then the token is exchanged by hand against the PR 1 route ([05](05-candidate-page.md) → Verification).
+- **The printed command is inert until PR 3.** The page shows `npx @kismet/cli profile connect <token>` from PR 1, but `profile` only exists once PR 3 publishes it. Until then the token is exchanged by hand against the PR 1 route ([05](05-candidate-page.md) → Verification).
 - **PR 3 is the one to split if it grows.** Split it into backfill (the range route plus `connect`, `sync`, `status` and `disconnect`) and live capture (`profile hook` plus the user-level settings merge). Backfill alone saves history from the 30-day cleanup.
 
 ---
@@ -128,7 +128,7 @@ Each is its own future doc:
 - **Recruiter visibility**: summaries and facets only, never prompts (an idea 06 decision). Needs an employer-blocking rule so a candidate is never shown to their current employer.
 - **Provenance rungs**: label signals *imported*, *live-captured* or *corroborated* (a session whose remote and time window match commits read from GitHub).
 - **Other harnesses**: Codex, Cursor and Gemini transcripts through the same condenser shape.
-- **Device login**: swap the copied command for `recruit-me login` once `candidate-cli/03-device-login.md` ships; the device table stays.
+- **Device login**: swap the copied command for `kismet login` once `candidate-cli/03-device-login.md` ships; the device table stays.
 - **Assessment sessions** promoted into the profile with consent.
 
 ---

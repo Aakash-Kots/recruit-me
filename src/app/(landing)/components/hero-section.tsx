@@ -75,7 +75,7 @@ export function HeroSection() {
 
         <BlurFade delay={0.25}>
           <p className="text-muted-foreground mt-6 max-w-2xl text-lg text-pretty">
-            Every candidate uses an agent now. recruit-me sends a real
+            Every candidate uses an agent now. Kismet sends a real
             assessment in a private repo, captures how they drive the agent
             (prompts, edits, commits), and returns evals where every score
             cites the lines it rests on.

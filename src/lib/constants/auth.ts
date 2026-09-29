@@ -45,7 +45,7 @@ export const OAUTH_CALLBACK_ERROR_MESSAGES: Record<OAuthCallbackError, string> =
     [OAuthCallbackError.UnableToLinkAccount]:
       "GitHub could not be connected. Verify your primary email on GitHub and try again.",
     [OAuthCallbackError.AccountAlreadyLinked]:
-      "That GitHub account is already connected to another recruit-me account.",
+      "That GitHub account is already connected to another Kismet account.",
     [OAuthCallbackError.UnableToGetUserInfo]:
       "GitHub did not return your profile. Please try again.",
   };

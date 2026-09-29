@@ -45,7 +45,7 @@ The metric grid already treats `null` as absent; the change is a tooltip or inli
 
 - State: "Not connected" (no harness rows), "Waiting for the first event" (token minted, no `agent_session_started` yet), "Connected since <first event>" with events received and last event time.
 - What we can see: the V3 "seen" and "not seen" lists, verbatim from `ASSESSMENT_VISIBILITY_DISCLOSURES`.
-- How to stop: delete `.claude/settings.local.json` (02) or run `bunx @recruit-me/harness disconnect` (03); the card says the recruiter will see the gap.
+- How to stop: delete `.claude/settings.local.json` (02) or run `bunx @kismet/harness disconnect` (03); the card says the recruiter will see the gap.
 - The one-liner, the paste block and the CLI and extension alternatives from 02, 03 and 04, each shown only once its doc has shipped.
 
 ### 5. Business events page

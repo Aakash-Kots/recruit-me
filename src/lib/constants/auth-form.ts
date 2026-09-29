@@ -114,9 +114,9 @@ export const AUTH_FORM_PENDING_LABELS: Record<AuthFlowMode, string> = {
 
 /** The page heading for each flow. */
 export const AUTH_FORM_HEADINGS: Record<AuthFlowMode, string> = {
-  [AuthFlowMode.SignIn]: "Sign in to recruit-me",
+  [AuthFlowMode.SignIn]: "Sign in to Kismet",
   [AuthFlowMode.SignUp]: "Create your account",
-  [AuthFlowMode.SignInLink]: "Sign in to recruit-me",
+  [AuthFlowMode.SignInLink]: "Sign in to Kismet",
 };
 
 /** The divider between the GitHub button and the email fields, per flow. */
@@ -137,7 +137,7 @@ export const AUTH_FORM_PASSWORD_SWITCH_LABEL = "Use a password instead";
 export const AUTH_FORM_TRY_DIFFERENT_EMAIL_LABEL = "Try a different email";
 
 /** The prompt below the card that leads from signing in to signing up. */
-export const AUTH_FORM_SIGN_UP_PROMPT = "New to recruit-me?";
+export const AUTH_FORM_SIGN_UP_PROMPT = "New to Kismet?";
 
 /** The link text below the card that leads from signing in to signing up. */
 export const AUTH_FORM_SIGN_UP_LINK_LABEL = "Create an account";

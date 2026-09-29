@@ -68,7 +68,7 @@ async function main(): Promise<number> {
   const [command, ...rest] = positionals;
 
   if (flags.version !== undefined || command === "-v") {
-    console.log(process.env.RECRUIT_ME_CLI_VERSION ?? "dev");
+    console.log(process.env.KISMET_CLI_VERSION ?? "dev");
     return 0;
   }
 
@@ -86,7 +86,7 @@ async function main(): Promise<number> {
       return runDisconnect({ assessmentId: flags.assessment || undefined });
     default:
       console.error(
-        "Usage: recruit-me <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
+        "Usage: kismet <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
       );
       return 1;
   }

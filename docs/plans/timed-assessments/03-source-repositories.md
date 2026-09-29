@@ -60,7 +60,7 @@ A separate grading repository was considered and dropped. It removes the glob-ty
 
 Also:
 
-- A **platform-reserved path list** is always excluded from the copy: `.recruit-me/`, and anything the platform writes itself.
+- A **platform-reserved path list** is always excluded from the copy: `.kismet/`, and anything the platform writes itself.
 - A **preview** in the editor: a tree of what the candidate gets, with the held-back files greyed out.
 - Reviewers (05) read grader-only files through a service, `loadGradingAssets({ briefId, briefVersion })`, never from the candidate's repository.
 

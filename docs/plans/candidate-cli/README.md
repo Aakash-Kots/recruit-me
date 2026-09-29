@@ -1,8 +1,8 @@
 # Candidate CLI: plan series
 
-This series turns `harness-cli/` into a published, general-purpose candidate CLI, `recruit-me`, whose first product command is **`recruit-me submit`**. Today:
+This series turns `harness-cli/` into a published, general-purpose candidate CLI, `kismet`, whose first product command is **`kismet submit`**. Today:
 
-- **The CLI isn't publishable.** `harness-cli/` (`@recruit-me/harness` v0.1.0) is a Bun-only telemetry capture tool. It has never been published, and its `publishConfig.access` is `restricted`, so a candidate could not install it even if it were.
+- **The CLI isn't publishable.** `harness-cli/` (`@kismet/harness` v0.1.0) is a Bun-only telemetry capture tool. It has never been published, and its `publishConfig.access` is `restricted`, so a candidate could not install it even if it were.
 - **Submitting is web-only and requires a pull request.** Candidates can only submit on the web, where they have to pick a GitHub pull request (`submitAssessment` in `src/server/services/assessments/submit-assessment.ts`).
 
 After this series, a candidate runs one command in their assessment repo:
@@ -21,7 +21,7 @@ Three decisions shape the series (made by the user on 2026-09-26):
 
 | Decision | Chosen |
 |---|---|
-| Distribution | An **npm package that runs on Node** (`npx @recruit-me/cli …`). Bun users can still use `bunx` |
+| Distribution | An **npm package that runs on Node** (`npx @kismet/cli …`). Bun users can still use `bunx` |
 | Who is submitting | The candidate signs in through the **browser with a device code** (Better Auth `deviceAuthorization`), which proves the actual person. The per-assessment HMAC push and repo tokens identify the assessment, not the person |
 | What gets submitted | **No pull request.** Submitting records the default branch's HEAD and freezes the repository (read-only collaborator), which already happens in `workers/workflows/assessments/freeze-repository.ts` |
 
@@ -30,11 +30,11 @@ Three decisions shape the series (made by the user on 2026-09-26):
 ```text
 Candidate terminal                         Next.js :3000                    Hono :4000 (server/)
 ┌──────────────────────────────┐   device  ┌──────────────────────────┐    ┌──────────────────────────────┐
-│ recruit-me login  ───────────┼─────────► │ /api/auth/device/*       │    │ /api/cli  (authMiddleware,   │
+│ kismet login  ───────────┼─────────► │ /api/auth/device/*       │    │ /api/cli  (authMiddleware,   │
 │   opens browser → /device    │   flow    │ /device approve page     │    │            Better Auth bearer)│
 │   stores session token 0600  │ ◄──────── │ (deviceAuthorization)    │    │  GET  /me                    │
 │                              │           └──────────────────────────┘    │  GET  /assessments           │
-│ recruit-me submit ───────────┼──────────────────────────────────────────► │  POST /assessments/:id/submit│
+│ kismet submit ───────────┼──────────────────────────────────────────► │  POST /assessments/:id/submit│
 │   git preflight, TTY confirm │                                           │    └ submitAssessment        │
 │   final spool flush ─────────┼──► /api/harness/telemetry (push token)    │        ├ record head sha     │
 │   disconnect local capture   │                                           │        └ freeze + reconcile  │
@@ -59,16 +59,16 @@ The server stores the default branch's HEAD SHA at submit, before the freeze rem
 
 ### 3. One lifecycle, two surfaces
 
-The web submit button and `recruit-me submit` call the same `submitAssessment` service. Neither surface gets rules the other doesn't have.
+The web submit button and `kismet submit` call the same `submitAssessment` service. Neither surface gets rules the other doesn't have.
 
 ## PR index
 
 | # | Doc | Goal | Depends on |
 |---|---|---|---|
 | 01 | [01-submit-without-pull-request.md](01-submit-without-pull-request.md) | Submit becomes "I'm done": remove the PR number, record `submission_head_sha`, a single-button web submit, recruiter view shows the final commit | — |
-| 02 | [02-publishable-node-cli.md](02-publishable-node-cli.md) | Rename to `@recruit-me/cli` / `recruit-me`, port to Node, bake in origins, README, tag-triggered npm publish | — |
-| 03 | [03-device-login.md](03-device-login.md) | `recruit-me login` / `logout` / `whoami` via Better Auth device authorization; `/device` approve page; `/api/cli` Hono routes | 02 |
-| 04 | [04-submit-command.md](04-submit-command.md) | `recruit-me submit`: repo → assessment resolution, git preflight, TTY confirm, final flush, submit, local teardown; server-aware `status` | 01, 03 |
+| 02 | [02-publishable-node-cli.md](02-publishable-node-cli.md) | Rename to `@kismet/cli` / `kismet`, port to Node, bake in origins, README, tag-triggered npm publish | — |
+| 03 | [03-device-login.md](03-device-login.md) | `kismet login` / `logout` / `whoami` via Better Auth device authorization; `/device` approve page; `/api/cli` Hono routes | 02 |
+| 04 | [04-submit-command.md](04-submit-command.md) | `kismet submit`: repo → assessment resolution, git preflight, TTY confirm, final flush, submit, local teardown; server-aware `status` | 01, 03 |
 
 01 and 02 can proceed in parallel. 03 needs 02's rename and Node port, and 04 needs all three.
 
@@ -89,21 +89,21 @@ Migrations are generated by the user (`bun run db:generate`, `bun run db:migrate
    - The Hono server deploys from the existing `Dockerfile` (Fly, Railway or Render) at a stable public origin. That origin is `NEXT_PUBLIC_API_URL`, and also `WORKBENCH_API_PUBLIC_URL` for harness pushes.
    - The Next app deploys to Vercel at `NEXT_PUBLIC_APP_URL` / `BETTER_AUTH_URL`.
    - A tunnel origin is fine for development but not for a published CLI.
-2. **Reserve the npm scope** `@recruit-me` (an npm org). If it's taken, choose the scope before 02 merges, because the name ends up in hook commands and the dashboard's copyable commands.
+2. **Reserve the npm scope** `@kismet` (an npm org). If it's taken, choose the scope before 02 merges, because the name ends up in hook commands and the dashboard's copyable commands.
 3. **Set up publishing.** Configure npm trusted publishing (GitHub OIDC) for `.github/workflows/publish-cli.yml`, or add an `NPM_TOKEN` repository secret as a fallback.
 4. **Tag and publish.** Tag `cli-v0.1.0`. CI runs `harness:check`, builds with the production origins, and runs `npm publish --provenance --access public`.
-5. **What candidates run.** Either `npx @recruit-me/cli login` then `npx @recruit-me/cli submit` inside the repo, or `npm i -g @recruit-me/cli` once and then `recruit-me submit`.
-6. **Point the dashboard at it.** The assessment page shows the `npx @recruit-me/cli submit` line next to the web submit button (04).
+5. **What candidates run.** Either `npx @kismet/cli login` then `npx @kismet/cli submit` inside the repo, or `npm i -g @kismet/cli` once and then `kismet submit`.
+6. **Point the dashboard at it.** The assessment page shows the `npx @kismet/cli submit` line next to the web submit button (04).
 
 ## Beyond v1
 
 These build on the same login and `/api/cli` surface, and each is its own future doc:
 
-- `recruit-me start <id>`: accept the assessment, clone the repository, and connect capture in one step.
-- `recruit-me brief`: render the brief in the terminal.
-- `recruit-me time`: a deadline countdown.
-- `recruit-me open`: open the assessment page in a browser.
-- `recruit-me doctor`: check git, the remote, the session, API reachability, and spool health.
+- `kismet start <id>`: accept the assessment, clone the repository, and connect capture in one step.
+- `kismet brief`: render the brief in the terminal.
+- `kismet time`: a deadline countdown.
+- `kismet open`: open the assessment page in a browser.
+- `kismet doctor`: check git, the remote, the session, API reachability, and spool health.
 - An update-available notice, cached daily, with an npm registry check.
 - A **read-only** MCP server so the candidate's agent can read the brief and deadline. It deliberately has no submit tool (constraint 1).
 - The same submit from the VS Code-family extension's command palette (`vscode-extension/`). It would reuse `/api/cli`, still confirm in a modal, and use the extension's own auth.
@@ -112,14 +112,14 @@ These build on the same login and `/api/cli` surface, and each is its own future
 
 | Term | Meaning |
 |---|---|
-| CLI | `@recruit-me/cli`, bin `recruit-me`; the renamed `harness-cli/` package |
+| CLI | `@kismet/cli`, bin `kismet`; the renamed `harness-cli/` package |
 | Session token | The Better Auth session token the device flow returns; sent as `Authorization: Bearer` (the `bearer()` plugin is already enabled) |
 | Push token / repo token | Existing per-assessment HMAC tokens (own-harness 01, 08a). They authorize telemetry only, never a state change |
 | Final commit | `assessment.submission_head_sha`, the default branch HEAD read at submit |
-| Local capture | The CLI's `connect` artifacts: `.claude/settings.local.json` hooks, `.claude/recruit-me-harness.json` marker, `~/.config/recruit-me/<id>.json` connection |
+| Local capture | The CLI's `connect` artifacts: `.claude/settings.local.json` hooks, `.claude/kismet-harness.json` marker, `~/.config/kismet/<id>.json` connection |
 
 ## Open questions
 
 - Should `submit` also accept work on a non-default branch by recording that branch's HEAD, or keep the default branch canonical and only warn (the choice in 04)?
 - Should the device flow's session have a shorter lifetime than a browser session (for example 30 days, no refresh)?
-- Once 04 ships, should the web submit button stay, or be replaced with "run `recruit-me submit`" to keep one path? This series keeps both (constraint 3).
+- Once 04 ships, should the web submit button stay, or be replaced with "run `kismet submit`" to keep one path? This series keeps both (constraint 3).

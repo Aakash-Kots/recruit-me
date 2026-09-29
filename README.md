@@ -1,8 +1,8 @@
-# recruit-me
+# Kismet
 
 A recruiter-focused tool that makes it easy to get recruited for software roles — and easy for companies to evaluate the people applying.
 
-Instead of a PDF resume that flattens everything a candidate has actually built, `recruit-me` assembles a living profile from the artifacts that already exist: GitHub activity, the resume itself, and eventually the live demos a candidate has shipped.
+Instead of a PDF resume that flattens everything a candidate has actually built, Kismet assembles a living profile from the artifacts that already exist: GitHub activity, the resume itself, and eventually the live demos a candidate has shipped.
 
 ## How it works
 

@@ -48,7 +48,7 @@ Two facts found on a real machine shape the product:
 
 ## The thinnest useful version
 
-1. **Connect.** The candidate runs one command (`bunx @recruit-me/harness profile`) and approves the device in the browser. They get a candidate-scoped device token that they can revoke, not an assessment token.
+1. **Connect.** The candidate runs one command (`bunx @kismet/harness profile`) and approves the device in the browser. They get a candidate-scoped device token that they can revoke, not an assessment token.
 2. **Backfill.** The command scans `~/.claude/projects` and groups sessions by git remote, read from each transcript's `cwd` because directory names are lossy. It pre-ticks real repositories and leaves `$HOME`, `/tmp` and non-repositories unticked. It shows a condensed preview, then uploads resumably and idempotently, redacted on the device. A browser drag-and-drop of `.jsonl` files or a zipped folder is the fallback, condensed in a Web Worker with the same pure code.
 3. **Live capture.** The same command offers to merge async `Stop`/`SubagentStop`/`SessionEnd` hooks into the user-level `~/.claude/settings.json`, with a backup and a marker so uninstall removes exactly what it added. It skips assessment repositories, which already carry committed capture, and says so when enterprise `allowManagedHooksOnly` blocks user hooks.
 4. **Digest.** A cheap model turns each session into a structured digest:

@@ -25,7 +25,7 @@ export type AssessmentPaths = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const APP_DIR = "recruit-me";
+const APP_DIR = "kismet";
 
 // /////////////////////////////////////////////
 /* Helpers */

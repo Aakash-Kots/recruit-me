@@ -13,7 +13,7 @@ type InvitationPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Invitation · recruit-me" };
+export const metadata: Metadata = { title: "Invitation · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

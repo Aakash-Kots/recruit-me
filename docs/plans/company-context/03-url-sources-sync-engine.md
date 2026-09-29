@@ -172,7 +172,7 @@ export enum CompanySourceSyncPageOutcome {
 | `URL_SOURCE_PASS_MAX_AGE_MS` | 6 h | A pass older than this is abandoned and restarted. |
 | `URL_SOURCE_TRACKING_PARAMS` | `utm_*`, `gclid`, `fbclid`, `mc_cid`, `mc_eid`, `_hsenc`, `_hsmi` | Stripped by normalization. |
 | `URL_SOURCE_SKIPPED_EXTENSIONS` | images, video, audio, archives, fonts, `.css`, `.js` | Not enqueued. |
-| `COMPANY_CONTEXT_FETCH_USER_AGENT` | `"RecruitMeContextBot/1.0"` | Sent on every fetch. Its product token, `RecruitMeContextBot`, is what robots groups match. Add a `(+url)` contact once a public bot page exists. |
+| `COMPANY_CONTEXT_FETCH_USER_AGENT` | `"KismetContextBot/1.0"` | Sent on every fetch. Its product token, `KismetContextBot`, is what robots groups match. Add a `(+url)` contact once a public bot page exists. |
 
 **`src/lib/constants/public-fetch.ts`** (new):
 - `PUBLIC_FETCH_BLOCKED_IPV4_CIDRS` / `PUBLIC_FETCH_BLOCKED_IPV6_CIDRS` (the §4 table).
@@ -795,7 +795,7 @@ Inngest orchestration isn't unit-tested (as in C4). The manual run covers it.
 - **Lost chain.** Cancel a mid-crawl run in the Inngest dashboard. After the lease expires, the schedule re-kicks it and the crawl continues from the stored cursor, not from the seed.
 - **Superseded.** Click Sync now during a crawl. One chain continues, and the other's next run returns `superseded`.
 - **SSRF.** Add URL with `http://169.254.169.254/`, `http://localhost:4000/`, `http://127.1/` and a public URL that 302s to `http://10.0.0.1/`. The first three are refused in the dialog. The redirect becomes a failed page or source with the blocked message, and no request reaches the private address (check the local Hono log for `:4000`).
-- **robots.** A site whose robots.txt disallows `RecruitMeContextBot` for the seed: the source shows Error with the robots message.
+- **robots.** A site whose robots.txt disallows `KismetContextBot` for the seed: the source shows Error with the robots message.
 - **JS-rendered.** A client-rendered SPA URL: one failed document with the "may need JavaScript" message.
 - **Remove.** The row disappears at once. Its documents and chunks are gone, and an in-flight sync ends `not_syncable`.
 - Record the V1–V4 answers in §0. (Done.)

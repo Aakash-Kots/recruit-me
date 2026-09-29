@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   publish:
-    name: publish @recruit-me/cli
+    name: publish @kismet/cli
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,9 +35,9 @@ jobs:
       - run: bun run harness:check
         env:
           CI: "true"
-          RECRUIT_ME_BUILD_API_ORIGIN: ${{ vars.RECRUIT_ME_BUILD_API_ORIGIN }}
+          KISMET_BUILD_API_ORIGIN: ${{ vars.KISMET_BUILD_API_ORIGIN }}
       - run: npm publish
         working-directory: harness-cli
         env:
           CI: "true"
-          RECRUIT_ME_BUILD_API_ORIGIN: ${{ vars.RECRUIT_ME_BUILD_API_ORIGIN }}
+          KISMET_BUILD_API_ORIGIN: ${{ vars.KISMET_BUILD_API_ORIGIN }}

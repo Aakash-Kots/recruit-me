@@ -13,7 +13,7 @@ type NewRoleAssessmentPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "New assessment · recruit-me" };
+export const metadata: Metadata = { title: "New assessment · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

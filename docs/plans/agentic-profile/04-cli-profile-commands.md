@@ -1,4 +1,4 @@
-# 04 — CLI: `recruit-me profile`
+# 04 — CLI: `kismet profile`
 
 > **Ships in PR 3**, together with [03](03-ingest-and-storage.md) §2, the range route ([README → PR plan](README.md#pr-plan)). If PR 3 grows too big, split it into backfill (the range route, `connect`, `sync`, `status`, `disconnect`) and live capture (`hook` and the user-level settings merge).
 
@@ -7,7 +7,7 @@
 One command connects a machine, uploads its history and keeps capturing. After this piece:
 
 ```text
-npx @recruit-me/cli profile connect <setup-token>
+npx @kismet/cli profile connect <setup-token>
 ```
 
 1. exchanges the setup token for a device token ([01](01-connection-and-devices.md));
@@ -21,12 +21,12 @@ It also adds `profile hook`, `profile sync`, `profile status` and `profile disco
 ## Depends on
 
 - **01, 02, 03.**
-- **The package**, `@recruit-me/cli` at `harness-cli/`: Node ≥20, no runtime dependencies, bin `recruit-me`, bundled by `harness-cli/build.ts`, dispatching in `harness-cli/main.ts` on `HarnessCommand`.
+- **The package**, `@kismet/cli` at `harness-cli/`: Node ≥20, no runtime dependencies, bin `kismet`, bundled by `harness-cli/build.ts`, dispatching in `harness-cli/main.ts` on `HarnessCommand`.
 - **Existing runtime helpers:** `runtime/paths.ts` (XDG config and state homes), `runtime/read-stdin.ts`, `runtime/read-text-file.ts`, `runtime/origins.ts` (baked-in API origin, `--api` override).
 - **Existing settings code:** `settings/write-hook-settings.ts` writes **project-level** `.claude/settings.local.json` only and refuses to merge. User-level settings need a real merge, which is new code, not an extension of it.
 - **Assessment markers**, so profile capture never double-captures an assessment:
   - `HARNESS_COMMITTED_SETTINGS_MARKER` in `.claude/settings.json` (`src/lib/constants/harness.ts:233`);
-  - `.claude/recruit-me-harness.json` (`harness-cli/settings/install-marker.ts`).
+  - `.claude/kismet-harness.json` (`harness-cli/settings/install-marker.ts`).
 
 ---
 
@@ -48,8 +48,8 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
 
 | Path | Holds |
 |---|---|
-| `$XDG_CONFIG_HOME/recruit-me/profile.json` (mode 0600) | `{ deviceToken, deviceId, apiOrigin, candidateEmail, connectedAt }` |
-| `$XDG_STATE_HOME/recruit-me/profile/offsets.json` | transcript file path → acknowledged source offset |
+| `$XDG_CONFIG_HOME/kismet/profile.json` (mode 0600) | `{ deviceToken, deviceId, apiOrigin, candidateEmail, connectedAt }` |
+| `$XDG_STATE_HOME/kismet/profile/offsets.json` | transcript file path → acknowledged source offset |
 | `…/profile/projects.json` | project key → `included` / `excluded` (the local mirror of the candidate's choices and any 410s) |
 | `…/profile/settings-changes.json` | exactly what `connect` added to `~/.claude/settings.json`, and the prior `cleanupPeriodDays` |
 | `…/profile/lock` | advisory lock, so concurrent hooks don't race the same offsets |
@@ -88,11 +88,11 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
 `settings/merge-user-settings.ts` is new. It is the only code that writes `~/.claude/settings.json`.
 
 - **Read and parse.** A missing file starts from `{}`. If the file does not parse as JSON (comments, trailing commas, a half-edited file), write nothing, print the exact snippet to add by hand, and continue.
-- **Back up** to `settings.json.recruit-me-backup-<timestamp>` before the first write.
+- **Back up** to `settings.json.kismet-backup-<timestamp>` before the first write.
 - **Add** one entry per event, never touching existing hooks:
 
   ```json
-  { "hooks": [{ "type": "command", "command": "npx -y @recruit-me/cli@0 profile hook", "async": true, "timeout": 10 }] }
+  { "hooks": [{ "type": "command", "command": "npx -y @kismet/cli@0 profile hook", "async": true, "timeout": 10 }] }
   ```
 
   for `Stop`, `SubagentStop` and `SessionEnd`. The command is pinned to the major version so a breaking release can't break capture silently. The exact command string is the identity: re-running `connect` adds nothing twice, and `disconnect` removes only entries whose command matches.

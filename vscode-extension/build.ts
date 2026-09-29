@@ -29,7 +29,7 @@ const result = await Bun.build({
   target: "node",
   external: ["vscode"],
   define: {
-    "process.env.RECRUIT_ME_EXTENSION_VERSION": JSON.stringify(
+    "process.env.KISMET_EXTENSION_VERSION": JSON.stringify(
       `${packageJson.version}+${shortSha}`,
     ),
   },

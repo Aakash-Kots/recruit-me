@@ -4504,7 +4504,7 @@ export type AgenticSetupTokenPayload = z.infer<
   typeof agenticSetupTokenPayloadSchema
 >;
 
-/** The setup token `recruit-me profile connect` exchanges, and the machine it describes. */
+/** The setup token `kismet profile connect` exchanges, and the machine it describes. */
 export const agenticDeviceExchangeSchema = z.object({
   setupToken: z.string().min(1),
   hostname: z.string().trim().min(1).max(AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH),

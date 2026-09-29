@@ -18,7 +18,7 @@ import type { TourStepDefinition } from "@/lib/types/onboarding";
 export const TOUR_VERSION = 1;
 
 /** localStorage key holding which tour steps this browser has seen. */
-export const ONBOARDING_TOUR_STORAGE_KEY = "recruit-me:onboarding-tour";
+export const ONBOARDING_TOUR_STORAGE_KEY = "kismet:onboarding-tour";
 
 /** Targets inside the sidebar, which on mobile is a closed sheet. */
 export const SIDEBAR_TOUR_TARGETS: readonly TourTarget[] = [

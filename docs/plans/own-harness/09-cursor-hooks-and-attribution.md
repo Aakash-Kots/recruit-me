@@ -163,7 +163,7 @@ Also recorded: the matched ledger row ids, and the reason for any whole-file `un
 
 **Committed files.** 08a's provisioning activity writes two more files in the same Git Data API commit, when the brief allows Cursor (the default):
 - `.cursor/hooks.json`;
-- `.cursor/hooks/recruit-me.sh`.
+- `.cursor/hooks/kismet.sh`.
 
 The same `repo` token is used, and the file is merged into an existing `.cursor/hooks.json` by `mergeCursorHooks`: event arrays appended, `version` kept. A template's `.cursor/hooks.json` with its own hooks is untouched, apart from our appended entries.
 
@@ -171,28 +171,28 @@ The same `repo` token is used, and the file is merged into an existing `.cursor/
 {
   "version": 1,
   "hooks": {
-    "sessionStart":          [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "beforeSubmitPrompt":    [{ "command": ".cursor/hooks/recruit-me.sh snapshot", "timeout": 10 }],
-    "postToolUse":           [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "postToolUseFailure":    [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "subagentStart":         [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "subagentStop":          [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "afterShellExecution":   [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "afterMCPExecution":     [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "afterFileEdit":         [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "afterTabFileEdit":      [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "afterAgentResponse":    [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "afterAgentThought":     [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "preCompact":            [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }],
-    "stop":                  [{ "command": ".cursor/hooks/recruit-me.sh snapshot", "timeout": 10 }],
-    "sessionEnd":            [{ "command": ".cursor/hooks/recruit-me.sh event",    "timeout": 5 }]
+    "sessionStart":          [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "beforeSubmitPrompt":    [{ "command": ".cursor/hooks/kismet.sh snapshot", "timeout": 10 }],
+    "postToolUse":           [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "postToolUseFailure":    [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "subagentStart":         [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "subagentStop":          [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "afterShellExecution":   [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "afterMCPExecution":     [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "afterFileEdit":         [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "afterTabFileEdit":      [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "afterAgentResponse":    [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "afterAgentThought":     [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "preCompact":            [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }],
+    "stop":                  [{ "command": ".cursor/hooks/kismet.sh snapshot", "timeout": 10 }],
+    "sessionEnd":            [{ "command": ".cursor/hooks/kismet.sh event",    "timeout": 5 }]
   }
 }
 ```
 
 **The script** (`render-cursor-hook-script.ts`) has two modes:
 - **`event`** backgrounds a `curl --data-binary @-` to `POST /api/harness/hooks/cursor` and exits 0 at once with `{}` on stdout. Latency to the candidate is a fork, not an RTT.
-- **`snapshot`** runs 08d's private-index snapshot, sharing the same `$gitdir/recruit-me/` state, and then posts synchronously.
+- **`snapshot`** runs 08d's private-index snapshot, sharing the same `$gitdir/kismet/` state, and then posts synchronously.
 
 `beforeSubmitPrompt` and `stop` are the turn boundaries, exactly as `UserPromptSubmit` and `Stop` are for Claude Code, so the human and `agent_shell` windows mean the same thing across harnesses. For all hooks:
 - `permission` output is never returned, so no hook can block the candidate;

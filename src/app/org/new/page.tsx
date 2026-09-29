@@ -5,7 +5,7 @@ import { CreateWorkspacePanel } from "@/app/org/new/components/create-workspace-
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "New workspace · recruit-me" };
+export const metadata: Metadata = { title: "New workspace · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

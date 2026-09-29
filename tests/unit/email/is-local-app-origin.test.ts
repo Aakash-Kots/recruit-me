@@ -16,7 +16,7 @@ describe("isLocalAppOrigin", () => {
   });
 
   test.each([
-    "https://recruit-me.example",
+    "https://kismet.example",
     // Ends in the substring "localhost" without being a subdomain of it.
     "https://localhost.example.com",
     "https://mylocalhost",

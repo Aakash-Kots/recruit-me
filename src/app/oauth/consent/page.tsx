@@ -17,7 +17,7 @@ type OAuthConsentPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Approve connection · recruit-me" };
+export const metadata: Metadata = { title: "Approve connection · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

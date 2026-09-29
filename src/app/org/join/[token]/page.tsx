@@ -13,7 +13,7 @@ type JoinPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Join workspace · recruit-me" };
+export const metadata: Metadata = { title: "Join workspace · Kismet" };
 
 // /////////////////////////////////////////////
 /* Page */

@@ -5,7 +5,7 @@ import { AgenticProfilePanel } from "@/app/dashboard/(shell)/agentic-profile/com
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Agentic profile · recruit-me" };
+export const metadata: Metadata = { title: "Agentic profile · Kismet" };
 
 // /////////////////////////////////////////////
 /* Component */

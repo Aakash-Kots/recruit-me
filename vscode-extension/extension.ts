@@ -54,7 +54,7 @@ type ExtensionConnection = {
 // /////////////////////////////////////////////
 
 // One key holds the whole connection so a disconnect is a single delete.
-const CONNECTION_SECRET_KEY = "recruitMe.connection";
+const CONNECTION_SECRET_KEY = "kismet.connection";
 
 const TELEMETRY_ROUTE = "/api/harness/telemetry";
 const IDENTITY_ROUTE = "/api/harness/me";
@@ -363,7 +363,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.StatusBarAlignment.Right,
     0,
   );
-  statusBar.command = "recruitMe.showStatus";
+  statusBar.command = "kismet.showStatus";
   context.subscriptions.push(statusBar);
 
   const renderStatus = (assessmentId: string | null): void => {
@@ -372,7 +372,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     const sent = session === null ? 0 : session.sentCount();
-    statusBar.text = `$(pulse) recruit-me ${sent}`;
+    statusBar.text = `$(pulse) Kismet ${sent}`;
     statusBar.tooltip = `Capturing editor activity for assessment ${assessmentId}.`;
     statusBar.show();
   };
@@ -396,7 +396,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const connect = async (): Promise<void> => {
     const token = await vscode.window.showInputBox({
-      title: "recruit-me: push token",
+      title: "Kismet: push token",
       prompt: "Paste the push token from the assessment page.",
       password: true,
       ignoreFocusOut: true,
@@ -412,7 +412,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     const apiOrigin = await vscode.window.showInputBox({
-      title: "recruit-me: ingest origin",
+      title: "Kismet: ingest origin",
       prompt: "Paste the ingest origin shown beside the token.",
       ignoreFocusOut: true,
     });
@@ -431,7 +431,7 @@ export function activate(context: vscode.ExtensionContext): void {
     await session?.stop();
     beginSession(connection);
     void vscode.window.showInformationMessage(
-      "recruit-me: connected. Your editor activity is captured while this window is open.",
+      "Kismet: connected. Your editor activity is captured while this window is open.",
     );
   };
 
@@ -440,14 +440,14 @@ export function activate(context: vscode.ExtensionContext): void {
     await session?.stop();
     session = null;
     renderStatus(null);
-    void vscode.window.showInformationMessage("recruit-me: disconnected.");
+    void vscode.window.showInformationMessage("Kismet: disconnected.");
   };
 
   const showStatus = async (): Promise<void> => {
     const connection = await readConnection();
     if (connection === null) {
       const choice = await vscode.window.showInformationMessage(
-        "recruit-me: not connected.",
+        "Kismet: not connected.",
         "Connect",
         "Open Marketplace",
       );
@@ -462,7 +462,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const lastFlush = session?.lastFlushAt() ?? null;
     const sent = session?.sentCount() ?? 0;
     const choice = await vscode.window.showInformationMessage(
-      `recruit-me: connected to ${connection.assessmentId}. ${sent} events sent` +
+      `Kismet: connected to ${connection.assessmentId}. ${sent} events sent` +
         (lastFlush === null ? "." : `, last at ${lastFlush.toLocaleTimeString()}.`),
       "Disconnect",
     );
@@ -470,9 +470,9 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("recruitMe.connect", () => void connect()),
-    vscode.commands.registerCommand("recruitMe.disconnect", () => void disconnect()),
-    vscode.commands.registerCommand("recruitMe.showStatus", () => void showStatus()),
+    vscode.commands.registerCommand("kismet.connect", () => void connect()),
+    vscode.commands.registerCommand("kismet.disconnect", () => void disconnect()),
+    vscode.commands.registerCommand("kismet.showStatus", () => void showStatus()),
   );
 
   void readConnection().then((connection) => {

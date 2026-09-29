@@ -52,7 +52,7 @@ EmailDelivery { transportKind, providerMessageId }   (no body, no link: safe as 
 /** Resend API key; unset on a local stack, where emails print to the console. */
 RESEND_API_KEY: z.string().min(1).optional(),
 /** Sender for every email, on a domain verified in Resend. */
-EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
+EMAIL_FROM: z.string().min(1).default("Kismet <onboarding@resend.dev>"),
 ```
 
 `RESEND_API_KEY` is optional in the schema, like `INNGEST_EVENT_KEY` / `INNGEST_SIGNING_KEY`, so `bun dev` boots without it. Being optional in the schema does not make it optional in production. The transport resolver enforces that:
@@ -79,7 +79,7 @@ EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
 RESEND_API_KEY="re_<api-key>"
 # A sender on a domain verified in Resend. The default delivers only to the
 # Resend account owner's own address.
-EMAIL_FROM="recruit-me <onboarding@resend.dev>"
+EMAIL_FROM="Kismet <onboarding@resend.dev>"
 ```
 
 ---
@@ -148,9 +148,9 @@ export type EmailDelivery =
 
 ### Layout and the sign-in-link template
 
-`src/server/email/templates/email-layout.tsx`: `EmailLayout({ previewText, children })` renders `Html` → `Head` → `Preview` → `Body` → `Container`, with a wordmark header and a footer: "You received this because an account on recruit-me uses this address." Every template renders inside it.
+`src/server/email/templates/email-layout.tsx`: `EmailLayout({ previewText, children })` renders `Html` → `Head` → `Preview` → `Body` → `Container`, with a wordmark header and a footer: "You received this because an account on Kismet uses this address." Every template renders inside it.
 
-`src/server/email/templates/sign-in-link-email.tsx`: `SignInLinkEmail({ signInUrl, expiresInMinutes })` renders a heading "Sign in to recruit-me", one `Button` to `signInUrl`, "This link works once and expires in N minutes", the raw URL as a fallback `Link`, and "If you didn't ask for this, ignore this email." It says nothing about assessments, because a sign-in link signs into an account (README, The invitation link). `03` passes its own lifetime constant as `expiresInMinutes`.
+`src/server/email/templates/sign-in-link-email.tsx`: `SignInLinkEmail({ signInUrl, expiresInMinutes })` renders a heading "Sign in to Kismet", one `Button` to `signInUrl`, "This link works once and expires in N minutes", the raw URL as a fallback `Link`, and "If you didn't ask for this, ignore this email." It says nothing about assessments, because a sign-in link signs into an account (README, The invitation link). `03` passes its own lifetime constant as `expiresInMinutes`.
 
 Both files use the component section order (Imports → Types → Constants → Sub-components → Component) and `@react-email/components` primitives (`Html`, `Head`, `Preview`, `Body`, `Container`, `Section`, `Heading`, `Text`, `Button`, `Link`, `Hr`). Styling is inline `style` objects. Colours come from `EMAIL_THEME` in `src/lib/constants/email.ts`, a hex palette following the `RESUME_DOCUMENT_COLORS` precedent. Pixel sizes stay inline per `code-style.md`.
 
@@ -171,7 +171,7 @@ Both files use the component section order (Imports → Types → Constants → 
 
 `src/server/services/email/render-email.tsx`: `renderEmail(template: EmailTemplateInput): Promise<RenderedEmail>`.
 
-1. `switch (template.kind)` returns `{ subject, element }`. The subject is a fixed string per kind: "Your recruit-me sign-in link".
+1. `switch (template.kind)` returns `{ subject, element }`. The subject is a fixed string per kind: "Your Kismet sign-in link".
 2. `html = await render(element)`, then `text = await render(element, { plainText: true })`. Both calls come from `@react-email/components`. Plain text includes link targets, so a text-only client still gets the URL.
 3. A throw from `render` becomes `EmailRenderError`. Nothing is sent.
 
@@ -328,12 +328,12 @@ None. The templates are server-rendered email bodies, not app UI.
 
 1. `bun run check` passes, including `daemon:check` (nothing added to `src/lib/` imports an SDK). `db:generate` emits nothing.
 2. Transport selection and error classification:
-   - `is-local-app-origin.test.ts`: `localhost`, `127.0.0.1`, `[::1]`, `app.localhost` are local; `recruit-me.example`, `localhost.example.com`, `mylocalhost` are not;
+   - `is-local-app-origin.test.ts`: `localhost`, `127.0.0.1`, `[::1]`, `app.localhost` are local; `kismet.example`, `localhost.example.com`, `mylocalhost` are not;
    - `send-email.test.ts` (mocked `@/env` and `resend`): key + localhost → Resend delivery, nothing printed; no key + localhost → console delivery with the link printed, SDK untouched; no key + public origin → `EmailNotConfiguredError`, nothing sent or printed;
    - `resend-email-transport.test.ts` (mocked `emails.send`): success → `{ Resend, providerMessageId }`; `statusCode: null`, `429 rate_limit_exceeded`, `500`, `502` → transient; `429 daily/monthly_quota_exceeded` → `EmailQuotaExceededError` and the only case that logs the alert tag; `401 validation_error`, `401 missing_api_key`, `403 invalid_api_key`, `403 invalid_from_address`, `422 validation_error` → rejected;
    - `email-delivery.test.ts`: a Resend delivery without an id and a console delivery with one fail to compile; checking `transportKind` narrows `providerMessageId`.
 3. `tests/unit/email/render-email.test.ts`, rendering the `SignInLink` kind:
-   - the subject is "Your recruit-me sign-in link";
+   - the subject is "Your Kismet sign-in link";
    - the HTML contains the button `href` and the layout footer;
    - the text contains the URL and "expires in 15 minutes" and no `<` tags;
    - a `signInUrl` containing `&` and `"` appears in the HTML attribute as `&amp;` and `&quot;`.

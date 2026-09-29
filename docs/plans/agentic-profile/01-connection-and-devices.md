@@ -7,7 +7,7 @@
 Give the CLI an identity scoped to the **candidate**, not an assessment, that lasts for as long as the machine stays connected and that the candidate can revoke. After this piece:
 
 - The candidate page ([05](05-candidate-page.md)) mints a 10-minute, single-use **setup token** once the candidate has ticked consent.
-- `recruit-me profile connect <setup-token>` ([04](04-cli-profile-commands.md)) exchanges it for a **device token**, stored on the machine at mode 0600.
+- `kismet profile connect <setup-token>` ([04](04-cli-profile-commands.md)) exchanges it for a **device token**, stored on the machine at mode 0600.
 - Every other `/api/agentic-profile` route authenticates that device token, and a revoked device is refused on its next request.
 
 ## Depends on
@@ -51,7 +51,7 @@ type AgenticSetupTokenPayload = {
 
 - `rmp_` followed by 32 random bytes, base64url. The prefix makes it greppable in a leaked log and distinct from the `v1.` HMAC tokens.
 - Only `sha256(token)` (hex) is stored, as `token_hash`. The plaintext is returned once, in the exchange response, and never logged.
-- It does not expire. It stops working when the candidate revokes it, deletes their account, or runs `recruit-me profile disconnect`.
+- It does not expire. It stops working when the candidate revokes it, deletes their account, or runs `kismet profile disconnect`.
 
 ## 3. Schema
 

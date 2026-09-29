@@ -13,7 +13,7 @@ type GithubPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "GitHub · recruit-me" };
+export const metadata: Metadata = { title: "GitHub · Kismet" };
 
 // /////////////////////////////////////////////
 /* Component */
