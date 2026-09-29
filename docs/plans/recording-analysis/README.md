@@ -2,7 +2,7 @@
 
 Plan series for making the timed-assessment screen recording something we **reason over**, not just something a recruiter can scrub through. Built on the shipped recording series (A1–A7: substrate, consent, pre-flight, in-progress, answer board, finalize + retention) and the eval pipeline (R1–R3, A1).
 
-Docs are organised by area, not by PR. The PR split comes later.
+Each doc from 03 onward is one PR. 03 and 04 each consolidate what were originally several area docs (03–07), to cut the PR count.
 
 ## Context
 
@@ -56,24 +56,21 @@ evaluate-observed-workflow                                ▼
   claim → wait for finalize stamp → eligibility (coverage, footage, consent)
         → list windows (02)            ◄── segments + takes + session events
         → observe-window-<key> × N (03) ── Gemini 3.8 Flash, video + audio + telemetry context
-        → roll-up-timeline (04)        ── deterministic metrics + text-only phase merge
-        → judge (05)                   ── runEvidenceKeyJudge, O: citations
-        → store                        ──► eval band tile + sheet (06)
+        → roll-up-timeline (03)        ── deterministic metrics + text-only phase merge
+        → judge (04)                   ── runEvidenceKeyJudge, O: citations
+        → store                        ──► eval band tile + sheet (04)
 ```
 
-## Docs by area
+## Docs
 
 | Doc | Area |
 |---|---|
 | [01 — Gemini video client](01-gemini-video-client.md) | Direct Gemini API client, Files API lifecycle, request shape, token budget, usage accounting, privacy |
 | [02 — Windows and decision points](02-windows-and-decision-points.md) | Cutting footage into windows; turning telemetry into decision points and a per-window context block; clock alignment |
-| [03 — Window observation](03-window-observation.md) | The map call: prompt, output schema, validation, clip-time → wall-clock, storage |
-| [04 — Rollup and metrics](04-rollup-and-metrics.md) | Deterministic oversight/activity metrics and the phase timeline |
-| [05 — `observed_workflow` eval](05-observed-workflow-eval.md) | Enum, catalog, rubric, eligibility, workflow, judge, `O:` citations |
-| [06 — Answer board UI](06-answer-board-ui.md) | Eval tile and sheet, timeline, decisions list, Jump-to-moment |
-| [07 — Calibration and disclosure](07-calibration-and-disclosure.md) | Labelled fixtures, tuning loop, recording consent V2 |
+| [03 — Observe and roll up](03-observe-and-roll-up.md) | The map call (prompt, output schema, validation, clip-time → wall-clock), deterministic metrics, the phase timeline, and the calibration script with labelled fixtures. In memory only; no schema |
+| [04 — `observed_workflow` eval](04-observed-workflow-eval.md) | Observation table, enum, catalog, rubric, eligibility, recording consent V2, finalize handshake, workflow, judge, `O:` citations, and the answer board UI with Jump-to-moment. The series' one migration |
 
-Where an area doc and this README disagree, the area doc wins.
+Where a doc and this README disagree, the doc wins. 03's calibration targets gate merging 04, because 04 makes the eval visible to recruiters.
 
 ## Decisions
 
@@ -84,7 +81,7 @@ Where an area doc and this README disagree, the area doc wins.
 | **Mic audio is analysed**, because think-aloud is signal | Decided 2026-09-28 |
 | Video is only ever seen in small windows (default 5 × 60 s segments). The judge never sees video | Decided |
 | Decision latency comes from telemetry. The model only describes what was on screen during it | Decided |
-| Static video mode (fixed fps, per-clip offsets) rather than Gemini's agentic mode | Proposed; revisit in 07 |
+| Static video mode (fixed fps, per-clip offsets) rather than Gemini's agentic mode | Proposed; revisit in 03's calibration |
 | Eval name `observed_workflow` | Proposed |
 | Assessments consented under recording consent V1 are not analysed | Proposed; see Open questions |
 
@@ -93,7 +90,7 @@ Where an area doc and this README disagree, the area doc wins.
 - **V1-consented assessments.** V1's wording says the recording is *seen by the hiring team*. It does not say it is analysed by a model. Proposed: settle those runs `not_assessable` (`RecordingConsentPredatesAnalysis`). The alternative is to treat the analysis as covered.
 - **Feed R2?** R2's `verification_of_ai_output` and `steering_and_recovery` would benefit from the oversight decisions. Deferred: the two evals stay independent for now.
 - **Follow-up recordings.** They are not finalized today (A7 covers `work_session` only). Out of scope.
-- **Cost ceiling.** At ~100 tokens/s a 90-minute take is ~540k input tokens across ~18 windows. Pick a per-run cap (`RECORDING_OBSERVATION_MAX_WINDOWS`) once 07 has real numbers.
+- **Cost ceiling.** At ~100 tokens/s a 90-minute take is ~540k input tokens across ~18 windows. Pick a per-run cap (`RECORDING_OBSERVATION_MAX_WINDOWS`) once 03's calibration has real numbers.
 - **Eval name.** `observed_workflow`, `work_observation` or `screen_behaviour`.
 
 ## Not in this series

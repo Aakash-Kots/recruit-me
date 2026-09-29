@@ -92,7 +92,7 @@ The Gemini docs give these rates:
 
 That puts a 5-minute window at about 30k input tokens at low resolution, or about 90k at high. The telemetry context and the system prompt add 2–6k.
 
-A 90-minute take comes to about 18 windows and about 540k tokens per run at low resolution. 07 decides whether low resolution is enough to tell "read the diff" from "glanced at it". If it isn't, the first lever is raising `fps` only around decision points (see 02), not raising resolution everywhere.
+A 90-minute take comes to about 18 windows and about 540k tokens per run at low resolution. 03's calibration decides whether low resolution is enough to tell "read the diff" from "glanced at it". If it isn't, the first lever is raising `fps` only around decision points (see 02), not raising resolution everywhere.
 
 ### Usage accounting
 
@@ -107,7 +107,7 @@ A 90-minute take comes to about 18 windows and about 540k tokens per run at low 
 
 - Use a **paid-tier** API key. Gemini's paid tier does not use inputs for training; the free tier may.
 - Files are deleted as soon as the call returns.
-- This is **not** the zero-data-retention guarantee `OPENROUTER_PROVIDER_PREFERENCES` gives text calls, and the doc must not claim it is. Google may keep request logs for abuse monitoring under its API terms. That is why 07 bumps the recording consent.
+- This is **not** the zero-data-retention guarantee `OPENROUTER_PROVIDER_PREFERENCES` gives text calls, and the doc must not claim it is. Google may keep request logs for abuse monitoring under its API terms. That is why 04 bumps the recording consent.
 - Never send the camera stream. The work session has none today; guard on `stream = screen` anyway.
 
 ## Schema changes
@@ -135,7 +135,7 @@ A 90-minute take comes to about 18 windows and about 540k tokens per run at low 
 
 ## Open questions
 
-- Agentic video mode is up to 88% cheaper on long videos, but it ignores fps and clipping. Worth a 07 comparison on a whole take instead of windows, once the static pipeline works.
+- Agentic video mode is up to 88% cheaper on long videos, but it ignores fps and clipping. Worth a calibration comparison (03) on a whole take instead of windows, once the static pipeline works.
 
 ## As built
 
