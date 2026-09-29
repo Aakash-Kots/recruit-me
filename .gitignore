@@ -52,6 +52,8 @@ tsconfig.tsbuildinfo
 
 # evaluation runs and cached golden-set parses
 /eval-runs
+# hand-labelled recording calibration fixtures name real assessments
+/.context/recording-fixtures
 
 # vercel
 .vercel

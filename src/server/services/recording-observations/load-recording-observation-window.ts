@@ -12,6 +12,8 @@ type LoadRecordingObservationWindowInput = {
   windowKey: string;
   /** The watermark the windows were listed under. */
   recordedBefore: Date;
+  /** Most segments per window; production's size unless calibration overrides it. */
+  windowSegments?: number;
   database?: DbOrTransaction;
 };
 
@@ -26,11 +28,13 @@ export async function loadRecordingObservationWindow({
   assessmentId,
   windowKey,
   recordedBefore,
+  windowSegments,
   database = db,
 }: LoadRecordingObservationWindowInput): Promise<RecordingObservationWindowContext | null> {
   const plan = await loadRecordingObservationPlan({
     assessmentId,
     recordedBefore,
+    windowSegments,
     database,
   });
   const window = plan.windows.find((candidate) => candidate.key === windowKey);

@@ -2,9 +2,9 @@ import { z } from "zod/v4";
 import { GEMINI_MODEL_PRICES } from "@/lib/constants/ai-key-prices";
 import { EMPTY_AI_RESPONSE_USAGE } from "@/lib/constants/ai-keys";
 import { MODEL_RECORDING_OBSERVATION } from "@/lib/constants/models";
+import { DEFAULT_RECORDING_OBSERVATION_TUNING } from "@/lib/constants/recording-observation-media";
 import {
   GEMINI_MAX_VIDEOS_PER_REQUEST,
-  RECORDING_OBSERVATION_MEDIA_RESOLUTION,
   RECORDING_OBSERVATION_TIMEOUT_MS,
 } from "@/lib/constants/recording-observations";
 import { LlmProvider, MessageRole } from "@/lib/enums/ai";
@@ -29,13 +29,14 @@ import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** Parse the model's JSON answer, throwing a typed error when it is not JSON. */
-function parseAnswerJson(text: string): unknown {
+/** Parse the model's JSON answer, throwing a typed error carrying the billed usage when it is not JSON. */
+function parseAnswerJson(text: string, usage: OpenRouterUsage): unknown {
   try {
     return JSON.parse(text);
   } catch {
     throw new GeminiCompletionError(
       `Gemini's answer was not JSON: ${text.slice(0, 200)}`,
+      usage,
     );
   }
 }
@@ -59,6 +60,7 @@ export async function createVideoCompletion<TResult>(
     );
   }
 
+  const tuning = input.tuning ?? DEFAULT_RECORDING_OBSERVATION_TUNING;
   const { $schema: _ignored, ...responseJsonSchema } = z.toJSONSchema(
     input.schema,
     { io: "output" },
@@ -72,12 +74,13 @@ export async function createVideoCompletion<TResult>(
         parts: buildWindowVideoParts({
           contextText: input.contextText,
           clips: input.clips,
+          fps: tuning.fps,
         }),
       },
     ],
     config: {
       systemInstruction: input.systemPrompt,
-      mediaResolution: RECORDING_OBSERVATION_MEDIA_RESOLUTION,
+      mediaResolution: tuning.mediaResolution,
       responseMimeType: "application/json",
       responseJsonSchema,
       httpOptions: { timeout: RECORDING_OBSERVATION_TIMEOUT_MS },
@@ -107,9 +110,10 @@ export async function createVideoCompletion<TResult>(
   };
 
   // Recorded before the answer is checked: an unusable answer was still billed.
+  const modelId = response.modelVersion ?? MODEL_RECORDING_OBSERVATION;
   await recordLlmUsage({
     stage: input.stage,
-    modelId: response.modelVersion ?? MODEL_RECORDING_OBSERVATION,
+    modelId,
     providerSlug: LlmProvider.Gemini,
     ...usage,
   });
@@ -118,15 +122,17 @@ export async function createVideoCompletion<TResult>(
   if (text === undefined || text.length === 0) {
     throw new GeminiCompletionError(
       `Gemini returned no text (finish reason ${response.candidates?.[0]?.finishReason ?? "unknown"})`,
+      usage,
     );
   }
 
-  const parsed = input.schema.safeParse(parseAnswerJson(text));
+  const parsed = input.schema.safeParse(parseAnswerJson(text, usage));
   if (!parsed.success) {
     throw new GeminiCompletionError(
       `Gemini's answer failed its schema: ${z.prettifyError(parsed.error)}`,
+      usage,
     );
   }
 
-  return { data: parsed.data, usage };
+  return { data: parsed.data, modelId, usage };
 }

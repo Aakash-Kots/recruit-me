@@ -250,3 +250,24 @@ None. 04 adds the observation table.
 
 - Should `saidAloud` be dropped if calibration shows Flash transcribes too literally? The prompt caps it; watch it.
 - Should the rubber-stamp threshold scale with diff size? A one-line edit can honestly be read in 2 s. The edit ledger has before/after hashes, not line counts. Start flat and revisit with calibration data.
+
+## As built
+
+Built 2026-09-29. Where this section and the design above disagree, this section wins.
+
+- **The request builder returns `{ systemPrompt, contextText }`, not parts.** `createVideoCompletion` already assembles the parts (context, a label and a video per clip, "Answer as JSON."). 03 appends a `<questions>` block to 02's rendered context: the `D` keys to answer once each, plus `<previous_answer_error>` on a re-ask.
+- **The wire schema is lenient.** A re-ask resends the whole video, so `recordingWindowObservationSchema` enforces shape and enums only. Caps and lengths are hinted with `.describe()` and enforced by `normalizeWindowObservation` (truncate with "…", slice). That keeps the one re-ask rare.
+- **Failed attempts keep their cost.** `GeminiCompletionError` carries the attempt's `usage` when it is thrown after billing. `observeRecordingWindow` sums usage across attempts (`sumOpenRouterUsage`) and returns it even on `Failed`, so 04 can add it to the run.
+- **A fourth outcome, `WindowNotFound`,** for a window key that no longer resolves under the watermark. Only `GeminiCompletionError` is re-asked; quota, upload and configuration errors propagate for 04's retry mapping.
+- **Tuning is threaded as an optional input.** `RecordingObservationTuning = { windowSegments, fps, mediaResolution }` rides `createVideoCompletion`'s input; list/load take only `windowSegments`. Production passes nothing and keeps the defaults.
+  - `DEFAULT_RECORDING_OBSERVATION_TUNING`, the `MediaResolution` default and the `--resolution` map live in `src/lib/constants/recording-observation-media.ts`, because they import `@google/genai` at runtime and `schemas.ts` (client-bundled) imports the main constants file.
+- **No `--mode agentic`.** 01 built static `generateContent` only.
+- **Idle comes from steps only.** Summarize reads stored observations, so 04 can recompute metrics from rows; the `idle_started`/`idle_ended` cross-check is deferred.
+- **`manualFixAfterAgentCount` has no path check.** Steps carry no path. It counts `editing_code` steps starting within `RECORDING_OBSERVATION_MANUAL_FIX_MS` after an agent change (a post-turn review's `askedAt`, or an applied/modified edit's `answeredAt`), each step once.
+- **A skipped `D` keeps its telemetry outcome.** Review depth and on-screen stay null (unobserved), but an applied or denied prompt still reads as approved or rejected.
+- **The timeline reuses `LlmCallStage.RecordingObservation`.** `llm_call_stage` is a pgEnum, so a new stage would need a migration.
+  - Over `RECORDING_TIMELINE_INPUT_CHARS` the step listing merges adjacent same-activity steps; if that still overflows, descriptions are dropped. The listing the model saw is what the verifier checks against.
+  - It never throws: a failed call or a second unverified timeline falls back to one grouped in code.
+- **Fixture labels are spans, not per-minute rows.** `recordingCalibrationFixtureSchema` is `{ assessmentId, decisions: [{ at, reviewDepth }], activities: [{ startedAt, endedAt, activity }] }`; the scorer walks each span a minute at a time. Expected level bands are **not** in the schema yet; 04's `--judge` adds them.
+- **Calibration script.** `bun run eval:recording [--fixture <name>] [--fps <n>] [--resolution low|medium|high] [--window-segments <n>] [--confirm]`. Without `--confirm` it prints the window plan and spends nothing. It fails clearly if a fixture's recording has no coverage stamp (not finalized). The summary pools every fixture's matched decisions against the two targets.
+- **Calibration numbers are owed.** They need the fixture recordings and labels above; record them here once `bun run eval:recording --confirm` has run.

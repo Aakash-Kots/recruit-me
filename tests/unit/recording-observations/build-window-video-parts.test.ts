@@ -48,6 +48,21 @@ describe("buildWindowVideoParts", () => {
     ]);
   });
 
+  test("an explicit frame rate overrides production's on every clip", () => {
+    const fps = RECORDING_OBSERVATION_FPS + 1;
+    const parts = buildWindowVideoParts({
+      contextText: "ctx",
+      clips: CLIPS,
+      fps,
+    });
+
+    expect(
+      parts.flatMap((part) =>
+        part.videoMetadata === undefined ? [] : [part.videoMetadata],
+      ),
+    ).toEqual([{ fps }, { fps }]);
+  });
+
   test("a window with no clips still carries its context and cue", () => {
     expect(buildWindowVideoParts({ contextText: "ctx", clips: [] })).toEqual([
       { text: "ctx" },
