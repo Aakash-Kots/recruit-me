@@ -74,6 +74,8 @@ Both are pgEnum in `schema.ts` and TS enums in `src/lib/enums/agentic-profile.ts
 
 `POST /api/agentic-profile/sessions/ranges`, behind the device middleware and rate limiter. Body limit `AGENTIC_RANGE_BODY_LIMIT_BYTES` = 4 MB. The CLI splits anything bigger.
 
+Condensed records run about 21.5 MB per 100 sessions uncompressed and 4.3 MB gzipped ([02 → Results](02-transcript-condensing.md#results)), so the CLI sends the body gzipped (`Content-Encoding: gzip`) and the limit applies to the decompressed size. Any count derived from records dedupes `usage` by `messageId` ([02 §2](02-transcript-condensing.md#2-the-condenser)).
+
 ```ts
 type AgenticRangeUpload = {
   project: { projectKey: string; displayName: string; gitRemote: string | null };

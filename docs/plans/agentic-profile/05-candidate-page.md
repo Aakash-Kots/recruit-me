@@ -56,7 +56,8 @@ Two states, as a discriminated union prop (`{ mode: "consent" } | { mode: "comma
   | The agent's replies (long ones shortened) | File contents and code edits (only line counts) |
   | Which tools ran, file paths, shell commands (redacted, capped) | Images you paste |
   | Token usage, model, Claude Code version | The model's private reasoning text |
-  | Project name and git remote | Your `CLAUDE.md` and other injected context |
+  | Claude Code's own title for each session | Your `CLAUDE.md` and other injected context |
+  | Project name and git remote | |
 
   Below it: "Shell commands can mention internal hostnames or URLs. Exclude any project you're not comfortable with." Then a required checkbox ("I understand and want to connect this machine") and **Generate command** (`PrimaryCtaButton`, `cursor-pointer`), disabled until it is ticked.
 - **Command.** A monospace block with a copy button: `npx @kismet/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
