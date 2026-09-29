@@ -9,7 +9,7 @@ One place where the candidate consents, connects machines and controls every byt
 - read exactly what is and is not collected, and consent;
 - generate a connect command and copy it;
 - see their connected devices and revoke any of them;
-- see every captured project, review `pending` ones, include or exclude any (excluding deletes its data);
+- see every captured project, review `pending` ones (announced by name, nothing uploaded until **Keep**), include or exclude any (excluding deletes its data);
 - delete everything.
 
 There is nothing to *view* yet: no digests, no profile, no recruiter surface. The page says so plainly.
@@ -56,7 +56,8 @@ Two states, as a discriminated union prop (`{ mode: "consent" } | { mode: "comma
   | The agent's replies (long ones shortened) | File contents and code edits (only line counts) |
   | Which tools ran, file paths, shell commands (redacted, capped) | Images you paste |
   | Token usage, model, Claude Code version | The model's private reasoning text |
-  | Project name and git remote | Your `CLAUDE.md` and other injected context |
+  | Claude Code's own title for each session | Your `CLAUDE.md` and other injected context |
+  | Project name and git remote | |
 
   Below it: "Shell commands can mention internal hostnames or URLs. Exclude any project you're not comfortable with." Then a required checkbox ("I understand and want to connect this machine") and **Generate command** (`PrimaryCtaButton`, `cursor-pointer`), disabled until it is ticked.
 - **Command.** A monospace block with a copy button: `npx @kismet/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
@@ -106,11 +107,11 @@ It writes, for the candidate profile of the account with that email:
 
 - **Devices:** one seen minutes ago, one last seen weeks ago, and one revoked.
 - **Projects**, covering every row state:
-  - two `pending` projects (a session arrived from a `live` range);
+  - two `pending` projects with no sessions (announced by a `live` hook; see §5);
   - three `included` projects with different session counts and last-activity dates;
   - one `excluded` project with no sessions;
   - one `local:` project with no remote.
-- **Sessions** for each non-excluded project. They are spread over the last 30 days across the seeded devices, mixing `backfill` and `live` sources, and include a sub-agent row (non-empty `agent_id`) beside its parent. Counts and offsets are plausible but made up.
+- **Sessions** for each `included` project. They are spread over the last 30 days across the seeded devices, mixing `backfill` and `live` sources, and include a sub-agent row (non-empty `agent_id`) beside its parent. Counts and offsets are plausible but made up.
 - **Storage:** one placeholder object per session at its [03](03-ingest-and-storage.md) §3 key (`…/000000000000.jsonl`, one line `{"seed":true}`). Nothing in PR 1 reads object contents. They exist so that Exclude and Delete all can be seen emptying the prefix.
 
 Marking and reset:
@@ -118,6 +119,16 @@ Marking and reset:
 - Seeded devices have a `setup_nonce` starting `seed:`.
 - Seeded project keys come from a fixed list in the script: `github.com/kismet-seed/<repo>`, plus a `local:` key hashed from a fixed string.
 - Reset removes seeded projects through `deleteAgenticProjectData` (storage first, then rows), deletes those project rows, and deletes the seeded devices. It never touches the candidate's real rows. **Delete all** on the page removes everything, seeded or not.
+
+## 5. Opt-in follow-ups (PR 3)
+
+PR 1 shipped when a `pending` project could already hold sessions. Under the [opt-in rule](03-ingest-and-storage.md#opt-in-rule) it never does, so PR 3 adjusts the page and the seed script to match:
+
+- **Pending rows** show "Nothing uploaded yet" in `ProjectActivity` instead of "0 sessions · 0 prompts".
+- **Keep** stays optimistic, with the toast "Sessions upload from this machine's next Claude Code turn in this project, or run `kismet profile sync`."
+- **Exclude on a pending row** skips the delete wording: "Stop capturing {project}? Nothing from it was uploaded." with **Exclude** as the confirm label.
+- **Consent card:** under the shell-command caveat, add "A repository you open for the first time only sends its name, so you can choose here. Nothing from it uploads until you press Keep."
+- **Seed script:** the two `pending` projects get no sessions and no storage objects; the `live` sessions move to `included` projects.
 
 ## Files added / changed
 
@@ -152,7 +163,7 @@ Marking and reset:
    - light and dark themes both use semantic tokens only.
 3. Manual, **PR 3**, with the CLI:
    - running the copied command shows the device on reload, and a backfill shows its projects as `included`;
-   - a Claude Code session in a new repo shows up as `pending`;
+   - a Claude Code session in a new repo shows up as `pending` with "Nothing uploaded yet", and **Keep** followed by one more turn fills in its sessions;
    - the next hook in an excluded repo gets 410;
    - after **Revoke**, `kismet profile status` reports revoked.
 

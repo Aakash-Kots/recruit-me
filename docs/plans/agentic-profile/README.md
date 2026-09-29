@@ -28,7 +28,7 @@ These are design documents, and no application code ships with them. The docs ar
 |---|---|
 | How a machine connects | **Copy a command.** The dashboard mints a 10-minute, single-use setup token and shows `npx @kismet/cli profile connect <token>`. The CLI exchanges it for a revocable device token |
 | What leaves the machine | **Condensed transcripts only.** Prompts, assistant text, tool names and redacted tool inputs, token usage. Tool outputs, file contents, edit bodies, images and thinking text never leave the device |
-| Who decides what is captured | **The candidate, per project.** Backfill uploads only projects they tick. A project first seen by live capture uploads as `pending` and is shown for review. Excluding a project deletes its data and stops future uploads |
+| Who decides what is captured | **The candidate, per project, opt-in.** Backfill uploads only projects they tick, and nothing is pre-ticked. A project first seen by live capture sends its name only and waits as `pending`; its transcripts stay on the machine until the candidate presses **Keep**, then the backlog uploads. Excluding a project deletes its data and stops future uploads (revised 2026-09-29: live capture previously uploaded new projects before review) |
 | Where it lives | **A new domain**, not nullable `assessment_id` on the assessment tables (idea 06). The two share pure helpers, not tables |
 
 ---
@@ -42,14 +42,16 @@ Candidate machine                               Next.js :3000                   
 │                                      │       │  consent + "Generate"     │     │  POST /devices/exchange  (setup tok)│
 │ kismet profile connect <token> ──┼───────┼──► (setup token, 10 min)  │     │  GET  /me                (device)   │
 │   exchange ──────────────────────────┼───────┼───────────────────────────┼───► │  DELETE /devices/current (device)   │
-│   scan ~/.claude/projects            │       │  devices / projects /     │     │  POST /sessions/ranges   (device)   │
+│   scan ~/.claude/projects            │       │  devices / projects /     │     │  POST /projects          (device)   │
+│                                      │       │  keep /                   │     │  POST /sessions/ranges   (device)   │
 │   pick projects, condense, upload ───┼───────┼───────────────────────────┼───► │     │                               │
 │   raise cleanupPeriodDays            │       │  include / exclude /      │     │     ├─► Postgres: agentic_capture_* │
 │   merge hooks into                   │       │  revoke / delete          │     │     └─► Storage: agentic-transcripts│
 │   ~/.claude/settings.json            │       └───────────────────────────┘     └────────────────────────────────────┘
 │                                      │
 │ claude (any repo) ── Stop/SubagentStop/SessionEnd (async)
-│   └─ kismet profile hook ── read transcript past offset, condense, POST range
+│   └─ kismet profile hook ── new or pending repo: announce name only
+│                             ── included repo: read past offset, condense, POST range
 └──────────────────────────────────────┘
 ```
 
@@ -60,7 +62,7 @@ The web app never calls Hono (CLAUDE.md topology). The dashboard page reads and 
 ## Product-defining constraints
 
 1. **Employer code stays on the machine.** A candidate's heaviest Claude Code use is often at their day job, on code they do not own. Condensing drops every byte of tool output and file content before upload ([02](02-transcript-condensing.md)), so what we hold is how they worked, not what they worked on.
-2. **The candidate controls everything.** They can see every device and project, exclude any project (which deletes it), revoke any device, and delete all of it. There is no data the page does not show.
+2. **The candidate controls everything, and capture is opt-in.** No transcript content leaves the machine for a project until the candidate includes it, by ticking it in the CLI or pressing **Keep** on the page ([03 → Opt-in rule](03-ingest-and-storage.md#opt-in-rule)). They can see every device and project, exclude any project (which deletes it), revoke any device, and delete all of it. There is no data the page does not show.
 3. **Capture never slows a turn.** Hooks are `async`, the hook command always exits 0, and a failed upload is retried from the stored offset on the next hook.
 4. **The transcript format is not ours.** It is internal to Claude Code and changes between versions. The parser keys on each line's `version`, skips what it does not know, and keeps fixtures per version.
 
@@ -72,7 +74,7 @@ The web app never calls Hono (CLAUDE.md topology). The dashboard page reads and 
 |---|---|---|---|
 | 01 | [01-connection-and-devices.md](01-connection-and-devices.md) | Setup token, device token, `agentic_capture_device`, auth middleware, revoke | PR 1 |
 | 02 | [02-transcript-condensing.md](02-transcript-condensing.md) | The pure transcript parser (the split 08e planned) and the condenser: condensed format v1 | PR 2 |
-| 03 | [03-ingest-and-storage.md](03-ingest-and-storage.md) | Projects and sessions tables, the range upload protocol, storage layout, exclusion and deletion | PR 1 (§1, §3, §4), PR 3 (§2) |
+| 03 | [03-ingest-and-storage.md](03-ingest-and-storage.md) | Projects and sessions tables, the opt-in rule, project announcement and range upload, storage layout, exclusion and deletion | PR 1 (§1, §3, §4), PR 3 (§2) |
 | 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `kismet profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | PR 3 |
 | 05 | [05-candidate-page.md](05-candidate-page.md) | `/dashboard/agentic-profile`: consent, connect command, devices, projects, delete, seed data | PR 1 |
 
@@ -86,11 +88,11 @@ The candidate page ships first, so the UI can be exercised long before any trans
 |---|---|---|---|
 | **1. Connection, data model and candidate page** | All of [01](01-connection-and-devices.md) (tokens, device table, Hono exchange / `me` / revoke routes, middleware, device services); [03](03-ingest-and-storage.md) §1 (project and session tables), §3 (storage layout) and §4 (candidate-control services); all of [05](05-candidate-page.md) (the page, its actions, and the `dev:seed-agentic-profile` script) | — | Vitest; the page against seeded data; a setup token exchanged with `curl` |
 | **2. Condenser** | All of [02](02-transcript-condensing.md) | — (parallel with PR 1) | Vitest over fixtures |
-| **3. Capture end to end** | [03](03-ingest-and-storage.md) §2 (the range route, `ingestAgenticRange`, `normalizeGitRemote`) and all of [04](04-cli-profile-commands.md) (every `kismet profile` command) | PR 1, PR 2 | Manual: copy the command from the page, run it, and watch projects and live sessions appear |
+| **3. Capture end to end** | [03](03-ingest-and-storage.md) §2 (the project and range routes, `announceAgenticProject`, `ingestAgenticRange`, `normalizeGitRemote`), the pending-row follow-ups in [05](05-candidate-page.md) §5 and all of [04](04-cli-profile-commands.md) (every `kismet profile` command) | PR 1, PR 2 | Manual: copy the command from the page, run it, and watch projects and live sessions appear |
 
 - **One migration.** PR 1 adds all three tables and all three pgEnums, so the user runs `db:generate` and `db:migrate` once for the whole series.
 - **The printed command is inert until PR 3.** The page shows `npx @kismet/cli profile connect <token>` from PR 1, but `profile` only exists once PR 3 publishes it. Until then the token is exchanged by hand against the PR 1 route ([05](05-candidate-page.md) → Verification).
-- **PR 3 is the one to split if it grows.** Split it into backfill (the range route plus `connect`, `sync`, `status` and `disconnect`) and live capture (`profile hook` plus the user-level settings merge). Backfill alone saves history from the 30-day cleanup.
+- **PR 3 is the one to split if it grows.** Split it into backfill (the project and range routes plus `connect`, `sync`, `status` and `disconnect`) and live capture (`profile hook` plus the user-level settings merge). Backfill alone saves history from the 30-day cleanup.
 
 ---
 

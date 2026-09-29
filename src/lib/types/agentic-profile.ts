@@ -2,6 +2,7 @@ import type {
   AgenticCaptureConsentVersion,
   AgenticCaptureProjectStatus,
 } from "@/lib/enums/agentic-profile";
+import type { CondensedRecord } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -70,4 +71,34 @@ export type AgenticConnectCommand = {
   command: string;
   /** Epoch milliseconds after which the exchange refuses the token. */
   expiresAt: number;
+};
+
+/** Raw transcript text read from a source offset, and the machine paths that anchor its display paths. */
+export type CondenseClaudeTranscriptInput = {
+  /** May end mid-line; the partial line is left for the next read. */
+  chunk: string;
+  /** Absolute repo root on this machine; paths under it become project-relative. */
+  projectRoot: string;
+  /** The user's home directory; it reads as `~` in any path or text outside the project. */
+  homeDir: string;
+};
+
+/** The records condensed from a chunk, and how far the caller may advance its source offset. */
+export type CondensedTranscript = {
+  records: CondensedRecord[];
+  /** UTF-8 bytes of the complete lines consumed. */
+  consumedBytes: number;
+};
+
+/** A machine path to show in a condensed record. */
+export type ToAgenticDisplayPathInput = {
+  path: string;
+  projectRoot: string;
+  homeDir: string;
+};
+
+/** A path as a condensed record shows it: relative, home-anchored, or a credential file's basename. */
+export type AgenticDisplayPath = {
+  path: string;
+  sensitive: boolean;
 };

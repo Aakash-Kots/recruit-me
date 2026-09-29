@@ -56,6 +56,7 @@ export const AGENTIC_COLLECTED_ITEMS: readonly string[] = [
   "The agent's replies (long ones shortened)",
   "Which tools ran, file paths, shell commands (redacted, capped)",
   "Token usage, model, Claude Code version",
+  "Claude Code's own title for each session",
   "Project name and git remote",
 ];
 
@@ -73,3 +74,36 @@ export const AGENTIC_DELETE_ALL_CONFIRMATION = "delete";
 
 /** The content type every stored transcript range is uploaded with: one condensed record per line. */
 export const AGENTIC_TRANSCRIPT_CONTENT_TYPE = "application/x-ndjson";
+
+/** The condensed transcript format every record is written in; bumped when a record's shape changes. */
+export const AGENTIC_CONDENSED_FORMAT_VERSION = 1;
+
+// Pasted logs and code make some prompts huge; the cap bounds a record without
+// cutting anything typed by hand.
+/** The most characters of one prompt a condensed record keeps. */
+export const AGENTIC_PROMPT_TEXT_MAX_CHARS = 20_000;
+
+// Final replies are sometimes long plans, which are signal, so the cap is generous.
+/** The most characters of one assistant text block a condensed record keeps. */
+export const AGENTIC_ASSISTANT_TEXT_MAX_CHARS = 8_000;
+
+// A heredoc can inline a whole file into one command; 2,000 keeps ordinary ones whole.
+/** The most characters of one Bash command a condensed record keeps. */
+export const AGENTIC_BASH_COMMAND_MAX_CHARS = 2_000;
+
+/** The most characters of a Bash description or search pattern a condensed record keeps. */
+export const AGENTIC_TOOL_TEXT_MAX_CHARS = 2_000;
+
+/** The most characters of Claude Code's session title a condensed record keeps. */
+export const AGENTIC_SESSION_TITLE_MAX_CHARS = 200;
+
+/** The most characters of a path a condensed record keeps. */
+export const AGENTIC_RECORD_PATH_MAX_CHARS = 1_024;
+
+// Ids, model names, versions, branches, error codes: every short string a record
+// carries is bounded so no field can smuggle tool output past the schema.
+/** The most characters of any short identifier or label in a condensed record. */
+export const AGENTIC_RECORD_LABEL_MAX_CHARS = 256;
+
+/** The most input keys a condensed record lists for an unclassified tool call. */
+export const AGENTIC_TOOL_INPUT_SHAPE_MAX_KEYS = 64;
