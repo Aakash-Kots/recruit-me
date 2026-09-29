@@ -49,6 +49,18 @@ function toTurnUsage(entry: ClaudeTranscriptAssistantEntry): Usage {
   };
 }
 
+// Claude Code writes one line per content block and repeats the message's usage
+// on each, so only a message's last line counts; a line without an id counts alone.
+function toDistinctMessages(
+  turn: readonly ClaudeTranscriptAssistantEntry[],
+): ClaudeTranscriptAssistantEntry[] {
+  return turn.filter(
+    (entry, index) =>
+      entry.messageId === null ||
+      turn.findLastIndex((later) => later.messageId === entry.messageId) === index,
+  );
+}
+
 function readAssistantText(entry: ClaudeTranscriptAssistantEntry): string {
   return entry.blocks
     .map((block) =>
@@ -87,7 +99,8 @@ export async function readTurnEnrichment(
       );
     if (turn.length === 0) return null;
 
-    const usage = turn.reduce<Usage>(
+    const messages = toDistinctMessages(turn);
+    const usage = messages.reduce<Usage>(
       (acc, entry) => {
         const next = toTurnUsage(entry);
         return {
@@ -97,7 +110,7 @@ export async function readTurnEnrichment(
       },
       { inputTokens: 0, outputTokens: 0 },
     );
-    const costUsd = turn.reduce((acc, entry) => acc + entry.costUsd, 0);
+    const costUsd = messages.reduce((acc, entry) => acc + entry.costUsd, 0);
 
     const intermediateTexts = turn
       .slice(0, -1)
