@@ -39,6 +39,8 @@ type LoadRecordingObservationPlanInput = {
   /** Nothing recorded at or after this is read, so every step sees the same plan. */
   recordedBefore: Date;
   database: DbOrTransaction;
+  /** Most segments per window; production's size unless calibration overrides it. */
+  windowSegments?: number;
 };
 
 // /////////////////////////////////////////////
@@ -160,6 +162,7 @@ export async function loadRecordingObservationPlan(
   const telemetry = await loadRecordingObservationTelemetry(input);
   const windows = buildRecordingObservationWindows({
     segments: telemetry.segments,
+    windowSegments: input.windowSegments,
   });
   const decisionPoints = buildDecisionPoints({
     windows,

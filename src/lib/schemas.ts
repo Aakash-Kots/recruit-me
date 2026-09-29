@@ -14,6 +14,17 @@ import {
   RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
 import {
+  RECORDING_OBSERVATION_MAX_NOTABLE,
+  RECORDING_OBSERVATION_MAX_SAID_ALOUD,
+  RECORDING_OBSERVATION_MAX_STEPS,
+  RECORDING_OBSERVATION_MAX_UNHOOKED_MOMENTS,
+  RECORDING_OBSERVATION_NOTE_CHARS,
+  RECORDING_OBSERVATION_TOOL_CHARS,
+  RECORDING_TIMELINE_MAX_PHASES,
+  RECORDING_TIMELINE_SUMMARY_CHARS,
+  RECORDING_TIMELINE_TITLE_CHARS,
+} from "@/lib/constants/recording-observations";
+import {
   ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS,
   ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS,
   ASSESSMENT_BRIEF_MAX_EXPECTED_HOURS,
@@ -124,6 +135,13 @@ import {
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import { ChunkType } from "@/lib/enums/chunks";
+import {
+  ObservationVisibility,
+  ObservedActivity,
+  ObservedApp,
+  ObservedDecisionOutcome,
+  ReviewDepth,
+} from "@/lib/enums/recording-observations";
 import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import {
   CompanyDocumentType,
@@ -1920,6 +1938,110 @@ export const recordingObservationSmokeSchema = z.object({
 });
 export type RecordingObservationSmoke = z.infer<
   typeof recordingObservationSmokeSchema
+>;
+
+// Caps live in descriptions, not validators: a schema miss re-sends the window's
+// whole video, so over-long text and lists are cut by the normaliser instead.
+const clipTimeDescription =
+  "Offset within the clip as mm:ss, e.g. 01:07.";
+const clipIndexDescription = "The clip's number from its label, counted from 1.";
+const observationNoteSchema = z.object({
+  clip: z.number().int().describe(clipIndexDescription),
+  at: z.string().describe(clipTimeDescription),
+  note: z.string().describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+});
+
+/** What Gemini returns for one window of footage: a description, never a judgement. */
+export const recordingWindowObservationSchema = z.object({
+  steps: z
+    .array(
+      z.object({
+        clip: z.number().int().describe(clipIndexDescription),
+        start: z.string().describe(clipTimeDescription),
+        end: z.string().describe(clipTimeDescription),
+        app: z.enum(ObservedApp),
+        activity: z.enum(ObservedActivity),
+        description: z
+          .string()
+          .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+      }),
+    )
+    .describe(`At most ${RECORDING_OBSERVATION_MAX_STEPS} steps, in time order.`),
+  decisions: z
+    .array(
+      z.object({
+        key: z.string().describe("A D key from <decision_points>, e.g. D4."),
+        reviewDepth: z.enum(ReviewDepth),
+        onScreen: z
+          .string()
+          .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+        outcome: z.enum(ObservedDecisionOutcome),
+      }),
+    )
+    .describe("One entry per D key in <decision_points>."),
+  unhookedAgentMoments: z
+    .array(
+      z.object({
+        clip: z.number().int().describe(clipIndexDescription),
+        at: z.string().describe(clipTimeDescription),
+        tool: z
+          .string()
+          .describe(`At most ${RECORDING_OBSERVATION_TOOL_CHARS} characters.`),
+        reviewDepth: z.enum(ReviewDepth),
+        description: z
+          .string()
+          .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+      }),
+    )
+    .describe(`At most ${RECORDING_OBSERVATION_MAX_UNHOOKED_MOMENTS} moments.`),
+  saidAloud: z
+    .array(observationNoteSchema)
+    .describe(`At most ${RECORDING_OBSERVATION_MAX_SAID_ALOUD} notes.`),
+  notable: z
+    .array(observationNoteSchema)
+    .describe(`At most ${RECORDING_OBSERVATION_MAX_NOTABLE} notes.`),
+  visibility: z.enum(ObservationVisibility),
+});
+export type RecordingWindowObservation = z.infer<
+  typeof recordingWindowObservationSchema
+>;
+
+/** A recording's whole-assessment phases, each resting on the `O:` keys it cites. */
+export const recordingTimelineSchema = z.object({
+  phases: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(RECORDING_TIMELINE_TITLE_CHARS),
+        startedAt: z.iso.datetime({ offset: true }),
+        endedAt: z.iso.datetime({ offset: true }),
+        summary: z.string().min(1).max(RECORDING_TIMELINE_SUMMARY_CHARS),
+        observationKeys: z.array(z.string().min(1)).min(1),
+      }),
+    )
+    .max(RECORDING_TIMELINE_MAX_PHASES),
+});
+export type RecordingTimeline = z.infer<typeof recordingTimelineSchema>;
+
+/** One hand-labelled calibration recording: the assessment and what truly happened in it. */
+export const recordingCalibrationFixtureSchema = z.object({
+  assessmentId: z.string().min(1),
+  decisions: z.array(
+    z.object({
+      /** When the agent asked, read off a clock while recording. */
+      at: z.iso.datetime({ offset: true }),
+      reviewDepth: z.enum(ReviewDepth),
+    }),
+  ),
+  activities: z.array(
+    z.object({
+      startedAt: z.iso.datetime({ offset: true }),
+      endedAt: z.iso.datetime({ offset: true }),
+      activity: z.enum(ObservedActivity),
+    }),
+  ),
+});
+export type RecordingCalibrationFixture = z.infer<
+  typeof recordingCalibrationFixtureSchema
 >;
 
 /** A workspace cancelling an assessment it issued. */

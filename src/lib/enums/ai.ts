@@ -76,7 +76,7 @@ export enum LlmCallStage {
   CompanyChunkContext = "company_chunk_context",
   /** Reranking company document chunks for a workspace search. */
   CompanyContextRerank = "company_context_rerank",
-  /** Gemini watching one window of an assessment's screen recording. */
+  /** Gemini watching one window of an assessment's screen recording, and the text call rolling windows into a timeline. */
   RecordingObservation = "recording_observation",
 }
 

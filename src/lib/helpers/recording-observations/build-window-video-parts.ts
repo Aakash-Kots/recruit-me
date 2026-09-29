@@ -9,6 +9,8 @@ import type { UploadedWindowClip } from "@/lib/types/recording-observations";
 type BuildWindowVideoPartsInput = {
   contextText: string;
   clips: UploadedWindowClip[];
+  /** Frames per second Gemini samples; production's rate unless calibration overrides it. */
+  fps?: number;
 };
 
 // /////////////////////////////////////////////
@@ -27,6 +29,7 @@ const ANSWER_INSTRUCTION = "Answer as JSON.";
 export function buildWindowVideoParts({
   contextText,
   clips,
+  fps = RECORDING_OBSERVATION_FPS,
 }: BuildWindowVideoPartsInput): Part[] {
   const clipParts = clips.flatMap((clip, index): Part[] => [
     {
@@ -34,7 +37,7 @@ export function buildWindowVideoParts({
     },
     {
       fileData: { fileUri: clip.fileUri, mimeType: clip.mimeType },
-      videoMetadata: { fps: RECORDING_OBSERVATION_FPS },
+      videoMetadata: { fps },
     },
   ]);
 

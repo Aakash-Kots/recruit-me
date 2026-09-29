@@ -15,6 +15,14 @@ import type {
 
 type BuildRecordingObservationWindowsInput = {
   segments: readonly RecordingObservationSegment[];
+  /** Most segments per window; production's size unless calibration overrides it. */
+  windowSegments?: number;
+};
+
+type StartsNewWindowInput = {
+  segment: RecordingObservationSegment;
+  run: readonly RecordingObservationSegment[];
+  windowSegments: number;
 };
 
 // /////////////////////////////////////////////
@@ -22,14 +30,15 @@ type BuildRecordingObservationWindowsInput = {
 // /////////////////////////////////////////////
 
 /** Whether a segment has to open a new window rather than join the one before it. */
-function startsNewWindow(
-  segment: RecordingObservationSegment,
-  run: readonly RecordingObservationSegment[],
-): boolean {
+function startsNewWindow({
+  segment,
+  run,
+  windowSegments,
+}: StartsNewWindowInput): boolean {
   const last = run.at(-1);
   if (last === undefined) return true;
   return (
-    run.length >= RECORDING_OBSERVATION_WINDOW_SEGMENTS ||
+    run.length >= windowSegments ||
     segment.recordingId !== last.recordingId ||
     segment.startedAt.getTime() - last.endedAt.getTime() >
       ASSESSMENT_RECORDING_GAP_TOLERANCE_MS
@@ -41,6 +50,7 @@ function startsNewWindow(
 /** Cut a recording's uploaded screen segments into windows of consecutive clips. */
 export function buildRecordingObservationWindows({
   segments,
+  windowSegments = RECORDING_OBSERVATION_WINDOW_SEGMENTS,
 }: BuildRecordingObservationWindowsInput): RecordingObservationWindow[] {
   const runs = segments
     .filter(
@@ -51,7 +61,7 @@ export function buildRecordingObservationWindows({
     .toSorted((left, right) => left.startedAt.getTime() - right.startedAt.getTime())
     .reduce<RecordingObservationSegment[][]>((windows, segment) => {
       const run = windows.at(-1) ?? [];
-      return startsNewWindow(segment, run)
+      return startsNewWindow({ segment, run, windowSegments })
         ? [...windows, [segment]]
         : [...windows.slice(0, -1), [...run, segment]];
     }, []);

@@ -1,4 +1,5 @@
 import { AppError } from "@/lib/errors/common";
+import type { OpenRouterUsage } from "@/lib/types/ai";
 
 // /////////////////////////////////////////////
 /* Errors */
@@ -62,9 +63,17 @@ export class GeminiFileProcessingError extends AppError {
   }
 }
 
+// `usage` is set when the call was billed before its answer proved unusable, so a
+// caller that re-asks can still account for the failed attempt.
 /** A Gemini video completion returned no text, or text that failed its schema. */
 export class GeminiCompletionError extends AppError {
-  constructor(message = "Gemini video completion returned no usable answer") {
+  readonly usage: OpenRouterUsage | null;
+
+  constructor(
+    message = "Gemini video completion returned no usable answer",
+    usage: OpenRouterUsage | null = null,
+  ) {
     super("GEMINI_COMPLETION_FAILED", message);
+    this.usage = usage;
   }
 }

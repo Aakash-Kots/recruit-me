@@ -10,6 +10,8 @@ type ListRecordingObservationWindowsInput = {
   assessmentId: string;
   /** Becomes the watermark every later step reads under. */
   now: Date;
+  /** Most segments per window; production's size unless calibration overrides it. */
+  windowSegments?: number;
   database?: DbOrTransaction;
 };
 
@@ -23,11 +25,13 @@ type ListRecordingObservationWindowsInput = {
 export async function listRecordingObservationWindows({
   assessmentId,
   now,
+  windowSegments,
   database = db,
 }: ListRecordingObservationWindowsInput): Promise<RecordingObservationWindowList> {
   const plan = await loadRecordingObservationPlan({
     assessmentId,
     recordedBefore: now,
+    windowSegments,
     database,
   });
 
