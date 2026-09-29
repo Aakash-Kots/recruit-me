@@ -15,6 +15,8 @@ type SetCompanyDocumentStatusInput = {
   ingestError?: string;
   /** Guards the transition; the update is a no-op if the row moved on. */
   expectedCurrentStatuses: readonly CompanyDocumentStatus[];
+  /** Also guards the transition, so a run for an older version cannot touch a newer one. */
+  version?: number;
   database?: DbOrTransaction;
 };
 
@@ -30,6 +32,7 @@ export async function setCompanyDocumentStatus({
   status,
   ingestError,
   expectedCurrentStatuses,
+  version,
   database = db,
 }: SetCompanyDocumentStatusInput): Promise<boolean> {
   const updated = await database
@@ -45,6 +48,7 @@ export async function setCompanyDocumentStatus({
       and(
         eq(companyDocument.id, documentId),
         inArray(companyDocument.status, [...expectedCurrentStatuses]),
+        version === undefined ? undefined : eq(companyDocument.version, version),
       ),
     )
     .returning({ id: companyDocument.id });

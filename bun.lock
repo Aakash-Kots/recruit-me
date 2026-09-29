@@ -46,6 +46,8 @@
         "ioredis": "^5.4.2",
         "jose": "6.2.10",
         "mammoth": "^1.12.2",
+        "mdast-util-from-markdown": "^2.0.3",
+        "mdast-util-to-string": "^4.0.0",
         "motion": "^13.1.1",
         "next": "16.2.2",
         "next-themes": "^0.4.6",

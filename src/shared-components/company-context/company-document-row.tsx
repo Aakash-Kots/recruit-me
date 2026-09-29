@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudArrowUp, Scan, Trash, WarningCircle, X } from "@phosphor-icons/react";
+import { CircleNotch, CloudArrowUp, Scan, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { useState, type ReactNode } from "react";
 import {
@@ -17,6 +17,7 @@ import {
 } from "@/lib/enums/company-context";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatByteSize } from "@/lib/helpers/common/format-byte-size";
+import { pluralize } from "@/lib/helpers/common/pluralize";
 import { toCompanyDocumentType } from "@/lib/helpers/company-context/to-company-document-type";
 import type {
   CompanyDocumentBrowserItem,
@@ -52,6 +53,8 @@ type CompanyDocumentRowProps =
     };
 
 type RowLayoutProps = {
+  /** The anchor a company citation links to; browser rows have no document yet. */
+  anchorId: string | null;
   stage: CompanyDocumentStage;
   format: CompanyDocumentFileFormat | null;
   title: string;
@@ -116,6 +119,13 @@ function RowStageIcon({ stage, shouldDrawCheck }: RowStageIconProps) {
       return <LiveDot />;
     case CompanyDocumentStage.Reading:
       return <Scan aria-hidden className="text-primary size-4" />;
+    case CompanyDocumentStage.Indexing:
+      return (
+        <CircleNotch
+          aria-hidden
+          className="text-muted-foreground size-4 animate-spin motion-reduce:animate-none"
+        />
+      );
     case CompanyDocumentStage.Ready:
       return (
         <CompanyDocumentCheckMark shouldDraw={shouldDrawCheck} className="text-status-green size-4" />
@@ -129,7 +139,7 @@ function RowStageIcon({ stage, shouldDrawCheck }: RowStageIconProps) {
 // The tick only draws when the row turned ready in front of the viewer.
 function RowStageIndicator({ stage }: RowStageIndicatorProps) {
   const prefersReducedMotion = useReducedMotion();
-  const [wasLiveAtMount] = useState(() => COMPANY_DOCUMENT_LIVE_STAGES.includes(stage));
+  const [wasUnreadyAtMount] = useState(() => stage !== CompanyDocumentStage.Ready);
 
   return (
     <span className="hidden w-28 shrink-0 items-center gap-1.5 text-xs sm:flex">
@@ -143,7 +153,7 @@ function RowStageIndicator({ stage }: RowStageIndicatorProps) {
           transition={STAGE_SWAP_TRANSITION}
         >
           <span className="flex size-4 items-center justify-center">
-            <RowStageIcon stage={stage} shouldDrawCheck={wasLiveAtMount} />
+            <RowStageIcon stage={stage} shouldDrawCheck={wasUnreadyAtMount} />
           </span>
           <span
             className={cn(
@@ -169,11 +179,14 @@ function RowMeta({ parts, errorMessage }: RowMetaProps) {
 }
 
 // Browser and server rows share one grid, so a row never jumps when its file lands.
-function RowLayout({ stage, format, title, meta, controls }: RowLayoutProps) {
+function RowLayout({ anchorId, stage, format, title, meta, controls }: RowLayoutProps) {
   const isLive = COMPANY_DOCUMENT_LIVE_STAGES.includes(stage);
 
   return (
-    <div className="relative flex items-center gap-3 overflow-hidden px-4 py-3">
+    <div
+      id={anchorId ?? undefined}
+      className="target:bg-muted relative flex scroll-mt-24 items-center gap-3 overflow-hidden px-4 py-3"
+    >
       {isLive ? <RowScanShimmer /> : null}
       <span className="bg-muted text-muted-foreground relative flex size-9 shrink-0 items-center justify-center rounded-md">
         <CompanyDocumentFormatIcon format={format} className="size-5" />
@@ -199,6 +212,7 @@ export function CompanyDocumentRow(props: CompanyDocumentRowProps) {
     const isDismissable = item.stage === CompanyDocumentStage.NotUploaded;
     return (
       <RowLayout
+        anchorId={null}
         stage={item.stage}
         format={item.format}
         title={item.filename}
@@ -232,10 +246,12 @@ export function CompanyDocumentRow(props: CompanyDocumentRowProps) {
     document.originalFilename,
     document.byteSize === null ? null : formatByteSize(document.byteSize),
     document.isTruncated ? "Truncated to fit" : null,
+    item.stage === CompanyDocumentStage.Ready ? pluralize(document.chunkCount, "chunk") : null,
   ].filter((part) => part !== null);
 
   return (
     <RowLayout
+      anchorId={`document-${document.id}`}
       stage={item.stage}
       format={item.format}
       title={document.title}

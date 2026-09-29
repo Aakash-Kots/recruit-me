@@ -41,6 +41,7 @@ export enum CopilotToolName {
   RemoveRoleAssessment = "remove_role_assessment",
   UpdateRoleAssessment = "update_role_assessment",
   SetRoleAssessmentStatus = "set_role_assessment_status",
+  SearchCompanyContext = "search_company_context",
 }
 
 // TS-only: a new tool must say whether it only reads or proposes a change, since a

@@ -21,7 +21,11 @@ import { toClaimType } from "@/lib/helpers/claims/to-claim-type";
 import { toClaimVerdict } from "@/lib/helpers/claims/to-claim-verdict";
 import type { SearchIntent } from "@/lib/schemas";
 import type { RankedChunk, SearchClaimVerdict } from "@/lib/types/search";
-import { type DbOrTransaction, dbRead } from "@/server/db/client";
+import {
+  type DbOrTransaction,
+  type DrizzleTransaction,
+  dbRead,
+} from "@/server/db/client";
 import {
   candidateProfile,
   claimEvidence,
@@ -199,17 +203,31 @@ export function buildHardFilters(intent: SearchIntent): SQL[] {
   return filters;
 }
 
-/** Approximate-nearest-neighbour recall, with the index knobs scoped to one transaction. */
-export async function runVectorRetrieval(
-  input: VectorRetrievalInput,
-): Promise<RankedChunk[]> {
-  const distance = cosineDistance(profileChunk.embedding, input.queryEmbedding);
+// Any-term, not all-terms. Both websearch_to_tsquery and plainto_tsquery join
+// lexemes with AND, which on a phrase-length query means a chunk must contain
+// every word: measured against this corpus that returned nothing for four of
+// six realistic queries, silently collapsing the hybrid back to pure vector.
+// ts_rank still ranks by how many terms hit, and precision is reranking's job.
+//
+// plainto_tsquery rather than websearch_to_tsquery as the base: it discards
+// operator syntax entirely, so a stray `-term` cannot become a negation that
+// OR-ing would invert into "match everything else". A query of only stop words
+// yields an empty tsquery, which casts cleanly and matches nothing.
+/** A tsquery matching any of the query's terms, with its operator syntax discarded. */
+export function buildAnyTermTsQuery(query: string): SQL {
+  return sql`replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery`;
+}
+
+/** Run one read with the HNSW recall knobs set for its transaction only. */
+export async function withHnswSearchSettings<TResult>(
+  run: (transaction: DrizzleTransaction) => Promise<TResult>,
+): Promise<TResult> {
   const isIterativeScanEnabled = await supportsIterativeScan();
 
   // dbRead directly, with no caller-supplied handle: this owns its transaction in
   // order to scope SET LOCAL, and a handle that was already a transaction would
   // turn that into a savepoint with different semantics.
-  const rows = await dbRead.transaction(async (transaction) => {
+  return dbRead.transaction(async (transaction) => {
     // SET LOCAL takes no bind parameters, so the value is interpolated after
     // being forced to an integer. Without LOCAL the setting would persist on
     // whichever pooled backend serves the next, unrelated request.
@@ -223,8 +241,18 @@ export async function runVectorRetrieval(
         ),
       );
     }
+    return run(transaction);
+  });
+}
 
-    return transaction
+/** Approximate-nearest-neighbour recall, with the index knobs scoped to one transaction. */
+export async function runVectorRetrieval(
+  input: VectorRetrievalInput,
+): Promise<RankedChunk[]> {
+  const distance = cosineDistance(profileChunk.embedding, input.queryEmbedding);
+
+  const rows = await withHnswSearchSettings((transaction) =>
+    transaction
       .select({
         id: profileChunk.id,
         candidateProfileId: profileChunk.candidateProfileId,
@@ -242,8 +270,8 @@ export async function runVectorRetrieval(
       // descending is the same ranking, but the planner cannot match it to the
       // HNSW index and silently sequentially scans every chunk instead.
       .orderBy(distance)
-      .limit(SEARCH_CHUNK_CANDIDATE_LIMIT);
-  });
+      .limit(SEARCH_CHUNK_CANDIDATE_LIMIT),
+  );
 
   return toRankedChunks(rows);
 }
@@ -254,17 +282,7 @@ export async function runFullTextRetrieval(
 ): Promise<RankedChunk[]> {
   if (input.semanticQuery.trim().length === 0) return [];
 
-  // Any-term, not all-terms. Both websearch_to_tsquery and plainto_tsquery join
-  // lexemes with AND, which on a phrase-length query means a chunk must contain
-  // every word: measured against this corpus that returned nothing for four of
-  // six realistic queries, silently collapsing the hybrid back to pure vector.
-  // ts_rank still ranks by how many terms hit, and precision is reranking's job.
-  //
-  // plainto_tsquery rather than websearch_to_tsquery as the base: it discards
-  // operator syntax entirely, so a stray `-term` cannot become a negation that
-  // OR-ing would invert into "match everything else". A query of only stop words
-  // yields an empty tsquery, which casts cleanly and matches nothing.
-  const tsQuery = sql`replace(plainto_tsquery('english', ${input.semanticQuery})::text, '&', '|')::tsquery`;
+  const tsQuery = buildAnyTermTsQuery(input.semanticQuery);
   const rank = sql<number>`ts_rank(${CONTENT_TS_VECTOR}, ${tsQuery})`;
 
   const rows = await dbRead

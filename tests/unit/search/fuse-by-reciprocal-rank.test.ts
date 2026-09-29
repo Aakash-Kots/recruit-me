@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { SEARCH_RRF_K } from "@/lib/constants/search";
 import { ChunkType } from "@/lib/enums/chunks";
 import { fuseByReciprocalRank } from "@/lib/helpers/search/fuse-by-reciprocal-rank";
-import type { RankedChunk } from "@/lib/types/search";
+import type { RankedChunk, RankedItem } from "@/lib/types/search";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -78,5 +78,18 @@ describe("fuseByReciprocalRank", () => {
     const [fused] = fuseByReciprocalRank([[buildChunk("a", "candidate-9")]]);
     expect(fused?.candidateProfileId).toBe("candidate-9");
     expect(fused?.chunkType).toBe(ChunkType.RepoSummary);
+  });
+
+  test("fuses any id-keyed ranking, not only profile chunks", () => {
+    const vector: RankedItem[] = [
+      { id: "handbook", score: 0.9 },
+      { id: "roadmap", score: 0.8 },
+    ];
+    const fullText: RankedItem[] = [{ id: "roadmap", score: 4.2 }];
+
+    expect(fuseByReciprocalRank([vector, fullText])).toEqual([
+      { id: "roadmap", fusedScore: 1 / (SEARCH_RRF_K + 2) + 1 / (SEARCH_RRF_K + 1) },
+      { id: "handbook", fusedScore: 1 / (SEARCH_RRF_K + 1) },
+    ]);
   });
 });

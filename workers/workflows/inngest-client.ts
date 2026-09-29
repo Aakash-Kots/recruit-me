@@ -14,6 +14,7 @@ import {
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
+  INNGEST_EVENT_COMPANY_DOCUMENT_INDEX,
   INNGEST_EVENT_COMPANY_DOCUMENT_INGEST,
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
@@ -36,6 +37,7 @@ import type {
   ChunksEmbedEvent,
   ClaimsExtractEvent,
   ClaimsVerifyEvent,
+  CompanyDocumentIndexEvent,
   CompanyDocumentIngestEvent,
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
@@ -92,6 +94,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_COMPANY_DOCUMENT_INGEST]: {
     data: CompanyDocumentIngestEvent;
+  };
+  [INNGEST_EVENT_COMPANY_DOCUMENT_INDEX]: {
+    data: CompanyDocumentIndexEvent;
   };
 };
 

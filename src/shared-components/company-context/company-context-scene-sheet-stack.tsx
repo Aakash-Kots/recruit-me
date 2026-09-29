@@ -2,7 +2,10 @@
 
 import { CloudArrowUp, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from "motion/react";
-import { COMPANY_CONTEXT_SCENE_MAX_SHEETS } from "@/lib/constants/company-context";
+import {
+  COMPANY_CONTEXT_SCENE_MAX_SHEETS,
+  COMPANY_DOCUMENT_READ_STAGES,
+} from "@/lib/constants/company-context";
 import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import { CompanyDocumentStage } from "@/lib/enums/company-context";
 import { cn } from "@/lib/helpers/common/cn";
@@ -142,7 +145,7 @@ function PaperSheet({ item, depth }: PaperSheetProps) {
   const prefersReducedMotion = useReducedMotion();
   const variants: Variants = {
     [SheetPose.Exit]: (stageByKey: ReadonlyMap<string, CompanyDocumentStage>) =>
-      stageByKey.get(item.key) === CompanyDocumentStage.Ready
+      COMPANY_DOCUMENT_READ_STAGES.some((stage) => stageByKey.get(item.key) === stage)
         ? { x: 96, y: -12, rotate: 6, scale: 0.6, opacity: 0 }
         : { y: 56, rotate: -10, opacity: 0 },
   };

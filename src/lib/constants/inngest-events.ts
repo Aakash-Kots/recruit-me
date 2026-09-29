@@ -76,3 +76,7 @@ export const INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED =
 /** Fired once per confirmed upload, to normalize and version it. */
 export const INNGEST_EVENT_COMPANY_DOCUMENT_INGEST =
   "company-context/document.ingest";
+
+/** Fired after each ingest run, to split, situate and embed the document's current version. */
+export const INNGEST_EVENT_COMPANY_DOCUMENT_INDEX =
+  "company-context/document.index";

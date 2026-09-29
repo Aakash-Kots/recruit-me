@@ -11,6 +11,7 @@ type MarkDocumentStatusActivityInput = {
   status: CompanyDocumentStatus;
   ingestError?: string;
   expectedCurrentStatuses: readonly CompanyDocumentStatus[];
+  version?: number;
 };
 
 // /////////////////////////////////////////////

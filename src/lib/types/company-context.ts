@@ -106,6 +106,8 @@ export type CompanyDocumentSummary = {
   isTruncated: boolean;
   createdAt: Date;
   parsedAt: Date | null;
+  /** Chunks cut under the current embedding version; zero until indexing writes them. */
+  chunkCount: number;
 };
 
 /** One source and its documents, newest first, as the sources editor lists it. */
@@ -225,3 +227,44 @@ export type CompanyContextSceneProgress = {
 export type CompanyDocumentFilePrecheck =
   | { isAccepted: true; canonicalContentType: string }
   | { isAccepted: false; errorMessage: string };
+
+/** One chunk cut from a document, before any prefix is written. */
+export type MarkdownChunk = {
+  ordinal: number;
+  headingPath: string[];
+  content: string;
+};
+
+/** One cited passage returned by company search. */
+export type CompanyContextHit = {
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  documentUri: string | null;
+  documentType: CompanyDocumentType;
+  headingPath: string[];
+  contextPrefix: string;
+  content: string;
+  fusedScore: number;
+  rerankScore: number | null;
+};
+
+/** Company search output; rerank is best-effort. */
+export type CompanyContextSearchResult = {
+  hits: CompanyContextHit[];
+  isRerankApplied: boolean;
+};
+
+/** What one chunk rebuild wrote, reused and removed, per the index workflow's step output. */
+export type CompanyChunkRebuildCounts = {
+  chunkCount: number;
+  /** Chunks whose situating line was carried over by fingerprint instead of re-bought. */
+  reusedContextCount: number;
+  prunedCount: number;
+};
+
+/** How many chunks in one batch got a situating line, and how many are still pending. */
+export type CompanyChunkContextCounts = {
+  writtenCount: number;
+  skippedCount: number;
+};

@@ -50,6 +50,48 @@ export const COMPANY_DOCUMENT_INGEST_ORG_CONCURRENCY = 2;
 /** Ingest runs executing in parallel across all workspaces. */
 export const COMPANY_DOCUMENT_INGEST_CONCURRENCY_LIMIT = 10;
 
+/** Packing target for one chunk; small enough that a hit reads as a citation. */
+export const COMPANY_CHUNK_TARGET_CHARACTERS = 2_400;
+
+/** Hard ceiling for one chunk; a larger section splits on block boundaries. */
+export const COMPANY_CHUNK_MAX_CHARACTERS = 4_000;
+
+/** Chunks situated per LLM call; the document outline is sent once per call. */
+export const COMPANY_CHUNK_CONTEXT_BATCH_SIZE = 16;
+
+/** Longest chunk body shown to the situating call, to bound its input. */
+export const COMPANY_CHUNK_CONTEXT_CLIP_CHARACTERS = 1_500;
+
+/** Bump to re-situate every chunk when the situating prompt changes. */
+export const COMPANY_CHUNK_CONTEXT_PROMPT_VERSION = 1;
+
+/** Separator between the document title and each heading in a chunk breadcrumb. */
+export const COMPANY_CHUNK_BREADCRUMB_SEPARATOR = " › ";
+
+/** Attempts an index run makes before it fails. */
+export const COMPANY_CONTEXT_INDEX_RETRIES = 3;
+
+/** Index runs executing in parallel across all workspaces. */
+export const COMPANY_CONTEXT_INDEX_CONCURRENCY_LIMIT = 5;
+
+/** Hits company search returns when the caller names no limit. */
+export const COMPANY_CONTEXT_SEARCH_DEFAULT_LIMIT = 8;
+
+/** Most hits a company search caller may ask for. */
+export const COMPANY_CONTEXT_SEARCH_MAX_LIMIT = 20;
+
+/** Longest company search query accepted. */
+export const COMPANY_CONTEXT_SEARCH_QUERY_MAX_CHARS = 500;
+
+/** Candidates each retrieval list returns before fusion. */
+export const COMPANY_CONTEXT_SEARCH_CANDIDATE_LIMIT = 60;
+
+/** Fused chunks sent to the reranker. */
+export const COMPANY_CONTEXT_RERANK_CANDIDATE_LIMIT = 30;
+
+/** Prefix of the evidence key a company chunk is cited by. */
+export const COMPANY_CHUNK_CITATION_KEY_PREFIX = "K:";
+
 /** How often the sources editor refreshes while a document is still processing. */
 export const COMPANY_CONTEXT_STATUS_POLL_MS = 3_000;
 
@@ -175,19 +217,40 @@ export const COMPANY_DOCUMENT_LIVE_STATUSES: readonly CompanyDocumentStatus[] = 
 export const COMPANY_DOCUMENT_INGESTING_STATUSES: readonly CompanyDocumentStatus[] =
   [CompanyDocumentStatus.Pending, CompanyDocumentStatus.Processing];
 
-/** Statuses an ingest run may start from; parsed and failed allow a re-ingest. */
+// Indexing is included so a re-ingest never waits on a slow index run: the index
+// run's version guard makes its late writes harmless.
+/** Statuses an ingest run may start from; everything past pending allows a re-ingest. */
 export const COMPANY_DOCUMENT_INGESTABLE_STATUSES: readonly CompanyDocumentStatus[] =
   [
     CompanyDocumentStatus.Pending,
     CompanyDocumentStatus.Parsed,
     CompanyDocumentStatus.Failed,
+    CompanyDocumentStatus.Indexing,
+    CompanyDocumentStatus.Indexed,
   ];
+
+/** Statuses an index run may start from; a failed index is retried by the next one. */
+export const COMPANY_DOCUMENT_INDEXABLE_STATUSES: readonly CompanyDocumentStatus[] =
+  [
+    CompanyDocumentStatus.Parsed,
+    CompanyDocumentStatus.Indexed,
+    CompanyDocumentStatus.Failed,
+  ];
+
+/** Statuses the index run owns; its failure handler may fail only these. */
+export const COMPANY_DOCUMENT_INDEXING_STATUSES: readonly CompanyDocumentStatus[] =
+  [CompanyDocumentStatus.Parsed, CompanyDocumentStatus.Indexing];
 
 // Pending is left out: a row whose upload the browser abandoned would otherwise
 // tick the checklist.
 /** A document in one of these counts as company context for the Overview checklist. */
 export const COMPANY_CONTEXT_SETUP_DONE_STATUSES: readonly CompanyDocumentStatus[] =
-  [CompanyDocumentStatus.Processing, CompanyDocumentStatus.Parsed];
+  [
+    CompanyDocumentStatus.Processing,
+    CompanyDocumentStatus.Parsed,
+    CompanyDocumentStatus.Indexing,
+    CompanyDocumentStatus.Indexed,
+  ];
 
 /** Ingest errors are truncated before storage, since they can quote document contents. */
 export const COMPANY_DOCUMENT_INGEST_ERROR_LIMIT = 300;
@@ -199,8 +262,10 @@ export const COMPANY_DOCUMENT_STATUS_STAGES: Record<
 > = {
   [CompanyDocumentStatus.Pending]: CompanyDocumentStage.Queued,
   [CompanyDocumentStatus.Processing]: CompanyDocumentStage.Reading,
-  [CompanyDocumentStatus.Parsed]: CompanyDocumentStage.Ready,
+  [CompanyDocumentStatus.Parsed]: CompanyDocumentStage.Indexing,
   [CompanyDocumentStatus.Failed]: CompanyDocumentStage.Unreadable,
+  [CompanyDocumentStatus.Indexing]: CompanyDocumentStage.Indexing,
+  [CompanyDocumentStatus.Indexed]: CompanyDocumentStage.Ready,
 };
 
 /** Display copy for each editor stage. */
@@ -209,6 +274,7 @@ export const COMPANY_DOCUMENT_STAGE_LABELS: Record<CompanyDocumentStage, string>
     [CompanyDocumentStage.Uploading]: "Uploading",
     [CompanyDocumentStage.Queued]: "Queued",
     [CompanyDocumentStage.Reading]: "Reading",
+    [CompanyDocumentStage.Indexing]: "Indexing",
     [CompanyDocumentStage.Ready]: "Ready",
     [CompanyDocumentStage.Unreadable]: "Couldn't read",
     [CompanyDocumentStage.NotUploaded]: "Not uploaded",
@@ -225,13 +291,23 @@ export const COMPANY_DOCUMENT_LIVE_STAGES: readonly CompanyDocumentStage[] = [
 export const COMPANY_DOCUMENT_POLLED_STAGES: readonly CompanyDocumentStage[] = [
   CompanyDocumentStage.Queued,
   CompanyDocumentStage.Reading,
+  CompanyDocumentStage.Indexing,
 ];
 
-/** Stages nothing will move on from, so the processing scene may end. */
+// Indexing counts as settled: the scene is about reading, and indexing a large
+// document on a slow model can take minutes the viewer need not watch.
+/** Stages the processing scene may end on. */
 export const COMPANY_DOCUMENT_SETTLED_STAGES: readonly CompanyDocumentStage[] = [
+  CompanyDocumentStage.Indexing,
   CompanyDocumentStage.Ready,
   CompanyDocumentStage.Unreadable,
   CompanyDocumentStage.NotUploaded,
+];
+
+/** Stages whose text has been read, which the processing scene counts as ready. */
+export const COMPANY_DOCUMENT_READ_STAGES: readonly CompanyDocumentStage[] = [
+  CompanyDocumentStage.Indexing,
+  CompanyDocumentStage.Ready,
 ];
 
 /** Stages that count as a failure in the processing scene's tally. */

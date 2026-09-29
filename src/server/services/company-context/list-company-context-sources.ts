@@ -1,11 +1,16 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
+import { CHUNK_EMBEDDING_VERSION } from "@/lib/constants/chunks";
 import { toCompanyDocumentStatus } from "@/lib/helpers/company-context/to-company-document-status";
 import { toCompanyDocumentType } from "@/lib/helpers/company-context/to-company-document-type";
 import { toCompanySourceKind } from "@/lib/helpers/company-context/to-company-source-kind";
 import { toCompanySourceStatus } from "@/lib/helpers/company-context/to-company-source-status";
 import type { CompanySourceSummary } from "@/lib/types/company-context";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { companyDocument, companySource } from "@/server/db/schema";
+import {
+  companyChunk,
+  companyDocument,
+  companySource,
+} from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -27,6 +32,21 @@ export async function listCompanyContextSources({
   organizationId,
   database = db,
 }: ListCompanyContextSourcesInput): Promise<CompanySourceSummary[]> {
+  const chunkCounts = database
+    .select({
+      documentId: companyChunk.documentId,
+      chunkCount: count().as("chunk_count"),
+    })
+    .from(companyChunk)
+    .where(
+      and(
+        eq(companyChunk.organizationId, organizationId),
+        eq(companyChunk.embeddingVersion, CHUNK_EMBEDDING_VERSION),
+      ),
+    )
+    .groupBy(companyChunk.documentId)
+    .as("chunk_counts");
+
   const [sources, documents] = await Promise.all([
     database
       .select({
@@ -50,8 +70,10 @@ export async function listCompanyContextSources({
         isTruncated: companyDocument.isTruncated,
         createdAt: companyDocument.createdAt,
         parsedAt: companyDocument.parsedAt,
+        chunkCount: chunkCounts.chunkCount,
       })
       .from(companyDocument)
+      .leftJoin(chunkCounts, eq(chunkCounts.documentId, companyDocument.id))
       .where(eq(companyDocument.organizationId, organizationId))
       .orderBy(desc(companyDocument.createdAt)),
   ]);
@@ -66,6 +88,7 @@ export async function listCompanyContextSources({
         ...document,
         status: toCompanyDocumentStatus(document.status),
         documentType: toCompanyDocumentType(document.documentType),
+        chunkCount: document.chunkCount ?? 0,
       })),
   }));
 }

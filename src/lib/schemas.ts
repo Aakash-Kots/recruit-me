@@ -51,6 +51,10 @@ import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
 } from "@/lib/constants/code-review";
+import {
+  COMPANY_CONTEXT_SEARCH_MAX_LIMIT,
+  COMPANY_CONTEXT_SEARCH_QUERY_MAX_CHARS,
+} from "@/lib/constants/company-context";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
@@ -336,6 +340,14 @@ export const companyDocumentTranscriptionSchema = z.object({
 });
 export type CompanyDocumentTranscription = z.infer<
   typeof companyDocumentTranscriptionSchema
+>;
+
+/** One situating line per chunk ordinal, written for a batch of company document chunks. */
+export const companyChunkContextResponseSchema = z.object({
+  lines: z.array(z.object({ ordinal: z.number().int(), line: z.string() })),
+});
+export type CompanyChunkContextResponse = z.infer<
+  typeof companyChunkContextResponseSchema
 >;
 
 // Nullable, never optional: strict outputs mark every property required, so the
@@ -4422,6 +4434,16 @@ export type CompanyDocumentIngestEvent = z.infer<
   typeof companyDocumentIngestEventSchema
 >;
 
+/** Payload for splitting, situating and embedding one company document version. */
+export const companyDocumentIndexEventSchema = z.object({
+  organizationId: z.string(),
+  documentId: z.string(),
+  version: z.number().int(),
+});
+export type CompanyDocumentIndexEvent = z.infer<
+  typeof companyDocumentIndexEventSchema
+>;
+
 /** Payload for decomposing one parsed resume into claims. */
 export const claimsExtractEventSchema = z.object({
   candidateProfileId: z.string(),
@@ -4613,6 +4635,44 @@ export const searchWorkspaceInputSchema = z.object({
     .nullable(),
 });
 export type SearchWorkspaceInput = z.infer<typeof searchWorkspaceInputSchema>;
+
+/** Search the workspace's own company documents for passages to cite. */
+export const searchCompanyContextInputSchema = z.object({
+  query: z.string().trim().min(1).max(COMPANY_CONTEXT_SEARCH_QUERY_MAX_CHARS),
+  documentTypes: z.array(z.enum(CompanyDocumentType)).min(1).nullable(),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(COMPANY_CONTEXT_SEARCH_MAX_LIMIT)
+    .nullable(),
+});
+export type SearchCompanyContextInput = z.infer<
+  typeof searchCompanyContextInputSchema
+>;
+
+// The client re-parses the stored result to link K: keys, so the model-facing
+// shape is a schema rather than a type.
+/** What search_company_context returns to the model, one cited passage per hit. */
+export const companyContextToolResultSchema = z.object({
+  hits: z.array(
+    z.object({
+      key: z.string(),
+      document: z.object({
+        id: z.string(),
+        title: z.string(),
+        uri: z.string().nullable(),
+        type: z.enum(CompanyDocumentType),
+      }),
+      headingPath: z.array(z.string()),
+      text: z.string(),
+    }),
+  ),
+  isRerankApplied: z.boolean(),
+});
+export type CompanyContextToolResult = z.infer<
+  typeof companyContextToolResultSchema
+>;
 
 /** The one assessment a tool reads, re-checked against the workspace on every call. */
 export const copilotAssessmentInputSchema = z.object({

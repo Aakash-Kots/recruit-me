@@ -7,6 +7,7 @@ import {
   CopilotMessageStatus,
 } from "@/lib/enums/copilot";
 import { cn } from "@/lib/helpers/common/cn";
+import { linkCompanyCitations } from "@/lib/helpers/company-context/build-company-citation-links";
 import type {
   CopilotTextMessageView,
   CopilotUserMessageView,
@@ -20,6 +21,8 @@ import { MarkdownContent } from "@/shared-components/markdown-content";
 // Tool rows render folded inside a turn's steps line, never as a message.
 type CopilotMessageProps = {
   message: CopilotUserMessageView | CopilotTextMessageView;
+  /** Company citation keys the turn's searches returned, mapped to where each opens. */
+  citationLinks: ReadonlyMap<string, string>;
 };
 
 type UserMessageProps = {
@@ -28,6 +31,7 @@ type UserMessageProps = {
 
 type AssistantMessageProps = {
   message: CopilotTextMessageView;
+  citationLinks: ReadonlyMap<string, string>;
 };
 
 // /////////////////////////////////////////////
@@ -59,7 +63,7 @@ function UserMessage({ message }: UserMessageProps) {
 // One row per model round: a settled round that streamed no prose renders nothing,
 // so the thread shows no blank gap between tool cards.
 /** One round's Markdown answer, with thinking, streaming and failed affordances. */
-function AssistantMessage({ message }: AssistantMessageProps) {
+function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
   const { text, status } = message;
   const isStreaming = status === CopilotMessageStatus.Streaming;
   const isFailed = status === CopilotMessageStatus.Failed;
@@ -69,7 +73,9 @@ function AssistantMessage({ message }: AssistantMessageProps) {
   return (
     <div className="flex flex-col gap-2">
       {isStreaming && text === "" && <CopilotThinkingIndicator />}
-      {text !== "" && <MarkdownContent content={text} />}
+      {text !== "" && (
+        <MarkdownContent content={linkCompanyCitations(text, citationLinks)} />
+      )}
       {isStreaming && text !== "" && (
         <span className="inline-block h-4 w-2 animate-pulse rounded-sm bg-foreground/60" />
       )}
@@ -90,11 +96,16 @@ function AssistantMessage({ message }: AssistantMessageProps) {
 // /////////////////////////////////////////////
 
 /** One rendered prompt or answer round, dispatched on payload kind. */
-export function CopilotMessage({ message }: CopilotMessageProps) {
+export function CopilotMessage({
+  message,
+  citationLinks,
+}: CopilotMessageProps) {
   switch (message.kind) {
     case CopilotMessagePayloadKind.User:
       return <UserMessage message={message} />;
     case CopilotMessagePayloadKind.Text:
-      return <AssistantMessage message={message} />;
+      return (
+        <AssistantMessage message={message} citationLinks={citationLinks} />
+      );
   }
 }
