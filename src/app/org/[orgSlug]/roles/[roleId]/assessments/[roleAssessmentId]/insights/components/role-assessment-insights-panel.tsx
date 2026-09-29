@@ -7,10 +7,7 @@ import { BriefCohortList } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/
 import { BriefCohortTiles } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-cohort-tiles";
 import { BriefEvalDistributions } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-eval-distributions";
 import { BriefInsightsReveal } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-insights-reveal";
-import {
-  AssessmentListCard,
-  AssessmentListCards,
-} from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
+import { AssessmentListCard } from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { BriefCohortSegment, BriefFunnelOutcome } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
@@ -29,6 +26,7 @@ import type {
 } from "@/lib/types/assessments";
 import { requireWorkspace } from "@/server/organizations";
 import { loadRoleAssessmentInsights } from "@/server/services/roles/load-role-assessment-insights";
+import { AssessmentCardGrid } from "@/shared-components/assessment-card";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { EmptyState } from "@/shared-components/empty-state";
 import { ListBox } from "@/shared-components/list-box";
@@ -65,7 +63,7 @@ function CohortSegmentList({ orgSlug, assessments, emptyMessage }: CohortSegment
   }
 
   return (
-    <AssessmentListCards>
+    <AssessmentCardGrid>
       {assessments.map((assessment) => (
         <AssessmentListCard
           key={assessment.id}
@@ -74,7 +72,7 @@ function CohortSegmentList({ orgSlug, assessments, emptyMessage }: CohortSegment
           hasBriefTitle={false}
         />
       ))}
-    </AssessmentListCards>
+    </AssessmentCardGrid>
   );
 }
 

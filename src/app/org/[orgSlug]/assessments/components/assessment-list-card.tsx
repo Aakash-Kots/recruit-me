@@ -1,5 +1,3 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
 import { AssessmentListTiming } from "@/app/org/[orgSlug]/assessments/components/assessment-list-timing";
 import {
   AssessmentFormat,
@@ -9,7 +7,7 @@ import {
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import { Card } from "@/shadcn-components/card";
+import { AssessmentCard } from "@/shared-components/assessment-card";
 import { AssessmentStatusLabel } from "@/shared-components/assessment-status-label";
 
 // /////////////////////////////////////////////
@@ -21,10 +19,6 @@ type AssessmentListCardProps = {
   assessment: AssessmentSummary;
   /** Off where every card is from the same brief, so the title would only repeat. */
   hasBriefTitle: boolean;
-};
-
-type AssessmentListCardsProps = {
-  children: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -47,37 +41,27 @@ export function AssessmentListCard({
         : `due ${formatCalendarDate(assessment.dueAt)}`;
 
   return (
-    <Link
+    <AssessmentCard
       href={buildOrgAssessmentRoute({
         slug: orgSlug,
         assessmentId: assessment.id,
       })}
-      className="focus-visible:ring-ring/50 cursor-pointer rounded-xl outline-none focus-visible:ring-[3px]"
+      title={assessment.candidateName}
+      status={
+        <AssessmentStatusLabel
+          status={assessment.status}
+          isOverdue={assessment.isOverdue}
+          audience={DashboardAudience.Business}
+        />
+      }
     >
-      <Card className="hover:border-primary/40 h-full gap-1.5 p-4 transition-colors">
-        <div className="flex items-start justify-between gap-3">
-          <span className="min-w-0 truncate text-sm font-semibold">
-            {assessment.candidateName}
-          </span>
-          <AssessmentStatusLabel
-            status={assessment.status}
-            isOverdue={assessment.isOverdue}
-            audience={DashboardAudience.Business}
-          />
-        </div>
-        {hasBriefTitle ? (
-          <span className="truncate text-sm">{assessment.briefTitle}</span>
-        ) : null}
-        {deadline === null ? null : (
-          <span className="text-muted-foreground font-mono text-xs">{deadline}</span>
-        )}
-        {isTimed ? <AssessmentListTiming assessment={assessment} /> : null}
-      </Card>
-    </Link>
+      {hasBriefTitle ? (
+        <span className="truncate text-sm">{assessment.briefTitle}</span>
+      ) : null}
+      {deadline === null ? null : (
+        <span className="text-muted-foreground font-mono text-xs">{deadline}</span>
+      )}
+      {isTimed ? <AssessmentListTiming assessment={assessment} /> : null}
+    </AssessmentCard>
   );
-}
-
-/** The wrapping grid a list of assessment cards sits in. */
-export function AssessmentListCards({ children }: AssessmentListCardsProps) {
-  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }

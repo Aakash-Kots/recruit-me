@@ -3,7 +3,7 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { retryAssessmentProvisioningWork } from "@/app/dashboard/actions";
+import { useCandidateAssessmentActions } from "@/hooks/use-candidate-assessment-actions";
 import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
@@ -12,6 +12,8 @@ import { Button } from "@/shadcn-components/button";
 
 type RetryProvisioningButtonProps = {
   assessmentId: string;
+  /** Runs after the retry was sent, before the route refreshes. */
+  onRetried?: () => void;
 };
 
 // /////////////////////////////////////////////
@@ -24,20 +26,23 @@ type RetryProvisioningButtonProps = {
 /** Re-run repository provisioning for a stuck assessment. */
 export function RetryProvisioningButton({
   assessmentId,
+  onRetried,
 }: RetryProvisioningButtonProps) {
   const router = useRouter();
+  const { retryProvisioning } = useCandidateAssessmentActions();
   const [isRetrying, setIsRetrying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   async function handleRetry() {
     setIsRetrying(true);
     setErrorMessage(null);
-    const result = await retryAssessmentProvisioningWork({ assessmentId });
+    const result = await retryProvisioning({ assessmentId });
     if (!result.ok) {
       setIsRetrying(false);
       setErrorMessage(result.error.message);
       return;
     }
+    onRetried?.();
     router.refresh();
   }
 
@@ -52,7 +57,7 @@ export function RetryProvisioningButton({
         onClick={handleRetry}
       >
         <ArrowClockwise aria-hidden />
-        {isRetrying ? "Retrying…" : "Retry provisioning"}
+        {isRetrying ? "Retrying…" : "Try again"}
       </Button>
       {errorMessage === null ? null : (
         <span className="text-destructive text-xs">{errorMessage}</span>

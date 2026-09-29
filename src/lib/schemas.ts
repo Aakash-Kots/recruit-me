@@ -120,6 +120,9 @@ import {
   RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentProvisioningOutcome,
+  AssessmentProvisioningStep,
+  AssessmentProvisioningStreamEvent,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
@@ -2044,6 +2047,39 @@ export const completeAssessmentSchema = z.object({
   assessmentId: z.string().min(1),
 });
 export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
+
+// Only the plan and where the run is in it: the copy each step is shown with
+// lives in ASSESSMENT_PROVISIONING_STEP_COPY, so no GitHub text reaches the page.
+/** A provisioning run's live progress, as the workflow reports it. */
+export const assessmentProvisioningProgressSchema = z.object({
+  /** Every step this run takes, in order; a templated repository skips the brief. */
+  steps: z.array(z.enum(AssessmentProvisioningStep)),
+  activeStep: z.enum(AssessmentProvisioningStep),
+  outcome: z.enum(AssessmentProvisioningOutcome),
+  /** Zero-based; above zero, the active step failed before and is being tried again. */
+  attempt: z.number().int().nonnegative(),
+  startedAt: z.iso.datetime(),
+});
+export type AssessmentProvisioningProgress = z.infer<
+  typeof assessmentProvisioningProgressSchema
+>;
+
+/** One frame of an assessment's provisioning progress stream. */
+export const assessmentProvisioningStreamMessageSchema = z.discriminatedUnion(
+  "event",
+  [
+    z.object({
+      event: z.literal(AssessmentProvisioningStreamEvent.Progress),
+      progress: assessmentProvisioningProgressSchema,
+    }),
+    z.object({
+      event: z.literal(AssessmentProvisioningStreamEvent.Settled),
+    }),
+  ],
+);
+export type AssessmentProvisioningStreamMessage = z.infer<
+  typeof assessmentProvisioningStreamMessageSchema
+>;
 
 // /////////////////////////////////////////////
 /* Assessment evals */

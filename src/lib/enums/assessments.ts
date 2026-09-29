@@ -131,6 +131,15 @@ export enum AssessmentSetupStep {
   Review = "review",
 }
 
+// TS-only: Brief and Terms are client state before Accept; SetUp is only ever
+// shown as what comes next, since after Accept the server status takes over.
+/** The steps a candidate walks from an invitation to starting the work. */
+export enum AssessmentInvitationStep {
+  Brief = "brief",
+  Terms = "terms",
+  SetUp = "set_up",
+}
+
 // TS-only: creating walks a name step first; editing saves from any step.
 /** Whether the assessment setup flow is creating a new assessment or editing one. */
 export enum AssessmentSetupMode {
@@ -239,11 +248,23 @@ export enum AssessmentCountdownStage {
   TimeUp = "time_up",
 }
 
-/** Where a candidate's Submit stands: idle, saving the recording's last segments, or submitting. */
+/** Where a candidate's Submit stands: idle, saving the recording's last segments, submitting, or accepted. */
 export enum SubmitAssessmentPhase {
   Idle = "idle",
   SavingRecording = "saving_recording",
   Submitting = "submitting",
+  /** The server took the submission; the scene plays its delivered beat before the page refreshes. */
+  Submitted = "submitted",
+}
+
+// TS-only: the scripted beats of the submission scene, never stored.
+/** The beats the submission scene plays through, in order, while the candidate's work is submitted. */
+export enum AssessmentSubmissionBeat {
+  SavingRecording = "saving_recording",
+  Gathering = "gathering",
+  Sealing = "sealing",
+  Sending = "sending",
+  Delivered = "delivered",
 }
 
 // TS-only: derived from an assessment's status, never stored.
@@ -377,4 +398,48 @@ export enum BriefAutosaveStatus {
 export enum BriefRepositorySource {
   Blank = "blank",
   Template = "template",
+}
+
+// TS-only: live progress kept in Redis for the setup screen, never persisted.
+/** The steps of provisioning an assessment repository, in the order they run. */
+export enum AssessmentProvisioningStep {
+  CreatingRepository = "creating_repository",
+  WritingBrief = "writing_brief",
+  WritingCaptureSettings = "writing_capture_settings",
+  InvitingCandidate = "inviting_candidate",
+  Finishing = "finishing",
+}
+
+// TS-only: how a provisioning run stands, as its live progress reports it.
+/** Whether a provisioning run is still going, finished, or gave up. */
+export enum AssessmentProvisioningOutcome {
+  Running = "running",
+  Succeeded = "succeeded",
+  Failed = "failed",
+}
+
+// TS-only: the SSE event names of the provisioning progress stream.
+/** What a provisioning progress stream frame carries. */
+export enum AssessmentProvisioningStreamEvent {
+  /** The run's latest step, sent each time it changes. */
+  Progress = "progress",
+  /** The assessment left the setting-up state, so the page should re-read it. */
+  Settled = "settled",
+}
+
+// TS-only: where the setup screen's subscription to the progress stream stands.
+/** Whether the setup screen is still listening, was told the run settled, or gave up waiting. */
+export enum AssessmentProvisioningStreamState {
+  Open = "open",
+  Settled = "settled",
+  Stalled = "stalled",
+}
+
+// TS-only: how one step reads on the repository setup screen.
+/** Whether a provisioning step is behind, underway, stuck, or still to come on the setup screen. */
+export enum AssessmentProvisioningStepState {
+  Done = "done",
+  Active = "active",
+  Stalled = "stalled",
+  Pending = "pending",
 }

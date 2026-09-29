@@ -1,14 +1,10 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
-import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
 import { AssessmentRecordingSession } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-recording-session";
-import { AssessmentStartScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-start-screen";
-import { FollowUpAcceptanceNotice } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/follow-up-acceptance-notice";
+import { CandidateAssessmentScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-assessment-screen";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import {
   AssessmentEnvironment,
-  AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -23,8 +19,6 @@ import { requireUser } from "@/server/auth";
 import { loadCandidateAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { loadCandidateAssessment } from "@/server/services/assessments/load-assessment";
 import { loadHarnessActivity } from "@/server/services/harness/load-harness-activity";
-import { AssessmentVisibilityDisclosure } from "@/shared-components/assessment-visibility-disclosure";
-import { MarkdownContent } from "@/shared-components/markdown-content";
 import { RefreshAtInstant } from "@/shared-components/refresh-at-instant";
 
 // /////////////////////////////////////////////
@@ -45,83 +39,13 @@ type CandidateAssessmentBodyProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** The screen for the assessment's status. */
+// Invited and ready rows are neither mirrored nor connectable, so they read nothing more.
+/** Reads what the working screen needs, then shows the screen for the status. */
 async function CandidateAssessmentBody({
   userId,
   detail,
   serverNow,
 }: CandidateAssessmentBodyProps): Promise<ReactNode> {
-  if (detail.status === AssessmentStatus.Invited) {
-    return (
-      <AssessmentAcceptance
-        assessmentId={detail.id}
-        workspaceName={detail.workspaceName}
-        briefTitle={detail.briefTitle}
-        expectedHours={detail.expectedHours}
-        deadlineDays={detail.deadlineDays}
-        timedFormat={
-          detail.format === AssessmentFormat.Timed &&
-          detail.timeLimitMinutes !== null
-            ? {
-                timeLimitMinutes: detail.timeLimitMinutes,
-                startWindowHours: detail.startWindowHours,
-              }
-            : null
-        }
-        invitationExpiresAt={detail.invitationExpiresAt}
-        dueAt={detail.dueAt}
-        displayTimeZone={detail.displayTimeZone}
-        hasLinkedGithub={detail.hasLinkedGithub}
-        environment={detail.environment}
-        aiKeyProviders={detail.aiKeyProviders}
-        briefBody={
-          detail.briefBody.trim() === "" ? null : (
-            <MarkdownContent content={detail.briefBody} />
-          )
-        }
-        disclosure={
-          <AssessmentVisibilityDisclosure
-            workspaceName={detail.workspaceName}
-            disclosure={detail.disclosure}
-          />
-        }
-        recordingConsent={detail.recordingConsent}
-        followUpNotice={
-          detail.pinnedFollowUp === null ||
-          detail.followUpDisclosure === null ? null : (
-            <FollowUpAcceptanceNotice
-              workspaceName={detail.workspaceName}
-              pinnedFollowUp={detail.pinnedFollowUp}
-              disclosure={detail.followUpDisclosure}
-            />
-          )
-        }
-      />
-    );
-  }
-
-  // A ready row is always timed; the limit check only narrows the type.
-  if (
-    detail.status === AssessmentStatus.Ready &&
-    detail.timeLimitMinutes !== null
-  ) {
-    return (
-      <AssessmentStartScreen
-        assessmentId={detail.id}
-        workspaceName={detail.workspaceName}
-        briefTitle={detail.briefTitle}
-        isOverdue={detail.isOverdue}
-        timeLimitMinutes={detail.timeLimitMinutes}
-        startBy={detail.startBy}
-        displayTimeZone={detail.displayTimeZone}
-        environment={detail.environment}
-        aiKeyProviders={detail.aiKeyProviders}
-        repository={detail.repository}
-        startEligibility={detail.startEligibility}
-      />
-    );
-  }
-
   // Nothing has been read from the repository before work starts, so the mirror
   // is absent rather than a card full of dashes.
   const dashboard: AssessmentDashboard | null =
@@ -141,7 +65,7 @@ async function CandidateAssessmentBody({
       : null;
 
   return (
-    <AssessmentProgress
+    <CandidateAssessmentScreen
       detail={detail}
       dashboard={dashboard}
       harnessActivity={harnessActivity}

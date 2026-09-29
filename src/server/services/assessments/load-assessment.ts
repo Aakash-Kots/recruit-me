@@ -288,6 +288,7 @@ export async function loadCandidateAssessment({
       ? resolveRecordingConsent(row.recordingConsentVersion)
       : null,
     hasLinkedGithub: linked !== undefined,
+    hasProvisioningFailed: row.provisioningError !== null,
     submissionHeadSha: row.submissionHeadSha,
     repository: repository ? toAssessmentRepositoryView(repository) : null,
     pinnedFollowUp,
