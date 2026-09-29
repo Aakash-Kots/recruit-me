@@ -99,3 +99,12 @@ export enum RecordingObservationResolution {
   Medium = "medium",
   High = "high",
 }
+
+// Mirrors the `recording_observation_scope` pgEnum in schema.ts.
+/** What one stored recording observation row holds. */
+export enum RecordingObservationScope {
+  /** One window's steps, decisions and notes. */
+  Window = "window",
+  /** The whole recording's phase timeline, rolled up from the window rows. */
+  Timeline = "timeline",
+}

@@ -45,6 +45,8 @@ export enum AssessmentRecordingSegmentStatus {
 /** Which version of the recording consent a candidate agreed to at accept. */
 export enum AssessmentRecordingConsentVersion {
   V1 = 1,
+  /** Adds that an AI model provided by Google analyses the recording. */
+  V2 = 2,
 }
 
 /** Where the browser's segmented recorder stands. */

@@ -9,6 +9,7 @@ export enum AssessmentEval {
   AiCollaboration = "ai_collaboration",
   EngineeringProcess = "engineering_process",
   Runnability = "runnability",
+  ObservedWorkflow = "observed_workflow",
 }
 
 // Mirrors the `assessment_eval_run_status` pgEnum in schema.ts.
@@ -50,6 +51,15 @@ export enum AiCollaborationDimension {
   SteeringAndRecovery = "steering_and_recovery",
 }
 
+// TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
+/** One dimension the observed-workflow eval grades the screen recording on. */
+export enum ObservedWorkflowDimension {
+  AgentOversight = "agent_oversight",
+  VerificationInPractice = "verification_in_practice",
+  ResearchAndOrientation = "research_and_orientation",
+  FocusAndRecovery = "focus_and_recovery",
+}
+
 // Mirrors the `ai_collaboration_digest_scope` pgEnum in schema.ts.
 /** What one stored AI-collaboration digest condenses. */
 export enum AiCollaborationDigestScope {
@@ -82,6 +92,11 @@ export enum AssessmentEvalSettleReason {
   NoCandidateCommits = "no_candidate_commits",
   LocalEnvironment = "local_environment",
   NoCapturedPrompts = "no_captured_prompts",
+  NoRecording = "no_recording",
+  RecordingConsentPredatesAnalysis = "recording_consent_predates_analysis",
+  FootageDeleted = "footage_deleted",
+  LowRecordingCoverage = "low_recording_coverage",
+  NoObservableFootage = "no_observable_footage",
 }
 
 // TS-only: a verification outcome fed back to the agent on a retry, never stored.
@@ -102,10 +117,12 @@ export enum CodeLineCitationRejection {
 
 // TS-only: eval-scoped evidence kinds beside `ReasoningEvidenceKind`, which the
 // reasoning graph, copilot and graph UI read and so must not widen.
-/** A kind of evidence only an eval cites: a pull request or an assessment milestone. */
+/** A kind of evidence only an eval cites: a pull request, an assessment milestone or a recording moment. */
 export enum EvalEvidenceKind {
   PullRequest = "pull_request",
   Milestone = "milestone",
+  /** One observed moment of a screen-recording window, keyed `O:<window>.<index>`. */
+  RecordingMoment = "recording_moment",
 }
 
 // TS-only: the body of a `T:` evidence key. Completed and closed come after
@@ -160,6 +177,8 @@ export enum EvalCitationKind {
   Commit = "commit",
   PullRequest = "pull_request",
   Milestone = "milestone",
+  /** A moment the observed-workflow eval saw in the screen recording. */
+  RecordingMoment = "recording_moment",
   /** A key that no longer names evidence of this assessment. */
   Unresolved = "unresolved",
 }
