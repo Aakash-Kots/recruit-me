@@ -45,6 +45,7 @@ export enum OrgSection {
 export enum OrgSettingsTab {
   Members = "members",
   Github = "github",
+  CompanyContext = "company-context",
 }
 
 /** Why an item sits in the workspace overview's "Needs your attention" list. */
@@ -59,6 +60,7 @@ export enum OverviewSetupStepKey {
   AddAssessment = "add_assessment",
   ConnectGithub = "connect_github",
   SendAssessment = "send_assessment",
+  AddCompanyContext = "add_company_context",
 }
 
 /** Where one getting-started step stands for the viewer. */

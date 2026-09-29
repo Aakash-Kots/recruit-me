@@ -1,4 +1,5 @@
-import { and, eq, exists, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, sql, type SQL } from "drizzle-orm";
+import { COMPANY_CONTEXT_SETUP_DONE_STATUSES } from "@/lib/constants/company-context";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { GithubInstallationStatus } from "@/lib/enums/github-app";
 import { toWorkspaceMilestones } from "@/lib/helpers/onboarding/to-workspace-milestones";
@@ -6,6 +7,7 @@ import type { WorkspaceSetupProgress } from "@/lib/types/onboarding";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
+  companyDocument,
   organization,
   role,
   roleAssessment,
@@ -36,7 +38,7 @@ function toBooleanColumn(condition: SQL): SQL<boolean> {
 // Runs on every workspace page through the layout, so each fact is an indexed
 // `exists` probe in one round trip rather than a list. Ungated: milestones are
 // facts about the workspace, and the layout has already proved membership.
-/** Which setup milestones the workspace has reached, and whether GitHub is connected. */
+/** Which setup milestones the workspace has reached, and whether GitHub and company context are in. */
 export async function findWorkspaceSetupProgress({
   organizationId,
   database = db,
@@ -80,6 +82,22 @@ export async function findWorkspaceSetupProgress({
               .limit(1),
           ),
         ),
+        hasCompanyContext: toBooleanColumn(
+          exists(
+            database
+              .select({ id: companyDocument.id })
+              .from(companyDocument)
+              .where(
+                and(
+                  eq(companyDocument.organizationId, organizationId),
+                  inArray(companyDocument.status, [
+                    ...COMPANY_CONTEXT_SETUP_DONE_STATUSES,
+                  ]),
+                ),
+              )
+              .limit(1),
+          ),
+        ),
       })
       .from(organization)
       .where(eq(organization.id, organizationId)),
@@ -91,5 +109,6 @@ export async function findWorkspaceSetupProgress({
       flags === undefined ? [] : toWorkspaceMilestones(flags),
     isGithubConnected:
       githubInstallation?.status === GithubInstallationStatus.Active,
+    hasCompanyContext: flags?.hasCompanyContext ?? false,
   };
 }

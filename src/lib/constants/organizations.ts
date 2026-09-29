@@ -18,6 +18,7 @@ export const ORGANIZATION_RESERVED_SLUGS: readonly string[] = [
   "new",
   "join",
   "invitations",
+  "onboarding",
   "api",
   "settings",
   "members",

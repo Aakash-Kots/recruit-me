@@ -72,3 +72,7 @@ export const INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED =
 /** Fired per pending eval run, and again on every re-run, to judge it. */
 export const INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED =
   "assessment/eval-run.requested";
+
+/** Fired once per confirmed upload, to normalize and version it. */
+export const INNGEST_EVENT_COMPANY_DOCUMENT_INGEST =
+  "company-context/document.ingest";

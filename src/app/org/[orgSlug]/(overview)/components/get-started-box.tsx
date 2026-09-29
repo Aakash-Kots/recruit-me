@@ -108,6 +108,12 @@ const SETUP_STEP_COPY: Record<OverviewSetupStepKey, SetupStepCopy> = {
       "Find someone in search and send them the assessment. Their progress shows up here.",
     lockedHint: "Needs a published assessment and GitHub",
   },
+  [OverviewSetupStepKey.AddCompanyContext]: {
+    title: "Add company context",
+    description:
+      "Handbooks, engineering docs and roadmaps ground the copilot and your briefs.",
+    lockedHint: null,
+  },
 };
 
 // /////////////////////////////////////////////
@@ -131,6 +137,8 @@ function buildSetupHeadline({
       return `Let's connect ${organizationName} to GitHub`;
     case OverviewSetupStepKey.SendAssessment:
       return `Let's find a candidate for ${roleName}`;
+    case OverviewSetupStepKey.AddCompanyContext:
+      return `Let's teach recruit-me about ${organizationName}`;
     case OverviewSetupStepKey.CreateRole:
     case undefined:
       return `Let's get ${organizationName} hiring`;
@@ -260,6 +268,20 @@ function StepAction({ step, targets }: SetupStepPartProps) {
         <Button asChild variant={variant} size={size} className="cursor-pointer">
           <Link href={buildOrgRoute({ slug: orgSlug, section: OrgSection.Search })}>
             Find candidates
+          </Link>
+        </Button>
+      );
+    case OverviewSetupStepKey.AddCompanyContext:
+      return (
+        <Button asChild variant={variant} size={size} className="cursor-pointer">
+          <Link
+            href={buildOrgTabRoute({
+              slug: orgSlug,
+              section: OrgSection.Settings,
+              tab: OrgSettingsTab.CompanyContext,
+            })}
+          >
+            Add documents
           </Link>
         </Button>
       );

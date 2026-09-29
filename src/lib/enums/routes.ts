@@ -30,6 +30,8 @@ export enum AppRoute {
   OrgJoin = "/org/join",
   /** Prefix of email-bound invitation pages, keyed by the invitation id. */
   OrgInvitations = "/org/invitations",
+  /** Prefix of a new workspace's full-screen setup steps, keyed by slug then step. */
+  OrgOnboarding = "/org/onboarding",
   // Platform staff, not workspace members. The cookie gate below only proves a
   // session; requirePlatformAdmin in the layout is the authorization.
   /** Platform-admin area, invisible to everyone without the admin role. */

@@ -16,6 +16,7 @@ import { readOpenRouterUsage } from "@/lib/helpers/ai/read-openrouter-usage";
 import { toStrictJsonSchema } from "@/lib/helpers/ai/to-strict-json-schema";
 import type {
   CompletionMessage,
+  OpenRouterProviderPreferences,
   StructuredCompletionInput,
   StructuredCompletionResult,
 } from "@/lib/types/ai";
@@ -35,7 +36,7 @@ type SchemaParseOutcome<TResult> =
 type OpenRouterCompletionBody =
   OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
     reasoning?: { effort: ReasoningEffort };
-    provider?: typeof OPENROUTER_PROVIDER_PREFERENCES;
+    provider?: OpenRouterProviderPreferences;
     usage: { include: boolean };
   };
 
@@ -256,7 +257,7 @@ export async function createStructuredCompletion<TResult>(
         },
       },
       reasoning: { effort: input.reasoningEffort },
-      provider: OPENROUTER_PROVIDER_PREFERENCES,
+      provider: input.provider ?? OPENROUTER_PROVIDER_PREFERENCES,
       // Without this OpenRouter reports neither cost nor cached-token counts, so
       // the ledger records a call it cannot price and a cache it cannot see.
       usage: { include: true },

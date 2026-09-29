@@ -22,7 +22,7 @@ type SettingsLayoutProps = {
 
 // Members can only see the Members tab, and a strip of one tab is noise, so
 // they get the header alone.
-/** The Settings header and its General · Members · GitHub tabs. */
+/** The Settings header and its General · Members · GitHub · Company context tabs. */
 export default async function SettingsLayout({
   children,
   params,
@@ -55,6 +55,15 @@ export default async function SettingsLayout({
             slug,
             section: OrgSection.Settings,
             tab: OrgSettingsTab.Github,
+          }),
+          count: null,
+        },
+        {
+          label: "Company context",
+          href: buildOrgTabRoute({
+            slug,
+            section: OrgSection.Settings,
+            tab: OrgSettingsTab.CompanyContext,
           }),
           count: null,
         },

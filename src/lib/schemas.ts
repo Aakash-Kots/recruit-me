@@ -112,6 +112,10 @@ import {
 import { ChunkType } from "@/lib/enums/chunks";
 import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import {
+  CompanyDocumentType,
+  CompanySourceKind,
+} from "@/lib/enums/company-context";
+import {
   ClaudeHookEventName,
   HarnessHookTransport,
   HarnessTokenPurpose,
@@ -272,6 +276,66 @@ export const resumeUploadConfirmationSchema = z.object({
 });
 export type ResumeUploadConfirmation = z.infer<
   typeof resumeUploadConfirmationSchema
+>;
+
+// /////////////////////////////////////////////
+/* Company context */
+// /////////////////////////////////////////////
+
+/** What a company source ingests, validated per kind; auth lives on a connection, never here. */
+export const companySourceConfigSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal(CompanySourceKind.Upload) }),
+]);
+export type CompanySourceConfig = z.infer<typeof companySourceConfigSchema>;
+
+/** Where a pull source's sync left off; opaque to everything but its adapter. */
+export const companySourceSyncCursorSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.null()]),
+);
+export type SourceSyncCursor = z.infer<typeof companySourceSyncCursorSchema>;
+
+/** Metadata a manager declares to be handed a signed company-document upload URL. */
+export const companyDocumentUploadRequestSchema = z.object({
+  organizationId: z.string().min(1),
+  originalFilename: z.string().trim().min(1, "Choose a file").max(255),
+  contentType: z.string(),
+  byteSize: z.number().int().positive(),
+});
+export type CompanyDocumentUploadRequest = z.infer<
+  typeof companyDocumentUploadRequestSchema
+>;
+
+/** Identifies one company document inside a workspace. */
+export const companyDocumentIdSchema = z.object({
+  organizationId: z.string().min(1),
+  documentId: z.string().min(1),
+});
+export type CompanyDocumentIdInput = z.infer<typeof companyDocumentIdSchema>;
+
+/** Identifies one company source inside a workspace. */
+export const companySourceIdSchema = z.object({
+  organizationId: z.string().min(1),
+  sourceId: z.string().min(1),
+});
+export type CompanySourceIdInput = z.infer<typeof companySourceIdSchema>;
+
+/** Re-labels one company document's type. */
+export const companyDocumentTypeUpdateSchema = z.object({
+  organizationId: z.string().min(1),
+  documentId: z.string().min(1),
+  documentType: z.enum(CompanyDocumentType),
+});
+export type CompanyDocumentTypeUpdate = z.infer<
+  typeof companyDocumentTypeUpdateSchema
+>;
+
+/** A scanned company document read into markdown by the multimodal parser. */
+export const companyDocumentTranscriptionSchema = z.object({
+  markdown: z.string(),
+});
+export type CompanyDocumentTranscription = z.infer<
+  typeof companyDocumentTranscriptionSchema
 >;
 
 // Nullable, never optional: strict outputs mark every property required, so the
@@ -4338,6 +4402,16 @@ export const resumeParseEventSchema = z.object({
   resumeId: z.string(),
 });
 export type ResumeParseEvent = z.infer<typeof resumeParseEventSchema>;
+
+/** Payload for normalizing one company document into versioned markdown. */
+export const companyDocumentIngestEventSchema = z.object({
+  organizationId: z.string(),
+  sourceId: z.string(),
+  documentId: z.string(),
+});
+export type CompanyDocumentIngestEvent = z.infer<
+  typeof companyDocumentIngestEventSchema
+>;
 
 /** Payload for decomposing one parsed resume into claims. */
 export const claimsExtractEventSchema = z.object({

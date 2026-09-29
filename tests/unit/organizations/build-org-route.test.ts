@@ -5,12 +5,14 @@ import {
   RoleAssessmentSettingsOrigin,
   RoleAssessmentView,
 } from "@/lib/enums/assessments";
+import { OrgOnboardingStep } from "@/lib/enums/onboarding";
 import { RoleView } from "@/lib/enums/roles";
 import {
   buildOrgCandidateRoute,
   buildOrgInvitationRoute,
   buildOrgJoinRoute,
   buildOrgNewRoleAssessmentRoute,
+  buildOrgOnboardingRoute,
   buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
   buildOrgRoleAssessmentSettingsRoute,
@@ -137,6 +139,17 @@ describe("buildOrgCandidateRoute", () => {
 describe("buildOrgJoinRoute", () => {
   test("escapes the token so it survives as one segment", () => {
     expect(buildOrgJoinRoute({ token: "a/b c" })).toBe("/org/join/a%2Fb%20c");
+  });
+});
+
+describe("buildOrgOnboardingRoute", () => {
+  test("places the step after the escaped slug under the onboarding prefix", () => {
+    expect(
+      buildOrgOnboardingRoute({
+        slug: "a b",
+        step: OrgOnboardingStep.CompanyContext,
+      }),
+    ).toBe("/org/onboarding/a%20b/company-context");
   });
 });
 

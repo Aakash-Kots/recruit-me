@@ -9,6 +9,10 @@ import type {
   ReasoningEffort,
   ToolCompletionEventKind,
 } from "@/lib/enums/ai";
+import type {
+  OPENROUTER_FREE_PROVIDER_PREFERENCES,
+  OPENROUTER_PROVIDER_PREFERENCES,
+} from "@/lib/constants/openrouter";
 import type { DecisionChoiceAnswer } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -37,6 +41,11 @@ export type OpenRouterPlugin = {
   pdf?: { engine: OpenRouterPdfEngine };
 };
 
+/** A routing block OpenRouter accepts as `provider`; never built inline. */
+export type OpenRouterProviderPreferences =
+  | typeof OPENROUTER_PROVIDER_PREFERENCES
+  | typeof OPENROUTER_FREE_PROVIDER_PREFERENCES;
+
 /** Everything one schema-validated completion call needs. */
 export type StructuredCompletionInput<TResult> = {
   model: string;
@@ -48,6 +57,8 @@ export type StructuredCompletionInput<TResult> = {
   /** Which pipeline stage this call is for, so its spend is attributable. */
   stage: LlmCallStage;
   plugins?: readonly OpenRouterPlugin[];
+  /** The stage fallback's routing block; the ZDR block unless the stage opts into free endpoints. */
+  provider?: OpenRouterProviderPreferences;
   /** Tighter than the client ceiling, for a stage someone is sitting and waiting on. */
   timeoutMs?: number;
   // Without this the request outlives its caller: a closed tab aborts the
