@@ -4,6 +4,7 @@ import { Warning, X } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { addWorkspaceRoleAssessment, updateWorkspaceRoleAssessment } from "@/app/org/[orgSlug]/actions";
+import { AssessmentAiKeyFields } from "@/app/org/[orgSlug]/components/assessment-ai-key-fields";
 import { AssessmentEnvironmentFields } from "@/app/org/[orgSlug]/components/assessment-environment-fields";
 import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-eval-fields";
 import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessment-follow-up-fields";
@@ -18,6 +19,7 @@ import {
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
+import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentFormat, AssessmentSetupMode, AssessmentSetupStep } from "@/lib/enums/assessments";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { StatusTone } from "@/lib/enums/status";
@@ -63,6 +65,8 @@ type AssessmentSetupWizardProps =
       roleId: string;
       /** Where the close button goes. */
       cancelHref: string;
+      heldAiKeyProviders: readonly AiKeyProvider[];
+      aiKeySettingsHref: string;
     }
   | {
       mode: AssessmentSetupMode.Edit;
@@ -71,6 +75,8 @@ type AssessmentSetupWizardProps =
       initialStep: AssessmentSetupStep;
       /** Where saving and the close button go. */
       returnHref: string;
+      heldAiKeyProviders: readonly AiKeyProvider[];
+      aiKeySettingsHref: string;
     };
 
 type StepCopy = {
@@ -93,6 +99,8 @@ type SetupStepBodyProps = {
   draft: RoleAssessmentSettingsDraft;
   title: string;
   savedFormat: AssessmentFormat | null;
+  heldAiKeyProviders: readonly AiKeyProvider[];
+  aiKeySettingsHref: string;
   onDraftChange: (next: RoleAssessmentSettingsDraft) => void;
   onTitleChange: (next: string) => void;
   onFormatPick: (next: RoleAssessmentSettingsDraft) => void;
@@ -143,6 +151,12 @@ const EVALS_STEP_COPY: StepCopy = {
   description: "Evals run on every submission. All are on unless you switch one off.",
 };
 
+const AI_KEYS_STEP_COPY: StepCopy = {
+  title: "Give them an AI key?",
+  description:
+    "Candidates get one key that spends on the workspace's provider keys. It stops at the deadline, on submission, or when the budget runs out.",
+};
+
 const FOLLOW_UP_STEP_COPY: StepCopy = {
   title: "Add a recorded follow-up?",
   description:
@@ -181,6 +195,8 @@ function describeStepCopy({ mode, step, format }: StepCopyInput): StepCopy {
       return ENVIRONMENT_STEP_COPY;
     case AssessmentSetupStep.Evals:
       return EVALS_STEP_COPY;
+    case AssessmentSetupStep.AiKeys:
+      return AI_KEYS_STEP_COPY;
     case AssessmentSetupStep.FollowUp:
       return FOLLOW_UP_STEP_COPY;
     case AssessmentSetupStep.Review:
@@ -211,6 +227,8 @@ function SetupStepBody({
   draft,
   title,
   savedFormat,
+  heldAiKeyProviders,
+  aiKeySettingsHref,
   onDraftChange,
   onTitleChange,
   onFormatPick,
@@ -235,6 +253,15 @@ function SetupStepBody({
       break;
     case AssessmentSetupStep.Evals:
       fields = <AssessmentEvalFields {...fieldProps} />;
+      break;
+    case AssessmentSetupStep.AiKeys:
+      fields = (
+        <AssessmentAiKeyFields
+          {...fieldProps}
+          heldAiKeyProviders={heldAiKeyProviders}
+          settingsHref={aiKeySettingsHref}
+        />
+      );
       break;
     case AssessmentSetupStep.FollowUp:
       fields = <AssessmentFollowUpFields {...fieldProps} />;
@@ -520,6 +547,8 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
             draft={draft}
             title={title}
             savedFormat={isCreate ? null : props.roleAssessment.settings.format}
+            heldAiKeyProviders={props.heldAiKeyProviders}
+            aiKeySettingsHref={props.aiKeySettingsHref}
             onDraftChange={setDraft}
             onTitleChange={setTitle}
             onFormatPick={handleFormatPick}

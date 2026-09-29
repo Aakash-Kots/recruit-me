@@ -10,7 +10,9 @@ import {
   startTimedAssessment,
 } from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
+import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
+import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { RecordingSetupMode } from "@/lib/enums/assessment-recordings";
 import {
   type AssessmentEnvironment,
@@ -54,6 +56,7 @@ type AssessmentStartScreenProps = {
   startBy: Date | null;
   displayTimeZone: string;
   environment: AssessmentEnvironment;
+  aiKeyProviders: AiKeyProvider[];
   repository: AssessmentRepositoryView | null;
   startEligibility: AssessmentStartEligibility;
 };
@@ -63,6 +66,7 @@ type StartFactsProps = {
   startBy: Date | null;
   displayTimeZone: string;
   environment: AssessmentEnvironment;
+  aiKeyProviders: AiKeyProvider[];
   defaultBranch: string | null;
 };
 
@@ -92,6 +96,7 @@ function StartFacts({
   startBy,
   displayTimeZone,
   environment,
+  aiKeyProviders,
   defaultBranch,
 }: StartFactsProps) {
   return (
@@ -109,6 +114,16 @@ function StartFacts({
         )}
         <dt className="text-muted-foreground">Where you work</dt>
         <dd>{ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS[environment]}</dd>
+        {aiKeyProviders.length === 0 ? null : (
+          <>
+            <dt className="text-muted-foreground">AI key</dt>
+            <dd>
+              Provided for{" "}
+              {aiKeyProviders.map((provider) => AI_KEY_PROVIDER_LABELS[provider]).join(", ")}{" "}
+              once you start
+            </dd>
+          </>
+        )}
       </dl>
       <ul className="text-muted-foreground flex list-disc flex-col gap-1 pl-5 text-sm text-pretty">
         <li>The clock can&apos;t be paused or restarted once you start.</li>
@@ -282,6 +297,7 @@ export function AssessmentStartScreen({
   startBy,
   displayTimeZone,
   environment,
+  aiKeyProviders,
   repository,
   startEligibility,
 }: AssessmentStartScreenProps) {
@@ -324,6 +340,7 @@ export function AssessmentStartScreen({
               startBy={startBy}
               displayTimeZone={displayTimeZone}
               environment={environment}
+              aiKeyProviders={aiKeyProviders}
               defaultBranch={repository?.defaultBranch ?? null}
             />
           </CardContent>

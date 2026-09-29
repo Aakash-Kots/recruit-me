@@ -1,6 +1,6 @@
 "use client";
 
-import { GithubLogo, RecordIcon, Sparkle, Warning } from "@phosphor-icons/react";
+import { GithubLogo, Key, RecordIcon, Sparkle, Warning } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,7 +8,9 @@ import {
   acceptAssessmentInvitation,
   declineAssessmentInvitation,
 } from "@/app/dashboard/actions";
+import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_CONNECTED_TOOLS_NOTICE } from "@/lib/constants/assessments";
+import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import { describeTimedFormat } from "@/lib/helpers/assessments/describe-timed-format";
@@ -43,6 +45,8 @@ type AssessmentAcceptanceProps = {
   hasLinkedGithub: boolean;
   /** Where the work happens, so the acceptance screen names the tooling it needs. */
   environment: AssessmentEnvironment;
+  /** The providers the workspace pays for model calls on; empty when it pays for none. */
+  aiKeyProviders: AiKeyProvider[];
   /** The brief prose, rendered on the server so the parser stays off the client. */
   briefBody: React.ReactNode;
   /** The resolved visibility disclosure, rendered on the server. */
@@ -55,6 +59,11 @@ type AssessmentAcceptanceProps = {
 
 type EnvironmentNoticeProps = {
   environment: AssessmentEnvironment;
+};
+
+type AiKeyNoticeProps = {
+  workspaceName: string;
+  aiKeyProviders: AiKeyProvider[];
 };
 
 type RecordingConsentNoticeProps = {
@@ -94,6 +103,22 @@ function EnvironmentNotice({ environment }: EnvironmentNoticeProps) {
         </Alert>
       );
   }
+}
+
+/** Names the providers the workspace gives the candidate a paid key for. */
+function AiKeyNotice({ workspaceName, aiKeyProviders }: AiKeyNoticeProps) {
+  if (aiKeyProviders.length === 0) return null;
+
+  return (
+    <Alert>
+      <Key />
+      <AlertDescription>
+        {workspaceName} provides an AI key for{" "}
+        {aiKeyProviders.map((provider) => AI_KEY_PROVIDER_LABELS[provider]).join(", ")} once
+        you start. It works until the deadline, within a spending budget.
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 /** What a recorded timed assessment captures and who sees it. */
@@ -138,6 +163,7 @@ export function AssessmentAcceptance({
   displayTimeZone,
   hasLinkedGithub,
   environment,
+  aiKeyProviders,
   briefBody,
   disclosure,
   recordingConsent,
@@ -229,6 +255,8 @@ export function AssessmentAcceptance({
       {followUpNotice}
 
       <EnvironmentNotice environment={environment} />
+
+      <AiKeyNotice workspaceName={workspaceName} aiKeyProviders={aiKeyProviders} />
 
       {recordingConsent === null ? null : (
         <RecordingConsentNotice consent={recordingConsent} />

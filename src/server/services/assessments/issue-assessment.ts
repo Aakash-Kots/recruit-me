@@ -160,6 +160,8 @@ export async function issueAssessment({
           screenRecordingRequired:
             format === AssessmentFormat.Timed && hosted.screenRecordingRequired,
           evals: hosted.enabledEvals,
+          aiKeyProviders: hosted.aiKeyProviders,
+          aiBudgetUsd: hosted.aiBudgetUsd,
           ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
           dueAt: deadlines.dueAt,
           issuedByUserId: actorUserId,

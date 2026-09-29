@@ -126,6 +126,7 @@ export enum AssessmentSetupStep {
   Timing = "timing",
   Environment = "environment",
   Evals = "evals",
+  AiKeys = "ai_keys",
   FollowUp = "follow_up",
   Review = "review",
 }

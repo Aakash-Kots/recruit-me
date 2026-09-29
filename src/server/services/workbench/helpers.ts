@@ -246,6 +246,14 @@ export function deriveAssessmentPushSecret(assessmentId: string): string {
     .digest("hex");
 }
 
+// Its own "ai-key:" prefix, so a harness token can never pass as an AI key.
+/** The per-assessment secret a candidate AI key is signed and verified under. */
+export function deriveAssessmentAiKeySecret(assessmentId: string): string {
+  return createHmac("sha256", env.WORKBENCH_DAEMON_SECRET)
+    .update(`ai-key:${assessmentId}`)
+    .digest("hex");
+}
+
 /** The short-lived credential the browser presents at the daemon's socket upgrade. */
 export async function mintSandboxAccessToken({
   assessmentId,

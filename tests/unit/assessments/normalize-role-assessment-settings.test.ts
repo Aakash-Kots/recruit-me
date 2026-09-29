@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentFormat } from "@/lib/enums/assessments";
 import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
 
@@ -50,5 +51,24 @@ describe("normalizeRoleAssessmentSettings", () => {
         expectedHours: 3,
       }),
     ).toMatchObject({ expectedHours: 3, timeLimitMinutes: null });
+  });
+
+  test("drops the AI budget when no provider is given", () => {
+    expect(
+      normalizeRoleAssessmentSettings({
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        aiBudgetUsd: 25,
+      }),
+    ).toMatchObject({ aiKeyProviders: [], aiBudgetUsd: null });
+  });
+
+  test("keeps the AI budget alongside its providers", () => {
+    expect(
+      normalizeRoleAssessmentSettings({
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        aiKeyProviders: [AiKeyProvider.Anthropic],
+        aiBudgetUsd: 25,
+      }),
+    ).toMatchObject({ aiKeyProviders: [AiKeyProvider.Anthropic], aiBudgetUsd: 25 });
   });
 });

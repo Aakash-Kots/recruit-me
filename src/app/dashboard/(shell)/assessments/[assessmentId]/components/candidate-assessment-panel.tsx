@@ -73,6 +73,7 @@ async function CandidateAssessmentBody({
         displayTimeZone={detail.displayTimeZone}
         hasLinkedGithub={detail.hasLinkedGithub}
         environment={detail.environment}
+        aiKeyProviders={detail.aiKeyProviders}
         briefBody={
           detail.briefBody.trim() === "" ? null : (
             <MarkdownContent content={detail.briefBody} />
@@ -114,6 +115,7 @@ async function CandidateAssessmentBody({
         startBy={detail.startBy}
         displayTimeZone={detail.displayTimeZone}
         environment={detail.environment}
+        aiKeyProviders={detail.aiKeyProviders}
         repository={detail.repository}
         startEligibility={detail.startEligibility}
       />

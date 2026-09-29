@@ -1,5 +1,7 @@
 import { and, asc, count, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { OrganizationAiKeyMissingError } from "@/lib/errors/ai-keys";
+import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
@@ -18,7 +20,12 @@ import type {
   RoleSummary,
 } from "@/lib/types/roles";
 import type { DbOrTransaction } from "@/server/db/client";
-import { assessment, role, roleAssessment } from "@/server/db/schema";
+import {
+  assessment,
+  organizationAiKey,
+  role,
+  roleAssessment,
+} from "@/server/db/schema";
 import type { Role, RoleAssessment } from "@/server/db/types";
 
 // /////////////////////////////////////////////
@@ -52,6 +59,12 @@ type AppendRoleAssessmentInput = {
   title: string;
   settings: RoleAssessmentSettings;
   transaction: DbOrTransaction;
+};
+
+type AssertOrganizationHoldsAiKeysInput = {
+  organizationId: string;
+  settings: RoleAssessmentSettings;
+  database: DbOrTransaction;
 };
 
 type NextRoleAssessmentPositionInput = {
@@ -212,6 +225,8 @@ export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSumm
       screenRecordingRequired: row.screenRecordingRequired,
       environment: toAssessmentEnvironment(row.environment),
       enabledEvals: toAssessmentEvals(row.enabledEvals),
+      aiKeyProviders: toAiKeyProviders(row.aiKeyProviders),
+      aiBudgetUsd: row.aiBudgetUsd,
       followUp: toRoleAssessmentFollowUp(row),
     },
     hasBrief: row.body.trim().length > 0,
@@ -266,6 +281,30 @@ export async function nextRoleAssessmentPosition({
   return (last?.position ?? -1) + 1;
 }
 
+// Checked on save only: a key removed later fails the candidate's requests for
+// that provider at the proxy rather than blocking unrelated settings edits.
+/** Throw when role assessment settings give out a provider the workspace holds no key for. */
+export async function assertOrganizationHoldsAiKeys({
+  organizationId,
+  settings,
+  database,
+}: AssertOrganizationHoldsAiKeysInput): Promise<void> {
+  if (settings.aiKeyProviders.length === 0) return;
+
+  const held = await database
+    .select({ provider: organizationAiKey.provider })
+    .from(organizationAiKey)
+    .where(
+      and(
+        eq(organizationAiKey.organizationId, organizationId),
+        inArray(organizationAiKey.provider, settings.aiKeyProviders),
+      ),
+    );
+  if (held.length < settings.aiKeyProviders.length) {
+    throw new OrganizationAiKeyMissingError();
+  }
+}
+
 /** Put a new draft at the end of a role's assessments with the given settings, inside the caller's transaction. */
 export async function appendRoleAssessment({
   organizationId,
@@ -276,6 +315,11 @@ export async function appendRoleAssessment({
   transaction,
 }: AppendRoleAssessmentInput): Promise<RoleAssessment> {
   await lockRoleForOrganization({ organizationId, roleId, database: transaction });
+  await assertOrganizationHoldsAiKeys({
+    organizationId,
+    settings,
+    database: transaction,
+  });
   const position = await nextRoleAssessmentPosition({ roleId, transaction });
 
   const [row] = await transaction

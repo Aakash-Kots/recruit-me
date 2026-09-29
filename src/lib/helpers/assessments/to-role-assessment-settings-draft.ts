@@ -20,6 +20,8 @@ export function toRoleAssessmentSettingsDraft(
     screenRecordingRequired: settings.screenRecordingRequired,
     environment: settings.environment,
     enabledEvals: settings.enabledEvals,
+    aiKeyProviders: settings.aiKeyProviders,
+    aiBudgetUsd: settings.aiBudgetUsd === null ? "" : String(settings.aiBudgetUsd),
     followUpEnabled: settings.followUp.enabled,
     followUpWindowHours: String(settings.followUp.windowHours),
     followUpQuestions: settings.followUp.questions.map((question) => ({

@@ -250,6 +250,8 @@ const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   screenRecordingRequired: true,
   environment: AssessmentEnvironment.Workbench,
   enabledEvals: [AssessmentEval.CodeQuality],
+  aiKeyProviders: [],
+  aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
 };
 

@@ -9,6 +9,7 @@ import { db, type DbOrTransaction } from "@/server/db/client";
 import { roleAssessment } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import {
+  assertOrganizationHoldsAiKeys,
   findRoleAssessmentForOrganization,
   lockRoleAssessmentForOrganization,
   lockRoleForOrganization,
@@ -56,6 +57,8 @@ export async function updateRoleAssessment({
     database,
   });
   if (!existing) throw new RoleAssessmentNotFoundError();
+
+  await assertOrganizationHoldsAiKeys({ organizationId, settings, database });
 
   // The role first, in the same order as every other write to its assessments,
   // so two saves cannot both compute the same next version.

@@ -1,7 +1,9 @@
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
+import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { AssessmentSettingRow } from "@/lib/types/assessments";
@@ -31,7 +33,7 @@ function listTimeBudgetRows(settings: RoleAssessmentSettings): AssessmentSetting
   ];
 }
 
-/** A role assessment's settings as labelled rows: time budget, environment, evals, then follow-up. */
+/** A role assessment's settings as labelled rows: time budget, environment, evals, AI keys, then follow-up. */
 export function listAssessmentSettingRows(
   settings: RoleAssessmentSettings,
 ): AssessmentSettingRow[] {
@@ -44,6 +46,13 @@ export function listAssessmentSettingRows(
         settings.enabledEvals.length === 0
           ? "None"
           : settings.enabledEvals.map((entry) => ASSESSMENT_EVAL_CATALOG[entry].label).join(", "),
+    },
+    {
+      label: "AI keys",
+      value:
+        settings.aiKeyProviders.length === 0 || settings.aiBudgetUsd === null
+          ? "Off"
+          : `${settings.aiKeyProviders.map((entry) => AI_KEY_PROVIDER_LABELS[entry]).join(", ")} · ${formatUsd(settings.aiBudgetUsd)} per candidate`,
     },
     {
       label: "Follow-up",
