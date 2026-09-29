@@ -1,8 +1,10 @@
 import { and, count, eq } from "drizzle-orm";
+import { NANO_USD_PER_USD } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
 import { summarizePinnedFollowUp } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
@@ -32,6 +34,7 @@ import {
   roleAssessment,
   user,
 } from "@/server/db/schema";
+import { readCandidateAiKey } from "@/server/services/ai-key/read-candidate-ai-key";
 import { readFollowUpSummary } from "@/server/services/assessment-follow-ups/helpers";
 import {
   findAssessmentForCandidate,
@@ -130,6 +133,7 @@ export async function loadBusinessAssessment({
   });
   const status = toAssessmentStatus(row.status);
   const format = toAssessmentFormat(row.format);
+  const aiKeyProviders = toAiKeyProviders(row.aiKeyProviders);
 
   return {
     id: row.id,
@@ -168,6 +172,14 @@ export async function loadBusinessAssessment({
     pinnedFollowUp: summarizePinnedFollowUp(row),
     followUp: await readFollowUpSummary({ assessment: row, database }),
     isRecordingRequired: row.screenRecordingRequired,
+    aiSpend:
+      aiKeyProviders.length === 0 || row.aiBudgetUsd === null
+        ? null
+        : {
+            providers: aiKeyProviders,
+            budgetUsd: row.aiBudgetUsd,
+            spentUsd: row.aiSpentNanoUsd / NANO_USD_PER_USD,
+          },
   };
 }
 
@@ -284,5 +296,7 @@ export async function loadCandidateAssessment({
         ? null
         : resolveFollowUpDisclosure(row.followUpDisclosureVersion),
     followUp: await readFollowUpSummary({ assessment: row, database }),
+    aiKeyProviders: toAiKeyProviders(row.aiKeyProviders),
+    aiKey: await readCandidateAiKey(row),
   };
 }

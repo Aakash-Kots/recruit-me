@@ -48,6 +48,11 @@ import {
   ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
 } from "@/lib/constants/assessment-evals";
 import {
+  AI_BUDGET_MAX_USD,
+  AI_BUDGET_MIN_USD,
+  ORGANIZATION_AI_KEY_MAX_CHARACTERS,
+} from "@/lib/constants/ai-keys";
+import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
 } from "@/lib/constants/code-review";
@@ -112,6 +117,7 @@ import {
   CodeQualityDimension,
   EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
+import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
@@ -1129,6 +1135,29 @@ export const updateOrganizationSchema = z.object({
 });
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
 
+/** A workspace's key for one model provider, verified with the provider before it is stored. */
+export const saveOrganizationAiKeySchema = z.object({
+  organizationId: z.string().min(1),
+  provider: z.enum(AiKeyProvider),
+  key: z
+    .string()
+    .trim()
+    .min(1, "Paste a key")
+    .max(ORGANIZATION_AI_KEY_MAX_CHARACTERS),
+});
+export type SaveOrganizationAiKeyInput = z.infer<
+  typeof saveOrganizationAiKeySchema
+>;
+
+/** Removing a workspace's key for one provider, which cuts every candidate using it. */
+export const removeOrganizationAiKeySchema = z.object({
+  organizationId: z.string().min(1),
+  provider: z.enum(AiKeyProvider),
+});
+export type RemoveOrganizationAiKeyInput = z.infer<
+  typeof removeOrganizationAiKeySchema
+>;
+
 /** An email-bound invitation being sent. */
 export const inviteMemberSchema = z.object({
   organizationId: z.string().min(1),
@@ -1389,6 +1418,19 @@ export const roleAssessmentSettingsSchema = z
       .refine((evals) => new Set(evals).size === evals.length, {
         error: "An eval can only be listed once",
       }),
+    // Defaulted so settings saved before AI keys existed still parse.
+    aiKeyProviders: z
+      .array(z.enum(AiKeyProvider))
+      .refine((providers) => new Set(providers).size === providers.length, {
+        error: "A provider can only be listed once",
+      })
+      .default([]),
+    aiBudgetUsd: z
+      .int()
+      .min(AI_BUDGET_MIN_USD, `An AI budget must be at least $${AI_BUDGET_MIN_USD}`)
+      .max(AI_BUDGET_MAX_USD, `An AI budget can be at most $${AI_BUDGET_MAX_USD}`)
+      .nullable()
+      .default(null),
     followUp: roleAssessmentFollowUpSchema,
   })
   .superRefine((input, context) => {
@@ -1400,6 +1442,13 @@ export const roleAssessmentSettingsSchema = z
         code: "custom",
         path: ["timeLimitMinutes"],
         message: "Choose a time limit",
+      });
+    }
+    if (input.aiKeyProviders.length > 0 && input.aiBudgetUsd === null) {
+      context.addIssue({
+        code: "custom",
+        path: ["aiBudgetUsd"],
+        message: "Set an AI budget",
       });
     }
   });
@@ -2378,6 +2427,14 @@ export const harnessPushTokenPayloadSchema = z.object({
 export type HarnessPushTokenPayload = z.infer<
   typeof harnessPushTokenPayloadSchema
 >;
+
+/** What a candidate AI key asserts: the assessment whose budget it spends, until the deadline. */
+export const candidateAiKeyPayloadSchema = z.object({
+  assessmentId: z.string().min(1),
+  /** Epoch milliseconds of the assessment's deadline when the key was minted. */
+  expiresAt: z.number().int().positive(),
+});
+export type CandidateAiKeyPayload = z.infer<typeof candidateAiKeyPayloadSchema>;
 
 /** What a harness setup token asserts: the right to exchange for a push token at install. */
 export const harnessSetupTokenPayloadSchema = z.object({

@@ -23,6 +23,8 @@ export function toRoleAssessmentSettings(
     screenRecordingRequired: draft.screenRecordingRequired,
     environment: draft.environment,
     enabledEvals: [...draft.enabledEvals],
+    aiKeyProviders: [...draft.aiKeyProviders],
+    aiBudgetUsd: draft.aiBudgetUsd.trim() === "" ? null : Number(draft.aiBudgetUsd),
     followUp: {
       enabled: draft.followUpEnabled,
       windowHours: Number(draft.followUpWindowHours),

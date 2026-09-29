@@ -220,6 +220,8 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   screenRecordingRequired: true,
   environment: AssessmentEnvironment.Local,
   enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+  aiKeyProviders: [],
+  aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
 };
 

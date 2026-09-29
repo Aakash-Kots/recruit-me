@@ -1,6 +1,6 @@
 "use client";
 
-import { GithubLogo, UserCircle } from "@phosphor-icons/react";
+import { GithubLogo, Key, UserCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import {
   cancelWorkspaceAssessment,
@@ -14,6 +14,7 @@ import { AssessmentStatus, DashboardAudience } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { describeAssessmentHeaderStatus } from "@/lib/helpers/assessments/describe-assessment-header-status";
+import { formatUsd } from "@/lib/helpers/common/format-usd";
 import {
   buildOrgCandidateRoute,
   buildOrgRoleCandidateRoute,
@@ -48,8 +49,8 @@ type HeaderMetaProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Assessment, version, role and repository on one line: what was asked, which edit
-// of it was sent, what it is for, and where the code lives.
+// Assessment, version, role, repository and AI spend on one line: what was asked,
+// which edit of it was sent, what it is for, where the code lives, what it cost.
 function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -95,6 +96,15 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
           </a>
         </>
       )}
+      {detail.aiSpend === null ? null : (
+        <>
+          <span aria-hidden>·</span>
+          <span className="inline-flex items-center gap-1 text-xs">
+            <Key aria-hidden className="size-3.5" />
+            AI spend {formatUsd(detail.aiSpend.spentUsd)} of {formatUsd(detail.aiSpend.budgetUsd)}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -105,7 +115,7 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
 
 // The header owns the status so Complete and Cancel flip its dot the moment they
 // are confirmed; the actions refresh the route with the real one.
-/** Who took the assessment, where it stands, and the assessment, role and repository behind it. */
+/** Who took the assessment, where it stands, and the assessment, role, repository and AI spend behind it. */
 export function AssessmentDetailHeader({
   orgSlug,
   organizationId,

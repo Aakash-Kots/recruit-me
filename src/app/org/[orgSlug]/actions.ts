@@ -47,7 +47,9 @@ import {
   mintCopilotAccessSchema,
   organizationIdSchema,
   organizationMemberSchema,
+  removeOrganizationAiKeySchema,
   rerunAssessmentEvalSchema,
+  saveOrganizationAiKeySchema,
   searchCopilotMentionsSchema,
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
@@ -101,6 +103,8 @@ import { listPendingInvitations } from "@/server/services/organizations/list-pen
 import { removeMember } from "@/server/services/organizations/remove-member";
 import { revokeJoinLink } from "@/server/services/organizations/revoke-join-link";
 import { updateMemberRole } from "@/server/services/organizations/update-member-role";
+import { removeOrganizationAiKey } from "@/server/services/organizations/remove-organization-ai-key";
+import { saveOrganizationAiKey } from "@/server/services/organizations/save-organization-ai-key";
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
 import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
@@ -148,6 +152,31 @@ export const updateWorkspace = createAuthenticatedAction({
       organizationId: input.organizationId,
       actorUserId: user.id,
       name: input.name,
+    }),
+});
+
+/** Check and store the workspace's key for one AI provider, replacing any it held. */
+export const saveWorkspaceAiKey = createAuthenticatedAction({
+  schema: saveOrganizationAiKeySchema,
+  refreshRouter: true,
+  handler: ({ input, user }) =>
+    saveOrganizationAiKey({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      provider: input.provider,
+      key: input.key,
+    }),
+});
+
+/** Remove the workspace's key for one AI provider. */
+export const removeWorkspaceAiKey = createAuthenticatedAction({
+  schema: removeOrganizationAiKeySchema,
+  refreshRouter: true,
+  handler: ({ input, user }) =>
+    removeOrganizationAiKey({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      provider: input.provider,
     }),
 });
 
@@ -361,7 +390,10 @@ export const signCandidateResumeUrl = createAuthenticatedAction({
       candidateProfileId: input.candidateProfileId,
     });
     return {
-      signedUrl: await createSignedUrl(storageKey, RESUME_SIGNED_URL_TTL_SECONDS),
+      signedUrl: await createSignedUrl(
+        storageKey,
+        RESUME_SIGNED_URL_TTL_SECONDS,
+      ),
     };
   },
 });

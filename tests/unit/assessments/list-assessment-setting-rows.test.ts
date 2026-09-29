@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentEnvironment, AssessmentFormat } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { listAssessmentSettingRows } from "@/lib/helpers/assessments/list-assessment-setting-rows";
@@ -29,12 +30,13 @@ const TIMED: RoleAssessmentSettings = {
 // /////////////////////////////////////////////
 
 describe("listAssessmentSettingRows", () => {
-  test("reads a take-home as its effort, deadline, environment, evals and follow-up", () => {
+  test("reads a take-home as its effort, deadline, environment, evals, AI keys and follow-up", () => {
     expect(listAssessmentSettingRows(TAKE_HOME)).toEqual([
       { label: "Format", value: "Take-home · ~6h" },
       { label: "Deadline", value: "7 days" },
       { label: "Environment", value: "Browser workbench" },
       { label: "Evals", value: "Code quality, Runnability" },
+      { label: "AI keys", value: "Off" },
       { label: "Follow-up", value: "Off" },
     ]);
   });
@@ -58,6 +60,18 @@ describe("listAssessmentSettingRows", () => {
     const rows = listAssessmentSettingRows({ ...TAKE_HOME, enabledEvals: [] });
 
     expect(rows.find((row) => row.label === "Evals")?.value).toBe("None");
+  });
+
+  test("names the AI key providers and the per-candidate budget when keys are on", () => {
+    const rows = listAssessmentSettingRows({
+      ...TAKE_HOME,
+      aiKeyProviders: [AiKeyProvider.Anthropic, AiKeyProvider.OpenAi],
+      aiBudgetUsd: 25,
+    });
+
+    expect(rows.find((row) => row.label === "AI keys")?.value).toBe(
+      "Anthropic, OpenAI · $25.00 per candidate",
+    );
   });
 
   test("counts the follow-up questions and their window when the follow-up is on", () => {

@@ -23,6 +23,7 @@ import type {
   PullRequestState,
   RoleAssessmentSettingsOrigin,
 } from "@/lib/enums/assessments";
+import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import type {
   BriefCohortRow,
@@ -31,6 +32,7 @@ import type {
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
 import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
+import type { AssessmentAiSpend, CandidateAiKey } from "@/lib/types/ai-keys";
 import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
 import type {
   AssessmentFollowUpSummary,
@@ -160,6 +162,8 @@ export type AssessmentBusinessDetail = {
   followUp: AssessmentFollowUpSummary | null;
   /** Whether the attempt was pinned at issue to record the candidate's screen. */
   isRecordingRequired: boolean;
+  /** What the candidate's AI key has spent; null when the attempt gives out none. */
+  aiSpend: AssessmentAiSpend | null;
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */
@@ -372,6 +376,10 @@ export type AssessmentCandidateDetail = {
   followUpDisclosure: AssessmentVisibilityDisclosure | null;
   /** The follow-up the submission opened; null before submit or when none was pinned. */
   followUp: AssessmentFollowUpSummary | null;
+  /** The AI providers the workspace pays for on this attempt, empty when none. */
+  aiKeyProviders: AiKeyProvider[];
+  /** The candidate's AI key while it works; null before Start, after submission, or when none is given. */
+  aiKey: CandidateAiKey | null;
 };
 
 /** A proposed move between two assessment statuses. */
@@ -889,6 +897,8 @@ export type RoleAssessmentSettingsDraft = {
   screenRecordingRequired: boolean;
   environment: AssessmentEnvironment;
   enabledEvals: readonly AssessmentEval[];
+  aiKeyProviders: readonly AiKeyProvider[];
+  aiBudgetUsd: string;
   followUpEnabled: boolean;
   followUpWindowHours: string;
   followUpQuestions: readonly FollowUpQuestionDraft[];

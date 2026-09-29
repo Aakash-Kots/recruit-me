@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentEnvironment, AssessmentFormat } from "@/lib/enums/assessments";
 import {
   describeAssessmentSettings,
@@ -54,6 +55,16 @@ describe("describeAssessmentSettings", () => {
         },
       }),
     ).toEqual(["~6h", "7 days", "Browser workbench", "follow-up · 2 questions"]);
+  });
+
+  test("notes the AI key budget before the follow-up when keys are on", () => {
+    expect(
+      describeAssessmentSettings({
+        ...TAKE_HOME,
+        aiKeyProviders: [AiKeyProvider.Anthropic],
+        aiBudgetUsd: 10,
+      }),
+    ).toEqual(["~6h", "7 days", "Browser workbench", "$10.00 AI key"]);
   });
 
   test("notes the recording on a timed assessment that records", () => {

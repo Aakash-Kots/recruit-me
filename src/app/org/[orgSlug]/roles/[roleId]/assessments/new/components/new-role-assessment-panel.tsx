@@ -6,6 +6,7 @@ import { OrgSection } from "@/lib/enums/organizations";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { buildOrgRoleRoute, buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspaceRole } from "@/server/organizations";
+import { listOrganizationAiKeys } from "@/server/services/organizations/list-organization-ai-keys";
 import { loadRoleSettings } from "@/server/services/roles/load-role-settings";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { PageHeader } from "@/shared-components/page-header";
@@ -28,14 +29,17 @@ export async function NewRoleAssessmentPanel({ orgSlug, roleId }: NewRoleAssessm
   const roleHref = buildOrgRoleRoute({ slug: orgSlug, roleId });
   const workspace = await requireWorkspaceRole(orgSlug, ORGANIZATION_MANAGER_ROLES, roleHref);
 
-  const { role } = await loadRoleSettings({
-    organizationId: workspace.organizationId,
-    actorUserId: workspace.userId,
-    roleId,
-  }).catch((error: unknown) => {
-    if (error instanceof RoleNotFoundError) notFound();
-    throw error;
-  });
+  const [{ role }, heldAiKeys] = await Promise.all([
+    loadRoleSettings({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+      roleId,
+    }).catch((error: unknown) => {
+      if (error instanceof RoleNotFoundError) notFound();
+      throw error;
+    }),
+    listOrganizationAiKeys({ organizationId: workspace.organizationId }),
+  ]);
 
   return (
     <div data-layout="fill" className="flex w-full flex-1 flex-col gap-6">
@@ -54,6 +58,8 @@ export async function NewRoleAssessmentPanel({ orgSlug, roleId }: NewRoleAssessm
         orgSlug={orgSlug}
         roleId={roleId}
         cancelHref={roleHref}
+        heldAiKeyProviders={heldAiKeys.map((entry) => entry.provider)}
+        aiKeySettingsHref={buildOrgRoute({ slug: orgSlug, section: OrgSection.Settings })}
       />
     </div>
   );

@@ -17,6 +17,7 @@ import {
 } from "@/lib/helpers/routes/build-org-route";
 import type { RoleAssessmentSettingsRawSearchParams } from "@/lib/types/assessments";
 import { requireWorkspaceRole } from "@/server/organizations";
+import { listOrganizationAiKeys } from "@/server/services/organizations/list-organization-ai-keys";
 import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
 import { PageHeader } from "@/shared-components/page-header";
@@ -56,14 +57,17 @@ export async function RoleAssessmentSettingsPanel({
     }),
   );
 
-  const detail = await loadRoleAssessment({
-    organizationId: workspace.organizationId,
-    actorUserId: workspace.userId,
-    roleAssessmentId,
-  }).catch((error: unknown) => {
-    if (error instanceof RoleAssessmentNotFoundError) notFound();
-    throw error;
-  });
+  const [detail, heldAiKeys] = await Promise.all([
+    loadRoleAssessment({
+      organizationId: workspace.organizationId,
+      actorUserId: workspace.userId,
+      roleAssessmentId,
+    }).catch((error: unknown) => {
+      if (error instanceof RoleAssessmentNotFoundError) notFound();
+      throw error;
+    }),
+    listOrganizationAiKeys({ organizationId: workspace.organizationId }),
+  ]);
   if (detail.roleAssessment.roleId !== roleId) notFound();
 
   const roleHref = buildOrgRoleRoute({ slug: orgSlug, roleId });
@@ -90,6 +94,8 @@ export async function RoleAssessmentSettingsPanel({
         roleAssessment={detail.roleAssessment}
         initialStep={step}
         returnHref={from === RoleAssessmentSettingsOrigin.Role ? roleHref : editorHref}
+        heldAiKeyProviders={heldAiKeys.map((entry) => entry.provider)}
+        aiKeySettingsHref={buildOrgRoute({ slug: orgSlug, section: OrgSection.Settings })}
       />
     </div>
   );

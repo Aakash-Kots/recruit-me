@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { websocket } from "hono/bun";
 import { cors } from "hono/cors";
 import { serve as serveInngest } from "inngest/hono";
+import { AI_KEY_PROXY_PATH } from "@/lib/constants/ai-keys";
 import {
   COPILOT_WS_PING_INTERVAL_MS,
   COPILOT_WS_PONG_TIMEOUT_MS,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/constants/workspace-mcp";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
+import { aiKeyProxyRoutes } from "./routes/ai-key-proxy";
 import { copilotWsRoutes } from "./routes/copilot-ws";
 import { evalModelProxyRoutes } from "./routes/eval-model-proxy";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
@@ -72,6 +74,7 @@ app.route("/api/workbench/daemon", workbenchDaemonRoutes);
 app.route("/api/harness", harnessRoutes);
 app.route("/api/evals/model", evalModelProxyRoutes);
 app.route("/api/copilot", copilotWsRoutes);
+app.route(AI_KEY_PROXY_PATH, aiKeyProxyRoutes);
 app.route("/", workspaceMcpRoutes);
 
 // Inngest serve handler. Functions are registered from the flat registry.

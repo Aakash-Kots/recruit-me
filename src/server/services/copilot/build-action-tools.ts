@@ -356,6 +356,8 @@ function resolveSettingsEdit({
       request.enabledEvals === null
         ? current.settings.enabledEvals
         : [...new Set(request.enabledEvals)],
+    aiKeyProviders: current.settings.aiKeyProviders,
+    aiBudgetUsd: current.settings.aiBudgetUsd,
     followUp,
   });
   return {

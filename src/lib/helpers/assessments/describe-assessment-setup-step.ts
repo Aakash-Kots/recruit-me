@@ -1,4 +1,5 @@
 import { ASSESSMENT_EVALS_AVAILABLE } from "@/lib/constants/assessment-evals";
+import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import {
   ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
   ASSESSMENT_FORMAT_LABELS,
@@ -6,6 +7,7 @@ import {
 import { AssessmentSetupStep } from "@/lib/enums/assessments";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 
@@ -47,6 +49,12 @@ export function describeAssessmentSetupStep({
         settings.enabledEvals.includes(entry),
       ).length;
       return enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");
+    }
+    case AssessmentSetupStep.AiKeys: {
+      const { aiKeyProviders, aiBudgetUsd } = settings;
+      if (aiKeyProviders.length === 0 || aiBudgetUsd === null) return "Off";
+      const providerLabels = aiKeyProviders.map((entry) => AI_KEY_PROVIDER_LABELS[entry]).join(", ");
+      return `${providerLabels} · ${formatUsd(aiBudgetUsd)} each`;
     }
     case AssessmentSetupStep.FollowUp: {
       const { enabled, windowHours, questions } = settings.followUp;

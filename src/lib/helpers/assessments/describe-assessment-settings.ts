@@ -1,6 +1,7 @@
 import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 
@@ -28,7 +29,7 @@ export function describeAssessmentTimeBudget(
   return [`~${settings.expectedHours}h`, pluralize(settings.deadlineDays, "day")];
 }
 
-/** A role assessment's time budget, any screen recording, where the candidate works, then any recorded follow-up, in display order. */
+/** A role assessment's time budget, any screen recording, where the candidate works, any AI key, then any recorded follow-up, in display order. */
 export function describeAssessmentSettings(
   settings: RoleAssessmentSettings,
 ): string[] {
@@ -39,6 +40,9 @@ export function describeAssessmentSettings(
       ? ["screen + audio recorded"]
       : []),
     ASSESSMENT_ENVIRONMENT_LABELS[settings.environment],
+    ...(settings.aiKeyProviders.length > 0 && settings.aiBudgetUsd !== null
+      ? [`${formatUsd(settings.aiBudgetUsd)} AI key`]
+      : []),
     ...(settings.followUp.enabled
       ? [`follow-up · ${pluralize(settings.followUp.questions.length, "question")}`]
       : []),

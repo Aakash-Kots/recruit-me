@@ -1,5 +1,6 @@
 import { GitCommit, GithubLogo } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
+import { AiKeyCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/ai-key-card";
 import { AssessmentCountdown } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-countdown";
 import { FollowUpCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/follow-up-card";
 import { OwnHarnessSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-section";
@@ -258,6 +259,14 @@ export function AssessmentProgress({
       {isHarnessConnectable && harnessActivity !== null ? (
         <OwnHarnessSection assessmentId={detail.id} activity={harnessActivity} />
       ) : null}
+
+      {detail.aiKey === null ? null : (
+        <AiKeyCard
+          aiKey={detail.aiKey}
+          workspaceName={detail.workspaceName}
+          displayTimeZone={detail.displayTimeZone}
+        />
+      )}
 
       {detail.repository === null ? null : (
         <Card>

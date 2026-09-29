@@ -174,6 +174,8 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   screenRecordingRequired: true,
   environment: AssessmentEnvironment.OwnHarness,
   enabledEvals: Object.values(AssessmentEval),
+  aiKeyProviders: [],
+  aiBudgetUsd: null,
   followUp: {
     enabled: false,
     windowHours: ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS,
@@ -190,6 +192,7 @@ export const ASSESSMENT_CREATE_SETUP_STEPS: readonly AssessmentSetupStep[] = [
   AssessmentSetupStep.Timing,
   AssessmentSetupStep.Environment,
   AssessmentSetupStep.Evals,
+  AssessmentSetupStep.AiKeys,
   AssessmentSetupStep.FollowUp,
   AssessmentSetupStep.Review,
 ];
@@ -200,6 +203,7 @@ export const ASSESSMENT_EDIT_SETUP_STEPS: readonly AssessmentSetupStep[] = [
   AssessmentSetupStep.Timing,
   AssessmentSetupStep.Environment,
   AssessmentSetupStep.Evals,
+  AssessmentSetupStep.AiKeys,
   AssessmentSetupStep.FollowUp,
   AssessmentSetupStep.Review,
 ];
@@ -211,6 +215,7 @@ export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
   [AssessmentSetupStep.Timing]: "Timing",
   [AssessmentSetupStep.Environment]: "Environment",
   [AssessmentSetupStep.Evals]: "Evals",
+  [AssessmentSetupStep.AiKeys]: "AI keys",
   [AssessmentSetupStep.FollowUp]: "Follow-up",
   [AssessmentSetupStep.Review]: "Review",
 };

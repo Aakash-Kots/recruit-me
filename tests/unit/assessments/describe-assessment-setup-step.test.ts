@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentEnvironment,
@@ -106,6 +107,19 @@ describe("describeAssessmentSetupStep", () => {
         title: "",
       }),
     ).toBe("No evals");
+  });
+
+  test("says AI keys are off, or names the providers and the budget", () => {
+    expect(
+      describeAssessmentSetupStep({ step: AssessmentSetupStep.AiKeys, settings: TAKE_HOME, title: "" }),
+    ).toBe("Off");
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.AiKeys,
+        settings: { ...TAKE_HOME, aiKeyProviders: [AiKeyProvider.Anthropic], aiBudgetUsd: 10 },
+        title: "",
+      }),
+    ).toBe("Anthropic · $10.00 each");
   });
 
   test("says the follow-up is off, or counts its questions and window", () => {
