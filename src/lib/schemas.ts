@@ -7,6 +7,8 @@ import {
   AGENTIC_CONDENSED_FORMAT_VERSION,
   AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH,
   AGENTIC_DEVICE_PLATFORM_MAX_LENGTH,
+  AGENTIC_LOCAL_PROJECT_KEY_PREFIX,
+  AGENTIC_PROJECT_FIELD_MAX_CHARS,
   AGENTIC_PROMPT_TEXT_MAX_CHARS,
   AGENTIC_RECORD_LABEL_MAX_CHARS,
   AGENTIC_RECORD_PATH_MAX_CHARS,
@@ -17,6 +19,7 @@ import {
 import {
   AgenticCaptureConsentVersion,
   AgenticCaptureProjectStatus,
+  AgenticCaptureSessionSource,
   AgenticCondensedRecordKind,
   AgenticJsonValueType,
 } from "@/lib/enums/agentic-profile";
@@ -268,6 +271,7 @@ import {
   SearchStage,
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
+import { normalizeGitRemote } from "@/lib/helpers/agentic-profile/normalize-git-remote";
 import { isValidTimeZone } from "@/lib/helpers/common/is-valid-time-zone";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
@@ -4689,6 +4693,55 @@ export const condensedRecordSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type CondensedRecord = z.infer<typeof condensedRecordSchema>;
+
+const agenticProjectFieldSchema = z.string().min(1).max(AGENTIC_PROJECT_FIELD_MAX_CHARS);
+
+const AGENTIC_LOCAL_PROJECT_KEY_PATTERN = new RegExp(
+  `^${AGENTIC_LOCAL_PROJECT_KEY_PREFIX}[0-9a-f]{64}$`,
+);
+
+// The key is recomputed, not trusted: a device cannot file one repository's
+// sessions under another's key.
+/** A project a device names for review or inclusion; no transcript content comes with it. */
+export const agenticProjectAnnouncementSchema = z
+  .object({
+    projectKey: agenticProjectFieldSchema,
+    displayName: agenticProjectFieldSchema,
+    gitRemote: agenticProjectFieldSchema.nullable(),
+    /** `backfill` when ticked in the CLI; `live` when first met by a hook. */
+    source: z.enum(AgenticCaptureSessionSource),
+  })
+  .superRefine((announcement, context) => {
+    const keyMatches =
+      announcement.gitRemote === null
+        ? AGENTIC_LOCAL_PROJECT_KEY_PATTERN.test(announcement.projectKey)
+        : normalizeGitRemote(announcement.gitRemote) === announcement.projectKey;
+    if (!keyMatches) {
+      context.addIssue({
+        code: "custom",
+        path: ["projectKey"],
+        message: "Project key does not match its git remote",
+      });
+    }
+  });
+export type AgenticProjectAnnouncement = z.infer<
+  typeof agenticProjectAnnouncementSchema
+>;
+
+/** One range of one session's condensed records, from a source byte offset. */
+export const agenticRangeUploadSchema = z.object({
+  projectKey: agenticProjectFieldSchema,
+  claudeSessionId: condensedLabelSchema.min(1),
+  /** `''` for the main transcript, the sub-agent id otherwise. */
+  agentId: condensedLabelSchema,
+  source: z.enum(AgenticCaptureSessionSource),
+  fromOffset: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  /** Complete source lines only; the next range starts at `fromOffset + consumedBytes`. */
+  consumedBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  formatVersion: z.literal(AGENTIC_CONDENSED_FORMAT_VERSION),
+  records: z.array(condensedRecordSchema),
+});
+export type AgenticRangeUpload = z.infer<typeof agenticRangeUploadSchema>;
 
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.

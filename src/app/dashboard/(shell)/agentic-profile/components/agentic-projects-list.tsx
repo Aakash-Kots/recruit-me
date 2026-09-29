@@ -64,6 +64,10 @@ function ProjectActivity({ project, now }: ProjectActivityProps) {
   if (project.status === AgenticCaptureProjectStatus.Excluded) {
     return <>Data was deleted. Future sessions will upload.</>;
   }
+  // A pending project's transcripts stay on the machine until Keep.
+  if (project.status === AgenticCaptureProjectStatus.Pending) {
+    return <>Nothing uploaded yet</>;
+  }
 
   const counts = `${pluralize(project.sessionCount, "session")} · ${pluralize(project.promptCount, "prompt")}`;
   if (project.lastActivityAt === null) return <>{counts}</>;
@@ -183,6 +187,8 @@ export function AgenticProjectsList({
   const now = useNow();
   const [projectToExclude, setProjectToExclude] =
     useState<AgenticProjectSummary | null>(null);
+  const isExcludingPending =
+    projectToExclude?.status === AgenticCaptureProjectStatus.Pending;
 
   return (
     <ListBox>
@@ -221,10 +227,12 @@ export function AgenticProjectsList({
         description={
           projectToExclude === null
             ? ""
-            : `Delete ${pluralize(projectToExclude.sessionCount, "session")} from ${projectToExclude.displayName} and stop capturing it? Including it again later does not bring them back.`
+            : isExcludingPending
+              ? `Stop capturing ${projectToExclude.displayName}? Nothing from it was uploaded.`
+              : `Delete ${pluralize(projectToExclude.sessionCount, "session")} from ${projectToExclude.displayName} and stop capturing it? Including it again later does not bring them back.`
         }
         cancelLabel="Cancel"
-        confirmLabel="Exclude and delete"
+        confirmLabel={isExcludingPending ? "Exclude" : "Exclude and delete"}
         busyConfirmLabel="Excluding…"
         isBusy={false}
         onCancel={() => setProjectToExclude(null)}

@@ -112,12 +112,14 @@ It returns the resulting status, so the same call is how a device learns about a
 
 Behind the device middleware and rate limiter. Body limit `AGENTIC_RANGE_BODY_LIMIT_BYTES` = 4 MB. The CLI splits anything bigger.
 
-Condensed records run about 21.5 MB per 100 sessions uncompressed and 4.3 MB gzipped ([02 → Results](02-transcript-condensing.md#results)), so the CLI sends the body gzipped (`Content-Encoding: gzip`) and the limit applies to the decompressed size. Hono does not decompress request bodies, so the route reads the raw bytes itself (`server/lib/helpers/api/read-json-body.ts`): `bodyLimit` caps the bytes on the wire, `gunzipSync` runs with `maxOutputLength` set to the limit, and a body that inflates past it is a **413**. Any count derived from records dedupes `usage` by `messageId` ([02 §2](02-transcript-condensing.md#2-the-condenser)).
+Condensed records run about 21.5 MB per 100 sessions uncompressed and 4.3 MB gzipped ([02 → Results](02-transcript-condensing.md#results)), so the CLI sends the body gzipped (`Content-Encoding: gzip`) and the limit applies to the decompressed size. Hono does not decompress request bodies, so the route reads the raw bytes itself (`server/lib/helpers/agentic-profile/read-agentic-range-body.ts`): `bodyLimit` caps the bytes on the wire, `gunzipSync` runs with `maxOutputLength` set to the limit, and a body that inflates past it is a **413** `RANGE_TOO_LARGE`, however small it was compressed. Any count derived from records dedupes `usage` by `messageId` ([02 §2](02-transcript-condensing.md#2-the-condenser)).
 
 ```ts
 type AgenticRangeUpload = {
-  project: { projectKey: string; displayName: string; gitRemote: string | null };
-  session: { claudeSessionId: string; agentId: string; source: AgenticCaptureSessionSource };
+  projectKey: string;        // the project was announced first; the range route never creates one
+  claudeSessionId: string;
+  agentId: string;           // '' for the main transcript
+  source: AgenticCaptureSessionSource;
   fromOffset: number;        // source byte offset this range starts at
   consumedBytes: number;     // from the condenser; toOffset = fromOffset + consumedBytes
   formatVersion: number;     // AGENTIC_CONDENSED_FORMAT_VERSION
@@ -128,21 +130,21 @@ type AgenticRangeAck = { acknowledgedOffset: number };
 
 `ingestAgenticRange` (`src/server/services/agentic-profile/ingest-agentic-range.ts`):
 
-1. **Validate.** Every record parses against `condensedRecordSchema`, and `formatVersion` is one the server knows. A malformed body is a 400 and the CLI drops the range, not retries it: a condenser bug should not loop.
-2. **Resolve the project** by `(candidateProfileId, projectKey)`. The range route never creates a project:
+1. **Validate.** Every record parses against `condensedRecordSchema`, and `formatVersion` is one the server knows. A malformed body is a 400 `INVALID_RANGE`. The CLI sends the same range again with `records: []`, which consumes its bytes and logs the skip, rather than retrying it: a condenser bug must not loop, and dropping the range client-side would leave a gap that 409s forever.
+2. **Lock and resolve.** In one transaction, the device row and then the project row (by `(candidateProfileId, projectKey)`) are read `FOR SHARE` and held until the range commits. A revoke, an exclusion or a delete-all waits for an in-flight range and then deletes what it wrote, so no object can outlive them. The range route never creates a project:
    - `included`: continue;
    - missing or `pending`: throw `AgenticProjectNotIncludedError` → **403** `PROJECT_NOT_INCLUDED`, writing nothing. The CLI announces the project (or marks it `pending` locally) and stops sending for it;
    - `excluded`: throw `AgenticProjectExcludedError` → **410** `PROJECT_EXCLUDED`. The CLI records the exclusion locally and stops sending for that project.
-3. **Resolve the session** by its unique key, creating it with `acknowledged_offset = 0` if missing.
+3. **Resolve the session** by its unique key, creating it with `acknowledged_offset = 0` if missing. `source` and `device_id` come from the first range. A session already filed under a different project is a 400: a device cannot move an excluded project's session into an included one.
 4. **Compare offsets:**
    - `fromOffset == acknowledged_offset`: store (step 5) and advance;
    - `fromOffset < acknowledged_offset`: a redelivery. Return the stored offset without writing;
    - `fromOffset > acknowledged_offset`: a gap. **409** `OFFSET_GAP` with `acknowledgedOffset`, and the CLI rewinds to it.
 5. **Store, then advance.**
    - Upload the records as JSONL to the deterministic key below with upsert.
-   - Then, in one `UPDATE … WHERE acknowledged_offset = fromOffset AND` the project is still `included`, advance the offset and add the counts.
-   - If that update touches no row, re-read: an `excluded` project is a 410 (an exclusion landed mid-range); otherwise a concurrent request advanced first, so return the current offset.
-   - The status guard narrows the race with an exclusion that is deleting. An object uploaded inside that window can outlive the delete; excluding again removes it, because the delete lists the session prefixes, and the advance never records it.
+   - Then, in one `UPDATE … WHERE acknowledged_offset = fromOffset`, advance the offset and add the counts.
+   - If that update touches no row, a concurrent request advanced first, so re-read and return the current offset.
+   - The `FOR SHARE` locks from step 2 replace the planned project-status guard on the update: an exclusion cannot land mid-range, so there is no window to narrow.
    - A crash between upload and update leaves an object the next attempt overwrites byte-for-byte, because condensing is deterministic.
 6. Respond `{ acknowledgedOffset }`.
 

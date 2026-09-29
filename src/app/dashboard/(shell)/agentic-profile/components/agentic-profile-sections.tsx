@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import {
   deleteAllAgenticDataAction,
   revokeAgenticDeviceAction,
@@ -31,6 +32,14 @@ type AgenticProfileState = {
   devices: AgenticDeviceSummary[];
   projects: AgenticProjectSummary[];
 };
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// A kept project's backlog is still on the candidate's machine, so nothing fills in until it uploads.
+const KEPT_PROJECT_TOAST =
+  "Sessions upload from this machine's next Claude Code turn in this project, or run `kismet profile sync`.";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -90,6 +99,10 @@ export function AgenticProfileSections({
     projectId,
     status,
   }: SetAgenticProjectStatus) {
+    const isKeepingPending =
+      status === AgenticCaptureProjectStatus.Included &&
+      state.projects.find((project) => project.id === projectId)?.status ===
+        AgenticCaptureProjectStatus.Pending;
     commit({
       apply: (current) => ({
         ...current,
@@ -102,6 +115,9 @@ export function AgenticProfileSections({
           .toSorted(compareAgenticProjects),
       }),
       action: () => setAgenticProjectStatusAction({ projectId, status }),
+      onSuccess: isKeepingPending
+        ? () => toast.success(KEPT_PROJECT_TOAST)
+        : undefined,
     });
   }
 
