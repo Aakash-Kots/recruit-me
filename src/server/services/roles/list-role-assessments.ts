@@ -11,6 +11,8 @@ type ListRoleAssessmentsInput = {
   organizationId: string;
   actorUserId: string;
   roleIds: string[];
+  /** Archived role assessments too, after the others; off by default. */
+  includeArchived?: boolean;
   database?: DbOrTransaction;
 };
 
@@ -20,11 +22,12 @@ type ListRoleAssessmentsInput = {
 
 // Every asked-for role gets an entry, empty when it hosts nothing, so a caller
 // can map its roles straight onto the result.
-/** The non-archived assessments each role hosts, in each role's order, drafts included. */
+/** The assessments each role hosts, in each role's order, drafts included and archived ones only on request. */
 export async function listRoleAssessments({
   organizationId,
   actorUserId,
   roleIds,
+  includeArchived = false,
   database = dbRead,
 }: ListRoleAssessmentsInput): Promise<RoleAssessments[]> {
   await assertOrganizationMember({
@@ -36,7 +39,7 @@ export async function listRoleAssessments({
   const rows = await readRoleAssessments({
     organizationId,
     roleIds,
-    includeArchived: false,
+    includeArchived,
     database,
   });
   const byRoleId = Map.groupBy(rows, (row) => row.roleId);

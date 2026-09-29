@@ -84,7 +84,7 @@ export type JoinLinkPreview = {
   role: OrganizationRole;
 };
 
-/** One row in the overview's "Needs your attention" box: an assessment waiting on the workspace or past its deadline. */
+/** One row in the overview's "Your move" section: an assessment waiting on the workspace or past its deadline. */
 export type OverviewAttentionItem = {
   kind: OverviewAttentionKind.AssessmentSubmitted | OverviewAttentionKind.AssessmentOverdue;
   /** When it started waiting, so the list can put the longest wait first. */
@@ -97,17 +97,29 @@ export type BuildOverviewAttentionItemsInput = {
   assessments: AssessmentSummary[];
 };
 
-/** What the overview reads to build its stat strip. */
-export type BuildOverviewStatsInput = {
-  activeCandidateCount: number;
+/** One row in the overview's "Waiting on candidates" section: an assessment still with the candidate and inside its deadline. */
+export type OverviewWaitingItem = {
+  /** The next deadline the candidate is working to, or null when there is none. */
+  deadline: Date | null;
+  assessment: AssessmentSummary;
+};
+
+/** What the overview reads to build its waiting-on-candidates list. */
+export type BuildOverviewWaitingItemsInput = {
   assessments: AssessmentSummary[];
 };
 
-/** The three headline numbers across the top of the overview. */
-export type OverviewStats = {
-  activeCandidateCount: number;
-  liveAssessmentCount: number;
-  awaitingReviewCount: number;
+/** Where one role's candidates stand, as the overview's open-roles rows show it. */
+export type OverviewRoleProgress = {
+  toReviewCount: number;
+  inProgressCount: number;
+};
+
+/** What the overview reads to count each role's assessments. */
+export type BuildOverviewRoleProgressInput = {
+  assessments: AssessmentSummary[];
+  /** Each role assessment's role, so an attempt can be counted against it. */
+  roleIdByRoleAssessmentId: ReadonlyMap<string, string>;
 };
 
 /** What the overview reads to build its getting-started checklist. */

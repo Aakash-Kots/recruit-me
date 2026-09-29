@@ -66,8 +66,14 @@ export const ORGANIZATION_ROLE_DESCRIPTIONS: Record<OrganizationRole, string> = 
 export const WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE =
   "Couldn't reach the server. Check your connection and try again.";
 
-/** Most items the overview's "Needs your attention" box lists before summarising the rest. */
+/** Most items the overview's "Your move" section lists before summarising the rest. */
 export const OVERVIEW_ATTENTION_LIMIT = 8;
+
+/** Most assessments the overview's "Waiting on candidates" section lists before summarising the rest. */
+export const OVERVIEW_WAITING_LIMIT = 5;
+
+/** Days an item can wait on the workspace before the overview flags the wait as stale. */
+export const OVERVIEW_STALE_WAIT_DAYS = 3;
 
 /** Most open roles the overview lists before pointing at the full page. */
 export const OVERVIEW_OPEN_ROLES_LIMIT = 5;

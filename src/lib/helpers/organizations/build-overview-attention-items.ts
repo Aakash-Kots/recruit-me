@@ -1,27 +1,10 @@
 import { AssessmentStatus } from "@/lib/enums/assessments";
 import { OverviewAttentionKind } from "@/lib/enums/organizations";
-import type { AssessmentSummary } from "@/lib/types/assessments";
+import { toAssessmentDeadline } from "@/lib/helpers/organizations/to-assessment-deadline";
 import type {
   BuildOverviewAttentionItemsInput,
   OverviewAttentionItem,
 } from "@/lib/types/organizations";
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// Overdue from the deadline that lapsed: the invitation when invited, the start
-// window when ready, the due date once started.
-function toOverdueSince(assessment: AssessmentSummary): Date {
-  switch (assessment.status) {
-    case AssessmentStatus.Invited:
-      return assessment.invitationExpiresAt ?? assessment.updatedAt;
-    case AssessmentStatus.Ready:
-      return assessment.startBy ?? assessment.updatedAt;
-    default:
-      return assessment.dueAt ?? assessment.updatedAt;
-  }
-}
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -46,7 +29,7 @@ export function buildOverviewAttentionItems({
       return [
         {
           kind: OverviewAttentionKind.AssessmentOverdue,
-          since: toOverdueSince(assessment),
+          since: toAssessmentDeadline(assessment) ?? assessment.updatedAt,
           assessment,
         },
       ];
