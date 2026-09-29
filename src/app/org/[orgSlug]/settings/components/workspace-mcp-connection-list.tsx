@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plugs, Prohibit } from "@phosphor-icons/react";
 import { revokeWorkspaceConnectedApp } from "@/app/org/[orgSlug]/actions";
-import { ConfirmActionDialog } from "@/app/org/[orgSlug]/settings/components/confirm-action-dialog";
+import { ConfirmActionDialog } from "@/shared-components/confirm-action-dialog";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { OAUTH_UNNAMED_CLIENT_LABEL } from "@/lib/constants/workspace-mcp";
 import { AvatarSize } from "@/lib/enums/avatar";

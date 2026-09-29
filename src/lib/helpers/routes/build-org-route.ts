@@ -22,6 +22,7 @@ import {
   ROLE_ASSESSMENT_NEW_PATH_SEGMENT,
   ROLE_ASSESSMENTS_PATH_SEGMENT,
 } from "@/lib/constants/roles";
+import type { OrgOnboardingStep } from "@/lib/enums/onboarding";
 import { AppRoute } from "@/lib/enums/routes";
 import type { CopilotEntityRef } from "@/lib/schemas";
 
@@ -120,6 +121,11 @@ type BuildOrgJoinRouteInput = {
 
 type BuildOrgInvitationRouteInput = {
   invitationId: string;
+};
+
+type BuildOrgOnboardingRouteInput = {
+  slug: string;
+  step: OrgOnboardingStep;
 };
 
 // /////////////////////////////////////////////
@@ -283,4 +289,12 @@ export function buildOrgInvitationRoute({
   invitationId,
 }: BuildOrgInvitationRouteInput): string {
   return `${AppRoute.OrgInvitations}/${encodeURIComponent(invitationId)}`;
+}
+
+/** The path of one full-screen setup step of a new workspace. */
+export function buildOrgOnboardingRoute({
+  slug,
+  step,
+}: BuildOrgOnboardingRouteInput): string {
+  return `${AppRoute.OrgOnboarding}/${encodeURIComponent(slug)}/${step}`;
 }

@@ -8,7 +8,7 @@ import {
   leaveWorkspace,
   removeWorkspaceMember,
 } from "@/app/org/[orgSlug]/actions";
-import { ConfirmActionDialog } from "@/app/org/[orgSlug]/settings/components/confirm-action-dialog";
+import { ConfirmActionDialog } from "@/shared-components/confirm-action-dialog";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import {
   ORGANIZATION_ROLE_LABELS,

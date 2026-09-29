@@ -14,6 +14,7 @@ import {
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
+  INNGEST_EVENT_COMPANY_DOCUMENT_INGEST,
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
   INNGEST_EVENT_RESUME_PARSE,
@@ -35,6 +36,7 @@ import type {
   ChunksEmbedEvent,
   ClaimsExtractEvent,
   ClaimsVerifyEvent,
+  CompanyDocumentIngestEvent,
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
   ResumeParseEvent,
@@ -87,6 +89,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED]: {
     data: AssessmentEvalRunRequestedEvent;
+  };
+  [INNGEST_EVENT_COMPANY_DOCUMENT_INGEST]: {
+    data: CompanyDocumentIngestEvent;
   };
 };
 

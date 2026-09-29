@@ -9,6 +9,11 @@ export enum UserPrimaryIntent {
   Assessment = "assessment",
 }
 
+/** An optional full-screen step after workspace creation, as the path segment after the slug. */
+export enum OrgOnboardingStep {
+  CompanyContext = "company-context",
+}
+
 /** The part of a new workspace the setup scene is building at the moment. */
 export enum WorkspaceSetupStage {
   Overview = "overview",

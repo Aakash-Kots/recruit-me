@@ -21,8 +21,8 @@ type SettingsLayoutProps = {
 // /////////////////////////////////////////////
 
 // Members see Members and Connected apps, where they manage their own
-// connections; General and GitHub are for owners and admins.
-/** The Settings header and its General · Members · GitHub · Connected apps tabs. */
+// connections; General, GitHub and Company context are for owners and admins.
+/** The Settings header and its General · Members · GitHub · Company context · Connected apps tabs. */
 export default async function SettingsLayout({
   children,
   params,
@@ -64,6 +64,15 @@ export default async function SettingsLayout({
             slug,
             section: OrgSection.Settings,
             tab: OrgSettingsTab.Github,
+          }),
+          count: null,
+        },
+        {
+          label: "Company context",
+          href: buildOrgTabRoute({
+            slug,
+            section: OrgSection.Settings,
+            tab: OrgSettingsTab.CompanyContext,
           }),
           count: null,
         },

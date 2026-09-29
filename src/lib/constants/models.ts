@@ -36,6 +36,12 @@ export const MODEL_COMMIT_SUMMARY = "z-ai/glm-5.3-flash";
 /** Natively multimodal, so it also handles scanned PDFs. */
 export const MODEL_RESUME_PARSE = "z-ai/glm-5.3-flash";
 
+// Free while company context is under test: a multimodal free endpoint with
+// structured outputs, sent with the free provider block since free endpoints log.
+/** Transcribes scanned company PDFs to markdown; verify the slug against OpenRouter's catalogue. */
+export const MODEL_COMPANY_DOCUMENT_TRANSCRIPTION =
+  "dots-studio/dots-3-note-preview:free";
+
 /** Small parse on the user-facing latency path. */
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 

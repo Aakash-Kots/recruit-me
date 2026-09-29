@@ -70,6 +70,8 @@ export enum LlmCallStage {
   ClaimTriage = "claim_triage",
   /** A platform eval judging one submitted assessment. */
   AssessmentEval = "assessment_eval",
+  /** Reading a scanned company document into markdown when it has no text layer. */
+  CompanyDocumentTranscription = "company_document_transcription",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.

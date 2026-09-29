@@ -9,19 +9,17 @@ import {
   MagnifyingGlass,
   UsersThree,
 } from "@phosphor-icons/react";
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  type Transition,
-} from "motion/react";
+import { motion, useReducedMotion, type Transition } from "motion/react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import {
   WORKSPACE_SETUP_STEP_MS,
   WORKSPACE_SETUP_STEPS,
 } from "@/lib/constants/onboarding";
+import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import { WorkspaceSetupStage } from "@/lib/enums/onboarding";
 import { cn } from "@/lib/helpers/common/cn";
+import { AnimatedStatusLine } from "@/shared-components/animated-status-line";
+import { Rise } from "@/shared-components/rise";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -33,15 +31,6 @@ type SetupNavRow = {
   stage: WorkspaceSetupStage | null;
 };
 
-type RiseProps = {
-  /** Seconds after mount at which this piece lands. */
-  at: number;
-  /** Slide in from the left instead of from below. */
-  fromLeft?: boolean;
-  className?: string;
-  children?: ReactNode;
-};
-
 type SetupStageProps = {
   stage: WorkspaceSetupStage;
 };
@@ -50,10 +39,6 @@ type SetupBlockProps = {
   isFocused: boolean;
   className?: string;
   children: ReactNode;
-};
-
-type SetupStatusLineProps = {
-  label: string;
 };
 
 // /////////////////////////////////////////////
@@ -99,34 +84,9 @@ const HIGHLIGHT_TRANSITION: Transition = {
   duration: 0.45,
 };
 
-const REDUCED_MOTION_TRANSITION: Transition = { duration: 0 };
-
-const STATUS_SWAP_TRANSITION: Transition = { duration: 0.25, ease: "easeOut" };
-
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-// Opacity is not transform-based, so MotionConfig would not suppress it: the
-// reduced-motion branch has to skip the entrance here.
-function Rise({ at, fromLeft = false, className, children }: RiseProps) {
-  const prefersReducedMotion = useReducedMotion();
-
-  return (
-    <motion.div
-      className={className}
-      initial={
-        prefersReducedMotion
-          ? false
-          : { opacity: 0, x: fromLeft ? -6 : 0, y: fromLeft ? 0 : 6 }
-      }
-      animate={{ opacity: 1, x: 0, y: 0 }}
-      transition={{ ...RISE_TRANSITION, delay: at }}
-    >
-      {children}
-    </motion.div>
-  );
-}
 
 // Only the block matching the current beat pulses, so the scene never throbs as a whole.
 function SetupBlock({ isFocused, className, children }: SetupBlockProps) {
@@ -290,38 +250,6 @@ function SetupProgressFill() {
   );
 }
 
-function SetupStatusLine({ label }: SetupStatusLineProps) {
-  const prefersReducedMotion = useReducedMotion();
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="text-muted-foreground flex h-6 items-center justify-center gap-2 overflow-hidden text-sm"
-    >
-      <span
-        aria-hidden
-        className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full motion-reduce:animate-none"
-      />
-      {prefersReducedMotion ? (
-        <span>{label}</span>
-      ) : (
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={label}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={STATUS_SWAP_TRANSITION}
-          >
-            {label}
-          </motion.span>
-        </AnimatePresence>
-      )}
-    </div>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -362,7 +290,7 @@ export function WorkspaceSetupScene() {
           <SetupMainCard stage={step.stage} />
         </motion.div>
       </motion.div>
-      <SetupStatusLine label={step.label} />
+      <AnimatedStatusLine label={step.label} />
     </div>
   );
 }

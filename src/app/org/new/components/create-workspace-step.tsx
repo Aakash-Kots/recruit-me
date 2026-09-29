@@ -15,6 +15,7 @@ import { WORKSPACE_SETUP_MIN_MS } from "@/lib/constants/onboarding";
 import { ORGANIZATION_NAME_MAX_CHARACTERS } from "@/lib/constants/organizations";
 import { AppRoute } from "@/lib/enums/routes";
 import { StatusTone } from "@/lib/enums/status";
+import { resolveNextOnboardingRoute } from "@/lib/helpers/onboarding/resolve-next-onboarding-route";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { Input } from "@/shadcn-components/input";
@@ -165,16 +166,21 @@ export function CreateWorkspaceStep() {
       return;
     }
 
-    const workspaceRoute = buildOrgRoute({ slug: result.data.slug });
-    router.prefetch(workspaceRoute);
+    const nextRoute = resolveNextOnboardingRoute({
+      slug: result.data.slug,
+      currentStep: null,
+    });
+    router.prefetch(nextRoute);
+    // The step's Skip lands on the overview, so it is warm too.
+    router.prefetch(buildOrgRoute({ slug: result.data.slug }));
     const remainingMs = WORKSPACE_SETUP_MIN_MS - (Date.now() - startedAt);
     if (remainingMs > 0) {
       await new Promise((resolve) => window.setTimeout(resolve, remainingMs));
     }
 
-    // No refresh after the push: the workspace route was never visited, so it
+    // No refresh after the push: the next route was never visited, so it
     // renders fresh, and a queued refresh could strand the push unrendered.
-    router.push(workspaceRoute);
+    router.push(nextRoute);
   }
 
   return (

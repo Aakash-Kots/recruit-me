@@ -22,6 +22,14 @@ export const OPENROUTER_PROVIDER_PREFERENCES = {
   quantizations: ["bf16", "fp16", "fp8"],
 } as const;
 
+// Free endpoints log prompts, so the ZDR block above routes past every one of
+// them. Only a stage whose input carries no candidate data may send this instead.
+/** Provider block for free-tier models: the parameter and quantization guards without ZDR. */
+export const OPENROUTER_FREE_PROVIDER_PREFERENCES = {
+  require_parameters: true,
+  quantizations: OPENROUTER_PROVIDER_PREFERENCES.quantizations,
+} as const;
+
 // The decision endpoint takes no generation parameters and its one provider
 // reports no quantization, so the chat block above would route to nothing.
 // Privacy is the part that still applies, and it is not optional here either.

@@ -52,6 +52,8 @@ export type WorkspaceSetupStep = {
 export type WorkspaceSetupProgress = {
   milestones: readonly WorkspaceMilestone[];
   isGithubConnected: boolean;
+  /** At least one company document is past its upload and being read or ready. */
+  hasCompanyContext: boolean;
 };
 
 /** Which setup facts a workspace has, before the milestone ladder is applied. */

@@ -16,6 +16,7 @@ import { provisionAssessmentRepositoryFunction } from "./assessments/provision-r
 import { runFollowUpWindowFunction } from "./assessments/run-follow-up-window";
 import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
+import { ingestCompanyDocumentFunction } from "./company-context/ingest-document";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
@@ -48,6 +49,7 @@ export const functions: InngestFunction.Any[] = [
   runFollowUpWindowFunction,
   embedProfileChunksFunction,
   extractProfileClaimsFunction,
+  ingestCompanyDocumentFunction,
   ingestGithubAccountFunction,
   processGithubWebhookDeliveryFunction,
   parseResumeDocumentFunction,

@@ -1,4 +1,5 @@
 import {
+  OrgOnboardingStep,
   UserPrimaryIntent,
   WorkspaceSetupStage,
 } from "@/lib/enums/onboarding";
@@ -64,3 +65,8 @@ export const WORKSPACE_SETUP_STEP_MS = 700;
 // Long enough for every beat to show once, so an instant save still reads as setup.
 /** The shortest time the create-workspace form holds the setup scene before navigating. */
 export const WORKSPACE_SETUP_MIN_MS = 2800;
+
+/** The optional full-screen steps a new workspace passes through, in order, before its overview. */
+export const ORG_ONBOARDING_STEPS: readonly OrgOnboardingStep[] = [
+  OrgOnboardingStep.CompanyContext,
+];

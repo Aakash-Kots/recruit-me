@@ -1,14 +1,24 @@
 "use server";
 import { cookies, headers } from "next/headers";
+import {
+  RateLimiterMemory,
+  RateLimiterRedis,
+  RateLimiterRes,
+} from "rate-limiter-flexible";
 import { env } from "@/env";
 import {
   GITHUB_APPS_BASE_URL,
   GITHUB_INSTALL_STATE_COOKIE,
   GITHUB_INSTALL_STATE_TTL_SECONDS,
 } from "@/lib/constants/github-app";
+import {
+  COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT,
+  COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+} from "@/lib/constants/company-context";
 import { COPILOT_HISTORY_PAGE_SIZE } from "@/lib/constants/copilot";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RESUME_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/resume";
+import { CompanyDocumentUploadRateLimitError } from "@/lib/errors/company-context";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
@@ -17,6 +27,10 @@ import {
   addRoleAssessmentSchema,
   cancelAssessmentSchema,
   candidateResumeUrlSchema,
+  companyDocumentIdSchema,
+  companyDocumentTypeUpdateSchema,
+  companyDocumentUploadRequestSchema,
+  companySourceIdSchema,
   completeAssessmentSchema,
   createJoinLinkSchema,
   createRoleSchema,
@@ -48,6 +62,7 @@ import {
   validateTemplateRepositorySchema,
   workspaceMcpConnectionIdSchema,
 } from "@/lib/schemas";
+import type { CompanyDocumentUploadTicket } from "@/lib/types/company-context";
 import type { GithubInstallStart } from "@/lib/types/github-app";
 import type { PendingInvitationSummary } from "@/lib/types/organizations";
 import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
@@ -60,6 +75,11 @@ import { issueAssessment } from "@/server/services/assessments/issue-assessment"
 import { sendAssessmentFromSearch } from "@/server/services/assessments/send-assessment-from-search";
 import { requestAssessmentEvalRerun } from "@/server/services/assessment-evals/request-eval-rerun";
 import { validateTemplateRepository } from "@/server/services/roles/validate-template-repository";
+import { createCompanyDocumentUpload } from "@/server/services/company-context/create-company-document-upload";
+import { deleteCompanyDocument } from "@/server/services/company-context/delete-company-document";
+import { deleteCompanySource } from "@/server/services/company-context/delete-company-source";
+import { startCompanyDocumentIngest } from "@/server/services/company-context/start-company-document-ingest";
+import { updateCompanyDocumentType } from "@/server/services/company-context/update-company-document-type";
 import { signGithubInstallState } from "@/server/github/install-state";
 import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threads";
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
@@ -90,8 +110,27 @@ import { updateRole } from "@/server/services/roles/update-role";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
+import { redis } from "@/server/redis";
 import { revokeWorkspaceMcpConnection } from "@/server/services/workspace-mcp/revoke-workspace-mcp-connection";
 import { createSignedUrl } from "@/server/storage";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Keyed per workspace, since documents belong to the org rather than whoever
+// uploaded them; every accepted upload becomes an ingest run.
+const companyDocumentUploadRateLimiter = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: "company-document-upload",
+  points: COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT,
+  duration: COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+  // A Redis outage degrades to per-instance counting rather than blocking uploads.
+  insuranceLimiter: new RateLimiterMemory({
+    points: COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT,
+    duration: COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+  }),
+});
 
 // /////////////////////////////////////////////
 /* Actions */
@@ -634,4 +673,103 @@ export const searchCopilotMentionsAction = createAuthenticatedAction({
       userId: user.id,
       query: input.query,
     }),
+});
+
+// The role check runs before the limiter, so a non-manager cannot spend the budget.
+/** Authorize a company document upload and return a URL the browser may PUT it to. */
+export const requestCompanyDocumentUpload = createAuthenticatedAction({
+  schema: companyDocumentUploadRequestSchema,
+  handler: async ({ input, user }): Promise<CompanyDocumentUploadTicket> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    try {
+      await companyDocumentUploadRateLimiter.consume(input.organizationId);
+    } catch (error) {
+      // Only a spent budget is a rate limit; a Redis outage must not read as one.
+      if (error instanceof RateLimiterRes) {
+        throw new CompanyDocumentUploadRateLimitError();
+      }
+      throw error;
+    }
+
+    return createCompanyDocumentUpload({
+      organizationId: input.organizationId,
+      userId: user.id,
+      originalFilename: input.originalFilename,
+      contentType: input.contentType,
+      byteSize: input.byteSize,
+    });
+  },
+});
+
+/** Confirm a company document finished uploading and queue it to be read. */
+export const confirmCompanyDocumentUpload = createAuthenticatedAction({
+  schema: companyDocumentIdSchema,
+  refreshRouter: true,
+  handler: async ({ input, user }): Promise<void> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    await startCompanyDocumentIngest({
+      organizationId: input.organizationId,
+      documentId: input.documentId,
+    });
+  },
+});
+
+/** Delete one company document and its stored file. */
+export const deleteCompanyDocumentAction = createAuthenticatedAction({
+  schema: companyDocumentIdSchema,
+  refreshRouter: true,
+  handler: async ({ input, user }): Promise<void> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    await deleteCompanyDocument({
+      organizationId: input.organizationId,
+      documentId: input.documentId,
+    });
+  },
+});
+
+/** Delete a company context source and every document in it. */
+export const deleteCompanySourceAction = createAuthenticatedAction({
+  schema: companySourceIdSchema,
+  refreshRouter: true,
+  handler: async ({ input, user }): Promise<void> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    await deleteCompanySource({
+      organizationId: input.organizationId,
+      sourceId: input.sourceId,
+    });
+  },
+});
+
+/** Re-label a company document's type. */
+export const updateCompanyDocumentTypeAction = createAuthenticatedAction({
+  schema: companyDocumentTypeUpdateSchema,
+  refreshRouter: true,
+  handler: async ({ input, user }): Promise<void> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    await updateCompanyDocumentType({
+      organizationId: input.organizationId,
+      documentId: input.documentId,
+      documentType: input.documentType,
+    });
+  },
 });
