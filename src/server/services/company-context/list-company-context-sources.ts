@@ -53,6 +53,10 @@ export async function listCompanyContextSources({
         id: companySource.id,
         kind: companySource.kind,
         status: companySource.status,
+        config: companySource.config,
+        lastSyncedAt: companySource.lastSyncedAt,
+        lastSyncError: companySource.lastSyncError,
+        nextSyncAt: companySource.nextSyncAt,
       })
       .from(companySource)
       .where(eq(companySource.organizationId, organizationId))
@@ -82,6 +86,10 @@ export async function listCompanyContextSources({
     id: source.id,
     kind: toCompanySourceKind(source.kind),
     status: toCompanySourceStatus(source.status),
+    config: source.config,
+    lastSyncedAt: source.lastSyncedAt,
+    lastSyncError: source.lastSyncError,
+    nextSyncAt: source.nextSyncAt,
     documents: documents
       .filter((document) => document.sourceId === source.id)
       .map(({ sourceId: _sourceId, ...document }) => ({

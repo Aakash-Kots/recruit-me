@@ -73,10 +73,13 @@ export const INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED =
 export const INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED =
   "assessment/eval-run.requested";
 
-/** Fired once per confirmed upload, to normalize and version it. */
+/** Fired once per confirmed upload or changed pulled document, to normalize and version it. */
 export const INNGEST_EVENT_COMPANY_DOCUMENT_INGEST =
   "company-context/document.ingest";
 
 /** Fired after each ingest run, to split, situate and embed the document's current version. */
 export const INNGEST_EVENT_COMPANY_DOCUMENT_INDEX =
   "company-context/document.index";
+
+/** Fired to run one bounded page of a company source sync; re-sent by itself until the source is caught up. */
+export const INNGEST_EVENT_COMPANY_SOURCE_SYNC = "company-context/source.sync";

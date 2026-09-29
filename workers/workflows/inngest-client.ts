@@ -16,6 +16,7 @@ import {
   INNGEST_EVENT_CLAIMS_VERIFY,
   INNGEST_EVENT_COMPANY_DOCUMENT_INDEX,
   INNGEST_EVENT_COMPANY_DOCUMENT_INGEST,
+  INNGEST_EVENT_COMPANY_SOURCE_SYNC,
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
   INNGEST_EVENT_RESUME_PARSE,
@@ -39,6 +40,7 @@ import type {
   ClaimsVerifyEvent,
   CompanyDocumentIndexEvent,
   CompanyDocumentIngestEvent,
+  CompanySourceSyncEvent,
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
   ResumeParseEvent,
@@ -97,6 +99,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_COMPANY_DOCUMENT_INDEX]: {
     data: CompanyDocumentIndexEvent;
+  };
+  [INNGEST_EVENT_COMPANY_SOURCE_SYNC]: {
+    data: CompanySourceSyncEvent;
   };
 };
 

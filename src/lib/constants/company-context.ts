@@ -3,6 +3,8 @@ import {
   CompanyDocumentStage,
   CompanyDocumentStatus,
   CompanyDocumentType,
+  CompanySourceKind,
+  CompanySourceStatus,
 } from "@/lib/enums/company-context";
 import type { CompanyDocumentFormatFile } from "@/lib/types/company-context";
 
@@ -44,8 +46,10 @@ export const COMPANY_DOCUMENT_TRANSCRIPTION_MAX_BYTES = 10_485_760;
 /** Attempts an ingest run makes before it fails. */
 export const COMPANY_DOCUMENT_INGEST_RETRIES = 3;
 
-/** Ingest runs one workspace may have executing at once. */
-export const COMPANY_DOCUMENT_INGEST_ORG_CONCURRENCY = 2;
+// Keyed per source, which is per host for a crawl: without it one listing page
+// would send its whole batch of ingests at the same site at once.
+/** Ingest runs one source may have executing at once. */
+export const COMPANY_DOCUMENT_INGEST_SOURCE_CONCURRENCY = 2;
 
 /** Ingest runs executing in parallel across all workspaces. */
 export const COMPANY_DOCUMENT_INGEST_CONCURRENCY_LIMIT = 10;
@@ -318,3 +322,141 @@ export const COMPANY_DOCUMENT_FAILED_STAGES: readonly CompanyDocumentStage[] = [
 
 /** The formats and limits line every upload surface repeats under its call to action. */
 export const COMPANY_DOCUMENT_LIMITS_LABEL = `PDF, Word, Markdown, text or HTML · up to ${COMPANY_DOCUMENT_MAX_MEGABYTES} MB each · ${COMPANY_DOCUMENT_MAX_FILES_PER_DROP} at a time`;
+
+// A Record, so a new source kind cannot compile until it picks a cadence.
+/** How often each source kind re-syncs after a completed pass; null means push, never scheduled. */
+export const COMPANY_SOURCE_RESYNC_INTERVAL_MS: Record<CompanySourceKind, number | null> = {
+  [CompanySourceKind.Upload]: null,
+  [CompanySourceKind.Url]: 86_400_000,
+};
+
+/** How long a running sync holds its source; a chain that dies becomes due again after this. */
+export const COMPANY_SOURCE_SYNC_LEASE_MS = 1_800_000;
+
+/** How long after a failed sync the schedule tries the source again. */
+export const COMPANY_SOURCE_SYNC_ERROR_RETRY_MS = 21_600_000;
+
+/** How often the schedule looks for sources that are due. */
+export const COMPANY_SOURCE_SCHEDULE_CRON = "*/15 * * * *";
+
+/** Sources one schedule tick may claim. */
+export const COMPANY_SOURCE_SCHEDULE_BATCH_SIZE = 100;
+
+/** Attempts one sync page makes before it fails. */
+export const COMPANY_SOURCE_SYNC_RETRIES = 3;
+
+/** Sync pages one workspace may have executing at once. */
+export const COMPANY_SOURCE_SYNC_ORG_CONCURRENCY = 2;
+
+/** Most upserts plus deletions one adapter page may return. */
+export const COMPANY_SOURCE_MAX_CHANGES_PER_PAGE = 100;
+
+/** Shown on a source whose pages were skipped because the workspace is full. */
+export const COMPANY_SOURCE_DOCUMENT_LIMIT_MESSAGE = `Some pages were skipped: this workspace has reached its ${COMPANY_DOCUMENT_MAX_PER_ORGANIZATION}-document limit.`;
+
+/** Display copy for each source status. */
+export const COMPANY_SOURCE_STATUS_LABELS: Record<CompanySourceStatus, string> = {
+  [CompanySourceStatus.Idle]: "Synced",
+  [CompanySourceStatus.Syncing]: "Syncing",
+  [CompanySourceStatus.Error]: "Sync failed",
+  [CompanySourceStatus.ReauthRequired]: "Reconnect needed",
+};
+
+/** URL sources one workspace may hold. */
+export const COMPANY_URL_SOURCES_MAX_PER_ORG = 20;
+
+/** Link depth a crawl follows when the caller names none. */
+export const URL_SOURCE_DEFAULT_MAX_DEPTH = 2;
+
+/** Deepest link depth a crawl may follow. */
+export const URL_SOURCE_MAX_DEPTH_CAP = 3;
+
+/** Pages a crawl reads when the caller names no limit. */
+export const URL_SOURCE_DEFAULT_MAX_PAGES = 50;
+
+// Also bounds the cursor, which holds every visited URL of the pass in progress.
+/** Most pages one crawl may read. */
+export const URL_SOURCE_MAX_PAGES_CAP = 200;
+
+/** Page limits the add-URL dialog offers for a crawl. */
+export const URL_SOURCE_MAX_PAGES_OPTIONS: readonly number[] = [10, 25, 50, 100, 200];
+
+/** URLs fetched per listing call, so one sync page stays short. */
+export const URL_SOURCE_FETCHES_PER_PAGE = 10;
+
+/** Shortest gap between two fetches to the same site. */
+export const URL_SOURCE_FETCH_DELAY_MS = 1_000;
+
+/** Longest robots.txt Crawl-delay honoured; a larger one is clamped to this. */
+export const URL_SOURCE_MAX_CRAWL_DELAY_MS = 10_000;
+
+/** Longest URL a source may have or a crawl may enqueue. */
+export const URL_SOURCE_MAX_URL_LENGTH = 1_024;
+
+/** Longest path prefix a crawl may be scoped to. */
+export const URL_SOURCE_MAX_PATH_PREFIX_LENGTH = 512;
+
+/** Sitemap index children followed per pass. */
+export const URL_SOURCE_MAX_SITEMAP_FETCHES = 3;
+
+/** Fewest characters of readable text a page needs to count as a document. */
+export const URL_SOURCE_MIN_TEXT_CHARS = 200;
+
+/** A crawl pass older than this is abandoned and started again. */
+export const URL_SOURCE_PASS_MAX_AGE_MS = 21_600_000;
+
+/** Query parameters that only track a visit, stripped so they never split one page into two. */
+export const URL_SOURCE_TRACKING_PARAMS: readonly string[] = [
+  "gclid",
+  "fbclid",
+  "mc_cid",
+  "mc_eid",
+  "_hsenc",
+  "_hsmi",
+];
+
+/** Any query parameter starting with this is a tracking parameter too. */
+export const URL_SOURCE_TRACKING_PARAM_PREFIX = "utm_";
+
+/** Extensions a crawl never enqueues: media, archives, fonts and assets. */
+export const URL_SOURCE_SKIPPED_EXTENSIONS: readonly string[] = [
+  "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp", "tif", "tiff",
+  "mp4", "webm", "mov", "avi", "mkv", "mp3", "wav", "ogg", "flac", "m4a",
+  "zip", "gz", "tgz", "tar", "rar", "7z", "bz2", "dmg", "exe", "pkg", "deb", "rpm", "iso",
+  "woff", "woff2", "ttf", "otf", "eot",
+  "css", "js", "mjs", "map", "json", "xml", "rss", "atom",
+];
+
+/** Content types a URL source reads; a linked PDF goes through the upload parser. */
+export const URL_SOURCE_ACCEPTED_CONTENT_TYPES: readonly string[] = [
+  "text/html",
+  "application/xhtml+xml",
+  "text/plain",
+  "text/markdown",
+  "application/pdf",
+];
+
+/** Content types read as HTML pages, for links, canonical URLs and article extraction. */
+export const URL_SOURCE_HTML_CONTENT_TYPES: readonly string[] = [
+  "text/html",
+  "application/xhtml+xml",
+];
+
+/** Content types a sitemap may be served as. */
+export const URL_SOURCE_SITEMAP_CONTENT_TYPES: readonly string[] = [
+  "application/xml",
+  "text/xml",
+  "text/plain",
+];
+
+// Its product token is what robots.txt groups match. Add a "(+url)" contact once
+// a public bot page exists.
+/** The user agent every company-context fetch sends. */
+export const COMPANY_CONTEXT_FETCH_USER_AGENT = "RecruitMeContextBot/1.0";
+
+/** The product token robots.txt groups are matched against. */
+export const COMPANY_CONTEXT_ROBOTS_USER_AGENT_TOKEN = "RecruitMeContextBot";
+
+/** The message a URL page with no readable text is failed with. */
+export const URL_SOURCE_UNREADABLE_MESSAGE =
+  "No readable text; the page may need JavaScript.";

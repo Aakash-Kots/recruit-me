@@ -18,6 +18,8 @@ import { embedProfileChunksFunction } from "./chunks/embed-profile";
 import { extractProfileClaimsFunction } from "./claims/extract-profile-claims";
 import { indexCompanyDocumentFunction } from "./company-context/index-document";
 import { ingestCompanyDocumentFunction } from "./company-context/ingest-document";
+import { scheduleCompanySourcesFunction } from "./company-context/schedule-sources";
+import { syncCompanySourceFunction } from "./company-context/sync-source";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
@@ -52,6 +54,8 @@ export const functions: InngestFunction.Any[] = [
   extractProfileClaimsFunction,
   indexCompanyDocumentFunction,
   ingestCompanyDocumentFunction,
+  scheduleCompanySourcesFunction,
+  syncCompanySourceFunction,
   ingestGithubAccountFunction,
   processGithubWebhookDeliveryFunction,
   parseResumeDocumentFunction,

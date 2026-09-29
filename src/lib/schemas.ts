@@ -54,6 +54,10 @@ import {
 import {
   COMPANY_CONTEXT_SEARCH_MAX_LIMIT,
   COMPANY_CONTEXT_SEARCH_QUERY_MAX_CHARS,
+  URL_SOURCE_MAX_DEPTH_CAP,
+  URL_SOURCE_MAX_PAGES_CAP,
+  URL_SOURCE_MAX_PATH_PREFIX_LENGTH,
+  URL_SOURCE_MAX_URL_LENGTH,
 } from "@/lib/constants/company-context";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
@@ -118,6 +122,7 @@ import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import {
   CompanyDocumentType,
   CompanySourceKind,
+  UrlSourceMode,
 } from "@/lib/enums/company-context";
 import {
   ClaudeHookEventName,
@@ -286,18 +291,97 @@ export type ResumeUploadConfirmation = z.infer<
 /* Company context */
 // /////////////////////////////////////////////
 
+/** A URL source: one page, or a bounded same-origin crawl under it. */
+export const urlCompanySourceConfigSchema = z.object({
+  kind: z.literal(CompanySourceKind.Url),
+  /** Normalized on create; the crawl's seed and origin. */
+  url: z.url({ protocol: /^https?$/ }).max(URL_SOURCE_MAX_URL_LENGTH),
+  mode: z.enum(UrlSourceMode),
+  maxDepth: z.number().int().min(0).max(URL_SOURCE_MAX_DEPTH_CAP),
+  maxPages: z.number().int().min(1).max(URL_SOURCE_MAX_PAGES_CAP),
+  /** Only crawl paths under this prefix, e.g. "/blog/"; null crawls the whole origin. */
+  includePathPrefix: z
+    .string()
+    .startsWith("/")
+    .max(URL_SOURCE_MAX_PATH_PREFIX_LENGTH)
+    .nullable(),
+  /** What every document from this source is filed as. */
+  documentType: z.enum(CompanyDocumentType),
+});
+export type UrlCompanySourceConfig = z.infer<typeof urlCompanySourceConfigSchema>;
+
 /** What a company source ingests, validated per kind; auth lives on a connection, never here. */
 export const companySourceConfigSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal(CompanySourceKind.Upload) }),
+  urlCompanySourceConfigSchema,
 ]);
 export type CompanySourceConfig = z.infer<typeof companySourceConfigSchema>;
 
 /** Where a pull source's sync left off; opaque to everything but its adapter. */
-export const companySourceSyncCursorSchema = z.record(
-  z.string(),
-  z.union([z.string(), z.number(), z.null()]),
-);
+export const companySourceSyncCursorSchema = z.record(z.string(), z.json());
 export type SourceSyncCursor = z.infer<typeof companySourceSyncCursorSchema>;
+
+/** What decides whether a crawled page changed without re-ingesting it. */
+export const urlPageValidatorsSchema = z.object({
+  etag: z.string().nullable(),
+  lastModified: z.string().nullable(),
+  /** sha256 of the extracted text, so a changed CSRF token isn't a changed page. */
+  fingerprint: z.string(),
+  /** When this fingerprint was first seen; the listing's sourceUpdatedAt. */
+  changedAt: z.iso.datetime(),
+});
+export type UrlPageValidators = z.infer<typeof urlPageValidatorsSchema>;
+
+/** One robots.txt Allow or Disallow line from the group that applies to us. */
+export const robotsRuleSchema = z.object({
+  isAllow: z.boolean(),
+  pattern: z.string(),
+});
+export type RobotsRule = z.infer<typeof robotsRuleSchema>;
+
+/** A parsed robots.txt, reduced to the group that applies to our user agent. */
+export const robotsPolicySchema = z.object({
+  rules: z.array(robotsRuleSchema),
+  crawlDelayMs: z.number().int().nonnegative().nullable(),
+  sitemaps: z.array(z.string()),
+});
+export type RobotsPolicy = z.infer<typeof robotsPolicySchema>;
+
+/** A queued URL and how deep it was found. */
+export const urlFrontierEntrySchema = z.object({
+  url: z.string(),
+  depth: z.number().int().nonnegative(),
+});
+export type UrlFrontierEntry = z.infer<typeof urlFrontierEntrySchema>;
+
+/** One full crawl in progress. */
+export const urlCrawlPassSchema = z.object({
+  startedAt: z.iso.datetime(),
+  /** The seed's origin after redirects. */
+  origin: z.string(),
+  robots: robotsPolicySchema,
+  /** The BFS queue. */
+  frontier: z.array(urlFrontierEntrySchema),
+  /** Normalized URLs queued or fetched this pass, so nothing is enqueued twice. */
+  visited: z.array(z.string()),
+  /** Pages that answered this pass, keyed by externalId, with fresh validators. */
+  observed: z.record(z.string(), urlPageValidatorsSchema),
+  /** externalIds that failed transiently this pass; kept, never tombstoned. */
+  retained: z.array(z.string()),
+});
+export type UrlCrawlPass = z.infer<typeof urlCrawlPassSchema>;
+
+/** A URL source's crawl state, persisted in company_source.sync_cursor; never a step output. */
+export const urlSourceCursorSchema = z.object({
+  version: z.literal(1),
+  /** Null between passes. */
+  pass: urlCrawlPassSchema.nullable(),
+  /** Pages the last completed pass kept, keyed by externalId, with their change validators. */
+  known: z.record(z.string(), urlPageValidatorsSchema),
+  /** externalIds missing from the last completed pass; deleted if they are missing again. */
+  missingOnce: z.array(z.string()),
+});
+export type UrlSourceCursor = z.infer<typeof urlSourceCursorSchema>;
 
 /** Metadata a manager declares to be handed a signed company-document upload URL. */
 export const companyDocumentUploadRequestSchema = z.object({
@@ -323,6 +407,21 @@ export const companySourceIdSchema = z.object({
   sourceId: z.string().min(1),
 });
 export type CompanySourceIdInput = z.infer<typeof companySourceIdSchema>;
+
+// Depth and page count are optional: the service fills the mode's defaults.
+/** What a manager enters to add a URL source. */
+export const createUrlCompanySourceSchema = z.object({
+  organizationId: z.string().min(1),
+  url: z.string().trim().min(1, "Enter a URL").max(URL_SOURCE_MAX_URL_LENGTH),
+  mode: z.enum(UrlSourceMode),
+  maxDepth: z.number().int().min(1).max(URL_SOURCE_MAX_DEPTH_CAP).optional(),
+  maxPages: z.number().int().min(1).max(URL_SOURCE_MAX_PAGES_CAP).optional(),
+  isScopedToPath: z.boolean(),
+  documentType: z.enum(CompanyDocumentType),
+});
+export type CreateUrlCompanySourceInput = z.infer<
+  typeof createUrlCompanySourceSchema
+>;
 
 /** Re-labels one company document's type. */
 export const companyDocumentTypeUpdateSchema = z.object({
@@ -4443,6 +4542,16 @@ export const companyDocumentIndexEventSchema = z.object({
 export type CompanyDocumentIndexEvent = z.infer<
   typeof companyDocumentIndexEventSchema
 >;
+
+/** Payload for one bounded page of a company source sync. */
+export const companySourceSyncEventSchema = z.object({
+  sourceId: z.string(),
+  // Read by the per-org concurrency key, which can only see event data.
+  organizationId: z.string(),
+  /** The cursor version this run continues from; null for a kick (create, schedule, Sync now). */
+  expectedCursorVersion: z.number().int().nullable(),
+});
+export type CompanySourceSyncEvent = z.infer<typeof companySourceSyncEventSchema>;
 
 /** Payload for decomposing one parsed resume into claims. */
 export const claimsExtractEventSchema = z.object({

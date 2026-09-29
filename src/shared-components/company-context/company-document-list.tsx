@@ -1,9 +1,10 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   CompanyDocumentItemOrigin,
+  CompanyDocumentListMode,
   type CompanyDocumentType,
 } from "@/lib/enums/company-context";
 import type {
@@ -23,13 +24,26 @@ type CompanyDocumentTypeChange = {
   documentType: CompanyDocumentType;
 };
 
-type CompanyDocumentListProps = {
-  items: CompanyDocumentItem[];
-  /** Stagger the rows in on mount, for when the list takes over from the processing scene. */
-  shouldReveal: boolean;
-  onTypeChange: (change: CompanyDocumentTypeChange) => void;
-  onDelete: (item: CompanyDocumentServerItem) => void;
-  onDismiss: (item: CompanyDocumentBrowserItem) => void;
+type CompanyDocumentListProps =
+  | {
+      mode: CompanyDocumentListMode.Editable;
+      items: CompanyDocumentItem[];
+      /** Stagger the rows in on mount, for when the list takes over from the processing scene. */
+      shouldReveal: boolean;
+      onTypeChange: (change: CompanyDocumentTypeChange) => void;
+      onDelete: (item: CompanyDocumentServerItem) => void;
+      onDismiss: (item: CompanyDocumentBrowserItem) => void;
+    }
+  | {
+      mode: CompanyDocumentListMode.ReadOnly;
+      items: CompanyDocumentServerItem[];
+      shouldReveal: boolean;
+    };
+
+type AnimatedListItemProps = {
+  /** The row's place in the mount stagger, or -1 to unfold from nothing. */
+  revealIndex: number;
+  children: ReactNode;
 };
 
 // /////////////////////////////////////////////
@@ -41,64 +55,79 @@ const ROW_HEIGHT_TRANSITION: Transition = { type: "spring", bounce: 0, duration:
 const REVEAL_STAGGER_SECONDS = 0.05;
 
 // /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function AnimatedListItem({ revealIndex, children }: AnimatedListItemProps) {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <motion.div
+      className="overflow-hidden"
+      initial={
+        prefersReducedMotion
+          ? false
+          : revealIndex === -1
+            ? { height: 0, opacity: 0 }
+            : { opacity: 0, y: 8 }
+      }
+      animate={{ height: "auto", opacity: 1, y: 0 }}
+      exit={prefersReducedMotion ? undefined : { height: 0, opacity: 0 }}
+      transition={{
+        ...ROW_HEIGHT_TRANSITION,
+        delay: revealIndex === -1 ? 0 : revealIndex * REVEAL_STAGGER_SECONDS,
+      }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+// /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 // Rows present when a revealing list mounts rise in one by one; every later row
 // unfolds from nothing at its place, and removed rows fold away.
 /** The company documents, each row animating in and out as uploads land and deletions go through. */
-export function CompanyDocumentList({
-  items,
-  shouldReveal,
-  onTypeChange,
-  onDelete,
-  onDismiss,
-}: CompanyDocumentListProps) {
+export function CompanyDocumentList(props: CompanyDocumentListProps) {
   const prefersReducedMotion = useReducedMotion();
   const [revealedKeys] = useState<readonly string[]>(() =>
-    shouldReveal && !prefersReducedMotion ? items.map((item) => item.key) : [],
+    props.shouldReveal && !prefersReducedMotion ? props.items.map((item) => item.key) : [],
   );
 
   return (
     <ListBoxRows>
       <AnimatePresence initial={revealedKeys.length > 0}>
-        {items.map((item) => {
-          const revealIndex = revealedKeys.indexOf(item.key);
-          return (
-            <motion.div
-              key={item.key}
-              className="overflow-hidden"
-              initial={
-                prefersReducedMotion
-                  ? false
-                  : revealIndex === -1
-                    ? { height: 0, opacity: 0 }
-                    : { opacity: 0, y: 8 }
-              }
-              animate={{ height: "auto", opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { height: 0, opacity: 0 }}
-              transition={{
-                ...ROW_HEIGHT_TRANSITION,
-                delay: revealIndex === -1 ? 0 : revealIndex * REVEAL_STAGGER_SECONDS,
-              }}
-            >
-              {item.origin === CompanyDocumentItemOrigin.Server ? (
+        {props.mode === CompanyDocumentListMode.ReadOnly
+          ? props.items.map((item) => (
+              <AnimatedListItem key={item.key} revealIndex={revealedKeys.indexOf(item.key)}>
                 <CompanyDocumentRow
                   origin={CompanyDocumentItemOrigin.Server}
+                  mode={CompanyDocumentListMode.ReadOnly}
                   item={item}
-                  onTypeChange={(documentType) => onTypeChange({ item, documentType })}
-                  onDelete={() => onDelete(item)}
                 />
-              ) : (
-                <CompanyDocumentRow
-                  origin={CompanyDocumentItemOrigin.Browser}
-                  item={item}
-                  onDismiss={() => onDismiss(item)}
-                />
-              )}
-            </motion.div>
-          );
-        })}
+              </AnimatedListItem>
+            ))
+          : props.items.map((item) => (
+              <AnimatedListItem key={item.key} revealIndex={revealedKeys.indexOf(item.key)}>
+                {item.origin === CompanyDocumentItemOrigin.Server ? (
+                  <CompanyDocumentRow
+                    origin={CompanyDocumentItemOrigin.Server}
+                    mode={CompanyDocumentListMode.Editable}
+                    item={item}
+                    onTypeChange={(documentType) => props.onTypeChange({ item, documentType })}
+                    onDelete={() => props.onDelete(item)}
+                  />
+                ) : (
+                  <CompanyDocumentRow
+                    origin={CompanyDocumentItemOrigin.Browser}
+                    item={item}
+                    onDismiss={() => props.onDismiss(item)}
+                  />
+                )}
+              </AnimatedListItem>
+            ))}
       </AnimatePresence>
     </ListBoxRows>
   );
