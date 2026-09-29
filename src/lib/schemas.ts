@@ -1,6 +1,12 @@
 import { z } from "zod/v4";
 import { DecisionQuestionType } from "@/lib/enums/ai";
 import {
+  AGENTIC_CLI_VERSION_MAX_LENGTH,
+  AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH,
+  AGENTIC_DEVICE_PLATFORM_MAX_LENGTH,
+} from "@/lib/constants/agentic-profile";
+import { AgenticCaptureConsentVersion } from "@/lib/enums/agentic-profile";
+import {
   RESUME_REVISION_DATE_PATTERN,
   RESUME_REVISION_MAX_CERTIFICATIONS,
   RESUME_REVISION_MAX_DESCRIPTION_CHARACTERS,
@@ -4477,6 +4483,30 @@ export const claudeHookSetupQuerySchema = z.object({
 export const harnessSetupExchangeSchema = z.object({
   token: z.string().min(1),
 });
+
+// No purpose field: the "agentic-setup:" secret prefix is what keeps a harness,
+// AI-key or sandbox token from ever verifying as one of these.
+/** The claims of the setup token the candidate page embeds in its connect command. */
+export const agenticSetupTokenPayloadSchema = z.object({
+  candidateProfileId: z.string().min(1),
+  consentVersion: z.enum(AgenticCaptureConsentVersion),
+  /** Stored on the device row it mints, so the token connects one device at most. */
+  nonce: z.string().min(1),
+  /** Epoch milliseconds after which the exchange refuses the token. */
+  expiresAt: z.number().int().positive(),
+});
+export type AgenticSetupTokenPayload = z.infer<
+  typeof agenticSetupTokenPayloadSchema
+>;
+
+/** The setup token `recruit-me profile connect` exchanges, and the machine it describes. */
+export const agenticDeviceExchangeSchema = z.object({
+  setupToken: z.string().min(1),
+  hostname: z.string().trim().min(1).max(AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH),
+  platform: z.string().trim().min(1).max(AGENTIC_DEVICE_PLATFORM_MAX_LENGTH),
+  cliVersion: z.string().trim().min(1).max(AGENTIC_CLI_VERSION_MAX_LENGTH),
+});
+export type AgenticDeviceExchange = z.infer<typeof agenticDeviceExchangeSchema>;
 
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.
