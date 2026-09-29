@@ -5,7 +5,10 @@ import {
   AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH,
   AGENTIC_DEVICE_PLATFORM_MAX_LENGTH,
 } from "@/lib/constants/agentic-profile";
-import { AgenticCaptureConsentVersion } from "@/lib/enums/agentic-profile";
+import {
+  AgenticCaptureConsentVersion,
+  AgenticCaptureProjectStatus,
+} from "@/lib/enums/agentic-profile";
 import {
   RESUME_REVISION_DATE_PATTERN,
   RESUME_REVISION_MAX_CERTIFICATIONS,
@@ -4507,6 +4510,20 @@ export const agenticDeviceExchangeSchema = z.object({
   cliVersion: z.string().trim().min(1).max(AGENTIC_CLI_VERSION_MAX_LENGTH),
 });
 export type AgenticDeviceExchange = z.infer<typeof agenticDeviceExchangeSchema>;
+
+/** The device the candidate page revokes. */
+export const revokeAgenticDeviceSchema = z.object({
+  deviceId: z.string().min(1),
+});
+
+/** The captured project the candidate keeps, puts back to review, or excludes. */
+export const setAgenticProjectStatusSchema = z.object({
+  projectId: z.string().min(1),
+  status: z.enum(AgenticCaptureProjectStatus),
+});
+export type SetAgenticProjectStatus = z.infer<
+  typeof setAgenticProjectStatusSchema
+>;
 
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.

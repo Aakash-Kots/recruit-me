@@ -1,5 +1,7 @@
 # 04 — CLI: `recruit-me profile`
 
+> **Ships in PR 3**, together with [03](03-ingest-and-storage.md) §2, the range route ([README → PR plan](README.md#pr-plan)). If PR 3 grows too big, split it into backfill (the range route, `connect`, `sync`, `status`, `disconnect`) and live capture (`hook` and the user-level settings merge).
+
 ## Goal
 
 One command connects a machine, uploads its history and keeps capturing. After this piece:

@@ -37,3 +37,39 @@ export const AGENTIC_CLI_VERSION_MAX_LENGTH = 64;
 
 /** The header the CLI reports its own version in on every authenticated request. */
 export const AGENTIC_CLI_VERSION_HEADER = "X-Recruit-Me-Cli-Version";
+
+/** The Storage folder every candidate's condensed transcripts live under. */
+export const AGENTIC_TRANSCRIPT_STORAGE_PREFIX = "agentic-transcripts";
+
+// Wide enough for a terabyte-sized transcript, and zero-padded so listing a
+// session's objects by name returns them in byte order.
+/** The digits a range's source offset is zero-padded to in its storage key. */
+export const AGENTIC_TRANSCRIPT_OFFSET_PAD_WIDTH = 12;
+
+/** The CLI command the candidate page prints, before the setup token and origin. */
+export const AGENTIC_CONNECT_COMMAND = "npx @recruit-me/cli profile connect";
+
+// The page's consent columns; the CLI README repeats them word for word.
+/** What leaves the candidate's machine once a device is connected. */
+export const AGENTIC_COLLECTED_ITEMS: readonly string[] = [
+  "Your prompts, with secrets redacted",
+  "The agent's replies (long ones shortened)",
+  "Which tools ran, file paths, shell commands (redacted, capped)",
+  "Token usage, model, Claude Code version",
+  "Project name and git remote",
+];
+
+/** What the CLI drops on the candidate's machine before anything is uploaded. */
+export const AGENTIC_NEVER_COLLECTED_ITEMS: readonly string[] = [
+  "Command output and tool results",
+  "File contents and code edits (only line counts)",
+  "Images you paste",
+  "The model's private reasoning text",
+  "Your CLAUDE.md and other injected context",
+];
+
+/** The word the candidate types to confirm deleting everything captured. */
+export const AGENTIC_DELETE_ALL_CONFIRMATION = "delete";
+
+/** The content type every stored transcript range is uploaded with: one condensed record per line. */
+export const AGENTIC_TRANSCRIPT_CONTENT_TYPE = "application/x-ndjson";

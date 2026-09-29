@@ -1,4 +1,7 @@
-import type { AgenticCaptureConsentVersion } from "@/lib/enums/agentic-profile";
+import type {
+  AgenticCaptureConsentVersion,
+  AgenticCaptureProjectStatus,
+} from "@/lib/enums/agentic-profile";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -44,4 +47,27 @@ export type AgenticDeviceSummary = {
   createdAt: Date;
   lastSeenAt: Date | null;
   revokedAt: Date | null;
+};
+
+/** One captured project, as the candidate page lists it, with its sessions rolled up. */
+export type AgenticProjectSummary = {
+  id: string;
+  projectKey: string;
+  displayName: string;
+  /** Null for a repository with no remote. */
+  gitRemote: string | null;
+  status: AgenticCaptureProjectStatus;
+  statusChangedAt: Date | null;
+  /** Main transcripts and sub-agent transcripts alike. */
+  sessionCount: number;
+  promptCount: number;
+  /** The newest event across its sessions; null when it holds none. */
+  lastActivityAt: Date | null;
+};
+
+/** The connect command the candidate page shows, and when its setup token stops working. */
+export type AgenticConnectCommand = {
+  command: string;
+  /** Epoch milliseconds after which the exchange refuses the token. */
+  expiresAt: number;
 };

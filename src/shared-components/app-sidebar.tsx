@@ -15,6 +15,7 @@ import {
   MagnifyingGlass,
   Plus,
   Sparkle,
+  TerminalWindow,
   UsersThree,
 } from "@phosphor-icons/react";
 import { useCopilotShortcut } from "@/hooks/use-copilot-shortcut";
@@ -112,6 +113,7 @@ const NAV_ICONS: Record<AppNavIcon, Icon> = {
   [AppNavIcon.Github]: GithubLogo,
   [AppNavIcon.Resume]: FileText,
   [AppNavIcon.Assessments]: Code,
+  [AppNavIcon.AgenticProfile]: TerminalWindow,
   [AppNavIcon.Roles]: Kanban,
   [AppNavIcon.Search]: MagnifyingGlass,
   [AppNavIcon.Settings]: Gear,

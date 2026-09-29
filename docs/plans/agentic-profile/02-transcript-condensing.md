@@ -1,5 +1,7 @@
 # 02 — Transcript condensing
 
+> **Ships in PR 2**, alone and in parallel with PR 1 ([README → PR plan](README.md#pr-plan)).
+
 ## Goal
 
 Turn raw Claude Code transcript lines into a small, redacted record of **how the candidate worked**, on their own machine, before anything is uploaded. After this piece:

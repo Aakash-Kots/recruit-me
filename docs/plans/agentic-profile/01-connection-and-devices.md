@@ -1,5 +1,7 @@
 # 01 — Connection and devices
 
+> **Ships in PR 1**, together with [03](03-ingest-and-storage.md) §1, §3 and §4 and all of [05](05-candidate-page.md) ([README → PR plan](README.md#pr-plan)).
+
 ## Goal
 
 Give the CLI an identity scoped to the **candidate**, not an assessment, that lasts for as long as the machine stays connected and that the candidate can revoke. After this piece:
@@ -137,7 +139,13 @@ All in `src/server/services/agentic-profile/`, one per file, throwing typed erro
    - the stored hash matches `sha256(deviceToken)` and the plaintext is never persisted;
    - a revoked device is refused with `DEVICE_REVOKED`;
    - `revokeAgenticDevice` refuses a device owned by another profile.
-3. Manual, once 04 and 05 exist: generate a command, run it, revoke the device on the page, and confirm the next `profile status` reports it revoked.
+3. Manual, in PR 1 with the page from [05](05-candidate-page.md), against a dev stack the user starts:
+   - generate a command on the page and exchange its token by hand: `curl -X POST <hono>/api/agentic-profile/devices/exchange` with `{ setupToken, hostname, platform, cliVersion }`. The device appears on reload;
+   - exchanging the same token again is refused;
+   - `GET /me` with `Authorization: Bearer <deviceToken>` returns the device;
+   - revoke the device on the page, and the same `GET /me` returns 401 `DEVICE_REVOKED`.
+
+   PR 3 repeats this through the CLI: `profile connect`, then `profile status` after the revoke.
 
 ## Open questions
 
