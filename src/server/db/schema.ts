@@ -2214,7 +2214,7 @@ export const assessmentRecordingObservation = pgTable(
     startedAt: timestamp("started_at").notNull(),
     endedAt: timestamp("ended_at").notNull(),
     promptVersion: integer("prompt_version").notNull(),
-    // Null on a timeline grouped in code after the model's never verified.
+    // Null on a timeline grouped in code because no model output verified.
     modelId: text("model_id"),
     providerSlug: text("provider_slug"),
     observation: jsonb("observation")
