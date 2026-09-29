@@ -2,16 +2,17 @@
 
 > **Split across two PRs** ([README → PR plan](README.md#pr-plan)):
 > - **PR 1:** §1 (schema, apart from `normalizeGitRemote`), §3 (storage layout) and §4 (candidate controls). The page ([05](05-candidate-page.md)) needs the tables and services, and the seed script writes to the storage layout.
-> - **PR 3:** §2 (the range route and `ingestAgenticRange`) and `normalizeGitRemote`, together with the CLI ([04](04-cli-profile-commands.md)).
+> - **PR 3:** §2 (the project and range routes, `announceAgenticProject` and `ingestAgenticRange`) and `normalizeGitRemote`, together with the CLI ([04](04-cli-profile-commands.md)).
 
 ## Goal
 
 Accept condensed transcript ranges from a connected device and hold them durably, idempotently and deletably. After this piece:
 
-- `POST /api/agentic-profile/sessions/ranges` accepts one range of one session's condensed records.
+- `POST /api/agentic-profile/projects` registers a project by name only. No transcript content comes with it.
+- `POST /api/agentic-profile/sessions/ranges` accepts one range of one session's condensed records, and only for a project the candidate has included.
 - Records land in Supabase Storage; per-session progress and counts land in Postgres.
 - A redelivered range is a no-op, and a gap makes the CLI rewind, so a flaky network never duplicates or loses data.
-- Projects carry a status the candidate controls. Excluding one deletes its data and stops further uploads.
+- Projects carry a status the candidate controls. **Nothing from a project is stored until it is `included`.** Excluding one deletes its data and stops further uploads.
 
 ## Depends on
 
@@ -70,9 +71,42 @@ Both are pgEnum in `schema.ts` and TS enums in `src/lib/enums/agentic-profile.ts
 
 ---
 
-## 2. The range route (PR 3)
+## 2. The project and range routes (PR 3)
 
-`POST /api/agentic-profile/sessions/ranges`, behind the device middleware and rate limiter. Body limit `AGENTIC_RANGE_BODY_LIMIT_BYTES` = 4 MB. The CLI splits anything bigger.
+### Opt-in rule
+
+A project's transcript content is accepted only while its status is `included`, and a project becomes `included` only by an explicit decision from the candidate:
+
+- ticking it in the `profile connect` checklist, or
+- pressing **Keep** on the page ([05](05-candidate-page.md)).
+
+A project that live capture meets for the first time is **announced** (key, display name and remote, nothing else) and waits as `pending`. Its transcripts stay on the candidate's machine until they decide. Nothing is lost by waiting: the files remain on disk, `profile connect` has raised `cleanupPeriodDays` ([04](04-cli-profile-commands.md) §3), and the CLI uploads the backlog from offset 0 once the project is included.
+
+### `POST /api/agentic-profile/projects`
+
+Behind the device middleware and rate limiter. Body limit 16 KB.
+
+```ts
+type AgenticProjectAnnouncement = {
+  projectKey: string;
+  displayName: string;
+  gitRemote: string | null;
+  source: AgenticCaptureSessionSource; // backfill = ticked in the CLI; live = first seen by a hook
+};
+type AgenticProjectAnnouncementAck = { status: AgenticCaptureProjectStatus };
+```
+
+`announceAgenticProject` (`src/server/services/agentic-profile/announce-agentic-project.ts`) resolves the project by `(candidateProfileId, projectKey)`:
+
+- **missing:** create it, `included` when `source` is `backfill`, `pending` when it is `live`;
+- **`pending`** and `source` is `backfill`: set it to `included` (the candidate just ticked it in the terminal);
+- **anything else:** leave it. A `live` announcement never changes a status, and neither source revives an `excluded` project: that takes **Include again** on the page.
+
+It returns the resulting status, so the same call is how a device learns about a decision made on the page or on another machine. It writes no session rows and no storage objects.
+
+### `POST /api/agentic-profile/sessions/ranges`
+
+Behind the device middleware and rate limiter. Body limit `AGENTIC_RANGE_BODY_LIMIT_BYTES` = 4 MB. The CLI splits anything bigger.
 
 Condensed records run about 21.5 MB per 100 sessions uncompressed and 4.3 MB gzipped ([02 → Results](02-transcript-condensing.md#results)), so the CLI sends the body gzipped (`Content-Encoding: gzip`) and the limit applies to the decompressed size. Any count derived from records dedupes `usage` by `messageId` ([02 §2](02-transcript-condensing.md#2-the-condenser)).
 
@@ -91,8 +125,9 @@ type AgenticRangeAck = { acknowledgedOffset: number };
 `ingestAgenticRange` (`src/server/services/agentic-profile/ingest-agentic-range.ts`):
 
 1. **Validate.** Every record parses against `condensedRecordSchema`, and `formatVersion` is one the server knows. A malformed body is a 400 and the CLI drops the range, not retries it: a condenser bug should not loop.
-2. **Resolve the project** by `(candidateProfileId, projectKey)`:
-   - missing: create it. `status` is `included` when `source` is `backfill` (the candidate ticked it in the CLI) and `pending` when it is `live`;
+2. **Resolve the project** by `(candidateProfileId, projectKey)`. The range route never creates a project:
+   - `included`: continue;
+   - missing or `pending`: throw `AgenticProjectNotIncludedError` → **403** `PROJECT_NOT_INCLUDED`, writing nothing. The CLI announces the project (or marks it `pending` locally) and stops sending for it;
    - `excluded`: throw `AgenticProjectExcludedError` → **410** `PROJECT_EXCLUDED`. The CLI records the exclusion locally and stops sending for that project.
 3. **Resolve the session** by its unique key, creating it with `acknowledged_offset = 0` if missing.
 4. **Compare offsets:**
@@ -125,15 +160,15 @@ All in `src/server/services/agentic-profile/`, each taking `candidateProfileId` 
 
 | Service | Does |
 |---|---|
-| `list-agentic-projects.ts` | projects with session counts, total prompts and last activity, `pending` first |
-| `set-agentic-project-status.ts` | `included` ↔ `pending` is a status change only; `excluded` flips the status first, then runs the delete below |
+| `list-agentic-projects.ts` | projects with session counts, total prompts and last activity, `pending` first (a `pending` project has no sessions under the [opt-in rule](#opt-in-rule)) |
+| `set-agentic-project-status.ts` | `pending` → `included` (**Keep**) is a status change only; the device learns of it on its next announcement and uploads the backlog. `excluded` flips the status first, then runs the delete below |
 | `delete-agentic-project-data.ts` | removes every session row's storage prefix, then the session rows. The project row stays, as `excluded`, so the CLI keeps getting 410 |
 | `delete-all-agentic-data.ts` | deletes the profile's device rows (which revokes them: a missing row authenticates as `DEVICE_REVOKED`), removes the whole `agentic-transcripts/<profileId>/` prefix, then deletes sessions and projects in one transaction |
 
 - **Storage first, then rows.** If storage removal fails, the session and project rows survive and the candidate can retry. The reverse order would orphan objects no page shows.
 - **Exclude flips the status before deleting**, so a range arriving mid-delete already gets 410 and cannot land in a folder that is being emptied.
 - **Delete all removes devices first**, so no device can upload while the data goes. If storage then fails, the devices are already gone; the candidate reconnects after the retry.
-- **Re-including an excluded project** sets it to `included` and does not bring data back. The CLI picks it up on the next `profile sync`, from offset 0 for transcripts still on disk.
+- **Re-including an excluded project** sets it to `included` and does not bring data back. The CLI learns of it from its next announcement (every hook in that project re-announces it, as does `profile sync`) and uploads from offset 0 for transcripts still on disk.
 
 ## Files added / changed
 
@@ -144,11 +179,12 @@ All in `src/server/services/agentic-profile/`, each taking `candidateProfileId` 
 | `src/lib/constants/agentic-profile.ts` | storage prefix and padding width | 1 |
 | `src/lib/constants/agentic-profile.ts` | range body limit | 3 |
 | `src/server/services/agentic-profile/` | the four control services, **new** | 1 |
+| `src/server/services/agentic-profile/announce-agentic-project.ts` | **new** | 3 |
 | `src/server/services/agentic-profile/ingest-agentic-range.ts` | **new** | 3 |
 | `src/lib/helpers/agentic-profile/normalize-git-remote.ts` | **new**, pure | 3 |
-| `src/lib/schemas.ts`, `src/lib/types/agentic-profile.ts`, `src/lib/errors/agentic-profile.ts` | upload and ack shapes; `AgenticProjectExcludedError`, `AgenticOffsetGapError` | 3 |
-| `server/routes/agentic-profile.ts` | `POST /sessions/ranges` | 3 |
-| `server/lib/helpers/api/to-agentic-capture-error-response.ts` | 409 and 410 mappings | 3 |
+| `src/lib/schemas.ts`, `src/lib/types/agentic-profile.ts`, `src/lib/errors/agentic-profile.ts` | announcement, upload and ack shapes; `AgenticProjectNotIncludedError`, `AgenticProjectExcludedError`, `AgenticOffsetGapError` | 3 |
+| `server/routes/agentic-profile.ts` | `POST /projects`, `POST /sessions/ranges` | 3 |
+| `server/lib/helpers/api/to-agentic-capture-error-response.ts` | 403, 409 and 410 mappings | 3 |
 
 ## Verification
 
@@ -162,9 +198,10 @@ All in `src/server/services/agentic-profile/`, each taking `candidateProfileId` 
    - the offset state machine: equal (stores), lower (no write), higher (409 with the stored offset);
    - two concurrent equal-offset calls advance once;
    - an excluded project returns 410 and writes nothing;
-   - a live range on a new project creates it `pending`, a backfill range creates it `included`;
+   - a range for a missing or `pending` project returns 403, creates no project and writes nothing;
+   - announcing: a `live` announcement creates `pending`, a `backfill` one creates `included`; `backfill` promotes `pending` to `included`; neither changes `included` or revives `excluded`; announcing writes no session rows or objects;
    - a record that fails the schema (for example a `tool_result` carrying an `output` field) is a 400.
-4. Manual. PR 1 checks exclusion and deletion against seeded data ([05](05-candidate-page.md) → Verification). PR 3, against a dev stack the user starts: upload one session twice and confirm one set of objects and one offset, then exclude the project on the page and confirm the next CLI upload gets 410.
+4. Manual. PR 1 checks exclusion and deletion against seeded data ([05](05-candidate-page.md) → Verification). PR 3, against a dev stack the user starts: open a new repo in Claude Code and confirm the project appears as `pending` with no sessions and no storage objects; press **Keep** and confirm the next turn uploads the session from offset 0; upload one session twice and confirm one set of objects and one offset, then exclude the project on the page and confirm the next CLI upload gets 410.
 
 ## Open questions
 

@@ -80,7 +80,7 @@ The one way up is corroboration. When a session's git remote and time window lin
 
 - **What do we keep from a transcript?** **The condensed transcript, in storage, plus the digests.** Keeping it lets digests be regenerated as models improve. Tool outputs, file contents and thinking text are never uploaded.
 - **What can a recruiter see?** **Summaries, facets and the narrative only.** Prompts are never shown to a recruiter verbatim.
-- **What happens to a project the candidate has not decided on?** **Live capture ingests and digests it but keeps it private** until the candidate makes it searchable. Nothing is lost if they forget, and nothing leaks if they don't.
+- **What happens to a project the candidate has not decided on?** ~~Live capture ingests and digests it but keeps it private.~~ **Revised in the v1 plan (2026-09-29): live capture announces it by name only, and nothing uploads until the candidate includes it** ([03 → Opt-in rule](../plans/agentic-profile/03-ingest-and-storage.md#opt-in-rule)). The transcripts wait on disk, so nothing is lost if they decide later.
 - **A new domain, or nullable `assessment_id` on the assessment tables?** **A new domain.** Assessments stay observed, time-boxed and gated by a disclosure version; the profile is candidate-owned, long-lived and self-reported. The two share pure helpers, not tables.
 
 ---
