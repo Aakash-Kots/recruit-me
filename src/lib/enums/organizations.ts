@@ -49,10 +49,16 @@ export enum OrgSettingsTab {
   ConnectedApps = "connected-apps",
 }
 
-/** Why an item sits in the workspace overview's "Needs your attention" list. */
+/** Why an item sits in the workspace overview's "Your move" list. */
 export enum OverviewAttentionKind {
   AssessmentSubmitted = "assessment_submitted",
   AssessmentOverdue = "assessment_overdue",
+}
+
+/** How a workspace overview row is clicked: the whole row, or a name link beside one action button. */
+export enum OverviewRowKind {
+  WholeRowLink = "whole_row_link",
+  WithAction = "with_action",
 }
 
 /** One step of the overview's getting-started checklist, in the order it is shown. */

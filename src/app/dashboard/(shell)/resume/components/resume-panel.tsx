@@ -1,6 +1,7 @@
 import { ClaimVerdictsCard } from "@/app/dashboard/(shell)/resume/components/claim-verdicts-card";
 import { ResumeCard } from "@/app/dashboard/(shell)/resume/components/resume-card";
 import { ResumeRevisionCta } from "@/app/dashboard/(shell)/resume/components/resume-revision-cta";
+import { RESUME_PAGE_META } from "@/lib/constants/resume";
 import { ResumeParseStatus } from "@/lib/enums/resume";
 import { requireUser } from "@/server/auth";
 import { findLatestResume } from "@/server/services/resume/find-latest-resume";
@@ -26,7 +27,7 @@ export async function ResumePanel() {
     <div className="flex w-full flex-col gap-6">
       <PageHeader
         title="Resume"
-        meta="Your experience, skills, and education, read from your latest document."
+        meta={RESUME_PAGE_META}
       />
       <ResumeCard resume={resume} />
       {isResumeParsed ? <ResumeRevisionCta /> : null}

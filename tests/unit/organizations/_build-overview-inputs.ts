@@ -12,6 +12,7 @@ import type { AssessmentSummary } from "@/lib/types/assessments";
 type BuildAssessmentInput = {
   id: string;
   status: AssessmentStatus;
+  roleAssessmentId?: string;
   isOverdue?: boolean;
   dueAt?: Date | null;
   startBy?: Date | null;
@@ -28,6 +29,7 @@ type BuildAssessmentInput = {
 export function buildAssessment({
   id,
   status,
+  roleAssessmentId = "role-assessment-1",
   isOverdue = false,
   dueAt = null,
   startBy = null,
@@ -39,7 +41,7 @@ export function buildAssessment({
     id,
     roleCandidateId: "role-candidate-1",
     status,
-    roleAssessmentId: "role-assessment-1",
+    roleAssessmentId,
     briefTitle: "Rate limiter",
     roleAssessmentVersion: 1,
     expectedHours: 4,

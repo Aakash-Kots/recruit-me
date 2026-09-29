@@ -144,3 +144,7 @@ export const SKILL_ALIASES: Record<string, string> = {
   "google cloud": "gcp",
   "google cloud platform": "gcp",
 };
+
+/** The Resume page header's meta line, shared by the page and its loading skeleton. */
+export const RESUME_PAGE_META =
+  "Your experience, skills, and education, read from your latest document.";

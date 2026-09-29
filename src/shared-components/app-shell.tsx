@@ -7,7 +7,7 @@ import { buildWorkspaceNavGroups } from "@/lib/helpers/app-shell/build-workspace
 import { isMilestoneRevealed } from "@/lib/helpers/app-shell/is-milestone-revealed";
 import { resolveNavVisibility } from "@/lib/helpers/onboarding/resolve-nav-visibility";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
-import type { AppShellAccount } from "@/lib/types/app-shell";
+import type { AppShellAccount, RouteSkeletons } from "@/lib/types/app-shell";
 import type {
   UserOnboardingState,
   WorkspaceSetupProgress,
@@ -21,6 +21,7 @@ import { SidebarInset, SidebarProvider } from "@/shadcn-components/sidebar";
 import { AppShellHeader } from "@/shared-components/app-shell-header";
 import { AppSidebar } from "@/shared-components/app-sidebar";
 import { OnboardingTourHost } from "@/shared-components/onboarding-tour-host";
+import { PendingRouteOutlet } from "@/shared-components/pending-route-outlet";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -36,6 +37,8 @@ type AppShellProps =
       userId: string;
       onboarding: UserOnboardingState;
       defaultOpen: boolean;
+      /** Painted the instant a navigation to their pathname starts. */
+      routeSkeletons: RouteSkeletons;
       children: ReactNode;
     }
   | {
@@ -46,6 +49,8 @@ type AppShellProps =
       onboarding: UserOnboardingState;
       progress: WorkspaceSetupProgress;
       defaultOpen: boolean;
+      /** Painted the instant a navigation to their pathname starts. */
+      routeSkeletons: RouteSkeletons;
       children: ReactNode;
     };
 
@@ -165,7 +170,9 @@ export function AppShell(props: AppShellProps) {
             rests on the bottom edge even when the content is short. */}
         <div className="flex-1 px-4 py-6 has-data-[layout=fill]:flex has-data-[layout=fill]:flex-col has-data-[layout=full-bleed]:p-0 sm:px-6">
           <div className="mx-auto w-full max-w-[120rem] has-data-[layout=fill]:flex has-data-[layout=fill]:flex-1 has-data-[layout=fill]:flex-col has-data-[layout=full-bleed]:max-w-none">
-            {props.children}
+            <PendingRouteOutlet skeletons={props.routeSkeletons}>
+              {props.children}
+            </PendingRouteOutlet>
           </div>
         </div>
       </SidebarInset>

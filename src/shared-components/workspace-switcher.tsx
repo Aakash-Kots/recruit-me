@@ -29,6 +29,7 @@ import {
 import { BrandMark } from "@/shared-components/brand-mark";
 import { UserAvatar } from "@/shared-components/user-avatar";
 import { WorkspaceMark } from "@/shared-components/workspace-mark";
+import { usePendingNavigationStore } from "@/stores/pending-navigation-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -82,12 +83,15 @@ function SwitcherLinkItem({
   onNavigate,
   children,
 }: SwitcherLinkItemProps) {
+  const beginNavigation = usePendingNavigationStore((state) => state.begin);
+
   return (
     <DropdownMenuItem asChild className="cursor-pointer gap-2.5">
       <Link
         href={href}
         aria-current={isCurrent ? "page" : undefined}
         onClick={onNavigate}
+        onNavigate={() => beginNavigation(href)}
       >
         {children}
         {isCurrent ? (

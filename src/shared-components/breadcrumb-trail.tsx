@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { Fragment } from "react";
 import { cn } from "@/lib/helpers/common/cn";
@@ -11,6 +13,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/shadcn-components/breadcrumb";
+import { usePendingNavigationStore } from "@/stores/pending-navigation-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -36,6 +39,8 @@ const BREADCRUMB_COLLAPSE_THRESHOLD = 3;
 // /////////////////////////////////////////////
 
 function BreadcrumbCrumb({ item }: BreadcrumbCrumbProps) {
+  const beginNavigation = usePendingNavigationStore((state) => state.begin);
+
   if (item.href === null) {
     return (
       <BreadcrumbPage className="max-w-64 truncate px-1.5 py-1 font-semibold">
@@ -44,9 +49,12 @@ function BreadcrumbCrumb({ item }: BreadcrumbCrumbProps) {
     );
   }
 
+  const { href } = item;
   return (
     <BreadcrumbLink asChild className="max-w-48 truncate rounded-md px-1.5 py-1 text-foreground hover:bg-muted">
-      <Link href={item.href}>{item.label}</Link>
+      <Link href={href} onNavigate={() => beginNavigation(href)}>
+        {item.label}
+      </Link>
     </BreadcrumbLink>
   );
 }
