@@ -2,11 +2,13 @@ import { describe, expect, test } from "vitest";
 import {
   AiCollaborationDimension,
   CodeQualityDimension,
+  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import {
   aiCollaborationJudgeOutputSchema,
   type CodeQualityAgentOutput,
   codeQualityAgentOutputSchema,
+  observedWorkflowJudgeOutputSchema,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -98,5 +100,24 @@ describe("aiCollaborationJudgeOutputSchema", () => {
   test("rejects a missing dimension", () => {
     const missing = { ...answer, dimensions: judged.slice(1) };
     expect(aiCollaborationJudgeOutputSchema.safeParse(missing).success).toBe(false);
+  });
+});
+
+describe("observedWorkflowJudgeOutputSchema", () => {
+  const judged = Object.values(ObservedWorkflowDimension).map((key) => ({
+    key,
+    level: 3,
+    rationale: "Seen on screen.",
+    citations: ["O:1.2"],
+  }));
+  const answer = { level: 3, summary: "Careful.", dimensions: judged, strengths: [], concerns: [] };
+
+  test("accepts one recording-moment judgement per dimension", () => {
+    expect(observedWorkflowJudgeOutputSchema.safeParse(answer).success).toBe(true);
+  });
+
+  test("rejects a missing dimension", () => {
+    const missing = { ...answer, dimensions: judged.slice(1) };
+    expect(observedWorkflowJudgeOutputSchema.safeParse(missing).success).toBe(false);
   });
 });

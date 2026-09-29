@@ -774,6 +774,9 @@ export const ASSESSMENT_DETAIL_SECTION_PARAM = "section";
 /** The search param holding the eval whose sheet is open, read only beside the evals section. */
 export const ASSESSMENT_EVAL_PARAM = "eval";
 
+/** The search param naming the instant the Recording sheet opens at, as an ISO timestamp. */
+export const ASSESSMENT_RECORDING_AT_PARAM = "at";
+
 /** How long each answer card waits after the one before it as the overview loads. */
 export const ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS = 0.07;
 

@@ -5,6 +5,7 @@ import {
   AssessmentEval,
   AssessmentEvalRunStatus,
 } from "@/lib/enums/assessment-evals";
+import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { listAssessmentEvalTiles } from "@/lib/helpers/assessment-evals/list-assessment-eval-tiles";
 import { listVisibleAssessmentEvals } from "@/lib/helpers/assessment-evals/list-visible-assessment-evals";
@@ -15,8 +16,10 @@ import {
 } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import { summarizeObservedWorkflow } from "@/lib/helpers/recording-observations/summarize-observed-workflow";
 import type {
   AssessmentEvalBoard,
+  ObservedWorkflowRunDetail,
   StoredEvalRunRecord,
 } from "@/lib/types/assessment-evals";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
@@ -29,7 +32,9 @@ import {
   findAssessmentRepository,
 } from "@/server/services/assessments/helpers";
 import { resolveAssessmentEvidence } from "@/server/services/assessment-activity/resolve-assessment-evidence";
+import { findRecordingCoverageStamp } from "@/server/services/assessment-recordings/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
+import { loadStoredRecordingObservations } from "@/server/services/recording-observations/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -43,6 +48,12 @@ type LoadAssessmentEvalsInput = {
 };
 
 type CountJudgedSessionsInput = {
+  run: StoredEvalRunRecord | undefined;
+  database: DbOrTransaction;
+};
+
+type LoadObservedWorkflowDetailInput = {
+  assessmentId: string;
   run: StoredEvalRunRecord | undefined;
   database: DbOrTransaction;
 };
@@ -79,6 +90,47 @@ async function countJudgedSessions({
       ),
     );
   return row?.sessionCount ?? 0;
+}
+
+// The run lists its windows in a step, never stored, so the counts here are the
+// stored rows; the rates the sheet shows read decisions alone and are exact.
+/** An observed-workflow run's timeline, readable observations and metrics, or null for any other run. */
+async function loadObservedWorkflowDetail({
+  assessmentId,
+  run,
+  database,
+}: LoadObservedWorkflowDetailInput): Promise<ObservedWorkflowRunDetail | null> {
+  if (
+    run === undefined ||
+    (run.status !== AssessmentEvalRunStatus.Completed &&
+      run.status !== AssessmentEvalRunStatus.Running)
+  ) {
+    return null;
+  }
+  const [stored, coverage] = await Promise.all([
+    loadStoredRecordingObservations({ assessmentId, runId: run.id, database }),
+    findRecordingCoverageStamp({
+      assessmentId,
+      kind: AssessmentRecordingKind.WorkSession,
+      database,
+    }),
+  ]);
+  if (coverage === null) return null;
+
+  return {
+    metrics: summarizeObservedWorkflow({
+      observations: stored.windows,
+      listedWindowCount: stored.storedWindowCount,
+      omittedWindowCount: 0,
+      coverageRatio: coverage.coverageRatio,
+    }),
+    timeline: stored.timeline,
+    observations: stored.windows,
+    gaps: coverage.gaps,
+    clockStartedAt: coverage.windowStartedAt,
+    clockEndedAt: coverage.windowEndedAt,
+    footageDeletedAt: coverage.footageDeletedAt,
+  };
 }
 
 // /////////////////////////////////////////////
@@ -151,12 +203,21 @@ export async function loadAssessmentEvals({
       ),
     ),
   ];
-  const [resolutions, judgedSessionCount] = await Promise.all([
-    resolveAssessmentEvidence({ assessmentId, keys: evidenceKeys, database }),
+  const observedWorkflowRun = runs.find(
+    (run) => run.eval === AssessmentEval.ObservedWorkflow,
+  );
+  const [resolutions, judgedSessionCount, observedWorkflow] = await Promise.all([
+    resolveAssessmentEvidence({
+      assessmentId,
+      keys: evidenceKeys,
+      recordingRunId: observedWorkflowRun?.id,
+      database,
+    }),
     countJudgedSessions({
       run: runs.find((run) => run.eval === AssessmentEval.AiCollaboration),
       database,
     }),
+    loadObservedWorkflowDetail({ assessmentId, run: observedWorkflowRun, database }),
   ]);
   const resolutionsByKey = new Map(
     resolutions.map((resolution) => [resolution.key, resolution]),
@@ -174,6 +235,8 @@ export async function loadAssessmentEvals({
           run.eval === AssessmentEval.AiCollaboration
             ? judgedSessionCount
             : null,
+        observedWorkflow:
+          run.eval === AssessmentEval.ObservedWorkflow ? observedWorkflow : null,
       }),
     ]),
   );

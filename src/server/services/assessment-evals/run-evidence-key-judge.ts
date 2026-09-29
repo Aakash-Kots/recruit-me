@@ -33,6 +33,8 @@ type RunEvidenceKeyJudgeInput<TKey extends string> = {
   buildMessages: (
     retry: EvidenceKeyRetryFeedback<TKey> | null,
   ) => EvidenceKeyJudgeMessages;
+  /** The cited keys naming no stored evidence; the assessment-wide lookup when omitted. */
+  findUnresolvedKeys?: (keys: string[]) => Promise<string[]>;
   database: DbOrTransaction;
 };
 
@@ -50,6 +52,7 @@ export async function runEvidenceKeyJudge<TKey extends string>({
   promptVersion,
   evidenceSource,
   buildMessages,
+  findUnresolvedKeys = (keys) => resolveEvalEvidenceKeys({ assessmentId, keys, database }),
   database,
 }: RunEvidenceKeyJudgeInput<TKey>): Promise<EvalJudgement> {
   let retry: EvidenceKeyRetryFeedback<TKey> | null = null;
@@ -74,11 +77,7 @@ export async function runEvidenceKeyJudge<TKey extends string>({
         ].flatMap((item) => item.citations),
       ),
     ].filter((key) => shownKeys.has(key));
-    const unresolvedKeys = await resolveEvalEvidenceKeys({
-      assessmentId,
-      keys: citedShownKeys,
-      database,
-    });
+    const unresolvedKeys = await findUnresolvedKeys(citedShownKeys);
 
     const provenance = {
       promptVersion,

@@ -82,16 +82,14 @@ Where a doc and this README disagree, the doc wins. 03's calibration targets gat
 | Video is only ever seen in small windows (default 5 × 60 s segments). The judge never sees video | Decided |
 | Decision latency comes from telemetry. The model only describes what was on screen during it | Decided |
 | Static video mode (fixed fps, per-clip offsets) rather than Gemini's agentic mode | Proposed; revisit in 03's calibration |
-| Eval name `observed_workflow` | Proposed |
-| Assessments consented under recording consent V1 are not analysed | Proposed; see Open questions |
+| Eval name `observed_workflow` | Decided 2026-09-29; built in 04 |
+| Assessments consented under recording consent V1 are not analysed (`not_assessable`, `RecordingConsentPredatesAnalysis`) | Decided 2026-09-29 |
 
 ## Open questions
 
-- **V1-consented assessments.** V1's wording says the recording is *seen by the hiring team*. It does not say it is analysed by a model. Proposed: settle those runs `not_assessable` (`RecordingConsentPredatesAnalysis`). The alternative is to treat the analysis as covered.
 - **Feed R2?** R2's `verification_of_ai_output` and `steering_and_recovery` would benefit from the oversight decisions. Deferred: the two evals stay independent for now.
 - **Follow-up recordings.** They are not finalized today (A7 covers `work_session` only). Out of scope.
 - **Cost ceiling.** At ~100 tokens/s a 90-minute take is ~540k input tokens across ~18 windows. Pick a per-run cap (`RECORDING_OBSERVATION_MAX_WINDOWS`) once 03's calibration has real numbers.
-- **Eval name.** `observed_workflow`, `work_observation` or `screen_behaviour`.
 
 ## Not in this series
 

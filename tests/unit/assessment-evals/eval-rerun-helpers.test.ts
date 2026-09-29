@@ -26,6 +26,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: true,
   unreviewedPaths: [{ path: "src/big.ts", href: null }],
   judgedSessionCount: 3,
+  observedWorkflow: null,
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -102,6 +103,7 @@ describe("toQueuedEvalView", () => {
         wasTruncated: false,
         unreviewedPaths: [],
         judgedSessionCount: null,
+        observedWorkflow: null,
       },
     });
   });

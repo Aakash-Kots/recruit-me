@@ -20,6 +20,7 @@ import type {
   EvalDistributionBucket,
   EvalEvidenceKind,
   EvidenceKeyRejection,
+  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
 import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
@@ -32,7 +33,13 @@ import type {
   ReasoningEvidenceRef,
 } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
+import type { StampedRecordingGap } from "@/lib/types/assessment-recordings";
 import type { AssessmentSummary } from "@/lib/types/assessments";
+import type {
+  ObservedWorkflowMetrics,
+  StoredTimeline,
+  StoredWindowObservation,
+} from "@/lib/types/recording-observations";
 import type {
   ReasoningSliceChunk,
   ReasoningSliceEvent,
@@ -71,6 +78,10 @@ export type EvalEligibilityInput = {
   environment: AssessmentEnvironment;
   headSha: string;
   baselineSha: string | null;
+  /** Whether the assessment records the screen; only a timed one ever does. */
+  screenRecordingRequired: boolean;
+  /** The recording consent version the candidate agreed to, or null before any. */
+  recordingConsentVersion: number | null;
 };
 
 /** A run that should be judged. */
@@ -102,6 +113,8 @@ export type EvalOrchestrationContext = {
   evals: AssessmentEval[];
   headSha: string;
   baselineSha: string | null;
+  screenRecordingRequired: boolean;
+  recordingConsentVersion: number | null;
 };
 
 /** One run waiting for its per-eval function. */
@@ -296,11 +309,19 @@ export type MilestoneEvidenceRef = {
   milestone: AssessmentEvalMilestone;
 };
 
+/** One observed moment of a screen-recording window, cited as `O:<windowOrdinal>.<index>`. */
+export type RecordingMomentEvidenceRef = {
+  kind: EvalEvidenceKind.RecordingMoment;
+  windowOrdinal: number;
+  index: number;
+};
+
 /** Any evidence an eval can cite by key: the reasoning-graph kinds plus the eval-only ones. */
 export type EvalEvidenceRef =
   | ReasoningEvidenceRef
   | PullRequestEvidenceRef
-  | MilestoneEvidenceRef;
+  | MilestoneEvidenceRef
+  | RecordingMomentEvidenceRef;
 
 /** One evidence-key citation that did not check out, and why. */
 export type RejectedEvidenceKey = {
@@ -860,6 +881,14 @@ export type MilestoneEvidenceResolution = {
   at: Date;
 };
 
+/** A moment the observed-workflow eval saw in the screen recording, cited by its `O:` key. */
+export type RecordingMomentEvidenceResolution = {
+  kind: EvalCitationKind.RecordingMoment;
+  key: string;
+  at: Date;
+  label: string;
+};
+
 /** A key naming no evidence of this assessment: malformed, or deleted since it was cited. */
 export type UnresolvedEvidenceResolution = {
   kind: EvalCitationKind.Unresolved;
@@ -874,6 +903,7 @@ export type AssessmentEvidenceResolution =
   | CommitEvidenceResolution
   | PullRequestEvidenceResolution
   | MilestoneEvidenceResolution
+  | RecordingMomentEvidenceResolution
   | UnresolvedEvidenceResolution;
 
 /** A GitHub link for a citation, null when the assessment has no repository. */
@@ -909,6 +939,7 @@ export type AssessmentEvalCitationView =
   | CommitEvalCitationView
   | PullRequestEvalCitationView
   | MilestoneEvidenceResolution
+  | RecordingMomentEvidenceResolution
   | UnresolvedEvidenceResolution;
 
 /** One graded dimension of a completed run, in the order its eval defines. */
@@ -934,6 +965,48 @@ export type AssessmentEvalPathView = EvalCitationLink & {
   path: string;
 };
 
+/** What the observed-workflow eval needs to know of the recording's coverage stamp, JSON-safe. */
+export type RecordingEvalStamp = {
+  /** False until the recording is finalized. */
+  isStamped: boolean;
+  /** Why the footage can't be judged at all: deleted, or too little of the clock recorded. */
+  settleReason: AssessmentEvalSettleReason | null;
+};
+
+/** Everything the observed-workflow judge reads, loaded from the run's current attempt. */
+export type ObservedWorkflowInputs = {
+  briefTitle: string;
+  briefBody: string;
+  /** Readable window observations, in recording order. */
+  observations: StoredWindowObservation[];
+  /** Null when the roll-up stored none. */
+  timeline: StoredTimeline | null;
+  metrics: ObservedWorkflowMetrics;
+  gaps: StampedRecordingGap[];
+};
+
+/** The observed-workflow judge's inputs, and the last attempt's failures on a retry. */
+export type BuildObservedWorkflowMessagesInput = {
+  inputs: ObservedWorkflowInputs;
+  /** Null on the first attempt. */
+  retry: EvidenceKeyRetryFeedback<ObservedWorkflowDimension> | null;
+};
+
+/** Observed workflow's stored map and roll-up outputs for the run's current attempt, shown beside its judgement. */
+export type ObservedWorkflowRunDetail = {
+  metrics: ObservedWorkflowMetrics;
+  /** Null until the roll-up step has stored one. */
+  timeline: StoredTimeline | null;
+  /** Readable window observations, in recording order. */
+  observations: StoredWindowObservation[];
+  gaps: StampedRecordingGap[];
+  /** Where the recording clock starts, so a moment reads as an offset into it. */
+  clockStartedAt: Date;
+  clockEndedAt: Date;
+  /** When the footage was purged; Jump is disabled from then on. */
+  footageDeletedAt: Date | null;
+};
+
 /** What every run shows whatever its status: the attempt, the model and the eval's scope. */
 export type AssessmentEvalRunMeta = {
   runId: string;
@@ -952,6 +1025,8 @@ export type AssessmentEvalRunMeta = {
   unreviewedPaths: AssessmentEvalPathView[];
   /** AI collaboration only: the sessions digested at this attempt; null for other evals. */
   judgedSessionCount: number | null;
+  /** Observed workflow only: the attempt's timeline and observations; null for other evals. */
+  observedWorkflow: ObservedWorkflowRunDetail | null;
 };
 
 /** A run queued or being judged. */
@@ -1035,6 +1110,7 @@ export type ToAssessmentEvalRunViewInput = {
   /** Every evidence key the run cites, by key. */
   resolutions: ReadonlyMap<string, AssessmentEvidenceResolution>;
   judgedSessionCount: number | null;
+  observedWorkflow: ObservedWorkflowRunDetail | null;
 };
 
 /** The visible evals, and the run each has on the submitted head. */

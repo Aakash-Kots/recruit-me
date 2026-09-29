@@ -56,6 +56,13 @@ export class GeminiNotConfiguredError extends AppError {
   }
 }
 
+/** Gemini refused a call because the API key's quota or rate limit is spent. */
+export class GeminiQuotaError extends AppError {
+  constructor(message = "Gemini's quota or rate limit is spent") {
+    super("GEMINI_QUOTA_EXHAUSTED", message);
+  }
+}
+
 /** An uploaded clip failed processing or never became usable within the wait. */
 export class GeminiFileProcessingError extends AppError {
   constructor(message = "Gemini could not process an uploaded clip") {

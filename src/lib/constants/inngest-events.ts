@@ -54,6 +54,10 @@ export const INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED =
 export const INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE =
   "assessment-recording/recording.finalize";
 
+/** Fired once a recording is finalized: its takes closed and its coverage stamped. */
+export const INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED =
+  "assessment-recording/recording.finalized";
+
 /** Fired on submission, and on demand, to re-read a repository's activity from GitHub. */
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";

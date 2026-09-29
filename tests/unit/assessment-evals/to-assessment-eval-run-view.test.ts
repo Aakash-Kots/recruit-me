@@ -10,10 +10,13 @@ import {
   CodeQualityDimension,
   EngineeringProcessDimension,
   EvalCitationKind,
+  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
+import { summarizeObservedWorkflow } from "@/lib/helpers/recording-observations/summarize-observed-workflow";
 import type {
   AssessmentEvidenceResolution,
+  ObservedWorkflowRunDetail,
   StoredEvalRunRecord,
   ToAssessmentEvalRunViewInput,
 } from "@/lib/types/assessment-evals";
@@ -72,6 +75,7 @@ const INPUT: ToAssessmentEvalRunViewInput = {
   repositoryHtmlUrl: HTML_URL,
   resolutions: RESOLUTIONS,
   judgedSessionCount: null,
+  observedWorkflow: null,
 };
 
 // /////////////////////////////////////////////
@@ -195,5 +199,48 @@ describe("toAssessmentEvalRunView", () => {
     if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
     expect(view.dimensions).toHaveLength(1);
     expect(view.dimensions[0]?.citations[0]?.kind).toBe(EvalCitationKind.Milestone);
+  });
+
+  test("attaches an observed-workflow run's detail and resolves its recording moments", () => {
+    const moment = {
+      kind: EvalCitationKind.RecordingMoment,
+      key: "O:1.2",
+      at: new Date("2026-09-26T09:30:00Z"),
+      label: "Edit: src/queue.ts",
+    } as const;
+    const detail: ObservedWorkflowRunDetail = {
+      metrics: summarizeObservedWorkflow({
+        observations: [],
+        listedWindowCount: 0,
+        omittedWindowCount: 0,
+        coverageRatio: 1,
+      }),
+      timeline: null,
+      observations: [],
+      gaps: [],
+      clockStartedAt: new Date("2026-09-26T09:00:00Z"),
+      clockEndedAt: new Date("2026-09-26T10:30:00Z"),
+      footageDeletedAt: null,
+    };
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: {
+        ...STORED_RUN,
+        eval: AssessmentEval.ObservedWorkflow,
+        dimensions: [
+          { key: ObservedWorkflowDimension.AgentOversight, level: 3, rationale: "Read most diffs.", citations: ["O:1.2", "O:9.9"] },
+        ],
+        strengths: [],
+      },
+      resolutions: new Map([["O:1.2", moment]]),
+      observedWorkflow: detail,
+    });
+    if (view.status !== AssessmentEvalRunStatus.Completed) throw new Error("expected completed");
+    expect(view.observedWorkflow).toBe(detail);
+    expect(view.dimensions[0]?.label).toBe("Agent oversight");
+    expect(view.dimensions[0]?.citations).toEqual([
+      moment,
+      { kind: EvalCitationKind.Unresolved, key: "O:9.9" },
+    ]);
   });
 });

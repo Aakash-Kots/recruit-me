@@ -23,6 +23,7 @@ import type {
   VideoCompletionResult,
 } from "@/lib/types/recording-observations";
 import { gemini } from "@/server/ai/gemini";
+import { toGeminiError } from "@/server/ai/to-gemini-error";
 import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 
 // /////////////////////////////////////////////
@@ -66,26 +67,30 @@ export async function createVideoCompletion<TResult>(
     { io: "output" },
   );
 
-  const response = await client.models.generateContent({
-    model: MODEL_RECORDING_OBSERVATION,
-    contents: [
-      {
-        role: MessageRole.User,
-        parts: buildWindowVideoParts({
-          contextText: input.contextText,
-          clips: input.clips,
-          fps: tuning.fps,
-        }),
+  const response = await client.models
+    .generateContent({
+      model: MODEL_RECORDING_OBSERVATION,
+      contents: [
+        {
+          role: MessageRole.User,
+          parts: buildWindowVideoParts({
+            contextText: input.contextText,
+            clips: input.clips,
+            fps: tuning.fps,
+          }),
+        },
+      ],
+      config: {
+        systemInstruction: input.systemPrompt,
+        mediaResolution: tuning.mediaResolution,
+        responseMimeType: "application/json",
+        responseJsonSchema,
+        httpOptions: { timeout: RECORDING_OBSERVATION_TIMEOUT_MS },
       },
-    ],
-    config: {
-      systemInstruction: input.systemPrompt,
-      mediaResolution: tuning.mediaResolution,
-      responseMimeType: "application/json",
-      responseJsonSchema,
-      httpOptions: { timeout: RECORDING_OBSERVATION_TIMEOUT_MS },
-    },
-  });
+    })
+    .catch((error: unknown) => {
+      throw toGeminiError(error);
+    });
 
   // Gemini reports tokens but no cost, so the call is priced from the same table
   // the candidate key proxy meters Gemini with. No usage means an unknown cost, not a free one.

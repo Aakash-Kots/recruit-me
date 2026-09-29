@@ -3,9 +3,10 @@
 import { useId } from "react";
 import {
   ASSESSMENT_EVAL_CATALOG,
-  ASSESSMENT_EVALS_AVAILABLE,
+  OBSERVED_WORKFLOW_PROVIDER_NOTE,
 } from "@/lib/constants/assessment-evals";
-import type { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { listConfigurableAssessmentEvals } from "@/lib/helpers/assessment-evals/list-configurable-assessment-evals";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 import { Label } from "@/shadcn-components/label";
 import { Switch } from "@/shadcn-components/switch";
@@ -23,8 +24,8 @@ type AssessmentEvalFieldsProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Only evals with a shipped pipeline are listed; the rest stay in the stored
-// list so they switch on for new attempts when they ship.
+// Only evals with a shipped pipeline, and observed workflow only on a recorded
+// timed setup, are listed; the rest stay in the stored list untouched.
 /** A switch per eval that runs on every submission. */
 export function AssessmentEvalFields({ value, onChange }: AssessmentEvalFieldsProps) {
   const idPrefix = useId();
@@ -40,7 +41,7 @@ export function AssessmentEvalFields({ value, onChange }: AssessmentEvalFieldsPr
 
   return (
     <div className="border-border divide-border flex flex-col divide-y rounded-lg border">
-      {ASSESSMENT_EVALS_AVAILABLE.map((evalKey) => {
+      {listConfigurableAssessmentEvals(value).map((evalKey) => {
         const entry = ASSESSMENT_EVAL_CATALOG[evalKey];
         const switchId = `${idPrefix}-eval-${evalKey}`;
         return (
@@ -50,6 +51,11 @@ export function AssessmentEvalFields({ value, onChange }: AssessmentEvalFieldsPr
                 {entry.label}
               </Label>
               <p className="text-muted-foreground text-xs text-pretty">{entry.question}</p>
+              {evalKey === AssessmentEval.ObservedWorkflow && (
+                <p className="text-muted-foreground text-xs text-pretty">
+                  {OBSERVED_WORKFLOW_PROVIDER_NOTE}
+                </p>
+              )}
             </div>
             <Switch
               id={switchId}

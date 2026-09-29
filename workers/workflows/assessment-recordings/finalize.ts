@@ -1,5 +1,8 @@
 import { ASSESSMENT_RECORDING_FINALIZE_RETRIES } from "@/lib/constants/assessment-recordings";
-import { INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE } from "@/lib/constants/inngest-events";
+import {
+  INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+  INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED,
+} from "@/lib/constants/inngest-events";
 import { executeFinalizeAssessmentRecordingActivity } from "../../activities/assessment-recordings/finalize-assessment-recording";
 import { inngest } from "../inngest-client";
 
@@ -32,8 +35,17 @@ export const finalizeAssessmentRecordingFunction = inngest.createFunction(
       new Date(event.data.finalizeAt),
     );
 
-    return step.run("finalize", () =>
+    const finalized = await step.run("finalize", () =>
       executeFinalizeAssessmentRecordingActivity({ assessmentId }),
     );
+
+    // Wakes an observed-workflow eval waiting on the coverage stamp.
+    await step.sendEvent("announce-finalized", {
+      name: INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED,
+      id: `assessment-recording-finalized-${assessmentId}`,
+      data: { assessmentId },
+    });
+
+    return finalized;
   },
 );

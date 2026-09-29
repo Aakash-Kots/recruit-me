@@ -313,6 +313,21 @@ export type StoredTimeline = RecordingTimeline & {
   source: RecordingTimelineSource;
 };
 
+/** A run attempt's readable window observations, in window order, and its timeline if one was stored. */
+export type StoredRecordingObservations = {
+  windows: StoredWindowObservation[];
+  /** Every stored window, unreadable ones included. */
+  storedWindowCount: number;
+  timeline: StoredTimeline | null;
+};
+
+/** One citable `O:` moment of a stored observation: when it happened and what it was. */
+export type RecordingObservationMoment = {
+  key: string;
+  at: Date;
+  label: string;
+};
+
 /** The timeline a rollup produced, what its calls cost, and who served the one kept. */
 export type RecordingTimelineResult = {
   timeline: StoredTimeline;

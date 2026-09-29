@@ -9,6 +9,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_PROVISION,
   INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+  INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
   INNGEST_EVENT_ASSESSMENT_STARTED,
   INNGEST_EVENT_CHUNKS_EMBED,
@@ -33,6 +34,7 @@ import type {
   AssessmentFreezeEvent,
   AssessmentProvisionEvent,
   AssessmentRecordingFinalizeEvent,
+  AssessmentRecordingFinalizedEvent,
   AssessmentStartedEvent,
   AssessmentStartWindowOpenedEvent,
   ChunksEmbedEvent,
@@ -78,6 +80,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE]: {
     data: AssessmentRecordingFinalizeEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED]: {
+    data: AssessmentRecordingFinalizedEvent;
   };
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
     data: AssessmentActivityReconcileEvent;

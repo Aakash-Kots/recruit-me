@@ -1,10 +1,15 @@
 import { NonRetriableError, RetryAfterError } from "inngest";
+import { RECORDING_OBSERVATION_QUOTA_RETRY_MS } from "@/lib/constants/recording-observations";
 import {
+  GeminiFileProcessingError,
+  GeminiNotConfiguredError,
+  GeminiQuotaError,
   StructuredCompletionError,
   StructuredCompletionTruncatedError,
 } from "@/lib/errors/ai";
 import {
   EvalHeadShaMismatchError,
+  EvalNoRecordingObservationsError,
   EvalNoSessionDigestsError,
   EvalRunNotFoundError,
   EvalRunNotRerunnableError,
@@ -28,21 +33,27 @@ import {
 /* Helper */
 // /////////////////////////////////////////////
 
-// A rate limit waits for its exact reset; timeouts and transient GitHub failures
-// fall through to a plain retry. A stale head, a missing run, a revoked token or
-// a judge answer that failed its schema reproduces on retry, as does an
-// unconfigured or vanished review VM, so each fails fast into the guarded
-// onFailure (or the batch's abandon) instead.
+// A rate limit waits for its exact reset, or a fixed pause for Gemini's quota;
+// timeouts and transient GitHub failures fall through to a plain retry. A stale
+// head, a missing run, a revoked token or a judge answer that failed its schema
+// reproduces on retry, as does an unconfigured or vanished review VM or Gemini,
+// so each fails fast into the guarded onFailure (or the batch's abandon) instead.
 /** Translate eval pipeline errors into Inngest's retry policy. */
 export function toInngestError(error: unknown): Error {
   if (error instanceof GithubRateLimitError) {
     return new RetryAfterError(error.message, error.resetAt);
+  }
+  if (error instanceof GeminiQuotaError) {
+    return new RetryAfterError(error.message, RECORDING_OBSERVATION_QUOTA_RETRY_MS);
   }
   if (
     error instanceof AssessmentNotFoundError ||
     error instanceof EvalRunNotFoundError ||
     error instanceof EvalHeadShaMismatchError ||
     error instanceof EvalNoSessionDigestsError ||
+    error instanceof EvalNoRecordingObservationsError ||
+    error instanceof GeminiNotConfiguredError ||
+    error instanceof GeminiFileProcessingError ||
     error instanceof EvalRunNotRerunnableError ||
     error instanceof EvalRunNotRunningError ||
     error instanceof ReviewSandboxConfigurationError ||

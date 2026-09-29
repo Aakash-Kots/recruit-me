@@ -5,6 +5,7 @@ import {
   AssessmentInvitationResolution,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { RoleStatus } from "@/lib/enums/roles";
 import { RoleCandidateNotFoundError } from "@/lib/errors/role-candidates";
 import {
@@ -129,6 +130,8 @@ export async function issueAssessment({
 
       const format = toAssessmentFormat(hosted.format);
       assertTimedBriefIssuable({ format, hasDueAt: deadlines.dueAt !== null });
+      // Only a timed assessment is ever recorded, and an unrecorded one has nothing to observe.
+      const isRecorded = format === AssessmentFormat.Timed && hosted.screenRecordingRequired;
 
       if (hosted.firstIssuedAt === null) {
         await transaction
@@ -157,9 +160,12 @@ export async function issueAssessment({
           format,
           timeLimitMinutes: hosted.timeLimitMinutes,
           startWindowHours: hosted.startWindowHours,
-          screenRecordingRequired:
-            format === AssessmentFormat.Timed && hosted.screenRecordingRequired,
-          evals: hosted.enabledEvals,
+          screenRecordingRequired: isRecorded,
+          evals: isRecorded
+            ? hosted.enabledEvals
+            : hosted.enabledEvals.filter(
+                (evalKey) => evalKey !== AssessmentEval.ObservedWorkflow,
+              ),
           aiKeyProviders: hosted.aiKeyProviders,
           aiBudgetUsd: hosted.aiBudgetUsd,
           ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),

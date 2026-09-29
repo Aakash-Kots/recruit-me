@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import {
   RECORDING_OBSERVATION_CONTEXT_EVENT_KINDS,
@@ -8,15 +8,22 @@ import {
   AssessmentRecordingKind,
   AssessmentRecordingSegmentStatus,
 } from "@/lib/enums/assessment-recordings";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { CodeEditOrigin } from "@/lib/enums/harness";
+import {
+  ObservationVisibility,
+  RecordingObservationScope,
+} from "@/lib/enums/recording-observations";
 import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { toCodeEditStatus } from "@/lib/helpers/harness/to-code-edit-status";
 import { buildDecisionPoints } from "@/lib/helpers/recording-observations/build-decision-points";
 import { buildRecordingObservationWindows } from "@/lib/helpers/recording-observations/build-recording-observation-windows";
 import { selectRecordingObservationWindows } from "@/lib/helpers/recording-observations/select-recording-observation-windows";
 import type {
+  RecordingObservationBrief,
   RecordingObservationPlan,
   RecordingObservationTelemetry,
+  StoredRecordingObservations,
 } from "@/lib/types/recording-observations";
 import type { ReasoningSliceEvent } from "@/lib/types/workbench";
 import type { DbOrTransaction } from "@/server/db/client";
@@ -24,6 +31,8 @@ import {
   assessment,
   assessmentAgentSession,
   assessmentCodeEdit,
+  assessmentEvalRun,
+  assessmentRecordingObservation,
   assessmentSessionEvent,
   roleAssessment,
 } from "@/server/db/schema";
@@ -41,6 +50,18 @@ type LoadRecordingObservationPlanInput = {
   database: DbOrTransaction;
   /** Most segments per window; production's size unless calibration overrides it. */
   windowSegments?: number;
+};
+
+type LoadRecordingObservationBriefInput = {
+  assessmentId: string;
+  database: DbOrTransaction;
+};
+
+type LoadStoredRecordingObservationsInput = {
+  assessmentId: string;
+  /** The run to read; the assessment's latest observed-workflow run when omitted. */
+  runId?: string;
+  database: DbOrTransaction;
 };
 
 // /////////////////////////////////////////////
@@ -61,23 +82,30 @@ const SESSION_EVENT_COLUMNS = {
 /* Helpers */
 // /////////////////////////////////////////////
 
+/** The assessment's brief, as observation and the observed-workflow judge read it. */
+export async function loadRecordingObservationBrief({
+  assessmentId,
+  database,
+}: LoadRecordingObservationBriefInput): Promise<RecordingObservationBrief> {
+  const [brief] = await database
+    .select({ title: roleAssessment.title, body: roleAssessment.body })
+    .from(assessment)
+    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
+    .where(eq(assessment.id, assessmentId))
+    .limit(1);
+  if (brief === undefined) throw new AssessmentNotFoundError();
+  return brief;
+}
+
 /** Everything a work-session recording's observation reads, recorded before the watermark. */
 async function loadRecordingObservationTelemetry({
   assessmentId,
   recordedBefore,
   database,
 }: LoadRecordingObservationPlanInput): Promise<RecordingObservationTelemetry> {
-  const [[brief], recording, events, agentSessions, codeEdits, commits] =
+  const [brief, recording, events, agentSessions, codeEdits, commits] =
     await Promise.all([
-      database
-        .select({ title: roleAssessment.title, body: roleAssessment.body })
-        .from(assessment)
-        .innerJoin(
-          roleAssessment,
-          eq(roleAssessment.id, assessment.roleAssessmentId),
-        )
-        .where(eq(assessment.id, assessmentId))
-        .limit(1),
+      loadRecordingObservationBrief({ assessmentId, database }),
       loadRecordingRows({
         assessmentId,
         kind: AssessmentRecordingKind.WorkSession,
@@ -127,7 +155,6 @@ async function loadRecordingObservationTelemetry({
         .orderBy(asc(assessmentCodeEdit.createdAt)),
       readCountedCommits({ assessmentId, database }),
     ]);
-  if (brief === undefined) throw new AssessmentNotFoundError();
 
   return {
     brief,
@@ -183,5 +210,60 @@ export async function loadRecordingObservationPlan(
       selection.windows.some((window) => window.key === point.windowKey),
     ),
     omittedWindowCount: selection.omittedWindowCount,
+  };
+}
+
+// Joined on the run's own attempt, so rows a superseded attempt left behind are never read.
+// Unreadable windows are counted but never returned: nothing reads or cites them.
+/** An observed-workflow run's current-attempt readable window observations, in window order, and its timeline. */
+export async function loadStoredRecordingObservations({
+  assessmentId,
+  runId,
+  database,
+}: LoadStoredRecordingObservationsInput): Promise<StoredRecordingObservations> {
+  const [run] = await database
+    .select({ id: assessmentEvalRun.id, attempt: assessmentEvalRun.attempt })
+    .from(assessmentEvalRun)
+    .where(
+      and(
+        eq(assessmentEvalRun.assessmentId, assessmentId),
+        eq(assessmentEvalRun.eval, AssessmentEval.ObservedWorkflow),
+        runId === undefined ? undefined : eq(assessmentEvalRun.id, runId),
+      ),
+    )
+    .orderBy(desc(assessmentEvalRun.createdAt))
+    .limit(1);
+  if (run === undefined) return { windows: [], storedWindowCount: 0, timeline: null };
+
+  const rows = await database
+    .select({
+      scope: assessmentRecordingObservation.scope,
+      observation: assessmentRecordingObservation.observation,
+    })
+    .from(assessmentRecordingObservation)
+    .where(
+      and(
+        eq(assessmentRecordingObservation.runId, run.id),
+        eq(assessmentRecordingObservation.attempt, run.attempt),
+      ),
+    )
+    .orderBy(asc(assessmentRecordingObservation.windowOrdinal));
+
+  const windows = rows.flatMap(({ scope, observation }) =>
+    scope === RecordingObservationScope.Window && "windowKey" in observation
+      ? [observation]
+      : [],
+  );
+  return {
+    windows: windows.filter(
+      (observation) => observation.visibility !== ObservationVisibility.Unreadable,
+    ),
+    storedWindowCount: windows.length,
+    timeline:
+      rows.flatMap(({ scope, observation }) =>
+        scope === RecordingObservationScope.Timeline && "phases" in observation
+          ? [observation]
+          : [],
+      )[0] ?? null,
   };
 }
