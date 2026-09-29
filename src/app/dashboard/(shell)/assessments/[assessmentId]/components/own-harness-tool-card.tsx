@@ -1,17 +1,20 @@
 "use client";
 
 import {
+  CaretRight,
   CheckCircle,
   CircleNotch,
   Plugs,
-  PuzzlePiece,
   Terminal,
 } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
+import {
+  WorkToolCard,
+  WorkToolDetailsSheet,
+} from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/work-tool-card";
 import { mintHarnessPushToken } from "@/app/dashboard/actions";
 import {
   HARNESS_COMMITTED_SETTINGS_PATH,
-  HARNESS_EXTENSION_MARKETPLACE_URL,
   HARNESS_PROVIDER_ROUTE_SEGMENTS,
 } from "@/lib/constants/harness";
 import { AGENT_PROVIDER_LABELS } from "@/lib/constants/workbench";
@@ -19,7 +22,6 @@ import { AgentProviderKind } from "@/lib/enums/workbench";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import type { HarnessActivity, HarnessConnection } from "@/lib/types/harness";
 import { Button } from "@/shadcn-components/button";
-import { Card, CardContent } from "@/shadcn-components/card";
 import { CopyableCommand } from "@/shared-components/copyable-command";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
@@ -27,7 +29,7 @@ import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 /* Types */
 // /////////////////////////////////////////////
 
-type OwnHarnessSectionProps = {
+type OwnHarnessToolCardProps = {
   assessmentId: string;
   activity: HarnessActivity;
 };
@@ -52,18 +54,13 @@ type ConnectedStatusProps = {
   activity: HarnessActivity;
 };
 
-type ActivityStatusProps = {
+type HarnessStatusLineProps = {
   activity: HarnessActivity;
 };
 
-type CommittedCaptureStatusProps = {
-  assessmentId: string;
+type CommittedCaptureDetailsProps = {
   activity: HarnessActivity;
   captureSettingsSha: string;
-};
-
-type ExtensionConnectProps = {
-  assessmentId: string;
 };
 
 type ManualConnectProps = {
@@ -165,22 +162,6 @@ function ConnectionInstructions({
         <CopyableCommand label="Ingest origin" command={connection.apiOrigin} />
         <CopyableCommand label="Push token" command={connection.pushToken} />
       </div>
-      <div className="border-border flex flex-col gap-2 border-t pt-3">
-        <span className="text-muted-foreground text-xs">
-          Using VS Code, Cursor, or Windsurf? Install the extension and connect it
-          with the ingest origin and push token above — it reports your editor
-          presence, saves, and diff review alongside the hooks.
-        </span>
-        <a
-          href={HARNESS_EXTENSION_MARKETPLACE_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="text-primary flex w-fit cursor-pointer items-center gap-1 text-xs underline"
-        >
-          <PuzzlePiece aria-hidden />
-          Get the recruit-me editor extension
-        </a>
-      </div>
       <WaitingForActivity />
     </div>
   );
@@ -252,57 +233,33 @@ function ConnectedStatus({ activity }: ConnectedStatusProps) {
   );
 }
 
-/** Connected once any event has landed, waiting before then. */
-function ActivityStatus({ activity }: ActivityStatusProps) {
+/** The rail card's one-line connection state: events counted once any land, waiting before then. */
+function HarnessStatusLine({ activity }: HarnessStatusLineProps) {
   return activity.eventCount > 0 ? (
-    <ConnectedStatus activity={activity} />
-  ) : (
-    <WaitingForActivity />
-  );
-}
-
-// The extension reports editor behavior on its own channel, so it still needs a
-// push token even when the Claude hooks come from the committed settings file.
-/** The editor extension link plus a token reveal carrying only the origin and push token. */
-function ExtensionConnect({ assessmentId }: ExtensionConnectProps) {
-  return (
-    <div className="border-border flex flex-col gap-2 border-t pt-3">
-      <span className="text-muted-foreground text-xs">
-        Using VS Code, Cursor, or Windsurf? Install the extension and connect it
-        with a push token — it reports your editor presence, saves, and diff
-        review alongside Claude Code.
-      </span>
-      <a
-        href={HARNESS_EXTENSION_MARKETPLACE_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="text-primary flex w-fit cursor-pointer items-center gap-1 text-xs underline"
-      >
-        <PuzzlePiece aria-hidden />
-        Get the recruit-me editor extension
-      </a>
-      <ConnectFlow
-        assessmentId={assessmentId}
-        generateLabel="Generate extension token"
-        renderConnection={(connection) => (
-          <div className="flex flex-col gap-2">
-            <CopyableCommand label="Ingest origin" command={connection.apiOrigin} />
-            <CopyableCommand label="Push token" command={connection.pushToken} />
-          </div>
-        )}
+    <span className="flex items-center gap-1.5">
+      <span
+        aria-hidden
+        className="bg-status-green size-2 shrink-0 rounded-full"
       />
-    </div>
+      <span className="text-foreground font-medium">Connected</span>
+      <span aria-hidden>·</span>
+      {activity.eventCount} events
+    </span>
+  ) : (
+    <span className="flex items-center gap-1.5">
+      <CircleNotch aria-hidden className="size-3.5 animate-spin" />
+      Waiting for first activity
+    </span>
   );
 }
 
 // The settings file is the candidate's to change; the warning is for a change they
 // did not make, since a hook command runs on their machine the next time claude starts.
-/** The status-only card for a repository whose capture settings were committed at provisioning. */
-function CommittedCaptureStatus({
-  assessmentId,
+/** What the committed capture settings are and when to distrust them. */
+function CommittedCaptureDetails({
   activity,
   captureSettingsSha,
-}: CommittedCaptureStatusProps) {
+}: CommittedCaptureDetailsProps) {
   const { captureConfigChange } = activity;
   return (
     <div className="flex flex-col gap-4">
@@ -312,8 +269,7 @@ function CommittedCaptureStatus({
         clone or worktree, and every prompt, tool call, and reply is reported
         here. There is nothing to install.
       </p>
-      <ActivityStatus activity={activity} />
-      <div className="text-muted-foreground flex flex-col gap-1 text-xs text-pretty">
+      <div className="text-muted-foreground flex flex-col gap-2 text-sm text-pretty">
         <span>
           The capture settings live in{" "}
           <code className="font-mono">{HARNESS_COMMITTED_SETTINGS_PATH}</code>,
@@ -338,7 +294,6 @@ function CommittedCaptureStatus({
           </span>
         )}
       </div>
-      <ExtensionConnect assessmentId={assessmentId} />
     </div>
   );
 }
@@ -383,32 +338,65 @@ function ManualConnect({ assessmentId, activity }: ManualConnectProps) {
 // /////////////////////////////////////////////
 
 // A committed settings file makes the one-liner redundant and its hook events are
-// dropped server-side, so that card is status-only. Minting is idempotent, so
-// re-running the one-liner on a second machine is safe on the manual path.
-/** The connect surface for an own-harness assessment: install the hook, watch events arrive. */
-export function OwnHarnessSection({
+// dropped server-side, so that card only explains itself. Minting is idempotent,
+// so re-running the one-liner on a second machine is safe on the manual path.
+/** The rail card for an own-harness assessment: whether capture is connected, and how to connect it. */
+export function OwnHarnessToolCard({
   assessmentId,
   activity,
-}: OwnHarnessSectionProps) {
+}: OwnHarnessToolCardProps) {
+  const isConnected = activity.eventCount > 0;
+  const { captureSettingsSha } = activity;
+
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <h2 className="flex items-center gap-2 text-sm font-medium">
-          <Terminal aria-hidden />
-          {activity.captureSettingsSha === null
+    <WorkToolCard
+      icon={Terminal}
+      title={
+        captureSettingsSha === null
+          ? "Connect your harness"
+          : "Claude Code capture"
+      }
+      status={
+        <div className="flex flex-col gap-1">
+          <HarnessStatusLine activity={activity} />
+          {captureSettingsSha === null ? null : (
+            <span className="text-xs">
+              Start <code className="text-foreground font-mono">claude</code> in
+              the repository root.
+            </span>
+          )}
+        </div>
+      }
+    >
+      <WorkToolDetailsSheet
+        title={
+          captureSettingsSha === null
             ? "Connect your harness"
-            : "Your harness"}
-        </h2>
-        {activity.captureSettingsSha === null ? (
+            : "Claude Code capture"
+        }
+        description={
+          captureSettingsSha === null
+            ? "Pick your coding agent and run one command in your clone."
+            : "Capture is committed to your repository."
+        }
+        trigger={
+          <Button variant="outline" size="sm" className="cursor-pointer">
+            {captureSettingsSha === null && !isConnected
+              ? "Connect"
+              : "Details"}
+            <CaretRight aria-hidden />
+          </Button>
+        }
+      >
+        {captureSettingsSha === null ? (
           <ManualConnect assessmentId={assessmentId} activity={activity} />
         ) : (
-          <CommittedCaptureStatus
-            assessmentId={assessmentId}
+          <CommittedCaptureDetails
             activity={activity}
-            captureSettingsSha={activity.captureSettingsSha}
+            captureSettingsSha={captureSettingsSha}
           />
         )}
-      </CardContent>
-    </Card>
+      </WorkToolDetailsSheet>
+    </WorkToolCard>
   );
 }

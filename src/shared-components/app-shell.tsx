@@ -114,8 +114,14 @@ export function AppShell(props: AppShellProps) {
         href: buildOrgRoute({ slug: props.activeWorkspace.organizationSlug }),
       };
 
+  // A page marked `data-shell-sidebar="hidden"` goes full screen: the sidebar
+  // drops out and the page card loses its inset margin, border, and radius. The
+  // inset's own peer variants outrank a `:has()` one, hence the `!` overrides.
   return (
-    <SidebarProvider defaultOpen={props.defaultOpen}>
+    <SidebarProvider
+      defaultOpen={props.defaultOpen}
+      className="[&:has([data-shell-sidebar=hidden])>[data-slot=sidebar]]:hidden"
+    >
       {props.context === AppShellContext.Candidate ? (
         <>
           <OnboardingTourHost
@@ -153,7 +159,7 @@ export function AppShell(props: AppShellProps) {
       {/* On desktop the page is a card that scrolls inside itself, so its rounded
           top edge and the sticky header stay put over the sidebar canvas. A page
           marked `data-shell-header="hidden"` brings its own top bar instead. */}
-      <SidebarInset className="md:border-border min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:border [&:has([data-shell-header=hidden])>header]:hidden">
+      <SidebarInset className="md:border-border min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto md:border has-data-[shell-sidebar=hidden]:m-0! has-data-[shell-sidebar=hidden]:rounded-none! has-data-[shell-sidebar=hidden]:shadow-none! md:has-data-[shell-sidebar=hidden]:h-svh md:has-data-[shell-sidebar=hidden]:border-0 [&:has([data-shell-header=hidden])>header]:hidden">
         <AppShellHeader navGroups={navGroups} root={root} />
         {/* A `fill` page stretches to the card's full height, so a sticky footer
             rests on the bottom edge even when the content is short. */}

@@ -2,14 +2,12 @@
 
 import { Archive, Pulse } from "@phosphor-icons/react";
 import { useState } from "react";
-import {
-  AssessmentListCard,
-  AssessmentListCards,
-} from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
+import { AssessmentListCard } from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
 import { ASSESSMENT_TERMINAL_STATUSES } from "@/lib/constants/assessments";
 import { ListBoxTabKind } from "@/lib/enums/list-box";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ListBoxTabItem } from "@/lib/types/list-box";
+import { AssessmentCardGrid } from "@/shared-components/assessment-card";
 import { ListBoxTabs } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
@@ -66,7 +64,7 @@ export function AssessmentList({ orgSlug, assessments }: AssessmentListProps) {
           {isShowingClosed ? "No closed assessments" : "No live assessments"}
         </p>
       ) : (
-        <AssessmentListCards>
+        <AssessmentCardGrid>
           {visibleAssessments.map((assessment) => (
             <AssessmentListCard
               key={assessment.id}
@@ -75,7 +73,7 @@ export function AssessmentList({ orgSlug, assessments }: AssessmentListProps) {
               hasBriefTitle
             />
           ))}
-        </AssessmentListCards>
+        </AssessmentCardGrid>
       )}
     </div>
   );

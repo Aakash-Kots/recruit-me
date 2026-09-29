@@ -5,6 +5,7 @@ import {
   AssessmentInvalidTransitionError,
   AssessmentNotFoundError,
 } from "@/lib/errors/assessments";
+import { clearAssessmentProvisioningProgress } from "@/server/cache/assessment-provisioning-progress";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessment } from "@/server/db/schema";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
@@ -57,6 +58,7 @@ export async function retryAssessmentProvisioning({
       );
   });
 
+  await clearAssessmentProvisioningProgress(assessmentId);
   await inngest.send({
     id: `assessment-provision-${assessmentId}-retry-${Date.now()}`,
     name: INNGEST_EVENT_ASSESSMENT_PROVISION,

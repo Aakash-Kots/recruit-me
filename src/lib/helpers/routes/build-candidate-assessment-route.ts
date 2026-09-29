@@ -18,3 +18,10 @@ export function buildFollowUpRoute({
 }: BuildCandidateAssessmentRouteInput): string {
   return `${buildCandidateAssessmentRoute({ assessmentId })}/follow-up`;
 }
+
+/** The Server-Sent Events endpoint one assessment's repository setup streams its progress from. */
+export function buildAssessmentProvisioningStreamRoute({
+  assessmentId,
+}: BuildCandidateAssessmentRouteInput): string {
+  return `${AppRoute.AssessmentsApi}/${encodeURIComponent(assessmentId)}/provisioning`;
+}

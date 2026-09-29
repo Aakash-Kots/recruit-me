@@ -13,8 +13,8 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { startTimedAssessment } from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
+import { useCandidateAssessmentActions } from "@/hooks/use-candidate-assessment-actions";
 import { useServerNow } from "@/hooks/use-server-now";
 import {
   ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES,
@@ -225,6 +225,7 @@ function ShareAction({ status, onShare, onAllowMic }: ShareActionProps) {
 export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
   const isResume = props.mode === RecordingSetupMode.Resume;
   const router = useRouter();
+  const { startTimed } = useCandidateAssessmentActions();
   const titleId = useId();
   const recorder = useAssessmentRecordingSession();
   const screenStream = useAssessmentRecordingStore((state) => state.screenStream);
@@ -389,7 +390,7 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
     // The clock already runs mid-session; a live take is all a resume needs, and
     // the host lets this screen go the moment it is capturing.
     if (props.mode === RecordingSetupMode.Resume) return;
-    const result = await startTimedAssessment({ assessmentId: props.assessmentId });
+    const result = await startTimed({ assessmentId: props.assessmentId });
     if (!result.ok) {
       setIsStarting(false);
       setStartErrorMessage(result.error.message);

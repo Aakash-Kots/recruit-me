@@ -4,6 +4,7 @@ import {
   AssessmentEnvironment,
   AssessmentEvidenceTab,
   AssessmentFormat,
+  AssessmentProvisioningStep,
   AssessmentSetupStep,
   AssessmentStatus,
   AssessmentTimeWindowKind,
@@ -22,6 +23,7 @@ import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type {
+  AssessmentProvisioningStepCopy,
   AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
   BriefSectionDefinition,
@@ -69,7 +71,10 @@ export const ASSESSMENT_BRIEF_SECTIONS: readonly BriefSectionDefinition[] = [
 ];
 
 /** The label each readiness checklist item is shown with. */
-export const ASSESSMENT_BRIEF_READINESS_LABELS: Record<BriefReadinessCheck, string> = {
+export const ASSESSMENT_BRIEF_READINESS_LABELS: Record<
+  BriefReadinessCheck,
+  string
+> = {
   [BriefReadinessCheck.Title]: "Title",
   [BriefReadinessCheck.WhatToBuild]: "What to build",
   [BriefReadinessCheck.WhatToSubmit]: "What to submit",
@@ -118,16 +123,24 @@ export const ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES = 240;
 export const ASSESSMENT_TIMED_DEFAULT_TIME_LIMIT_MINUTES = 90;
 
 /** One-click time limits offered in the assessment settings, in minutes. */
-export const ASSESSMENT_TIMED_TIME_LIMIT_PRESETS: readonly number[] = [60, 90, 120, 180];
+export const ASSESSMENT_TIMED_TIME_LIMIT_PRESETS: readonly number[] = [
+  60, 90, 120, 180,
+];
 
 /** One-click amounts of work offered for a take-home, in hours. */
-export const ASSESSMENT_BRIEF_EXPECTED_HOURS_PRESETS: readonly number[] = [2, 4, 8];
+export const ASSESSMENT_BRIEF_EXPECTED_HOURS_PRESETS: readonly number[] = [
+  2, 4, 8,
+];
 
 /** One-click days to submit offered for a take-home. */
-export const ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS: readonly number[] = [3, 5, 7, 14];
+export const ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS: readonly number[] = [
+  3, 5, 7, 14,
+];
 
 /** One-click start windows offered for a timed assessment, in hours. */
-export const ASSESSMENT_START_WINDOW_HOURS_PRESETS: readonly number[] = [24, 72, 168];
+export const ASSESSMENT_START_WINDOW_HOURS_PRESETS: readonly number[] = [
+  24, 72, 168,
+];
 
 /** Most questions a recorded follow-up may ask. */
 export const ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS = 10;
@@ -145,7 +158,9 @@ export const ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS = 336;
 export const ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS = 72;
 
 /** One-click follow-up windows offered in the assessment settings, in hours. */
-export const ASSESSMENT_FOLLOW_UP_WINDOW_HOURS_PRESETS: readonly number[] = [48, 72, 168];
+export const ASSESSMENT_FOLLOW_UP_WINDOW_HOURS_PRESETS: readonly number[] = [
+  48, 72, 168,
+];
 
 /** Shortest answer time a follow-up question may suggest, in minutes. */
 export const ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES = 1;
@@ -158,9 +173,8 @@ export const ASSESSMENT_FOLLOW_UP_DEFAULT_SUGGESTED_MINUTES = 5;
 
 // The rest are listed as coming soon until they are ready to offer again.
 /** The environments a role can currently give an assessment out in. */
-export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] = [
-  AssessmentEnvironment.OwnHarness,
-];
+export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] =
+  [AssessmentEnvironment.OwnHarness];
 
 // Every eval is on, including ones whose pipeline has not shipped, matching the
 // column default, so an eval that lands later runs for attempts nobody touched.
@@ -209,16 +223,17 @@ export const ASSESSMENT_EDIT_SETUP_STEPS: readonly AssessmentSetupStep[] = [
 ];
 
 /** The short name of each setup step, as the progress stepper labels it. */
-export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> = {
-  [AssessmentSetupStep.Name]: "Name",
-  [AssessmentSetupStep.Format]: "Format",
-  [AssessmentSetupStep.Timing]: "Timing",
-  [AssessmentSetupStep.Environment]: "Environment",
-  [AssessmentSetupStep.Evals]: "Evals",
-  [AssessmentSetupStep.AiKeys]: "AI keys",
-  [AssessmentSetupStep.FollowUp]: "Follow-up",
-  [AssessmentSetupStep.Review]: "Review",
-};
+export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
+  {
+    [AssessmentSetupStep.Name]: "Name",
+    [AssessmentSetupStep.Format]: "Format",
+    [AssessmentSetupStep.Timing]: "Timing",
+    [AssessmentSetupStep.Environment]: "Environment",
+    [AssessmentSetupStep.Evals]: "Evals",
+    [AssessmentSetupStep.AiKeys]: "AI keys",
+    [AssessmentSetupStep.FollowUp]: "Follow-up",
+    [AssessmentSetupStep.Review]: "Review",
+  };
 
 /** Shortest start window a timed brief may set, in hours. */
 export const ASSESSMENT_MIN_START_WINDOW_HOURS = 1;
@@ -256,6 +271,64 @@ export const ASSESSMENT_COUNTDOWN_URGENT_MS = 5 * 60 * 1000;
 /** How often a page past a timed boundary re-asks the server until the status moves, in milliseconds. */
 export const ASSESSMENT_BOUNDARY_POLL_MS = 10 * 1000;
 
+/** Redis key namespace for a provisioning run's live progress. */
+export const ASSESSMENT_PROVISIONING_PROGRESS_PREFIX =
+  "assessment-provisioning";
+
+// Long enough to outlive every retry of a run, short enough that a finished
+// run's progress never needs cleaning up by hand.
+/** How long a provisioning run's live progress is kept, in seconds. */
+export const ASSESSMENT_PROVISIONING_PROGRESS_TTL_SECONDS = 60 * 60;
+
+/** How often the progress stream re-reads a run's live progress, in milliseconds. */
+export const ASSESSMENT_PROVISIONING_POLL_MS = 500;
+
+// The workflow's own progress is best-effort, so the database is the backstop
+// that ends the stream if a write to Redis was lost.
+/** How often the progress stream re-checks the assessment row itself, in milliseconds. */
+export const ASSESSMENT_PROVISIONING_STATUS_CHECK_MS = 3 * 1000;
+
+// Well past a healthy run, which takes seconds; a longer one is stuck, and the
+// candidate is offered a retry rather than an endless spinner.
+/** How long one progress stream stays open before it gives up, in milliseconds. */
+export const ASSESSMENT_PROVISIONING_STREAM_MAX_MS = 3 * 60 * 1000;
+
+/** What each provisioning step is called on the setup screen, while running and once done. */
+export const ASSESSMENT_PROVISIONING_STEP_COPY: Record<
+  AssessmentProvisioningStep,
+  AssessmentProvisioningStepCopy
+> = {
+  [AssessmentProvisioningStep.CreatingRepository]: {
+    label: "Create your private repository",
+    detail:
+      "A fresh GitHub repository that only you and the hiring team can see.",
+  },
+  [AssessmentProvisioningStep.WritingBrief]: {
+    label: "Add the brief",
+    detail: "The assessment brief, committed as the repository's README.",
+  },
+  [AssessmentProvisioningStep.WritingCaptureSettings]: {
+    label: "Commit capture settings",
+    detail: "The Claude Code settings that record your session, as disclosed.",
+  },
+  [AssessmentProvisioningStep.InvitingCandidate]: {
+    label: "Invite you on GitHub",
+    detail: "A collaborator invite to your GitHub account.",
+  },
+  [AssessmentProvisioningStep.Finishing]: {
+    label: "Finish up",
+    detail: "Record the starting commit so your work can be measured from it.",
+  },
+};
+
+// Long enough that each beat's label reads comfortably and the hand-off feels
+// deliberate; an instant submit still wraps up in under eight seconds.
+/** How long the submission scene dwells on each beat before moving to the next, in milliseconds. */
+export const ASSESSMENT_SUBMISSION_BEAT_MS = 1_100;
+
+/** How long the submission scene holds its delivered beat before the page moves on, in milliseconds. */
+export const ASSESSMENT_SUBMISSION_DELIVERED_HOLD_MS = 1_900;
+
 /** The time zone assumed for assessments with no invitation row. */
 export const ASSESSMENT_LEGACY_TIME_ZONE = "UTC";
 
@@ -285,7 +358,10 @@ export const ROLE_ASSESSMENT_STATUS_LABELS: Record<
 };
 
 /** Colour of each role assessment status. */
-export const ROLE_ASSESSMENT_STATUS_TONES: Record<RoleAssessmentStatus, StatusTone> = {
+export const ROLE_ASSESSMENT_STATUS_TONES: Record<
+  RoleAssessmentStatus,
+  StatusTone
+> = {
   [RoleAssessmentStatus.Draft]: StatusTone.Gray,
   [RoleAssessmentStatus.Active]: StatusTone.Green,
   [RoleAssessmentStatus.Archived]: StatusTone.Gray,
@@ -458,6 +534,10 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
 /** The line telling a candidate the hiring team may read their work through connected AI tools. */
 export const ASSESSMENT_CONNECTED_TOOLS_NOTICE =
   "The hiring team may review this through connected AI tools such as Claude Code; every access is logged.";
+
+/** The line under the candidate's Assessments title, shared by the page and its skeleton. */
+export const CANDIDATE_ASSESSMENTS_PAGE_META =
+  "When a business invites you to build a take-home, it shows up here.";
 
 /** The disclosure version a candidate accepting today is shown. */
 export const ASSESSMENT_VISIBILITY_DISCLOSURE_VERSION =
@@ -694,7 +774,10 @@ export const CHECK_RUN_CONCLUSION_LABELS: Record<CheckRunConclusion, string> = {
 };
 
 /** Colour of what a completed check run concluded. */
-export const CHECK_RUN_CONCLUSION_TONES: Record<CheckRunConclusion, StatusTone> = {
+export const CHECK_RUN_CONCLUSION_TONES: Record<
+  CheckRunConclusion,
+  StatusTone
+> = {
   [CheckRunConclusion.Success]: StatusTone.Green,
   [CheckRunConclusion.Failure]: StatusTone.Red,
   [CheckRunConclusion.Neutral]: StatusTone.Gray,
@@ -720,7 +803,10 @@ export const PULL_REQUEST_STATE_TONES: Record<PullRequestState, StatusTone> = {
 };
 
 /** Display copy for where a brief's candidates do the work. */
-export const ASSESSMENT_ENVIRONMENT_LABELS: Record<AssessmentEnvironment, string> = {
+export const ASSESSMENT_ENVIRONMENT_LABELS: Record<
+  AssessmentEnvironment,
+  string
+> = {
   [AssessmentEnvironment.Local]: "Their own machine",
   [AssessmentEnvironment.Workbench]: "Browser workbench",
   [AssessmentEnvironment.OwnHarness]: "Their own machine, instrumented",
@@ -744,7 +830,10 @@ export const ASSESSMENT_FORMAT_LABELS: Record<AssessmentFormat, string> = {
 };
 
 /** The environment in a word or two, for a caption. */
-export const ASSESSMENT_ENVIRONMENT_SHORT_LABELS: Record<AssessmentEnvironment, string> = {
+export const ASSESSMENT_ENVIRONMENT_SHORT_LABELS: Record<
+  AssessmentEnvironment,
+  string
+> = {
   [AssessmentEnvironment.Local]: "Own machine",
   [AssessmentEnvironment.Workbench]: "Workbench",
   [AssessmentEnvironment.OwnHarness]: "Own harness",
@@ -757,7 +846,10 @@ export const INSTRUMENTED_ASSESSMENT_ENVIRONMENTS: readonly AssessmentEnvironmen
   [AssessmentEnvironment.Workbench, AssessmentEnvironment.OwnHarness];
 
 /** Display copy for each section of the business assessment detail page. */
-export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<AssessmentDetailSection, string> = {
+export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<
+  AssessmentDetailSection,
+  string
+> = {
   [AssessmentDetailSection.Delivered]: "Delivered",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
   [AssessmentDetailSection.Recording]: "Recording",
@@ -790,7 +882,10 @@ export const ASSESSMENT_EVIDENCE_SECTION_ID = "evidence";
 export const ASSESSMENT_EVIDENCE_ANCHOR_WAIT_FRAMES = 30;
 
 /** Display copy for each tab of the raw-evidence box. */
-export const ASSESSMENT_EVIDENCE_TAB_LABELS: Record<AssessmentEvidenceTab, string> = {
+export const ASSESSMENT_EVIDENCE_TAB_LABELS: Record<
+  AssessmentEvidenceTab,
+  string
+> = {
   [AssessmentEvidenceTab.Transcripts]: "Transcripts",
   [AssessmentEvidenceTab.Prompts]: "Prompts",
   [AssessmentEvidenceTab.Terminal]: "Terminal",
@@ -799,14 +894,20 @@ export const ASSESSMENT_EVIDENCE_TAB_LABELS: Record<AssessmentEvidenceTab, strin
 };
 
 /** What the start of each kind of time bar is labelled. */
-export const ASSESSMENT_TIME_WINDOW_START_LABELS: Record<AssessmentTimeWindowKind, string> = {
+export const ASSESSMENT_TIME_WINDOW_START_LABELS: Record<
+  AssessmentTimeWindowKind,
+  string
+> = {
   [AssessmentTimeWindowKind.Invitation]: "Invited",
   [AssessmentTimeWindowKind.Working]: "Accepted",
   [AssessmentTimeWindowKind.Delivered]: "Accepted",
 };
 
 /** What the end of each kind of time bar is labelled. */
-export const ASSESSMENT_TIME_WINDOW_END_LABELS: Record<AssessmentTimeWindowKind, string> = {
+export const ASSESSMENT_TIME_WINDOW_END_LABELS: Record<
+  AssessmentTimeWindowKind,
+  string
+> = {
   [AssessmentTimeWindowKind.Invitation]: "Expires",
   [AssessmentTimeWindowKind.Working]: "Due",
   [AssessmentTimeWindowKind.Delivered]: "Due",
@@ -831,11 +932,15 @@ export const BRIEF_FUNNEL_OUTCOME_LABELS: Record<BriefFunnelOutcome, string> = {
 };
 
 /** Which list segment each cohort outcome falls in. */
-export const BRIEF_FUNNEL_OUTCOME_SEGMENTS: Record<BriefFunnelOutcome, BriefCohortSegment> = {
+export const BRIEF_FUNNEL_OUTCOME_SEGMENTS: Record<
+  BriefFunnelOutcome,
+  BriefCohortSegment
+> = {
   [BriefFunnelOutcome.Declined]: BriefCohortSegment.DidNotFinish,
   [BriefFunnelOutcome.InvitationLapsed]: BriefCohortSegment.DidNotFinish,
   [BriefFunnelOutcome.ExpiredUncollected]: BriefCohortSegment.DidNotFinish,
-  [BriefFunnelOutcome.CancelledBeforeCollection]: BriefCohortSegment.DidNotFinish,
+  [BriefFunnelOutcome.CancelledBeforeCollection]:
+    BriefCohortSegment.DidNotFinish,
   [BriefFunnelOutcome.AwaitingAccept]: BriefCohortSegment.InProgress,
   [BriefFunnelOutcome.AwaitingStart]: BriefCohortSegment.InProgress,
   [BriefFunnelOutcome.Working]: BriefCohortSegment.InProgress,

@@ -20,6 +20,8 @@ export enum AppRoute {
   Github = "/dashboard/github",
   /** Assessments a workspace has issued to this candidate. */
   Assessments = "/dashboard/assessments",
+  /** Dev-only walkthrough of a timed assessment, candidate side, on hardcoded data. */
+  TimedAssessmentDemo = "/dashboard/assessments/timed-demo",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the
   // helpers in src/lib/helpers/routes/build-org-route.ts build those.
   /** Business workspaces; the bare root only redirects to one of them. */
@@ -45,6 +47,9 @@ export enum AppRoute {
   // A Next route handler for the same reason: sendBeacon cannot carry a bearer token.
   /** Where the workbench posts the candidate's browser session events. */
   WorkbenchTelemetry = "/api/workbench/telemetry",
+  // A Next route handler for the same reason as SearchStream: the session cookie.
+  /** Prefix of the per-assessment endpoints, such as the provisioning progress stream. */
+  AssessmentsApi = "/api/assessments",
   // The OAuth provider redirects to these while an MCP host such as Claude Code
   // connects to a workspace; each carries the provider's signed authorize query.
   /** Hands a signed-out visitor to the login page, then back into authorize. */

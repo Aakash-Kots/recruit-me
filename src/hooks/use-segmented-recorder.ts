@@ -9,6 +9,7 @@ import {
   endAssessmentRecording,
   requestAssessmentRecordingSegmentUpload,
 } from "@/app/dashboard/actions";
+import { useStopRecordingOnCaptureEnd } from "@/hooks/use-stop-recording-on-capture-end";
 import {
   ASSESSMENT_RECORDING_AUDIO_BITS_PER_SECOND,
   ASSESSMENT_RECORDING_IDB_KEY_PREFIX,
@@ -88,7 +89,6 @@ export function useSegmentedRecorder({
   const rotationTimerRef = useRef<number | null>(null);
   const uploadQueueRef = useRef<readonly string[]>([]);
   const drainingRef = useRef<Promise<void> | null>(null);
-  const stopRef = useRef<SegmentedRecorder["stop"] | null>(null);
 
   const readServerNow = useCallback(
     () => new Date(Date.now() + serverClockOffsetMs),
@@ -295,10 +295,6 @@ export function useSegmentedRecorder({
     [assessmentId, recordingId, stopRecorders],
   );
 
-  useEffect(() => {
-    stopRef.current = stop;
-  }, [stop]);
-
   // The new recorder starts before the old one stops, so the seam between two
   // segments is as short as the browser can make it.
   const start = useCallback<SegmentedRecorder["start"]>(async () => {
@@ -374,35 +370,10 @@ export function useSegmentedRecorder({
     return { ok: true };
   }, [assessmentId, kind, recordSegment]);
 
-  // The external system is the capture itself: the browser's own "Stop sharing"
-  // ends the screen track, and an unplugged device ends a camera or mic track.
-  useEffect(() => {
-    if (status !== RecorderStatus.Recording) return;
-    const { screenStream, cameraStream } =
-      useAssessmentRecordingStore.getState();
-    const [screenTrack, ...otherScreenTracks] =
-      screenStream?.getVideoTracks() ?? [];
-    const deviceTracks = [
-      ...otherScreenTracks,
-      ...(screenStream?.getAudioTracks() ?? []),
-      ...(cameraStream?.getTracks() ?? []),
-    ];
-    const handleShareStopped = () =>
-      void stopRef.current?.(AssessmentRecordingEndReason.ShareStopped);
-    const handleDeviceLost = () =>
-      void stopRef.current?.(AssessmentRecordingEndReason.DeviceLost);
-
-    screenTrack?.addEventListener("ended", handleShareStopped);
-    deviceTracks.forEach((track) =>
-      track.addEventListener("ended", handleDeviceLost),
-    );
-    return () => {
-      screenTrack?.removeEventListener("ended", handleShareStopped);
-      deviceTracks.forEach((track) =>
-        track.removeEventListener("ended", handleDeviceLost),
-      );
-    };
-  }, [status]);
+  useStopRecordingOnCaptureEnd({
+    isRecording: status === RecorderStatus.Recording,
+    stop,
+  });
 
   // The external system is IndexedDB: segments a closed tab or a crash left
   // behind are uploaded on the next mount, while the window is still open.

@@ -5,6 +5,7 @@ import type {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentProvisioningStep,
   AssessmentRepositoryStatus,
   AssessmentSetupStep,
   AssessmentStartEligibility,
@@ -31,8 +32,18 @@ import type {
   BriefEvalDistributions,
 } from "@/lib/types/assessment-evals";
 import type { GithubAccountType } from "@/lib/enums/github-app";
-import type { FollowUpQuestionSnapshot } from "@/lib/schemas";
+import type {
+  AcceptAssessmentInput,
+  AssessmentProvisioningProgress,
+  ConfirmAssessmentCollaboratorInput,
+  DeclineAssessmentInput,
+  FollowUpQuestionSnapshot,
+  RetryAssessmentProvisioningInput,
+  StartAssessmentInput,
+  SubmitAssessmentInput,
+} from "@/lib/schemas";
 import type { AssessmentAiSpend, CandidateAiKey } from "@/lib/types/ai-keys";
+import type { ActionResult } from "@/lib/types/api";
 import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
 import type {
   AssessmentFollowUpSummary,
@@ -367,6 +378,9 @@ export type AssessmentCandidateDetail = {
   recordingConsent: AssessmentRecordingConsent | null;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
+  // A flag rather than the message: the error is GitHub's text, meant for the workspace.
+  /** Whether the last repository setup run gave up, leaving the assessment accepted. */
+  hasProvisioningFailed: boolean;
   /** The default branch's head at submit, or null before submission. */
   submissionHeadSha: string | null;
   repository: AssessmentRepositoryView | null;
@@ -380,6 +394,27 @@ export type AssessmentCandidateDetail = {
   aiKeyProviders: AiKeyProvider[];
   /** The candidate's AI key while it works; null before Start, after submission, or when none is given. */
   aiKey: CandidateAiKey | null;
+};
+
+// Each takes the action's input and resolves to its envelope, so the server
+// actions fit as they are and the dev demo can stand in fakes.
+/** The server actions a candidate's assessment screens call. */
+export type CandidateAssessmentActions = {
+  acceptInvitation: (
+    input: AcceptAssessmentInput,
+  ) => Promise<ActionResult<unknown>>;
+  declineInvitation: (
+    input: DeclineAssessmentInput,
+  ) => Promise<ActionResult<unknown>>;
+  retryProvisioning: (
+    input: RetryAssessmentProvisioningInput,
+  ) => Promise<ActionResult<unknown>>;
+  /** Resolves true once GitHub lists the candidate as a collaborator. */
+  confirmGithubInvite: (
+    input: ConfirmAssessmentCollaboratorInput,
+  ) => Promise<ActionResult<boolean>>;
+  startTimed: (input: StartAssessmentInput) => Promise<ActionResult<unknown>>;
+  submitWork: (input: SubmitAssessmentInput) => Promise<ActionResult<unknown>>;
 };
 
 /** A proposed move between two assessment statuses. */
@@ -441,6 +476,40 @@ export type AssessmentRepositoryProvisionResult = {
   baselineSha: string | null;
   /** True when the repository was generated from a template, so it needs no README. */
   wasTemplated: boolean;
+};
+
+/** What decides which steps a provisioning run takes. */
+export type BuildAssessmentProvisioningStepsInput = {
+  environment: AssessmentEnvironment;
+  /** A templated repository brings its own README, so no brief is written. */
+  isTemplated: boolean;
+};
+
+/** What the repository setup screen knows about the provisioning run right now. */
+export type AssessmentProvisioningFeed = {
+  /** Null until the run reports its first step. */
+  progress: AssessmentProvisioningProgress | null;
+  /** True once the stream closed without the run finishing, so a retry is offered. */
+  isStalled: boolean;
+  /** Listen again, as after a retry was sent. */
+  reconnect: () => void;
+};
+
+/** Which assessment's provisioning run a feed follows. */
+export type UseAssessmentProvisioningFeedInput = {
+  assessmentId: string;
+  environment: AssessmentEnvironment;
+};
+
+/** A hook that feeds the setup screen: the server's stream, or the dev demo's simulation. */
+export type UseAssessmentProvisioningFeed = (
+  input: UseAssessmentProvisioningFeedInput,
+) => AssessmentProvisioningFeed;
+
+/** How one provisioning step reads on the setup screen. */
+export type AssessmentProvisioningStepCopy = {
+  label: string;
+  detail: string;
 };
 
 // /////////////////////////////////////////////

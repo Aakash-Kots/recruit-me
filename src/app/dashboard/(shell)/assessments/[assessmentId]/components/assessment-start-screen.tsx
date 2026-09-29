@@ -3,13 +3,10 @@
 import { ArrowRight, ClockCountdown, GithubLogo, Warning } from "@phosphor-icons/react";
 import { addMinutes } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { RecordingSetupScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-setup-screen";
-import {
-  confirmAssessmentGithubInvite,
-  startTimedAssessment,
-} from "@/app/dashboard/actions";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
+import { useCandidateAssessmentActions } from "@/hooks/use-candidate-assessment-actions";
 import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS } from "@/lib/constants/assessments";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
@@ -41,7 +38,6 @@ import { AlertBanner } from "@/shared-components/alert-banner";
 import { AssessmentRepositoryLink } from "@/shared-components/assessment-repository-link";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { StatusDot } from "@/shared-components/status-dot";
-import { StickyActionFooter } from "@/shared-components/sticky-action-footer";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -80,6 +76,11 @@ type StartConfirmDialogProps = {
   timeLimitMinutes: number;
   displayTimeZone: string;
   isStartable: boolean;
+};
+
+type StartFooterProps = {
+  summary: ReactNode;
+  action: ReactNode;
 };
 
 type StartWindowClosedNoticeProps = {
@@ -142,13 +143,14 @@ function StartFacts({
 // GitHub directly for when that delivery is slow or lost.
 function GithubInviteGate({ assessmentId, repository }: GithubInviteGateProps) {
   const router = useRouter();
+  const { confirmGithubInvite } = useCandidateAssessmentActions();
   const [isChecking, setIsChecking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   async function handleConfirmInvite() {
     setIsChecking(true);
     setNotice(null);
-    const result = await confirmAssessmentGithubInvite({ assessmentId });
+    const result = await confirmGithubInvite({ assessmentId });
     setIsChecking(false);
     if (!result.ok) {
       setNotice(result.error.message);
@@ -206,6 +208,7 @@ function StartConfirmDialog({
   isStartable,
 }: StartConfirmDialogProps) {
   const router = useRouter();
+  const { startTimed } = useCandidateAssessmentActions();
   const [isOpen, setIsOpen] = useState(false);
   const [estimatedDueAt, setEstimatedDueAt] = useState<Date | null>(null);
   const [isStarting, setIsStarting] = useState(false);
@@ -220,7 +223,7 @@ function StartConfirmDialog({
   async function handleStart() {
     setIsStarting(true);
     setErrorMessage(null);
-    const result = await startTimedAssessment({ assessmentId });
+    const result = await startTimed({ assessmentId });
     if (!result.ok) {
       setIsStarting(false);
       setErrorMessage(result.error.message);
@@ -278,6 +281,17 @@ function StartWindowClosedNotice({ startBy, displayTimeZone }: StartWindowClosed
         ? "The window to start has closed."
         : `The window to start closed at ${formatDateTime({ value: startBy, timeZone: displayTimeZone })}.`}
     </AlertBanner>
+  );
+}
+
+// The shell's StickyActionFooter cancels app-card padding the full-screen frame
+// doesn't have, so this bar sizes itself to the column instead.
+function StartFooter({ summary, action }: StartFooterProps) {
+  return (
+    <div className="bg-background/85 border-border sticky bottom-0 z-10 mt-4 flex flex-col gap-3 border-t py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">{summary}</div>
+      <div className="flex shrink-0 items-center justify-end gap-2">{action}</div>
+    </div>
   );
 }
 
@@ -365,10 +379,9 @@ export function AssessmentStartScreen({
       </div>
 
       {startEligibility === AssessmentStartEligibility.StartWindowClosed ? null : (
-        <StickyActionFooter
-          notice={null}
+        <StartFooter
           summary={<p className="text-muted-foreground text-sm text-pretty">{startSummary}</p>}
-          actions={
+          action={
             recorder !== null ? (
               <PrimaryCtaButton
                 className="cursor-pointer"
