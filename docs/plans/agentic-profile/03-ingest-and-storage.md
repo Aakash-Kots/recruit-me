@@ -1,5 +1,9 @@
 # 03 — Ingest and storage
 
+> **Split across two PRs** ([README → PR plan](README.md#pr-plan)):
+> - **PR 1:** §1 (schema, apart from `normalizeGitRemote`), §3 (storage layout) and §4 (candidate controls). The page ([05](05-candidate-page.md)) needs the tables and services, and the seed script writes to the storage layout.
+> - **PR 3:** §2 (the range route and `ingestAgenticRange`) and `normalizeGitRemote`, together with the CLI ([04](04-cli-profile-commands.md)).
+
 ## Goal
 
 Accept condensed transcript ranges from a connected device and hold them durably, idempotently and deletably. After this piece:
@@ -11,14 +15,14 @@ Accept condensed transcript ranges from a connected device and hold them durably
 
 ## Depends on
 
-- **[01](01-connection-and-devices.md):** `agenticCaptureAuthMiddleware`, `rateLimitByAgenticDevice`, the route file and the error mapper.
-- **[02](02-transcript-condensing.md):** `condensedRecordSchema`, and the rule that `consumedBytes` counts complete lines only.
+- **[01](01-connection-and-devices.md):** `agenticCaptureAuthMiddleware`, `rateLimitByAgenticDevice`, the route file and the error mapper. §2 only; §1, §3 and §4 ship beside 01 in PR 1.
+- **[02](02-transcript-condensing.md):** `condensedRecordSchema`, and the rule that `consumedBytes` counts complete lines only. §2 only, which is why it waits for PR 3.
 - **Storage helpers** in `src/server/storage.ts`: `uploadObject`, `listObjectPaths`, `removeObjects`. It is a service-role client with no RLS, so every service proves ownership itself.
 - **The key convention** `<prefix>/<ownerId>/…` used by resumes (`src/server/services/resume/create-resume-upload.ts:57`) and recordings (`src/server/services/assessment-recordings/helpers.ts:338`).
 
 ---
 
-## 1. Schema
+## 1. Schema (PR 1)
 
 ### `agentic_capture_project`
 
@@ -35,7 +39,7 @@ Accept condensed transcript ranges from a connected device and hold them durably
 
 Unique on `(candidate_profile_id, project_key)`.
 
-**Normalising remotes.** `git@github.com:Owner/Repo.git`, `https://github.com/owner/repo` and `ssh://git@github.com/owner/repo.git` all become `github.com/owner/repo`: host plus path, lowercased, `.git` stripped, credentials stripped. The helper is pure, in `src/lib/helpers/agentic-profile/normalize-git-remote.ts`, because the CLI computes the key and the server recomputes it from `git_remote` to check it.
+**Normalising remotes.** `git@github.com:Owner/Repo.git`, `https://github.com/owner/repo` and `ssh://git@github.com/owner/repo.git` all become `github.com/owner/repo`: host plus path, lowercased, `.git` stripped, credentials stripped. The helper is pure, in `src/lib/helpers/agentic-profile/normalize-git-remote.ts`, because the CLI computes the key and the server recomputes it from `git_remote` to check it. It ships in **PR 3**: nothing in PR 1 computes a key, and the seed script writes normalised keys directly.
 
 ### `agentic_capture_session`
 
@@ -66,7 +70,7 @@ Both are pgEnum in `schema.ts` and TS enums in `src/lib/enums/agentic-profile.ts
 
 ---
 
-## 2. The range route
+## 2. The range route (PR 3)
 
 `POST /api/agentic-profile/sessions/ranges`, behind the device middleware and rate limiter. Body limit `AGENTIC_RANGE_BODY_LIMIT_BYTES` = 4 MB. The CLI splits anything bigger.
 
@@ -102,7 +106,7 @@ type AgenticRangeAck = { acknowledgedOffset: number };
 
 An empty range (`consumedBytes` 0) is a 200 no-op. It happens when the hook fires before any complete line is written.
 
-## 3. Storage layout
+## 3. Storage layout (PR 1)
 
 ```text
 agentic-transcripts/<candidateProfileId>/<sessionRowId>/<fromOffset, zero-padded to 12>.jsonl
@@ -113,47 +117,54 @@ agentic-transcripts/<candidateProfileId>/<sessionRowId>/<fromOffset, zero-padded
 - One object per range. A live session produces a few objects per turn. A later compaction job could merge them, but there is no need in v1.
 - The session row id, not the Claude session id, names the folder, so a candidate-supplied string never becomes a path segment.
 
-## 4. Candidate controls (services)
+## 4. Candidate controls (services, PR 1)
 
 All in `src/server/services/agentic-profile/`, each taking `candidateProfileId` and checking ownership:
 
 | Service | Does |
 |---|---|
 | `list-agentic-projects.ts` | projects with session counts, total prompts and last activity, `pending` first |
-| `set-agentic-project-status.ts` | `included` ↔ `pending` is a status change only; `excluded` also runs the delete below |
+| `set-agentic-project-status.ts` | `included` ↔ `pending` is a status change only; `excluded` flips the status first, then runs the delete below |
 | `delete-agentic-project-data.ts` | removes every session row's storage prefix, then the session rows. The project row stays, as `excluded`, so the CLI keeps getting 410 |
-| `delete-all-agentic-data.ts` | removes the whole `agentic-transcripts/<profileId>/` prefix, then all three tables' rows for the profile, and revokes every device |
+| `delete-all-agentic-data.ts` | deletes the profile's device rows (which revokes them: a missing row authenticates as `DEVICE_REVOKED`), removes the whole `agentic-transcripts/<profileId>/` prefix, then deletes sessions and projects in one transaction |
 
-- **Storage first, then rows.** If storage removal fails, the rows survive and the candidate can retry. The reverse order would orphan objects no page shows.
+- **Storage first, then rows.** If storage removal fails, the session and project rows survive and the candidate can retry. The reverse order would orphan objects no page shows.
+- **Exclude flips the status before deleting**, so a range arriving mid-delete already gets 410 and cannot land in a folder that is being emptied.
+- **Delete all removes devices first**, so no device can upload while the data goes. If storage then fails, the devices are already gone; the candidate reconnects after the retry.
 - **Re-including an excluded project** sets it to `included` and does not bring data back. The CLI picks it up on the next `profile sync`, from offset 0 for transcripts still on disk.
-- **Account deletion.** Rows cascade from `candidate_profile`, but storage does not. The account-deletion path calls `deleteAllAgenticData` before deleting the profile. If there is no single deletion path today, this is the first thing to find when implementing.
 
 ## Files added / changed
 
-| File | Change |
-|---|---|
-| `src/server/db/schema.ts` | `agentic_capture_project`, `agentic_capture_session`, two enums |
-| `src/lib/enums/agentic-profile.ts` | `AgenticCaptureProjectStatus`, `AgenticCaptureSessionSource` |
-| `src/lib/constants/agentic-profile.ts` | storage prefix, body limit, padding width |
-| `src/lib/helpers/agentic-profile/normalize-git-remote.ts` | **new**, pure |
-| `src/lib/schemas.ts`, `src/lib/types/agentic-profile.ts`, `src/lib/errors/agentic-profile.ts` | upload and ack shapes; `AgenticProjectExcludedError`, `AgenticOffsetGapError` |
-| `src/server/services/agentic-profile/ingest-agentic-range.ts` and the four control services | **new** |
-| `server/routes/agentic-profile.ts` | `POST /sessions/ranges` |
-| `server/lib/helpers/api/to-agentic-capture-error-response.ts` | 409 and 410 mappings |
+| File | Change | PR |
+|---|---|---|
+| `src/server/db/schema.ts` | `agentic_capture_project`, `agentic_capture_session`, two enums | 1 |
+| `src/lib/enums/agentic-profile.ts` | `AgenticCaptureProjectStatus`, `AgenticCaptureSessionSource` | 1 |
+| `src/lib/constants/agentic-profile.ts` | storage prefix and padding width | 1 |
+| `src/lib/constants/agentic-profile.ts` | range body limit | 3 |
+| `src/server/services/agentic-profile/` | the four control services, **new** | 1 |
+| `src/server/services/agentic-profile/ingest-agentic-range.ts` | **new** | 3 |
+| `src/lib/helpers/agentic-profile/normalize-git-remote.ts` | **new**, pure | 3 |
+| `src/lib/schemas.ts`, `src/lib/types/agentic-profile.ts`, `src/lib/errors/agentic-profile.ts` | upload and ack shapes; `AgenticProjectExcludedError`, `AgenticOffsetGapError` | 3 |
+| `server/routes/agentic-profile.ts` | `POST /sessions/ranges` | 3 |
+| `server/lib/helpers/api/to-agentic-capture-error-response.ts` | 409 and 410 mappings | 3 |
 
 ## Verification
 
 1. `bun run check` passes.
-2. Vitest:
+2. Vitest, PR 1:
+   - ownership: a control service called with another profile's project id throws;
+   - excluding a project removes its sessions' storage prefixes before its session rows, and leaves the project row `excluded`;
+   - `deleteAllAgenticData` empties the profile's prefix, deletes all three tables' rows and revokes every device.
+3. Vitest, PR 3:
    - `normalizeGitRemote` over the SSH, HTTPS, `ssh://` and credentialed forms;
    - the offset state machine: equal (stores), lower (no write), higher (409 with the stored offset);
    - two concurrent equal-offset calls advance once;
    - an excluded project returns 410 and writes nothing;
    - a live range on a new project creates it `pending`, a backfill range creates it `included`;
-   - a record that fails the schema (for example a `tool_result` carrying an `output` field) is a 400;
-   - ownership: a control service called with another profile's project id throws.
-3. Manual, against a dev stack the user starts: upload one session twice and confirm one set of objects and one offset; exclude the project on the page and confirm the storage prefix is gone and the next CLI upload gets 410.
+   - a record that fails the schema (for example a `tool_result` carrying an `output` field) is a 400.
+4. Manual. PR 1 checks exclusion and deletion against seeded data ([05](05-candidate-page.md) → Verification). PR 3, against a dev stack the user starts: upload one session twice and confirm one set of objects and one offset, then exclude the project on the page and confirm the next CLI upload gets 410.
 
 ## Open questions
 
 - Is one Storage object per range going to be too many objects for a heavy live user over a year? Measure after a month of real use before designing a merge.
+- **Account deletion.** Rows cascade from `candidate_profile`, but storage does not. There is no account-deletion path in the codebase yet (no Better Auth `deleteUser`, no action). Whichever one is built first must call `deleteAllAgenticData` before deleting the profile.

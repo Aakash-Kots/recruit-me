@@ -1,5 +1,7 @@
 # 05 — Candidate page: `/dashboard/agentic-profile`
 
+> **Ships in PR 1**, together with all of [01](01-connection-and-devices.md) and [03](03-ingest-and-storage.md) §1, §3 and §4 ([README → PR plan](README.md#pr-plan)). It is built and tested against seeded data (section 4), before the CLI or the ingest route exist.
+
 ## Goal
 
 One place where the candidate consents, connects machines and controls every byte of captured data. After this piece a candidate can:
@@ -15,8 +17,8 @@ There is nothing to *view* yet: no digests, no profile, no recruiter surface. Th
 ## Depends on
 
 - **[01](01-connection-and-devices.md):** `mintAgenticSetupToken`, `listAgenticDevices`, `revokeAgenticDevice`.
-- **[03](03-ingest-and-storage.md):** `listAgenticProjects`, `setAgenticProjectStatus`, `deleteAllAgenticData`.
-- **[04](04-cli-profile-commands.md):** the command the page prints.
+- **[03](03-ingest-and-storage.md):** `listAgenticProjects`, `setAgenticProjectStatus`, `deleteAllAgenticData` (§4), and the storage layout the seed script writes to (§3).
+- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @recruit-me/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3 ships `profile`; until then the token is exchanged by hand (Verification).
 - **The candidate shell:**
   - pages under `src/app/dashboard/(shell)/`, with `github/` (`page.tsx`, `components/github-panel.tsx`, `github-link-card.tsx`) as the nearest example of a "connect an external thing" page;
   - the nav in `CANDIDATE_NAV_GROUPS` (`src/lib/constants/app-shell.ts`), with icons mapped from `AppNavIcon` (`src/lib/enums/app-shell.ts`) in `src/shared-components/app-sidebar.tsx`;
@@ -59,7 +61,7 @@ Two states, as a discriminated union prop (`{ mode: "consent" } | { mode: "comma
   Below it: "Shell commands can mention internal hostnames or URLs. Exclude any project you're not comfortable with." Then a required checkbox ("I understand and want to connect this machine") and **Generate command** (`PrimaryCtaButton`, `cursor-pointer`), disabled until it is ticked.
 - **Command.** A monospace block with a copy button: `npx @recruit-me/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
 
-The server action `createAgenticConnectCommand` mints the token with the current `AgenticCaptureConsentVersion` and returns the full command. It is not optimistic: the UI needs the token back.
+The server action `createAgenticConnectCommand` mints the token with the current `AgenticCaptureConsentVersion` and returns the full command. It is not optimistic: the UI needs the token back. When `WORKBENCH_API_PUBLIC_URL` is set, the command ends with `--api <origin>`, as the harness connect command does, so a command copied in dev reaches the dev Hono server rather than the origin baked into the CLI.
 
 ### `agentic-devices-list.tsx` (client)
 
@@ -87,7 +89,7 @@ Empty state: "Nothing captured yet. Connect a machine above."
 
 ## 3. Server actions
 
-`src/app/dashboard/(shell)/agentic-profile/actions.ts`, following the existing action client and the Actions file-section order. Each action resolves the signed-in user's candidate profile, validates input with a schema from `src/lib/schemas.ts`, and calls one service:
+Appended to `src/app/dashboard/actions.ts`, beside every other candidate action (`.claude/rules/api-conventions.md` forbids per-feature `actions.ts` files). Each action resolves the signed-in user's candidate profile, validates input with a schema from `src/lib/schemas.ts`, and calls one service:
 
 | Action | Service | `refreshRouter` |
 |---|---|---|
@@ -96,30 +98,63 @@ Empty state: "Nothing captured yet. Connect a machine above."
 | `setAgenticProjectStatusAction` | `setAgenticProjectStatus` | yes |
 | `deleteAllAgenticDataAction` | `deleteAllAgenticData` | yes |
 
+## 4. Seed data
+
+`scripts/dev/seed-agentic-profile.ts`, run as `bun run dev:seed-agentic-profile --email <candidate email>`, fills one candidate's page with everything the CLI would produce, so every state of the page can be seen without a connected machine. It follows `scripts/dev/seed-test-data.ts` (`dev:seed`): it resets first, and `--reset` alone removes what an earlier run wrote.
+
+It writes, for the candidate profile of the account with that email:
+
+- **Devices:** one seen minutes ago, one last seen weeks ago, and one revoked.
+- **Projects**, covering every row state:
+  - two `pending` projects (a session arrived from a `live` range);
+  - three `included` projects with different session counts and last-activity dates;
+  - one `excluded` project with no sessions;
+  - one `local:` project with no remote.
+- **Sessions** for each non-excluded project. They are spread over the last 30 days across the seeded devices, mixing `backfill` and `live` sources, and include a sub-agent row (non-empty `agent_id`) beside its parent. Counts and offsets are plausible but made up.
+- **Storage:** one placeholder object per session at its [03](03-ingest-and-storage.md) §3 key (`…/000000000000.jsonl`, one line `{"seed":true}`). Nothing in PR 1 reads object contents. They exist so that Exclude and Delete all can be seen emptying the prefix.
+
+Marking and reset:
+
+- Seeded devices have a `setup_nonce` starting `seed:`.
+- Seeded project keys come from a fixed list in the script: `github.com/recruit-me-seed/<repo>`, plus a `local:` key hashed from a fixed string.
+- Reset removes seeded projects through `deleteAgenticProjectData` (storage first, then rows), deletes those project rows, and deletes the seeded devices. It never touches the candidate's real rows. **Delete all** on the page removes everything, seeded or not.
+
 ## Files added / changed
 
 | File | Change |
 |---|---|
 | `src/lib/enums/routes.ts` | `AppRoute.AgenticProfile` |
 | `src/lib/enums/app-shell.ts`, `src/lib/constants/app-shell.ts`, `src/shared-components/app-sidebar.tsx` | nav item and icon |
-| `src/app/dashboard/(shell)/agentic-profile/page.tsx`, `loading.tsx`, `actions.ts` | **new** |
-| `src/app/dashboard/(shell)/agentic-profile/components/*` | **new**: the five sections |
-| `src/lib/constants/agentic-profile.ts` | the collected / not-collected copy |
+| `src/app/dashboard/(shell)/agentic-profile/page.tsx`, `loading.tsx` | **new** |
+| `src/app/dashboard/(shell)/agentic-profile/components/*` | **new**: the five sections, plus `agentic-profile-panel.tsx` (server loader) and `agentic-profile-sections.tsx` (the client owner of the optimistic devices + projects state) |
+| `src/app/dashboard/(shell)/layout.tsx` | registers the page skeleton for optimistic navigation |
+| `src/app/dashboard/actions.ts` | the four actions |
+| `src/lib/constants/agentic-profile.ts` | the collected / not-collected copy, `AGENTIC_CONNECT_COMMAND`, the delete-all confirmation word, the transcript content type |
+| `src/lib/helpers/agentic-profile/compare-agentic-projects.ts` | **new**: the project order, shared by the service and the optimistic re-sort |
 | `src/lib/schemas.ts` | action input schemas |
+| `scripts/dev/seed-agentic-profile.ts`, `package.json` | **new** seed script and its `dev:seed-agentic-profile` entry |
 
 ## Verification
 
 1. `bun run check` passes.
-2. Manual, against a dev stack the user starts:
-   - the checkbox gates **Generate command**, and the command runs;
-   - the expiry countdown reaches zero and **Regenerate** appears;
-   - running the command shows the device on reload, and a backfill shows its projects as `included`;
-   - a Claude Code session in a new repo shows up as `pending`;
-   - Exclude removes the row's data (check the storage prefix) and the next hook in that repo gets 410;
-   - Revoke greys the row at once, and `recruit-me profile status` reports revoked;
-   - Delete all returns the page to the consent state and empties the storage prefix;
+2. Manual, **PR 1**, against a dev stack the user starts, after `bun run dev:seed-agentic-profile --email <you>`:
+   - devices show all three states, and the revoked one is greyed with its date;
+   - projects list `pending` first with the "New — review" badge, and the `local:` project shows no remote;
+   - **Keep** moves a pending project to `included` at once;
+   - **Exclude** confirms with the session count, moves the row to `excluded` at once, and the project's session folders are gone from storage;
+   - **Include again** returns it to `included` with no data;
+   - **Revoke** greys the row at once;
+   - the checkbox gates **Generate command**, the expiry countdown reaches zero, and **Regenerate** appears;
+   - a generated token exchanged by hand ([01](01-connection-and-devices.md) → Verification) adds a device on reload;
+   - **Delete all** returns the page to the consent state, empties `agentic-transcripts/<profileId>/`, and revokes every device;
+   - after `--reset` on an account with no real data, both empty states show;
    - the loading skeleton matches the page shape and appears instantly on navigation;
    - light and dark themes both use semantic tokens only.
+3. Manual, **PR 3**, with the CLI:
+   - running the copied command shows the device on reload, and a backfill shows its projects as `included`;
+   - a Claude Code session in a new repo shows up as `pending`;
+   - the next hook in an excluded repo gets 410;
+   - after **Revoke**, `recruit-me profile status` reports revoked.
 
 ## Open questions
 

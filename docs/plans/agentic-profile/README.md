@@ -6,7 +6,7 @@ v1 only collects. Nobody except the candidate sees anything, and no model reads 
 
 > Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`). Every day a candidate is not connected is a month-old day of history lost for good. Digests, a profile view and recruiter search can all be built later over data we already hold. History cannot be built later.
 
-These are design documents, and no application code ships with them. The docs are organised by **moving piece**, not by PR; the PR split is decided at implementation time. Each doc names the existing files it reuses by path.
+These are design documents, and no application code ships with them. The docs are organised by **moving piece**. The [PR plan](#pr-plan) below maps them onto three PRs, and some docs are split across two PRs. Each doc names the existing files it reuses by path.
 
 ---
 
@@ -68,19 +68,35 @@ The web app never calls Hono (CLAUDE.md topology). The dashboard page reads and 
 
 ## Doc index
 
-| # | Doc | Moving piece | Depends on |
+| # | Doc | Moving piece | Ships in |
 |---|---|---|---|
-| 01 | [01-connection-and-devices.md](01-connection-and-devices.md) | Setup token, device token, `agentic_capture_device`, auth middleware, revoke | — |
-| 02 | [02-transcript-condensing.md](02-transcript-condensing.md) | The pure transcript parser (the split 08e planned) and the condenser: condensed format v1 | — |
-| 03 | [03-ingest-and-storage.md](03-ingest-and-storage.md) | Projects and sessions tables, the range upload protocol, storage layout, exclusion and deletion | 01, 02 |
-| 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `recruit-me profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | 01, 02, 03 |
-| 05 | [05-candidate-page.md](05-candidate-page.md) | `/dashboard/agentic-profile`: consent, connect command, devices, projects, delete | 01, 03 |
+| 01 | [01-connection-and-devices.md](01-connection-and-devices.md) | Setup token, device token, `agentic_capture_device`, auth middleware, revoke | PR 1 |
+| 02 | [02-transcript-condensing.md](02-transcript-condensing.md) | The pure transcript parser (the split 08e planned) and the condenser: condensed format v1 | PR 2 |
+| 03 | [03-ingest-and-storage.md](03-ingest-and-storage.md) | Projects and sessions tables, the range upload protocol, storage layout, exclusion and deletion | PR 1 (§1, §3, §4), PR 3 (§2) |
+| 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `recruit-me profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | PR 3 |
+| 05 | [05-candidate-page.md](05-candidate-page.md) | `/dashboard/agentic-profile`: consent, connect command, devices, projects, delete, seed data | PR 1 |
 
-01 and 02 can proceed in parallel; 02 is pure and touches no schema.
+---
+
+## PR plan
+
+The candidate page ships first, so the UI can be exercised long before any transcript is uploaded. It depends only on tables and services, not on the CLI or the ingest route. A seed script supplies the devices, projects and sessions the CLI would otherwise produce.
+
+| PR | Contents | Depends on | Tested by |
+|---|---|---|---|
+| **1. Connection, data model and candidate page** | All of [01](01-connection-and-devices.md) (tokens, device table, Hono exchange / `me` / revoke routes, middleware, device services); [03](03-ingest-and-storage.md) §1 (project and session tables), §3 (storage layout) and §4 (candidate-control services); all of [05](05-candidate-page.md) (the page, its actions, and the `dev:seed-agentic-profile` script) | — | Vitest; the page against seeded data; a setup token exchanged with `curl` |
+| **2. Condenser** | All of [02](02-transcript-condensing.md) | — (parallel with PR 1) | Vitest over fixtures |
+| **3. Capture end to end** | [03](03-ingest-and-storage.md) §2 (the range route, `ingestAgenticRange`, `normalizeGitRemote`) and all of [04](04-cli-profile-commands.md) (every `recruit-me profile` command) | PR 1, PR 2 | Manual: copy the command from the page, run it, and watch projects and live sessions appear |
+
+- **One migration.** PR 1 adds all three tables and all three pgEnums, so the user runs `db:generate` and `db:migrate` once for the whole series.
+- **The printed command is inert until PR 3.** The page shows `npx @recruit-me/cli profile connect <token>` from PR 1, but `profile` only exists once PR 3 publishes it. Until then the token is exchanged by hand against the PR 1 route ([05](05-candidate-page.md) → Verification).
+- **PR 3 is the one to split if it grows.** Split it into backfill (the range route plus `connect`, `sync`, `status` and `disconnect`) and live capture (`profile hook` plus the user-level settings merge). Backfill alone saves history from the 30-day cleanup.
 
 ---
 
 ## Schema overview
+
+All of it ships in PR 1, in one migration.
 
 | Doc | Tables | Enums (pgEnum in `schema.ts` + TS enum in `src/lib/enums/agentic-profile.ts`) |
 |---|---|---|

@@ -43,6 +43,15 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
         tourId: TourTarget.NavAssessments,
         match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Assessments] },
       },
+      {
+        label: "Agentic profile",
+        href: AppRoute.AgenticProfile,
+        icon: AppNavIcon.AgenticProfile,
+        match: {
+          type: AppNavMatch.Prefix,
+          prefixes: [AppRoute.AgenticProfile],
+        },
+      },
     ],
   },
 ];

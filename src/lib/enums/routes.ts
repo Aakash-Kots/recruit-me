@@ -20,6 +20,8 @@ export enum AppRoute {
   Github = "/dashboard/github",
   /** Assessments a workspace has issued to this candidate. */
   Assessments = "/dashboard/assessments",
+  /** Where a candidate connects Claude Code and controls what it has captured. */
+  AgenticProfile = "/dashboard/agentic-profile",
   /** Dev-only walkthrough of a timed assessment, candidate side, on hardcoded data. */
   TimedAssessmentDemo = "/dashboard/assessments/timed-demo",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the

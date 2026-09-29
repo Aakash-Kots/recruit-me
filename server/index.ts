@@ -13,6 +13,7 @@ import {
 } from "@/lib/constants/workspace-mcp";
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
+import { agenticProfileRoutes } from "./routes/agentic-profile";
 import { aiKeyProxyRoutes } from "./routes/ai-key-proxy";
 import { copilotWsRoutes } from "./routes/copilot-ws";
 import { evalModelProxyRoutes } from "./routes/eval-model-proxy";
@@ -72,6 +73,7 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/api/webhooks/github", githubWebhookRoutes);
 app.route("/api/workbench/daemon", workbenchDaemonRoutes);
 app.route("/api/harness", harnessRoutes);
+app.route("/api/agentic-profile", agenticProfileRoutes);
 app.route("/api/evals/model", evalModelProxyRoutes);
 app.route("/api/copilot", copilotWsRoutes);
 app.route(AI_KEY_PROXY_PATH, aiKeyProxyRoutes);
