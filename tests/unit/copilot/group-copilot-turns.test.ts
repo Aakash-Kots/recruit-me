@@ -41,7 +41,6 @@ function text(
     ordinal,
     status,
     text: `answer ${ordinal}`,
-    reasoning: "",
     durationMs,
   };
 }

@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { COPILOT_FOCUS_MAX_REFS } from "@/lib/constants/copilot";
 import { CopilotEntityKind } from "@/lib/enums/copilot";
-import { parseCopilotFocusParam } from "@/lib/helpers/copilot/parse-copilot-focus-param";
+import {
+  parseCopilotEntityCode,
+  parseCopilotFocusParam,
+} from "@/lib/helpers/copilot/parse-copilot-focus-param";
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -54,5 +57,20 @@ describe("parseCopilotFocusParam", () => {
     const refs = parseCopilotFocusParam(value);
     expect(refs).toHaveLength(COPILOT_FOCUS_MAX_REFS);
     expect(refs[0]?.id).toBe("asm_0");
+  });
+});
+
+describe("parseCopilotEntityCode", () => {
+  test("parses one code into its kind and id", () => {
+    expect(parseCopilotEntityCode("B:ra_1")).toEqual({
+      kind: CopilotEntityKind.RoleAssessment,
+      id: "ra_1",
+    });
+  });
+
+  test("rejects web links, paths and unknown prefixes", () => {
+    expect(parseCopilotEntityCode("https://example.com")).toBeNull();
+    expect(parseCopilotEntityCode("/org/acme/roles/role_1")).toBeNull();
+    expect(parseCopilotEntityCode("K:chunk-1")).toBeNull();
   });
 });

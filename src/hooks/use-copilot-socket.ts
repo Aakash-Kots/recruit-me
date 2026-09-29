@@ -39,7 +39,11 @@ import {
 } from "@/lib/helpers/copilot/reduce-copilot";
 import { buildCopilotThreadRoute } from "@/lib/helpers/routes/build-org-route";
 import { copilotServerFrameSchema } from "@/lib/schemas";
-import type { CopilotClientFrame, CopilotEntity } from "@/lib/schemas";
+import type {
+  CopilotClientFrame,
+  CopilotEntity,
+  CopilotServerFrame,
+} from "@/lib/schemas";
 import type {
   CopilotConnectionClosure,
   CopilotSocketHandle,
@@ -158,6 +162,35 @@ export function useCopilotSocket({
     let failures = 0;
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let queuedFrames: CopilotServerFrame[] = [];
+    let flushHandle: number | null = null;
+
+    function flushFrames(): void {
+      if (flushHandle !== null) cancelAnimationFrame(flushHandle);
+      flushHandle = null;
+      if (queuedFrames.length === 0) return;
+      const frames = queuedFrames;
+      queuedFrames = [];
+      dispatch({ kind: CopilotDispatchKind.ServerFrames, frames });
+    }
+
+    // One render per painted frame however many deltas land in it. A hidden tab
+    // paints nothing, so it folds each frame at once rather than wait on a paint.
+    function queueFrame(frame: CopilotServerFrame): void {
+      queuedFrames = [...queuedFrames, frame];
+      if (document.visibilityState === "hidden") {
+        flushFrames();
+        return;
+      }
+      flushHandle ??= requestAnimationFrame(flushFrames);
+    }
+
+    // A tab hidden with frames still queued would hold them, and the watchdog
+    // would then fail a turn that had in fact answered.
+    function handleVisibilityChange(): void {
+      if (document.visibilityState === "hidden") flushFrames();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     function giveUp(closure: CopilotConnectionClosure): void {
       pendingFrameRef.current = null;
@@ -210,7 +243,7 @@ export function useCopilotSocket({
         toast.error(parsed.data.message);
       }
 
-      dispatch({ kind: CopilotDispatchKind.ServerFrame, frame: parsed.data });
+      queueFrame(parsed.data);
     }
 
     async function connect(): Promise<void> {
@@ -306,6 +339,8 @@ export function useCopilotSocket({
     return () => {
       isCancelled = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      flushFrames();
       socketRef.current = null;
       socket?.close();
     };

@@ -188,6 +188,16 @@ describe("buildCopilotMessages", () => {
     expect(messages[0]?.content).toContain('"Acme \\"Hiring\\""');
   });
 
+  test("tells the model to link records it has seen by their entity code", () => {
+    const [system] = buildCopilotMessages({
+      organizationName: ORGANIZATION_NAME,
+      now: NOW,
+      history: [],
+    });
+    expect(system?.content).toContain("[its name](X:<id>)");
+    expect(system?.content).toContain("R for a role (roleId)");
+  });
+
   test("replays a user row with no focus as its bare text", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,

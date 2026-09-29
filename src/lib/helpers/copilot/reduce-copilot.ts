@@ -5,6 +5,7 @@ import {
   CopilotMessageStatus,
   CopilotServerFrameKind,
 } from "@/lib/enums/copilot";
+import { addCopilotEntityTargets } from "@/lib/helpers/copilot/collect-copilot-entity-targets";
 import type { CopilotActionView, CopilotServerFrame } from "@/lib/schemas";
 import type {
   CopilotDispatch,
@@ -29,19 +30,26 @@ export const EMPTY_COPILOT_STATE: CopilotState = {
   isTurnActive: false,
   error: null,
   actionDecisions: {},
+  entityTargets: new Map(),
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
+// Replacing in place is the streaming hot path: every delta lands on a row that
+// already exists, so only a brand-new row pays for the sort.
 /** Insert or replace the row at an ordinal, keeping the list sorted by ordinal. */
 function upsertByOrdinal(
   messages: CopilotMessageView[],
   next: CopilotMessageView,
 ): CopilotMessageView[] {
-  const without = messages.filter((message) => message.ordinal !== next.ordinal);
-  return [...without, next].sort((a, b) => a.ordinal - b.ordinal);
+  if (messages.some((message) => message.ordinal === next.ordinal)) {
+    return messages.map((message) =>
+      message.ordinal === next.ordinal ? next : message,
+    );
+  }
+  return [...messages, next].sort((a, b) => a.ordinal - b.ordinal);
 }
 
 /** The row at an ordinal, or undefined when the turn has not created it yet. */
@@ -98,7 +106,6 @@ function streamingSegmentAt(
     ordinal,
     status: CopilotMessageStatus.Streaming,
     text: "",
-    reasoning: "",
     durationMs: null,
   };
 }
@@ -179,18 +186,32 @@ function reduceServerFrame(
         messages: upsertByOrdinal(withoutOptimistic, row),
         isTurnActive: true,
         error: null,
+        entityTargets: addCopilotEntityTargets(withSeq.entityTargets, [row]),
       };
     }
-    case CopilotServerFrameKind.Delta:
-    case CopilotServerFrameKind.ReasoningDelta: {
+    case CopilotServerFrameKind.Delta: {
       const current = streamingSegmentAt(withSeq.messages, frame.ordinal);
-      const row: CopilotTextMessageView =
-        frame.kind === CopilotServerFrameKind.Delta
-          ? { ...current, text: current.text + frame.text }
-          : { ...current, reasoning: current.reasoning + frame.text };
       return {
         ...withSeq,
-        messages: upsertByOrdinal(withSeq.messages, row),
+        messages: upsertByOrdinal(withSeq.messages, {
+          ...current,
+          text: current.text + frame.text,
+        }),
+        isTurnActive: true,
+      };
+    }
+    // Reasoning is never shown, so its text is not kept: once the round's row exists
+    // the message list stays the same array and nothing downstream re-renders.
+    case CopilotServerFrameKind.ReasoningDelta: {
+      if (findByOrdinal(withSeq.messages, frame.ordinal) !== undefined) {
+        return { ...withSeq, isTurnActive: true };
+      }
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(
+          withSeq.messages,
+          streamingSegmentAt(withSeq.messages, frame.ordinal),
+        ),
         isTurnActive: true,
       };
     }
@@ -251,7 +272,11 @@ function reduceServerFrame(
         truncated: frame.truncated,
         isError: frame.isError,
       };
-      return { ...withSeq, messages: upsertByOrdinal(withSeq.messages, row) };
+      return {
+        ...withSeq,
+        messages: upsertByOrdinal(withSeq.messages, row),
+        entityTargets: addCopilotEntityTargets(withSeq.entityTargets, [row]),
+      };
     }
     case CopilotServerFrameKind.ActionProposed: {
       const existing = findByOrdinal(withSeq.messages, frame.ordinal);
@@ -291,7 +316,6 @@ function reduceServerFrame(
               ordinal: frame.ordinal,
               status: CopilotMessageStatus.Failed,
               text: "",
-              reasoning: "",
               durationMs: null,
             };
       return {
@@ -319,6 +343,7 @@ export function reduceCopilot(
   action: CopilotDispatch,
 ): CopilotState {
   switch (action.kind) {
+    // Another thread's records are not this one's to link, so the targets restart.
     case CopilotDispatchKind.ThreadLoaded:
       return {
         ...state,
@@ -335,6 +360,7 @@ export function reduceCopilot(
         ),
         error: null,
         actionDecisions: {},
+        entityTargets: addCopilotEntityTargets(new Map(), action.thread.messages),
       };
     case CopilotDispatchKind.ConnectionChanged:
       return { ...state, connection: action.connection, closure: null };
@@ -360,10 +386,11 @@ export function reduceCopilot(
         messages: upsertByOrdinal(state.messages, row),
         isTurnActive: true,
         error: null,
+        entityTargets: addCopilotEntityTargets(state.entityTargets, [row]),
       };
     }
-    case CopilotDispatchKind.ServerFrame:
-      return reduceServerFrame(state, action.frame);
+    case CopilotDispatchKind.ServerFrames:
+      return action.frames.reduce(reduceServerFrame, state);
     case CopilotDispatchKind.TurnTimedOut: {
       // A stale timer that fires after the turn already settled must not resurrect
       // a failure or clobber a completed answer.
@@ -377,7 +404,6 @@ export function reduceCopilot(
               ordinal: nextOrdinal(state.messages),
               status: CopilotMessageStatus.Failed,
               text: "",
-              reasoning: "",
               durationMs: null,
             };
       return {

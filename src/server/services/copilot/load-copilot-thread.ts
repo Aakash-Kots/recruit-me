@@ -115,7 +115,6 @@ export async function loadCopilotThread({
           ordinal: row.ordinal,
           status,
           text: row.payload.text,
-          reasoning: row.payload.reasoning,
           durationMs:
             status === CopilotMessageStatus.Completed &&
             row.completedAt !== null &&
