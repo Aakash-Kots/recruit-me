@@ -12,6 +12,7 @@ import {
 import {
   type CompanyDocumentFileFormat,
   CompanyDocumentItemOrigin,
+  CompanyDocumentListMode,
   CompanyDocumentStage,
   CompanyDocumentType,
 } from "@/lib/enums/company-context";
@@ -42,9 +43,15 @@ import { LiveDot } from "@/shared-components/live-dot";
 type CompanyDocumentRowProps =
   | {
       origin: CompanyDocumentItemOrigin.Server;
+      mode: CompanyDocumentListMode.Editable;
       item: CompanyDocumentServerItem;
       onTypeChange: (documentType: CompanyDocumentType) => void;
       onDelete: () => void;
+    }
+  | {
+      origin: CompanyDocumentItemOrigin.Server;
+      mode: CompanyDocumentListMode.ReadOnly;
+      item: CompanyDocumentServerItem;
     }
   | {
       origin: CompanyDocumentItemOrigin.Browser;
@@ -205,7 +212,7 @@ function RowLayout({ anchorId, stage, format, title, meta, controls }: RowLayout
 /* Component */
 // /////////////////////////////////////////////
 
-/** One company document: its format, where it is in reading, its type and a way to remove it. */
+/** One company document: its format, where it is in reading, and its type, editable unless a synced source owns it. */
 export function CompanyDocumentRow(props: CompanyDocumentRowProps) {
   if (props.origin === CompanyDocumentItemOrigin.Browser) {
     const { item, onDismiss } = props;
@@ -240,7 +247,7 @@ export function CompanyDocumentRow(props: CompanyDocumentRowProps) {
     );
   }
 
-  const { item, onTypeChange, onDelete } = props;
+  const { item } = props;
   const { document } = item;
   const metaParts = [
     document.originalFilename,
@@ -257,37 +264,46 @@ export function CompanyDocumentRow(props: CompanyDocumentRowProps) {
       title={document.title}
       meta={<RowMeta parts={metaParts} errorMessage={null} />}
       controls={
-        <>
-          <Select
-            value={document.documentType}
-            onValueChange={(value) => onTypeChange(toCompanyDocumentType(value))}
-          >
-            <SelectTrigger
-              className="w-40 cursor-pointer"
-              size="sm"
-              aria-label={`Type of ${document.title}`}
+        props.mode === CompanyDocumentListMode.ReadOnly ? (
+          <>
+            <span className="text-muted-foreground hidden w-40 truncate text-xs sm:block">
+              {COMPANY_DOCUMENT_TYPE_LABELS[document.documentType]}
+            </span>
+            <span aria-hidden className="size-8" />
+          </>
+        ) : (
+          <>
+            <Select
+              value={document.documentType}
+              onValueChange={(value) => props.onTypeChange(toCompanyDocumentType(value))}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DOCUMENT_TYPES.map((documentType) => (
-                <SelectItem key={documentType} value={documentType} className="cursor-pointer">
-                  {COMPANY_DOCUMENT_TYPE_LABELS[documentType]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-destructive cursor-pointer"
-            aria-label={`Delete ${document.title}`}
-            onClick={onDelete}
-          >
-            <Trash />
-          </Button>
-        </>
+              <SelectTrigger
+                className="w-40 cursor-pointer"
+                size="sm"
+                aria-label={`Type of ${document.title}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DOCUMENT_TYPES.map((documentType) => (
+                  <SelectItem key={documentType} value={documentType} className="cursor-pointer">
+                    {COMPANY_DOCUMENT_TYPE_LABELS[documentType]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-destructive cursor-pointer"
+              aria-label={`Delete ${document.title}`}
+              onClick={props.onDelete}
+            >
+              <Trash />
+            </Button>
+          </>
+        )
       }
     />
   );

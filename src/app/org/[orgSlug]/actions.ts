@@ -33,6 +33,7 @@ import {
   companySourceIdSchema,
   completeAssessmentSchema,
   createJoinLinkSchema,
+  createUrlCompanySourceSchema,
   createRoleSchema,
   invitationIdSchema,
   inviteMemberSchema,
@@ -79,6 +80,8 @@ import { createCompanyDocumentUpload } from "@/server/services/company-context/c
 import { deleteCompanyDocument } from "@/server/services/company-context/delete-company-document";
 import { deleteCompanySource } from "@/server/services/company-context/delete-company-source";
 import { startCompanyDocumentIngest } from "@/server/services/company-context/start-company-document-ingest";
+import { createUrlCompanySource } from "@/server/services/company-context/sync/create-url-company-source";
+import { requestCompanySourceSync } from "@/server/services/company-context/sync/request-company-source-sync";
 import { updateCompanyDocumentType } from "@/server/services/company-context/update-company-document-type";
 import { signGithubInstallState } from "@/server/github/install-state";
 import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threads";
@@ -750,6 +753,37 @@ export const deleteCompanySourceAction = createAuthenticatedAction({
       allowedRoles: ORGANIZATION_MANAGER_ROLES,
     });
     await deleteCompanySource({
+      organizationId: input.organizationId,
+      sourceId: input.sourceId,
+    });
+  },
+});
+
+/** Add a website to a workspace's company context and start reading it. */
+export const addCompanyUrlSourceAction = createAuthenticatedAction({
+  schema: createUrlCompanySourceSchema,
+  refreshRouter: true,
+  handler: async ({ input, user }): Promise<string> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    return createUrlCompanySource({ userId: user.id, input });
+  },
+});
+
+/** Re-read a pulled company context source now instead of waiting for its schedule. */
+export const syncCompanySourceNowAction = createAuthenticatedAction({
+  schema: companySourceIdSchema,
+  refreshRouter: true,
+  handler: async ({ input, user }): Promise<void> => {
+    await assertOrganizationRole({
+      organizationId: input.organizationId,
+      userId: user.id,
+      allowedRoles: ORGANIZATION_MANAGER_ROLES,
+    });
+    await requestCompanySourceSync({
       organizationId: input.organizationId,
       sourceId: input.sourceId,
     });

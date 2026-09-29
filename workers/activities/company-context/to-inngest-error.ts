@@ -11,8 +11,24 @@ import {
   CompanyDocumentNotFoundError,
   CompanyDocumentTooLargeError,
   CompanyDocumentUnreadableError,
+  CompanySourceChangePageInvalidError,
+  CompanySourceNotFoundError,
+  CompanySourceRateLimitedError,
 } from "@/lib/errors/company-context";
+import {
+  PublicFetchContentTypeError,
+  PublicFetchHttpError,
+  PublicFetchRedirectLimitError,
+  PublicFetchTooLargeError,
+  PublicUrlBlockedError,
+} from "@/lib/errors/public-fetch";
 import { StorageObjectNotFoundError } from "@/lib/errors/storage";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const HTTP_TOO_MANY_REQUESTS = 429;
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -31,9 +47,25 @@ export function toInngestError(error: unknown): Error {
     error instanceof StructuredCompletionError ||
     error instanceof StructuredCompletionTruncatedError ||
     error instanceof NotFoundError ||
-    error instanceof ValidationError
+    error instanceof ValidationError ||
+    error instanceof CompanySourceNotFoundError ||
+    error instanceof CompanySourceChangePageInvalidError ||
+    error instanceof PublicUrlBlockedError ||
+    error instanceof PublicFetchTooLargeError ||
+    error instanceof PublicFetchContentTypeError ||
+    error instanceof PublicFetchRedirectLimitError
   ) {
     return new NonRetriableError(error.message, { cause: error });
+  }
+  // A site that asked us to wait is retried when it said; a missing page won't reappear.
+  if (error instanceof CompanySourceRateLimitedError) {
+    return new RetryAfterError(error.message, error.retryAt);
+  }
+  if (error instanceof PublicFetchHttpError) {
+    if (error.retryAt !== null) return new RetryAfterError(error.message, error.retryAt);
+    if (error.status >= 400 && error.status < 500 && error.status !== HTTP_TOO_MANY_REQUESTS) {
+      return new NonRetriableError(error.message, { cause: error });
+    }
   }
   // A throttled embed waits out Voyage's per-minute window instead of burning retries in it.
   if (error instanceof VoyageRequestError && error.status === 429) {

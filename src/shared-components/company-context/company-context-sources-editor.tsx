@@ -14,15 +14,18 @@ import { useRefreshWhileLive } from "@/hooks/use-refresh-while-live";
 import {
   COMPANY_CONTEXT_STATUS_POLL_MS,
   COMPANY_DOCUMENT_POLLED_STAGES,
+  COMPANY_DOCUMENT_STATUS_STAGES,
 } from "@/lib/constants/company-context";
 import {
   CompanyContextEditorPlacement,
   CompanyContextView,
   CompanyDocumentDropzoneVariant,
   CompanyDocumentItemOrigin,
+  CompanyDocumentListMode,
   CompanyDocumentStage,
   CompanyDocumentType,
   CompanySourceKind,
+  CompanySourceStatus,
 } from "@/lib/enums/company-context";
 import { buildCompanyDocumentItems } from "@/lib/helpers/company-context/build-company-document-items";
 import type {
@@ -36,6 +39,7 @@ import { CompanyDocumentLibraryHeader } from "@/shared-components/company-contex
 import { CompanyDocumentList } from "@/shared-components/company-context/company-document-list";
 import { CompanyDocumentUploadDialog } from "@/shared-components/company-context/company-document-upload-dialog";
 import { CompanyDocumentsCard } from "@/shared-components/company-context/company-documents-card";
+import { CompanyWebsitesCard } from "@/shared-components/company-context/company-websites-card";
 import { ConfirmActionDialog } from "@/shared-components/confirm-action-dialog";
 
 // /////////////////////////////////////////////
@@ -133,7 +137,7 @@ function SettingsFace({
 
 // A lone drop area until the first upload, a full-screen reading scene while that
 // batch lands, then one library card that takes further drops through a dialog or onto itself.
-/** Uploads, lists, re-types and removes a workspace's company documents. */
+/** Uploads, lists, re-types and removes a workspace's company documents, and manages the websites it reads. */
 export function CompanyContextSourcesEditor(props: CompanyContextSourcesEditorProps) {
   const { placement, organizationId, sources: serverSources, serverNow } = props;
   const { state: sources, commit } = useOptimisticAction(serverSources);
@@ -151,16 +155,22 @@ export function CompanyContextSourcesEditor(props: CompanyContextSourcesEditorPr
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [sourceToRemove, setSourceToRemove] = useState<CompanySourceSummary | null>(null);
 
-  const documents = sources.flatMap((source) => source.documents);
+  // Only uploads play the reading scene and fill the library; synced sources list their own pages.
+  const uploadSource =
+    sources.find((source) => source.kind === CompanySourceKind.Upload) ?? null;
+  const documents = uploadSource?.documents ?? [];
   const items = buildCompanyDocumentItems({
     documents,
     pendingUploads: uploads.pendingUploads,
   });
   const scene = useCompanyContextScene({
     items,
-    initialDocuments: serverSources.flatMap((source) => source.documents),
+    initialDocuments: serverSources.flatMap((source) =>
+      source.kind === CompanySourceKind.Upload ? source.documents : [],
+    ),
     serverNow,
   });
+  const syncedSources = sources.filter((source) => source.kind !== CompanySourceKind.Upload);
 
   // The list only staggers in when it takes over from another view, never on page load.
   const [initialView] = useState(scene.view);
@@ -168,15 +178,23 @@ export function CompanyContextSourcesEditor(props: CompanyContextSourcesEditorPr
   if (!hasSwitchedView && scene.view !== initialView) setHasSwitchedView(true);
 
   useRefreshWhileLive({
-    isLive: items.some((item) => COMPANY_DOCUMENT_POLLED_STAGES.includes(item.stage)),
+    isLive:
+      items.some((item) => COMPANY_DOCUMENT_POLLED_STAGES.includes(item.stage)) ||
+      syncedSources.some(
+        (source) =>
+          source.status === CompanySourceStatus.Syncing ||
+          source.documents.some((document) =>
+            COMPANY_DOCUMENT_POLLED_STAGES.includes(
+              COMPANY_DOCUMENT_STATUS_STAGES[document.status],
+            ),
+          ),
+      ),
     intervalMs: COMPANY_CONTEXT_STATUS_POLL_MS,
   });
 
   // The drop area stays put under the scene, so the library's reveal is the only swap.
   const pageView =
     scene.view === CompanyContextView.Scene ? CompanyContextView.Empty : scene.view;
-  const uploadSource =
-    sources.find((source) => source.kind === CompanySourceKind.Upload) ?? null;
   const rejectedItems = items.flatMap((item): CompanyDocumentBrowserItem[] =>
     item.origin === CompanyDocumentItemOrigin.Browser &&
     item.stage === CompanyDocumentStage.NotUploaded
@@ -252,6 +270,7 @@ export function CompanyContextSourcesEditor(props: CompanyContextSourcesEditorPr
   );
   const libraryList = (
     <CompanyDocumentList
+      mode={CompanyDocumentListMode.Editable}
       items={items}
       shouldReveal={hasSwitchedView}
       onTypeChange={({ item, documentType }) => handleTypeChange(item.document, documentType)}
@@ -273,29 +292,37 @@ export function CompanyContextSourcesEditor(props: CompanyContextSourcesEditorPr
 
   return (
     <>
-      {placement === CompanyContextEditorPlacement.Settings ? (
-        <SettingsFace
-          view={pageView}
-          header={libraryHeader}
-          dropzone={dropzone}
-          libraryList={libraryList}
-          onFilesDropped={handleFilesSelected}
+      <div className="flex flex-col gap-4">
+        {placement === CompanyContextEditorPlacement.Settings ? (
+          <SettingsFace
+            view={pageView}
+            header={libraryHeader}
+            dropzone={dropzone}
+            libraryList={libraryList}
+            onFilesDropped={handleFilesSelected}
+          />
+        ) : (
+          <CompanyContextViewSwitch view={pageView}>
+            {pageView === CompanyContextView.Library ? (
+              <CompanyDocumentsCard
+                isDropTarget
+                onFilesDropped={handleFilesSelected}
+                header={libraryHeader}
+              >
+                {libraryList}
+              </CompanyDocumentsCard>
+            ) : (
+              dropzone
+            )}
+          </CompanyContextViewSwitch>
+        )}
+        <CompanyWebsitesCard
+          placement={placement}
+          organizationId={organizationId}
+          sources={serverSources.filter((source) => source.kind === CompanySourceKind.Url)}
+          serverNow={serverNow}
         />
-      ) : (
-        <CompanyContextViewSwitch view={pageView}>
-          {pageView === CompanyContextView.Library ? (
-            <CompanyDocumentsCard
-              isDropTarget
-              onFilesDropped={handleFilesSelected}
-              header={libraryHeader}
-            >
-              {libraryList}
-            </CompanyDocumentsCard>
-          ) : (
-            dropzone
-          )}
-        </CompanyContextViewSwitch>
-      )}
+      </div>
 
       <CompanyContextSceneOverlay
         isOpen={scene.view === CompanyContextView.Scene}

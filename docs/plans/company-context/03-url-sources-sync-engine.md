@@ -56,10 +56,10 @@ This PR proves the pull contract before any OAuth connector exists. **Linear, Ji
 
 | # | Question | If not |
 |---|---|---|
-| V1 | Does Bun 1.3's `node:https.request` honour a custom `lookup`, so the socket can be pinned to the address we validated (TLS still verifies the hostname)? | Keep Bun `fetch` with validate-then-connect. The residual DNS-rebinding window (TTL-0 record flips between our lookup and fetch's) is written down in `fetch-public-url.ts` and in Out of scope. |
-| V2 | Does Bun `fetch(url, { redirect: "manual" })` return the real 3xx with a readable `Location`, not an opaque redirect? | Expected yes. If not, the guard can't re-check hops, so it refuses redirects outright (the seed must be the final URL) and the dialog says so. |
-| V3 | Does a linkedom `document` expose `baseURI` / `documentURI` for Readability's relative-link fix-up? | Absolutize every `a[href]` and `img[src]` against the final URL before `new Readability(...)`. Do this regardless; it's cheap. |
-| V4 | Inngest allows at most two concurrency constraints. How many does PR 01's `document.ingest` already use? | If two, replace the global cap with the per-source key (§8). A per-org cap is less important than per-host politeness. |
+| V1 | Does Bun 1.3's `node:https.request` honour a custom `lookup`, so the socket can be pinned to the address we validated (TLS still verifies the hostname)? | Keep Bun `fetch` with validate-then-connect. The residual DNS-rebinding window (TTL-0 record flips between our lookup and fetch's) is written down in `fetch-public-url.ts` and in Out of scope. **Answered 2026-09-28, Bun 1.3.14: partly.** `node:https.request` does call a custom `lookup`, but only with `{ all: true }` and an array result, which Bun doesn't document keeping. We kept `fetch` with validate-then-connect; the window is written down in `fetch-public-url.ts`. |
+| V2 | Does Bun `fetch(url, { redirect: "manual" })` return the real 3xx with a readable `Location`, not an opaque redirect? | Expected yes. If not, the guard can't re-check hops, so it refuses redirects outright (the seed must be the final URL) and the dialog says so. **Answered 2026-09-28: yes.** `redirect: "manual"` returns the real 3xx with a readable `Location`, so every hop is re-checked. |
+| V3 | Does a linkedom `document` expose `baseURI` / `documentURI` for Readability's relative-link fix-up? | Absolutize every `a[href]` and `img[src]` against the final URL before `new Readability(...)`. Do this regardless; it's cheap. **Done regardless:** `href` and `src` are absolutized against the final URL before Readability runs. |
+| V4 | Inngest allows at most two concurrency constraints. How many does PR 01's `document.ingest` already use? | If two, replace the global cap with the per-source key (§8). A per-org cap is less important than per-host politeness. **Answered 2026-09-28: two** (per-org 2, global 10). The per-org key was replaced by `event.data.sourceId` (2), and the global cap stays. Uploads keep a per-org limit, since an org has one upload source. |
 | V5 | Does `net.BlockList` work in Bun? | **Answered 2026-09-28, Bun 1.3.14: yes.** `check()` matches IPv4 and IPv6 subnets, and matches `::ffff:10.0.0.1` against an IPv4 `10.0.0.0/8` rule. The guard still unwraps mapped addresses itself, so it doesn't lean on that. |
 
 ## 1. Schema (user runs `db:generate` + `db:migrate`)
@@ -798,4 +798,4 @@ Inngest orchestration isn't unit-tested (as in C4). The manual run covers it.
 - **robots.** A site whose robots.txt disallows `RecruitMeContextBot` for the seed: the source shows Error with the robots message.
 - **JS-rendered.** A client-rendered SPA URL: one failed document with the "may need JavaScript" message.
 - **Remove.** The row disappears at once. Its documents and chunks are gone, and an in-flight sync ends `not_syncable`.
-- Record the V1–V4 answers in §0.
+- Record the V1–V4 answers in §0. (Done.)

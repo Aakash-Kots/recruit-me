@@ -8,10 +8,15 @@ import type {
   CompanyDocumentType,
   CompanySourceKind,
   CompanySourceStatus,
+  CompanySourceSyncPageOutcome,
   SourceDocumentFormat,
   SourceSyncMode,
 } from "@/lib/enums/company-context";
-import type { CompanySourceConfig, SourceSyncCursor } from "@/lib/schemas";
+import type {
+  CompanySourceConfig,
+  SourceSyncCursor,
+  UrlSourceCursor,
+} from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -115,7 +120,98 @@ export type CompanySourceSummary = {
   id: string;
   kind: CompanySourceKind;
   status: CompanySourceStatus;
+  config: CompanySourceConfig;
+  lastSyncedAt: Date | null;
+  /** Written for people: a failed run's reason, or the document-limit warning. */
+  lastSyncError: string | null;
+  nextSyncAt: Date | null;
   documents: CompanyDocumentSummary[];
+};
+
+/** A document as ingest reads it from its source, and the meta to write back when the source is authoritative. */
+export type CompanySourceDocumentRead = {
+  document: FetchedSourceDocument;
+  /** Null for push sources: the row already holds what the uploader chose. */
+  meta: SourceDocumentMeta | null;
+};
+
+/** What one sync page wrote; counts only, since it is step output. */
+export type CompanySourceSyncPageCounts = {
+  upserted: number;
+  enqueued: number;
+  deleted: number;
+  /** New documents left out because the workspace reached its document limit. */
+  skipped: number;
+};
+
+/** How one sync page ended, and the cursor version a continuation expects. */
+export type SyncCompanySourcePageResult =
+  | {
+      outcome:
+        | CompanySourceSyncPageOutcome.Continued
+        | CompanySourceSyncPageOutcome.Completed;
+      cursorVersion: number;
+      counts: CompanySourceSyncPageCounts;
+    }
+  | {
+      outcome:
+        | CompanySourceSyncPageOutcome.Superseded
+        | CompanySourceSyncPageOutcome.Failed
+        | CompanySourceSyncPageOutcome.ReauthRequired
+        | CompanySourceSyncPageOutcome.NotSyncable;
+    };
+
+/** A source the schedule claimed, and the lease its sync event is keyed on. */
+export type ClaimedCompanySource = {
+  sourceId: string;
+  organizationId: string;
+  leaseUntilMs: number;
+};
+
+/** An existing document as the sync engine compares it against a listing. */
+export type ListedCompanyDocument = {
+  id: string;
+  externalId: string;
+  status: CompanyDocumentStatus;
+  listedUpdatedAt: Date | null;
+};
+
+/** What a crawl pass leaves behind once its frontier is empty. */
+export type UrlCrawlSettlement = {
+  deletions: string[];
+  cursor: UrlSourceCursor;
+};
+
+/** A page's article as Readability found it, or its cleaned body when it found none. */
+export type ReadableHtml = {
+  title: string | null;
+  /** Article HTML, ready to wrap and hand to the HTML normalizer. */
+  html: string;
+  /** Plain text of the same article, for the fingerprint and the text floor. */
+  text: string;
+};
+
+/** What a crawl needs from one HTML page besides its article. */
+export type HtmlPageFacts = {
+  /** Absolute, before normalization. */
+  links: string[];
+  canonicalUrl: string | null;
+  /** og:title, then <title>. */
+  fallbackTitle: string | null;
+  /** article:modified_time, then article:published_time: when the content last changed. */
+  contentUpdatedAt: Date | null;
+};
+
+/** One <url> of a sitemap. */
+export type SitemapEntry = {
+  url: string;
+  lastModified: Date | null;
+};
+
+/** A parsed sitemap: pages from a urlset, or child sitemaps from a sitemapindex. */
+export type ParsedSitemap = {
+  entries: SitemapEntry[];
+  childSitemapUrls: string[];
 };
 
 /** What the browser needs to put a company document into storage itself. */

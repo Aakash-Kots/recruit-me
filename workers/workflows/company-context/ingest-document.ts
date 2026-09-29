@@ -1,7 +1,7 @@
 import {
   COMPANY_DOCUMENT_INGEST_CONCURRENCY_LIMIT,
-  COMPANY_DOCUMENT_INGEST_ORG_CONCURRENCY,
   COMPANY_DOCUMENT_INGEST_RETRIES,
+  COMPANY_DOCUMENT_INGEST_SOURCE_CONCURRENCY,
   COMPANY_DOCUMENT_INGESTABLE_STATUSES,
   COMPANY_DOCUMENT_INGESTING_STATUSES,
 } from "@/lib/constants/company-context";
@@ -18,16 +18,17 @@ import { inngest } from "../inngest-client";
 /* Workflow */
 // /////////////////////////////////////////////
 
-/** Normalize an uploaded company document into versioned markdown. */
+/** Normalize a company document, uploaded or pulled, into versioned markdown. */
 export const ingestCompanyDocumentFunction = inngest.createFunction(
   {
     id: "company-context-ingest-document",
     retries: COMPANY_DOCUMENT_INGEST_RETRIES,
-    // One workspace's bulk drop must not starve every other workspace's uploads.
+    // Keyed per source: a workspace has one upload source, so a bulk drop still
+    // cannot starve other workspaces, and a crawl's ingests stay polite to its site.
     concurrency: [
       {
-        key: "event.data.organizationId",
-        limit: COMPANY_DOCUMENT_INGEST_ORG_CONCURRENCY,
+        key: "event.data.sourceId",
+        limit: COMPANY_DOCUMENT_INGEST_SOURCE_CONCURRENCY,
       },
       { limit: COMPANY_DOCUMENT_INGEST_CONCURRENCY_LIMIT },
     ],
