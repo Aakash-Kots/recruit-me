@@ -14,5 +14,4 @@ export type LandingNavLink = {
 export type LandingHeroStat = {
   value: number;
   label: string;
-  suffix: string;
 };

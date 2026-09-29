@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { ArrowRight } from "@phosphor-icons/react/ssr";
-import { LandingSectionId } from "@/lib/enums/landing";
 import { AppRoute } from "@/lib/enums/routes";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
@@ -23,19 +21,16 @@ export function FinalCtaSection() {
             Hire on evidence.
           </h2>
           <p className="text-muted-foreground mt-5 text-lg text-pretty">
-            Build a profile that stays current on its own, or start evaluating
-            candidates on what they actually shipped.
+            Send your first assessment today and see how your candidates
+            actually work.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <PrimaryCtaButton size="lg" asChild>
-              <Link href={AppRoute.Signup}>Build my profile</Link>
+              <Link href={AppRoute.Signup}>Start hiring</Link>
             </PrimaryCtaButton>
             <Button size="lg" variant="outline" asChild>
-              <a href={`#${LandingSectionId.Audiences}`}>
-                Browse candidates
-                <ArrowRight className="size-4" />
-              </a>
+              <Link href={AppRoute.Login}>Sign in</Link>
             </Button>
           </div>
         </div>
