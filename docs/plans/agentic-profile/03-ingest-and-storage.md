@@ -1,0 +1,159 @@
+# 03 — Ingest and storage
+
+## Goal
+
+Accept condensed transcript ranges from a connected device and hold them durably, idempotently and deletably. After this piece:
+
+- `POST /api/agentic-profile/sessions/ranges` accepts one range of one session's condensed records.
+- Records land in Supabase Storage; per-session progress and counts land in Postgres.
+- A redelivered range is a no-op, and a gap makes the CLI rewind, so a flaky network never duplicates or loses data.
+- Projects carry a status the candidate controls. Excluding one deletes its data and stops further uploads.
+
+## Depends on
+
+- **[01](01-connection-and-devices.md):** `agenticCaptureAuthMiddleware`, `rateLimitByAgenticDevice`, the route file and the error mapper.
+- **[02](02-transcript-condensing.md):** `condensedRecordSchema`, and the rule that `consumedBytes` counts complete lines only.
+- **Storage helpers** in `src/server/storage.ts`: `uploadObject`, `listObjectPaths`, `removeObjects`. It is a service-role client with no RLS, so every service proves ownership itself.
+- **The key convention** `<prefix>/<ownerId>/…` used by resumes (`src/server/services/resume/create-resume-upload.ts:57`) and recordings (`src/server/services/assessment-recordings/helpers.ts:338`).
+
+---
+
+## 1. Schema
+
+### `agentic_capture_project`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `text` uuid pk | |
+| `candidate_profile_id` | `text` not null | fk, `ON DELETE CASCADE` |
+| `project_key` | `text` not null | normalised `github.com/owner/repo`, or `local:<sha256(repo root)>` |
+| `display_name` | `text` not null | `owner/repo`, or the repo root's basename for `local:` keys |
+| `git_remote` | `text` | normalised remote URL; null for `local:` |
+| `status` | `agentic_capture_project_status` not null | `pending`, `included`, `excluded` |
+| `status_changed_at` | `timestamptz` | when the candidate last decided |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Unique on `(candidate_profile_id, project_key)`.
+
+**Normalising remotes.** `git@github.com:Owner/Repo.git`, `https://github.com/owner/repo` and `ssh://git@github.com/owner/repo.git` all become `github.com/owner/repo`: host plus path, lowercased, `.git` stripped, credentials stripped. The helper is pure, in `src/lib/helpers/agentic-profile/normalize-git-remote.ts`, because the CLI computes the key and the server recomputes it from `git_remote` to check it.
+
+### `agentic_capture_session`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `text` uuid pk | also the storage folder name |
+| `candidate_profile_id` | `text` not null | fk, `ON DELETE CASCADE` |
+| `project_id` | `text` not null | fk `agentic_capture_project.id`, `ON DELETE CASCADE` |
+| `device_id` | `text` | fk `agentic_capture_device.id`, `ON DELETE SET NULL` |
+| `claude_session_id` | `text` not null | Claude Code's session id |
+| `agent_id` | `text` not null default `''` | `''` for the main transcript, the sub-agent id otherwise |
+| `source` | `agentic_capture_session_source` not null | `backfill` or `live`, from the first range |
+| `acknowledged_offset` | `bigint` not null default 0 | source bytes consumed so far |
+| `condensed_bytes` | `bigint` not null default 0 | |
+| `record_count`, `prompt_count`, `tool_use_count` | `integer` not null default 0 | summed per range; cheap counts for the page |
+| `claude_version`, `model` | `text` | latest seen |
+| `first_event_at`, `last_event_at` | `timestamptz` | |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Unique on `(candidate_profile_id, claude_session_id, agent_id)`. `agent_id` is `''` rather than null so the unique index works without `NULLS NOT DISTINCT`. A sub-agent row finds its parent through the same `claude_session_id`.
+
+### Enums
+
+Both are pgEnum in `schema.ts` and TS enums in `src/lib/enums/agentic-profile.ts`, edited together:
+
+- `agentic_capture_project_status`: `pending`, `included`, `excluded`
+- `agentic_capture_session_source`: `backfill`, `live`
+
+---
+
+## 2. The range route
+
+`POST /api/agentic-profile/sessions/ranges`, behind the device middleware and rate limiter. Body limit `AGENTIC_RANGE_BODY_LIMIT_BYTES` = 4 MB. The CLI splits anything bigger.
+
+```ts
+type AgenticRangeUpload = {
+  project: { projectKey: string; displayName: string; gitRemote: string | null };
+  session: { claudeSessionId: string; agentId: string; source: AgenticCaptureSessionSource };
+  fromOffset: number;        // source byte offset this range starts at
+  consumedBytes: number;     // from the condenser; toOffset = fromOffset + consumedBytes
+  formatVersion: number;     // AGENTIC_CONDENSED_FORMAT_VERSION
+  records: CondensedRecord[];
+};
+type AgenticRangeAck = { acknowledgedOffset: number };
+```
+
+`ingestAgenticRange` (`src/server/services/agentic-profile/ingest-agentic-range.ts`):
+
+1. **Validate.** Every record parses against `condensedRecordSchema`, and `formatVersion` is one the server knows. A malformed body is a 400 and the CLI drops the range, not retries it: a condenser bug should not loop.
+2. **Resolve the project** by `(candidateProfileId, projectKey)`:
+   - missing: create it. `status` is `included` when `source` is `backfill` (the candidate ticked it in the CLI) and `pending` when it is `live`;
+   - `excluded`: throw `AgenticProjectExcludedError` → **410** `PROJECT_EXCLUDED`. The CLI records the exclusion locally and stops sending for that project.
+3. **Resolve the session** by its unique key, creating it with `acknowledged_offset = 0` if missing.
+4. **Compare offsets:**
+   - `fromOffset == acknowledged_offset`: store (step 5) and advance;
+   - `fromOffset < acknowledged_offset`: a redelivery. Return the stored offset without writing;
+   - `fromOffset > acknowledged_offset`: a gap. **409** `OFFSET_GAP` with `acknowledgedOffset`, and the CLI rewinds to it.
+5. **Store, then advance.**
+   - Upload the records as JSONL to the deterministic key below with upsert.
+   - Then, in one `UPDATE … WHERE acknowledged_offset = fromOffset`, advance the offset and add the counts.
+   - If that update touches no row, a concurrent request advanced first; return the current offset.
+   - A crash between upload and update leaves an object the next attempt overwrites byte-for-byte, because condensing is deterministic.
+6. Respond `{ acknowledgedOffset }`.
+
+An empty range (`consumedBytes` 0) is a 200 no-op. It happens when the hook fires before any complete line is written.
+
+## 3. Storage layout
+
+```text
+agentic-transcripts/<candidateProfileId>/<sessionRowId>/<fromOffset, zero-padded to 12>.jsonl
+```
+
+- `AGENTIC_TRANSCRIPT_STORAGE_PREFIX = "agentic-transcripts"` in `src/lib/constants/agentic-profile.ts`.
+- Zero-padding makes `listObjectPaths` order equal byte order, so reading a session back is a list and a concatenation, with no chunk table.
+- One object per range. A live session produces a few objects per turn. A later compaction job could merge them, but there is no need in v1.
+- The session row id, not the Claude session id, names the folder, so a candidate-supplied string never becomes a path segment.
+
+## 4. Candidate controls (services)
+
+All in `src/server/services/agentic-profile/`, each taking `candidateProfileId` and checking ownership:
+
+| Service | Does |
+|---|---|
+| `list-agentic-projects.ts` | projects with session counts, total prompts and last activity, `pending` first |
+| `set-agentic-project-status.ts` | `included` ↔ `pending` is a status change only; `excluded` also runs the delete below |
+| `delete-agentic-project-data.ts` | removes every session row's storage prefix, then the session rows. The project row stays, as `excluded`, so the CLI keeps getting 410 |
+| `delete-all-agentic-data.ts` | removes the whole `agentic-transcripts/<profileId>/` prefix, then all three tables' rows for the profile, and revokes every device |
+
+- **Storage first, then rows.** If storage removal fails, the rows survive and the candidate can retry. The reverse order would orphan objects no page shows.
+- **Re-including an excluded project** sets it to `included` and does not bring data back. The CLI picks it up on the next `profile sync`, from offset 0 for transcripts still on disk.
+- **Account deletion.** Rows cascade from `candidate_profile`, but storage does not. The account-deletion path calls `deleteAllAgenticData` before deleting the profile. If there is no single deletion path today, this is the first thing to find when implementing.
+
+## Files added / changed
+
+| File | Change |
+|---|---|
+| `src/server/db/schema.ts` | `agentic_capture_project`, `agentic_capture_session`, two enums |
+| `src/lib/enums/agentic-profile.ts` | `AgenticCaptureProjectStatus`, `AgenticCaptureSessionSource` |
+| `src/lib/constants/agentic-profile.ts` | storage prefix, body limit, padding width |
+| `src/lib/helpers/agentic-profile/normalize-git-remote.ts` | **new**, pure |
+| `src/lib/schemas.ts`, `src/lib/types/agentic-profile.ts`, `src/lib/errors/agentic-profile.ts` | upload and ack shapes; `AgenticProjectExcludedError`, `AgenticOffsetGapError` |
+| `src/server/services/agentic-profile/ingest-agentic-range.ts` and the four control services | **new** |
+| `server/routes/agentic-profile.ts` | `POST /sessions/ranges` |
+| `server/lib/helpers/api/to-agentic-capture-error-response.ts` | 409 and 410 mappings |
+
+## Verification
+
+1. `bun run check` passes.
+2. Vitest:
+   - `normalizeGitRemote` over the SSH, HTTPS, `ssh://` and credentialed forms;
+   - the offset state machine: equal (stores), lower (no write), higher (409 with the stored offset);
+   - two concurrent equal-offset calls advance once;
+   - an excluded project returns 410 and writes nothing;
+   - a live range on a new project creates it `pending`, a backfill range creates it `included`;
+   - a record that fails the schema (for example a `tool_result` carrying an `output` field) is a 400;
+   - ownership: a control service called with another profile's project id throws.
+3. Manual, against a dev stack the user starts: upload one session twice and confirm one set of objects and one offset; exclude the project on the page and confirm the storage prefix is gone and the next CLI upload gets 410.
+
+## Open questions
+
+- Is one Storage object per range going to be too many objects for a heavy live user over a year? Measure after a month of real use before designing a merge.
