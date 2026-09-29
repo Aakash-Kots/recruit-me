@@ -218,6 +218,8 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "copilot",
   "assessment_eval",
   "company_document_transcription",
+  "company_chunk_context",
+  "company_context_rerank",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
@@ -553,6 +555,8 @@ export const companyDocumentStatusEnum = pgEnum("company_document_status", [
   "processing",
   "parsed",
   "failed",
+  "indexing",
+  "indexed",
 ]);
 
 export const companyDocumentTypeEnum = pgEnum("company_document_type", [
@@ -3208,6 +3212,60 @@ export const companyDocument = pgTable(
     index("company_document_org_status_idx").on(
       table.organizationId,
       table.status,
+    ),
+  ],
+);
+
+// One searchable passage of a company document. Unlike profile_chunk it carries a
+// real foreign key, so deleting a document or workspace clears its chunks.
+export const companyChunk = pgTable(
+  "company_chunk",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    documentId: text("document_id")
+      .notNull()
+      .references(() => companyDocument.id, { onDelete: "cascade" }),
+    // Denormalized so the approximate-nearest-neighbour scan filters by workspace
+    // inside the query, with no join.
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull(),
+    headingPath: text("heading_path").array().notNull().default([]),
+    content: text("content").notNull(),
+    // Breadcrumb plus one situating line; embedded with content, never FTS-indexed,
+    // so ranking never rewards words the document itself did not use.
+    contextPrefix: text("context_prefix").notNull(),
+    // Null until the situating line is written, so the next run knows to retry it.
+    sourceFingerprint: text("source_fingerprint"),
+    embedding: vector("embedding", { dimensions: CHUNK_EMBEDDING_DIMENSIONS }),
+    embeddingModel: text("embedding_model"),
+    embeddingVersion: integer("embedding_version").notNull(),
+    charCount: integer("char_count").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("company_chunk_embedding_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
+    // The expression must stay byte-identical to the one retrieval queries with,
+    // or Postgres ignores the index and sequentially scans every chunk.
+    index("company_chunk_content_fts_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${table.content})`,
+    ),
+    index("company_chunk_organization_idx").on(table.organizationId),
+    uniqueIndex("company_chunk_document_ordinal_idx").on(
+      table.documentId,
+      table.ordinal,
+      table.embeddingVersion,
     ),
   ],
 );
