@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
       // Resume uploads flow through server actions.
       bodySizeLimit: "10mb",
     },
+    // Reuse a visited page's payload for 30s so switching back is instant;
+    // actions still refresh it through revalidation.
+    staleTimes: {
+      dynamic: 30,
+    },
   },
   // Workspace pages that moved to a new address. Their old paths no longer
   // exist, so the sources are literal; bookmarks keep working.
