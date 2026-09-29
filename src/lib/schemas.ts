@@ -1,13 +1,24 @@
 import { z } from "zod/v4";
 import { DecisionQuestionType } from "@/lib/enums/ai";
 import {
+  AGENTIC_ASSISTANT_TEXT_MAX_CHARS,
+  AGENTIC_BASH_COMMAND_MAX_CHARS,
   AGENTIC_CLI_VERSION_MAX_LENGTH,
+  AGENTIC_CONDENSED_FORMAT_VERSION,
   AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH,
   AGENTIC_DEVICE_PLATFORM_MAX_LENGTH,
+  AGENTIC_PROMPT_TEXT_MAX_CHARS,
+  AGENTIC_RECORD_LABEL_MAX_CHARS,
+  AGENTIC_RECORD_PATH_MAX_CHARS,
+  AGENTIC_SESSION_TITLE_MAX_CHARS,
+  AGENTIC_TOOL_INPUT_SHAPE_MAX_KEYS,
+  AGENTIC_TOOL_TEXT_MAX_CHARS,
 } from "@/lib/constants/agentic-profile";
 import {
   AgenticCaptureConsentVersion,
   AgenticCaptureProjectStatus,
+  AgenticCondensedRecordKind,
+  AgenticJsonValueType,
 } from "@/lib/enums/agentic-profile";
 import {
   RESUME_REVISION_DATE_PATTERN,
@@ -162,6 +173,7 @@ import {
   UrlSourceMode,
 } from "@/lib/enums/company-context";
 import {
+  ClaudeCompactTrigger,
   ClaudeHookEventName,
   HarnessHookTransport,
   HarnessTokenPurpose,
@@ -4526,6 +4538,157 @@ export const setAgenticProjectStatusSchema = z.object({
 export type SetAgenticProjectStatus = z.infer<
   typeof setAgenticProjectStatusSchema
 >;
+
+const condensedLabelSchema = z.string().max(AGENTIC_RECORD_LABEL_MAX_CHARS);
+const condensedPathSchema = z.string().max(AGENTIC_RECORD_PATH_MAX_CHARS);
+const condensedCountSchema = z.number().int().nonnegative();
+
+// Every record carries these, so ordering and branching survive the condensing.
+const condensedRecordBaseShape = {
+  v: z.literal(AGENTIC_CONDENSED_FORMAT_VERSION),
+  ts: condensedLabelSchema.nullable(),
+  uuid: condensedLabelSchema.nullable(),
+  parentUuid: condensedLabelSchema.nullable(),
+};
+
+// Strict arms throughout: a modified CLI adding an `output` or `oldText` field
+// to smuggle file content past the condenser fails validation.
+/** One condensed tool call's detail by tool kind: paths and counts, never file contents. */
+const condensedToolDetailSchema = z.discriminatedUnion("toolKind", [
+  z.strictObject({
+    toolKind: z.literal(WorkbenchToolKind.FileEdit),
+    path: condensedPathSchema,
+    sensitive: z.boolean(),
+    oldLines: condensedCountSchema,
+    newLines: condensedCountSchema,
+  }),
+  z.strictObject({
+    toolKind: z.literal(WorkbenchToolKind.FileWrite),
+    path: condensedPathSchema,
+    sensitive: z.boolean(),
+    lineCount: condensedCountSchema,
+  }),
+  z.strictObject({
+    toolKind: z.literal(WorkbenchToolKind.FileRead),
+    path: condensedPathSchema,
+    sensitive: z.boolean(),
+    offset: condensedCountSchema.nullable(),
+    limit: condensedCountSchema.nullable(),
+  }),
+  z.strictObject({
+    toolKind: z.literal(WorkbenchToolKind.Bash),
+    command: z.string().max(AGENTIC_BASH_COMMAND_MAX_CHARS),
+    truncated: z.boolean(),
+    description: z.string().max(AGENTIC_TOOL_TEXT_MAX_CHARS).nullable(),
+  }),
+  z.strictObject({
+    toolKind: z.literal(WorkbenchToolKind.Search),
+    pattern: z.string().max(AGENTIC_TOOL_TEXT_MAX_CHARS),
+    path: condensedPathSchema.nullable(),
+    sensitive: z.boolean(),
+  }),
+  z.strictObject({
+    toolKind: z.literal(WorkbenchToolKind.Other),
+    inputShape: z
+      .record(condensedLabelSchema, z.enum(AgenticJsonValueType))
+      .refine(
+        (shape) => Object.keys(shape).length <= AGENTIC_TOOL_INPUT_SHAPE_MAX_KEYS,
+      ),
+  }),
+]);
+export type CondensedToolDetail = z.infer<typeof condensedToolDetailSchema>;
+
+// Line-local: each record comes from one transcript line. `session_meta` precedes
+// every prompt, and `usage` repeats per block line, so readers dedupe by messageId.
+/** One condensed format-v1 transcript record, as the device uploads and the server validates it. */
+export const condensedRecordSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.SessionMeta),
+    version: condensedLabelSchema.nullable(),
+    gitBranch: condensedLabelSchema.nullable(),
+    cwd: condensedPathSchema.nullable(),
+    isSidechain: z.boolean(),
+    agentId: condensedLabelSchema.nullable(),
+    entrypoint: condensedLabelSchema.nullable(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.UserPrompt),
+    text: z.string().max(AGENTIC_PROMPT_TEXT_MAX_CHARS),
+    chars: condensedCountSchema,
+    truncated: z.boolean(),
+    imageCount: condensedCountSchema,
+    slashCommand: condensedLabelSchema.nullable(),
+    queued: z.boolean(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.UserInterrupt),
+    duringToolUse: z.boolean(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.AssistantText),
+    text: z.string().max(AGENTIC_ASSISTANT_TEXT_MAX_CHARS),
+    chars: condensedCountSchema,
+    truncated: z.boolean(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.ToolUse),
+    toolUseId: condensedLabelSchema,
+    toolName: condensedLabelSchema,
+    detail: condensedToolDetailSchema,
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.ToolResult),
+    toolUseId: condensedLabelSchema,
+    isError: z.boolean(),
+    outputBytes: condensedCountSchema,
+    interrupted: z.boolean(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.Thinking),
+    chars: condensedCountSchema,
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.Usage),
+    messageId: condensedLabelSchema.nullable(),
+    requestId: condensedLabelSchema.nullable(),
+    model: condensedLabelSchema.nullable(),
+    inputTokens: condensedCountSchema,
+    outputTokens: condensedCountSchema,
+    cacheReadInputTokens: condensedCountSchema,
+    cacheCreationInputTokens: condensedCountSchema,
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.Compaction),
+    trigger: z.enum(ClaudeCompactTrigger).nullable(),
+    preTokens: condensedCountSchema.nullable(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.ApiError),
+    /** False for a retried attempt; true for the error the turn ended on. */
+    terminal: z.boolean(),
+    errorType: condensedLabelSchema.nullable(),
+    httpStatus: condensedCountSchema.nullable(),
+    connectionCode: condensedLabelSchema.nullable(),
+    retryAttempt: condensedCountSchema.nullable(),
+    maxRetries: condensedCountSchema.nullable(),
+  }),
+  z.strictObject({
+    ...condensedRecordBaseShape,
+    kind: z.literal(AgenticCondensedRecordKind.SessionTitle),
+    title: z.string().max(AGENTIC_SESSION_TITLE_MAX_CHARS),
+  }),
+]);
+export type CondensedRecord = z.infer<typeof condensedRecordSchema>;
 
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.
