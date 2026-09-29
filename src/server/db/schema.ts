@@ -57,10 +57,6 @@ import type {
 import type { StampedRecordingGap } from "@/lib/types/assessment-recordings";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
-import type {
-  StoredTimeline,
-  StoredWindowObservation,
-} from "@/lib/types/recording-observations";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
 import type { WebhookDeliveryPayload } from "@/lib/types/webhooks";
@@ -325,7 +321,6 @@ export const assessmentEvalEnum = pgEnum("assessment_eval", [
   "ai_collaboration",
   "engineering_process",
   "runnability",
-  "observed_workflow",
 ]);
 
 export const assessmentRecordingKindEnum = pgEnum(
@@ -380,11 +375,6 @@ export const assessmentEvalRunStatusEnum = pgEnum(
 export const aiCollaborationDigestScopeEnum = pgEnum(
   "ai_collaboration_digest_scope",
   ["window", "session"],
-);
-
-export const recordingObservationScopeEnum = pgEnum(
-  "recording_observation_scope",
-  ["window", "timeline"],
 );
 
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
@@ -1143,7 +1133,6 @@ export const roleAssessment = pgTable(
         "ai_collaboration",
         "engineering_process",
         "runnability",
-        "observed_workflow",
       ]),
     // Providers the candidate may call through the AI key proxy on the
     // workspace's keys, sharing one budget in whole US dollars.
@@ -1455,7 +1444,6 @@ export const assessment = pgTable(
         "ai_collaboration",
         "engineering_process",
         "runnability",
-        "observed_workflow",
       ]),
     // Pinned at issue with ids minted per question; null means this attempt
     // has no follow-up. Answers reference the ids.
@@ -2198,52 +2186,6 @@ export const assessmentAiCollaborationDigest = pgTable(
       .on(table.runId, table.attempt, table.agentSessionId)
       .where(sql`scope = 'session'`),
     index("assessment_ai_collaboration_digest_assessment_idx").on(table.assessmentId),
-  ],
-);
-
-// The observed-workflow eval's map and roll-up outputs: one row per observed
-// window of the screen recording and one for the phase timeline, kept per
-// attempt so a re-run never reads a stale observation. Text only, never frames,
-// so rows outlive the footage purge and go with the assessment.
-export const assessmentRecordingObservation = pgTable(
-  "assessment_recording_observation",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    runId: text("run_id")
-      .notNull()
-      .references(() => assessmentEvalRun.id, { onDelete: "cascade" }),
-    attempt: integer("attempt").notNull(),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    scope: recordingObservationScopeEnum("scope").notNull(),
-    // The key of the window's first segment and its place in the recording; null on the timeline row.
-    windowKey: text("window_key"),
-    windowOrdinal: integer("window_ordinal"),
-    // Wall clock the row covers: the window, or the recording for the timeline.
-    startedAt: timestamp("started_at").notNull(),
-    endedAt: timestamp("ended_at").notNull(),
-    promptVersion: integer("prompt_version").notNull(),
-    // Null on a timeline grouped in code after the model's never verified.
-    modelId: text("model_id"),
-    providerSlug: text("provider_slug"),
-    observation: jsonb("observation")
-      .$type<StoredWindowObservation | StoredTimeline>()
-      .notNull(),
-    inputTokens: integer("input_tokens"),
-    outputTokens: integer("output_tokens"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("assessment_recording_observation_window_uq")
-      .on(table.runId, table.attempt, table.windowKey)
-      .where(sql`scope = 'window'`),
-    uniqueIndex("assessment_recording_observation_timeline_uq")
-      .on(table.runId, table.attempt)
-      .where(sql`scope = 'timeline'`),
-    index("assessment_recording_observation_assessment_idx").on(table.assessmentId),
   ],
 );
 

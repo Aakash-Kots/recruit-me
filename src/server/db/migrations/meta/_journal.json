@@ -575,13 +575,6 @@
       "when": 1790665053023,
       "tag": "0081_gifted_groot",
       "breakpoints": true
-    },
-    {
-      "idx": 82,
-      "version": "7",
-      "when": 1790670061488,
-      "tag": "0082_fearless_post",
-      "breakpoints": true
     }
   ]
 }
