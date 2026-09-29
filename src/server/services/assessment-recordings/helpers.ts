@@ -112,10 +112,19 @@ type LoadRecordingPlaybackRowsInput = {
   database: DbOrTransaction;
 };
 
-type RecordingPlaybackRows = {
-  assessment: Assessment;
+type LoadRecordingRowsInput = {
+  assessmentId: string;
+  kind: AssessmentRecordingKind;
+  database: DbOrTransaction;
+};
+
+type RecordingRows = {
   takes: AssessmentRecording[];
   segments: AssessmentRecordingSegment[];
+};
+
+type RecordingPlaybackRows = RecordingRows & {
+  assessment: Assessment;
 };
 
 type SignRecordingSegmentsInput = {
@@ -336,27 +345,14 @@ export function buildRecordingSegmentStorageKey({
   return `${ASSESSMENT_RECORDING_STORAGE_PREFIX}/${assessmentId}/${recordingId}/${stream}/${ordinal}.${extension}`;
 }
 
-/** A workspace member's view of an assessment's takes and uploaded segments of one kind. */
-export async function loadRecordingPlaybackRows({
-  organizationId,
-  actorUserId,
+// Ungated, so only a caller that has already authorized the read, or a
+// background job acting for the system, may reach it.
+/** An assessment's takes and uploaded segments of one kind, oldest first. */
+export async function loadRecordingRows({
   assessmentId,
   kind,
   database,
-}: LoadRecordingPlaybackRowsInput): Promise<RecordingPlaybackRows> {
-  await assertOrganizationMember({
-    organizationId,
-    userId: actorUserId,
-    database,
-  });
-
-  const row = await findAssessmentForOrganization({
-    organizationId,
-    assessmentId,
-    database,
-  });
-  if (!row) throw new AssessmentNotFoundError();
-
+}: LoadRecordingRowsInput): Promise<RecordingRows> {
   const takes = await database
     .select()
     .from(assessmentRecording)
@@ -388,10 +384,34 @@ export async function loadRecordingPlaybackRows({
     .orderBy(asc(assessmentRecordingSegment.startedAt));
 
   return {
-    assessment: row,
     takes,
     segments: segmentRows.map(({ segment }) => segment),
   };
+}
+
+/** A workspace member's view of an assessment's takes and uploaded segments of one kind. */
+export async function loadRecordingPlaybackRows({
+  organizationId,
+  actorUserId,
+  assessmentId,
+  kind,
+  database,
+}: LoadRecordingPlaybackRowsInput): Promise<RecordingPlaybackRows> {
+  await assertOrganizationMember({
+    organizationId,
+    userId: actorUserId,
+    database,
+  });
+
+  const row = await findAssessmentForOrganization({
+    organizationId,
+    assessmentId,
+    database,
+  });
+  if (!row) throw new AssessmentNotFoundError();
+
+  const rows = await loadRecordingRows({ assessmentId, kind, database });
+  return { assessment: row, ...rows };
 }
 
 /** Sign every segment for playback in one request, keyed by segment id. */
