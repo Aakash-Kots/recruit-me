@@ -31,6 +31,7 @@ describe("summarizeAssessmentEvidence", () => {
         { kind: EvalCitationKind.Commit, key: "C:abc", sha: "abcdef1234", subject: "Add a" } as const,
         { kind: EvalCitationKind.PullRequest, key: "P:3", number: 3, title: "Feature" } as const,
         { kind: EvalCitationKind.Milestone, key: "T:started", milestone: AssessmentEvalMilestone.Started, at: AT } as const,
+        { kind: EvalCitationKind.RecordingMoment, key: "O:2.3", at: AT, label: "Running tests: npm test" } as const,
       ].map(summarizeAssessmentEvidence),
     ).toEqual([
       { key: "E:p", found: true, summary: "prompt at 2026-09-26T10:00:00.000Z: add tests" },
@@ -39,6 +40,7 @@ describe("summarizeAssessmentEvidence", () => {
       { key: "C:abc", found: true, summary: "commit abcdef1: Add a" },
       { key: "P:3", found: true, summary: "pull request #3: Feature" },
       { key: "T:started", found: true, summary: "started milestone at 2026-09-26T10:00:00.000Z" },
+      { key: "O:2.3", found: true, summary: "screen recording at 2026-09-26T10:00:00.000Z: Running tests: npm test" },
     ]);
   });
 

@@ -24,6 +24,7 @@ const ROUND_TRIP_REFS: EvalEvidenceRef[] = [
   COMMIT_REF,
   { kind: EvalEvidenceKind.PullRequest, number: 12 },
   { kind: EvalEvidenceKind.Milestone, milestone: AssessmentEvalMilestone.Started },
+  { kind: EvalEvidenceKind.RecordingMoment, windowOrdinal: 3, index: 12 },
 ];
 
 // /////////////////////////////////////////////
@@ -49,6 +50,9 @@ describe("toEvalEvidenceKey", () => {
         milestone: AssessmentEvalMilestone.Due,
       }),
     ).toBe("T:due");
+    expect(
+      toEvalEvidenceKey({ kind: EvalEvidenceKind.RecordingMoment, windowOrdinal: 3, index: 2 }),
+    ).toBe("O:3.2");
   });
 });
 
@@ -68,7 +72,21 @@ describe("parseEvalEvidenceKey", () => {
     expect(parseEvalEvidenceKey(messageKey)).not.toBeNull();
   });
 
-  test.each(["T:lunch", "P:abc", "P:", "P:0", "P:07", "X:1", "C:"])(
+  test.each([
+    "T:lunch",
+    "P:abc",
+    "P:",
+    "P:0",
+    "P:07",
+    "X:1",
+    "C:",
+    "O:0.1",
+    "O:1",
+    "O:1.0",
+    "O:01.2",
+    "O:1.2.3",
+    "O:",
+  ])(
     "rejects %s as malformed",
     (key) => {
       expect(parseEvalEvidenceKey(key)).toBeNull();

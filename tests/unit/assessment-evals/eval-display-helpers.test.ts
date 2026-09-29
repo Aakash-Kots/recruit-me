@@ -34,6 +34,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: false,
   unreviewedPaths: [],
   judgedSessionCount: null,
+  observedWorkflow: null,
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {

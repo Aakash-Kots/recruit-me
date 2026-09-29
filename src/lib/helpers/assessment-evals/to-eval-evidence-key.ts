@@ -14,13 +14,15 @@ import type { EvalEvidenceRef } from "@/lib/types/assessment-evals";
 
 // The reasoning kinds delegate, so `C:`, `E:` and `M:` keys are spelled one way
 // across evals, the reasoning graph and copilot.
-/** The stable key for one eval evidence ref, such as `C:<sha>`, `P:<number>` or `T:<milestone>`. */
+/** The stable key for one eval evidence ref, such as `C:<sha>`, `P:<number>`, `T:<milestone>` or `O:<window>.<index>`. */
 export function toEvalEvidenceKey(ref: EvalEvidenceRef): string {
   switch (ref.kind) {
     case EvalEvidenceKind.PullRequest:
       return `P:${ref.number}`;
     case EvalEvidenceKind.Milestone:
       return `T:${ref.milestone}`;
+    case EvalEvidenceKind.RecordingMoment:
+      return `O:${ref.windowOrdinal}.${ref.index}`;
     default:
       return toReasoningEvidenceKey(ref);
   }
@@ -41,6 +43,16 @@ export function parseEvalEvidenceKey(key: string): EvalEvidenceRef | null {
     return milestone === undefined
       ? null
       : { kind: EvalEvidenceKind.Milestone, milestone };
+  }
+  if (key.startsWith("O:")) {
+    const match = /^O:([1-9]\d*)\.([1-9]\d*)$/.exec(key);
+    return match === null
+      ? null
+      : {
+          kind: EvalEvidenceKind.RecordingMoment,
+          windowOrdinal: Number(match[1]),
+          index: Number(match[2]),
+        };
   }
   return parseReasoningEvidenceKey(key);
 }

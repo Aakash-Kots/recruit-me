@@ -40,6 +40,12 @@ export function summarizeAssessmentEvidence(
         found: true,
         summary: `${resolution.milestone} milestone at ${resolution.at.toISOString()}`,
       };
+    case EvalCitationKind.RecordingMoment:
+      return {
+        key,
+        found: true,
+        summary: `screen recording at ${resolution.at.toISOString()}: ${resolution.label}`,
+      };
     case EvalCitationKind.Unresolved:
       return { key, found: false, summary: null };
   }

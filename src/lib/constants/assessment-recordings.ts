@@ -232,11 +232,25 @@ export const ASSESSMENT_RECORDING_CONSENTS: readonly AssessmentRecordingConsent[
       "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
     ],
   },
+  {
+    version: AssessmentRecordingConsentVersion.V2,
+    points: [
+      "your entire screen and your microphone are recorded from the moment you press Start until your work is collected",
+      "anything on that screen is captured, including notifications, messages and other applications, so close what you would not want seen",
+      "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
+      "the recording, including its audio, is analysed by an AI model provided by Google (Gemini) to describe how you worked, and the result is shown to the hiring team",
+      "the files sent for analysis are deleted as soon as the analysis finishes; the written analysis is kept with your assessment",
+    ],
+  },
 ];
 
 /** The recording consent a candidate accepting today agrees to. */
 export const ASSESSMENT_RECORDING_CONSENT_VERSION =
-  AssessmentRecordingConsentVersion.V1;
+  AssessmentRecordingConsentVersion.V2;
+
+/** What a reviewer is told once a recording's footage is gone; its text analysis stays. */
+export const ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE =
+  "The footage was deleted under the recording retention policy.";
 
 // Worded for the hiring team, unlike the interruption titles the candidate sees.
 /** What a reviewer is told about a gap in the recording, keyed by why it is there. */

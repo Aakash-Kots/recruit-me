@@ -19,6 +19,7 @@ import type {
   UploadWindowClipsInput,
 } from "@/lib/types/recording-observations";
 import { gemini } from "@/server/ai/gemini";
+import { toGeminiError } from "@/server/ai/to-gemini-error";
 import { downloadObject } from "@/server/storage";
 
 // /////////////////////////////////////////////
@@ -57,7 +58,9 @@ async function waitUntilActive({
 }: WaitUntilActiveInput): Promise<string> {
   const deadline = Date.now() + RECORDING_OBSERVATION_FILE_READY_TIMEOUT_MS;
   for (;;) {
-    const file = await client.files.get({ name: fileName });
+    const file = await client.files.get({ name: fileName }).catch((error: unknown) => {
+      throw toGeminiError(error);
+    });
     if (file.state === FileState.ACTIVE && file.uri !== undefined) {
       return file.uri;
     }
@@ -102,11 +105,15 @@ async function uploadClip({
   segment,
 }: UploadClipInput): Promise<UploadedGeminiFile> {
   const bytes = await downloadObject(segment.storageKey);
-  const uploaded = await client.files.upload({
-    file: new Blob([bytes], { type: segment.mimeType }),
-    // No per-request httpOptions: passing any to files.upload 404s the upload.
-    config: { mimeType: segment.mimeType, displayName: segment.id },
-  });
+  const uploaded = await client.files
+    .upload({
+      file: new Blob([bytes], { type: segment.mimeType }),
+      // No per-request httpOptions: passing any to files.upload 404s the upload.
+      config: { mimeType: segment.mimeType, displayName: segment.id },
+    })
+    .catch((error: unknown) => {
+      throw toGeminiError(error);
+    });
   if (uploaded.name === undefined) {
     throw new GeminiFileProcessingError(
       `Gemini returned no file name for segment ${segment.id}`,

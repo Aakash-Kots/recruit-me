@@ -255,6 +255,25 @@ describe("issueAssessment", () => {
     });
   });
 
+  test("pins observed workflow only on an attempt that is recorded", async () => {
+    const enabledEvals = [AssessmentEval.CodeQuality, AssessmentEval.ObservedWorkflow];
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({ ...HOSTED_TIMED, enabledEvals });
+    const recorded = issue({ dueAt: null });
+    await recorded.result;
+    expect(insertsOf(recorded.queries())[0]?.values[0]).toMatchObject({ evals: enabledEvals });
+
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      screenRecordingRequired: false,
+      enabledEvals,
+    });
+    const unrecorded = issue({ dueAt: null });
+    await unrecorded.result;
+    expect(insertsOf(unrecorded.queries())[0]?.values[0]).toMatchObject({
+      evals: [AssessmentEval.CodeQuality],
+    });
+  });
+
   test("refuses a due date on a role assessment given out timed", async () => {
     const { result, queries } = issue({ dueAt: addDays(new Date(), 10) });
 

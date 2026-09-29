@@ -8,6 +8,7 @@ import {
   CodeQualityDimension,
   EngineeringProcessDimension,
   EvalDistributionBucket,
+  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import type {
   AssessmentEvalCatalogEntry,
@@ -48,6 +49,12 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
     description:
       "Whether it installs, builds and passes its tests, and whether the brief's core flow works, checked in an isolated sandbox.",
   },
+  [AssessmentEval.ObservedWorkflow]: {
+    label: "Observed workflow",
+    question: "How do they actually work?",
+    description:
+      "Agent oversight, verification in practice, research and orientation, and focus and recovery, judged from the screen recording with every claim tied to a moment you can jump to.",
+  },
 };
 
 // R4b appends runnability when its pipeline ships.
@@ -56,6 +63,7 @@ export const ASSESSMENT_EVALS_AVAILABLE: readonly AssessmentEval[] = [
   AssessmentEval.CodeQuality,
   AssessmentEval.AiCollaboration,
   AssessmentEval.EngineeringProcess,
+  AssessmentEval.ObservedWorkflow,
 ];
 
 // /////////////////////////////////////////////
@@ -101,6 +109,16 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "AI collaboration isn't captured when candidates work locally.",
   [AssessmentEvalSettleReason.NoCapturedPrompts]:
     "No prompts to an AI agent were captured for this assessment.",
+  [AssessmentEvalSettleReason.NoRecording]:
+    "This assessment was not screen recorded, so there was no footage to watch.",
+  [AssessmentEvalSettleReason.RecordingConsentPredatesAnalysis]:
+    "The candidate agreed to recording before they were told it would be analysed by AI, so the footage was not analysed.",
+  [AssessmentEvalSettleReason.FootageDeleted]:
+    "The recording's footage was deleted under the retention policy before it could be analysed.",
+  [AssessmentEvalSettleReason.LowRecordingCoverage]:
+    "The screen recording covers too little of the session to judge.",
+  [AssessmentEvalSettleReason.NoObservableFootage]:
+    "No part of the screen recording could be made out, so there was nothing to judge.",
 };
 
 /** Retries per eval function run. */
@@ -390,6 +408,64 @@ export const AI_COLLABORATION_DIMENSIONS: readonly EvalDimensionDefinition<AiCol
   ];
 
 // /////////////////////////////////////////////
+/* Observed workflow */
+// /////////////////////////////////////////////
+
+/** Bumped when the observed-workflow judge contract changes, so results stay comparable by version. */
+export const OBSERVED_WORKFLOW_PROMPT_VERSION = 1;
+
+// A level describes what the footage shows the candidate doing, never how much
+// they used an agent; screen-only claims sit beside R2's telemetry-based ones.
+/** The four observed-workflow dimensions and the anchored descriptor of each level. */
+export const OBSERVED_WORKFLOW_DIMENSIONS: readonly EvalDimensionDefinition<ObservedWorkflowDimension>[] =
+  [
+    {
+      key: ObservedWorkflowDimension.AgentOversight,
+      label: "Agent oversight",
+      levelDescriptors: [
+        "Approves within seconds while looking elsewhere, never opens the change, and prompts again straight after turns.",
+        "Proposals are mostly approved unread. The occasional change is glanced at, and wrong output is caught only after it breaks something.",
+        "Larger proposals are read before approving; small ones pass on a glance. Wrong output is sometimes rejected or steered.",
+        "Most proposals are read before approving, turns that applied edits are reviewed, and wrong proposals are rejected or steered with a reason.",
+        "Reads every non-trivial proposal, rejects or steers when wrong, and reviews the full change after auto-accepted turns.",
+      ],
+    },
+    {
+      key: ObservedWorkflowDimension.VerificationInPractice,
+      label: "Verification in practice",
+      levelDescriptors: [
+        "Nothing is run: no tests, no app, no check that a change does what it claims.",
+        "Something is run once, late, or only after a visible failure.",
+        "The main changes are checked by running the tests or the app; smaller ones go unchecked.",
+        "Changes are usually run before moving on, and a failure is followed by a fix and a re-run.",
+        "Checking is routine and proportionate: every meaningful change is run or tested, and agent output that looks wrong is fixed by hand and re-checked.",
+      ],
+    },
+    {
+      key: ObservedWorkflowDimension.ResearchAndOrientation,
+      label: "Research and orientation",
+      levelDescriptors: [
+        "Starts changing code without reading the brief or the codebase, and never looks anything up.",
+        "The brief is skimmed and the code barely explored; gaps are handed to the agent to guess at.",
+        "The brief is read and the relevant code found; docs or the web are used when stuck.",
+        "Gets their bearings deliberately: reads the brief, explores the code that matters, and checks docs before relying on an API.",
+        "Orientation is quick and targeted, and gaps are filled from the right source, whether code, docs, the web or the agent, before they cost time.",
+      ],
+    },
+    {
+      key: ObservedWorkflowDimension.FocusAndRecovery,
+      label: "Focus and recovery",
+      levelDescriptors: [
+        "Long idle or off-task stretches, and stuck stretches end with the work abandoned.",
+        "Attention drifts often; being stuck leads to repeating the same attempt.",
+        "Mostly on task, with some idle stretches; stuck stretches end, but slowly.",
+        "Stays on the problem, and a stuck stretch is followed by a changed approach: reading, searching, or asking differently.",
+        "Consistently on task; getting stuck is short-lived and resolved by a deliberate change of approach.",
+      ],
+    },
+  ];
+
+// /////////////////////////////////////////////
 /* Display */
 // /////////////////////////////////////////////
 
@@ -408,6 +484,7 @@ export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Partial<Record<AssessmentEval, num
   [AssessmentEval.CodeQuality]: CODE_QUALITY_PROMPT_VERSION,
   [AssessmentEval.AiCollaboration]: AI_COLLABORATION_PROMPT_VERSION,
   [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_PROMPT_VERSION,
+  [AssessmentEval.ObservedWorkflow]: OBSERVED_WORKFLOW_PROMPT_VERSION,
 };
 
 /** Each shipped eval's dimensions in display order, with the anchored descriptor of each level. */
@@ -417,6 +494,7 @@ export const ASSESSMENT_EVAL_DIMENSIONS: Partial<
   [AssessmentEval.CodeQuality]: CODE_QUALITY_DIMENSIONS,
   [AssessmentEval.AiCollaboration]: AI_COLLABORATION_DIMENSIONS,
   [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_DIMENSIONS,
+  [AssessmentEval.ObservedWorkflow]: OBSERVED_WORKFLOW_DIMENSIONS,
 };
 
 // Skipped and not-assessable runs show their stored summary sentence; these are
@@ -438,6 +516,14 @@ export const ASSESSMENT_EVAL_RUN_STATUS_NOTES: Record<
 /** What a sheet says while AI collaboration waits for late telemetry before judging. */
 export const ASSESSMENT_EVAL_AI_WAITING_NOTE =
   "Waiting for the last of the session activity to arrive before judging. This can take about 15 minutes after collection.";
+
+/** What a sheet says while observed workflow waits for the recording to be finalized, then watches it. */
+export const ASSESSMENT_EVAL_RECORDING_WAITING_NOTE =
+  "Waiting for the screen recording to be finalized, then watching it window by window. This can take about 30 minutes after collection.";
+
+/** What the setup tells a company about who watches the recording for observed workflow. */
+export const OBSERVED_WORKFLOW_PROVIDER_NOTE =
+  "Candidates are told their recording is analysed by Google Gemini.";
 
 /** What a sheet says for a visible eval with no run on the submitted head. */
 export const ASSESSMENT_EVAL_NOT_RUN_NOTE = "This eval has not run for this submission.";

@@ -313,3 +313,35 @@ The user runs `db:generate` and `db:migrate`.
 ## Open questions
 
 - Should `agent_oversight` be `not_assessable` on its own (a null dimension) when there were no decisions at all? The judge contract requires every dimension today, so for now it is rated with a stated caveat.
+
+## As built
+
+Built 2026-09-29. Where this section and the design above disagree, this section wins.
+
+**Decisions taken while planning:**
+- **V1-consented assessments settle `not_assessable`** (`RecordingConsentPredatesAnalysis`), as does a null consent version. Only V2 or later is analysed.
+- **The wizard hides the toggle; it never switches it off.** The `observed_workflow` switch only renders on a timed, recorded setup (`listConfigurableAssessmentEvals`). A company's stored choice survives turning recording off and back on. `issueAssessment` drops the eval from the pinned `evals` of any attempt that is not timed and recorded. Eligibility still backstops with `NoRecording`.
+- **Default only, no backfill.** New role assessments and attempts get the eval by default. Existing rows keep their pinned lists.
+
+**Where the code differed from the design:**
+- **Gemini had no quota error.** SDK 429s surfaced as raw `ApiError`s. `src/server/ai/to-gemini-error.ts` maps a 429 to a new `GeminiQuotaError`. `createVideoCompletion` and the Files API calls rethrow through it. `toInngestError` turns it into `RetryAfterError(RECORDING_OBSERVATION_QUOTA_RETRY_MS)` (2 min). `GeminiNotConfiguredError`, `GeminiFileProcessingError` and `EvalNoRecordingObservationsError` fail fast.
+- **Two concurrency limits, not three.** Inngest allows at most two, so the workflow keeps the org limit. `RECORDING_OBSERVATION_GLOBAL_CONCURRENCY` (2) replaces the eval-wide global limit rather than stacking on it.
+- **`observeRecordingWindow` does not throw on unreadable footage.** It returns `Unreadable` with an observation, which is stored but excluded from metrics, the judge and key resolution. `loadStoredRecordingObservations` returns readable windows only, plus a `storedWindowCount`. `Failed` can still carry usage, which is added to the run's cost with no row (`addEvalRunCost`).
+- **Two resolvers learned `O:`.** The judge's `resolveEvalEvidenceKeys` and display's `resolveAssessmentEvidence` both resolve `O:` keys. Display's resolver is also what the copilot and MCP call. Both go through `listRecordingObservationMoments`, the single source of which keys exist.
+  - An `O:` key resolves against a given run's current attempt. When no run is given, it resolves against the latest `observed_workflow` run.
+- **Take-homes store `screenRecordingRequired: true`**, so every gate checks `format === Timed` as well.
+- **Calibration scoring lives in `src/lib/helpers/recording-observations/score-recording-calibration.ts`**, not `scripts/`.
+- **Activities live in `workers/activities/assessment-evals/`.** These are `read-recording-eval-stamp`, `list-recording-observation-windows`, `record-window-observation`, `record-recording-timeline` and `judge-observed-workflow`. `read-recording-eval-stamp` returns the footage settle reason itself (deleted, or below `RECORDING_OBSERVATION_MIN_COVERAGE`), so the workflow holds no policy.
+  - Each wraps a service of the same name. The two `record-*` services observe or roll up, store the row and add the cost.
+- **`runEvidenceKeyJudge` takes an optional `findUnresolvedKeys`.** The calibration `--judge` path has no stored rows, so it resolves against the shown set only. `judgeObservedWorkflowInputs` (`judge-observed-workflow-inputs.ts`) is the pure-input half that the script calls. `judgeObservedWorkflow` loads the inputs, then calls it.
+- **Migration 0082 uses `enum_range(null::assessment_eval)` for the two array defaults.** Postgres refuses to use an enum value in the same transaction that adds it (55P04), and drizzle emits one transaction. A literal array naming `observed_workflow` therefore failed. The generated default now means "every eval", including ones added later.
+- **The running pill reads "Watching the recording"**, and the sheet shows `ASSESSMENT_EVAL_RECORDING_WAITING_NOTE` while the run waits for `recording.finalized` (up to `RECORDING_OBSERVATION_FINALIZE_WAIT`, 30 min).
+- **`ObservedWorkflowRunDetail` carries `clockStartedAt` and `clockEndedAt`.** Citations and decision rows show `mm:ss` offsets into the clock (`formatRecordingOffset`). Minutes run past 59.
+- **The sheet's window counts are the stored rows.** The run lists its windows in a step and never stores them, so display passes `omittedWindowCount: 0`. The rates only read decisions, so they are exact.
+- **A null oversight rate reads "—" with its reason as the tile's detail line**, not as an `InfoTooltip`.
+- **Jump is a button, not a link.** `showRecordingAt(at)` pushes `?section=recording&at=<ISO>` and clears `eval`. `SeekToRequestedMoment` seeks once per `at`, to `max(clock start, at − ASSESSMENT_RECORDING_GAP_JUMP_LEAD_MS)`. `buildHref` strips `at` from every other navigation.
+- **The footage-deleted wording became `ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE`.** The disabled Jump's tooltip reuses it. `FootageDeletedNotice` keeps its own sentence.
+- **`OBSERVED_APP_ICONS` is file-local to the timeline component**, not a constant file, so `src/lib` stays free of React.
+- **`--judge` cost is not counted** in the calibration script's total. It prints `agent_oversight in band X of Y`. A fixture with no band is skipped, and a citation failure counts as out of band.
+
+**Merge gate:** 03's calibration targets (≥80% exact review depth, ≥95% none-vs-read), plus every banded fixture's `agent_oversight` in its band, from `bun run eval:recording --confirm --judge`. They must be recorded here before this merges.

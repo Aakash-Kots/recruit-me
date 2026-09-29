@@ -42,6 +42,8 @@ export async function createEvalRuns({
         environment: context.environment,
         headSha: context.headSha,
         baselineSha: context.baselineSha,
+        screenRecordingRequired: context.screenRecordingRequired,
+        recordingConsentVersion: context.recordingConsentVersion,
       });
       const base = {
         assessmentId: context.assessmentId,

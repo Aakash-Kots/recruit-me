@@ -115,7 +115,7 @@ function toDimensionViews(input: ToAssessmentEvalRunViewInput): AssessmentEvalDi
 export function toAssessmentEvalRunView(
   input: ToAssessmentEvalRunViewInput,
 ): AssessmentEvalRunView {
-  const { run, headSha, repositoryHtmlUrl, judgedSessionCount } = input;
+  const { run, headSha, repositoryHtmlUrl, judgedSessionCount, observedWorkflow } = input;
   const meta: AssessmentEvalRunMeta = {
     runId: run.id,
     attempt: run.attempt,
@@ -131,6 +131,7 @@ export function toAssessmentEvalRunView(
       href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path, lines: null }),
     })),
     judgedSessionCount,
+    observedWorkflow,
   };
 
   switch (run.status) {

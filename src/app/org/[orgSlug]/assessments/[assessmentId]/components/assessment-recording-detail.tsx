@@ -6,9 +6,10 @@ import {
   Trash,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { signAssessmentRecordingSegmentUrls } from "@/app/org/[orgSlug]/actions";
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
+import { useAssessmentDetailUrlState } from "@/hooks/use-assessment-detail-url-state";
 import { useRecordingSeek } from "@/hooks/use-recording-seek";
 import {
   ASSESSMENT_RECORDING_GAP_JUMP_LEAD_MS,
@@ -83,6 +84,10 @@ type RecordingCoverageBlocksProps = {
   reading: AssessmentRecordingDetailProps["reading"];
   /** Null when the recording has no gaps to list. */
   gapList: ReactNode;
+};
+
+type SeekToRequestedMomentProps = {
+  clockWindowStartedAt: Date;
 };
 
 type FootageDeletedNoticeProps = {
@@ -212,6 +217,27 @@ function RecordingCoverageBlocks({ reading, gapList }: RecordingCoverageBlocksPr
   );
 }
 
+// The player's seek is rebuilt every render, so the ref, not a dependency list,
+// is what keeps one link from seeking again on every playhead tick.
+function SeekToRequestedMoment({ clockWindowStartedAt }: SeekToRequestedMomentProps) {
+  const seekTo = useRecordingSeek();
+  const { recordingAt } = useAssessmentDetailUrlState();
+  const seekedAtMsRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (recordingAt === null || seekedAtMsRef.current === recordingAt.getTime()) return;
+    seekedAtMsRef.current = recordingAt.getTime();
+    seekTo(
+      Math.max(
+        clockWindowStartedAt.getTime(),
+        recordingAt.getTime() - ASSESSMENT_RECORDING_GAP_JUMP_LEAD_MS,
+      ),
+    );
+  });
+
+  return null;
+}
+
 function FootageDeletedNotice({ footageDeletedAt }: FootageDeletedNoticeProps) {
   return (
     <Alert>
@@ -281,6 +307,7 @@ export function AssessmentRecordingDetail({
       markers={markers}
       signSegmentUrls={signSegmentUrls}
     >
+      <SeekToRequestedMoment clockWindowStartedAt={playback.clockWindow.startedAt} />
       <RecordingCoverageBlocks
         reading={reading}
         gapList={

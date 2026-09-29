@@ -4,6 +4,16 @@ import type { ToEvalRunPillInput } from "@/lib/types/assessment-evals";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// These evals spend most of a run waiting on or reading the recording and telemetry, not judging.
+const RUNNING_LABELS: Partial<Record<AssessmentEval, string>> = {
+  [AssessmentEval.AiCollaboration]: "Waiting for late activity",
+  [AssessmentEval.ObservedWorkflow]: "Watching the recording",
+};
+
+// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
@@ -19,13 +29,7 @@ export function toEvalRunPill({
     case AssessmentEvalRunStatus.Pending:
       return { tone: StatusTone.Gray, label: "Queued" };
     case AssessmentEvalRunStatus.Running:
-      return {
-        tone: StatusTone.Gray,
-        label:
-          assessmentEval === AssessmentEval.AiCollaboration
-            ? "Waiting for late activity"
-            : "Running",
-      };
+      return { tone: StatusTone.Gray, label: RUNNING_LABELS[assessmentEval] ?? "Running" };
     case AssessmentEvalRunStatus.Completed:
       return run.isPromptStale ? { tone: StatusTone.Amber, label: "Older prompt" } : null;
     case AssessmentEvalRunStatus.CitationFailed:

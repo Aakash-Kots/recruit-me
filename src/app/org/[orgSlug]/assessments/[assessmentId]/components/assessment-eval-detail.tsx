@@ -2,16 +2,21 @@ import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessme
 import { EvalCitationList } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-citation-list";
 import { EvalDimensionChart } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-dimension-chart";
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
+import { ObservedWorkflowDecisionList } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/observed-workflow-decision-list";
+import { ObservedWorkflowOversightRow } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/observed-workflow-oversight-row";
+import { ObservedWorkflowTimeline } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/observed-workflow-timeline";
 import { EvalRunPillLabel } from "@/shared-components/eval-run-pill-label";
 import { SectionDisclosure } from "@/shared-components/section-disclosure";
 import {
   ASSESSMENT_EVAL_AI_WAITING_NOTE,
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
+  ASSESSMENT_EVAL_RECORDING_WAITING_NOTE,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
   CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
+import { MODEL_RECORDING_OBSERVATION } from "@/lib/constants/models";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -24,6 +29,7 @@ import {
 import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type {
   AssessmentEvalClaimView,
@@ -31,6 +37,7 @@ import type {
   AssessmentEvalRunView,
   AssessmentEvalView,
   CompletedEvalRunView,
+  ObservedWorkflowRunDetail,
 } from "@/lib/types/assessment-evals";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 import { EvalLevelMeter } from "@/shared-components/eval-level-meter";
@@ -62,12 +69,18 @@ type EvalLevelBlockProps = {
 type EvalDimensionListProps = {
   dimensions: AssessmentEvalDimensionView[];
   displayTimeZone: string;
+  recording: ObservedWorkflowRunDetail | null;
 };
 
 type EvalClaimListProps = {
   title: string;
   claims: AssessmentEvalClaimView[];
   displayTimeZone: string;
+  recording: ObservedWorkflowRunDetail | null;
+};
+
+type ObservedWorkflowSectionsProps = {
+  recording: ObservedWorkflowRunDetail;
 };
 
 type EvalScopeProps = {
@@ -79,6 +92,16 @@ type EvalScopeProps = {
 type IsAgentCodeReviewInput = {
   eval: AssessmentEval;
   run: AssessmentEvalRunView;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// These evals wait on late data before judging, so a bare "running" undersells the wait.
+const RUNNING_NOTES: Partial<Record<AssessmentEval, string>> = {
+  [AssessmentEval.AiCollaboration]: ASSESSMENT_EVAL_AI_WAITING_NOTE,
+  [AssessmentEval.ObservedWorkflow]: ASSESSMENT_EVAL_RECORDING_WAITING_NOTE,
 };
 
 // /////////////////////////////////////////////
@@ -139,6 +162,23 @@ function listEvalScopeLines({
           ? null
           : `${pluralize(detail.afterDeadlineCommitCount, "commit")} after time-up, not evaluated.`,
       ].filter((line) => line !== null);
+    case AssessmentEval.ObservedWorkflow: {
+      const observed = run.observedWorkflow;
+      if (observed === null) return [];
+      const { metrics, gaps } = observed;
+      const observedDecisionCount = Object.values(metrics.reviewDepthCounts).reduce(
+        (total, depthCount) => total + depthCount,
+        0,
+      );
+      const sessionMs = observed.clockEndedAt.getTime() - observed.clockStartedAt.getTime();
+      return [
+        `Watched ${formatDurationMs(metrics.observedMs)} of ${formatDurationMs(sessionMs)} of screen recording${gaps.length === 0 ? "" : ` (${pluralize(gaps.length, "gap")})`}.`,
+        `${pluralize(observedDecisionCount, "agent decision")} observed.`,
+        run.modelId === null
+          ? `Video watched by ${MODEL_RECORDING_OBSERVATION}.`
+          : `Video watched by ${MODEL_RECORDING_OBSERVATION}; judged by ${run.modelId}.`,
+      ];
+    }
     case AssessmentEval.Runnability:
       return [];
   }
@@ -195,13 +235,15 @@ function EvalRunNote({ view }: EvalRunNoteProps) {
     case AssessmentEvalRunStatus.Completed:
       return null;
     case AssessmentEvalRunStatus.Pending:
+      return (
+        <p className="text-muted-foreground text-sm text-pretty">
+          {ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
+        </p>
+      );
     case AssessmentEvalRunStatus.Running:
       return (
         <p className="text-muted-foreground text-sm text-pretty">
-          {view.eval === AssessmentEval.AiCollaboration &&
-          run.status === AssessmentEvalRunStatus.Running
-            ? ASSESSMENT_EVAL_AI_WAITING_NOTE
-            : ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
+          {RUNNING_NOTES[view.eval] ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
         </p>
       );
     case AssessmentEvalRunStatus.CitationFailed:
@@ -251,6 +293,7 @@ function EvalLevelBlock({ eval: assessmentEval, run }: EvalLevelBlockProps) {
 function EvalDimensionList({
   dimensions,
   displayTimeZone,
+  recording,
 }: EvalDimensionListProps) {
   return (
     <AssessmentDetailBlock title="Dimensions">
@@ -285,6 +328,7 @@ function EvalDimensionList({
             <EvalCitationList
               citations={dimension.citations}
               displayTimeZone={displayTimeZone}
+              recording={recording}
             />
           </li>
         ))}
@@ -293,7 +337,12 @@ function EvalDimensionList({
   );
 }
 
-function EvalClaimList({ title, claims, displayTimeZone }: EvalClaimListProps) {
+function EvalClaimList({
+  title,
+  claims,
+  displayTimeZone,
+  recording,
+}: EvalClaimListProps) {
   if (claims.length === 0) return null;
 
   return (
@@ -305,11 +354,30 @@ function EvalClaimList({ title, claims, displayTimeZone }: EvalClaimListProps) {
             <EvalCitationList
               citations={claim.citations}
               displayTimeZone={displayTimeZone}
+              recording={recording}
             />
           </li>
         ))}
       </ul>
     </AssessmentDetailBlock>
+  );
+}
+
+function ObservedWorkflowSections({ recording }: ObservedWorkflowSectionsProps) {
+  return (
+    <>
+      <AssessmentDetailBlock title="Oversight">
+        <ObservedWorkflowOversightRow metrics={recording.metrics} />
+      </AssessmentDetailBlock>
+      {recording.timeline === null || recording.timeline.phases.length === 0 ? null : (
+        <AssessmentDetailBlock title="Timeline">
+          <ObservedWorkflowTimeline recording={recording} />
+        </AssessmentDetailBlock>
+      )}
+      <AssessmentDetailBlock title="Agent decisions">
+        <ObservedWorkflowDecisionList recording={recording} />
+      </AssessmentDetailBlock>
+    </>
   );
 }
 
@@ -370,6 +438,7 @@ export function AssessmentEvalDetail({
 }: AssessmentEvalDetailProps) {
   const { run } = view;
   const { displayTimeZone } = detail;
+  const recording = run?.observedWorkflow ?? null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -381,18 +450,22 @@ export function AssessmentEvalDetail({
             <EvalDimensionList
               dimensions={run.dimensions}
               displayTimeZone={displayTimeZone}
+              recording={recording}
             />
           )}
           <EvalClaimList
             title="Strengths"
             claims={run.strengths}
             displayTimeZone={displayTimeZone}
+            recording={recording}
           />
           <EvalClaimList
             title="Concerns"
             claims={run.concerns}
             displayTimeZone={displayTimeZone}
+            recording={recording}
           />
+          {recording === null ? null : <ObservedWorkflowSections recording={recording} />}
         </>
       ) : (
         <EvalRunNote view={view} />

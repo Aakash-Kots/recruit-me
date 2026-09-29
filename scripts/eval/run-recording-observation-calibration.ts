@@ -7,6 +7,10 @@ import {
   RECORDING_CALIBRATION_RUBBER_STAMP_TARGET,
   RECORDING_OBSERVATION_PROMPT_VERSION,
 } from "@/lib/constants/recording-observations";
+import {
+  AssessmentEvalRunStatus,
+  ObservedWorkflowDimension,
+} from "@/lib/enums/assessment-evals";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import {
   RecordingObservationResolution,
@@ -21,14 +25,18 @@ import {
   scoreRecordingCalibrationDecisions,
 } from "@/lib/helpers/recording-observations/score-recording-calibration";
 import { summarizeObservedWorkflow } from "@/lib/helpers/recording-observations/summarize-observed-workflow";
+import type { RecordingCalibrationFixture } from "@/lib/schemas";
 import type { OpenRouterUsage } from "@/lib/types/ai";
+import type { EvalJudgement } from "@/lib/types/assessment-evals";
 import type {
   RecordingCalibrationScore,
   RecordingObservationTuning,
   StoredWindowObservation,
 } from "@/lib/types/recording-observations";
 import { db } from "@/server/db/client";
+import { judgeObservedWorkflowInputs } from "@/server/services/assessment-evals/judge-observed-workflow-inputs";
 import { findRecordingCoverageStamp } from "@/server/services/assessment-recordings/helpers";
+import { loadRecordingObservationBrief } from "@/server/services/recording-observations/helpers";
 import { listRecordingObservationWindows } from "@/server/services/recording-observations/list-recording-observation-windows";
 import { observeRecordingWindow } from "@/server/services/recording-observations/observe-recording-window";
 import { rollUpRecordingTimeline } from "@/server/services/recording-observations/roll-up-recording-timeline";
@@ -36,6 +44,7 @@ import { loadRecordingCalibrationFixtures } from "./load-recording-calibration-f
 
 // Observes and rolls up each labelled fixture under the flags' tuning with production's
 // prompt, then scores it against the hand labels; nothing is stored beyond the usage ledger.
+// With --judge it also grades each fixture in memory and checks the levels against their bands.
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,6 +55,13 @@ type FixtureRun = {
   score: RecordingCalibrationScore;
   usage: OpenRouterUsage | null;
   observedMs: number;
+  /** Null without --judge, or when the fixture gives agent oversight no band. */
+  isOversightInBand: boolean | null;
+};
+
+type PrintJudgementInput = {
+  judgement: EvalJudgement;
+  expectedLevels: RecordingCalibrationFixture["expectedLevels"];
 };
 
 // /////////////////////////////////////////////
@@ -69,6 +85,36 @@ function formatTargetVerdict(rate: number | null, target: number): string {
   return rate !== null && rate >= target ? "pass" : "FAIL";
 }
 
+// A citation-failed judgement stores no level, so every banded dimension misses.
+/** Print a judgement's levels beside the fixture's bands, and whether agent oversight landed in its band. */
+function printJudgement({ judgement, expectedLevels }: PrintJudgementInput): boolean | null {
+  const oversightBand = expectedLevels?.[ObservedWorkflowDimension.AgentOversight];
+  if (judgement.status === AssessmentEvalRunStatus.CitationFailed) {
+    console.log(`  judge: citation failed — ${judgement.error}`);
+    return oversightBand === undefined ? null : false;
+  }
+
+  console.log(`  judge: level ${judgement.level} (${judgement.modelId}) — ${judgement.summary}`);
+  for (const key of Object.values(ObservedWorkflowDimension)) {
+    const level = judgement.dimensions.find((dimension) => dimension.key === key)?.level;
+    const band = expectedLevels?.[key];
+    const verdict =
+      level === undefined || band === undefined
+        ? "no band"
+        : `${level >= band.min && level <= band.max ? "in band" : "OUT"} (${band.min}–${band.max})`;
+    console.log(`    ${key.padEnd(22)} ${level ?? "—"}  ${verdict}`);
+  }
+  if (oversightBand === undefined) return null;
+  const oversightLevel = judgement.dimensions.find(
+    (dimension) => dimension.key === ObservedWorkflowDimension.AgentOversight,
+  )?.level;
+  return (
+    oversightLevel !== undefined &&
+    oversightLevel >= oversightBand.min &&
+    oversightLevel <= oversightBand.max
+  );
+}
+
 // /////////////////////////////////////////////
 /* Script */
 // /////////////////////////////////////////////
@@ -80,6 +126,7 @@ const { values } = parseArgs({
     resolution: { type: "string" },
     "window-segments": { type: "string" },
     confirm: { type: "boolean", default: false },
+    judge: { type: "boolean", default: false },
   },
   strict: true,
 });
@@ -97,7 +144,7 @@ if (
   (values.resolution !== undefined && !resolutions.includes(values.resolution))
 ) {
   console.error(
-    `Usage: bun run eval:recording [--fixture <name>] [--fps <n>] [--resolution ${resolutions.join("|")}] [--window-segments <n>] [--confirm]`,
+    `Usage: bun run eval:recording [--fixture <name>] [--fps <n>] [--resolution ${resolutions.join("|")}] [--window-segments <n>] [--confirm] [--judge]`,
   );
   process.exit(1);
 }
@@ -164,7 +211,7 @@ for (const { name, fixture, list } of plans) {
     database: db,
   });
   if (coverage === null) {
-    console.error(`  The work-session recording is not finalized yet, so it has no coverage stamp.`);
+    console.error("  The work-session recording is not finalized yet, so it has no coverage stamp.");
     process.exit(1);
   }
 
@@ -192,6 +239,30 @@ for (const { name, fixture, list } of plans) {
   });
   const timeline = await rollUpRecordingTimeline({ observations, gaps: coverage.gaps });
   if (timeline.usage !== null) usages = [...usages, timeline.usage];
+
+  // Nothing is stored, so the resolver trusts the keys the judge was shown.
+  let isOversightInBand: boolean | null = null;
+  if (values.judge) {
+    const brief = await loadRecordingObservationBrief({
+      assessmentId: fixture.assessmentId,
+      database: db,
+    });
+    const judgement = await judgeObservedWorkflowInputs({
+      assessmentId: fixture.assessmentId,
+      inputs: {
+        briefTitle: brief.title,
+        briefBody: brief.body,
+        observations,
+        timeline: timeline.timeline,
+        metrics,
+        gaps: coverage.gaps,
+      },
+      findUnresolvedKeys: async () => [],
+      database: db,
+    });
+    console.log("");
+    isOversightInBand = printJudgement({ judgement, expectedLevels: fixture.expectedLevels });
+  }
   const score = scoreRecordingCalibration({ fixture, observations });
   const usage = sumOpenRouterUsage(usages);
 
@@ -223,7 +294,7 @@ for (const { name, fixture, list } of plans) {
     `  ${usage?.promptTokens ?? 0} prompt + ${usage?.completionTokens ?? 0} completion tokens, ${formatCost(usage?.costNanoUsd ?? null)}; ${formatCost(costPerReference)} per ${formatDurationMs(RECORDING_CALIBRATION_REFERENCE_SESSION_MS)} of footage`,
   );
 
-  runs = [...runs, { name, score, usage, observedMs: metrics.observedMs }];
+  runs = [...runs, { name, score, usage, observedMs: metrics.observedMs, isOversightInBand }];
 }
 
 const pooled = scoreRecordingCalibrationDecisions(runs.flatMap((run) => run.score.decisions));
@@ -244,6 +315,15 @@ console.log(
 console.log(
   `  pooled none-vs-read agreement ${formatRate(pooled.rubberStampAgreement)}: ${formatTargetVerdict(pooled.rubberStampAgreement, RECORDING_CALIBRATION_RUBBER_STAMP_TARGET)} (target ${formatRate(RECORDING_CALIBRATION_RUBBER_STAMP_TARGET)})`,
 );
-console.log(`  total cost ${formatCost(totalUsage?.costNanoUsd ?? null)}`);
+if (values.judge) {
+  const banded = runs.flatMap((run) =>
+    run.isOversightInBand === null ? [] : [run.isOversightInBand],
+  );
+  const inBandCount = banded.filter(Boolean).length;
+  console.log(
+    `  agent_oversight in band ${inBandCount} of ${banded.length}: ${banded.length > 0 && inBandCount === banded.length ? "pass" : "FAIL"}`,
+  );
+}
+console.log(`  total cost ${formatCost(totalUsage?.costNanoUsd ?? null)} (judge calls not counted)`);
 console.log("");
 process.exit(0);

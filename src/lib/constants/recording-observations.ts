@@ -1,5 +1,7 @@
 import {
+  DecisionPointSource,
   ObservedActivity,
+  ObservedDecisionOutcome,
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
@@ -181,3 +183,46 @@ export const READ_REVIEW_DEPTHS: ReadonlySet<ReviewDepth> = new Set([
   ReviewDepth.Read,
   ReviewDepth.Verified,
 ]);
+
+// Below this share the footage misses too much of the session to judge how the
+// candidate worked, rather than just the parts that happened to be recorded.
+/** The least recording coverage the observed-workflow eval judges. */
+export const RECORDING_OBSERVATION_MIN_COVERAGE = 0.3;
+
+// Finalize runs ten minutes after submission; the rest is margin for a slow queue.
+/** How long the eval waits for the recording to be finalized before reading the stamp again. */
+export const RECORDING_OBSERVATION_FINALIZE_WAIT = "30m";
+
+// Each run holds long video calls open, and Gemini's rate limits are per key.
+/** Observed-workflow runs in flight at once across every organization. */
+export const RECORDING_OBSERVATION_GLOBAL_CONCURRENCY = 2;
+
+/** Longest decisions and observations block the observed-workflow judge reads; steps go first. */
+export const RECORDING_OBSERVATION_JUDGE_INPUT_CHARS = 60_000;
+
+/** How long a window waits before retrying after Gemini reports its quota spent. */
+export const RECORDING_OBSERVATION_QUOTA_RETRY_MS = 120_000;
+
+/** Display label for each review depth. */
+export const REVIEW_DEPTH_LABELS: Record<ReviewDepth, string> = {
+  [ReviewDepth.None]: "Not reviewed",
+  [ReviewDepth.Glance]: "Glanced",
+  [ReviewDepth.Read]: "Read",
+  [ReviewDepth.Verified]: "Verified",
+};
+
+/** Display label for how an observed decision ended. */
+export const OBSERVED_DECISION_OUTCOME_LABELS: Record<ObservedDecisionOutcome, string> = {
+  [ObservedDecisionOutcome.Approved]: "Approved",
+  [ObservedDecisionOutcome.Rejected]: "Rejected",
+  [ObservedDecisionOutcome.Steered]: "Steered",
+  [ObservedDecisionOutcome.Interrupted]: "Interrupted",
+  [ObservedDecisionOutcome.Unclear]: "Unclear",
+};
+
+/** Display label for what asked the candidate for a decision. */
+export const DECISION_POINT_SOURCE_LABELS: Record<DecisionPointSource, string> = {
+  [DecisionPointSource.Edit]: "Edit",
+  [DecisionPointSource.Permission]: "Permission",
+  [DecisionPointSource.PostTurnReview]: "Post-turn review",
+};

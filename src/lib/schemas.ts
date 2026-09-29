@@ -127,6 +127,7 @@ import {
   AiCollaborationDimension,
   CodeQualityDimension,
   EngineeringProcessDimension,
+  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
@@ -2022,28 +2023,6 @@ export const recordingTimelineSchema = z.object({
 });
 export type RecordingTimeline = z.infer<typeof recordingTimelineSchema>;
 
-/** One hand-labelled calibration recording: the assessment and what truly happened in it. */
-export const recordingCalibrationFixtureSchema = z.object({
-  assessmentId: z.string().min(1),
-  decisions: z.array(
-    z.object({
-      /** When the agent asked, read off a clock while recording. */
-      at: z.iso.datetime({ offset: true }),
-      reviewDepth: z.enum(ReviewDepth),
-    }),
-  ),
-  activities: z.array(
-    z.object({
-      startedAt: z.iso.datetime({ offset: true }),
-      endedAt: z.iso.datetime({ offset: true }),
-      activity: z.enum(ObservedActivity),
-    }),
-  ),
-});
-export type RecordingCalibrationFixture = z.infer<
-  typeof recordingCalibrationFixtureSchema
->;
-
 /** A workspace cancelling an assessment it issued. */
 export const cancelAssessmentSchema = z.object({
   organizationId: z.string().min(1),
@@ -2074,6 +2053,35 @@ export type CompleteAssessmentInput = z.infer<typeof completeAssessmentSchema>;
 
 /** A level on an eval's anchored 1–5 scale. */
 export const evalLevelSchema = z.number().int().min(1).max(5);
+
+/** One hand-labelled calibration recording: the assessment and what truly happened in it. */
+export const recordingCalibrationFixtureSchema = z.object({
+  assessmentId: z.string().min(1),
+  decisions: z.array(
+    z.object({
+      /** When the agent asked, read off a clock while recording. */
+      at: z.iso.datetime({ offset: true }),
+      reviewDepth: z.enum(ReviewDepth),
+    }),
+  ),
+  activities: z.array(
+    z.object({
+      startedAt: z.iso.datetime({ offset: true }),
+      endedAt: z.iso.datetime({ offset: true }),
+      activity: z.enum(ObservedActivity),
+    }),
+  ),
+  /** The band each graded dimension should land in, for `--judge`. */
+  expectedLevels: z
+    .partialRecord(
+      z.enum(ObservedWorkflowDimension),
+      z.object({ min: evalLevelSchema, max: evalLevelSchema }),
+    )
+    .optional(),
+});
+export type RecordingCalibrationFixture = z.infer<
+  typeof recordingCalibrationFixtureSchema
+>;
 
 /** A hunk citation from v1 code-quality runs; kept to display stored rows. */
 export const codeCitationSchema = z.object({
@@ -2342,6 +2350,12 @@ export const aiCollaborationJudgeOutputSchema = buildEvalJudgeOutputSchema({
 export type AiCollaborationJudgeOutput = z.infer<
   typeof aiCollaborationJudgeOutputSchema
 >;
+
+/** What the observed-workflow judge returns, and what a completed run stores. */
+export const observedWorkflowJudgeOutputSchema = buildEvalJudgeOutputSchema({
+  dimension: ObservedWorkflowDimension,
+  citation: evidenceKeyCitationSchema,
+});
 
 // Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
 // adds tomorrow still reaches it.
@@ -4848,6 +4862,14 @@ export const assessmentRecordingFinalizeEventSchema = z.object({
 });
 export type AssessmentRecordingFinalizeEvent = z.infer<
   typeof assessmentRecordingFinalizeEventSchema
+>;
+
+/** Payload for a recording whose takes are closed and coverage stamped. */
+export const assessmentRecordingFinalizedEventSchema = z.object({
+  assessmentId: z.string(),
+});
+export type AssessmentRecordingFinalizedEvent = z.infer<
+  typeof assessmentRecordingFinalizedEventSchema
 >;
 
 /** Payload for a follow-up that closed before its window ran out. */

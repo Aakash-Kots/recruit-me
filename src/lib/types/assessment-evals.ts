@@ -20,6 +20,7 @@ import type {
   EvalDistributionBucket,
   EvalEvidenceKind,
   EvidenceKeyRejection,
+  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
 import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
@@ -964,6 +965,33 @@ export type AssessmentEvalPathView = EvalCitationLink & {
   path: string;
 };
 
+/** What the observed-workflow eval needs to know of the recording's coverage stamp, JSON-safe. */
+export type RecordingEvalStamp = {
+  /** False until the recording is finalized. */
+  isStamped: boolean;
+  /** Why the footage can't be judged at all: deleted, or too little of the clock recorded. */
+  settleReason: AssessmentEvalSettleReason | null;
+};
+
+/** Everything the observed-workflow judge reads, loaded from the run's current attempt. */
+export type ObservedWorkflowInputs = {
+  briefTitle: string;
+  briefBody: string;
+  /** Readable window observations, in recording order. */
+  observations: StoredWindowObservation[];
+  /** Null when the roll-up stored none. */
+  timeline: StoredTimeline | null;
+  metrics: ObservedWorkflowMetrics;
+  gaps: StampedRecordingGap[];
+};
+
+/** The observed-workflow judge's inputs, and the last attempt's failures on a retry. */
+export type BuildObservedWorkflowMessagesInput = {
+  inputs: ObservedWorkflowInputs;
+  /** Null on the first attempt. */
+  retry: EvidenceKeyRetryFeedback<ObservedWorkflowDimension> | null;
+};
+
 /** Observed workflow's stored map and roll-up outputs for the run's current attempt, shown beside its judgement. */
 export type ObservedWorkflowRunDetail = {
   metrics: ObservedWorkflowMetrics;
@@ -974,6 +1002,7 @@ export type ObservedWorkflowRunDetail = {
   gaps: StampedRecordingGap[];
   /** Where the recording clock starts, so a moment reads as an offset into it. */
   clockStartedAt: Date;
+  clockEndedAt: Date;
   /** When the footage was purged; Jump is disabled from then on. */
   footageDeletedAt: Date | null;
 };

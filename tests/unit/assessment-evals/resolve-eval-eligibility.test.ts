@@ -5,6 +5,7 @@ import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
 } from "@/lib/enums/assessment-evals";
+import { AssessmentRecordingConsentVersion } from "@/lib/enums/assessment-recordings";
 import { resolveEvalEligibility } from "@/lib/helpers/assessment-evals/resolve-eval-eligibility";
 import type { EvalEligibilityInput } from "@/lib/types/assessment-evals";
 
@@ -17,6 +18,8 @@ const BASE_INPUT: EvalEligibilityInput = {
   environment: AssessmentEnvironment.Local,
   headSha: "b".repeat(40),
   baselineSha: "a".repeat(40),
+  screenRecordingRequired: false,
+  recordingConsentVersion: null,
 };
 
 // /////////////////////////////////////////////
@@ -111,6 +114,47 @@ describe("resolveEvalEligibility", () => {
       status: AssessmentEvalRunStatus.Skipped,
       reason: AssessmentEvalSettleReason.EmptySubmission,
     });
+  });
+
+  test("makes observed workflow not assessable on an unrecorded assessment", () => {
+    expect(
+      resolveEvalEligibility({
+        ...BASE_INPUT,
+        eval: AssessmentEval.ObservedWorkflow,
+        recordingConsentVersion: AssessmentRecordingConsentVersion.V2,
+      }),
+    ).toEqual({
+      status: AssessmentEvalRunStatus.NotAssessable,
+      reason: AssessmentEvalSettleReason.NoRecording,
+    });
+  });
+
+  test.each([null, AssessmentRecordingConsentVersion.V1])(
+    "makes observed workflow not assessable under consent version %s",
+    (recordingConsentVersion) => {
+      expect(
+        resolveEvalEligibility({
+          ...BASE_INPUT,
+          eval: AssessmentEval.ObservedWorkflow,
+          screenRecordingRequired: true,
+          recordingConsentVersion,
+        }),
+      ).toEqual({
+        status: AssessmentEvalRunStatus.NotAssessable,
+        reason: AssessmentEvalSettleReason.RecordingConsentPredatesAnalysis,
+      });
+    },
+  );
+
+  test("leaves a recorded observed-workflow submission consented under V2 pending", () => {
+    expect(
+      resolveEvalEligibility({
+        ...BASE_INPUT,
+        eval: AssessmentEval.ObservedWorkflow,
+        screenRecordingRequired: true,
+        recordingConsentVersion: AssessmentRecordingConsentVersion.V2,
+      }),
+    ).toEqual({ status: AssessmentEvalRunStatus.Pending });
   });
 
   test("leaves a submission with work in it pending", () => {

@@ -8,6 +8,7 @@ import {
   ReasoningEvidenceKind,
 } from "@/lib/enums/workbench";
 import { listAssessmentEvalMilestones } from "@/lib/helpers/assessment-evals/list-assessment-eval-milestones";
+import { listRecordingObservationMoments } from "@/lib/helpers/recording-observations/list-recording-observation-moments";
 import {
   parseEvalEvidenceKey,
   toEvalEvidenceKey,
@@ -33,6 +34,7 @@ import {
   assessmentRepository,
   assessmentSessionEvent,
 } from "@/server/db/schema";
+import { loadStoredRecordingObservations } from "@/server/services/recording-observations/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -41,6 +43,8 @@ import {
 type ResolveAssessmentEvidenceInput = {
   assessmentId: string;
   keys: readonly string[];
+  /** The observed-workflow run whose `O:` keys are read; the latest one when omitted. */
+  recordingRunId?: string;
   database?: DbOrTransaction;
 };
 
@@ -48,6 +52,10 @@ type LookupEvidenceInput = {
   assessmentId: string;
   refs: EvalEvidenceRef[];
   database: DbOrTransaction;
+};
+
+type LookupRecordingMomentsInput = LookupEvidenceInput & {
+  recordingRunId?: string;
 };
 
 // /////////////////////////////////////////////
@@ -225,6 +233,27 @@ async function lookupMilestones({
   }));
 }
 
+/** The recording moments among `refs` in the observed-workflow run's current observations. */
+async function lookupRecordingMoments({
+  assessmentId,
+  refs,
+  recordingRunId,
+  database,
+}: LookupRecordingMomentsInput): Promise<AssessmentEvidenceResolution[]> {
+  if (!refs.some((ref) => ref.kind === EvalEvidenceKind.RecordingMoment)) return [];
+  const { windows } = await loadStoredRecordingObservations({
+    assessmentId,
+    runId: recordingRunId,
+    database,
+  });
+  return listRecordingObservationMoments(windows).map(({ key, at, label }) => ({
+    kind: EvalCitationKind.RecordingMoment,
+    key,
+    at,
+    label,
+  }));
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -235,6 +264,7 @@ async function lookupMilestones({
 export async function resolveAssessmentEvidence({
   assessmentId,
   keys,
+  recordingRunId,
   database = dbRead,
 }: ResolveAssessmentEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
   const parsed = keys.map((key) => ({ key, ref: parseEvalEvidenceKey(key) }));
@@ -250,6 +280,7 @@ export async function resolveAssessmentEvidence({
     lookupAgentMessages(input),
     lookupPullRequests(input),
     lookupMilestones(input),
+    lookupRecordingMoments({ ...input, recordingRunId }),
   ]);
   const byKey = new Map(found.flat().map((resolution) => [resolution.key, resolution]));
 

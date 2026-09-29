@@ -1,10 +1,10 @@
-import { ASSESSMENT_EVALS_AVAILABLE } from "@/lib/constants/assessment-evals";
 import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import {
   ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
   ASSESSMENT_FORMAT_LABELS,
 } from "@/lib/constants/assessments";
 import { AssessmentSetupStep } from "@/lib/enums/assessments";
+import { listConfigurableAssessmentEvals } from "@/lib/helpers/assessment-evals/list-configurable-assessment-evals";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
@@ -25,8 +25,8 @@ type DescribeAssessmentSetupStepInput = {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Only evals with a shipped pipeline are counted: the rest are on by default
-// but can't be toggled, so counting them would never match what was chosen.
+// Only the evals the setup shows a switch for are counted: the rest are on by
+// default but can't be toggled, so counting them would never match what was chosen.
 /** What one setup step was set to, in a few words; null for a step with nothing to report. */
 export function describeAssessmentSetupStep({
   step,
@@ -45,7 +45,7 @@ export function describeAssessmentSetupStep({
     case AssessmentSetupStep.Environment:
       return ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
     case AssessmentSetupStep.Evals: {
-      const enabledCount = ASSESSMENT_EVALS_AVAILABLE.filter((entry) =>
+      const enabledCount = listConfigurableAssessmentEvals(settings).filter((entry) =>
         settings.enabledEvals.includes(entry),
       ).length;
       return enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");

@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 import { EvidenceLink } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
+import { RecordingMomentJumpButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/recording-moment-jump-button";
 import { ASSESSMENT_EVAL_MILESTONE_LABELS } from "@/lib/constants/assessment-evals";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import { WORKBENCH_PROMPT_ANCHOR_PREFIX } from "@/lib/constants/workbench";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
 import { AssessmentEvidenceTab } from "@/lib/enums/assessments";
+import { formatRecordingOffset } from "@/lib/helpers/assessment-recordings/format-recording-offset";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
-import type { AssessmentEvalCitationView } from "@/lib/types/assessment-evals";
+import type {
+  AssessmentEvalCitationView,
+  ObservedWorkflowRunDetail,
+} from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -16,11 +21,14 @@ import type { AssessmentEvalCitationView } from "@/lib/types/assessment-evals";
 type EvalCitationListProps = {
   citations: AssessmentEvalCitationView[];
   displayTimeZone: string;
+  /** The observed-workflow recording a moment is placed on; null for any other eval. */
+  recording: ObservedWorkflowRunDetail | null;
 };
 
 type EvalCitationItemProps = {
   citation: AssessmentEvalCitationView;
   displayTimeZone: string;
+  recording: ObservedWorkflowRunDetail | null;
 };
 
 type ExternalCitationLinkProps = {
@@ -75,6 +83,7 @@ function CodeCitationBlock({ href, path, locator, quote }: CodeCitationBlockProp
 function EvalCitationItem({
   citation,
   displayTimeZone,
+  recording,
 }: EvalCitationItemProps) {
   switch (citation.kind) {
     case EvalCitationKind.Code:
@@ -152,6 +161,28 @@ function EvalCitationItem({
           {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
         </span>
       );
+    case EvalCitationKind.RecordingMoment:
+      return (
+        <span className="text-muted-foreground flex items-center gap-2">
+          <span className="min-w-0 flex-1">
+            <span className="font-mono text-xs tabular-nums">
+              {recording === null
+                ? formatTimeOfDay({ value: citation.at, timeZone: displayTimeZone })
+                : formatRecordingOffset({
+                    at: citation.at,
+                    clockStartedAt: recording.clockStartedAt,
+                  })}
+            </span>{" "}
+            · <span className="text-foreground">{citation.label}</span>
+          </span>
+          {recording === null ? null : (
+            <RecordingMomentJumpButton
+              at={citation.at}
+              isFootageDeleted={recording.footageDeletedAt !== null}
+            />
+          )}
+        </span>
+      );
     case EvalCitationKind.Unresolved:
       return (
         <span className="text-muted-foreground">
@@ -169,6 +200,7 @@ function EvalCitationItem({
 export function EvalCitationList({
   citations,
   displayTimeZone,
+  recording,
 }: EvalCitationListProps) {
   if (citations.length === 0) return null;
 
@@ -179,6 +211,7 @@ export function EvalCitationList({
           <EvalCitationItem
             citation={citation}
             displayTimeZone={displayTimeZone}
+            recording={recording}
           />
         </li>
       ))}
