@@ -136,3 +136,36 @@ A 90-minute take comes to about 18 windows and about 540k tokens per run at low 
 ## Open questions
 
 - Agentic video mode is up to 88% cheaper on long videos, but it ignores fps and clipping. Worth a 07 comparison on a whole take instead of windows, once the static pipeline works.
+
+## As built
+
+Built 2026-09-28. Where this section and the design above disagree, this section wins.
+
+- **API surface: `models.generateContent`.** The SDK (`@google/genai` 2.24) types accept every part we need in one request: `fileData` with per-part `videoMetadata.fps`, `config.mediaResolution` and `config.responseJsonSchema`. The video docs lead with `interactions.create`, but we don't need it for static mode. A live call still has to confirm it (see Verification).
+- **Slug and price.** `gemini-3.8-flash` is confirmed against Google's pricing page. Paid tier through 2026-12-31:
+  - $0.75/M input, at one rate for every modality, audio and video included;
+  - $3.75/M output, thinking included;
+  - $0.075/M cached.
+
+  All three double on 2027-01-01. We don't add a `GEMINI_PRICING` constant. The call is priced from the existing `GEMINI_MODEL_PRICES` in `src/lib/constants/ai-key-prices.ts`, using the helpers the candidate key proxy uses:
+  - `accumulateAiUsage` with `AiUsageFormat.GeminiGenerateContent`;
+  - `findAiModelPrice`;
+  - `priceAiUsage`.
+
+  That table needs the 2027 bump for both callers.
+- **Lifecycle is callback-shaped.** `withUploadedWindowClips({ segments }, observe)` lives in `src/server/services/recording-observations/with-uploaded-window-clips.ts`, replacing "handles + `release()`".
+  - The `finally` is in one place, so no handle can escape the Inngest step.
+  - A clip that fails processing deletes its own upload.
+  - Delete failures are logged and never thrown.
+- **The call** is `createVideoCompletion` in `src/server/ai/video-completion.ts`.
+  - It ledgers every call before validating it, with `stage` passed in and `providerSlug = gemini`.
+  - Cost is `null` when the response carries no `usageMetadata`.
+  - It returns `{ data, usage }`.
+  - It refuses more than 10 clips at runtime; there is no compile-time guard.
+- **Eval-run cost is 03's job.** The observe step owns `runId`/`attempt`, so it adds `usage.costNanoUsd` to `assessment_eval_run.costNanoUsd`. `recordEvalRunModelUsage` doesn't fit that job, for two reasons: it would ledger the call a second time, and it would overwrite the run's `modelId`.
+- **Constants that belong to later docs are not added yet.** `RECORDING_OBSERVATION_MAX_WINDOWS` (02) and `RECORDING_OBSERVATION_PROMPT_VERSION` (03) are left out. There is one addition, `RECORDING_OBSERVATION_FILE_POLL_INTERVAL_MS`.
+- **Uploads take no per-request `httpOptions`.** In `@google/genai` 2.24, any `config.httpOptions` on `files.upload` makes the upload 404. Uploads therefore run under the client's 60 s timeout, which a 25 MiB segment clears at about 3.5 Mbps upstream.
+
+  The client's own bounds are in `src/lib/constants/gemini.ts`.
+- **Clip labels are UTC**: `Clip n — HH:MM:SS to HH:MM:SS UTC`. 02's telemetry block must use the same clock.
+- **Smoke:** `bun scripts/dev/smoke-gemini-video.ts --recording <id> [--from <ordinal>] [--count <n>]`. It runs one window with a probe schema (`recordingObservationSmokeSchema`), prints the answer, tokens and cost, then fails if any upload is still listed in the Files API.

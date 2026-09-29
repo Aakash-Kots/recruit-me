@@ -76,12 +76,16 @@ export enum LlmCallStage {
   CompanyChunkContext = "company_chunk_context",
   /** Reranking company document chunks for a workspace search. */
   CompanyContextRerank = "company_context_rerank",
+  /** Gemini watching one window of an assessment's screen recording. */
+  RecordingObservation = "recording_observation",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.
-/** Which OpenAI-compatible endpoint a structured completion is sent to. */
+/** Which vendor API a model call is sent to. */
 export enum LlmProvider {
   OpenRouter = "openrouter",
+  /** The direct Gemini API, for recording video only. */
+  Gemini = "gemini",
 }
 
 // Only the pick-one kind is asked today; the API's other kinds join as a caller needs them.

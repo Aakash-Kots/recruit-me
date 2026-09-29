@@ -1906,6 +1906,22 @@ export type SignRecordingSegmentUrlsInput = z.infer<
   typeof signRecordingSegmentUrlsSchema
 >;
 
+/** The probe answer the Gemini video smoke asks for, one entry per clip. */
+export const recordingObservationSmokeSchema = z.object({
+  clips: z.array(
+    z.object({
+      clip: z.number().int().positive(),
+      foregroundApp: z.string(),
+      activity: z.string(),
+      /** What the candidate said aloud in the clip; empty when silent. */
+      speech: z.string(),
+    }),
+  ),
+});
+export type RecordingObservationSmoke = z.infer<
+  typeof recordingObservationSmokeSchema
+>;
+
 /** A workspace cancelling an assessment it issued. */
 export const cancelAssessmentSchema = z.object({
   organizationId: z.string().min(1),

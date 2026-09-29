@@ -109,7 +109,7 @@ export async function createSignedUrls(
 }
 
 /** Read a stored object's bytes. */
-export async function downloadObject(key: string): Promise<Uint8Array> {
+export async function downloadObject(key: string): Promise<Uint8Array<ArrayBuffer>> {
   const { data, error } = await supabase.storage.from(BUCKET).download(key);
   if (error) throw new StorageObjectNotFoundError(error.message);
   return new Uint8Array(await data.arrayBuffer());
