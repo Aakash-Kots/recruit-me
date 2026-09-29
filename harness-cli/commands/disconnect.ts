@@ -1,11 +1,12 @@
 import { deleteConnection, readConnection } from "../runtime/connection.ts";
+import { withFileLock } from "../runtime/file-lock.ts";
+import { assessmentPaths } from "../runtime/paths.ts";
 import {
   readInstalledAssessment,
   removeInstalledAssessment,
 } from "../settings/install-marker.ts";
 import { removeHookSettings } from "../settings/write-hook-settings.ts";
 import { flushSpool } from "../spool/flush-spool.ts";
-import { withSpoolLock } from "../spool/lock-spool.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -37,7 +38,8 @@ export async function runDisconnect({
 
   const connection = await readConnection(resolved);
   if (connection !== null) {
-    await withSpoolLock(resolved, () => flushSpool(connection));
+    const { lockFile } = assessmentPaths(resolved);
+    await withFileLock({ lockFile }, () => flushSpool(connection));
   }
 
   const removal = await removeHookSettings({ assessmentId: resolved, cwd });

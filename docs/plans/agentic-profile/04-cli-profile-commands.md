@@ -56,7 +56,7 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
 | `$XDG_STATE_HOME/kismet/profile/offsets.json` | transcript file path → acknowledged source offset |
 | `…/profile/projects.json` | project key → `{ status, backlogComplete }`. `status` is `included`, `pending` or `excluded` (the local mirror of the server's, updated from every announcement, 403 and 410), or `declined`, which is local only: unticked in the checklist, never announced, never uploaded. `backlogComplete` is false until every on-disk session of an included project has caught up |
 | `…/profile/settings-changes.json` | exactly what `connect` added to `~/.claude/settings.json`, and the prior `cleanupPeriodDays` |
-| `…/profile/lock` | advisory lock, so concurrent hooks and syncs don't race the same offsets. Taken per transcript upload, not per `sync`, so no holder outlives the stale-lock threshold. It reuses the assessment spool's lockfile, generalised to `runtime/file-lock.ts` |
+| `…/profile/lock` | advisory lock, so concurrent hooks and syncs don't race the same offsets. Taken per range (one read, condense and request), not per transcript or `sync`, so no holder outlives the 5-minute stale threshold. A stolen lock only costs a redundant upload, because the server's offset is the authority. It reuses the assessment spool's lockfile, generalised to `runtime/file-lock.ts` |
 | `…/profile/status.json` | last upload time, last server status, revoked flag, last error |
 
 ## 3. `profile connect`
@@ -65,7 +65,7 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
 2. **Scan.**
    - Root: `$CLAUDE_CONFIG_DIR/projects` if set, else `~/.claude/projects`.
    - For each `*.jsonl` (and `*/subagents/agent-*.jsonl`), read lines until one carries `cwd`. Directory names are a lossy encoding of the path, so they are never decoded.
-   - For each distinct `cwd`: `git -C <cwd> rev-parse --show-toplevel`, then `git -C <root> remote get-url origin`. Build the project key with `normalizeGitRemote`, or `local:<sha256(root)>` without a remote.
+   - For each distinct `cwd`: `git -C <cwd> rev-parse --show-toplevel`, then `git -C <root> remote get-url origin`. Credentials in an HTTPS remote are stripped before anything is sent. Build the project key with `normalizeGitRemote`, or, without a remote, `local:` plus the sha256 of the absolute git common dir (`rev-parse --git-common-dir`), so every worktree of one clone shares a key.
    - A `cwd` that no longer exists, `$HOME` itself, anything under `/tmp`, and non-repositories are grouped as **Not a repository** and never uploaded.
    - An assessment repo (either marker present at the root) is listed as **Assessment (already captured)** and never uploaded.
 3. **Choose.** A numbered list, built with `node:readline` so there is still no runtime dependency:
@@ -81,12 +81,14 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
    Repositories you leave unticked are never captured from this machine.
    ```
 
-   **Nothing is pre-ticked.** The prompt says plainly that work repositories may belong to an employer. Unticked repositories are recorded as `declined` in `projects.json`: the hook skips them silently and never announces them, so not even their name leaves the machine. `profile sync --choose` shows the checklist again to change that. Without a TTY, nothing is ticked and nothing is uploaded; the candidate reviews projects as the hook announces them.
+   **Nothing is pre-ticked.** The prompt says plainly that work repositories may belong to an employer. Unticked repositories are recorded as `declined` in `projects.json`: the hook skips them silently and never announces them, so not even their name leaves the machine. `profile sync --choose` shows the checklist again to change that. Without a TTY, the checklist is not shown and nothing is recorded, not even `declined` (that would stop the hook ever announcing those repositories); `connect` prints a hint to run `profile sync --choose` in a terminal. A re-run of `connect` pre-ticks the repositories already `included`.
 4. **Announce.** `POST /projects` with `source: backfill` for each ticked project, and store the returned status. A project the candidate excluded earlier on the page comes back `excluded` and is skipped, with "Excluded on the Agentic profile page; include it there first".
-5. **Preview.** For the ticked set: session count, date range, and the condensed size, measured by condensing (condensing is fast; uploading is the slow part). "Tool outputs and file contents stay on this machine."
+5. **Preview.** For the included set: session count, date range, and the source bytes still to condense (file sizes minus offsets). *As built, it does not condense ahead of time to measure the condensed size:* that would read every transcript twice. "Tool outputs and file contents stay on this machine."
 6. **Upload.** For the projects that came back `included`: sessions oldest first, ranges of up to `AGENTIC_RANGE_READ_CAP_BYTES` (5 MB of source) each, with `source: backfill`. A progress line per project. Paced to stay under the device rate limit (a 429 waits for `Retry-After`), retried with backoff on 5xx and network errors, and resumable: offsets are persisted after every acknowledged range, so re-running `connect` or `sync` continues. `backlogComplete` is set once a project's last session catches up.
    - **One line longer than the read cap** (a pasted image is base64 in the transcript) would otherwise stop the offset forever, because the condenser consumes complete lines only. The reader keeps reading to the next newline, up to `AGENTIC_MAX_LINE_BYTES` (64 MB), and condenses that line alone. A line longer still is skipped: the CLI sends a range with no records whose `consumedBytes` covers it ([03](03-ingest-and-storage.md) §2).
-   - **A condensed body over the route limit** halves the read and tries again.
+   - **A condensed body over the route limit** is cut at the newline nearest the middle and tried again.
+   - **A range the server refuses** (400 or 413) is sent again with `records: []`, so its bytes are consumed and the session never sticks; the skip is written to `status.json`'s last error.
+   - **Stopping.** A transcript that still fails after its retries stops the whole run (usually the network; a re-run resumes). A 401 stops everything; a 403 or 410 stops only that repository.
    - All requests go through `runtime/agentic-api.ts`: bearer token, `X-Kismet-Cli-Version`, a timeout, and an optional gzipped body.
 7. **Keep history.** Explain that Claude Code deletes transcripts after 30 days, then ask to set `cleanupPeriodDays` to `AGENTIC_CLEANUP_PERIOD_DAYS` (365) in `~/.claude/settings.json`. Record the previous value in `settings-changes.json`. `--keep-history` answers yes without a TTY.
    Raising it is what makes waiting safe: a project announced as `pending` keeps its transcripts on disk until the candidate decides.
@@ -138,8 +140,8 @@ Run by Claude Code after each turn, sub-agent and session end. It must never slo
 
 ## 6. `profile sync`, `status`, `disconnect`
 
-- **`sync`** re-announces every `pending` and `excluded` project to pick up decisions made on the page, then runs steps 2 and 6 of `connect` non-interactively over every project that is `included`, plus any new sessions in them. It never uploads a project that is not `included`, and never announces a `declined` one. It is the catch-up after being offline or after a policy blocked hooks, and the fastest way to upload a project's backlog right after **Keep**.
-- **`sync --choose`** first shows the `connect` checklist again, with the current choices ticked, so a `declined` repository can be ticked (announced with `source: backfill`) or an included one moved to `declined` locally. Unticking an included project here stops this machine uploading it but does not delete server data; that is **Exclude** on the page.
+- **`sync`** re-announces every `pending` and `excluded` project with `source: live` to pick up decisions made on the page (never `backfill`, which would include a pending project the candidate has not kept), then runs steps 2 and 6 of `connect` non-interactively over every project that is `included`, plus any new sessions in them. It never uploads a project that is not `included`, and never announces a `declined` one. It is the catch-up after being offline or after a policy blocked hooks, and the fastest way to upload a project's backlog right after **Keep**.
+- **`sync --choose`** first shows the `connect` checklist again, with the current choices ticked, so a `declined` repository can be ticked (announced with `source: backfill`) or an included one moved to `declined` locally. Unticking an included project here stops this machine uploading it but does not delete server data; that is **Exclude** on the page. Without a TTY, `--choose` exits 1. A plain `sync` that finds repositories with no local decision prints a hint to run `--choose`.
 - **`status`** calls `GET /me` and prints:
   - device, account email, consent version;
   - hooks installed or not, and `cleanupPeriodDays`;

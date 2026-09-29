@@ -1,7 +1,8 @@
 import { readConnection } from "../runtime/connection.ts";
+import { withFileLock } from "../runtime/file-lock.ts";
+import { assessmentPaths } from "../runtime/paths.ts";
 import { readInstalledAssessment } from "../settings/install-marker.ts";
 import { flushSpool } from "../spool/flush-spool.ts";
-import { withSpoolLock } from "../spool/lock-spool.ts";
 import { readSpoolLines } from "../spool/spool-file.ts";
 
 // /////////////////////////////////////////////
@@ -38,7 +39,8 @@ export async function runStatus({
     return 1;
   }
 
-  const status = await withSpoolLock(resolved, async () => {
+  const { lockFile } = assessmentPaths(resolved);
+  const status = await withFileLock({ lockFile }, async () => {
     const result = await flushSpool(connection);
     const depth = (await readSpoolLines(resolved)).length;
     return { result, depth };

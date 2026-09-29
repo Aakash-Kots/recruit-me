@@ -1,6 +1,9 @@
 # @kismet/cli
 
-The Kismet command line for candidates. Run it inside your assessment repository to capture your Claude Code sessions on your own machine.
+The Kismet command line for candidates. It does two things:
+
+- **Assessments:** run it inside your assessment repository to capture your Claude Code sessions on your own machine.
+- **Agentic profile:** connect your machine once to upload the Claude Code history of the repositories you choose.
 
 Requires Node 20 or newer.
 
@@ -28,6 +31,10 @@ Bun users can run `bunx @kismet/cli <command>`.
 | `kismet connect <push-token>` | Installs Claude Code hooks into `.claude/settings.local.json` in the current clone and stores the push token. Copy the full command from your assessment page. |
 | `kismet status [--assessment <id>]` | Pushes anything still queued, then prints the queue depth and the result of the last push. |
 | `kismet disconnect [--assessment <id>]` | Removes the hooks this CLI installed and deletes the stored token. |
+| `kismet profile connect <token> [--keep-history]` | Connects this machine to your Agentic profile, lets you choose repositories, and uploads their history. Copy the full command from the Agentic profile page. |
+| `kismet profile sync [--choose]` | Uploads new sessions in the repositories you included and picks up the choices you made on the page. `--choose` shows the repository checklist again. |
+| `kismet profile status` | Prints the connection, how long Claude Code keeps history, the last upload, and how much is not yet uploaded. |
+| `kismet profile disconnect` | Revokes this machine and deletes its local profile state. |
 | `kismet --version` | Prints the CLI version. |
 
 `connect` never overwrites an existing `.claude/settings.local.json`. If you already have one, it prints the hooks for you to merge by hand. The settings file is added to `.git/info/exclude`, so it is never committed.
@@ -40,6 +47,35 @@ Once connected, each Claude Code hook (session start and end, prompts, tool use,
 
 If Kismet is unreachable, events wait in a local queue and are sent on the next hook or `status`. A failed push never blocks your turn.
 
+## Agentic profile
+
+`kismet profile connect` finds every Claude Code transcript under `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`) and groups them by git repository. It then shows a checklist. **Nothing is ticked to start with.** Only the repositories you tick are uploaded. Repositories you leave unticked are never announced, so not even their name leaves your machine. Work repositories may belong to your employer: leave them unticked unless you are allowed to share them. Sessions outside a repository, in your home directory, or in `/tmp` are never uploaded. Neither are assessment repositories, which are captured separately.
+
+Without a terminal, `connect` ticks nothing. Run `kismet profile sync --choose` in a terminal to choose.
+
+Transcripts are condensed on your machine before anything is sent.
+
+What is uploaded:
+
+- Your prompts, with secrets redacted
+- The agent's replies (long ones shortened)
+- Which tools ran, file paths, shell commands (redacted, capped)
+- Token usage, model, Claude Code version
+- Claude Code's own title for each session
+- Project name and git remote
+
+What never leaves your machine:
+
+- Command output and tool results
+- File contents and code edits (only line counts)
+- Images you paste
+- The model's private reasoning text
+- Your CLAUDE.md and other injected context
+
+Claude Code deletes transcripts after 30 days by default. `connect` offers to raise `cleanupPeriodDays` to 365 in `~/.claude/settings.json`, and backs the file up first. `--keep-history` accepts without asking. If the file is not plain JSON, it is left untouched and the line to add is printed.
+
+Uploads resume where they stopped, so an interrupted `connect` or `sync` is safe to run again. You can exclude a project, or delete everything, on the Agentic profile page at any time.
+
 ## Local state
 
 | Path | Contents |
@@ -47,8 +83,12 @@ If Kismet is unreachable, events wait in a local queue and are sent on the next 
 | `~/.config/kismet/<assessment-id>.json` | The push token and API origin (mode 0600). Honors `XDG_CONFIG_HOME`. |
 | `~/.local/state/kismet/<assessment-id>/` | The event queue, session counters, and last push status. Honors `XDG_STATE_HOME`. |
 | `.claude/settings.local.json`, `.claude/kismet-harness.json` | The hooks and install marker, in your assessment clone. |
+| `~/.config/kismet/profile.json` | The Agentic profile device token and API origin (mode 0600). |
+| `~/.local/state/kismet/profile/` | Upload offsets, your repository choices, what `connect` changed in the Claude Code settings, and the last upload status. |
 
 `kismet disconnect` removes the hooks and the token. To remove everything else, delete the two `kismet` directories above.
+
+`kismet profile disconnect` revokes the device and deletes `profile.json` and the `profile/` state directory. It leaves `cleanupPeriodDays` raised, so Claude Code keeps your history, and prints the previous value so you can restore it. Uploaded sessions stay on your profile until you delete them on the Agentic profile page.
 
 ## Releasing (maintainers)
 

@@ -1,16 +1,28 @@
 import { mkdir, open, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { assessmentPaths } from "../runtime/paths.ts";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+/** Which lockfile to hold, and how long to wait for it and trust a holder. */
+export type FileLockInput = {
+  lockFile: string;
+  /** Give up acquiring after this long; defaults to 10 seconds. */
+  acquireTimeoutMs?: number;
+  /** A lock older than this is a crashed holder and gets stolen; defaults to 30 seconds. */
+  staleMs?: number;
+};
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-// Hooks fire async and briefly overlap, so a held lock is released within
-// milliseconds; a lock older than this is a crashed holder and gets stolen.
-const STALE_LOCK_MS = 30_000;
-const ACQUIRE_TIMEOUT_MS = 10_000;
+// Hooks fire async and briefly overlap, so a held lock is usually released
+// within milliseconds.
+const DEFAULT_STALE_LOCK_MS = 30_000;
+const DEFAULT_ACQUIRE_TIMEOUT_MS = 10_000;
 const RETRY_INTERVAL_MS = 50;
 
 // /////////////////////////////////////////////
@@ -18,7 +30,7 @@ const RETRY_INTERVAL_MS = 50;
 // /////////////////////////////////////////////
 
 // `wx` fails if the file exists, which is the exclusive create that makes the
-// lockfile an atomic mutex across concurrent hook processes.
+// lockfile an atomic mutex across concurrent processes.
 async function tryAcquire(lockFile: string): Promise<boolean> {
   try {
     const handle = await open(lockFile, "wx");
@@ -29,10 +41,10 @@ async function tryAcquire(lockFile: string): Promise<boolean> {
   }
 }
 
-async function stealIfStale(lockFile: string): Promise<void> {
+async function stealIfStale(lockFile: string, staleMs: number): Promise<void> {
   try {
     const info = await stat(lockFile);
-    if (Date.now() - info.mtimeMs > STALE_LOCK_MS) {
+    if (Date.now() - info.mtimeMs > staleMs) {
       await rm(lockFile, { force: true });
     }
   } catch {
@@ -45,23 +57,24 @@ async function stealIfStale(lockFile: string): Promise<void> {
 /* Lock */
 // /////////////////////////////////////////////
 
-// Serializes the whole hook critical section — state update, spool append, and
-// flush truncate — so two concurrent hooks never reuse an ordinal or interleave
-// a truncate. Always released, even when the body throws.
-/** Run `body` while holding this assessment's advisory spool lock. */
-export async function withSpoolLock<T>(
-  assessmentId: string,
+// Always released, even when the body throws.
+/** Run `body` while holding an advisory lockfile shared by concurrent CLI processes. */
+export async function withFileLock<T>(
+  {
+    lockFile,
+    acquireTimeoutMs = DEFAULT_ACQUIRE_TIMEOUT_MS,
+    staleMs = DEFAULT_STALE_LOCK_MS,
+  }: FileLockInput,
   body: () => Promise<T>,
 ): Promise<T> {
-  const { lockFile } = assessmentPaths(assessmentId);
   await mkdir(dirname(lockFile), { recursive: true });
 
-  const deadline = Date.now() + ACQUIRE_TIMEOUT_MS;
+  const deadline = Date.now() + acquireTimeoutMs;
   while (!(await tryAcquire(lockFile))) {
     if (Date.now() > deadline) {
-      throw new Error("Timed out acquiring the harness spool lock.");
+      throw new Error(`Timed out acquiring the Kismet lock ${lockFile}.`);
     }
-    await stealIfStale(lockFile);
+    await stealIfStale(lockFile, staleMs);
     await sleep(RETRY_INTERVAL_MS);
   }
 

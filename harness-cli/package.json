@@ -1,7 +1,7 @@
 {
   "name": "@kismet/cli",
-  "version": "0.1.0",
-  "description": "Capture and submit Kismet assessments from your terminal.",
+  "version": "0.2.0",
+  "description": "Capture Kismet assessments and build your Agentic profile from your terminal.",
   "type": "module",
   "bin": {
     "kismet": "./dist/kismet.js"
