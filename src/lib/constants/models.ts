@@ -50,6 +50,11 @@ export const MODEL_COMPANY_CHUNK_CONTEXT = "dots-studio/dots-3-note-preview:free
 /** Small parse on the user-facing latency path. */
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 
+// Called on the Gemini API directly, not OpenRouter: video needs the Files API,
+// per-clip fps and media resolution. A wrong slug here fails every window.
+/** Watches assessment screen recordings, window by window. */
+export const MODEL_RECORDING_OBSERVATION = "gemini-3.8-flash";
+
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
 

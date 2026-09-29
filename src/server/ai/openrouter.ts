@@ -16,7 +16,7 @@ import {
 // Both bounds are set explicitly: the SDK defaults to ten minutes and retries
 // timeouts, which compose into half an hour of a caller waiting on a request
 // that never reports having failed.
-/** OpenRouter client. All LLM calls route through here — never a vendor SDK. */
+/** OpenRouter client. All LLM calls route through here, except recording video (`gemini.ts`). */
 export const openrouter = new OpenAI({
   baseURL: OPENROUTER_API_BASE_URL,
   apiKey: env.OPENROUTER_API_KEY,

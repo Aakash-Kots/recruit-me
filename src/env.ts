@@ -36,6 +36,9 @@ export const env = createEnv({
     EMAIL_FROM: z.string().min(1).default("recruit-me <onboarding@resend.dev>"),
     OPENROUTER_API_KEY: z.string().min(1),
     VOYAGE_API_KEY: z.string().min(1),
+    // Optional so the stack boots without it; recording observations fail until it is set.
+    /** A paid-tier Gemini API key, used only to watch assessment recordings. */
+    GEMINI_API_KEY: z.string().min(1).optional(),
     E2B_API_KEY: z.string().min(1),
     /** The E2B template alias `sandbox-daemon`'s build script publishes. */
     E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),

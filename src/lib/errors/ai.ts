@@ -47,3 +47,24 @@ export class VoyageRequestError extends AppError {
     this.status = status;
   }
 }
+
+/** Recording footage needs the Gemini API, and no `GEMINI_API_KEY` is configured. */
+export class GeminiNotConfiguredError extends AppError {
+  constructor(message = "GEMINI_API_KEY is not set, so recordings cannot be observed") {
+    super("GEMINI_NOT_CONFIGURED", message);
+  }
+}
+
+/** An uploaded clip failed processing or never became usable within the wait. */
+export class GeminiFileProcessingError extends AppError {
+  constructor(message = "Gemini could not process an uploaded clip") {
+    super("GEMINI_FILE_PROCESSING_FAILED", message);
+  }
+}
+
+/** A Gemini video completion returned no text, or text that failed its schema. */
+export class GeminiCompletionError extends AppError {
+  constructor(message = "Gemini video completion returned no usable answer") {
+    super("GEMINI_COMPLETION_FAILED", message);
+  }
+}
