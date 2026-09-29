@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { usePendingPathname } from "@/hooks/use-pending-pathname";
 import { useTourAnchor } from "@/hooks/use-tour-anchor";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { resolveBreadcrumbTrail } from "@/lib/helpers/app-shell/resolve-breadcrumb-trail";
@@ -27,8 +28,19 @@ type AppShellHeaderProps = {
 /** The sticky bar over every shell page: sidebar trigger and the page's breadcrumb trail. */
 export function AppShellHeader({ navGroups, root }: AppShellHeaderProps) {
   const pathname = usePathname();
+  const pendingPathname = usePendingPathname();
   const pageTrail = useBreadcrumbStore((state) => state.trail);
-  const trail = resolveBreadcrumbTrail({ pathname, navGroups, root, pageTrail });
+  // Mid-navigation the trail already names the destination; the old page's
+  // own crumbs would be stale, so it falls back to the nav section's crumb.
+  const trail =
+    pendingPathname === null
+      ? resolveBreadcrumbTrail({ pathname, navGroups, root, pageTrail })
+      : resolveBreadcrumbTrail({
+          pathname: pendingPathname,
+          navGroups,
+          root,
+          pageTrail: null,
+        });
   const { isMobile } = useSidebar();
   // Only on mobile, where the sidebar's own targets sit in a closed sheet.
   useTourAnchor(isMobile ? TourTarget.SidebarTrigger : undefined);

@@ -18,6 +18,7 @@ import {
   UsersThree,
 } from "@phosphor-icons/react";
 import { useCopilotShortcut } from "@/hooks/use-copilot-shortcut";
+import { usePendingPathname } from "@/hooks/use-pending-pathname";
 import { useTourAnchor } from "@/hooks/use-tour-anchor";
 import { AppNavIcon, AppShellContext } from "@/lib/enums/app-shell";
 import { TourTarget } from "@/lib/enums/onboarding";
@@ -53,6 +54,7 @@ import {
 import { BorderBeam } from "@/shadcn-components/border-beam";
 import { AccountMenu } from "@/shared-components/account-menu";
 import { WorkspaceSwitcher } from "@/shared-components/workspace-switcher";
+import { usePendingNavigationStore } from "@/stores/pending-navigation-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -127,6 +129,7 @@ const NAV_BUTTON_CLASS_NAME =
 function NavItem({ item, pathname, onNavigate }: NavItemProps) {
   const isActive = isNavItemActive(pathname, item);
   const ItemIcon = NAV_ICONS[item.icon];
+  const beginNavigation = usePendingNavigationStore((state) => state.begin);
   useTourAnchor(item.tourId);
 
   return (
@@ -142,6 +145,7 @@ function NavItem({ item, pathname, onNavigate }: NavItemProps) {
           href={item.href}
           aria-current={isActive ? "page" : undefined}
           onClick={onNavigate}
+          onNavigate={() => beginNavigation(item.href)}
         >
           <ItemIcon weight={isActive ? "fill" : "regular"} />
           <span>{item.label}</span>
@@ -178,6 +182,7 @@ function NavGroupSection({ group, pathname, onNavigate }: NavGroupSectionProps) 
 /** The workspace's entry to Copilot: a highlighted card above the nav, with its shortcut. */
 function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCardProps) {
   const router = useRouter();
+  const beginNavigation = usePendingNavigationStore((state) => state.begin);
   const copilotHref = buildCopilotRoute({ slug: orgSlug });
   const isActive =
     pathname === copilotHref || pathname.startsWith(`${copilotHref}/`);
@@ -185,8 +190,10 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
 
   useCopilotShortcut(
     useCallback(() => {
-      if (!isActive) router.push(copilotHref);
-    }, [isActive, router, copilotHref]),
+      if (isActive) return;
+      beginNavigation(copilotHref);
+      router.push(copilotHref);
+    }, [isActive, beginNavigation, router, copilotHref]),
   );
 
   return (
@@ -205,6 +212,7 @@ function CopilotSidebarCard({ orgSlug, pathname, onNavigate }: CopilotSidebarCar
               href={copilotHref}
               aria-current={isActive ? "page" : undefined}
               onClick={onNavigate}
+              onNavigate={() => beginNavigation(copilotHref)}
             >
               <Sparkle weight="fill" className="text-primary" />
               <span className="flex-1 group-data-[collapsible=icon]:hidden">Copilot</span>
@@ -290,7 +298,10 @@ function CandidateWorkspacesGroup({
 
 /** The shared app sidebar: workspace switcher, nav, and account menu, collapsing to an icon rail. */
 export function AppSidebar(props: AppSidebarProps) {
-  const pathname = usePathname();
+  const currentPathname = usePathname();
+  const pendingPathname = usePendingPathname();
+  // The destination lights up on click, not when the server answers.
+  const pathname = pendingPathname ?? currentPathname;
   const { setOpenMobile } = useSidebar();
   const closeMobileSidebar = () => setOpenMobile(false);
 

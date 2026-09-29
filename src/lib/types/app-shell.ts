@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type {
   AppNavIcon,
   AppNavMatch,
@@ -5,7 +6,10 @@ import type {
 } from "@/lib/enums/app-shell";
 import type { TourTarget, WorkspaceMilestone } from "@/lib/enums/onboarding";
 import type { BreadcrumbItem } from "@/lib/types/breadcrumbs";
-import type { WorkspaceContext } from "@/lib/types/organizations";
+import type {
+  WorkspaceContext,
+  WorkspaceSummary,
+} from "@/lib/types/organizations";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -75,4 +79,19 @@ export type SectionTabItem = {
   label: string;
   href: string;
   count: number | null;
+};
+
+/** A client navigation still in flight: where it is headed and the pathname it left. */
+export type PendingNavigation = {
+  pathname: string;
+  fromPathname: string;
+};
+
+/** Skeletons the shell paints the instant a navigation starts, keyed by destination pathname. */
+export type RouteSkeletons = Readonly<Partial<Record<string, ReactNode>>>;
+
+/** Input to buildWorkspaceRouteSkeletons. */
+export type BuildWorkspaceRouteSkeletonsInput = {
+  workspace: WorkspaceContext;
+  workspaces: readonly WorkspaceSummary[];
 };

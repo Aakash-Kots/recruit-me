@@ -46,3 +46,8 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
     ],
   },
 ];
+
+// Only reached when the router lands back where it started (a redirect home),
+// which never changes the pathname that normally ends a pending navigation.
+/** How long the shell shows a destination skeleton before giving the page back. */
+export const PENDING_NAVIGATION_TIMEOUT_MS = 15_000;

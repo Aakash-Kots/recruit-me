@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { usePendingPathname } from "@/hooks/use-pending-pathname";
 import { cn } from "@/lib/helpers/common/cn";
 import type { SectionTabItem } from "@/lib/types/app-shell";
+import { usePendingNavigationStore } from "@/stores/pending-navigation-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,10 +21,13 @@ type SectionTabsProps = {
 // /////////////////////////////////////////////
 
 // Each tab is its own route, so these are links rather than Radix tabs, and the
-// active one is whichever href is exactly the current path.
+// active one is whichever href is exactly the current path — or the one just
+// clicked, while the router is still fetching it.
 /** The underlined tab strip under a section's page header, one link per sub-route. */
 export function SectionTabs({ label, items }: SectionTabsProps) {
-  const pathname = usePathname();
+  const currentPathname = usePathname();
+  const pathname = usePendingPathname() ?? currentPathname;
+  const beginNavigation = usePendingNavigationStore((state) => state.begin);
 
   return (
     <nav aria-label={label} className="-mb-px flex gap-1 overflow-x-auto">
@@ -33,6 +38,7 @@ export function SectionTabs({ label, items }: SectionTabsProps) {
             key={item.href}
             href={item.href}
             aria-current={isActive ? "page" : undefined}
+            onNavigate={() => beginNavigation(item.href)}
             className={cn(
               "focus-visible:ring-ring/50 flex cursor-pointer items-center gap-2 rounded-t-sm border-b-2 px-3 pt-1 pb-2.5 text-sm whitespace-nowrap outline-none focus-visible:ring-[3px]",
               isActive

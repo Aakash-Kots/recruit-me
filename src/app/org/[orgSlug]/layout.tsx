@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
+import { buildWorkspaceRouteSkeletons } from "@/app/org/[orgSlug]/components/workspace-route-skeletons";
 import { SIDEBAR_STATE_COOKIE } from "@/lib/constants/app-shell";
 import { AppShellContext } from "@/lib/enums/app-shell";
 import { requireUserWithIntent } from "@/server/auth";
@@ -43,6 +44,7 @@ export default async function OrgLayout({ children, params }: OrgLayoutProps) {
       onboarding={onboarding}
       progress={progress}
       defaultOpen={cookieStore.get(SIDEBAR_STATE_COOKIE)?.value !== "false"}
+      routeSkeletons={buildWorkspaceRouteSkeletons({ workspace, workspaces })}
     >
       {children}
     </AppShell>
