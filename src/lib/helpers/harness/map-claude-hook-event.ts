@@ -24,6 +24,7 @@ import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { classifyClaudeTool } from "@/lib/helpers/workbench/classify-claude-tool";
 import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
+import { redactToolUseDetail } from "@/lib/helpers/harness/redact-tool-use-detail";
 import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text";
 import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
@@ -32,7 +33,6 @@ import type {
   AgentTranscriptEntryInput,
   ClaudeHookEvent,
   SessionEventInput,
-  ToolUseDetail,
   TruncatedText,
 } from "@/lib/schemas";
 import type { HarnessStopMetrics, MappedClaudeHookEvent } from "@/lib/types/harness";
@@ -91,39 +91,6 @@ function toToolOutput(raw: unknown): TruncatedText {
   if (raw === undefined || raw === null) return EMPTY_OUTPUT;
   const text = typeof raw === "string" ? raw : JSON.stringify(raw);
   return truncateToolOutput(redactSecrets(text));
-}
-
-// classifyClaudeTool caps every string; this redacts them too, since a tool's
-// input can carry a secret the same way a prompt can.
-function redactToolUseDetail(detail: ToolUseDetail): ToolUseDetail {
-  switch (detail.toolKind) {
-    case WorkbenchToolKind.FileEdit:
-      return {
-        ...detail,
-        path: redactSecrets(detail.path),
-        oldText: redactSecrets(detail.oldText),
-        newText: redactSecrets(detail.newText),
-      };
-    case WorkbenchToolKind.FileWrite:
-      return { ...detail, path: redactSecrets(detail.path) };
-    case WorkbenchToolKind.FileRead:
-      return { ...detail, path: redactSecrets(detail.path) };
-    case WorkbenchToolKind.Bash:
-      return {
-        ...detail,
-        command: redactSecrets(detail.command),
-        description:
-          detail.description === null ? null : redactSecrets(detail.description),
-      };
-    case WorkbenchToolKind.Search:
-      return {
-        ...detail,
-        pattern: redactSecrets(detail.pattern),
-        path: detail.path === null ? null : redactSecrets(detail.path),
-      };
-    case WorkbenchToolKind.Other:
-      return { ...detail, inputJson: redactSecrets(detail.inputJson) };
-  }
 }
 
 // Well-formed after the cut, since a slice can split a surrogate pair and the

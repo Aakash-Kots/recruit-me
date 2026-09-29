@@ -1,3 +1,9 @@
+import {
+  ClaudeTranscriptBlockType,
+  ClaudeTranscriptLineType,
+} from "@/lib/enums/harness";
+import { readClaudeTranscriptLines } from "@/lib/helpers/harness/read-claude-transcript-lines";
+import type { ClaudeTranscriptAssistantEntry } from "@/lib/types/harness";
 import { readTextFile } from "../runtime/read-text-file.ts";
 
 // /////////////////////////////////////////////
@@ -31,55 +37,23 @@ const NANO_USD_PER_USD = 1_000_000_000;
 /* Helpers */
 // /////////////////////////////////////////////
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function toCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.round(value)
-    : 0;
-}
-
-function isAssistantEntry(entry: Record<string, unknown>): boolean {
-  return entry.type === "assistant" || asRecord(entry.message)?.role === "assistant";
-}
-
-// Sums the usage Claude Code records per assistant message; a message without a
-// usage block contributes nothing rather than failing the whole read.
-function readUsage(entry: Record<string, unknown>): Usage {
-  const usage = asRecord(asRecord(entry.message)?.usage) ?? asRecord(entry.usage);
+// Cache reads and writes are input the model processed, so they count as input;
+// a message without a usage block contributes nothing rather than failing the read.
+function toTurnUsage(entry: ClaudeTranscriptAssistantEntry): Usage {
+  const usage = entry.usage;
   if (usage === null) return { inputTokens: 0, outputTokens: 0 };
   return {
     inputTokens:
-      toCount(usage.input_tokens) +
-      toCount(usage.cache_read_input_tokens) +
-      toCount(usage.cache_creation_input_tokens),
-    outputTokens: toCount(usage.output_tokens),
+      usage.inputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens,
+    outputTokens: usage.outputTokens,
   };
 }
 
-function readCostUsd(entry: Record<string, unknown>): number {
-  return typeof entry.costUSD === "number" && Number.isFinite(entry.costUSD)
-    ? entry.costUSD
-    : 0;
-}
-
-// Assistant text is either a plain string or an array of typed blocks; both
-// shapes are flattened to the concatenated text, and anything else is ignored.
-function readAssistantText(entry: Record<string, unknown>): string {
-  const content = asRecord(entry.message)?.content ?? entry.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((block) => {
-      const record = asRecord(block);
-      return record?.type === "text" && typeof record.text === "string"
-        ? record.text
-        : "";
-    })
+function readAssistantText(entry: ClaudeTranscriptAssistantEntry): string {
+  return entry.blocks
+    .map((block) =>
+      block.blockType === ClaudeTranscriptBlockType.Text ? block.text : "",
+    )
     .join("");
 }
 
@@ -98,30 +72,24 @@ export async function readTurnEnrichment(
     const transcript = await readTextFile(transcriptPath);
     if (transcript === null) return null;
 
-    const entries: Record<string, unknown>[] = [];
-    for (const raw of transcript.split("\n")) {
-      if (raw.trim() === "") continue;
-      // A concurrent writer can leave a half-written trailing line; skip it
-      // rather than discard an otherwise good turn's usage.
-      try {
-        const record = asRecord(JSON.parse(raw));
-        if (record !== null) entries.push(record);
-      } catch {
-        continue;
-      }
-    }
+    const entries = readClaudeTranscriptLines({ lines: transcript.split("\n") });
 
-    // The current turn is everything after the last user message; before the
+    // The current turn is everything after the last user line; before the
     // first prompt there is nothing to enrich.
     const lastUserIndex = entries.findLastIndex(
-      (entry) => entry.type === "user" || asRecord(entry.message)?.role === "user",
+      (entry) => entry.lineType === ClaudeTranscriptLineType.User,
     );
-    const turn = entries.slice(lastUserIndex + 1).filter(isAssistantEntry);
+    const turn = entries
+      .slice(lastUserIndex + 1)
+      .filter(
+        (entry): entry is ClaudeTranscriptAssistantEntry =>
+          entry.lineType === ClaudeTranscriptLineType.Assistant,
+      );
     if (turn.length === 0) return null;
 
     const usage = turn.reduce<Usage>(
       (acc, entry) => {
-        const next = readUsage(entry);
+        const next = toTurnUsage(entry);
         return {
           inputTokens: acc.inputTokens + next.inputTokens,
           outputTokens: acc.outputTokens + next.outputTokens,
@@ -129,7 +97,7 @@ export async function readTurnEnrichment(
       },
       { inputTokens: 0, outputTokens: 0 },
     );
-    const costUsd = turn.reduce((acc, entry) => acc + readCostUsd(entry), 0);
+    const costUsd = turn.reduce((acc, entry) => acc + entry.costUsd, 0);
 
     const intermediateTexts = turn
       .slice(0, -1)
