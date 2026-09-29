@@ -544,10 +544,16 @@ export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
   "failed",
 ]);
 
-export const companySourceKindEnum = pgEnum("company_source_kind", ["upload"]);
+export const companySourceKindEnum = pgEnum("company_source_kind", [
+  "upload",
+  "url",
+]);
 
 export const companySourceStatusEnum = pgEnum("company_source_status", [
   "idle",
+  "syncing",
+  "error",
+  "reauth_required",
 ]);
 
 export const companyDocumentStatusEnum = pgEnum("company_document_status", [
@@ -3135,7 +3141,10 @@ export const companySource = pgTable(
       .default(CompanySourceStatus.Idle),
     lastSyncedAt: timestamp("last_synced_at"),
     lastSyncError: text("last_sync_error"),
+    /** When the schedule next picks this source up; null for push sources and while reauth is required. Doubles as the in-flight lease. */
     nextSyncAt: timestamp("next_sync_at"),
+    /** Bumped on every cursor write; a continuation carries the version it expects, so a superseded chain no-ops. */
+    syncCursorVersion: integer("sync_cursor_version").notNull().default(0),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -3147,6 +3156,7 @@ export const companySource = pgTable(
   },
   (table) => [
     index("company_source_org_idx").on(table.organizationId),
+    index("company_source_next_sync_at_idx").on(table.nextSyncAt),
     // One upload source per workspace, created lazily by the first upload.
     uniqueIndex("company_source_org_upload_uq")
       .on(table.organizationId)
@@ -3192,6 +3202,10 @@ export const companyDocument = pgTable(
     documentType: companyDocumentTypeEnum("document_type").notNull(),
     extractFacts: boolean("extract_facts").notNull().default(true),
     sourceUpdatedAt: timestamp("source_updated_at").notNull(),
+    // A change signal, not the content's age: for a URL page it is when the current
+    // fingerprint was first seen, which says nothing about when the page was written.
+    /** The sourceUpdatedAt the last listing reported; a different value on the next listing means re-ingest. */
+    listedUpdatedAt: timestamp("listed_updated_at"),
     ingestStartedAt: timestamp("ingest_started_at"),
     parsedAt: timestamp("parsed_at"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
