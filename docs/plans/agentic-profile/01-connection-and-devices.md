@@ -145,7 +145,7 @@ All in `src/server/services/agentic-profile/`, one per file, throwing typed erro
    - `GET /me` with `Authorization: Bearer <deviceToken>` returns the device;
    - revoke the device on the page, and the same `GET /me` returns 401 `DEVICE_REVOKED`.
 
-   PR 3 repeats this through the CLI: `profile connect`, then `profile status` after the revoke.
+   PR 3a repeats this through the CLI: `profile connect`, then `profile status` after the revoke.
 
 ## Open questions
 

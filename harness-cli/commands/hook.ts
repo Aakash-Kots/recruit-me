@@ -7,9 +7,10 @@ import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event"
 import { claudeHookEventSchema, type ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics, MappedClaudeHookEvent } from "@/lib/types/harness";
 import { readConnection } from "../runtime/connection.ts";
+import { withFileLock } from "../runtime/file-lock.ts";
+import { assessmentPaths } from "../runtime/paths.ts";
 import { readStdin } from "../runtime/read-stdin.ts";
 import { flushSpool } from "../spool/flush-spool.ts";
-import { withSpoolLock } from "../spool/lock-spool.ts";
 import {
   appendSpoolLines,
   SpoolLineKind,
@@ -227,7 +228,8 @@ export async function runHook(assessmentId: string): Promise<void> {
 
   const transcriptPath = readStringField(raw, "transcript_path") ?? undefined;
 
-  await withSpoolLock(assessmentId, async () => {
+  const { lockFile } = assessmentPaths(assessmentId);
+  await withFileLock({ lockFile }, async () => {
     const receivedAt = new Date();
     const sessions = await readSessions(assessmentId);
     const enrichment =

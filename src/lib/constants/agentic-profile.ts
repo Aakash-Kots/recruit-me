@@ -107,3 +107,28 @@ export const AGENTIC_RECORD_LABEL_MAX_CHARS = 256;
 
 /** The most input keys a condensed record lists for an unclassified tool call. */
 export const AGENTIC_TOOL_INPUT_SHAPE_MAX_KEYS = 64;
+
+// A backfill range is at most 5 MB of source, which condenses to far less; the
+// limit applies after decompression, since the CLI sends ranges gzipped.
+/** The largest condensed range body the ingest route accepts, decompressed. */
+export const AGENTIC_RANGE_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+
+/** The most transcript bytes the CLI reads for one range. */
+export const AGENTIC_RANGE_READ_CAP_BYTES = 5 * 1024 * 1024;
+
+// A pasted image is base64 on one transcript line; past this the CLI skips the
+// line rather than buffer it, so the offset can never stick.
+/** The longest single transcript line the CLI reads whole to condense it. */
+export const AGENTIC_MAX_LINE_BYTES = 64 * 1024 * 1024;
+
+/** The longest project key, display name or git remote a device may announce. */
+export const AGENTIC_PROJECT_FIELD_MAX_CHARS = 512;
+
+// Claude Code deletes transcripts after 30 days by default; a year keeps a
+// pending project's history on disk while the candidate decides.
+/** The `cleanupPeriodDays` `kismet profile connect` offers to set. */
+export const AGENTIC_CLEANUP_PERIOD_DAYS = 365;
+
+// Followed by the SHA-256 of the repo root, so the root itself never leaves the machine.
+/** The project-key prefix for a repository with no git remote. */
+export const AGENTIC_LOCAL_PROJECT_KEY_PREFIX = "local:";

@@ -1,6 +1,10 @@
 import { runConnect } from "./commands/connect.ts";
 import { runDisconnect } from "./commands/disconnect.ts";
 import { runHook } from "./commands/hook.ts";
+import { runProfileConnect } from "./commands/profile/connect.ts";
+import { runProfileDisconnect } from "./commands/profile/disconnect.ts";
+import { runProfileStatus } from "./commands/profile/status.ts";
+import { runProfileSync } from "./commands/profile/sync.ts";
 import { runStatus } from "./commands/status.ts";
 
 // /////////////////////////////////////////////
@@ -11,6 +15,15 @@ import { runStatus } from "./commands/status.ts";
 enum HarnessCommand {
   Connect = "connect",
   Hook = "hook",
+  Status = "status",
+  Disconnect = "disconnect",
+  Profile = "profile",
+}
+
+/** The `profile` subcommands, dispatched on the second positional argument. */
+enum ProfileCommand {
+  Connect = "connect",
+  Sync = "sync",
   Status = "status",
   Disconnect = "disconnect",
 }
@@ -24,6 +37,24 @@ type ParsedArgs = {
   positionals: string[];
   flags: Record<string, string>;
 };
+
+/** A `profile` invocation: its subcommand, the positional after it, and every flag. */
+type ProfileCommandInput = {
+  subcommand: string | undefined;
+  token: string | undefined;
+  flags: Record<string, string>;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// The token comes before any flag: a bare flag takes the next token as its value.
+const USAGE = [
+  "Usage: kismet <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
+  "       kismet profile connect <token> [--api <origin>] [--keep-history]",
+  "       kismet profile <sync [--choose]|status|disconnect>",
+].join("\n");
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -57,6 +88,30 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
   return { positionals, flags };
 }
 
+async function runProfileCommand({
+  subcommand,
+  token,
+  flags,
+}: ProfileCommandInput): Promise<number> {
+  switch (subcommand) {
+    case ProfileCommand.Connect:
+      return runProfileConnect({
+        token,
+        apiOrigin: flags.api,
+        keepHistory: flags["keep-history"] !== undefined,
+      });
+    case ProfileCommand.Sync:
+      return runProfileSync({ choose: flags.choose !== undefined });
+    case ProfileCommand.Status:
+      return runProfileStatus();
+    case ProfileCommand.Disconnect:
+      return runProfileDisconnect();
+    default:
+      console.error(USAGE);
+      return 1;
+  }
+}
+
 // /////////////////////////////////////////////
 /* Entrypoint */
 // /////////////////////////////////////////////
@@ -84,10 +139,10 @@ async function main(): Promise<number> {
       return runStatus({ assessmentId: flags.assessment || undefined });
     case HarnessCommand.Disconnect:
       return runDisconnect({ assessmentId: flags.assessment || undefined });
+    case HarnessCommand.Profile:
+      return runProfileCommand({ subcommand: rest[0], token: rest[1], flags });
     default:
-      console.error(
-        "Usage: kismet <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
-      );
+      console.error(USAGE);
       return 1;
   }
 }

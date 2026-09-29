@@ -143,7 +143,20 @@ const SEED_PROJECTS: SeedProject[] = [
   {
     repo: "payments-api",
     displayName: "kismet-seed/payments-api",
+    // Pending projects were only announced: their transcripts wait on the machine until Keep.
     status: AgenticCaptureProjectStatus.Pending,
+    sessions: [],
+  },
+  {
+    repo: "infra-scripts",
+    displayName: "kismet-seed/infra-scripts",
+    status: AgenticCaptureProjectStatus.Pending,
+    sessions: [],
+  },
+  {
+    repo: "web-dashboard",
+    displayName: "kismet-seed/web-dashboard",
+    status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
         daysAgo: 0,
@@ -159,27 +172,6 @@ const SEED_PROJECTS: SeedProject[] = [
         device: 0,
         hasSubAgent: false,
       },
-    ],
-  },
-  {
-    repo: "infra-scripts",
-    displayName: "kismet-seed/infra-scripts",
-    status: AgenticCaptureProjectStatus.Pending,
-    sessions: [
-      {
-        daysAgo: 3,
-        promptCount: 4,
-        source: AgenticCaptureSessionSource.Live,
-        device: 1,
-        hasSubAgent: false,
-      },
-    ],
-  },
-  {
-    repo: "web-dashboard",
-    displayName: "kismet-seed/web-dashboard",
-    status: AgenticCaptureProjectStatus.Included,
-    sessions: [
       {
         daysAgo: 2,
         promptCount: 18,
@@ -222,6 +214,13 @@ const SEED_PROJECTS: SeedProject[] = [
     displayName: "kismet-seed/cli-tools",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
+      {
+        daysAgo: 3,
+        promptCount: 4,
+        source: AgenticCaptureSessionSource.Live,
+        device: 1,
+        hasSubAgent: false,
+      },
       {
         daysAgo: 9,
         promptCount: 6,

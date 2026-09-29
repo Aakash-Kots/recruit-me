@@ -102,3 +102,25 @@ export type AgenticDisplayPath = {
   path: string;
   sensitive: boolean;
 };
+
+/** What announcing a project returns: its status now, which is how a device learns of a decision made on the page. */
+export type AgenticProjectAnnouncementAck = {
+  status: AgenticCaptureProjectStatus;
+};
+
+/** How far into its source transcript the server holds a session; the device resumes from here. */
+export type AgenticRangeAck = {
+  acknowledgedOffset: number;
+};
+
+/** What one range adds to its session row: counts to sum, and the latest version, model and event times. */
+export type CondensedRecordsSummary = {
+  recordCount: number;
+  promptCount: number;
+  toolUseCount: number;
+  /** Null when no record in the range names one. */
+  claudeVersion: string | null;
+  model: string | null;
+  firstEventAt: Date | null;
+  lastEventAt: Date | null;
+};

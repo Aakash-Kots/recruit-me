@@ -113,6 +113,10 @@ function ConsentStep({ isMinting, onGenerate }: ConsentStepProps) {
         Shell commands can mention internal hostnames or URLs. Exclude any
         project you&apos;re not comfortable with.
       </p>
+      <p className="text-muted-foreground text-sm text-pretty">
+        A repository you open for the first time only sends its name, so you
+        can choose here. Nothing from it uploads until you press Keep.
+      </p>
       <div className="flex items-start gap-3">
         <Checkbox
           id={checkboxId}
