@@ -192,9 +192,9 @@ describe("listAssessmentEvalTiles", () => {
 });
 
 describe("buildOrgAssessmentEvalRoute", () => {
-  test("opens the eval's sheet on the detail page", () => {
+  test("links to the detail page open on the eval's tab", () => {
     expect(
       buildOrgAssessmentEvalRoute({ slug: "acme", assessmentId: "a1", eval: AssessmentEval.AiCollaboration }),
-    ).toBe(`/org/acme/assessments/a1?section=evals&eval=ai_collaboration`);
+    ).toBe(`/org/acme/assessments/a1?eval=ai_collaboration`);
   });
 });

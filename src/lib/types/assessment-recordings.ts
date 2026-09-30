@@ -193,6 +193,9 @@ export type SweptOrphanedRecordingFootage = {
 /** Moves a recording player's playhead to an instant, in epoch milliseconds. */
 export type RecordingSeek = (atMs: number) => void;
 
+/** Shows the recording at a moment an eval saw on screen. */
+export type RecordingMomentJump = (at: Date) => void;
+
 /** A labelled instant the player pins to its timeline. */
 export type RecordingMarker = {
   kind: RecordingMarkerKind;

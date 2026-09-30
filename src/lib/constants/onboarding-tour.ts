@@ -1,4 +1,4 @@
-import { TourPlacement } from "@/lib/enums/guided-tour";
+import { GuidedTourAdvance, TourPlacement } from "@/lib/enums/guided-tour";
 import {
   TourCondition,
   TourStep,
@@ -6,6 +6,7 @@ import {
   UserPrimaryIntent,
   WorkspaceMilestone,
 } from "@/lib/enums/onboarding";
+import type { GuidedTourStep } from "@/lib/types/guided-tour";
 import type { TourStepDefinition } from "@/lib/types/onboarding";
 
 // /////////////////////////////////////////////
@@ -147,5 +148,68 @@ export const ONBOARDING_TOUR_STEPS: readonly TourStepDefinition[] = [
         body: "You'll need it to accept an assessment.",
       },
     ],
+  },
+];
+
+// Steps 3 on spotlight the inspector the tile click opens, first whole, then
+// part by part; each waits for its target, and one that never shows (a
+// scorecard with no dimensions) is skipped.
+/** The first-visit walk through an assessment: the page, one eval tile, then the report it opens. */
+export const EVAL_REVIEW_TOUR_STEPS: readonly GuidedTourStep[] = [
+  {
+    selector: `[data-tour="${TourTarget.AssessmentOverview}"]`,
+    placement: TourPlacement.Left,
+    advance: GuidedTourAdvance.Next,
+    title: "Everything about this attempt",
+    body: "How each eval scored the work, then what they delivered, their recording and follow-up.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalTile}"]`,
+    placement: TourPlacement.BottomStart,
+    advance: GuidedTourAdvance.TargetClick,
+    title: "Open an eval",
+    body: "Each tile is one eval's verdict on the work. Click this one to read its full report.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalReportColumn}"]`,
+    placement: TourPlacement.RightCentred,
+    advance: GuidedTourAdvance.Next,
+    title: "The full report",
+    body: "One eval's whole read of the work: its verdict, scores and findings, beside the evidence they cite.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalReportVerdict}"]`,
+    placement: TourPlacement.Right,
+    advance: GuidedTourAdvance.Next,
+    title: "The verdict",
+    body: "The level it gave, the one-line reason, and how much of the work it actually saw. An amber note means it only saw part.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalReportScorecard}"]`,
+    placement: TourPlacement.Right,
+    advance: GuidedTourAdvance.Next,
+    title: "Scored dimension by dimension",
+    body: "Each rubric dimension gets its own level. Open a row for the full reasoning and its evidence.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalReportConcerns}"]`,
+    placement: TourPlacement.Right,
+    advance: GuidedTourAdvance.Next,
+    title: "What to go and check",
+    body: "Concerns come first, weakest at the top, then strengths. Each cites the code, prompt or moment it rests on.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalEvidencePane}"]`,
+    placement: TourPlacement.Left,
+    advance: GuidedTourAdvance.Next,
+    title: "The evidence",
+    body: "Click any citation chip and it opens here in full: the code, the prompt, or the recording at that moment.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.EvalInspectorTabs}"]`,
+    placement: TourPlacement.Bottom,
+    advance: GuidedTourAdvance.Next,
+    title: "Move between evals",
+    body: "Switch reports here, or press J and K. Close to get back to the page.",
   },
 ];

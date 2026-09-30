@@ -3,6 +3,7 @@ import {
   CODE_REVIEW_SCOPE_DIFF_PATH,
   CODE_REVIEW_UNTRUSTED_REPO_LINE,
 } from "@/lib/constants/code-review";
+import { CODE_QUALITY_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import { CodeQualityDimension } from "@/lib/enums/assessment-evals";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
 
@@ -24,7 +25,7 @@ const INPUT = {
 describe("buildCodeReviewAgentPrompt", () => {
   test("puts the contract version, every dimension and the untrusted line in the system prompt", () => {
     const { system } = buildCodeReviewAgentPrompt(INPUT);
-    expect(system).toContain("evaluation contract v2");
+    expect(system).toContain(`evaluation contract v${CODE_QUALITY_PROMPT_VERSION}`);
     for (const key of Object.values(CodeQualityDimension)) expect(system).toContain(`key: ${key}`);
     expect(system).toContain(CODE_REVIEW_UNTRUSTED_REPO_LINE);
     expect(system).toContain(INPUT.baselineSha);

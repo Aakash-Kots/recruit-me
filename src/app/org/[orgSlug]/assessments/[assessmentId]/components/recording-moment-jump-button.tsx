@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "@phosphor-icons/react";
-import { useAssessmentDetailUrlState } from "@/hooks/use-assessment-detail-url-state";
+import { useRecordingMomentJump } from "@/hooks/use-recording-moment-jump";
 import { ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE } from "@/lib/constants/assessment-recordings";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -25,12 +25,12 @@ type RecordingMomentJumpButtonProps = {
 // /////////////////////////////////////////////
 
 // A disabled button swallows pointer events, so the span is what the tooltip hangs on.
-/** Opens the Recording sheet a few seconds before a moment an eval saw on screen. */
+/** Plays the recording from a few seconds before a moment an eval saw on screen. */
 export function RecordingMomentJumpButton({
   at,
   isFootageDeleted,
 }: RecordingMomentJumpButtonProps) {
-  const { showRecordingAt } = useAssessmentDetailUrlState();
+  const jumpToMoment = useRecordingMomentJump();
 
   if (isFootageDeleted) {
     return (
@@ -53,7 +53,7 @@ export function RecordingMomentJumpButton({
       type="button"
       variant="ghost"
       size="sm"
-      onClick={() => showRecordingAt(at)}
+      onClick={() => jumpToMoment(at)}
       className="shrink-0 cursor-pointer"
     >
       Jump

@@ -1,27 +1,20 @@
+import { Path } from "@phosphor-icons/react/ssr";
 import type { ReactNode } from "react";
 import { AssessmentAnswerCardReveal } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-answer-card-reveal";
 import {
   AssessmentDeliveredCard,
   AssessmentDeliveredDetail,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
-import { AssessmentEvalBand } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-band";
-import { AssessmentEvalDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-eval-detail";
 import { AssessmentFollowUpDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-follow-up-detail";
 import { AssessmentFollowUpCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-follow-up-section";
-import { EvalRerunProvider } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
-import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
 import { AssessmentRecordingDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-detail";
 import { AssessmentRecordingCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-section";
-import { AssessmentEvidenceTabs } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-evidence-tabs";
 import { AssessmentSectionSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-section-sheet";
 import {
   AssessmentWorkingWithAiCard,
   AssessmentWorkingWithAiDetail,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-working-with-ai-section";
-import {
-  ASSESSMENT_EVIDENCE_SECTION_ID,
-  ASSESSMENT_LIVE_STATUSES,
-} from "@/lib/constants/assessments";
+import { ASSESSMENT_LIVE_STATUSES } from "@/lib/constants/assessments";
 import { RECORDING_MARKER_KIND_LABELS } from "@/lib/constants/assessment-recordings";
 import {
   AssessmentRecordingKind,
@@ -30,9 +23,6 @@ import {
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
-  AssessmentEvidenceTab,
-  AssessmentView,
-  DashboardAudience,
 } from "@/lib/enums/assessments";
 import { describeFollowUp } from "@/lib/helpers/assessment-follow-ups/describe-follow-up";
 import { buildRecordingMarkers } from "@/lib/helpers/assessment-recordings/build-recording-markers";
@@ -44,9 +34,7 @@ import { describeDelivery } from "@/lib/helpers/assessments/describe-delivery";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-assessment-detail-sections";
 import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available-workbench";
-import { buildOrgAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import { clipActivitySnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
-import type { AssessmentEvalBoard } from "@/lib/types/assessment-evals";
 import type { FollowUpReview } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentRecordingPlayback,
@@ -58,33 +46,21 @@ import type {
   AssessmentPullRequestView,
   AssessmentSubmittedCommitView,
 } from "@/lib/types/assessments";
-import type { RoleAssessmentDetail } from "@/lib/types/roles";
 import type { AvailableWorkbenchDisclosure } from "@/lib/types/workbench";
-import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
-import { MarkdownContent } from "@/shared-components/markdown-content";
-import { WorkbenchCoverageNote } from "@/shared-components/workbench-coverage-note";
-import { WorkbenchMetricsPanel } from "@/shared-components/workbench-metrics-panel";
-import { WorkbenchPromptTimeline } from "@/shared-components/workbench-prompt-timeline";
-import { WorkbenchTerminalCommandLog } from "@/shared-components/workbench-terminal-command-log";
-import { WorkbenchTranscriptViewer } from "@/shared-components/workbench-transcript-viewer";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type AssessmentDetailBodyProps = {
-  orgSlug: string;
   organizationId: string;
   detail: AssessmentBusinessDetail;
   dashboardPromise: Promise<AssessmentDashboard>;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
-  roleAssessmentPromise: Promise<RoleAssessmentDetail>;
-  evalsPromise: Promise<AssessmentEvalBoard>;
   recordingPromise: Promise<AssessmentRecordingPlayback | null>;
   countedCommitsPromise: Promise<RecordingCommitView[]>;
   followUpReviewPromise: Promise<FollowUpReview | null>;
   followUpRecordingPromise: Promise<AssessmentRecordingPlayback | null>;
-  isManager: boolean;
 };
 
 type RecordingEntryInput = {
@@ -104,30 +80,13 @@ type FollowUpEntryInput = {
   now: Date;
 };
 
-type EvidenceSectionProps = {
-  orgSlug: string;
-  organizationId: string;
-  detail: AssessmentBusinessDetail;
-  dashboard: AssessmentDashboard;
-  workbench: AvailableWorkbenchDisclosure | null;
-  roleAssessment: RoleAssessmentDetail;
-};
-
 /** One answer card on the board, with the detail its sheet opens onto, if any. */
 type AnswerBoardEntry = {
   section: Exclude<AssessmentDetailSection, AssessmentDetailSection.Evals>;
   card: ReactNode;
   detail: ReactNode | null;
-};
-
-type BriefPanelProps = {
-  issuedVersion: number;
-  roleAssessment: RoleAssessmentDetail;
-};
-
-type SignalsPanelProps = {
-  dashboard: AssessmentDashboard;
-  workbench: AvailableWorkbenchDisclosure | null;
+  /** The card has nothing to show yet, or never will, so it sits in a slim row below the rest. */
+  isPending: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -170,6 +129,7 @@ function buildRecordingEntry({
 
   return {
     section: AssessmentDetailSection.Recording,
+    isPending: reading.variant === AssessmentAnswerCardVariant.Pending,
     card: (
       <AssessmentRecordingCard
         reading={reading}
@@ -216,6 +176,7 @@ function buildFollowUpEntry({
 
   return {
     section: AssessmentDetailSection.FollowUp,
+    isPending: reading.variant === AssessmentAnswerCardVariant.Pending,
     card: (
       <AssessmentFollowUpCard
         reading={reading}
@@ -242,151 +203,25 @@ function buildFollowUpEntry({
 }
 
 // /////////////////////////////////////////////
-/* Sub-components */
-// /////////////////////////////////////////////
-
-// Only the current text of an assessment is stored, so one edited after issue shows
-// its current prose; the note says so rather than letting it pass as what was sent.
-function BriefPanel({ issuedVersion, roleAssessment }: BriefPanelProps) {
-  return (
-    <div className="flex flex-col gap-3">
-      {roleAssessment.roleAssessment.version === issuedVersion ? null : (
-        <p className="text-muted-foreground text-xs">
-          Issued at v{issuedVersion}; this is the current text, v
-          {roleAssessment.roleAssessment.version}.
-        </p>
-      )}
-      <div className="max-w-prose">
-        <MarkdownContent content={roleAssessment.body} />
-      </div>
-    </div>
-  );
-}
-
-function SignalsPanel({ dashboard, workbench }: SignalsPanelProps) {
-  return (
-    <>
-      {workbench === null ? null : (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-muted-foreground text-xs">Workbench</h3>
-          <WorkbenchMetricsPanel metrics={workbench.metrics} />
-          <WorkbenchCoverageNote coverage={workbench.coverage} />
-        </div>
-      )}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-muted-foreground text-xs">Repository</h3>
-        <AssessmentMetricTiles metrics={dashboard.metrics} />
-      </div>
-    </>
-  );
-}
-
-// Each tab appears only when its source has something in it, so a V1 or
-// untouched assessment shows the brief and the repository numbers alone.
-function EvidenceSection({
-  orgSlug,
-  organizationId,
-  detail,
-  dashboard,
-  workbench,
-  roleAssessment,
-}: EvidenceSectionProps) {
-  const workbenchPanels =
-    workbench === null
-      ? []
-      : [
-          workbench.sessions.length === 0
-            ? null
-            : {
-                tab: AssessmentEvidenceTab.Transcripts,
-                count: workbench.sessions.length,
-                content: (
-                  <WorkbenchTranscriptViewer
-                    audience={DashboardAudience.Business}
-                    organizationId={organizationId}
-                    assessmentId={detail.id}
-                    sessions={workbench.sessions}
-                  />
-                ),
-              },
-          workbench.prompts.length === 0
-            ? null
-            : {
-                tab: AssessmentEvidenceTab.Prompts,
-                count: workbench.prompts.length,
-                content: (
-                  <WorkbenchPromptTimeline prompts={workbench.prompts} />
-                ),
-              },
-          workbench.metrics.terminalCommandCount === 0
-            ? null
-            : {
-                tab: AssessmentEvidenceTab.Terminal,
-                count: workbench.metrics.terminalCommandCount,
-                content: (
-                  <WorkbenchTerminalCommandLog
-                    audience={DashboardAudience.Business}
-                    organizationId={organizationId}
-                    assessmentId={detail.id}
-                  />
-                ),
-              },
-        ].filter((panel) => panel !== null);
-
-  return (
-    <AssessmentEvidenceTabs
-      panels={[
-        ...workbenchPanels,
-        {
-          tab: AssessmentEvidenceTab.Brief,
-          content: (
-            <BriefPanel issuedVersion={detail.roleAssessmentVersion} roleAssessment={roleAssessment} />
-          ),
-        },
-        {
-          tab: AssessmentEvidenceTab.Signals,
-          content: <SignalsPanel dashboard={dashboard} workbench={workbench} />,
-        },
-      ]}
-      eventsHref={
-        isInstrumentedEnvironment(detail.environment)
-          ? buildOrgAssessmentRoute({
-              slug: orgSlug,
-              assessmentId: detail.id,
-              view: AssessmentView.Events,
-            })
-          : null
-      }
-    />
-  );
-}
-
-// /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Every read resolves before anything renders, so the cards, their sheets and the
-// evidence below all answer from the same snapshot.
-/** The detail page below its header: the answer board, then the raw evidence behind it. */
+// Every read resolves before anything renders, so the cards and their sheets
+// answer from the same snapshot.
+/** The answer board below the eval tiles: what was delivered, how, and on camera, each opening a sheet. */
 export async function AssessmentDetailBody({
-  orgSlug,
   organizationId,
   detail,
   dashboardPromise,
   pullRequestsPromise,
-  roleAssessmentPromise,
-  evalsPromise,
   recordingPromise,
   countedCommitsPromise,
   followUpReviewPromise,
   followUpRecordingPromise,
-  isManager,
 }: AssessmentDetailBodyProps) {
   const [
     dashboard,
     pullRequests,
-    roleAssessment,
-    evalBoard,
     recording,
     countedCommits,
     followUpReview,
@@ -394,8 +229,6 @@ export async function AssessmentDetailBody({
   ] = await Promise.all([
     dashboardPromise,
     pullRequestsPromise,
-    roleAssessmentPromise,
-    evalsPromise,
     recordingPromise,
     countedCommitsPromise,
     followUpReviewPromise,
@@ -446,6 +279,7 @@ export async function AssessmentDetailBody({
   const entries: AnswerBoardEntry[] = [
     {
       section: AssessmentDetailSection.Delivered,
+      isPending: false,
       card: (
         <AssessmentDeliveredCard
           delivery={describeDelivery({
@@ -473,6 +307,7 @@ export async function AssessmentDetailBody({
       ? ([
           {
             section: AssessmentDetailSection.WorkingWithAi,
+            isPending: agentWorkbench === null,
             card: (
               <AssessmentWorkingWithAiCard
                 workbench={agentWorkbench}
@@ -513,79 +348,57 @@ export async function AssessmentDetailBody({
         ]
       : []),
   ];
+  // Pending cards leave the grid, so a card with nothing to say never stretches
+  // to the height of the full card beside it.
+  const contentEntries = entries.filter((entry) => !entry.isPending);
+  const pendingEntries = entries.filter((entry) => entry.isPending);
+
   return (
-    <EvalRerunProvider organizationId={organizationId} assessmentId={detail.id}>
-      <div className="flex flex-col gap-10">
-        <AssessmentEvalBand
-          status={detail.status}
-          board={evalBoard}
-          isManager={isManager}
-        />
-        <div className="grid gap-4 lg:grid-cols-2">
-          {entries.map((entry, position) => (
+    <section
+      aria-labelledby="assessment-attempt-heading"
+      className="flex flex-col gap-3"
+    >
+      <h2
+        id="assessment-attempt-heading"
+        className="flex items-center gap-2 text-sm font-medium"
+      >
+        <Path aria-hidden className="text-muted-foreground size-4 shrink-0" />
+        The attempt
+      </h2>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {contentEntries.map((entry, position) => (
+          <AssessmentAnswerCardReveal
+            key={entry.section}
+            position={position}
+            isFullWidth={
+              position === contentEntries.length - 1 &&
+              contentEntries.length % 2 === 1
+            }
+          >
+            {entry.card}
+          </AssessmentAnswerCardReveal>
+        ))}
+      </div>
+      {pendingEntries.length === 0 ? null : (
+        <div className="grid gap-2 lg:grid-cols-2">
+          {pendingEntries.map((entry, position) => (
             <AssessmentAnswerCardReveal
               key={entry.section}
-              position={position}
-              isFullWidth={
-                position === entries.length - 1 && entries.length % 2 === 1
-              }
+              position={contentEntries.length + position}
+              isFullWidth={false}
             >
               {entry.card}
             </AssessmentAnswerCardReveal>
           ))}
         </div>
-        <section
-          id={ASSESSMENT_EVIDENCE_SECTION_ID}
-          aria-labelledby={`${ASSESSMENT_EVIDENCE_SECTION_ID}-heading`}
-          className="flex scroll-mt-20 flex-col gap-4"
-        >
-          <div className="flex flex-col gap-1">
-            <h2
-              id={`${ASSESSMENT_EVIDENCE_SECTION_ID}-heading`}
-              className="text-base font-semibold"
-            >
-              Evidence
-            </h2>
-            <p className="text-muted-foreground text-sm text-pretty">
-              The raw record behind the cards, one source per tab.
-            </p>
-          </div>
-          <EvidenceSection
-            orgSlug={orgSlug}
-            organizationId={organizationId}
-            detail={detail}
-            dashboard={dashboard}
-            workbench={workbench}
-            roleAssessment={roleAssessment}
-          />
-        </section>
-        <AssessmentSectionSheet
-          panels={[
-            ...entries.flatMap((entry) =>
-              entry.detail === null
-                ? []
-                : [{ section: entry.section, content: entry.detail }],
-            ),
-            ...evalBoard.evals.map((view) => ({
-              section: AssessmentDetailSection.Evals,
-              eval: view.eval,
-              content: (
-                <QueueableEval
-                  view={view}
-                  isManager={isManager}
-                  render={(shown) => (
-                    <AssessmentEvalDetail
-                      view={shown}
-                      detail={detail}
-                      isManager={isManager}
-                    />
-                  )}
-                />
-              ),
-            })),
-          ]}
-        />
-      </div>
-    </EvalRerunProvider>
+      )}
+      <AssessmentSectionSheet
+        panels={entries.flatMap((entry) =>
+          entry.detail === null
+            ? []
+            : [{ section: entry.section, content: entry.detail }],
+        )}
+      />
+    </section>
   );
 }

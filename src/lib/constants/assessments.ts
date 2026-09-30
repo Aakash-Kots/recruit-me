@@ -2,7 +2,6 @@ import {
   AssessmentDetailSection,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
-  AssessmentEvidenceTab,
   AssessmentFormat,
   AssessmentProvisioningStep,
   AssessmentSetupStep,
@@ -857,16 +856,13 @@ export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<
   [AssessmentDetailSection.Evals]: "Evals",
 };
 
-/** The search param holding the open evidence tab; absent means the first one. */
-export const ASSESSMENT_EVIDENCE_TAB_PARAM = "tab";
-
 /** The search param holding the overview section open in the side sheet; absent means none. */
 export const ASSESSMENT_DETAIL_SECTION_PARAM = "section";
 
-/** The search param holding the eval whose sheet is open, read only beside the evals section. */
+/** The search param naming the eval whose report tab the detail page shows; absent means code quality. */
 export const ASSESSMENT_EVAL_PARAM = "eval";
 
-/** The search param naming the instant the Recording sheet opens at, as an ISO timestamp. */
+/** The search param naming the instant a recording opens at, as an ISO timestamp. */
 export const ASSESSMENT_RECORDING_AT_PARAM = "at";
 
 /** How long each answer card waits after the one before it as the overview loads. */
@@ -874,24 +870,6 @@ export const ASSESSMENT_ANSWER_CARD_ENTRANCE_STEP_SECONDS = 0.07;
 
 /** How long each section of a brief's Insights tab waits after the one before it as the tab loads. */
 export const BRIEF_INSIGHTS_ENTRANCE_STEP_SECONDS = 0.06;
-
-/** The id of the evidence section below the answer cards, so a link can land on it. */
-export const ASSESSMENT_EVIDENCE_SECTION_ID = "evidence";
-
-/** How many frames a link into the evidence waits for its target row to render before giving up. */
-export const ASSESSMENT_EVIDENCE_ANCHOR_WAIT_FRAMES = 30;
-
-/** Display copy for each tab of the raw-evidence box. */
-export const ASSESSMENT_EVIDENCE_TAB_LABELS: Record<
-  AssessmentEvidenceTab,
-  string
-> = {
-  [AssessmentEvidenceTab.Transcripts]: "Transcripts",
-  [AssessmentEvidenceTab.Prompts]: "Prompts",
-  [AssessmentEvidenceTab.Terminal]: "Terminal",
-  [AssessmentEvidenceTab.Brief]: "Brief",
-  [AssessmentEvidenceTab.Signals]: "All signals",
-};
 
 /** What the start of each kind of time bar is labelled. */
 export const ASSESSMENT_TIME_WINDOW_START_LABELS: Record<

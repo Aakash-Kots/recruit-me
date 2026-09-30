@@ -10,6 +10,7 @@ This file is the repo-wide briefing for coding agents. Keep it short: only rules
 
 - **Runtime/package manager**: Bun. Always use `bun`, never `npm` or `yarn`.
 - **Framework**: Next.js 16 App Router + React 19 + TypeScript strict (`noUncheckedIndexedAccess`).
+- **Formatting / linting**: Biome formats (`biome.json`, formatter only); ESLint lints. No Prettier.
 - **UI**: Tailwind v4 + shadcn/ui (New York, Neutral, CSS vars).
 - **PDFs**: `@react-pdf/renderer` writes them on the server; `react-pdf` + `pdfjs-dist` read them in the browser. Confusable names, unrelated libraries. `pdfjs-dist` is pinned to react-pdf's exact dependency version — a worker/API mismatch is a hard runtime error.
 - **Backend**: Drizzle ORM + Supabase Postgres, Supabase Storage, Better Auth, Redis, Inngest, Hono API.
@@ -39,6 +40,8 @@ bun run inngest:dev  # Inngest dev server, pointed at the Hono handler
 bun run test         # unit tests (Vitest, single run)
 bun run test:watch   # unit tests in watch mode
 bun run lint         # ESLint
+bun run format       # Biome: format the whole repo in place
+bun run format:check # Biome: report unformatted files, write nothing
 bun run typecheck    # tsc --noEmit
 ```
 
@@ -48,6 +51,10 @@ pdf.js fetches them by URL at runtime, so a checkout without `bun install` rende
 
 `bun run all` scans for free ports (frontend from 3000, Hono at frontend+1000, Inngest from 8288)
 so several worktrees can run stacks at once. Set `PORT` to pin the frontend port.
+
+Most of the repo predates Biome and is unformatted. Format only the files you touch
+(`bunx biome format --write <files>`) — never run `bun run format` unasked; a repo-wide
+reformat is its own PR.
 
 ### Critical Warnings
 
@@ -115,7 +122,7 @@ scripts/db/                 drizzle generate/migrate wrappers
 - **Use discriminated union props for distinct modes**.
 - **Optimistic updates by default** — `useOptimisticAction` on the client, `refreshRouter: true` on the action; never wait on the round trip to move the UI. See `.claude/rules/components.md`.
 - **Decompose large components into named sub-components**.
-- **Tours use `GuidedTour`** — never `react-joyride` directly. See `.claude/rules/components.md` → Guided Tours.
+- **Tours use `GuidedTour`** — never `driver.js` directly. See `.claude/rules/components.md` → Guided Tours.
 - **Every page gets a page-shaped `loading.tsx` skeleton** — navigation paints instantly, never blank; a parent's skeleton must not cover its child routes. See `.claude/rules/components.md` → Page Loading Skeletons.
 
 ---

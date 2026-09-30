@@ -1,11 +1,11 @@
 ---
 name: rm-check-branch
-description: Run ESLint and TypeScript type-checking scoped only to files changed on the current branch vs. the base branch (main). Much faster than full-repo checks. Use after implementing a feature or making code changes to catch lint/type errors before opening a PR.
+description: Run Biome format checks, ESLint, and TypeScript type-checking scoped only to files changed on the current branch vs. the base branch (main). Much faster than full-repo checks. Use after implementing a feature or making code changes to catch lint/type errors before opening a PR.
 ---
 
-# Branch-Scoped Lint + Typecheck
+# Branch-Scoped Format + Lint + Typecheck
 
-Runs ESLint and `tsc` only against files changed on this branch versus `main`, rather than the entire repo. Errors in unchanged files are ignored.
+Runs Biome's format check, ESLint and `tsc` only against files changed on this branch versus `main`, rather than the entire repo. Errors in unchanged files are ignored.
 
 ## Full runnable script
 
@@ -20,6 +20,11 @@ fi
 
 echo "Changed files vs $BASE:"
 echo "$CHANGED"
+
+# --- Biome ---
+echo ""
+echo "=== Biome format ==="
+echo "$CHANGED" | tr '\n' '\0' | xargs -0 bunx biome format --no-errors-on-unmatched || true
 
 # --- ESLint ---
 LINT_FILES=$(echo "$CHANGED" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs)$' || true)
@@ -56,6 +61,7 @@ fi
 ## Usage notes
 
 - Default base is `main`. To diff against a different base: `/rm-check-branch <base>`.
+- Biome reports files that need formatting; fix them with `bunx biome format --write <files>`. `--no-errors-on-unmatched` skips files Biome doesn't handle (Markdown, SQL).
 - `--diff-filter=ACMR` excludes deleted files (they can't be linted or type-checked).
 - `tsc` must type-check the whole project to resolve cross-file types, but only errors referencing changed files are surfaced.
 - The grep pattern matches on **filename only**, so an `index.ts` in two directories would show errors for both — acceptable when scoping to a branch diff.

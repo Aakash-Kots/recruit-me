@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { z } from "zod/v4";
 import type {
   AssessmentDisclosureVersion,
@@ -1078,6 +1079,101 @@ export type AssessmentEvalBoard = {
   /** The submitted head the runs judged, or null before the work is collected. */
   headSha: string | null;
   evals: AssessmentEvalView[];
+};
+
+/** A paragraph cut into its first sentence, which leads, and whatever follows it. */
+export type LeadSentenceSplit = {
+  lead: string;
+  /** Null when the paragraph is a single sentence. */
+  rest: string | null;
+};
+
+/** A strength or concern with its position in the judge's output, which ranking keeps as a tie-break. */
+export type RankedEvalClaim = {
+  position: number;
+  claim: AssessmentEvalClaimView;
+};
+
+/** One citation on an eval report, with the id the evidence pane selects it by. */
+export type EvalReportEvidence = {
+  /** Positional and stable for a run: `d.<dimension>.<n>`, `c.<concern>.<n>` or `s.<strength>.<n>`. */
+  id: string;
+  citation: AssessmentEvalCitationView;
+  /** The claim or dimension the citation backs, shown above it in the pane. */
+  context: string;
+};
+
+/** One graded dimension on an eval report, with its rationale's first sentence as the takeaway. */
+export type EvalReportDimension = {
+  dimension: AssessmentEvalDimensionView;
+  /** The rationale's first sentence leads the row; the rest shows once it opens. */
+  rationale: LeadSentenceSplit;
+  evidence: EvalReportEvidence[];
+};
+
+/** One strength or concern on an eval report, in ranked order. */
+export type EvalReportFinding = {
+  /** Its position in the judge's output, which its evidence ids are keyed by. */
+  position: number;
+  text: string;
+  evidence: EvalReportEvidence[];
+};
+
+/** A completed run laid out for its report page: the verdict, ranked findings and every citation by id. */
+export type EvalReport = {
+  verdict: LeadSentenceSplit;
+  dimensions: EvalReportDimension[];
+  /** Weakest first. */
+  concerns: EvalReportFinding[];
+  /** Strongest first. */
+  strengths: EvalReportFinding[];
+  /** Every citation in reading order: concerns, dimensions, then strengths. */
+  evidence: EvalReportEvidence[];
+};
+
+/** What an eval report says about how much of the submission a run saw. */
+export type EvalScopeReading = {
+  lines: string[];
+  /** Whether the run saw too little for its level to be read at face value. */
+  isNarrow: boolean;
+};
+
+/** An eval report's evidence pane showing one cited item. */
+export type CitedEvidenceSelection = {
+  evidenceId: string;
+  momentAt: null;
+};
+
+/** An eval report's evidence pane showing the recording at a moment no citation names. */
+export type RecordingMomentSelection = {
+  evidenceId: null;
+  momentAt: Date;
+};
+
+/** What an eval report's evidence pane shows. */
+export type EvalReportSelection = CitedEvidenceSelection | RecordingMomentSelection;
+
+/** One citation's evidence-pane content, drawn on the server and picked by id on the client. */
+export type EvalEvidencePaneEntry = {
+  id: string;
+  /** Where a recording-moment citation sits on the clock, so the pane plays it; null for any other kind. */
+  momentAt: Date | null;
+  content: ReactNode;
+};
+
+/** What every evidence chip on one eval report is drawn with. */
+export type EvalEvidenceChipContext = {
+  /** The citation the pane shows when nothing is selected, or null when the report cites none. */
+  defaultEvidenceId: string | null;
+  displayTimeZone: string;
+  /** Where the recording clock starts, so a moment reads as an offset; null for evals without a recording. */
+  clockStartedAt: Date | null;
+};
+
+/** A citation's short label for an evidence chip, and the full text behind it. */
+export type EvalCitationChip = {
+  label: string;
+  fullLabel: string;
 };
 
 /** The stored columns of one run that its display view is built from. */

@@ -34,7 +34,7 @@ export enum WorkspaceMilestone {
 
 // TS-only: the guided tour lives in code and localStorage, never Postgres, so
 // steps can be reworded, reordered or deleted without a migration.
-/** One milestone-triggered spotlight sequence in the guided tour. */
+/** One spotlight sequence in the guided tours, played once per browser. */
 export enum TourStep {
   CompanyStart = "company_start",
   RolesRevealed = "roles_revealed",
@@ -42,6 +42,8 @@ export enum TourStep {
   SearchRevealed = "search_revealed",
   AssessmentsRevealed = "assessments_revealed",
   CandidateWelcome = "candidate_welcome",
+  /** The first visit to an assessment with a completed eval. */
+  EvalReview = "eval_review",
 }
 
 /** An element the guided tour can spotlight, rendered as its `data-tour` attribute. */
@@ -57,6 +59,14 @@ export enum TourTarget {
   SetupCreateRole = "setup-create-role",
   RoleAddAssessment = "role-add-assessment",
   StudioPublish = "studio-publish",
+  AssessmentOverview = "assessment-overview",
+  EvalTile = "eval-tile",
+  EvalReportVerdict = "eval-report-verdict",
+  EvalReportScorecard = "eval-report-scorecard",
+  EvalReportConcerns = "eval-report-concerns",
+  EvalEvidencePane = "eval-evidence-pane",
+  EvalReportColumn = "eval-report-column",
+  EvalInspectorTabs = "eval-inspector-tabs",
 }
 
 /** A condition a tour target shows only while it holds. */

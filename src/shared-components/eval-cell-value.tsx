@@ -47,7 +47,7 @@ function EvalCellLink({ href, children }: EvalCellLinkProps) {
 
 // A completed run reads as its meter and numeral; anything else reads as the
 // same pill the answer board shows, so a cell and the board never disagree.
-/** One eval of one assessment as a table cell value, linking to the eval's sheet. */
+/** One eval of one assessment as a table cell value, linking to the eval's report. */
 export function EvalCellValue({ orgSlug, assessmentId, cell }: EvalCellValueProps) {
   if (!cell.isVisible) {
     return (

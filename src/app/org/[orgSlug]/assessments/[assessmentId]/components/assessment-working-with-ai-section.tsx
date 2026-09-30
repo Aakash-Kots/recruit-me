@@ -22,11 +22,9 @@ import {
 } from "@phosphor-icons/react/ssr";
 import { AssessmentAnswerCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-answer-card";
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
-import { EvidenceLink } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
 import { InfoTooltip } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/info-tooltip";
 import { STATUS_TONE_TEXT_CLASSES } from "@/lib/constants/status";
 import {
-  WORKBENCH_PROMPT_ANCHOR_PREFIX,
   WORKBENCH_PROMPT_SCORE_MAX,
   WORKING_HABIT_DESCRIPTIONS,
   WORKING_HABIT_LABELS,
@@ -34,7 +32,6 @@ import {
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
-  AssessmentEvidenceTab,
 } from "@/lib/enums/assessments";
 import { GlassmorphicCardVariant } from "@/lib/enums/glassmorphic-card";
 import { StatusTone } from "@/lib/enums/status";
@@ -335,14 +332,6 @@ function PromptExtremeCard({ label, prompt }: PromptExtremeCardProps) {
             {prompt.qualityRationale}
           </p>
         )}
-        <span className="text-xs">
-          <EvidenceLink
-            tab={AssessmentEvidenceTab.Prompts}
-            anchor={`${WORKBENCH_PROMPT_ANCHOR_PREFIX}${prompt.sessionEventId}`}
-          >
-            View in prompts
-          </EvidenceLink>
-        </span>
       </div>
     </ListBox>
   );

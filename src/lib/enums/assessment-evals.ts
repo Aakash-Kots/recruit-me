@@ -165,6 +165,13 @@ export enum EvalLevelMeterSize {
   Compact = "compact",
 }
 
+// TS-only: a display grouping, never stored.
+/** Which list an eval report's finding sits in, which sets how it is headed and tinted. */
+export enum EvalFindingTone {
+  Concern = "concern",
+  Strength = "strength",
+}
+
 // TS-only: resolved on the server for display, never stored.
 /** What one stored eval citation points at once it is resolved against the assessment. */
 export enum EvalCitationKind {
