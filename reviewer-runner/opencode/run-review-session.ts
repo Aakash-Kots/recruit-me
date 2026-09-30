@@ -14,6 +14,8 @@ import {
   CODE_REVIEW_OPENCODE_AGENT,
   CODE_REVIEW_OPENCODE_START_TIMEOUT_MS,
 } from "@/lib/constants/code-review";
+import { EvalRunEventKind } from "@/lib/enums/assessment-evals";
+import { CodeReviewTurnKind } from "@/lib/enums/code-review";
 import { EvalRunBudgetExhaustedError } from "@/lib/errors/assessment-evals";
 import {
   CodeReviewRunnerError,
@@ -25,17 +27,20 @@ import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-revi
 import { listCitedCodePaths } from "@/lib/helpers/code-review/list-cited-code-paths";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import {
+  type CodeQualityAgentOutput,
   type CodeReviewCitedFiles,
   type CodeReviewJob,
   codeQualityAgentOutputSchema,
 } from "@/lib/schemas";
 import type { CodeReviewRetryFeedback } from "@/lib/types/assessment-evals";
+import type { ProgressReporter } from "../progress/create-progress-reporter.ts";
 import { loadCitedFiles } from "../scope/load-cited-files.ts";
 import type { ReviewScope } from "../scope/list-review-scope.ts";
 import { buildSlotConfig } from "./build-slot-config.ts";
 import { type ExtractedReviewAnswer, extractReviewAnswer } from "./extract-review-answer.ts";
 import { readSessionStats } from "./read-session-stats.ts";
 import type { SessionMessage } from "./session-message.ts";
+import { toProgressEvents } from "./to-progress-events.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -50,6 +55,7 @@ type RunReviewSessionInput = {
   /** The opening turn: the job's user prompt with the scope appended. */
   userPrompt: string;
   scope: ReviewScope;
+  reporter: ProgressReporter;
 };
 
 /** One review session's final answer, unverified, with the files it cites and how far it went. */
@@ -67,12 +73,16 @@ type TurnDriver = {
   sessionID: string;
   job: CodeReviewJob;
   deadlineMs: number;
+  /** The repo's real path, which read targets are reported relative to. */
+  repo: string;
+  reporter: ProgressReporter;
 };
 
 type RunTurnInput = {
   driver: TurnDriver;
   text: string;
   withTools: boolean;
+  turn: CodeReviewTurnKind;
 };
 
 type Turn = {
@@ -92,9 +102,17 @@ type CheckAnswerInput = {
 
 type AnswerCheck = {
   output: unknown;
+  /** The answer as its schema parsed it, or null when it did not parse. */
+  parsed: CodeQualityAgentOutput | null;
   citedFiles: CodeReviewCitedFiles;
   feedback: CodeReviewRetryFeedback;
   isAccepted: boolean;
+};
+
+type ReportAnswerCheckInput = {
+  reporter: ProgressReporter;
+  check: AnswerCheck;
+  attempt: number;
 };
 
 type AssistantError = NonNullable<AssistantMessage["error"]>;
@@ -199,8 +217,8 @@ function toSessionError(error: AssistantError): Error {
 }
 
 /** Send one turn and wait for OpenCode to finish it, aborting at the deadline or far past the step cap. */
-async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn> {
-  const { client, sessionID, job, deadlineMs } = driver;
+async function runTurn({ driver, text, withTools, turn: turnKind }: RunTurnInput): Promise<Turn> {
+  const { client, sessionID, job, deadlineMs, repo, reporter } = driver;
   const before = new Set((await listMessages(driver)).map((message) => message.info.id));
   await client.session.promptAsync(
     {
@@ -211,9 +229,11 @@ async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn>
     },
     { throwOnError: true },
   );
+  reporter.report({ kind: EvalRunEventKind.TurnStarted, turn: turnKind });
 
   let wasAborted = false;
   let idlePolls = 0;
+  let emittedPartIds: ReadonlySet<string> = new Set();
   for (;;) {
     if (Date.now() >= deadlineMs) {
       await client.session.abort({ sessionID });
@@ -228,11 +248,20 @@ async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn>
     const turn = messages.filter((message) => !before.has(message.info.id));
     const steps = countSteps(turn);
     const status = statuses.data[sessionID];
+    const progress = toProgressEvents({
+      messages: turn,
+      emittedPartIds,
+      repo,
+      maxSteps: job.maxSteps,
+    });
+    emittedPartIds = progress.emittedPartIds;
+    progress.payloads.forEach(reporter.report);
 
     if (status !== undefined && status.type !== "idle") {
       idlePolls = 0;
       if (!wasAborted && steps > job.maxSteps + STEP_CAP_GRACE) {
         wasAborted = true;
+        reporter.report({ kind: EvalRunEventKind.StepCapReached, steps, maxSteps: job.maxSteps });
         await client.session.abort({ sessionID }, { throwOnError: true });
       }
       continue;
@@ -251,8 +280,13 @@ async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn>
 // read everything but never wrote its answer still produces one. One whose JSON
 // did not parse is told why, since "no answer" alone gets the same JSON back.
 /** Run one answer attempt, with a tools-off follow-up when it ends without an answer. */
-async function runAnswerTurn({ driver, text, withTools }: RunTurnInput): Promise<AnsweredTurn> {
-  const turn = await runTurn({ driver, text, withTools });
+async function runAnswerTurn({
+  driver,
+  text,
+  withTools,
+  turn: turnKind,
+}: RunTurnInput): Promise<AnsweredTurn> {
+  const turn = await runTurn({ driver, text, withTools, turn: turnKind });
   const answered = extractReviewAnswer(turn.messages);
   if (answered.answer !== undefined) return { ...answered, wasCapped: turn.wasCapped };
 
@@ -268,7 +302,12 @@ async function runAnswerTurn({ driver, text, withTools }: RunTurnInput): Promise
     answered.parseError === null
       ? ANSWER_NOW_PROMPT
       : `${describeMissingAnswer(answered.parseError)}\nAnswer again without calling any tools. ${ANSWER_REMINDER}`;
-  const answerNow = await runTurn({ driver, text: followUp, withTools: false });
+  const answerNow = await runTurn({
+    driver,
+    text: followUp,
+    withTools: false,
+    turn: CodeReviewTurnKind.AnswerNow,
+  });
   const lateAnswered = extractReviewAnswer(answerNow.messages);
   const lateError = findTurnError(answerNow.messages);
   if (lateAnswered.answer === undefined && lateError !== undefined) {
@@ -289,6 +328,7 @@ async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise
   if (answered.answer === undefined) {
     return {
       output: undefined,
+      parsed: null,
       citedFiles: {},
       feedback: { ...noFeedback, schemaIssues: [describeMissingAnswer(answered.parseError)] },
       isAccepted: false,
@@ -301,6 +341,7 @@ async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise
   if (!parsed.success) {
     return {
       output: answer,
+      parsed: null,
       citedFiles: {},
       feedback: {
         ...noFeedback,
@@ -324,6 +365,7 @@ async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise
   });
   return {
     output: answer,
+    parsed: parsed.data,
     citedFiles,
     feedback: {
       ...noFeedback,
@@ -332,6 +374,24 @@ async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise
     },
     isAccepted: verification.uncitedDimensions.length === 0,
   };
+}
+
+// Only levels and the summary: rationales and citations wait for the server's own check.
+/** Report how an answer fared, and its levels once the in-VM check accepts it. */
+function reportAnswerCheck({ reporter, check, attempt }: ReportAnswerCheckInput): void {
+  reporter.report({
+    kind: EvalRunEventKind.AnswerChecked,
+    attempt,
+    isAccepted: check.isAccepted,
+    rejectedCount: check.feedback.rejected.length,
+  });
+  if (!check.isAccepted || check.parsed === null) return;
+  reporter.report({
+    kind: EvalRunEventKind.AnswerAccepted,
+    level: check.parsed.level,
+    summary: check.parsed.summary,
+    dimensions: check.parsed.dimensions.map(({ key, level }) => ({ key, level })),
+  });
 }
 
 // Retries run in the same session so the agent keeps what it read. A retry that
@@ -344,6 +404,7 @@ export async function runReviewSession({
   job,
   userPrompt,
   scope,
+  reporter,
 }: RunReviewSessionInput): Promise<ReviewSessionResult> {
   const server = await createOpencodeServer({
     hostname: "127.0.0.1",
@@ -363,6 +424,8 @@ export async function runReviewSession({
       sessionID: session.data.id,
       job,
       deadlineMs: Date.parse(job.deadlineAt),
+      repo,
+      reporter,
     };
 
     let prompt = `${userPrompt}\n\n${renderAnswerFormat(job.outputJsonSchema)}`;
@@ -373,13 +436,19 @@ export async function runReviewSession({
       attempts += 1;
       let answered: AnsweredTurn;
       try {
-        answered = await runAnswerTurn({ driver, text: prompt, withTools: !wasCapped });
+        answered = await runAnswerTurn({
+          driver,
+          text: prompt,
+          withTools: !wasCapped,
+          turn: attempts === 1 ? CodeReviewTurnKind.Answer : CodeReviewTurnKind.Retry,
+        });
       } catch (error) {
         if (lastCheck?.output === undefined) throw error;
         break;
       }
       wasCapped = wasCapped || answered.wasCapped;
       lastCheck = await checkAnswer({ answered, repo, scope });
+      reportAnswerCheck({ reporter, check: lastCheck, attempt: attempts });
       if (lastCheck.isAccepted) break;
       prompt = `${buildCodeReviewRetryPrompt(lastCheck.feedback)}\n${ANSWER_REMINDER}`;
     }

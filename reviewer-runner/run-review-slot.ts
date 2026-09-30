@@ -1,5 +1,6 @@
 import { readFile, realpath } from "node:fs/promises";
 import { CODE_REVIEW_ERROR_TAIL_CHARS } from "@/lib/constants/code-review";
+import { EvalRunEventKind } from "@/lib/enums/assessment-evals";
 import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import { EvalRunBudgetExhaustedError } from "@/lib/errors/assessment-evals";
 import {
@@ -16,6 +17,10 @@ import type {
 import { runGit } from "./git/run-git.ts";
 import { runReviewSession } from "./opencode/run-review-session.ts";
 import { writeSlotFiles } from "./output/write-slot-files.ts";
+import {
+  createProgressReporter,
+  type ProgressReporter,
+} from "./progress/create-progress-reporter.ts";
 import { listReviewScope } from "./scope/list-review-scope.ts";
 import { quarantineUntrustedPaths } from "./scope/quarantine-untrusted-paths.ts";
 import { writeScopeDiff } from "./scope/write-scope-diff.ts";
@@ -28,6 +33,10 @@ type RunReviewSlotInput = {
   paths: CodeReviewSlotPaths;
   /** The port this slot's OpenCode server listens on. */
   port: number;
+};
+
+type ReviewSlotInput = RunReviewSlotInput & {
+  reporter: ProgressReporter;
 };
 
 // /////////////////////////////////////////////
@@ -51,7 +60,11 @@ function toEndedResult(error: unknown): EndedCodeReviewSlotResult {
 // OpenCode takes its project from the working directory and has no option to
 // set it, so the launcher starts the runner inside the repo and this checks it.
 /** Review the slot's repo against its job, from scope to a checked answer. */
-async function reviewSlot({ paths, port }: RunReviewSlotInput): Promise<CodeReviewSlotResult> {
+async function reviewSlot({
+  paths,
+  port,
+  reporter,
+}: ReviewSlotInput): Promise<CodeReviewSlotResult> {
   const job = codeReviewJobSchema.parse(JSON.parse(await readFile(paths.jobFile, "utf8")));
   const repo = await realpath(paths.repo);
   if ((await realpath(process.cwd())) !== repo) {
@@ -62,6 +75,11 @@ async function reviewSlot({ paths, port }: RunReviewSlotInput): Promise<CodeRevi
   }
 
   const scope = await listReviewScope({ repo, baselineSha: job.baselineSha });
+  reporter.report({
+    kind: EvalRunEventKind.ScopeListed,
+    scopeCount: scope.scopePaths.length,
+    diffCount: scope.diffPaths.length,
+  });
   if (scope.scopePaths.length === 0) {
     return { outcome: CodeReviewSlotOutcome.NotReviewable, error: null };
   }
@@ -89,6 +107,7 @@ async function reviewSlot({ paths, port }: RunReviewSlotInput): Promise<CodeRevi
       }),
     ].join("\n"),
     scope,
+    reporter,
   });
 
   return {
@@ -106,12 +125,20 @@ async function reviewSlot({ paths, port }: RunReviewSlotInput): Promise<CodeRevi
   };
 }
 
+// Progress is closed before the outcome is written: the server revokes the run's
+// token once it reads the outcome, and anything still queued then is lost.
 /** Run one review slot to the end; never throws past its outcome, which it always writes. */
 export async function runReviewSlot(input: RunReviewSlotInput): Promise<CodeReviewSlotOutcome> {
-  const result = await reviewSlot(input).catch((error: unknown) => {
+  const reporter = createProgressReporter({
+    url: Bun.env.REVIEW_EVENTS_URL,
+    token: Bun.env.REVIEW_RUN_TOKEN,
+  });
+  const result = await reviewSlot({ ...input, reporter }).catch((error: unknown) => {
     console.error("[reviewer-runner] review failed:", error);
     return toEndedResult(error);
   });
+  reporter.report({ kind: EvalRunEventKind.Finished, outcome: result.outcome });
+  await reporter.close();
   await writeSlotFiles({ paths: input.paths, result });
   return result.outcome;
 }

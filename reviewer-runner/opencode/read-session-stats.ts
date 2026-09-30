@@ -1,5 +1,5 @@
-import { isAbsolute, relative, resolve } from "node:path";
 import type { SessionMessage } from "./session-message.ts";
+import { toRepoPath } from "./to-repo-path.ts";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -20,13 +20,6 @@ export type SessionStats = {
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-/** A read tool's `filePath` as a repo-relative path, or null when it points outside the repo. */
-function toRepoPath(repo: string, filePath: unknown): string | null {
-  if (typeof filePath !== "string") return null;
-  const path = relative(repo, resolve(repo, filePath));
-  return path === "" || path.startsWith("..") || isAbsolute(path) ? null : path;
-}
 
 // Each model call opens with a step-start part, so they count the calls the
 // agent's step cap limits.
