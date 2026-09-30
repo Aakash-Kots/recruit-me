@@ -20,6 +20,8 @@ export type AnnounceProjectInput = {
   connection: ProfileConnection;
   project: RepositoryProject;
   source: AgenticCaptureSessionSource;
+  /** Epoch ms the announcement must settle by; a hook sets it. */
+  deadlineMs?: number;
 };
 
 // /////////////////////////////////////////////
@@ -40,6 +42,7 @@ export async function announceProject({
   connection,
   project,
   source,
+  deadlineMs,
 }: AnnounceProjectInput): Promise<AgenticCaptureProjectStatus | null> {
   const announcement: AgenticProjectAnnouncement = {
     projectKey: project.projectKey,
@@ -53,6 +56,7 @@ export async function announceProject({
     method: AgenticApiMethod.Post,
     path: "/projects",
     body: announcement,
+    deadlineMs,
   }).catch(() => null);
 
   if (response?.status === STATUS_UNAUTHORIZED) {

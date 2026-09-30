@@ -28,6 +28,8 @@ export type AgenticApiRequest = {
   body?: unknown;
   /** Gzip the JSON body; the range route inflates it. */
   gzip?: boolean;
+  /** Epoch ms the request must settle by; a hook sets it so it never outlives its budget. */
+  deadlineMs?: number;
 };
 
 /** A route's status and parsed JSON body, or null when the body is not JSON. */
@@ -80,6 +82,12 @@ function retryAfterMs(response: Response): number {
     : DEFAULT_RETRY_AFTER_MS;
 }
 
+// Infinite without a deadline, so a connect or sync keeps its own timeouts.
+/** Milliseconds left before an optional epoch-ms deadline. */
+export function msUntilDeadline(deadlineMs: number | undefined): number {
+  return deadlineMs === undefined ? Number.POSITIVE_INFINITY : deadlineMs - Date.now();
+}
+
 // /////////////////////////////////////////////
 /* Client */
 // /////////////////////////////////////////////
@@ -98,13 +106,18 @@ export async function callAgenticApi(
       method: request.method,
       headers: toHeaders(request),
       body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(
+        Math.max(0, Math.min(REQUEST_TIMEOUT_MS, msUntilDeadline(request.deadlineMs))),
+      ),
     });
+    // A rate limit is waited out only when the wait ends before the deadline.
+    const waitMs = retryAfterMs(response);
     if (
       response.status === TOO_MANY_REQUESTS &&
-      attempt < MAX_RATE_LIMITED_ATTEMPTS
+      attempt < MAX_RATE_LIMITED_ATTEMPTS &&
+      waitMs < msUntilDeadline(request.deadlineMs)
     ) {
-      await sleep(retryAfterMs(response));
+      await sleep(waitMs);
       continue;
     }
     const text = await response.text();

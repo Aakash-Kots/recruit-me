@@ -108,3 +108,16 @@ export function claudeUserPaths(): ClaudeUserPaths {
     settingsFile: join(configDir, "settings.json"),
   };
 }
+
+// Windows is out of scope for v1, so it has no managed-settings path here.
+/** Claude Code's machine-wide managed settings file, or null on a platform v1 does not cover. */
+export function claudeManagedSettingsFile(): string | null {
+  switch (process.platform) {
+    case "darwin":
+      return "/Library/Application Support/ClaudeCode/managed-settings.json";
+    case "linux":
+      return "/etc/claude-code/managed-settings.json";
+    default:
+      return null;
+  }
+}

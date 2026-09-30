@@ -4,8 +4,8 @@ import {
   readLocalProjects,
   readProfileStatus,
   readTranscriptOffsets,
+  setBacklogComplete,
   withProfileLock,
-  writeLocalProjects,
   type ProfileConnection,
 } from "./profile-state.ts";
 import type { ScannedRepository } from "./scan-transcripts.ts";
@@ -37,15 +37,6 @@ export type UploadRepositoriesSummary = {
 
 function printProgress(label: string, done: number, total: number): void {
   if (process.stdout.isTTY) process.stdout.write(`\r  ${label}  ${done}/${total} transcripts`);
-}
-
-async function markBacklogComplete(projectKey: string): Promise<void> {
-  await withProfileLock(async () => {
-    const projects = await readLocalProjects();
-    const project = projects[projectKey];
-    if (project?.status !== LocalProjectStatus.Included) return;
-    await writeLocalProjects({ ...projects, [projectKey]: { ...project, backlogComplete: true } });
-  });
 }
 
 // /////////////////////////////////////////////
@@ -97,7 +88,7 @@ export async function uploadIncludedRepositories({
     if (stopped) continue;
     printProgress(project.displayName, done, transcripts.length);
     console.log(process.stdout.isTTY ? "" : `  ${project.displayName}  ${done} transcripts`);
-    await markBacklogComplete(project.projectKey);
+    await withProfileLock(() => setBacklogComplete(project.projectKey, true));
   }
   return { caughtUpCount, failed: false, revoked: false };
 }
@@ -112,6 +103,7 @@ function describeStop(outcome: TranscriptUploadOutcome): string {
     case TranscriptUploadOutcome.Revoked:
       return "this machine was disconnected on the Agentic profile page.";
     case TranscriptUploadOutcome.Failed:
+    case TranscriptUploadOutcome.Deferred:
     case TranscriptUploadOutcome.CaughtUp:
       return "upload failed; run `kismet profile sync` to resume.";
   }

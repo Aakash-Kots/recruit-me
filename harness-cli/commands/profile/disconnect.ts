@@ -5,6 +5,10 @@ import {
 } from "../../profile/profile-state.ts";
 import { AgenticApiMethod, callAgenticApi } from "../../runtime/agentic-api.ts";
 import { askYesNo } from "../../runtime/ask-question.ts";
+import {
+  removeUserHooks,
+  SettingsRemovalOutcome,
+} from "../../settings/merge-user-settings.ts";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -19,7 +23,7 @@ const STATUS_UNAUTHORIZED = 401;
 
 // Local state is kept when the server can't be reached, so a retry still holds
 // the token to revoke. Uploaded data stays until it is deleted on the page.
-/** Revoke this machine's device token and delete the local connection and state. */
+/** Revoke this machine's device token, remove the live-capture hooks and delete the local state. */
 export async function runProfileDisconnect(): Promise<number> {
   const connection = await readProfileConnection();
   if (connection === null) {
@@ -48,10 +52,20 @@ export async function runProfileDisconnect(): Promise<number> {
   }
 
   const settingsChanges = await readSettingsChanges();
+  const hookRemoval =
+    settingsChanges === null || settingsChanges.hookCommand === null
+      ? null
+      : await removeUserHooks({ ...settingsChanges, command: settingsChanges.hookCommand });
   await deleteProfileState();
   console.log("kismet: disconnected. Nothing more uploads from this machine.");
   console.log("Uploaded sessions stay on your Agentic profile until you delete them there.");
-  if (settingsChanges !== null) {
+  if (hookRemoval?.outcome === SettingsRemovalOutcome.Unparseable && settingsChanges !== null) {
+    console.log(
+      `${settingsChanges.settingsFile} is not plain JSON, so the live-capture hooks were left in it. ` +
+        `Remove every hook whose command is:\n  ${settingsChanges.hookCommand}`,
+    );
+  }
+  if (settingsChanges?.raisedCleanupPeriod) {
     const previous =
       settingsChanges.previousCleanupPeriodDays === null
         ? "unset (Claude Code's default of 30 days)"

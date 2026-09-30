@@ -51,7 +51,8 @@ export type ScanTranscriptsInput = {
   scratchRoots?: readonly string[];
 };
 
-type TranscriptHead = {
+/** A transcript's session, working directory and size, read from its first lines. */
+export type TranscriptHead = {
   file: string;
   claudeSessionId: string;
   agentId: string;
@@ -94,7 +95,8 @@ const SUBAGENT_FILE = /^agent-(.+)\.jsonl$/;
 // `<project-dir>/<session>.jsonl` and `<project-dir>/<session>/subagents/agent-<id>.jsonl`.
 // A sub-agent's id comes from its file name, so it can never collide with its
 // parent's `''` even when its lines omit `agentId`.
-function toAgentId(relativePath: string): string | null {
+/** A transcript's agent id from its path below the projects directory, or null when it is not a transcript. */
+export function toTranscriptAgentId(relativePath: string): string | null {
   const parts = relativePath.split(sep);
   if (parts.length === 2 && parts[1]?.endsWith(".jsonl")) return "";
   if (parts.length === 4 && parts[2] === "subagents") {
@@ -119,7 +121,8 @@ function readSessionFields(line: string): SessionFields | null {
 
 // Directory names are a lossy encoding of the launch path, so the working
 // directory is read from the first line that carries one.
-async function readTranscriptHead(
+/** Read a transcript's session id and working directory, or null when no line carries them yet. */
+export async function readTranscriptHead(
   file: string,
   agentId: string,
 ): Promise<TranscriptHead | null> {
@@ -220,7 +223,7 @@ export async function scanTranscripts({
     },
   );
   const candidates = relativePaths.flatMap((relativePath) => {
-    const agentId = toAgentId(relativePath);
+    const agentId = toTranscriptAgentId(relativePath);
     return agentId === null ? [] : [{ file: join(projectsDir, relativePath), agentId }];
   });
 

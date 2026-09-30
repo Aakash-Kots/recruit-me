@@ -108,13 +108,14 @@ function toTranscript(file: string): ScannedTranscript {
   };
 }
 
-async function upload(file: string): Promise<TranscriptUploadOutcome> {
+async function upload(file: string, deadlineMs?: number): Promise<TranscriptUploadOutcome> {
   return uploadTranscript({
     connection: CONNECTION,
     project: PROJECT,
     transcript: toTranscript(file),
     source: AgenticCaptureSessionSource.Backfill,
     homeDir: "/home/dev",
+    deadlineMs,
   });
 }
 
@@ -250,5 +251,37 @@ describe("uploadTranscript", () => {
 
     expect(server.uploads[0]?.consumedBytes).toBeGreaterThan(AGENTIC_RANGE_READ_CAP_BYTES);
     expect(server.storedOffset()).toBe(Buffer.byteLength(`${pasted}\n${fixture}`));
+  });
+
+  test("a deadline already passed defers without a request", async () => {
+    await writeFile(transcriptFile, fixture);
+    const server = installFakeServer();
+
+    expect(await upload(transcriptFile, Date.now() - 1)).toBe(TranscriptUploadOutcome.Deferred);
+
+    expect(server.uploads).toHaveLength(0);
+  });
+
+  test("a 5xx is not retried when the backoff would outlive the deadline", async () => {
+    await writeFile(transcriptFile, fixture);
+    const server = installFakeServer(() => ({ status: 503, body: null }));
+
+    expect(await upload(transcriptFile, Date.now() + 500)).toBe(TranscriptUploadOutcome.Failed);
+
+    expect(server.uploads).toHaveLength(1);
+  });
+
+  test("a request that hangs is aborted at the deadline and deferred", async () => {
+    await writeFile(transcriptFile, fixture);
+    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    const startedAt = Date.now();
+
+    expect(await upload(transcriptFile, startedAt + 200)).toBe(TranscriptUploadOutcome.Deferred);
+
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    expect((await readTranscriptOffsets())[transcriptFile]).toBeUndefined();
   });
 });

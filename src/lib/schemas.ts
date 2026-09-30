@@ -4743,6 +4743,23 @@ export const agenticRangeUploadSchema = z.object({
 });
 export type AgenticRangeUpload = z.infer<typeof agenticRangeUploadSchema>;
 
+// Narrower than `claudeHookEventSchema` and loose, so a field Claude Code adds
+// or drops never costs a capture. The session's id and working directory are
+// read from the transcript itself, the way a backfill reads them.
+/** The part of a Claude Code hook payload `kismet profile hook` reads. */
+export const agenticProfileHookInputSchema = z.looseObject({
+  hook_event_name: z.enum([
+    ClaudeHookEventName.Stop,
+    ClaudeHookEventName.SubagentStop,
+    ClaudeHookEventName.SessionEnd,
+  ]),
+  /** The main session transcript, also on a sub-agent's stop. */
+  transcript_path: z.string().min(1),
+});
+export type AgenticProfileHookInput = z.infer<
+  typeof agenticProfileHookInputSchema
+>;
+
 // Every field falls back rather than failing, so a hand-edited URL shows the
 // unfiltered first page instead of an error.
 /** The business session event log's filter and page, read from its URL. */
