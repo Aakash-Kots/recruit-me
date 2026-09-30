@@ -47,6 +47,12 @@ function EvalTileGridSkeleton() {
               aria-hidden
               className="h-2 w-28 rounded-full motion-reduce:animate-none"
             />
+            <div className="flex h-40 items-center justify-center">
+              <Skeleton
+                aria-hidden
+                className="size-24 rounded-full motion-reduce:animate-none"
+              />
+            </div>
             <Skeleton
               aria-hidden
               className="h-3.5 w-full rounded-sm motion-reduce:animate-none"
