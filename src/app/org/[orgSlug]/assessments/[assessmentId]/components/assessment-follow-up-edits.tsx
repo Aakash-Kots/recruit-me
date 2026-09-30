@@ -1,16 +1,19 @@
 "use client";
 
 import { ArrowRight, CaretRight } from "@phosphor-icons/react";
+import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import {
   FollowUpDiffLineKind,
   FollowUpEditsState,
 } from "@/lib/enums/assessment-follow-ups";
+import { resolveLanguageFromPath } from "@/lib/helpers/code-highlighting/resolve-code-language";
 import { cn } from "@/lib/helpers/common/cn";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type {
   CapturedFollowUpEdits,
   FollowUpDiffFile,
   FollowUpDiffHunk,
+  FollowUpDiffLine,
   FollowUpEditsView,
 } from "@/lib/types/assessment-follow-ups";
 import {
@@ -18,6 +21,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/shadcn-components/collapsible";
+import { HighlightedCodeLine } from "@/shared-components/highlighted-code";
 import { ListBox, ListBoxFooter, ListBoxRows } from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
@@ -38,6 +42,22 @@ type DiffFileRowProps = {
 
 type DiffHunkProps = {
   hunk: FollowUpDiffHunk;
+  /** The Shiki language of the file the hunk belongs to. */
+  language: string;
+};
+
+type DiffHunkRow = {
+  line: FollowUpDiffLine;
+  /** The line's position within the side it is drawn from. */
+  sideIndex: number;
+};
+
+type DiffHunkSides = {
+  /** The hunk as the file read before: context and removed lines. */
+  oldCode: string;
+  /** The hunk as the file reads after: context and added lines. */
+  newCode: string;
+  rows: DiffHunkRow[];
 };
 
 type ChangeCountsProps = {
@@ -65,6 +85,33 @@ const UNSAVED_EDITS_NOTES: Record<
 };
 
 // /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Each side is highlighted as one text, so a block comment or template string
+// spanning several rows keeps its colour on every row.
+function splitDiffHunkSides(lines: FollowUpDiffLine[]): DiffHunkSides {
+  const oldLines = lines.filter(
+    (line) => line.kind !== FollowUpDiffLineKind.Added,
+  );
+  const newLines = lines.filter(
+    (line) => line.kind !== FollowUpDiffLineKind.Removed,
+  );
+
+  return {
+    oldCode: oldLines.map((line) => line.text).join("\n"),
+    newCode: newLines.map((line) => line.text).join("\n"),
+    rows: lines.map((line) => ({
+      line,
+      sideIndex:
+        line.kind === FollowUpDiffLineKind.Removed
+          ? oldLines.indexOf(line)
+          : newLines.indexOf(line),
+    })),
+  };
+}
+
+// /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
@@ -77,29 +124,46 @@ function ChangeCounts({ additions, deletions }: ChangeCountsProps) {
   );
 }
 
-function DiffHunk({ hunk }: DiffHunkProps) {
+function DiffHunk({ hunk, language }: DiffHunkProps) {
+  const { oldCode, newCode, rows } = splitDiffHunkSides(hunk.lines);
+  const oldHighlighted = useHighlightedCode({ code: oldCode, language });
+  const newHighlighted = useHighlightedCode({ code: newCode, language });
+
   return (
     <div className="flex flex-col">
       <div className="bg-muted/50 text-muted-foreground px-3 py-1">
         Line {hunk.newStart}
       </div>
-      {hunk.lines.map((line, index) => (
-        <div
-          key={index}
-          className={cn(
-            "flex gap-2 px-3 py-px whitespace-pre-wrap",
-            line.kind === FollowUpDiffLineKind.Added &&
-              "bg-status-green-muted text-foreground",
-            line.kind === FollowUpDiffLineKind.Removed &&
-              "bg-status-red-muted text-muted-foreground",
-          )}
-        >
-          <span aria-hidden className="shrink-0 select-none">
-            {LINE_PREFIXES[line.kind]}
-          </span>
-          <span className="min-w-0 break-all">{line.text}</span>
-        </div>
-      ))}
+      {rows.map(({ line, sideIndex }, index) => {
+        const highlighted =
+          line.kind === FollowUpDiffLineKind.Removed
+            ? oldHighlighted?.[sideIndex]
+            : newHighlighted?.[sideIndex];
+
+        return (
+          <div
+            key={index}
+            className={cn(
+              "flex gap-2 px-3 py-px whitespace-pre-wrap",
+              line.kind === FollowUpDiffLineKind.Added &&
+                "bg-status-green-muted text-foreground",
+              line.kind === FollowUpDiffLineKind.Removed &&
+                "bg-status-red-muted text-muted-foreground",
+            )}
+          >
+            <span aria-hidden className="shrink-0 select-none">
+              {LINE_PREFIXES[line.kind]}
+            </span>
+            <span className="min-w-0 break-all">
+              {highlighted === undefined ? (
+                line.text
+              ) : (
+                <HighlightedCodeLine line={highlighted} />
+              )}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -144,7 +208,11 @@ function DiffFileRow({ file }: DiffFileRowProps) {
       <CollapsibleContent>
         <div className="border-border flex flex-col gap-2 overflow-x-auto border-t py-2 font-mono text-xs">
           {file.hunks.map((hunk) => (
-            <DiffHunk key={`${hunk.oldStart}:${hunk.newStart}`} hunk={hunk} />
+            <DiffHunk
+              key={`${hunk.oldStart}:${hunk.newStart}`}
+              hunk={hunk}
+              language={resolveLanguageFromPath(file.path)}
+            />
           ))}
         </div>
       </CollapsibleContent>

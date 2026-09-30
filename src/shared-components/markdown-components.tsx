@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { Components } from "react-markdown";
+import type { Components, ExtraProps } from "react-markdown";
+import { MarkdownCodeBlock } from "@/shared-components/markdown-code-block";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -10,9 +11,18 @@ type MarkdownLinkProps = {
   children?: ReactNode;
 };
 
+type MarkdownNode = NonNullable<ExtraProps["node"]>;
+
+type FencedCode = {
+  code: string;
+  fence: string | null;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
+
+const FENCE_CLASS_PREFIX = "language-";
 
 // Shared so authored copy and a streamed answer read in exactly the same type
 // scale and spacing, whichever renderer draws them.
@@ -38,11 +48,17 @@ export const MARKDOWN_COMPONENTS: Components = {
       {children}
     </code>
   ),
-  pre: ({ children }) => (
-    <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs">
-      {children}
-    </pre>
-  ),
+  pre: ({ node, children }) => {
+    if (node === undefined) {
+      return (
+        <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs">
+          {children}
+        </pre>
+      );
+    }
+    const { code, fence } = readFencedCode(node);
+    return <MarkdownCodeBlock code={code} fence={fence} />;
+  },
   a: MarkdownLink,
   blockquote: ({ children }) => (
     <blockquote className="text-muted-foreground border-l-2 pl-3">
@@ -66,6 +82,43 @@ export const MARKDOWN_COMPONENTS: Components = {
   ),
   em: ({ children }) => <em className="italic">{children}</em>,
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+function readNodeText(node: MarkdownNode["children"][number]): string {
+  if (node.type === "text") return node.value;
+  if (node.type !== "element") return "";
+  return node.children.map(readNodeText).join("");
+}
+
+// Read from the syntax tree rather than the rendered children, which by now are
+// the `code` override's element, not the fence's text and info string.
+function readFencedCode(node: MarkdownNode): FencedCode {
+  const codeElement = node.children.find(
+    (child) => child.type === "element" && child.tagName === "code",
+  );
+  const classNames =
+    codeElement?.type === "element" &&
+    Array.isArray(codeElement.properties.className)
+      ? codeElement.properties.className
+      : [];
+  const fenceClass = classNames.find(
+    (name) => typeof name === "string" && name.startsWith(FENCE_CLASS_PREFIX),
+  );
+
+  return {
+    code: (codeElement === undefined ? "" : readNodeText(codeElement)).replace(
+      /\n$/,
+      "",
+    ),
+    fence:
+      typeof fenceClass === "string"
+        ? fenceClass.slice(FENCE_CLASS_PREFIX.length)
+        : null,
+  };
+}
 
 // /////////////////////////////////////////////
 /* Component */

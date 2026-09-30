@@ -7,12 +7,15 @@ import { WORKBENCH_PROMPT_ANCHOR_PREFIX } from "@/lib/constants/workbench";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
 import { AssessmentEvidenceTab } from "@/lib/enums/assessments";
 import { formatRecordingOffset } from "@/lib/helpers/assessment-recordings/format-recording-offset";
+import { highlightCode } from "@/lib/helpers/code-highlighting/highlight-code";
+import { resolveLanguageFromPath } from "@/lib/helpers/code-highlighting/resolve-code-language";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
 import type {
   AssessmentEvalCitationView,
   ObservedWorkflowRunDetail,
 } from "@/lib/types/assessment-evals";
+import { HighlightedCode } from "@/shared-components/highlighted-code";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -65,8 +68,19 @@ function ExternalCitationLink({ href, children }: ExternalCitationLinkProps) {
   );
 }
 
+// Highlighted here on the server, so the quote paints coloured with no client work.
 /** A cited file location, linked to GitHub, above the code it quotes. */
-function CodeCitationBlock({ href, path, locator, quote }: CodeCitationBlockProps) {
+async function CodeCitationBlock({
+  href,
+  path,
+  locator,
+  quote,
+}: CodeCitationBlockProps) {
+  const lines = await highlightCode({
+    code: quote,
+    language: resolveLanguageFromPath(path),
+  });
+
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <ExternalCitationLink href={href}>
@@ -74,7 +88,7 @@ function CodeCitationBlock({ href, path, locator, quote }: CodeCitationBlockProp
         <span className="font-mono text-xs opacity-70">{locator}</span>
       </ExternalCitationLink>
       <code className="bg-muted line-clamp-3 rounded-md px-2 py-1 font-mono text-xs whitespace-pre-wrap">
-        {quote}
+        <HighlightedCode lines={lines} />
       </code>
     </div>
   );
