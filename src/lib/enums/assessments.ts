@@ -285,7 +285,7 @@ export enum AssessmentDetailSection {
   WorkingWithAi = "working-with-ai",
   Recording = "recording",
   FollowUp = "follow-up",
-  /** The eval band above the board, whose sheet is also keyed by the eval. */
+  /** Evals are tabs of the page itself now, so this only names old sheet links. */
   Evals = "evals",
 }
 
@@ -296,16 +296,6 @@ export enum AssessmentAnswerCardVariant {
   Content = "content",
   /** Nothing yet: one line saying when it will fill. */
   Pending = "pending",
-}
-
-// TS-only: client-side tab state, never stored.
-/** One tab of the raw-evidence box on the business assessment detail page. */
-export enum AssessmentEvidenceTab {
-  Transcripts = "transcripts",
-  Prompts = "prompts",
-  Terminal = "terminal",
-  Brief = "brief",
-  Signals = "signals",
 }
 
 // TS-only: derived from status, the invitation clock and `submittedAt`, never stored.

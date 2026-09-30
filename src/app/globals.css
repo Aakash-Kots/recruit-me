@@ -1,5 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Layered so Tailwind utilities beat its `all: unset` rules; GuidedTour styles
+   the popover with them. */
+@import "driver.js/dist/driver.css" layer(components);
 
 @custom-variant dark (&:is(.dark *));
 
@@ -391,6 +394,64 @@
     60% {
       background-position: calc(100% + var(--shiny-width)) 0;
     }
+  }
+}
+
+@layer components {
+  /* A bordered caret on the popover's edge, pointing at the spotlit target:
+     a card-filled square turned 45deg, showing the two borders that meet at
+     its point and straddling the edge so it covers the popover's own border. */
+  .driver-popover-arrow {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-width: 0;
+    border-style: solid;
+    border-color: var(--border);
+    background-color: var(--card);
+    rotate: 45deg;
+  }
+
+  .driver-popover-arrow-side-left {
+    translate: -50% 0;
+    border-top-width: 1px;
+    border-right-width: 1px;
+  }
+
+  .driver-popover-arrow-side-right {
+    translate: 50% 0;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+  }
+
+  .driver-popover-arrow-side-top {
+    translate: 0 -50%;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+  }
+
+  .driver-popover-arrow-side-bottom {
+    translate: 0 50%;
+    border-top-width: 1px;
+    border-left-width: 1px;
+  }
+
+  /* GuidedTour fades out after the last step, before it destroys the tour,
+     and out and back in while it steps aside for what a click-to-advance
+     target opened. */
+  :is(.driver-popover, .driver-overlay) {
+    transition: opacity var(--driver-animation-duration) ease-out;
+  }
+
+  body:is([data-guided-tour-exiting], [data-guided-tour-paused])
+  :is(.driver-popover, .driver-overlay) {
+    opacity: 0;
+  }
+
+  /* A paused tour is invisible, so a click must reach the page, not dismiss
+     it; the important beats the inline pointer-events on driver's overlay. */
+  body[data-guided-tour-paused]
+  :is(.driver-popover, .driver-overlay, .driver-overlay *) {
+    pointer-events: none !important;
   }
 }
 

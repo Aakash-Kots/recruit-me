@@ -30,6 +30,8 @@ type GlassIconButtonBaseProps = {
 
 type GlassIconButtonLinkProps = GlassIconButtonBaseProps & {
   href: string;
+  /** Opens an off-site URL in a new tab instead of routing within the app. */
+  isExternal?: boolean;
 };
 
 // The remaining button props pass through so the button can sit under a Radix
@@ -70,9 +72,20 @@ export function GlassIconButton(props: GlassIconButtonProps) {
       <Tooltip>
         <TooltipTrigger asChild>
           <Button asChild variant="ghost" size="icon" className={className}>
-            <Link href={props.href} aria-label={props.label}>
-              {props.children}
-            </Link>
+            {props.isExternal === true ? (
+              <a
+                href={props.href}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`${props.label} (opens in a new tab)`}
+              >
+                {props.children}
+              </a>
+            ) : (
+              <Link href={props.href} aria-label={props.label}>
+                {props.children}
+              </Link>
+            )}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">{props.label}</TooltipContent>

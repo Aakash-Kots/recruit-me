@@ -49,11 +49,11 @@ type HeaderMetaProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Assessment, version, role, repository and AI spend on one line: what was asked,
-// which edit of it was sent, what it is for, where the code lives, what it cost.
+// A fragment, so each item wraps on its own in the meta line rather than the
+// whole group dropping below the status and stranding its separator.
 function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <>
       {isManager ? (
         <Link
           href={buildOrgRoleAssessmentRoute({
@@ -74,26 +74,14 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
         <>
           <span aria-hidden>·</span>
           <Link
-            href={buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: detail.roleCandidateId })}
+            href={buildOrgRoleCandidateRoute({
+              slug: orgSlug,
+              roleCandidateId: detail.roleCandidateId,
+            })}
             className="hover:text-foreground cursor-pointer transition-colors"
           >
             {detail.roleName}
           </Link>
-        </>
-      )}
-      {detail.repository === null ? null : (
-        <>
-          <span aria-hidden>·</span>
-          <a
-            href={detail.repository.htmlUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:text-foreground inline-flex cursor-pointer items-center gap-1 font-mono text-xs transition-colors"
-          >
-            <GithubLogo aria-hidden className="size-3.5" />
-            {detail.repository.fullName}
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>
         </>
       )}
       {detail.aiSpend === null ? null : (
@@ -101,11 +89,12 @@ function HeaderMeta({ orgSlug, detail, isManager }: HeaderMetaProps) {
           <span aria-hidden>·</span>
           <span className="inline-flex items-center gap-1 text-xs">
             <Key aria-hidden className="size-3.5" />
-            AI spend {formatUsd(detail.aiSpend.spentUsd)} of {formatUsd(detail.aiSpend.budgetUsd)}
+            AI spend {formatUsd(detail.aiSpend.spentUsd)} of{" "}
+            {formatUsd(detail.aiSpend.budgetUsd)}
           </span>
         </>
       )}
-    </span>
+    </>
   );
 }
 
@@ -180,6 +169,16 @@ export function AssessmentDetailHeader({
           >
             <UserCircle aria-hidden />
           </GlassIconButton>
+          {detail.repository === null ? null : (
+            <GlassIconButton
+              variant={GlassIconButtonVariant.Secondary}
+              label={`Open ${detail.repository.fullName} on GitHub`}
+              href={detail.repository.htmlUrl}
+              isExternal
+            >
+              <GithubLogo aria-hidden />
+            </GlassIconButton>
+          )}
           {status === AssessmentStatus.Submitted ? (
             <CompleteAssessmentDialog
               candidateName={detail.candidateName}

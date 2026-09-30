@@ -2,7 +2,6 @@ import type { Icon } from "@phosphor-icons/react";
 import {
   ChatCircleText,
   Gauge,
-  HourglassMedium,
   Package,
   Sparkle,
   VideoCamera,
@@ -15,7 +14,6 @@ import {
   AssessmentDetailSection,
 } from "@/lib/enums/assessments";
 import { GlassmorphicCardVariant } from "@/lib/enums/glassmorphic-card";
-import { cn } from "@/lib/helpers/common/cn";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
 import { GlassmorphicCard } from "@/shared-components/glassmorphic-card";
 import { StatusLabel } from "@/shared-components/status-label";
@@ -47,7 +45,6 @@ type AssessmentAnswerCardProps =
 type CardHeadingProps = {
   section: AssessmentDetailSection;
   pill: AssessmentSectionPill | null;
-  isPending: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -66,7 +63,7 @@ const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function CardHeading({ section, pill, isPending }: CardHeadingProps) {
+function CardHeading({ section, pill }: CardHeadingProps) {
   const SectionIcon = SECTION_ICONS[section];
 
   return (
@@ -75,12 +72,7 @@ function CardHeading({ section, pill, isPending }: CardHeadingProps) {
         aria-hidden
         className="text-muted-foreground size-4 shrink-0"
       />
-      <h2
-        className={cn(
-          "text-sm font-medium",
-          isPending && "text-muted-foreground",
-        )}
-      >
+      <h2 className="text-sm font-medium">
         {ASSESSMENT_DETAIL_SECTION_LABELS[section]}
       </h2>
       {pill === null ? null : (
@@ -102,17 +94,30 @@ function CardHeading({ section, pill, isPending }: CardHeadingProps) {
 export function AssessmentAnswerCard(props: AssessmentAnswerCardProps) {
   const { section } = props;
 
+  // A slim row: a card with nothing to show yet says so in one line.
   if (props.variant === AssessmentAnswerCardVariant.Pending) {
+    const SectionIcon = SECTION_ICONS[section];
     return (
       <section
         aria-label={ASSESSMENT_DETAIL_SECTION_LABELS[section]}
-        className="flex h-full flex-col gap-3 rounded-xl border border-dashed p-4"
+        className="flex items-center gap-2 rounded-xl border border-dashed px-4 py-2.5"
       >
-        <CardHeading section={section} pill={props.pill} isPending />
-        <p className="text-muted-foreground flex items-start gap-1.5 text-sm text-pretty">
-          <HourglassMedium aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <SectionIcon
+          aria-hidden
+          className="text-muted-foreground size-4 shrink-0"
+        />
+        <h2 className="text-muted-foreground shrink-0 text-sm font-medium">
+          {ASSESSMENT_DETAIL_SECTION_LABELS[section]}
+        </h2>
+        <p
+          className="text-muted-foreground min-w-0 flex-1 truncate text-sm"
+          title={props.note}
+        >
           {props.note}
         </p>
+        <span className="shrink-0">
+          <StatusLabel tone={props.pill.tone} label={props.pill.label} />
+        </span>
       </section>
     );
   }
@@ -123,7 +128,7 @@ export function AssessmentAnswerCard(props: AssessmentAnswerCardProps) {
         aria-label={ASSESSMENT_DETAIL_SECTION_LABELS[section]}
         className="flex h-full flex-col gap-4"
       >
-        <CardHeading section={section} pill={props.pill} isPending={false} />
+        <CardHeading section={section} pill={props.pill} />
         {props.answer === null ? null : (
           <p className="text-base font-medium text-pretty">{props.answer}</p>
         )}

@@ -100,7 +100,7 @@ type BuildOrgAssessmentEvalRouteInput = {
 type BuildOrgAssessmentSectionRouteInput = {
   slug: string;
   assessmentId: string;
-  /** Evals open through `buildOrgAssessmentEvalRoute`, which also names the eval. */
+  /** Evals are tabs of the page itself, built by `buildOrgAssessmentEvalRoute`. */
   section: Exclude<AssessmentDetailSection, AssessmentDetailSection.Evals>;
 };
 
@@ -231,16 +231,13 @@ export function buildOrgAssessmentRoute({
   return view === undefined ? detail : `${detail}/${view}`;
 }
 
-/** The path of an assessment's detail page with one eval's sheet open. */
+/** The path of an assessment's detail page open on one eval's report tab. */
 export function buildOrgAssessmentEvalRoute({
   slug,
   assessmentId,
   eval: assessmentEval,
 }: BuildOrgAssessmentEvalRouteInput): string {
-  const params = new URLSearchParams({
-    [ASSESSMENT_DETAIL_SECTION_PARAM]: AssessmentDetailSection.Evals,
-    [ASSESSMENT_EVAL_PARAM]: assessmentEval,
-  });
+  const params = new URLSearchParams({ [ASSESSMENT_EVAL_PARAM]: assessmentEval });
   return `${buildOrgAssessmentRoute({ slug, assessmentId })}?${params.toString()}`;
 }
 

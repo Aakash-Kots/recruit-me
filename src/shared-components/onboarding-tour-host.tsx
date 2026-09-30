@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useOnboardingTourHydrated } from "@/hooks/use-onboarding-tour-hydrated";
 import { AppShellContext } from "@/lib/enums/app-shell";
+import { GuidedTourAdvance } from "@/lib/enums/guided-tour";
 import { readSeenTourSteps } from "@/lib/helpers/onboarding/read-seen-tour-steps";
 import { resolvePendingTourStep } from "@/lib/helpers/onboarding/resolve-pending-tour-step";
 import type {
@@ -34,14 +35,10 @@ type OnboardingTourHostProps =
 /* Component */
 // /////////////////////////////////////////////
 
-// Progress is read from localStorage only after mount, so the server render and
-// the first client render agree; until then nothing is spotlit.
 /** Plays the next guided-tour step this viewer hasn't seen, once its targets are on screen. */
 export function OnboardingTourHost(props: OnboardingTourHostProps) {
   const { userId, onboarding } = props;
-  const [hasHydrated, setHasHydrated] = useState(() =>
-    useOnboardingTourStore.persist.hasHydrated(),
-  );
+  const hasHydrated = useOnboardingTourHydrated();
   const persistedUserId = useOnboardingTourStore((store) => store.userId);
   const persistedSeenSteps = useOnboardingTourStore((store) => store.seenSteps);
   const mountedTargets = useOnboardingTourStore(
@@ -49,14 +46,6 @@ export function OnboardingTourHost(props: OnboardingTourHostProps) {
   );
   const markSeen = useOnboardingTourStore((store) => store.markSeen);
   const { isMobile } = useSidebar();
-
-  useEffect(() => {
-    const unsubscribe = useOnboardingTourStore.persist.onFinishHydration(() =>
-      setHasHydrated(true),
-    );
-    void useOnboardingTourStore.persist.rehydrate();
-    return unsubscribe;
-  }, []);
 
   if (!hasHydrated || onboarding.primaryIntent === null) return null;
 
@@ -83,6 +72,7 @@ export function OnboardingTourHost(props: OnboardingTourHostProps) {
       steps={pending.targets.map((target) => ({
         selector: `[data-tour="${target.target}"]`,
         placement: target.placement,
+        advance: GuidedTourAdvance.Next,
         title: target.title,
         body: target.body,
       }))}

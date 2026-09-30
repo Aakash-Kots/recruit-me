@@ -1,12 +1,10 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
-import prettier from "eslint-config-prettier";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  prettier,
   {
     rules: {
       "@typescript-eslint/no-unused-vars": [
@@ -23,16 +21,18 @@ const eslintConfig = defineConfig([
       // case and offers no actionable guidance. Disable globally rather than
       // littering the codebase with inline eslint-disable comments.
       "react-hooks/set-state-in-effect": "off",
-      // Every tour shares one look and motion (gliding spotlight, fade-out),
-      // so react-joyride is only ever used through GuidedTour.
-      "no-restricted-imports": [
+      // Every tour shares one look and motion (gliding spotlight, fade-out)
+      // and one running slot, so driver.js is only ever used through
+      // GuidedTour. Its types stay importable for the step helpers.
+      "@typescript-eslint/no-restricted-imports": [
         "error",
         {
           paths: [
             {
-              name: "react-joyride",
+              name: "driver.js",
               message:
                 "Build tours with GuidedTour from @/shared-components/guided-tour.",
+              allowTypeImports: true,
             },
           ],
         },
@@ -41,7 +41,7 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/shared-components/guided-tour.tsx"],
-    rules: { "no-restricted-imports": "off" },
+    rules: { "@typescript-eslint/no-restricted-imports": "off" },
   },
   globalIgnores([
     ".next/**",

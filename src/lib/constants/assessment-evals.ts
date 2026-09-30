@@ -180,7 +180,7 @@ export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 
 // v1 was the structured diff judge; every later version is the agent reviewer.
 /** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
-export const CODE_QUALITY_PROMPT_VERSION = 2;
+export const CODE_QUALITY_PROMPT_VERSION = 3;
 
 /** The first code-quality version the agent reviewer produced; older runs cite diff hunks. */
 export const CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION = 2;
@@ -242,7 +242,7 @@ export const CODE_QUALITY_DIMENSIONS: readonly EvalDimensionDefinition<CodeQuali
 // /////////////////////////////////////////////
 
 /** Bumped when the engineering-process contract changes, so results stay comparable by version. */
-export const ENGINEERING_PROCESS_PROMPT_VERSION = 1;
+export const ENGINEERING_PROCESS_PROMPT_VERSION = 2;
 
 /** The most submission commits sent to the judge; the most recent are kept. */
 export const ASSESSMENT_EVAL_PROCESS_MAX_COMMITS = 250;
@@ -412,7 +412,7 @@ export const AI_COLLABORATION_DIMENSIONS: readonly EvalDimensionDefinition<AiCol
 // /////////////////////////////////////////////
 
 /** Bumped when the observed-workflow judge contract changes, so results stay comparable by version. */
-export const OBSERVED_WORKFLOW_PROMPT_VERSION = 1;
+export const OBSERVED_WORKFLOW_PROMPT_VERSION = 2;
 
 // A level describes what the footage shows the candidate doing, never how much
 // they used an agent; screen-only claims sit beside R2's telemetry-based ones.
@@ -527,6 +527,15 @@ export const OBSERVED_WORKFLOW_PROVIDER_NOTE =
 
 /** What a sheet says for a visible eval with no run on the submitted head. */
 export const ASSESSMENT_EVAL_NOT_RUN_NOTE = "This eval has not run for this submission.";
+
+/** The search param naming the citation an eval report's evidence pane shows. */
+export const EVAL_REPORT_EVIDENCE_PARAM = "evidence";
+
+/** How often an eval report re-reads its run while the run is queued or judging. */
+export const EVAL_REPORT_LIVE_REFRESH_MS = 10_000;
+
+/** The share of the recording clock observed workflow must have watched before its coverage stops reading as narrow. */
+export const EVAL_REPORT_LOW_RECORDING_COVERAGE = 0.8;
 
 /** How each milestone an eval can cite is named beside its time. */
 export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<AssessmentEvalMilestone, string> = {
