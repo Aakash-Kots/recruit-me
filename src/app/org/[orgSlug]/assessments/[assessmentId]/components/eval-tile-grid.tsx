@@ -1,6 +1,7 @@
 import { ArrowRight, Gauge, Warning } from "@phosphor-icons/react/ssr";
 import { EvalTileButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-controls";
 import { EvalReportLiveRefresh } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-live-refresh";
+import { EvalTileRadar } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-tile-radar";
 import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
 import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
 import {
@@ -11,7 +12,10 @@ import { TourTarget } from "@/lib/enums/onboarding";
 import { splitLeadSentence } from "@/lib/helpers/assessment-evals/split-lead-sentence";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import type { AssessmentEvalView } from "@/lib/types/assessment-evals";
+import type {
+  AssessmentEvalDimensionView,
+  AssessmentEvalView,
+} from "@/lib/types/assessment-evals";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
 import { EvalLevelMeter } from "@/shared-components/eval-level-meter";
 import { EvalRunPillLabel } from "@/shared-components/eval-run-pill-label";
@@ -40,14 +44,29 @@ type EvalTileReading = {
   levelLabel: string | null;
   text: string | null;
   concernCount: number;
+  /** Empty unless the run completed. */
+  dimensions: AssessmentEvalDimensionView[];
 };
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Fewer spokes than this draw a line, not a shape.
+const RADAR_MIN_DIMENSIONS = 3;
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 function readEvalTile({ run }: AssessmentEvalView): EvalTileReading {
-  const empty = { level: null, levelLabel: null, text: null, concernCount: 0 };
+  const empty = {
+    level: null,
+    levelLabel: null,
+    text: null,
+    concernCount: 0,
+    dimensions: [],
+  };
   if (run === null) return empty;
   switch (run.status) {
     case AssessmentEvalRunStatus.Completed:
@@ -56,6 +75,7 @@ function readEvalTile({ run }: AssessmentEvalView): EvalTileReading {
         levelLabel: `${run.levelLabel} · ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}`,
         text: splitLeadSentence(run.summary).lead,
         concernCount: run.concerns.length,
+        dimensions: run.dimensions,
       };
     case AssessmentEvalRunStatus.CitationFailed:
       return { ...empty, text: "No verified result." };
@@ -111,7 +131,8 @@ function toTileAccessibleName(
 
 function EvalTile({ view, isTourTarget }: EvalTileProps) {
   const pill = toEvalRunPill(view);
-  const { level, levelLabel, text, concernCount } = readEvalTile(view);
+  const { level, levelLabel, text, concernCount, dimensions } =
+    readEvalTile(view);
 
   return (
     <EvalTileButton
@@ -133,6 +154,9 @@ function EvalTile({ view, isTourTarget }: EvalTileProps) {
           <span className="text-sm font-medium tabular-nums">{levelLabel}</span>
         )}
       </span>
+      {dimensions.length < RADAR_MIN_DIMENSIONS ? null : (
+        <EvalTileRadar dimensions={dimensions} />
+      )}
       {text === null ? null : (
         <span className="text-muted-foreground line-clamp-2 text-sm text-pretty">
           {text}

@@ -14,6 +14,7 @@ import type {
   AssessmentEvalCatalogEntry,
   EvalDimensionDefinition,
   EvalLevelDescriptors,
+  EvalOutputLimits,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -159,6 +160,14 @@ export const ASSESSMENT_EVAL_SUMMARY_MAX_CHARS = 800;
 /** The most characters of one strength or concern. */
 export const ASSESSMENT_EVAL_FINDING_MAX_CHARS = 300;
 
+/** The output limits every eval's judge is held to unless it sets its own. */
+export const DEFAULT_EVAL_OUTPUT_LIMITS: EvalOutputLimits = {
+  maxFindings: ASSESSMENT_EVAL_MAX_FINDINGS,
+  summaryMaxChars: ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
+  rationaleMaxChars: ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
+  findingMaxChars: ASSESSMENT_EVAL_FINDING_MAX_CHARS,
+};
+
 /** Judge calls per run: the first, plus one retry naming the bad citations. */
 export const ASSESSMENT_EVAL_CITATION_ATTEMPTS = 2;
 
@@ -180,7 +189,7 @@ export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 
 // v1 was the structured diff judge; every later version is the agent reviewer.
 /** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
-export const CODE_QUALITY_PROMPT_VERSION = 3;
+export const CODE_QUALITY_PROMPT_VERSION = 4;
 
 /** The first code-quality version the agent reviewer produced; older runs cite diff hunks. */
 export const CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION = 2;
@@ -279,7 +288,7 @@ export const ENGINEERING_PROCESS_DIMENSIONS: readonly EvalDimensionDefinition<En
       label: "Incremental progress",
       levelDescriptors: [
         "One commit, or a burst at the end, holds all the work, with no visible working state before submission.",
-        "A few large commits, and the intermediate states are mostly unfinished or broken (failing checks, \"wip\").",
+        'A few large commits, and the intermediate states are mostly unfinished or broken (failing checks, "wip").',
         "Several steps, but uneven: some commits are coherent increments, others bundle large unfinished changes.",
         "The work lands in steps, each leaving the project coherent, and checks pass at most of them.",
         "Each commit is a small working increment on the last. A thin working slice appears early, with features layered on it, and failures are fixed in the next commit rather than piled up.",
@@ -289,7 +298,7 @@ export const ENGINEERING_PROCESS_DIMENSIONS: readonly EvalDimensionDefinition<En
       key: EngineeringProcessDimension.CommitHygiene,
       label: "Commit hygiene",
       levelDescriptors: [
-        "Messages are empty or meaningless (\"update\", \"asdf\"), unrelated changes are mixed, and generated or secret-like files are committed.",
+        'Messages are empty or meaningless ("update", "asdf"), unrelated changes are mixed, and generated or secret-like files are committed.',
         "Messages name the area but not the change, and commits often mix concerns.",
         "Messages mostly say what changed. Some commits mix concerns or carry noise (formatting mixed with logic).",
         "Messages say what changed and usually why, each commit has one concern, and generated output is left out.",
@@ -365,11 +374,11 @@ export const AI_COLLABORATION_DIMENSIONS: readonly EvalDimensionDefinition<AiCol
       key: AiCollaborationDimension.PromptClarityAndContext,
       label: "Prompt clarity and context",
       levelDescriptors: [
-        "Vague one-liners (\"fix it\", \"make it work\"). No files, errors or constraints are given, and the agent has to guess.",
+        'Vague one-liners ("fix it", "make it work"). No files, errors or constraints are given, and the agent has to guess.',
         "The goal is usually stated, but the needed context (failing output, file, acceptance criterion) is often missing, so turns are spent rediscovering it.",
-        "Most prompts state the goal and point at the right area. Constraints and \"done\" are implicit, and gaps are filled after the agent asks.",
+        'Most prompts state the goal and point at the right area. Constraints and "done" are implicit, and gaps are filled after the agent asks.',
         "Prompts name the goal, the relevant files or errors, and the constraints. Missing context is supplied as soon as the agent shows it needs it.",
-        "Prompts consistently carry the goal, the constraints, pasted evidence and what \"done\" means. They read as a brief a colleague could act on without questions.",
+        'Prompts consistently carry the goal, the constraints, pasted evidence and what "done" means. They read as a brief a colleague could act on without questions.',
       ],
     },
     {
@@ -399,7 +408,7 @@ export const AI_COLLABORATION_DIMENSIONS: readonly EvalDimensionDefinition<AiCol
       label: "Steering and recovery",
       levelDescriptors: [
         "When the agent goes wrong, the candidate repeats the prompt, abandons the session, or lets it loop.",
-        "Problems are noticed late. Corrections are vague (\"no, try again\"), and the agent doesn't converge.",
+        'Problems are noticed late. Corrections are vague ("no, try again"), and the agent doesn\'t converge.',
         "Wrong directions are corrected, but after some wasted turns. Corrections name the problem more often than the fix.",
         "Wrong directions are interrupted early with a specific correction, and a failed turn is followed by a changed approach.",
         "Steering is precise and recovery quick. The candidate interrupts before waste, rejects or edits bad changes, redirects with the missing fact, and knows when to take over by hand.",
@@ -480,7 +489,9 @@ export const ASSESSMENT_EVAL_LEVEL_LABELS: EvalLevelDescriptors = [
 
 // Runnability has no pipeline yet, so it has no contract version to compare against.
 /** The contract version each shipped eval stamps today, which a stored run is stale against. */
-export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Partial<Record<AssessmentEval, number>> = {
+export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Partial<
+  Record<AssessmentEval, number>
+> = {
   [AssessmentEval.CodeQuality]: CODE_QUALITY_PROMPT_VERSION,
   [AssessmentEval.AiCollaboration]: AI_COLLABORATION_PROMPT_VERSION,
   [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_PROMPT_VERSION,
@@ -504,13 +515,18 @@ export const ASSESSMENT_EVAL_RUN_STATUS_NOTES: Record<
   Exclude<AssessmentEvalRunStatus, AssessmentEvalRunStatus.Completed>,
   string
 > = {
-  [AssessmentEvalRunStatus.Pending]: "Queued. Results appear here when the run finishes.",
-  [AssessmentEvalRunStatus.Running]: "Running. Results appear here when the run finishes.",
+  [AssessmentEvalRunStatus.Pending]:
+    "Queued. Results appear here when the run finishes.",
+  [AssessmentEvalRunStatus.Running]:
+    "Running. Results appear here when the run finishes.",
   [AssessmentEvalRunStatus.CitationFailed]:
     "No verified result. The judge's claims could not all be tied to evidence, so nothing was stored.",
-  [AssessmentEvalRunStatus.Failed]: "No result stored. The run ended with an error.",
-  [AssessmentEvalRunStatus.Skipped]: "This eval was skipped for this submission.",
-  [AssessmentEvalRunStatus.NotAssessable]: "This submission could not be judged by this eval.",
+  [AssessmentEvalRunStatus.Failed]:
+    "No result stored. The run ended with an error.",
+  [AssessmentEvalRunStatus.Skipped]:
+    "This eval was skipped for this submission.",
+  [AssessmentEvalRunStatus.NotAssessable]:
+    "This submission could not be judged by this eval.",
 };
 
 /** What a sheet says while AI collaboration waits for late telemetry before judging. */
@@ -526,7 +542,8 @@ export const OBSERVED_WORKFLOW_PROVIDER_NOTE =
   "Candidates are told their recording is analysed by Google Gemini.";
 
 /** What a sheet says for a visible eval with no run on the submitted head. */
-export const ASSESSMENT_EVAL_NOT_RUN_NOTE = "This eval has not run for this submission.";
+export const ASSESSMENT_EVAL_NOT_RUN_NOTE =
+  "This eval has not run for this submission.";
 
 /** The search param naming the citation an eval report's evidence pane shows. */
 export const EVAL_REPORT_EVIDENCE_PARAM = "evidence";
@@ -538,7 +555,10 @@ export const EVAL_REPORT_LIVE_REFRESH_MS = 10_000;
 export const EVAL_REPORT_LOW_RECORDING_COVERAGE = 0.8;
 
 /** How each milestone an eval can cite is named beside its time. */
-export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<AssessmentEvalMilestone, string> = {
+export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<
+  AssessmentEvalMilestone,
+  string
+> = {
   [AssessmentEvalMilestone.Invited]: "Invited",
   [AssessmentEvalMilestone.Accepted]: "Accepted",
   [AssessmentEvalMilestone.StartBy]: "Start by",
@@ -559,36 +579,42 @@ export const BRIEF_COHORT_TABLE_ROW_LIMIT = 200;
 
 // In flight first, since those still get a level; failures last, since they need a re-run.
 /** How runs with no level order under an eval sort, after every level and before "Not run". */
-export const ASSESSMENT_EVAL_STATUS_SORT_ORDER: readonly AssessmentEvalRunStatus[] = [
-  AssessmentEvalRunStatus.Running,
-  AssessmentEvalRunStatus.Pending,
-  AssessmentEvalRunStatus.NotAssessable,
-  AssessmentEvalRunStatus.Skipped,
-  AssessmentEvalRunStatus.CitationFailed,
-  AssessmentEvalRunStatus.Failed,
-];
+export const ASSESSMENT_EVAL_STATUS_SORT_ORDER: readonly AssessmentEvalRunStatus[] =
+  [
+    AssessmentEvalRunStatus.Running,
+    AssessmentEvalRunStatus.Pending,
+    AssessmentEvalRunStatus.NotAssessable,
+    AssessmentEvalRunStatus.Skipped,
+    AssessmentEvalRunStatus.CitationFailed,
+    AssessmentEvalRunStatus.Failed,
+  ];
 
 /** The level buckets, level 1 first, so a bucket's index plus one is its level. */
-export const EVAL_DISTRIBUTION_LEVEL_BUCKETS: readonly EvalDistributionBucket[] = [
-  EvalDistributionBucket.Level1,
-  EvalDistributionBucket.Level2,
-  EvalDistributionBucket.Level3,
-  EvalDistributionBucket.Level4,
-  EvalDistributionBucket.Level5,
-];
+export const EVAL_DISTRIBUTION_LEVEL_BUCKETS: readonly EvalDistributionBucket[] =
+  [
+    EvalDistributionBucket.Level1,
+    EvalDistributionBucket.Level2,
+    EvalDistributionBucket.Level3,
+    EvalDistributionBucket.Level4,
+    EvalDistributionBucket.Level5,
+  ];
 
 /** The buckets a run with no level lands in, in the order a footnote lists them. */
-export const EVAL_DISTRIBUTION_UNSCORED_BUCKETS: readonly EvalDistributionBucket[] = [
-  EvalDistributionBucket.NotAssessable,
-  EvalDistributionBucket.Skipped,
-  EvalDistributionBucket.CitationsIncomplete,
-  EvalDistributionBucket.Failed,
-  EvalDistributionBucket.Queued,
-  EvalDistributionBucket.NotRun,
-];
+export const EVAL_DISTRIBUTION_UNSCORED_BUCKETS: readonly EvalDistributionBucket[] =
+  [
+    EvalDistributionBucket.NotAssessable,
+    EvalDistributionBucket.Skipped,
+    EvalDistributionBucket.CitationsIncomplete,
+    EvalDistributionBucket.Failed,
+    EvalDistributionBucket.Queued,
+    EvalDistributionBucket.NotRun,
+  ];
 
 /** How each distribution bucket is named, in the words the answer board's pills use. */
-export const EVAL_DISTRIBUTION_BUCKET_LABELS: Record<EvalDistributionBucket, string> = {
+export const EVAL_DISTRIBUTION_BUCKET_LABELS: Record<
+  EvalDistributionBucket,
+  string
+> = {
   [EvalDistributionBucket.Level1]: "Level 1",
   [EvalDistributionBucket.Level2]: "Level 2",
   [EvalDistributionBucket.Level3]: "Level 3",

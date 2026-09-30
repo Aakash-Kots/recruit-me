@@ -3,6 +3,7 @@ import {
   AssessmentEval,
   CodeLineCitationRejection,
 } from "@/lib/enums/assessment-evals";
+import type { EvalOutputLimits } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
 /* Model proxy */
@@ -28,6 +29,25 @@ export const EVAL_MODEL_PROXY_MODELS: readonly string[] = [MODEL_CODE_REVIEW];
 /** The longest line range one citation may span. */
 export const CODE_REVIEW_MAX_CITATION_LINES = 40;
 
+/** The most words the reviewer is told to spend on its opening verdict sentence. */
+export const CODE_REVIEW_VERDICT_MAX_WORDS = 20;
+
+/** The most words the reviewer is told to spend on one dimension rationale. */
+export const CODE_REVIEW_RATIONALE_MAX_WORDS = 25;
+
+/** The most words the reviewer is told to spend on one strength or concern. */
+export const CODE_REVIEW_FINDING_MAX_WORDS = 20;
+
+// The character caps sit about 1.5x above the word targets the prompt asks for, so
+// the clamp's ellipsis stays rare on an answer that followed the rules.
+/** The code reviewer's hard output limits, far tighter than the other evals'. */
+export const CODE_REVIEW_OUTPUT_LIMITS: EvalOutputLimits = {
+  maxFindings: 3,
+  summaryMaxChars: 320,
+  rationaleMaxChars: 220,
+  findingMaxChars: 180,
+};
+
 /** The most paths each scope list renders into the agent's prompt; the rest are counted. */
 export const CODE_REVIEW_MAX_SCOPE_PATHS = 400;
 
@@ -41,8 +61,10 @@ export const CODE_LINE_CITATION_REJECTION_HINTS: Record<
   string
 > = {
   [CodeLineCitationRejection.UnknownPath]: "no such file at HEAD",
-  [CodeLineCitationRejection.OutOfScopePath]: "that file is not in the reviewable list",
-  [CodeLineCitationRejection.InvalidRange]: "those line numbers are not in the file",
+  [CodeLineCitationRejection.OutOfScopePath]:
+    "that file is not in the reviewable list",
+  [CodeLineCitationRejection.InvalidRange]:
+    "those line numbers are not in the file",
   [CodeLineCitationRejection.RangeTooLong]: `a citation spans at most ${CODE_REVIEW_MAX_CITATION_LINES} lines`,
   [CodeLineCitationRejection.UnchangedLines]:
     "those lines were not changed by the candidate",

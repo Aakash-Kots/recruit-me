@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import type { z } from "zod/v4";
+import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type {
+  AssessmentCollectionReason,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentFormat,
   CheckRunConclusion,
   CheckRunStatus,
   PullRequestState,
@@ -60,7 +63,13 @@ export type AssessmentEvalCatalogEntry = {
 };
 
 /** Level 1 through level 5, in order. */
-export type EvalLevelDescriptors = readonly [string, string, string, string, string];
+export type EvalLevelDescriptors = readonly [
+  string,
+  string,
+  string,
+  string,
+  string,
+];
 
 /** One graded dimension of an eval, with the anchored text of each level. */
 export type EvalDimensionDefinition<TKey extends string> = {
@@ -166,10 +175,24 @@ export type BuildEvalJudgeOutputSchemaInput<
 > = {
   dimension: TDimension;
   citation: TCitation;
+  /** Defaults to the shared limits every eval used before code review tightened its own. */
+  limits?: EvalOutputLimits;
+};
+
+/** How many findings, and how many characters of prose, one eval's judge output may hold. */
+export type EvalOutputLimits = {
+  /** The most strengths, and separately the most concerns. */
+  maxFindings: number;
+  summaryMaxChars: number;
+  rationaleMaxChars: number;
+  findingMaxChars: number;
 };
 
 /** One citation of any kind an eval can store: a hunk, a line range, or an evidence key string. */
-export type EvalCitation = CodeCitation | CodeLineCitation | EvidenceKeyCitation;
+export type EvalCitation =
+  | CodeCitation
+  | CodeLineCitation
+  | EvidenceKeyCitation;
 
 /** One dimension of a completed run, as stored in `dimensions` jsonb. */
 export type StoredEvalDimension = {
@@ -208,7 +231,9 @@ export type CitationFailedEvalJudgement = {
 };
 
 /** What every eval's judge step hands to `store`. */
-export type EvalJudgement = CompletedEvalJudgement | CitationFailedEvalJudgement;
+export type EvalJudgement =
+  | CompletedEvalJudgement
+  | CitationFailedEvalJudgement;
 
 // /////////////////////////////////////////////
 /* Judge */
@@ -223,6 +248,10 @@ export type BuildEvalSystemTurnInput = {
   briefBody: string;
   citationContract: string;
   untrustedDataLine: string;
+  /** The most strengths and concerns rule 4 allows; defaults to the shared limit. */
+  maxFindings?: number;
+  /** Rules replacing the shared brevity rules; defaults to them. */
+  lengthRules?: readonly string[];
 };
 
 /** Lines of a file at head, 1-based and inclusive. */
@@ -272,12 +301,30 @@ export type CodeReviewRetryFeedback = {
   schemaIssues: string[];
 };
 
-/** The brief and the commits one agent review runs between. */
+/** The facts about one attempt the code reviewer calibrates its grading against. */
+export type CodeReviewAssessmentContext = {
+  roleName: string;
+  stackTags: readonly string[];
+  format: AssessmentFormat;
+  /** Set on timed attempts only. */
+  timeLimitMinutes: number | null;
+  /** The role assessment's effort estimate, which only a take-home attempt is held to. */
+  expectedHours: number;
+  /** Set only when a timed attempt's candidate pressed Start. */
+  startedAt: Date | null;
+  submittedAt: Date | null;
+  collectionReason: AssessmentCollectionReason;
+  environment: AssessmentEnvironment;
+  aiKeyProviders: readonly AiKeyProvider[];
+};
+
+/** The brief, the attempt and the commits one agent review runs between. */
 export type BuildCodeReviewAgentPromptInput = {
   briefTitle: string;
   briefBody: string;
   baselineSha: string;
   headSha: string;
+  assessment: CodeReviewAssessmentContext;
 };
 
 /** The agent reviewer's system prompt and its trusted opening user turn. */
@@ -925,10 +972,12 @@ export type CodeLinesEvalCitationView = CodeLineCitation &
   };
 
 /** A cited commit, linked to it on GitHub. */
-export type CommitEvalCitationView = CommitEvidenceResolution & EvalCitationLink;
+export type CommitEvalCitationView = CommitEvidenceResolution &
+  EvalCitationLink;
 
 /** A cited pull request, linked to it on GitHub. */
-export type PullRequestEvalCitationView = PullRequestEvidenceResolution & EvalCitationLink;
+export type PullRequestEvalCitationView = PullRequestEvidenceResolution &
+  EvalCitationLink;
 
 /** One stored citation, resolved on the server so a sheet renders it without lookups. */
 export type AssessmentEvalCitationView =
@@ -1050,13 +1099,17 @@ export type CompletedEvalRunView = AssessmentEvalRunMeta & {
 
 /** A run that ended without a verified result, with what went wrong. */
 export type ErroredEvalRunView = AssessmentEvalRunMeta & {
-  status: AssessmentEvalRunStatus.CitationFailed | AssessmentEvalRunStatus.Failed;
+  status:
+    | AssessmentEvalRunStatus.CitationFailed
+    | AssessmentEvalRunStatus.Failed;
   error: string;
 };
 
 /** A run settled without a judgement, with the sentence saying why. */
 export type SettledEvalRunView = AssessmentEvalRunMeta & {
-  status: AssessmentEvalRunStatus.Skipped | AssessmentEvalRunStatus.NotAssessable;
+  status:
+    | AssessmentEvalRunStatus.Skipped
+    | AssessmentEvalRunStatus.NotAssessable;
   reason: string;
 };
 
@@ -1151,7 +1204,9 @@ export type RecordingMomentSelection = {
 };
 
 /** What an eval report's evidence pane shows. */
-export type EvalReportSelection = CitedEvidenceSelection | RecordingMomentSelection;
+export type EvalReportSelection =
+  | CitedEvidenceSelection
+  | RecordingMomentSelection;
 
 /** One citation's evidence-pane content, drawn on the server and picked by id on the client. */
 export type EvalEvidencePaneEntry = {
@@ -1345,7 +1400,10 @@ export type EvalCohortSort = {
 };
 
 /** What a brief's collected-assessment table is sorted by. */
-export type BriefCohortSort = CollectedCohortSort | NameCohortSort | EvalCohortSort;
+export type BriefCohortSort =
+  | CollectedCohortSort
+  | NameCohortSort
+  | EvalCohortSort;
 
 /** Cohort rows, and the sort to put them in. */
 export type SortCohortRowsInput = {

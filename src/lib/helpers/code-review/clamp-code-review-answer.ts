@@ -1,9 +1,8 @@
 import {
-  ASSESSMENT_EVAL_FINDING_MAX_CHARS,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
-  ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
 } from "@/lib/constants/assessment-evals";
+import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -32,7 +31,9 @@ function isRecord(value: unknown): value is UnknownRecord {
 function clampQuote(quote: string): string {
   if (quote.length <= ASSESSMENT_EVAL_QUOTE_MAX_CHARS) return quote;
   const head = quote.slice(0, ASSESSMENT_EVAL_QUOTE_MAX_CHARS + 1);
-  const wholeLines = head.slice(0, Math.max(head.lastIndexOf("\n"), 0)).trimEnd();
+  const wholeLines = head
+    .slice(0, Math.max(head.lastIndexOf("\n"), 0))
+    .trimEnd();
   return wholeLines.length >= ASSESSMENT_EVAL_QUOTE_MIN_CHARS
     ? wholeLines
     : quote.slice(0, ASSESSMENT_EVAL_QUOTE_MAX_CHARS);
@@ -45,13 +46,22 @@ function clampProse(text: string, maxChars: number): string {
 }
 
 /** A record with one string field clamped, or the record unchanged when the field is not a string. */
-function clampStringField({ record, key, clamp }: ClampStringFieldInput): UnknownRecord {
+function clampStringField({
+  record,
+  key,
+  clamp,
+}: ClampStringFieldInput): UnknownRecord {
   const value = record[key];
-  return typeof value === "string" ? { ...record, [key]: clamp(value) } : record;
+  return typeof value === "string"
+    ? { ...record, [key]: clamp(value) }
+    : record;
 }
 
 /** Each object in an array mapped, leaving anything else for the schema to reject. */
-function mapRecords(value: unknown, map: (record: UnknownRecord) => UnknownRecord): unknown {
+function mapRecords(
+  value: unknown,
+  map: (record: UnknownRecord) => UnknownRecord,
+): unknown {
   return Array.isArray(value)
     ? value.map((entry: unknown) => (isRecord(entry) ? map(entry) : entry))
     : value;
@@ -73,9 +83,20 @@ function clampFinding(finding: UnknownRecord): UnknownRecord {
     clampStringField({
       record: finding,
       key: "text",
-      clamp: (text) => clampProse(text, ASSESSMENT_EVAL_FINDING_MAX_CHARS),
+      clamp: (text) =>
+        clampProse(text, CODE_REVIEW_OUTPUT_LIMITS.findingMaxChars),
     }),
   );
+}
+
+// The prompt asks for findings most important first, so the cut keeps the ones
+// that matter and one extra concern no longer fails the whole review.
+/** A strengths or concerns list cut to the contract's count, each finding clamped. */
+function clampFindings(value: unknown): unknown {
+  const findings = Array.isArray(value)
+    ? value.slice(0, CODE_REVIEW_OUTPUT_LIMITS.maxFindings)
+    : value;
+  return mapRecords(findings, clampFinding);
 }
 
 // /////////////////////////////////////////////
@@ -88,15 +109,24 @@ function clampFinding(finding: UnknownRecord): UnknownRecord {
 /** An unparsed code review answer with its prose and quotes cut back to the contract's lengths. */
 export function clampCodeReviewAnswer(answer: unknown): unknown {
   if (!isRecord(answer)) return answer;
-  const clampSummary = (text: string) => clampProse(text, ASSESSMENT_EVAL_SUMMARY_MAX_CHARS);
   return {
-    ...clampStringField({ record: answer, key: "summary", clamp: clampSummary }),
+    ...clampStringField({
+      record: answer,
+      key: "summary",
+      clamp: (text) =>
+        clampProse(text, CODE_REVIEW_OUTPUT_LIMITS.summaryMaxChars),
+    }),
     dimensions: mapRecords(answer.dimensions, (dimension) =>
       clampCitations(
-        clampStringField({ record: dimension, key: "rationale", clamp: clampSummary }),
+        clampStringField({
+          record: dimension,
+          key: "rationale",
+          clamp: (text) =>
+            clampProse(text, CODE_REVIEW_OUTPUT_LIMITS.rationaleMaxChars),
+        }),
       ),
     ),
-    strengths: mapRecords(answer.strengths, clampFinding),
-    concerns: mapRecords(answer.concerns, clampFinding),
+    strengths: clampFindings(answer.strengths),
+    concerns: clampFindings(answer.concerns),
   };
 }

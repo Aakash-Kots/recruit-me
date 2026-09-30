@@ -4,12 +4,7 @@ import {
   createOpencodeServer,
   type OpencodeClient,
 } from "@opencode-ai/sdk/v2";
-import {
-  ASSESSMENT_EVAL_CITATION_ATTEMPTS,
-  ASSESSMENT_EVAL_FINDING_MAX_CHARS,
-  ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
-  ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
-} from "@/lib/constants/assessment-evals";
+import { ASSESSMENT_EVAL_CITATION_ATTEMPTS } from "@/lib/constants/assessment-evals";
 import {
   CODE_REVIEW_OPENCODE_AGENT,
   CODE_REVIEW_OPENCODE_START_TIMEOUT_MS,
@@ -33,7 +28,10 @@ import type { CodeReviewRetryFeedback } from "@/lib/types/assessment-evals";
 import { loadCitedFiles } from "../scope/load-cited-files.ts";
 import type { ReviewScope } from "../scope/list-review-scope.ts";
 import { buildSlotConfig } from "./build-slot-config.ts";
-import { type ExtractedReviewAnswer, extractReviewAnswer } from "./extract-review-answer.ts";
+import {
+  type ExtractedReviewAnswer,
+  extractReviewAnswer,
+} from "./extract-review-answer.ts";
 import { readSessionStats } from "./read-session-stats.ts";
 import type { SessionMessage } from "./session-message.ts";
 
@@ -135,29 +133,22 @@ const BUDGET_EXHAUSTED_CODE = new EvalRunBudgetExhaustedError().code;
 /* Helpers */
 // /////////////////////////////////////////////
 
-// OpenCode 1.18 fails to list a session once any turn carries a `format`, so the
-// answer is asked for as a fenced JSON block. The model skims past the schema's
-// maxLength, so the limits it overran most are spelled out in words.
-/** The answer contract appended to the opening turn: one fenced JSON block matching the schema. */
-function renderAnswerFormat(outputJsonSchema: Record<string, unknown>): string {
-  return [
-    "When you have read enough, reply with exactly one ```json block holding your whole answer and nothing after it.",
-    `Keep the summary and each rationale under ${ASSESSMENT_EVAL_SUMMARY_MAX_CHARS} characters, and each strength, concern and quote under ${Math.min(ASSESSMENT_EVAL_FINDING_MAX_CHARS, ASSESSMENT_EVAL_QUOTE_MAX_CHARS)}.`,
-    "It must match this JSON schema:",
-    "```json",
-    JSON.stringify(outputJsonSchema),
-    "```",
-  ].join("\n");
-}
-
 /** Why a turn's reply held no answer, in the words the next turn shows the agent. */
 function describeMissingAnswer(parseError: string | null): string {
-  return parseError === null ? NO_ANSWER_ISSUE : `${UNPARSEABLE_ANSWER_ISSUE} ${parseError}`;
+  return parseError === null
+    ? NO_ANSWER_ISSUE
+    : `${UNPARSEABLE_ANSWER_ISSUE} ${parseError}`;
 }
 
 /** Every message in the session so far. */
-async function listMessages({ client, sessionID }: TurnDriver): Promise<SessionMessage[]> {
-  const response = await client.session.messages({ sessionID }, { throwOnError: true });
+async function listMessages({
+  client,
+  sessionID,
+}: TurnDriver): Promise<SessionMessage[]> {
+  const response = await client.session.messages(
+    { sessionID },
+    { throwOnError: true },
+  );
   return response.data;
 }
 
@@ -177,7 +168,9 @@ function isFinishedReply({ info }: SessionMessage): boolean {
 }
 
 /** The last error an assistant message in a turn ended with, if any. */
-function findTurnError(messages: readonly SessionMessage[]): AssistantError | undefined {
+function findTurnError(
+  messages: readonly SessionMessage[],
+): AssistantError | undefined {
   return messages
     .flatMap(({ info }) =>
       info.role === "assistant" && info.error !== undefined ? [info.error] : [],
@@ -199,9 +192,15 @@ function toSessionError(error: AssistantError): Error {
 }
 
 /** Send one turn and wait for OpenCode to finish it, aborting at the deadline or far past the step cap. */
-async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn> {
+async function runTurn({
+  driver,
+  text,
+  withTools,
+}: RunTurnInput): Promise<Turn> {
   const { client, sessionID, job, deadlineMs } = driver;
-  const before = new Set((await listMessages(driver)).map((message) => message.info.id));
+  const before = new Set(
+    (await listMessages(driver)).map((message) => message.info.id),
+  );
   await client.session.promptAsync(
     {
       sessionID,
@@ -251,10 +250,15 @@ async function runTurn({ driver, text, withTools }: RunTurnInput): Promise<Turn>
 // read everything but never wrote its answer still produces one. One whose JSON
 // did not parse is told why, since "no answer" alone gets the same JSON back.
 /** Run one answer attempt, with a tools-off follow-up when it ends without an answer. */
-async function runAnswerTurn({ driver, text, withTools }: RunTurnInput): Promise<AnsweredTurn> {
+async function runAnswerTurn({
+  driver,
+  text,
+  withTools,
+}: RunTurnInput): Promise<AnsweredTurn> {
   const turn = await runTurn({ driver, text, withTools });
   const answered = extractReviewAnswer(turn.messages);
-  if (answered.answer !== undefined) return { ...answered, wasCapped: turn.wasCapped };
+  if (answered.answer !== undefined)
+    return { ...answered, wasCapped: turn.wasCapped };
 
   const turnError = findTurnError(turn.messages);
   const failure = turnError === undefined ? null : toSessionError(turnError);
@@ -280,7 +284,11 @@ async function runAnswerTurn({ driver, text, withTools }: RunTurnInput): Promise
 // Over-long prose and quotes are clamped rather than sent back, so a retry is
 // only spent on what the agent must actually fix.
 /** Check an answer's shape and citations, loading the head files it cites. */
-async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise<AnswerCheck> {
+async function checkAnswer({
+  answered,
+  repo,
+  scope,
+}: CheckAnswerInput): Promise<AnswerCheck> {
   const noFeedback: CodeReviewRetryFeedback = {
     rejected: [],
     uncitedDimensions: [],
@@ -290,7 +298,10 @@ async function checkAnswer({ answered, repo, scope }: CheckAnswerInput): Promise
     return {
       output: undefined,
       citedFiles: {},
-      feedback: { ...noFeedback, schemaIssues: [describeMissingAnswer(answered.parseError)] },
+      feedback: {
+        ...noFeedback,
+        schemaIssues: [describeMissingAnswer(answered.parseError)],
+      },
       isAccepted: false,
     };
   }
@@ -349,11 +360,18 @@ export async function runReviewSession({
     hostname: "127.0.0.1",
     port,
     timeout: CODE_REVIEW_OPENCODE_START_TIMEOUT_MS,
-    config: buildSlotConfig({ systemFile, maxSteps: job.maxSteps, model: job.model }),
+    config: buildSlotConfig({
+      systemFile,
+      maxSteps: job.maxSteps,
+      model: job.model,
+    }),
   });
 
   try {
-    const client = createOpencodeClient({ baseUrl: server.url, directory: repo });
+    const client = createOpencodeClient({
+      baseUrl: server.url,
+      directory: repo,
+    });
     const session = await client.session.create(
       { title: `Review ${job.runId}` },
       { throwOnError: true },
@@ -365,7 +383,7 @@ export async function runReviewSession({
       deadlineMs: Date.parse(job.deadlineAt),
     };
 
-    let prompt = `${userPrompt}\n\n${renderAnswerFormat(job.outputJsonSchema)}`;
+    let prompt = userPrompt;
     let wasCapped = false;
     let attempts = 0;
     let lastCheck: AnswerCheck | null = null;
@@ -373,7 +391,11 @@ export async function runReviewSession({
       attempts += 1;
       let answered: AnsweredTurn;
       try {
-        answered = await runAnswerTurn({ driver, text: prompt, withTools: !wasCapped });
+        answered = await runAnswerTurn({
+          driver,
+          text: prompt,
+          withTools: !wasCapped,
+        });
       } catch (error) {
         if (lastCheck?.output === undefined) throw error;
         break;
@@ -392,7 +414,10 @@ export async function runReviewSession({
           : `The agent returned no answer. ${reason}`,
       );
     }
-    const stats = readSessionStats({ messages: await listMessages(driver), repo });
+    const stats = readSessionStats({
+      messages: await listMessages(driver),
+      repo,
+    });
     return {
       output: lastCheck.output,
       citedFiles: lastCheck.citedFiles,

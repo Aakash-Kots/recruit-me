@@ -5,17 +5,35 @@ import {
 } from "@/lib/constants/code-review";
 import { CODE_QUALITY_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import { CodeQualityDimension } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentCollectionReason,
+  AssessmentEnvironment,
+  AssessmentFormat,
+} from "@/lib/enums/assessments";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
+import type { BuildCodeReviewAgentPromptInput } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
 /* Fixtures */
 // /////////////////////////////////////////////
 
-const INPUT = {
+const INPUT: BuildCodeReviewAgentPromptInput = {
   briefTitle: "Rate-limited job queue",
   briefBody: "Build a queue that refuses work over its limit.",
   baselineSha: "b".repeat(40),
   headSha: "f".repeat(40),
+  assessment: {
+    roleName: "Backend Engineer",
+    stackTags: ["TypeScript"],
+    format: AssessmentFormat.Timed,
+    timeLimitMinutes: 90,
+    expectedHours: 2,
+    startedAt: new Date("2026-09-30T10:00:00Z"),
+    submittedAt: new Date("2026-09-30T11:30:00Z"),
+    collectionReason: AssessmentCollectionReason.TimeExpired,
+    environment: AssessmentEnvironment.Local,
+    aiKeyProviders: [],
+  },
 };
 
 // /////////////////////////////////////////////
@@ -25,8 +43,11 @@ const INPUT = {
 describe("buildCodeReviewAgentPrompt", () => {
   test("puts the contract version, every dimension and the untrusted line in the system prompt", () => {
     const { system } = buildCodeReviewAgentPrompt(INPUT);
-    expect(system).toContain(`evaluation contract v${CODE_QUALITY_PROMPT_VERSION}`);
-    for (const key of Object.values(CodeQualityDimension)) expect(system).toContain(`key: ${key}`);
+    expect(system).toContain(
+      `evaluation contract v${CODE_QUALITY_PROMPT_VERSION}`,
+    );
+    for (const key of Object.values(CodeQualityDimension))
+      expect(system).toContain(`key: ${key}`);
     expect(system).toContain(CODE_REVIEW_UNTRUSTED_REPO_LINE);
     expect(system).toContain(INPUT.baselineSha);
     expect(system).toContain(CODE_REVIEW_SCOPE_DIFF_PATH);
@@ -37,5 +58,23 @@ describe("buildCodeReviewAgentPrompt", () => {
     expect(user).toContain(INPUT.headSha);
     expect(user).not.toContain(INPUT.briefTitle);
     expect(user).not.toContain(INPUT.briefBody);
+  });
+
+  test("puts the calibration, the tight length rules and the answer schema in the system prompt", () => {
+    const { system } = buildCodeReviewAgentPrompt(INPUT);
+    expect(system).not.toContain("take-home");
+    expect(system).toContain("Never mark down scope left unbuilt");
+    expect(system).toContain("List at most 3 strengths and at most 3 concerns");
+    expect(system).toContain("one verdict sentence of at most 20 words");
+    expect(system).not.toContain("at most two short sentences");
+    expect(system).toContain("reply with exactly one ```json block");
+    expect(system).toContain('"maxLength":320');
+  });
+
+  test("opens the user turn with the assessment's conditions", () => {
+    const { user } = buildCodeReviewAgentPrompt(INPUT);
+    expect(user.startsWith("<assessment>")).toBe(true);
+    expect(user).toContain("Format: Timed, 90-minute limit.");
+    expect(user).toContain("Collected automatically when time ran out");
   });
 });
