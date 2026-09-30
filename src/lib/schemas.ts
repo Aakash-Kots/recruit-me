@@ -75,11 +75,9 @@ import {
   ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS,
   ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS,
   ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS,
-  ASSESSMENT_EVAL_FINDING_MAX_CHARS,
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
-  ASSESSMENT_EVAL_MAX_FINDINGS,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
-  ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
+  DEFAULT_EVAL_OUTPUT_LIMITS,
 } from "@/lib/constants/assessment-evals";
 import {
   AI_BUDGET_MAX_USD,
@@ -89,6 +87,7 @@ import {
 import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
+  CODE_REVIEW_OUTPUT_LIMITS,
 } from "@/lib/constants/code-review";
 import {
   COMPANY_CONTEXT_SEARCH_MAX_LIMIT,
@@ -361,7 +360,9 @@ export const urlCompanySourceConfigSchema = z.object({
   /** What every document from this source is filed as. */
   documentType: z.enum(CompanyDocumentType),
 });
-export type UrlCompanySourceConfig = z.infer<typeof urlCompanySourceConfigSchema>;
+export type UrlCompanySourceConfig = z.infer<
+  typeof urlCompanySourceConfigSchema
+>;
 
 /** What a company source ingests, validated per kind; auth lives on a connection, never here. */
 export const companySourceConfigSchema = z.discriminatedUnion("kind", [
@@ -1086,7 +1087,9 @@ export const searchTerminalRoleCandidateSchema = z.object({
   roleName: z.string(),
   status: z.enum(RoleCandidateStatus),
 }) satisfies z.ZodType<CandidateRoleSummary>;
-export type SearchTerminalRoleCandidate = z.infer<typeof searchTerminalRoleCandidateSchema>;
+export type SearchTerminalRoleCandidate = z.infer<
+  typeof searchTerminalRoleCandidateSchema
+>;
 
 /** Every message the search stream can emit, discriminated by its event name. */
 export const searchStreamMessageSchema = z.discriminatedUnion("event", [
@@ -1474,8 +1477,14 @@ export const roleAssessmentSettingsSchema = z
       .default([]),
     aiBudgetUsd: z
       .int()
-      .min(AI_BUDGET_MIN_USD, `An AI budget must be at least $${AI_BUDGET_MIN_USD}`)
-      .max(AI_BUDGET_MAX_USD, `An AI budget can be at most $${AI_BUDGET_MAX_USD}`)
+      .min(
+        AI_BUDGET_MIN_USD,
+        `An AI budget must be at least $${AI_BUDGET_MIN_USD}`,
+      )
+      .max(
+        AI_BUDGET_MAX_USD,
+        `An AI budget can be at most $${AI_BUDGET_MAX_USD}`,
+      )
       .nullable()
       .default(null),
     followUp: roleAssessmentFollowUpSchema,
@@ -1564,7 +1573,9 @@ export const setRoleCandidateStatusSchema = z.object({
   roleCandidateId: z.string().min(1),
   status: z.enum(RoleCandidateStatus),
 });
-export type SetRoleCandidateStatusInput = z.infer<typeof setRoleCandidateStatusSchema>;
+export type SetRoleCandidateStatusInput = z.infer<
+  typeof setRoleCandidateStatusSchema
+>;
 
 /** A note being written on a role candidate. */
 export const addRoleCandidateNoteSchema = z.object({
@@ -1576,7 +1587,9 @@ export const addRoleCandidateNoteSchema = z.object({
     .min(1, "Write something first")
     .max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type AddRoleCandidateNoteInput = z.infer<typeof addRoleCandidateNoteSchema>;
+export type AddRoleCandidateNoteInput = z.infer<
+  typeof addRoleCandidateNoteSchema
+>;
 
 /** A note being rewritten by its author. */
 export const updateRoleCandidateNoteSchema = z.object({
@@ -1588,14 +1601,18 @@ export const updateRoleCandidateNoteSchema = z.object({
     .min(1, "Write something first")
     .max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
 });
-export type UpdateRoleCandidateNoteInput = z.infer<typeof updateRoleCandidateNoteSchema>;
+export type UpdateRoleCandidateNoteInput = z.infer<
+  typeof updateRoleCandidateNoteSchema
+>;
 
 /** Identifies one note inside a workspace. */
 export const roleCandidateNoteIdSchema = z.object({
   organizationId: z.string().min(1),
   noteId: z.string().min(1),
 });
-export type RoleCandidateNoteIdInput = z.infer<typeof roleCandidateNoteIdSchema>;
+export type RoleCandidateNoteIdInput = z.infer<
+  typeof roleCandidateNoteIdSchema
+>;
 
 // /////////////////////////////////////////////
 /* GitHub App */
@@ -1971,13 +1988,15 @@ export type RecordingObservationSmoke = z.infer<
 
 // Caps live in descriptions, not validators: a schema miss re-sends the window's
 // whole video, so over-long text and lists are cut by the normaliser instead.
-const clipTimeDescription =
-  "Offset within the clip as mm:ss, e.g. 01:07.";
-const clipIndexDescription = "The clip's number from its label, counted from 1.";
+const clipTimeDescription = "Offset within the clip as mm:ss, e.g. 01:07.";
+const clipIndexDescription =
+  "The clip's number from its label, counted from 1.";
 const observationNoteSchema = z.object({
   clip: z.number().int().describe(clipIndexDescription),
   at: z.string().describe(clipTimeDescription),
-  note: z.string().describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+  note: z
+    .string()
+    .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
 });
 
 /** What Gemini returns for one window of footage: a description, never a judgement. */
@@ -1995,7 +2014,9 @@ export const recordingWindowObservationSchema = z.object({
           .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
       }),
     )
-    .describe(`At most ${RECORDING_OBSERVATION_MAX_STEPS} steps, in time order.`),
+    .describe(
+      `At most ${RECORDING_OBSERVATION_MAX_STEPS} steps, in time order.`,
+    ),
   decisions: z
     .array(
       z.object({
@@ -2064,7 +2085,9 @@ export const rerunAssessmentEvalSchema = z.object({
   assessmentId: z.string().min(1),
   eval: z.enum(AssessmentEval),
 });
-export type RerunAssessmentEvalInput = z.infer<typeof rerunAssessmentEvalSchema>;
+export type RerunAssessmentEvalInput = z.infer<
+  typeof rerunAssessmentEvalSchema
+>;
 
 /** A workspace completing a submitted assessment. */
 export const completeAssessmentSchema = z.object({
@@ -2201,6 +2224,7 @@ export function buildEvalJudgeOutputSchema<
 >({
   dimension,
   citation,
+  limits = DEFAULT_EVAL_OUTPUT_LIMITS,
 }: BuildEvalJudgeOutputSchemaInput<TDimension, TCitation>) {
   const dimensionKey = z.enum(dimension);
   const dimensionKeys: readonly string[] = dimensionKey.options.map(String);
@@ -2209,7 +2233,7 @@ export function buildEvalJudgeOutputSchema<
     .min(1)
     .max(ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM);
   const finding = z.object({
-    text: z.string().min(1).max(ASSESSMENT_EVAL_FINDING_MAX_CHARS),
+    text: z.string().min(1).max(limits.findingMaxChars),
     citations,
   });
   return z
@@ -2217,20 +2241,20 @@ export function buildEvalJudgeOutputSchema<
       level: evalLevelSchema.describe(
         "The overall level, between the lowest and highest dimension level.",
       ),
-      summary: z.string().min(1).max(ASSESSMENT_EVAL_SUMMARY_MAX_CHARS),
+      summary: z.string().min(1).max(limits.summaryMaxChars),
       dimensions: z
         .array(
           z.object({
             key: dimensionKey,
             level: evalLevelSchema,
-            rationale: z.string().min(1).max(ASSESSMENT_EVAL_SUMMARY_MAX_CHARS),
+            rationale: z.string().min(1).max(limits.rationaleMaxChars),
             citations,
           }),
         )
         .length(dimensionKeys.length)
         .describe("Exactly one entry per dimension."),
-      strengths: z.array(finding).max(ASSESSMENT_EVAL_MAX_FINDINGS),
-      concerns: z.array(finding).max(ASSESSMENT_EVAL_MAX_FINDINGS),
+      strengths: z.array(finding).max(limits.maxFindings),
+      concerns: z.array(finding).max(limits.maxFindings),
     })
     .superRefine((output, context) => {
       const judgedKeys = output.dimensions.map((dimension) =>
@@ -2239,7 +2263,10 @@ export function buildEvalJudgeOutputSchema<
       const missingKeys = dimensionKeys.filter(
         (key) => !judgedKeys.includes(key),
       );
-      if (missingKeys.length > 0 || new Set(judgedKeys).size !== judgedKeys.length) {
+      if (
+        missingKeys.length > 0 ||
+        new Set(judgedKeys).size !== judgedKeys.length
+      ) {
         context.addIssue({
           code: "custom",
           path: ["dimensions"],
@@ -2249,7 +2276,8 @@ export function buildEvalJudgeOutputSchema<
       const levels = output.dimensions.map((dimension) => dimension.level);
       if (
         levels.length > 0 &&
-        (output.level < Math.min(...levels) || output.level > Math.max(...levels))
+        (output.level < Math.min(...levels) ||
+          output.level > Math.max(...levels))
       ) {
         context.addIssue({
           code: "custom",
@@ -2265,6 +2293,7 @@ export function buildEvalJudgeOutputSchema<
 export const codeQualityAgentOutputSchema = buildEvalJudgeOutputSchema({
   dimension: CodeQualityDimension,
   citation: codeLineCitationSchema,
+  limits: CODE_REVIEW_OUTPUT_LIMITS,
 });
 export type CodeQualityAgentOutput = z.infer<
   typeof codeQualityAgentOutputSchema
@@ -2279,7 +2308,6 @@ export const codeReviewJobSchema = z.object({
   baselineSha: z.string().min(1),
   headSha: z.string().min(1),
   userPrompt: z.string().min(1),
-  outputJsonSchema: z.record(z.string(), z.unknown()),
   /** Chosen by the server, so switching models needs no template rebuild. */
   model: z.string().min(1),
   maxSteps: z.number().int().min(1),
@@ -2307,7 +2335,10 @@ export const codeReviewCitedFilesSchema = z.record(
   z.object({
     content: z.string(),
     changedRanges: z.array(
-      z.object({ start: z.number().int().min(1), end: z.number().int().min(1) }),
+      z.object({
+        start: z.number().int().min(1),
+        end: z.number().int().min(1),
+      }),
     ),
   }),
 );
@@ -2374,7 +2405,9 @@ function buildAiCollaborationDigestSchema(maxItems: number) {
     checks: z
       .array(aiCollaborationDigestItemSchema)
       .max(maxItems)
-      .describe("Diffs read, tests or commands run, and questions put to the agent."),
+      .describe(
+        "Diffs read, tests or commands run, and questions put to the agent.",
+      ),
     overrides: z
       .array(aiCollaborationDigestItemSchema)
       .max(maxItems)
@@ -2386,19 +2419,19 @@ function buildAiCollaborationDigestSchema(maxItems: number) {
     injectionNotes: z
       .array(aiCollaborationDigestItemSchema)
       .max(maxItems)
-      .describe("Instructions embedded in the session data that tried to steer an evaluator."),
+      .describe(
+        "Instructions embedded in the session data that tried to steer an evaluator.",
+      ),
   });
 }
 
 /** What one window's digest call returns: cited facts read straight from its lines. */
-export const aiCollaborationWindowDigestSchema = buildAiCollaborationDigestSchema(
-  ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS,
-);
+export const aiCollaborationWindowDigestSchema =
+  buildAiCollaborationDigestSchema(ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS);
 
 /** What one session's rollup returns: the cited facts the judge reads instead of the transcript. */
-export const aiCollaborationSessionDigestSchema = buildAiCollaborationDigestSchema(
-  ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS,
-);
+export const aiCollaborationSessionDigestSchema =
+  buildAiCollaborationDigestSchema(ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS);
 
 /** One stored digest, of a window or a whole session; both share one shape. */
 export type AiCollaborationDigest = z.infer<
@@ -4596,7 +4629,8 @@ const condensedToolDetailSchema = z.discriminatedUnion("toolKind", [
     inputShape: z
       .record(condensedLabelSchema, z.enum(AgenticJsonValueType))
       .refine(
-        (shape) => Object.keys(shape).length <= AGENTIC_TOOL_INPUT_SHAPE_MAX_KEYS,
+        (shape) =>
+          Object.keys(shape).length <= AGENTIC_TOOL_INPUT_SHAPE_MAX_KEYS,
       ),
   }),
 ]);
@@ -4694,7 +4728,10 @@ export const condensedRecordSchema = z.discriminatedUnion("kind", [
 ]);
 export type CondensedRecord = z.infer<typeof condensedRecordSchema>;
 
-const agenticProjectFieldSchema = z.string().min(1).max(AGENTIC_PROJECT_FIELD_MAX_CHARS);
+const agenticProjectFieldSchema = z
+  .string()
+  .min(1)
+  .max(AGENTIC_PROJECT_FIELD_MAX_CHARS);
 
 const AGENTIC_LOCAL_PROJECT_KEY_PATTERN = new RegExp(
   `^${AGENTIC_LOCAL_PROJECT_KEY_PREFIX}[0-9a-f]{64}$`,
@@ -4715,7 +4752,8 @@ export const agenticProjectAnnouncementSchema = z
     const keyMatches =
       announcement.gitRemote === null
         ? AGENTIC_LOCAL_PROJECT_KEY_PATTERN.test(announcement.projectKey)
-        : normalizeGitRemote(announcement.gitRemote) === announcement.projectKey;
+        : normalizeGitRemote(announcement.gitRemote) ===
+          announcement.projectKey;
     if (!keyMatches) {
       context.addIssue({
         code: "custom",
@@ -5078,7 +5116,9 @@ export const companySourceSyncEventSchema = z.object({
   /** The cursor version this run continues from; null for a kick (create, schedule, Sync now). */
   expectedCursorVersion: z.number().int().nullable(),
 });
-export type CompanySourceSyncEvent = z.infer<typeof companySourceSyncEventSchema>;
+export type CompanySourceSyncEvent = z.infer<
+  typeof companySourceSyncEventSchema
+>;
 
 /** Payload for decomposing one parsed resume into claims. */
 export const claimsExtractEventSchema = z.object({
@@ -5152,7 +5192,9 @@ export const assessmentStartedEventSchema = z.object({
   assessmentId: z.string(),
   dueAt: z.iso.datetime(),
 });
-export type AssessmentStartedEvent = z.infer<typeof assessmentStartedEventSchema>;
+export type AssessmentStartedEvent = z.infer<
+  typeof assessmentStartedEventSchema
+>;
 
 /** Payload for a timed assessment's start window, with the instant it closes. */
 export const assessmentStartWindowOpenedEventSchema = z.object({
@@ -5348,7 +5390,10 @@ export type GetTranscriptWindowInput = z.infer<
 
 /** A batch of evidence keys to resolve back to their underlying items. */
 export const resolveEvidenceInputSchema = copilotAssessmentInputSchema.extend({
-  keys: z.array(z.string().min(1)).min(1).max(COPILOT_RESOLVE_EVIDENCE_MAX_KEYS),
+  keys: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(COPILOT_RESOLVE_EVIDENCE_MAX_KEYS),
 });
 export type ResolveEvidenceInput = z.infer<typeof resolveEvidenceInputSchema>;
 
@@ -5383,7 +5428,9 @@ export const copilotRoleCandidateInputSchema = z.object({
     "The role candidate's id (a candidate in one role), from search_workspace, get_role or the pinned context.",
   ),
 });
-export type CopilotRoleCandidateInput = z.infer<typeof copilotRoleCandidateInputSchema>;
+export type CopilotRoleCandidateInput = z.infer<
+  typeof copilotRoleCandidateInputSchema
+>;
 
 /** One role's assessments, or every role's, optionally only those with one status. */
 export const listRoleAssessmentsInputSchema = z.object({
@@ -5393,7 +5440,9 @@ export const listRoleAssessmentsInputSchema = z.object({
   status: z
     .enum(RoleAssessmentStatus)
     .nullable()
-    .describe("Only assessments with this status; null for drafts and active ones."),
+    .describe(
+      "Only assessments with this status; null for drafts and active ones.",
+    ),
 });
 export type ListRoleAssessmentsToolInput = z.infer<
   typeof listRoleAssessmentsInputSchema
@@ -5424,7 +5473,9 @@ export const listCandidatesInputSchema = z.object({
   roleCandidateStatus: z
     .enum(RoleCandidateStatus)
     .nullable()
-    .describe("Only candidates with at least one role candidate in this status."),
+    .describe(
+      "Only candidates with at least one role candidate in this status.",
+    ),
   cursor: z.string().nullable(),
   limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
 });
@@ -5499,21 +5550,31 @@ export const compareInputSchema = z
 export type CompareToolInput = z.infer<typeof compareInputSchema>;
 
 /** Propose recording a role candidate's outcome, or reopening it. */
-export const setRoleCandidateStatusInputSchema = copilotRoleCandidateInputSchema.extend({
-  status: z.enum(RoleCandidateStatus),
-});
-export type SetRoleCandidateStatusToolInput = z.infer<typeof setRoleCandidateStatusInputSchema>;
+export const setRoleCandidateStatusInputSchema =
+  copilotRoleCandidateInputSchema.extend({
+    status: z.enum(RoleCandidateStatus),
+  });
+export type SetRoleCandidateStatusToolInput = z.infer<
+  typeof setRoleCandidateStatusInputSchema
+>;
 
 /** Propose writing a note on a role candidate. */
-export const addRoleCandidateNoteInputSchema = copilotRoleCandidateInputSchema.extend({
-  body: z.string().trim().min(1).max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
-});
-export type AddRoleCandidateNoteToolInput = z.infer<typeof addRoleCandidateNoteInputSchema>;
+export const addRoleCandidateNoteInputSchema =
+  copilotRoleCandidateInputSchema.extend({
+    body: z.string().trim().min(1).max(ROLE_CANDIDATE_NOTE_MAX_CHARACTERS),
+  });
+export type AddRoleCandidateNoteToolInput = z.infer<
+  typeof addRoleCandidateNoteInputSchema
+>;
 
 /** Propose opening a new role. */
 export const createRoleInputSchema = z.object({
   name: z.string().trim().min(1).max(ROLE_NAME_MAX_CHARACTERS),
-  description: z.string().trim().max(ROLE_DESCRIPTION_MAX_CHARACTERS).nullable(),
+  description: z
+    .string()
+    .trim()
+    .max(ROLE_DESCRIPTION_MAX_CHARACTERS)
+    .nullable(),
   category: z
     .enum(RoleCategory)
     .nullable()
@@ -5535,28 +5596,34 @@ export type ShortlistCandidateToolInput = z.infer<
 // Days, not instants: the model does not know the recruiter's time zone, so the
 // deadlines are resolved in it when the recruiter confirms.
 /** Propose sending a role candidate one of its role's active assessments. */
-export const issueAssessmentInputSchema = copilotRoleCandidateInputSchema.extend({
-  roleAssessmentId: copilotEntityIdSchema.describe(
-    "The role assessment's id, from get_role or list_role_assessments.",
-  ),
-  expiresInDays: z
-    .number()
-    .int()
-    .min(ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)
-    .max(ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS)
-    .nullable()
-    .describe("Days until the invitation lapses; null for the default."),
-  dueInDays: z
-    .number()
-    .int()
-    .min(ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)
-    .max(ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS + ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS)
-    .nullable()
-    .describe(
-      "Days until the work is due, no sooner than the invitation lapses; null to set it from the assessment's deadline when the candidate accepts.",
+export const issueAssessmentInputSchema =
+  copilotRoleCandidateInputSchema.extend({
+    roleAssessmentId: copilotEntityIdSchema.describe(
+      "The role assessment's id, from get_role or list_role_assessments.",
     ),
-});
-export type IssueAssessmentToolInput = z.infer<typeof issueAssessmentInputSchema>;
+    expiresInDays: z
+      .number()
+      .int()
+      .min(ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)
+      .max(ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS)
+      .nullable()
+      .describe("Days until the invitation lapses; null for the default."),
+    dueInDays: z
+      .number()
+      .int()
+      .min(ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)
+      .max(
+        ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS +
+          ASSESSMENT_BRIEF_MAX_DEADLINE_DAYS,
+      )
+      .nullable()
+      .describe(
+        "Days until the work is due, no sooner than the invitation lapses; null to set it from the assessment's deadline when the candidate accepts.",
+      ),
+  });
+export type IssueAssessmentToolInput = z.infer<
+  typeof issueAssessmentInputSchema
+>;
 
 // Null keeps a field as it is, so a proposal names only what it changes.
 /** Propose renaming, re-describing, re-categorising, opening or closing a role. */
@@ -5613,7 +5680,9 @@ const copilotDeadlineDaysSchema = z
 
 /** A role assessment's stack tags as a copilot tool takes them. */
 const copilotStackTagsSchema = z
-  .array(z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS))
+  .array(
+    z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS),
+  )
   .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS);
 
 /** A follow-up response window as a copilot tool takes it. */
@@ -5638,32 +5707,51 @@ export const addRoleAssessmentInputSchema = z
     ),
     format: z
       .enum(AssessmentFormat)
-      .describe("take_home, or timed for a clock that runs from when they press Start."),
+      .describe(
+        "take_home, or timed for a clock that runs from when they press Start.",
+      ),
     expectedHours: copilotExpectedHoursSchema
       .nullable()
-      .describe("A take-home's expected hours; null for the default. Timed derives it from the time limit."),
+      .describe(
+        "A take-home's expected hours; null for the default. Timed derives it from the time limit.",
+      ),
     timeLimitMinutes: copilotTimeLimitSchema
       .nullable()
-      .describe("Timed working time in minutes; required when timed, ignored for a take-home."),
+      .describe(
+        "Timed working time in minutes; required when timed, ignored for a take-home.",
+      ),
     deadlineDays: copilotDeadlineDaysSchema
       .nullable()
-      .describe("Days a candidate has to submit after accepting; null for the default."),
+      .describe(
+        "Days a candidate has to submit after accepting; null for the default.",
+      ),
     followUpQuestions: roleAssessmentFollowUpQuestionsSchema
       .nullable()
-      .describe("Questions the candidate answers on camera after submitting, in order; null or empty for no recorded follow-up."),
+      .describe(
+        "Questions the candidate answers on camera after submitting, in order; null or empty for no recorded follow-up.",
+      ),
     followUpWindowHours: copilotFollowUpWindowHoursSchema
       .nullable()
-      .describe("Hours after submitting to record the follow-up; null for the default."),
+      .describe(
+        "Hours after submitting to record the follow-up; null for the default.",
+      ),
     screenRecordingRequired: z
       .boolean()
       .nullable()
-      .describe("Timed only: record the candidate's whole screen and mic from Start until the work is collected; null for the default (on)."),
+      .describe(
+        "Timed only: record the candidate's whole screen and mic from Start until the work is collected; null for the default (on).",
+      ),
     activate: z
       .boolean()
-      .describe("Make it active so it can be sent. Only when the recruiter asked to send it or make it live."),
+      .describe(
+        "Make it active so it can be sent. Only when the recruiter asked to send it or make it live.",
+      ),
   })
   .superRefine((input, context) => {
-    if (input.format === AssessmentFormat.Timed && input.timeLimitMinutes === null) {
+    if (
+      input.format === AssessmentFormat.Timed &&
+      input.timeLimitMinutes === null
+    ) {
       context.addIssue({
         code: "custom",
         path: ["timeLimitMinutes"],
@@ -5690,8 +5778,12 @@ export const briefBodyEditSchema = z.object({
   find: z
     .string()
     .min(1)
-    .describe("Text copied exactly from get_role_assessment's body; it must appear there once."),
-  replace: z.string().describe("The text that replaces it; empty to delete it."),
+    .describe(
+      "Text copied exactly from get_role_assessment's body; it must appear there once.",
+    ),
+  replace: z
+    .string()
+    .describe("The text that replaces it; empty to delete it."),
 });
 export type BriefBodyEdit = z.infer<typeof briefBodyEditSchema>;
 
@@ -5703,13 +5795,17 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
     title: copilotRoleAssessmentTitleSchema.nullable(),
     body: copilotBriefBodySchema
       .nullable()
-      .describe("A whole new body; only when get_role_assessment showed all of it. Prefer bodyEdits."),
+      .describe(
+        "A whole new body; only when get_role_assessment showed all of it. Prefer bodyEdits.",
+      ),
     bodyEdits: z
       .array(briefBodyEditSchema)
       .min(1)
       .max(COPILOT_BRIEF_MAX_BODY_EDITS)
       .nullable()
-      .describe("Find-and-replace edits applied in order; null to leave the body alone."),
+      .describe(
+        "Find-and-replace edits applied in order; null to leave the body alone.",
+      ),
     stackTags: copilotStackTagsSchema
       .nullable()
       .describe("The full new list of tags; null keeps them."),
@@ -5717,7 +5813,9 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .string()
       .max(200)
       .nullable()
-      .describe("owner/name of a GitHub template repository candidates start from; an empty string for a blank repository; null keeps it."),
+      .describe(
+        "owner/name of a GitHub template repository candidates start from; an empty string for a blank repository; null keeps it.",
+      ),
     format: z.enum(AssessmentFormat).nullable(),
     expectedHours: copilotExpectedHoursSchema.nullable(),
     timeLimitMinutes: copilotTimeLimitSchema
@@ -5734,25 +5832,35 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
     screenRecordingRequired: z
       .boolean()
       .nullable()
-      .describe("Timed only: turn recording the candidate's whole screen and mic on or off; null keeps it."),
+      .describe(
+        "Timed only: turn recording the candidate's whole screen and mic on or off; null keeps it.",
+      ),
     environment: z
       .enum(AssessmentEnvironment)
       .nullable()
-      .describe("Where the candidate works: local, workbench (in the browser) or own_harness."),
+      .describe(
+        "Where the candidate works: local, workbench (in the browser) or own_harness.",
+      ),
     enabledEvals: z
       .array(z.enum(AssessmentEval))
       .nullable()
-      .describe("The full new list of evals to run on submissions; null keeps them."),
+      .describe(
+        "The full new list of evals to run on submissions; null keeps them.",
+      ),
     followUpEnabled: z
       .boolean()
       .nullable()
-      .describe("Turn the recorded follow-up on or off; turning it off keeps its questions. It needs at least one question to be on."),
+      .describe(
+        "Turn the recorded follow-up on or off; turning it off keeps its questions. It needs at least one question to be on.",
+      ),
     followUpWindowHours: copilotFollowUpWindowHoursSchema
       .nullable()
       .describe("Hours after submitting to record the follow-up."),
     followUpQuestions: roleAssessmentFollowUpQuestionsSchema
       .nullable()
-      .describe("The full new ordered list of follow-up questions; null keeps them. A change makes a new version once it has been sent."),
+      .describe(
+        "The full new ordered list of follow-up questions; null keeps them. A change makes a new version once it has been sent.",
+      ),
   })
   .superRefine((input, context) => {
     if (input.body !== null && input.bodyEdits !== null) {
@@ -5772,7 +5880,9 @@ export const setRoleAssessmentStatusInputSchema =
   copilotRoleAssessmentInputSchema.extend({
     status: z
       .enum(RoleAssessmentStatus)
-      .describe("active publishes it so its role can send it, draft takes it back, archived retires it."),
+      .describe(
+        "active publishes it so its role can send it, draft takes it back, archived retires it.",
+      ),
   });
 export type SetRoleAssessmentStatusToolInput = z.infer<
   typeof setRoleAssessmentStatusInputSchema
@@ -6134,7 +6244,10 @@ export const copilotClientFrameSchema = z.discriminatedUnion("kind", [
     v: z.literal(COPILOT_PROTOCOL_VERSION),
     kind: z.literal(CopilotClientFrameKind.UserMessage),
     text: z.string().min(1).max(COPILOT_MESSAGE_MAX_CHARS),
-    focus: z.array(copilotEntityRefSchema).max(COPILOT_FOCUS_MAX_REFS).default([]),
+    focus: z
+      .array(copilotEntityRefSchema)
+      .max(COPILOT_FOCUS_MAX_REFS)
+      .default([]),
   }),
   z.object({
     v: z.literal(COPILOT_PROTOCOL_VERSION),

@@ -1,5 +1,4 @@
 import { and, eq } from "drizzle-orm";
-import { z } from "zod/v4";
 import {
   CODE_REVIEW_AGENT_MAX_STEPS,
   CODE_REVIEW_CLONE_TIMEOUT_MS,
@@ -20,13 +19,25 @@ import {
 } from "@/lib/errors/code-review";
 import { ValidationError } from "@/lib/errors/common";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
+import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
+import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
+import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { buildCodeReviewSlotPaths } from "@/lib/helpers/code-review/build-code-review-slot-paths";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
-import { type CodeReviewJob, codeQualityAgentOutputSchema } from "@/lib/schemas";
+import type { CodeReviewJob } from "@/lib/schemas";
 import type { ClaimedEvalRun } from "@/lib/types/assessment-evals";
-import type { ReviewSandbox, StartedCodeReviewSlot } from "@/lib/types/code-review";
+import type {
+  ReviewSandbox,
+  StartedCodeReviewSlot,
+} from "@/lib/types/code-review";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessment, assessmentEvalRun, roleAssessment } from "@/server/db/schema";
+import {
+  assessment,
+  assessmentEvalRun,
+  role,
+  roleAssessment,
+} from "@/server/db/schema";
 import { createInstallationToken } from "@/server/github/app-auth";
 import { findAssessmentGithubContext } from "@/server/services/assessments/helpers";
 import { mintEvalRunToken } from "@/server/services/assessment-evals/mint-eval-run-token";
@@ -52,16 +63,15 @@ type StartCodeReviewSlotInput = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const { $schema: _ignored, ...AGENT_OUTPUT_JSON_SCHEMA } = z.toJSONSchema(
-  codeQualityAgentOutputSchema,
-  { io: "output" },
-);
-
 // GitHub's answers when the submitted commit was force-pushed away or the repo
 // is gone; a retry can't bring either back.
 const CLONE_UNAVAILABLE_PATTERN = /not our ref|repository not found/i;
 
-const CLONE_SECRET_ENV_NAMES = ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"];
+const CLONE_SECRET_ENV_NAMES = [
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_KEY_0",
+  "GIT_CONFIG_VALUE_0",
+];
 const RUNNER_SECRET_ENV_NAMES = ["REVIEW_RUN_TOKEN", "REVIEW_PROXY_URL"];
 
 // A lazy blob fetch after the clone's auth is gone must fail, not prompt, and no
@@ -95,20 +105,41 @@ export async function startCodeReviewSlot({
     );
   }
 
-  const [brief] = await database
-    .select({ title: roleAssessment.title, body: roleAssessment.body })
+  // The attempt's own format, limit and environment were pinned at issue, so they
+  // win over the role assessment's current settings.
+  const [reviewed] = await database
+    .select({
+      title: roleAssessment.title,
+      body: roleAssessment.body,
+      stackTags: roleAssessment.stackTags,
+      expectedHours: roleAssessment.expectedHours,
+      roleName: role.name,
+      format: assessment.format,
+      timeLimitMinutes: assessment.timeLimitMinutes,
+      startedAt: assessment.startedAt,
+      submittedAt: assessment.submittedAt,
+      collectionReason: assessment.collectionReason,
+      environment: assessment.environment,
+      aiKeyProviders: assessment.aiKeyProviders,
+    })
     .from(assessment)
-    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
+    .innerJoin(
+      roleAssessment,
+      eq(roleAssessment.id, assessment.roleAssessmentId),
+    )
+    .innerJoin(role, eq(role.id, roleAssessment.roleId))
     .where(eq(assessment.id, run.assessmentId))
     .limit(1);
-  if (brief === undefined) throw new AssessmentNotFoundError();
+  if (reviewed === undefined) throw new AssessmentNotFoundError();
 
   const github = await findAssessmentGithubContext({
     assessmentId: run.assessmentId,
     database,
   });
   if (github === null) {
-    throw new CodeReviewCloneUnavailableError("The assessment has no provisioned repository");
+    throw new CodeReviewCloneUnavailableError(
+      "The assessment has no provisioned repository",
+    );
   }
   const { baselineSha, fullName } = github.repository;
   if (baselineSha === null) throw new CodeReviewBaselineMissingError();
@@ -160,15 +191,29 @@ export async function startCodeReviewSlot({
   if (clone.exitCode !== 0) {
     const tail = toStderrTail(clone.stderr);
     throw CLONE_UNAVAILABLE_PATTERN.test(clone.stderr)
-      ? new CodeReviewCloneUnavailableError(`The submission could not be fetched: ${tail}`)
+      ? new CodeReviewCloneUnavailableError(
+          `The submission could not be fetched: ${tail}`,
+        )
       : new ReviewSandboxError(`The submission could not be cloned: ${tail}`);
   }
 
   const prompt = buildCodeReviewAgentPrompt({
-    briefTitle: brief.title,
-    briefBody: brief.body,
+    briefTitle: reviewed.title,
+    briefBody: reviewed.body,
     baselineSha,
     headSha: run.headSha,
+    assessment: {
+      roleName: reviewed.roleName,
+      stackTags: reviewed.stackTags,
+      format: toAssessmentFormat(reviewed.format),
+      timeLimitMinutes: reviewed.timeLimitMinutes,
+      expectedHours: reviewed.expectedHours,
+      startedAt: reviewed.startedAt,
+      submittedAt: reviewed.submittedAt,
+      collectionReason: toAssessmentCollectionReason(reviewed.collectionReason),
+      environment: toAssessmentEnvironment(reviewed.environment),
+      aiKeyProviders: toAiKeyProviders(reviewed.aiKeyProviders),
+    },
   });
   const job: CodeReviewJob = {
     runId: run.runId,
@@ -176,12 +221,17 @@ export async function startCodeReviewSlot({
     baselineSha,
     headSha: run.headSha,
     userPrompt: prompt.user,
-    outputJsonSchema: AGENT_OUTPUT_JSON_SCHEMA,
     model: MODEL_CODE_REVIEW,
     maxSteps: CODE_REVIEW_AGENT_MAX_STEPS,
-    deadlineAt: new Date(Date.now() + CODE_REVIEW_SLOT_TIMEOUT_MS).toISOString(),
+    deadlineAt: new Date(
+      Date.now() + CODE_REVIEW_SLOT_TIMEOUT_MS,
+    ).toISOString(),
   };
-  await sandbox.writeFile({ path: paths.systemFile, content: prompt.system, user: slotUser });
+  await sandbox.writeFile({
+    path: paths.systemFile,
+    content: prompt.system,
+    user: slotUser,
+  });
   await sandbox.writeFile({
     path: paths.jobFile,
     content: JSON.stringify(job),

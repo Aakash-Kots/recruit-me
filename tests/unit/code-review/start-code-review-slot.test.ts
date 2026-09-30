@@ -13,15 +13,22 @@ import type {
   ReviewSandboxCommandResult,
   ReviewSandboxFileWrite,
 } from "@/lib/types/code-review";
-import { RecordedOperation, createRecordingDatabase } from "../_recording-database";
+import {
+  RecordedOperation,
+  createRecordingDatabase,
+} from "../_recording-database";
 
 const findAssessmentGithubContext = vi.fn();
 const createInstallationToken = vi.fn();
 const mintEvalRunToken = vi.fn();
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
-vi.mock("@/env", () => ({ env: { WORKBENCH_API_PUBLIC_URL: "https://api.test/" } }));
-vi.mock("@/server/services/assessments/helpers", () => ({ findAssessmentGithubContext }));
+vi.mock("@/env", () => ({
+  env: { WORKBENCH_API_PUBLIC_URL: "https://api.test/" },
+}));
+vi.mock("@/server/services/assessments/helpers", () => ({
+  findAssessmentGithubContext,
+}));
 vi.mock("@/server/github/app-auth", () => ({ createInstallationToken }));
 vi.mock("@/server/services/assessment-evals/mint-eval-run-token", () => ({
   mintEvalRunToken,
@@ -62,7 +69,9 @@ const RUN: ClaimedEvalRun = {
 const OK: ReviewSandboxCommandResult = { exitCode: 0, stdout: "", stderr: "" };
 
 /** A review VM that records every call and answers the clone with `clone`. */
-function recordingSandbox(clone: ReviewSandboxCommandResult = OK): RecordingSandbox {
+function recordingSandbox(
+  clone: ReviewSandboxCommandResult = OK,
+): RecordingSandbox {
   const runs: ReviewSandboxCommand[] = [];
   const launches: ReviewSandboxCommand[] = [];
   const writes: ReviewSandboxFileWrite[] = [];
@@ -87,7 +96,22 @@ function recordingSandbox(clone: ReviewSandboxCommandResult = OK): RecordingSand
 function briefDatabase() {
   return createRecordingDatabase((query) =>
     query.operation === RecordedOperation.Select
-      ? [{ title: "Build a queue", body: "Bound it." }]
+      ? [
+          {
+            title: "Build a queue",
+            body: "Bound it.",
+            stackTags: ["TypeScript"],
+            expectedHours: 2,
+            roleName: "Backend Engineer",
+            format: "timed",
+            timeLimitMinutes: 90,
+            startedAt: new Date("2026-09-30T10:00:00Z"),
+            submittedAt: new Date("2026-09-30T11:30:00Z"),
+            collectionReason: "time_expired",
+            environment: "local",
+            aiKeyProviders: ["anthropic"],
+          },
+        ]
       : [],
   );
 }
@@ -104,7 +128,9 @@ function githubContext(baselineSha: string | null) {
 // /////////////////////////////////////////////
 
 beforeEach(() => {
-  findAssessmentGithubContext.mockReset().mockResolvedValue(githubContext(BASELINE_SHA));
+  findAssessmentGithubContext
+    .mockReset()
+    .mockResolvedValue(githubContext(BASELINE_SHA));
   createInstallationToken.mockReset().mockResolvedValue(GITHUB_TOKEN);
   mintEvalRunToken.mockReset().mockResolvedValue(RUN_TOKEN);
 });
@@ -127,11 +153,45 @@ describe("startCodeReviewSlot", () => {
       paths.systemFile,
       paths.jobFile,
     ]);
-    expect(recording.writes.every((write) => write.user === "reviewer1")).toBe(true);
+    expect(recording.writes.every((write) => write.user === "reviewer1")).toBe(
+      true,
+    );
     expect(recording.launches[0]?.cwd).toBe(paths.repo);
     expect(recording.launches[0]?.command).toContain("sudo -u reviewer1");
-    expect(recording.launches[0]?.envs?.REVIEW_PROXY_URL).toMatch(/^https:\/\/api\.test\/[^/]/);
-    expect(database.queries().at(-1)?.set).toEqual({ providerSandboxId: "sbx_1" });
+    expect(recording.launches[0]?.envs?.REVIEW_PROXY_URL).toMatch(
+      /^https:\/\/api\.test\/[^/]/,
+    );
+    expect(database.queries().at(-1)?.set).toEqual({
+      providerSandboxId: "sbx_1",
+    });
+  });
+
+  test("the job carries the attempt's conditions and no answer schema", async () => {
+    const recording = recordingSandbox();
+
+    await startCodeReviewSlot({
+      sandbox: recording.sandbox,
+      run: RUN,
+      slotIndex: 0,
+      database: briefDatabase().database,
+    });
+
+    const paths = buildCodeReviewSlotPaths(0);
+    const jobWrite = recording.writes.find(
+      (write) => write.path === paths.jobFile,
+    );
+    const job: unknown = JSON.parse(jobWrite?.content ?? "{}");
+    expect(job).not.toHaveProperty("outputJsonSchema");
+    expect(job).toHaveProperty(
+      "userPrompt",
+      expect.stringContaining(
+        "Format: Timed, 90-minute limit. They used 1h 30m.",
+      ),
+    );
+    expect(job).toHaveProperty(
+      "userPrompt",
+      expect.stringContaining("The company gave them AI model keys."),
+    );
   });
 
   test("the GitHub token rides only the clone's env", async () => {
@@ -144,12 +204,18 @@ describe("startCodeReviewSlot", () => {
       database: briefDatabase().database,
     });
 
-    const encoded = Buffer.from(`x-access-token:${GITHUB_TOKEN}`).toString("base64");
-    const clone = recording.runs.find((run) => run.command.includes("clone.sh"));
+    const encoded = Buffer.from(`x-access-token:${GITHUB_TOKEN}`).toString(
+      "base64",
+    );
+    const clone = recording.runs.find((run) =>
+      run.command.includes("clone.sh"),
+    );
     expect(clone?.envs?.GIT_CONFIG_VALUE_0).toContain(encoded);
     const everywhereElse = [
       ...recording.runs.map((run) => run.command),
-      ...recording.launches.map((launch) => `${launch.command}${JSON.stringify(launch.envs)}`),
+      ...recording.launches.map(
+        (launch) => `${launch.command}${JSON.stringify(launch.envs)}`,
+      ),
       ...recording.writes.map((write) => write.content),
     ].join("\n");
     expect(everywhereElse).not.toContain(GITHUB_TOKEN);
@@ -168,7 +234,9 @@ describe("startCodeReviewSlot", () => {
 
     expect(recording.launches[0]?.envs?.REVIEW_RUN_TOKEN).toBe(RUN_TOKEN);
     const everywhereElse = [
-      ...recording.runs.map((run) => `${run.command}${JSON.stringify(run.envs ?? {})}`),
+      ...recording.runs.map(
+        (run) => `${run.command}${JSON.stringify(run.envs ?? {})}`,
+      ),
       ...recording.launches.map((launch) => launch.command),
       ...recording.writes.map((write) => write.content),
     ].join("\n");
@@ -194,7 +262,11 @@ describe("startCodeReviewSlot", () => {
   });
 
   test("any other clone failure is a sandbox failure", async () => {
-    const recording = recordingSandbox({ exitCode: 1, stdout: "", stderr: "disk full" });
+    const recording = recordingSandbox({
+      exitCode: 1,
+      stdout: "",
+      stderr: "disk full",
+    });
 
     await expect(
       startCodeReviewSlot({
