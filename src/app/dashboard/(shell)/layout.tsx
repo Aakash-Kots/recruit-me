@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
-import ProfileLoading from "@/app/dashboard/(shell)/(home)/loading";
 import AgenticProfileLoading from "@/app/dashboard/(shell)/agentic-profile/loading";
 import CandidateAssessmentsLoading from "@/app/dashboard/(shell)/assessments/(index)/loading";
 import GithubLoading from "@/app/dashboard/(shell)/github/loading";
@@ -37,7 +36,6 @@ function buildCandidateRouteSkeletons(
   workspaces: readonly WorkspaceSummary[],
 ): RouteSkeletons {
   return {
-    [AppRoute.Dashboard]: <ProfileLoading />,
     [AppRoute.Github]: <GithubLoading />,
     [AppRoute.Resume]: <ResumeLoading />,
     [AppRoute.Assessments]: <CandidateAssessmentsLoading />,

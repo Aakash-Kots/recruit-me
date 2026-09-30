@@ -6,12 +6,13 @@ import {
   revokeAgenticDeviceAction,
   setAgenticProjectStatusAction,
 } from "@/app/dashboard/actions";
-import { AgenticConnectCard } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-connect-card";
-import { AgenticDangerZone } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-danger-zone";
-import { AgenticDevicesList } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-devices-list";
-import { AgenticProjectsList } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-projects-list";
+import { AgenticConnectedView } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-connected-view";
+import { AgenticOnboarding } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-onboarding";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
-import { AgenticCaptureProjectStatus } from "@/lib/enums/agentic-profile";
+import {
+  AgenticCaptureProjectStatus,
+  type AgenticProfileTab,
+} from "@/lib/enums/agentic-profile";
 import { compareAgenticProjects } from "@/lib/helpers/agentic-profile/compare-agentic-projects";
 import type { SetAgenticProjectStatus } from "@/lib/schemas";
 import type {
@@ -26,6 +27,7 @@ import type {
 type AgenticProfileSectionsProps = {
   devices: AgenticDeviceSummary[];
   projects: AgenticProjectSummary[];
+  initialTab: AgenticProfileTab;
 };
 
 type AgenticProfileState = {
@@ -56,9 +58,9 @@ function toProjectWithStatus(
     : changed;
 }
 
-// Active devices only: a revoke or Delete all changes the set, which remounts
-// the connect card back at consent rather than leaving a live command up.
-function toConnectCardKey(devices: readonly AgenticDeviceSummary[]): string {
+// Active devices only: a machine connecting changes the set, which closes the
+// connect dialog that was waiting for it.
+function toActiveDevicesKey(devices: readonly AgenticDeviceSummary[]): string {
   return devices
     .filter((device) => device.revokedAt === null)
     .map((device) => device.id)
@@ -70,11 +72,12 @@ function toConnectCardKey(devices: readonly AgenticDeviceSummary[]): string {
 // /////////////////////////////////////////////
 
 // One optimistic state for the whole page, because Delete all empties both
-// lists at once and the connect card keys off the devices.
-/** The page's interactive sections, sharing one optimistic copy of the devices and projects. */
+// lists at once and sends the page back to onboarding.
+/** The page's interactive sections: onboarding until anything is captured, then the tabbed view. */
 export function AgenticProfileSections({
   devices: serverDevices,
   projects: serverProjects,
+  initialTab,
 }: AgenticProfileSectionsProps) {
   const { state, commit } = useOptimisticAction<AgenticProfileState>({
     devices: serverDevices,
@@ -128,20 +131,19 @@ export function AgenticProfileSections({
     });
   }
 
-  const hasData = state.devices.length > 0 || state.projects.length > 0;
+  if (state.devices.length === 0 && state.projects.length === 0) {
+    return <AgenticOnboarding />;
+  }
 
   return (
-    <>
-      <AgenticConnectCard key={toConnectCardKey(state.devices)} />
-      <AgenticDevicesList
-        devices={state.devices}
-        onRevoke={handleRevokeDevice}
-      />
-      <AgenticProjectsList
-        projects={state.projects}
-        onSetStatus={handleSetProjectStatus}
-      />
-      {hasData ? <AgenticDangerZone onDeleteAll={handleDeleteAll} /> : null}
-    </>
+    <AgenticConnectedView
+      devices={state.devices}
+      projects={state.projects}
+      initialTab={initialTab}
+      activeDevicesKey={toActiveDevicesKey(state.devices)}
+      onRevokeDevice={handleRevokeDevice}
+      onSetProjectStatus={handleSetProjectStatus}
+      onDeleteAll={handleDeleteAll}
+    />
   );
 }

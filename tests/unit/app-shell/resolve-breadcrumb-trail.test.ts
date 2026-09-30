@@ -54,7 +54,7 @@ describe("resolveBreadcrumbTrail", () => {
     ).toEqual([{ label: "Resume", href: "/dashboard/resume" }]);
   });
 
-  test("the candidate overview matches only the bare dashboard", () => {
+  test("the bare dashboard belongs to no candidate section", () => {
     expect(
       resolveBreadcrumbTrail({
         pathname: "/dashboard",
@@ -62,7 +62,7 @@ describe("resolveBreadcrumbTrail", () => {
         root: null,
         pageTrail: null,
       }),
-    ).toEqual([{ label: "Overview", href: null }]);
+    ).toEqual([]);
   });
 
   test("a workspace detail page shows the root and its section as links", () => {

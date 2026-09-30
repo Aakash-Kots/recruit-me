@@ -51,9 +51,10 @@ export const MODEL_COMPANY_CHUNK_CONTEXT = "dots-studio/dots-3-note-preview:free
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 
 // Called on the Gemini API directly, not OpenRouter: video needs the Files API,
-// per-clip fps and media resolution. A wrong slug here fails every window.
+// per-clip fps and media resolution. A wrong slug here fails every window. Flash-lite
+// while testing: its own free-tier daily quota, and well under half 3.8 Flash's price.
 /** Watches assessment screen recordings, window by window. */
-export const MODEL_RECORDING_OBSERVATION = "gemini-3.8-flash";
+export const MODEL_RECORDING_OBSERVATION = "gemini-3.5-flash-lite";
 
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
@@ -66,11 +67,10 @@ export const MODEL_WORKBENCH_PROMPT_SCORE = "google/gemini-2.5-flash";
 /** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_ASSESSMENT_EVAL = "deepseek/deepseek-v4-pro-0813";
 
-// Free while code review is under test: the only free model that answered within
-// the contract on both test repos. Free endpoints log prompts, so this must go back
-// to a paid model before a real candidate's code is reviewed.
+// The free qwen endpoint 429'd mid-review; a paid model also keeps the proxy's ZDR
+// provider block, so a real candidate's code is never logged by the endpoint.
 /** The agentic code reviewer's model, sent through the eval model proxy; verify the slug against OpenRouter's catalogue. */
-export const MODEL_CODE_REVIEW = "qwen/qwen3.8-27b:free";
+export const MODEL_CODE_REVIEW = "deepseek/deepseek-v4-pro-0813";
 
 // Benchmarked on a live streamed tool loop: fastest to first token, narrates before
 // each tool batch, and cites every key; the fallbacks absorb a vanished stealth slug.

@@ -124,3 +124,28 @@ export type CondensedRecordsSummary = {
   firstEventAt: Date | null;
   lastEventAt: Date | null;
 };
+
+/** A scripted prompt for the consent scene, split around the secret the CLI redacts. */
+export type AgenticTransferPrompt = {
+  before: string;
+  secret: string;
+  after: string;
+};
+
+/** One scripted tool call: what its record keeps, and the output that stays on the machine. */
+export type AgenticTransferToolCall = {
+  tool: string;
+  target: string;
+  output: readonly string[];
+  /** A count the record keeps in place of the output, such as a file's line count; null when none. */
+  keptDetail: string | null;
+  /** What the machine pane says once the output has been dropped. */
+  droppedLabel: string;
+};
+
+/** One loop of the consent scene: a raw Claude Code turn and the record it condenses to. */
+export type AgenticTransferExample = {
+  prompt: AgenticTransferPrompt;
+  toolCalls: readonly AgenticTransferToolCall[];
+  usage: string;
+};
