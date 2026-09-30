@@ -59,10 +59,24 @@ export type ProfileStatusRecord = {
 /** What `profile connect` changed in the Claude Code user settings, so it can be reported and reverted. */
 export type ProfileSettingsChanges = {
   settingsFile: string;
+  /** Whether connect raised `cleanupPeriodDays`; the two fields after it mean nothing otherwise. */
+  raisedCleanupPeriod: boolean;
   /** The value before connect raised it; null when it was unset. */
   previousCleanupPeriodDays: number | null;
   /** The backup written before the first change, when the file existed. */
   backupFile: string | null;
+  /** The profile hook command connect added; null when live capture was never installed. */
+  hookCommand: string | null;
+  /** Hook events whose arrays connect created, so disconnect removes them only if left empty. */
+  createdHookEvents: readonly string[];
+  /** Whether connect created the `hooks` key itself. */
+  createdHooksKey: boolean;
+};
+
+/** How long a caller will wait for the profile lock. */
+export type ProfileLockOptions = {
+  /** Defaults to five minutes; a hook waits far less and defers instead. */
+  acquireTimeoutMs?: number;
 };
 
 // /////////////////////////////////////////////
@@ -137,14 +151,30 @@ function isProfileStatus(value: unknown): value is ProfileStatusRecord {
   );
 }
 
-function isSettingsChanges(value: unknown): value is ProfileSettingsChanges {
-  return (
-    isObject(value) &&
-    typeof value.settingsFile === "string" &&
-    (value.previousCleanupPeriodDays === null ||
-      typeof value.previousCleanupPeriodDays === "number") &&
-    (value.backupFile === null || typeof value.backupFile === "string")
-  );
+// A file written before live capture existed only ever recorded a raise and has
+// no hook fields; it reads as "raised, no hooks added" so nothing is lost.
+function toSettingsChanges(value: unknown): ProfileSettingsChanges | null {
+  if (
+    !isObject(value) ||
+    typeof value.settingsFile !== "string" ||
+    (value.previousCleanupPeriodDays !== null &&
+      typeof value.previousCleanupPeriodDays !== "number") ||
+    (value.backupFile !== null && typeof value.backupFile !== "string")
+  ) {
+    return null;
+  }
+  const createdHookEvents = Array.isArray(value.createdHookEvents)
+    ? value.createdHookEvents.filter((event): event is string => typeof event === "string")
+    : [];
+  return {
+    settingsFile: value.settingsFile,
+    raisedCleanupPeriod: value.raisedCleanupPeriod !== false,
+    previousCleanupPeriodDays: value.previousCleanupPeriodDays,
+    backupFile: value.backupFile,
+    hookCommand: typeof value.hookCommand === "string" ? value.hookCommand : null,
+    createdHookEvents,
+    createdHooksKey: value.createdHooksKey === true,
+  };
 }
 
 // A corrupt state file reads as absent: offsets fall back to 0 and the server
@@ -186,11 +216,14 @@ export function toLocalProjectStatus(
 }
 
 /** Run `body` holding the profile lock, so concurrent syncs and hooks never race the state files. */
-export async function withProfileLock<T>(body: () => Promise<T>): Promise<T> {
+export async function withProfileLock<T>(
+  body: () => Promise<T>,
+  { acquireTimeoutMs = PROFILE_LOCK_ACQUIRE_TIMEOUT_MS }: ProfileLockOptions = {},
+): Promise<T> {
   return withFileLock(
     {
       lockFile: profilePaths().lockFile,
-      acquireTimeoutMs: PROFILE_LOCK_ACQUIRE_TIMEOUT_MS,
+      acquireTimeoutMs,
       staleMs: PROFILE_LOCK_STALE_MS,
     },
     body,
@@ -244,6 +277,18 @@ export async function setLocalProjectStatus(
   });
 }
 
+// Unlocked, like `setLocalProjectStatus`; only an included project tracks a backlog.
+/** Set whether every on-disk session of an included project has caught up. */
+export async function setBacklogComplete(
+  projectKey: string,
+  backlogComplete: boolean,
+): Promise<void> {
+  const projects = await readLocalProjects();
+  const project = projects[projectKey];
+  if (project?.status !== LocalProjectStatus.Included) return;
+  await writeLocalProjects({ ...projects, [projectKey]: { ...project, backlogComplete } });
+}
+
 /** The last upload outcome, empty before the first upload. */
 export async function readProfileStatus(): Promise<ProfileStatusRecord> {
   return (await readJsonFile(profilePaths().statusFile, isProfileStatus)) ?? EMPTY_STATUS;
@@ -259,7 +304,9 @@ export async function updateProfileStatus(
 
 /** What connect changed in the Claude Code settings, or null when it changed nothing. */
 export async function readSettingsChanges(): Promise<ProfileSettingsChanges | null> {
-  return readJsonFile(profilePaths().settingsChangesFile, isSettingsChanges);
+  return toSettingsChanges(
+    await readJsonFile(profilePaths().settingsChangesFile, isObject),
+  );
 }
 
 /** Record what connect changed in the Claude Code settings. */

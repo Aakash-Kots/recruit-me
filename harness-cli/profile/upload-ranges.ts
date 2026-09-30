@@ -13,8 +13,10 @@ import type { AgenticRangeUpload, CondensedRecord } from "@/lib/schemas";
 import {
   AgenticApiMethod,
   callAgenticApi,
+  msUntilDeadline,
   type AgenticApiResponse,
 } from "../runtime/agentic-api.ts";
+import { FileLockTimeoutError } from "../runtime/file-lock.ts";
 import {
   LocalProjectStatus,
   readTranscriptOffsets,
@@ -38,6 +40,8 @@ export enum TranscriptUploadOutcome {
   ProjectExcluded = "project_excluded",
   Revoked = "revoked",
   Failed = "failed",
+  /** The caller's deadline passed first; the stored offset resumes it. */
+  Deferred = "deferred",
 }
 
 // /////////////////////////////////////////////
@@ -51,6 +55,10 @@ export type UploadTranscriptInput = {
   transcript: ScannedTranscript;
   source: AgenticCaptureSessionSource;
   homeDir: string;
+  /** Epoch ms to stop by; a hook sets it, a connect or sync runs until caught up. */
+  deadlineMs?: number;
+  /** How long to wait for the profile lock before deferring; absent waits the default. */
+  lockWaitMs?: number;
 };
 
 type PlannedRange = {
@@ -157,11 +165,12 @@ async function planRange({
   }
 }
 
-// 5xx and network failures back off and retry; every other status is final.
-// Null when the server never answered.
+// 5xx and network failures back off and retry, unless the backoff would run
+// past the deadline; every other status is final. Null when the server never answered.
 async function sendRange(
   connection: ProfileConnection,
   upload: AgenticRangeUpload,
+  deadlineMs: number | undefined,
 ): Promise<AgenticApiResponse | null> {
   for (let attempt = 1; ; attempt += 1) {
     const response = await callAgenticApi({
@@ -171,10 +180,14 @@ async function sendRange(
       path: "/sessions/ranges",
       body: upload,
       gzip: true,
+      deadlineMs,
     }).catch(() => null);
     const retryable = response === null || response.status >= FIRST_SERVER_ERROR;
-    if (!retryable || attempt === MAX_SEND_ATTEMPTS) return response;
-    await sleep(RETRY_BASE_DELAY_MS * 2 ** (attempt - 1));
+    const delayMs = RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
+    if (!retryable || attempt === MAX_SEND_ATTEMPTS || delayMs >= msUntilDeadline(deadlineMs)) {
+      return response;
+    }
+    await sleep(delayMs);
   }
 }
 
@@ -196,6 +209,7 @@ async function uploadNextRange({
   transcript,
   source,
   homeDir,
+  deadlineMs,
 }: UploadTranscriptInput): Promise<TranscriptUploadOutcome | null> {
   const fromOffset = (await readTranscriptOffsets())[transcript.file] ?? 0;
   const { size: sizeBytes } = await stat(transcript.file);
@@ -219,15 +233,21 @@ async function uploadNextRange({
     formatVersion: AGENTIC_CONDENSED_FORMAT_VERSION,
     records: range.records,
   };
-  const first = await sendRange(connection, upload);
+  const first = await sendRange(connection, upload, deadlineMs);
   // A range the server refuses would stall the session forever; it is sent
   // again without records, so its bytes are passed over and logged.
   const refused =
     first !== null &&
     (first.status === STATUS_BAD_REQUEST || first.status === STATUS_TOO_LARGE) &&
     range.records.length > 0;
-  const response = refused ? await sendRange(connection, { ...upload, records: [] }) : first;
+  const response = refused
+    ? await sendRange(connection, { ...upload, records: [] }, deadlineMs)
+    : first;
 
+  // Cut off by the deadline, not the network: the next hook resumes from the offset.
+  if (response === null && msUntilDeadline(deadlineMs) <= 0) {
+    return TranscriptUploadOutcome.Deferred;
+  }
   if (response === null) {
     await updateProfileStatus({ lastServerStatus: null, lastError: "Could not reach Kismet." });
     return TranscriptUploadOutcome.Failed;
@@ -276,13 +296,24 @@ async function uploadNextRange({
 // /////////////////////////////////////////////
 
 // The lock is held per range, not per transcript, so a long backfill never
-// outlives the stale-lock threshold and a hook can interleave with a sync.
+// outlives the stale-lock threshold and a hook can interleave with a sync. A
+// caller with a lock wait defers rather than queue behind another holder.
 /** Upload one transcript range by range until it catches up with the file or the server stops it. */
 export async function uploadTranscript(
   input: UploadTranscriptInput,
 ): Promise<TranscriptUploadOutcome> {
   for (;;) {
-    const outcome = await withProfileLock(() => uploadNextRange(input));
+    const remainingMs = msUntilDeadline(input.deadlineMs);
+    if (remainingMs <= 0) return TranscriptUploadOutcome.Deferred;
+    const outcome = await withProfileLock(() => uploadNextRange(input), {
+      acquireTimeoutMs:
+        input.lockWaitMs === undefined ? undefined : Math.min(input.lockWaitMs, remainingMs),
+    }).catch((error: unknown) => {
+      if (input.lockWaitMs !== undefined && error instanceof FileLockTimeoutError) {
+        return TranscriptUploadOutcome.Deferred;
+      }
+      throw error;
+    });
     if (outcome !== null) return outcome;
   }
 }

@@ -1,3 +1,5 @@
+import { ClaudeHookEventName } from "@/lib/enums/harness";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -132,3 +134,30 @@ export const AGENTIC_CLEANUP_PERIOD_DAYS = 365;
 // Followed by the SHA-256 of the repo root, so the root itself never leaves the machine.
 /** The project-key prefix for a repository with no git remote. */
 export const AGENTIC_LOCAL_PROJECT_KEY_PREFIX = "local:";
+
+// A hook runs after every turn, so it spends at most this long uploading and
+// leaves the rest to the next hook or `kismet profile sync`.
+/** How long one `kismet profile hook` run may spend announcing and uploading. */
+export const AGENTIC_HOOK_TIME_BUDGET_MS = 8_000;
+
+// Well past the budget, because `npx` resolves the package before the budget's
+// clock starts; the hooks are async, so the timeout never blocks a turn.
+/** The `timeout` each profile hook entry declares in the Claude Code user settings. */
+export const AGENTIC_HOOK_TIMEOUT_SECONDS = 30;
+
+// A sync holds the lock one range at a time; a hook that can't get it quickly
+// leaves the work to the next hook rather than queue behind the sync.
+/** How long a hook waits for the profile lock before deferring its upload. */
+export const AGENTIC_HOOK_LOCK_WAIT_MS = 2_000;
+
+// Pinned to the major version so a breaking release can't break capture
+// silently. The exact string is the entry's identity for re-runs and removal.
+/** The command the published CLI writes into the Claude Code user settings for live capture. */
+export const AGENTIC_HOOK_COMMAND = "npx -y @kismet/cli@0 profile hook";
+
+/** The Claude Code events `kismet profile connect` registers the profile hook for. */
+export const AGENTIC_HOOK_EVENTS: readonly ClaudeHookEventName[] = [
+  ClaudeHookEventName.Stop,
+  ClaudeHookEventName.SubagentStop,
+  ClaudeHookEventName.SessionEnd,
+];

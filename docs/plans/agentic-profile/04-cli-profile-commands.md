@@ -108,9 +108,10 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
   { "hooks": [{ "type": "command", "command": "npx -y @kismet/cli@0 profile hook", "async": true, "timeout": 10 }] }
   ```
 
-  for `Stop`, `SubagentStop` and `SessionEnd`. The command is pinned to the major version so a breaking release can't break capture silently. The exact command string is the identity: re-running `connect` adds nothing twice, and `disconnect` removes only entries whose command matches.
+  for `Stop`, `SubagentStop` and `SessionEnd`. *As built, `timeout` is 30:* the 8 s budget starts when the process does, and `npx` can spend seconds resolving the package first, so a 10 s kill could land while the lock is held. The hooks are async, so the timeout never delays a turn. Each event gets a new group of its own; an existing group is never edited. The command is pinned to the major version so a breaking release can't break capture silently. The exact command string is the identity: re-running `connect` adds nothing twice, and `disconnect` removes only entries whose command matches.
+- *As built, `settings-changes.json` records* whether `cleanupPeriodDays` was raised, the command added, the event arrays and whether the `hooks` key it created. Removal takes our entries out of every group, drops a group left empty, and deletes an event array or the `hooks` key only if connect created it and it is now empty. A file written by 3a reads as "raised, no hooks".
 - **Write atomically**: write a temp file in the same directory, then rename. Keep the original file mode.
-- **Dev builds.** When the CLI runs from source (`KISMET_CLI_VERSION` unset), the hook command is `bun <absolute path>/harness-cli/main.ts profile hook`, so live capture can be tested end to end before a publish. The recorded command is still the identity.
+- **Dev builds.** When the CLI runs from source (`KISMET_CLI_VERSION` unset), the hook command is `"<bun path>" "<absolute path>/harness-cli/main.ts" profile hook`, so live capture can be tested end to end before a publish. The recorded command is still the identity. If a reconnect finds a different recorded command (a checkout, then the published CLI), it removes the old entries first.
 - **Managed settings** (PR 3b). Read `/Library/Application Support/ClaudeCode/managed-settings.json` (macOS) or `/etc/claude-code/managed-settings.json` (Linux). If `allowManagedHooksOnly` is true, say that the organisation's Claude Code policy blocks user hooks, skip the install, and point to `profile sync` for manual catch-up.
 
 ## 5. `profile hook` (PR 3b)
@@ -138,13 +139,20 @@ Run by Claude Code after each turn, sub-agent and session end. It must never slo
    - 5xx or network: leave the offset, and the next hook retries.
 7. Exit 0 in every case, including an uncaught error.
 
+*As built (PR 3b):*
+- **One deadline** (`startedAt + 8 s`) is threaded through `callAgenticApi` (the request timeout is capped to the time left, and a 429 is only waited out if it fits), `sendRange` (a backoff retry only if it fits), `announceProject`, and `uploadTranscript`, which stops between ranges with the outcome `Deferred`. `connect` and `sync` pass no deadline and behave as before. The lock is taken per range with a 2 s wait; a timeout defers.
+- **Whole session, every event.** Each event catches up the main `transcript_path` and every `<session>/subagents/agent-*.jsonl` beside it, so sub-agent capture never depends on `agent_transcript_path`. `SubagentStop` is just an earlier trigger.
+- **Attribution matches backfill.** The session id, agent id and project come from the transcript itself (its first `cwd` line, and its path below the projects directory), not from the payload's `session_id` or `cwd`, so a hook and a backfill upload the same `(session, agent)` pair under the same project. A `transcript_path` outside `$CLAUDE_CONFIG_DIR/projects` is ignored.
+- **Backlog sweep** runs only when the hook's own session caught up. It scans, keeps the project's other transcripts, and uploads them oldest first with `source: backfill` (they are history). It sets `backlogComplete` only once every one caught up. If the own session ends failed or deferred, `backlogComplete` is set false, so the next hook sweeps it up. That covers a `SessionEnd` that fired offline.
+- **`connect` clears `revoked`** and `lastError` after a successful exchange. Otherwise a reconnect as the same account after a revoke would leave `sync` refusing and every hook skipping.
+
 ## 6. `profile sync`, `status`, `disconnect`
 
 - **`sync`** re-announces every `pending` and `excluded` project with `source: live` to pick up decisions made on the page (never `backfill`, which would include a pending project the candidate has not kept), then runs steps 2 and 6 of `connect` non-interactively over every project that is `included`, plus any new sessions in them. It never uploads a project that is not `included`, and never announces a `declined` one. It is the catch-up after being offline or after a policy blocked hooks, and the fastest way to upload a project's backlog right after **Keep**.
 - **`sync --choose`** first shows the `connect` checklist again, with the current choices ticked, so a `declined` repository can be ticked (announced with `source: backfill`) or an included one moved to `declined` locally. Unticking an included project here stops this machine uploading it but does not delete server data; that is **Exclude** on the page. Without a TTY, `--choose` exits 1. A plain `sync` that finds repositories with no local decision prints a hint to run `--choose`.
 - **`status`** calls `GET /me` and prints:
   - device, account email, consent version;
-  - hooks installed or not, and `cleanupPeriodDays`;
+  - hooks installed or not (or blocked by a managed policy), and `cleanupPeriodDays`;
   - last upload time and last error;
   - bytes not yet uploaded, computed from file sizes minus offsets.
 - **`disconnect`:**

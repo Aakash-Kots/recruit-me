@@ -16,6 +16,18 @@ export type FileLockInput = {
 };
 
 // /////////////////////////////////////////////
+/* Errors */
+// /////////////////////////////////////////////
+
+/** Thrown when another process held the lock past the acquire timeout. */
+export class FileLockTimeoutError extends Error {
+  constructor(lockFile: string) {
+    super(`Timed out acquiring the Kismet lock ${lockFile}.`);
+    this.name = "FileLockTimeoutError";
+  }
+}
+
+// /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
@@ -72,7 +84,7 @@ export async function withFileLock<T>(
   const deadline = Date.now() + acquireTimeoutMs;
   while (!(await tryAcquire(lockFile))) {
     if (Date.now() > deadline) {
-      throw new Error(`Timed out acquiring the Kismet lock ${lockFile}.`);
+      throw new FileLockTimeoutError(lockFile);
     }
     await stealIfStale(lockFile, staleMs);
     await sleep(RETRY_INTERVAL_MS);

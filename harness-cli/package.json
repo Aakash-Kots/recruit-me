@@ -1,6 +1,6 @@
 {
   "name": "@kismet/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Capture Kismet assessments and build your Agentic profile from your terminal.",
   "type": "module",
   "bin": {

@@ -3,6 +3,7 @@ import { runDisconnect } from "./commands/disconnect.ts";
 import { runHook } from "./commands/hook.ts";
 import { runProfileConnect } from "./commands/profile/connect.ts";
 import { runProfileDisconnect } from "./commands/profile/disconnect.ts";
+import { runProfileHook } from "./commands/profile/hook.ts";
 import { runProfileStatus } from "./commands/profile/status.ts";
 import { runProfileSync } from "./commands/profile/sync.ts";
 import { runStatus } from "./commands/status.ts";
@@ -26,6 +27,7 @@ enum ProfileCommand {
   Sync = "sync",
   Status = "status",
   Disconnect = "disconnect",
+  Hook = "hook",
 }
 
 // /////////////////////////////////////////////
@@ -52,8 +54,8 @@ type ProfileCommandInput = {
 // The token comes before any flag: a bare flag takes the next token as its value.
 const USAGE = [
   "Usage: kismet <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
-  "       kismet profile connect <token> [--api <origin>] [--keep-history]",
-  "       kismet profile <sync [--choose]|status|disconnect>",
+  "       kismet profile connect <token> [--api <origin>] [--keep-history] [--hooks]",
+  "       kismet profile <sync [--choose]|status|disconnect|hook>",
 ].join("\n");
 
 // /////////////////////////////////////////////
@@ -99,6 +101,7 @@ async function runProfileCommand({
         token,
         apiOrigin: flags.api,
         keepHistory: flags["keep-history"] !== undefined,
+        hooks: flags.hooks !== undefined,
       });
     case ProfileCommand.Sync:
       return runProfileSync({ choose: flags.choose !== undefined });
@@ -106,6 +109,9 @@ async function runProfileCommand({
       return runProfileStatus();
     case ProfileCommand.Disconnect:
       return runProfileDisconnect();
+    case ProfileCommand.Hook:
+      await runProfileHook();
+      return 0;
     default:
       console.error(USAGE);
       return 1;

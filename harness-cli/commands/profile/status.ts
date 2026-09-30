@@ -12,8 +12,13 @@ import {
 import { scanTranscripts } from "../../profile/scan-transcripts.ts";
 import { countPendingBytes } from "../../profile/upload-repositories.ts";
 import { AgenticApiMethod, callAgenticApi } from "../../runtime/agentic-api.ts";
-import { claudeUserPaths } from "../../runtime/paths.ts";
-import { readUserCleanupPeriodDays } from "../../settings/merge-user-settings.ts";
+import { claudeManagedSettingsFile, claudeUserPaths } from "../../runtime/paths.ts";
+import {
+  profileHookCommand,
+  readManagedHooksOnly,
+  readUserCleanupPeriodDays,
+  readUserHookInstalled,
+} from "../../settings/merge-user-settings.ts";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -27,7 +32,7 @@ const STATUS_UNAUTHORIZED = 401;
 // /////////////////////////////////////////////
 
 // Always exits 0: it reports, and a revoked or unreachable server is part of the report.
-/** Print this machine's connection, retention setting, last upload and the bytes not yet uploaded. */
+/** Print this machine's connection, retention and live-capture settings, last upload and the bytes not yet uploaded. */
 export async function runProfileStatus(): Promise<number> {
   const connection = await readProfileConnection();
   if (connection === null) {
@@ -49,17 +54,26 @@ export async function runProfileStatus(): Promise<number> {
   const identity = readRecord(response?.body, "data");
   const consentVersion = readString(identity, "consentVersion");
 
-  const [status, projects, cleanupPeriodDays, scan] = await Promise.all([
-    readProfileStatus(),
-    readLocalProjects(),
-    readUserCleanupPeriodDays(claudeUserPaths().settingsFile),
-    scanTranscripts({ projectsDir: claudeUserPaths().projectsDir, homeDir: homedir() }),
-  ]);
+  const { settingsFile, projectsDir } = claudeUserPaths();
+  const [status, projects, cleanupPeriodDays, hookInstalled, managedHooksOnly, scan] =
+    await Promise.all([
+      readProfileStatus(),
+      readLocalProjects(),
+      readUserCleanupPeriodDays(settingsFile),
+      readUserHookInstalled(settingsFile, profileHookCommand()),
+      readManagedHooksOnly(claudeManagedSettingsFile()),
+      scanTranscripts({ projectsDir, homeDir: homedir() }),
+    ]);
   const connectionLine = status.revoked
     ? "revoked on the Agentic profile page; run `kismet profile connect` with a new command"
     : response?.status === STATUS_OK
       ? `connected (consent ${consentVersion ?? "unknown"})`
       : `could not reach ${connection.apiOrigin}`;
+  const liveCaptureLine = managedHooksOnly
+    ? "blocked by your organisation's Claude Code policy"
+    : hookInstalled
+      ? "on"
+      : "off; reconnect with `--hooks` to turn it on";
   const projectCounts = Object.values(LocalProjectStatus)
     .map((localStatus) => ({
       localStatus,
@@ -75,6 +89,7 @@ export async function runProfileStatus(): Promise<number> {
       `Device:         ${connection.deviceId}`,
       `Server:         ${connection.apiOrigin}`,
       `Connection:     ${connectionLine}`,
+      `Live capture:   ${liveCaptureLine}`,
       `Keeps history:  ${cleanupPeriodDays === null ? "not set (Claude Code default: 30 days)" : `${cleanupPeriodDays} days`}`,
       `Projects:       ${projectCounts || "none chosen"}`,
       `Last upload:    ${status.lastUploadAt ?? "never"}`,
