@@ -2,7 +2,11 @@ import type {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
-import type { CodeReviewCitedFiles, CodeReviewSlotReport } from "@/lib/schemas";
+import type {
+  CodeReviewCitedFiles,
+  CodeReviewProgressView,
+  CodeReviewSlotReport,
+} from "@/lib/schemas";
 import type {
   EvalJudgement,
   SettledEvalEligibility,
@@ -180,4 +184,28 @@ export type CreateReviewSandboxInput = {
 /** An existing review VM to reconnect to, or kill. */
 export type ReviewSandboxRef = {
   providerSandboxId: string;
+};
+
+// /////////////////////////////////////////////
+/* Live progress */
+// /////////////////////////////////////////////
+
+/** Which run's progress stream to open, and which connection to it this is. */
+export type BuildEvalRunProgressStreamRouteInput = {
+  runId: string;
+  /** Bumped to reopen a stream the server rotated, since the same URL would not restart it. */
+  connection: number;
+};
+
+/** The run a code review's live progress feed follows. */
+export type UseCodeReviewProgressFeedInput = {
+  runId: string;
+};
+
+/** A code review's live progress, as the org dashboard follows it. */
+export type CodeReviewProgressFeed = {
+  /** Null until the stream's first view arrives. */
+  progress: CodeReviewProgressView | null;
+  isStalled: boolean;
+  reconnect: () => void;
 };

@@ -52,6 +52,9 @@ export enum AppRoute {
   // A Next route handler for the same reason as SearchStream: the session cookie.
   /** Prefix of the per-assessment endpoints, such as the provisioning progress stream. */
   AssessmentsApi = "/api/assessments",
+  // A Next route handler for the same reason as SearchStream: the session cookie.
+  /** Prefix of the per-eval-run endpoints, such as a code review's live progress stream. */
+  EvalRunsApi = "/api/eval-runs",
   // The OAuth provider redirects to these while an MCP host such as Claude Code
   // connects to a workspace; each carries the provider's signed authorize query.
   /** Hands a signed-out visitor to the login page, then back into authorize. */

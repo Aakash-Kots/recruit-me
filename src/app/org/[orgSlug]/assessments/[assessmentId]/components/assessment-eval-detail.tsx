@@ -1,4 +1,5 @@
 import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-detail-block";
+import { CodeReviewLiveProgress } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/code-review-live-progress";
 import { EvalCitationList } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-citation-list";
 import { EvalDimensionChart } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-dimension-chart";
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
@@ -59,6 +60,7 @@ type EvalRunHeaderProps = {
 
 type EvalRunNoteProps = {
   view: AssessmentEvalView;
+  isManager: boolean;
 };
 
 type EvalLevelBlockProps = {
@@ -221,8 +223,9 @@ function EvalRunHeader({
   );
 }
 
-// Every status but completed says in one line why there is no level to show.
-function EvalRunNote({ view }: EvalRunNoteProps) {
+// Every status but completed says in one line why there is no level to show; a
+// manager watching a code review sees it live instead.
+function EvalRunNote({ view, isManager }: EvalRunNoteProps) {
   const { run } = view;
   if (run === null) {
     return (
@@ -235,17 +238,23 @@ function EvalRunNote({ view }: EvalRunNoteProps) {
     case AssessmentEvalRunStatus.Completed:
       return null;
     case AssessmentEvalRunStatus.Pending:
-      return (
-        <p className="text-muted-foreground text-sm text-pretty">
-          {ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
-        </p>
+    case AssessmentEvalRunStatus.Running: {
+      const note =
+        run.status === AssessmentEvalRunStatus.Running
+          ? (RUNNING_NOTES[view.eval] ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status])
+          : ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status];
+      // An in-flight run has no prompt version yet, and every code-quality run
+      // queued today goes to the agent reviewer, which is what reports progress.
+      return isManager && view.eval === AssessmentEval.CodeQuality ? (
+        <CodeReviewLiveProgress
+          key={`${run.runId}:${run.attempt}`}
+          runId={run.runId}
+          fallbackNote={note}
+        />
+      ) : (
+        <p className="text-muted-foreground text-sm text-pretty">{note}</p>
       );
-    case AssessmentEvalRunStatus.Running:
-      return (
-        <p className="text-muted-foreground text-sm text-pretty">
-          {RUNNING_NOTES[view.eval] ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
-        </p>
-      );
+    }
     case AssessmentEvalRunStatus.CitationFailed:
     case AssessmentEvalRunStatus.Failed:
       return (
@@ -468,7 +477,7 @@ export function AssessmentEvalDetail({
           {recording === null ? null : <ObservedWorkflowSections recording={recording} />}
         </>
       ) : (
-        <EvalRunNote view={view} />
+        <EvalRunNote view={view} isManager={isManager} />
       )}
       {run === null ? null : (
         <EvalScope eval={view.eval} run={run} detail={detail} />
