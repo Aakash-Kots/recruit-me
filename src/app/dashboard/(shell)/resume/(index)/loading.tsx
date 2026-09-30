@@ -1,5 +1,6 @@
 import { RESUME_PAGE_META } from "@/lib/constants/resume";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+import { Card, CardContent } from "@/shadcn-components/card";
 import { Skeleton } from "@/shadcn-components/skeleton";
 import { ListBox, ListBoxHeader, ListBoxRow, ListBoxRows } from "@/shared-components/list-box";
 import { PageHeader } from "@/shared-components/page-header";
@@ -14,6 +15,27 @@ const CLAIM_ROW_COUNT = 3;
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+function ProfileHeaderSkeleton() {
+  return (
+    <Card>
+      <CardContent className="flex items-start justify-between gap-4 pt-6">
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Skeleton aria-hidden className="h-5 w-48 rounded-sm motion-reduce:animate-none" />
+            <Skeleton aria-hidden className="h-4 w-56 rounded-sm motion-reduce:animate-none" />
+          </div>
+          <Skeleton aria-hidden className="h-4 w-72 max-w-full rounded-sm motion-reduce:animate-none" />
+          <div className="flex items-center gap-4">
+            <Skeleton aria-hidden className="h-4 w-28 rounded-sm motion-reduce:animate-none" />
+            <Skeleton aria-hidden className="h-4 w-32 rounded-sm motion-reduce:animate-none" />
+          </div>
+        </div>
+        <Skeleton aria-hidden className="h-8 w-16 rounded-full motion-reduce:animate-none" />
+      </CardContent>
+    </Card>
+  );
+}
 
 function ResumeCardSkeleton() {
   return (
@@ -72,7 +94,7 @@ function ClaimVerdictsSkeleton() {
 
 // The header and the verification box's title are static, so they paint for
 // real and only the resume and its verdicts wait.
-/** Placeholder shaped like the Resume header, the current document's box, and the claim verification list while they load. */
+/** Placeholder shaped like the Resume header, the details card, the current document's box, and the claim verification list while they load. */
 export default function ResumeLoading() {
   return (
     <div aria-busy="true" className="flex w-full flex-col gap-6">
@@ -81,6 +103,7 @@ export default function ResumeLoading() {
         title="Resume"
         meta={RESUME_PAGE_META}
       />
+      <ProfileHeaderSkeleton />
       <ResumeCardSkeleton />
       <ClaimVerdictsSkeleton />
     </div>

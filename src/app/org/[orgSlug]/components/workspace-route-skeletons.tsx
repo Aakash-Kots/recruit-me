@@ -1,4 +1,4 @@
-import ProfileLoading from "@/app/dashboard/(shell)/(home)/loading";
+import CandidateAssessmentsLoading from "@/app/dashboard/(shell)/assessments/(index)/loading";
 import OrgOverviewLoading from "@/app/org/[orgSlug]/(overview)/loading";
 import AssessmentsIndexLayout from "@/app/org/[orgSlug]/assessments/(index)/layout";
 import AssessmentsIndexLoading from "@/app/org/[orgSlug]/assessments/(index)/loading";
@@ -48,7 +48,7 @@ export function buildWorkspaceRouteSkeletons({
         <OrgOverviewLoading key={summary.id} />,
       ]),
     ),
-    [AppRoute.Dashboard]: <ProfileLoading />,
+    [AppRoute.Assessments]: <CandidateAssessmentsLoading />,
     [buildCopilotRoute({ slug })]: <NewCopilotChatLoading />,
     [buildOrgRoute({ slug, section: OrgSection.Roles })]: <RolesLoading />,
     [buildOrgRoute({ slug, section: OrgSection.Candidates })]: (

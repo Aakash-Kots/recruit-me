@@ -57,20 +57,20 @@ Transcripts are condensed on your machine before anything is sent.
 
 What is uploaded:
 
-- Your prompts, with secrets redacted
-- The agent's replies (long ones shortened)
-- Which tools ran, file paths, shell commands (redacted, capped)
-- Token usage, model, Claude Code version
-- Claude Code's own title for each session
+- Prompts (secrets redacted)
+- Agent replies (shortened)
+- Tool names, file paths, shell commands
+- Token usage, model, version
+- Session titles
 - Project name and git remote
 
 What never leaves your machine:
 
 - Command output and tool results
-- File contents and code edits (only line counts)
-- Images you paste
-- The model's private reasoning text
-- Your CLAUDE.md and other injected context
+- File contents (line counts only)
+- Pasted images
+- The model's private reasoning
+- CLAUDE.md and injected context
 
 Claude Code deletes transcripts after 30 days by default. `connect` offers to raise `cleanupPeriodDays` to 365 in `~/.claude/settings.json`, and backs the file up first. `--keep-history` accepts without asking. If the file is not plain JSON, it is left untouched and the line to add is printed.
 

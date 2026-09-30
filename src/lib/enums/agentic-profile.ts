@@ -47,3 +47,22 @@ export enum AgenticJsonValueType {
   Array = "array",
   Object = "object",
 }
+
+// TS-only: a UI tab, kept in the page's `?tab=` search param.
+/** The tabs of a connected candidate's agentic profile page. */
+export enum AgenticProfileTab {
+  Projects = "projects",
+  Machines = "machines",
+  Privacy = "privacy",
+}
+
+// TS-only: the consent scene's animation clock, never stored.
+/** The beats the consent scene's redaction loop steps through, in order. */
+export enum AgenticTransferBeat {
+  Compose = "compose",
+  Scan = "scan",
+  Redact = "redact",
+  Send = "send",
+  Hold = "hold",
+  Reset = "reset",
+}

@@ -8,22 +8,16 @@ import {
   Prohibit,
   WindowsLogo,
 } from "@phosphor-icons/react";
+import { AgenticRowMenu } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-row-menu";
 import { useNow } from "@/hooks/use-now";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
-import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import type { AgenticDeviceSummary } from "@/lib/types/agentic-profile";
-import { Button } from "@/shadcn-components/button";
 import { ConfirmActionDialog } from "@/shared-components/confirm-action-dialog";
 import { EmptyState } from "@/shared-components/empty-state";
-import {
-  ListBox,
-  ListBoxHeader,
-  ListBoxRow,
-  ListBoxRows,
-} from "@/shared-components/list-box";
+import { ListBox, ListBoxRow, ListBoxRows } from "@/shared-components/list-box";
 import { LocalDateTime } from "@/shared-components/local-date-time";
 
 // /////////////////////////////////////////////
@@ -123,16 +117,12 @@ function DeviceRow({ device, now, onRevoke }: DeviceRowProps) {
       </div>
 
       {isRevoked ? null : (
-        <Button
-          type="button"
-          variant="danger"
-          size="sm"
-          className="shrink-0 cursor-pointer"
-          onClick={onRevoke}
-        >
-          <Prohibit aria-hidden />
-          Revoke
-        </Button>
+        <AgenticRowMenu
+          rowLabel={device.hostname}
+          actionLabel="Revoke"
+          actionIcon={Prohibit}
+          onSelect={onRevoke}
+        />
       )}
     </ListBoxRow>
   );
@@ -144,7 +134,7 @@ function DeviceRow({ device, now, onRevoke }: DeviceRowProps) {
 
 // Revoked devices stay listed, greyed, so the history of what was connected
 // is still there to read.
-/** The candidate's connected and revoked machines, each active one with a Revoke button. */
+/** The candidate's connected and revoked machines, each active one with Revoke in its menu. */
 export function AgenticDevicesList({
   devices,
   onRevoke,
@@ -152,23 +142,14 @@ export function AgenticDevicesList({
   const now = useNow();
   const [deviceToRevoke, setDeviceToRevoke] =
     useState<AgenticDeviceSummary | null>(null);
-  const activeCount = devices.filter(
-    (device) => device.revokedAt === null,
-  ).length;
 
   return (
     <ListBox>
-      <ListBoxHeader
-        variant={ListBoxHeaderVariant.Title}
-        title="Machines"
-        count={activeCount}
-      />
-
       {devices.length === 0 ? (
         <EmptyState
           icon={Desktop}
           title="No machines connected yet"
-          description="Generate a command above and run it where you use Claude Code."
+          description="Use Connect machine to get a command, then run it where you use Claude Code."
           placement={EmptyStatePlacement.InBox}
         />
       ) : (

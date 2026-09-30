@@ -8,9 +8,9 @@ import {
   Prohibit,
 } from "@phosphor-icons/react";
 import { useNow } from "@/hooks/use-now";
+import { AgenticRowMenu } from "@/app/dashboard/(shell)/agentic-profile/components/agentic-row-menu";
 import { AgenticCaptureProjectStatus } from "@/lib/enums/agentic-profile";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
-import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
@@ -20,12 +20,7 @@ import type { AgenticProjectSummary } from "@/lib/types/agentic-profile";
 import { Button } from "@/shadcn-components/button";
 import { ConfirmActionDialog } from "@/shared-components/confirm-action-dialog";
 import { EmptyState } from "@/shared-components/empty-state";
-import {
-  ListBox,
-  ListBoxHeader,
-  ListBoxRow,
-  ListBoxRows,
-} from "@/shared-components/list-box";
+import { ListBox, ListBoxRow, ListBoxRows } from "@/shared-components/list-box";
 import { LocalDateTime } from "@/shared-components/local-date-time";
 import { StatusLabel } from "@/shared-components/status-label";
 
@@ -51,7 +46,7 @@ type ProjectActivityProps = {
 };
 
 type ProjectActionsProps = {
-  status: AgenticCaptureProjectStatus;
+  project: AgenticProjectSummary;
   onSetStatus: (status: AgenticCaptureProjectStatus) => void;
   onExclude: () => void;
 };
@@ -86,11 +81,22 @@ function ProjectActivity({ project, now }: ProjectActivityProps) {
 }
 
 function ProjectActions({
-  status,
+  project,
   onSetStatus,
   onExclude,
 }: ProjectActionsProps) {
-  if (status === AgenticCaptureProjectStatus.Excluded) {
+  if (project.status === AgenticCaptureProjectStatus.Included) {
+    return (
+      <AgenticRowMenu
+        rowLabel={project.displayName}
+        actionLabel="Exclude and delete"
+        actionIcon={Prohibit}
+        onSelect={onExclude}
+      />
+    );
+  }
+
+  if (project.status === AgenticCaptureProjectStatus.Excluded) {
     return (
       <Button
         type="button"
@@ -107,18 +113,16 @@ function ProjectActions({
 
   return (
     <>
-      {status === AgenticCaptureProjectStatus.Pending ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="cursor-pointer"
-          onClick={() => onSetStatus(AgenticCaptureProjectStatus.Included)}
-        >
-          <Check aria-hidden />
-          Keep
-        </Button>
-      ) : null}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="cursor-pointer"
+        onClick={() => onSetStatus(AgenticCaptureProjectStatus.Included)}
+      >
+        <Check aria-hidden />
+        Keep
+      </Button>
       <Button
         type="button"
         variant="danger"
@@ -163,7 +167,7 @@ function ProjectRow({ project, now, onSetStatus, onExclude }: ProjectRowProps) {
 
         <div className="flex shrink-0 items-center gap-2">
           <ProjectActions
-            status={project.status}
+            project={project}
             onSetStatus={onSetStatus}
             onExclude={onExclude}
           />
@@ -179,7 +183,7 @@ function ProjectRow({ project, now, onSetStatus, onExclude }: ProjectRowProps) {
 
 // Rows arrive sorted pending first; the optimistic owner re-sorts with the same
 // comparator, so a kept or excluded row moves where the refresh will put it.
-/** Every captured project, pending ones first, with Keep, Exclude and Include again. */
+/** Every captured project, pending ones first: Keep and Exclude inline, Exclude in a kept row's menu. */
 export function AgenticProjectsList({
   projects,
   onSetStatus,
@@ -192,17 +196,11 @@ export function AgenticProjectsList({
 
   return (
     <ListBox>
-      <ListBoxHeader
-        variant={ListBoxHeaderVariant.Title}
-        title="Projects"
-        count={projects.length}
-      />
-
       {projects.length === 0 ? (
         <EmptyState
           icon={FolderSimple}
           title="Nothing captured yet"
-          description="Connect a machine above."
+          description="Use Claude Code in a repository on a connected machine and it shows up here for review."
           placement={EmptyStatePlacement.InBox}
         />
       ) : (
