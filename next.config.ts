@@ -47,6 +47,13 @@ const nextConfig: NextConfig = {
         destination: `${WORKSPACE_ROUTE}/${OrgSection.Search}`,
         permanent: false,
       },
+      // The candidate overview is gone; the bare dashboard, which every
+      // "your profile" link still names, opens on assessments.
+      {
+        source: AppRoute.Dashboard,
+        destination: AppRoute.Assessments,
+        permanent: false,
+      },
     ];
   },
 };

@@ -154,7 +154,7 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
               Switch to
             </DropdownMenuLabel>
             <SwitcherLinkItem
-              href={AppRoute.Dashboard}
+              href={AppRoute.Assessments}
               isCurrent={isCandidate}
               onNavigate={() => setOpenMobile(false)}
             >

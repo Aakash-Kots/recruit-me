@@ -1,4 +1,6 @@
+import { AgenticTransferBeat } from "@/lib/enums/agentic-profile";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
+import type { AgenticTransferExample } from "@/lib/types/agentic-profile";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -48,27 +50,35 @@ export const AGENTIC_TRANSCRIPT_STORAGE_PREFIX = "agentic-transcripts";
 /** The digits a range's source offset is zero-padded to in its storage key. */
 export const AGENTIC_TRANSCRIPT_OFFSET_PAD_WIDTH = 12;
 
+// Only while a connect command is live, so the page flips to the new machine
+// without the candidate reloading.
+/** How often the agentic profile page refreshes while waiting for a machine to connect. */
+export const AGENTIC_CONNECT_POLL_INTERVAL_MS = 4_000;
+
+/** The search param the agentic profile page keeps its open tab in. */
+export const AGENTIC_PROFILE_TAB_SEARCH_PARAM = "tab";
+
 /** The CLI command the candidate page prints, before the setup token and origin. */
 export const AGENTIC_CONNECT_COMMAND = "npx @kismet/cli profile connect";
 
 // The page's consent columns; the CLI README repeats them word for word.
 /** What leaves the candidate's machine once a device is connected. */
 export const AGENTIC_COLLECTED_ITEMS: readonly string[] = [
-  "Your prompts, with secrets redacted",
-  "The agent's replies (long ones shortened)",
-  "Which tools ran, file paths, shell commands (redacted, capped)",
-  "Token usage, model, Claude Code version",
-  "Claude Code's own title for each session",
+  "Prompts (secrets redacted)",
+  "Agent replies (shortened)",
+  "Tool names, file paths, shell commands",
+  "Token usage, model, version",
+  "Session titles",
   "Project name and git remote",
 ];
 
 /** What the CLI drops on the candidate's machine before anything is uploaded. */
 export const AGENTIC_NEVER_COLLECTED_ITEMS: readonly string[] = [
   "Command output and tool results",
-  "File contents and code edits (only line counts)",
-  "Images you paste",
-  "The model's private reasoning text",
-  "Your CLAUDE.md and other injected context",
+  "File contents (line counts only)",
+  "Pasted images",
+  "The model's private reasoning",
+  "CLAUDE.md and injected context",
 ];
 
 /** The word the candidate types to confirm deleting everything captured. */
@@ -160,4 +170,102 @@ export const AGENTIC_HOOK_EVENTS: readonly ClaudeHookEventName[] = [
   ClaudeHookEventName.Stop,
   ClaudeHookEventName.SubagentStop,
   ClaudeHookEventName.SessionEnd,
+];
+
+/** How long the consent scene dwells on each beat of its redaction loop, in milliseconds. */
+export const AGENTIC_TRANSFER_BEAT_MS: Record<AgenticTransferBeat, number> = {
+  [AgenticTransferBeat.Compose]: 1_600,
+  [AgenticTransferBeat.Scan]: 700,
+  [AgenticTransferBeat.Redact]: 1_000,
+  [AgenticTransferBeat.Send]: 900,
+  [AgenticTransferBeat.Hold]: 2_200,
+  [AgenticTransferBeat.Reset]: 450,
+};
+
+// Every secret matches a WORKBENCH_SECRET_PATTERNS shape, and what each record
+// keeps follows AGENTIC_COLLECTED_ITEMS, so the scene only shows what the CLI does.
+// The secrets are cut short so none reads as a real credential.
+/** The Claude Code turns the consent scene redacts, one per loop. */
+export const AGENTIC_TRANSFER_EXAMPLES: readonly AgenticTransferExample[] = [
+  {
+    prompt: {
+      before: "fix the flaky auth test, my key is ",
+      secret: "sk-ant-api03-8f2c…",
+      after: "",
+    },
+    toolCalls: [
+      {
+        tool: "Bash",
+        target: "bun test auth",
+        output: ["✓ 41 passed", "✗ session › refreshes an expired token"],
+        keptDetail: null,
+        droppedLabel: "output stays on your machine",
+      },
+      {
+        tool: "Read",
+        target: "src/auth/session.ts",
+        output: [
+          "export async function refresh(id: string) {",
+          "  const token = await store.get(id);",
+        ],
+        keptDetail: "212 lines",
+        droppedLabel: "212 lines · contents stay here",
+      },
+    ],
+    usage: "3.2k tokens · sonnet",
+  },
+  {
+    prompt: {
+      before: "deploy fails on CI, token ",
+      secret: "ghp_7Hq2…",
+      after: " has repo scope",
+    },
+    toolCalls: [
+      {
+        tool: "Bash",
+        target: "gh run view --log-failed",
+        output: [
+          "Error: EACCES: permission denied",
+          "    at upload (deploy.ts:48)",
+        ],
+        keptDetail: null,
+        droppedLabel: "output stays on your machine",
+      },
+      {
+        tool: "Edit",
+        target: "scripts/deploy.ts",
+        output: ["- await upload(dir);", "+ await upload(dir, { acl });"],
+        keptDetail: "+1 −1 lines",
+        droppedLabel: "+1 −1 lines · code stays here",
+      },
+    ],
+    usage: "5.8k tokens · opus",
+  },
+  {
+    prompt: {
+      before: "why does S3 reject ",
+      secret: "AKIA4ZQ…",
+      after: " in staging?",
+    },
+    toolCalls: [
+      {
+        tool: "Read",
+        target: ".env.staging",
+        output: ["AWS_REGION=eu-west-2", "AWS_SECRET_ACCESS_KEY=wJal…"],
+        keptDetail: "14 lines",
+        droppedLabel: "14 lines · contents stay here",
+      },
+      {
+        tool: "Bash",
+        target: "aws sts get-caller-identity",
+        output: [
+          "An error occurred (InvalidClientTokenId)",
+          "The security token is invalid.",
+        ],
+        keptDetail: null,
+        droppedLabel: "output stays on your machine",
+      },
+    ],
+    usage: "2.1k tokens · sonnet",
+  },
 ];

@@ -12,17 +12,23 @@ import type { AppNavGroup } from "@/lib/types/app-shell";
 /** Cookie holding whether the app sidebar was last left open. */
 export const SIDEBAR_STATE_COOKIE = "sidebar_state";
 
-/** The candidate side's sidebar nav, in display order. */
+/** The candidate side's sidebar nav, in display order: assessments, then the sources a profile is built from. */
 export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
   {
     label: null,
     items: [
       {
-        label: "Overview",
-        href: AppRoute.Dashboard,
-        icon: AppNavIcon.Overview,
-        match: { type: AppNavMatch.Exact },
+        label: "Assessments",
+        href: AppRoute.Assessments,
+        icon: AppNavIcon.Assessments,
+        tourId: TourTarget.NavAssessments,
+        match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Assessments] },
       },
+    ],
+  },
+  {
+    label: "Profile",
+    items: [
       {
         label: "GitHub",
         href: AppRoute.Github,
@@ -35,13 +41,6 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
         href: AppRoute.Resume,
         icon: AppNavIcon.Resume,
         match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Resume] },
-      },
-      {
-        label: "Assessments",
-        href: AppRoute.Assessments,
-        icon: AppNavIcon.Assessments,
-        tourId: TourTarget.NavAssessments,
-        match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Assessments] },
       },
       {
         label: "Agentic profile",

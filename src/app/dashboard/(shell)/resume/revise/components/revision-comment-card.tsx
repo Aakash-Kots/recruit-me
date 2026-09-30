@@ -183,7 +183,7 @@ export function RevisionCommentCard({
           size="sm"
           className="w-fit cursor-pointer"
         >
-          <Link href={AppRoute.Dashboard}>Edit profile</Link>
+          <Link href={AppRoute.Resume}>Edit profile</Link>
         </Button>
       ) : null}
 
