@@ -24,9 +24,8 @@ export type EvalRunAuthEnv = {
 /* Middleware */
 // /////////////////////////////////////////////
 
-// Errors are OpenAI-shaped because the caller is an OpenAI-compatible provider
-// client. The cap is read before forwarding, so concurrent calls can overshoot it by one.
-/** Require a running eval run's proxy token with budget left; set the run on the context. */
+// Errors are OpenAI-shaped because the caller is an OpenAI-compatible provider client.
+/** Require a running eval run's token; set the run on the context. */
 export async function evalRunAuthMiddleware(
   c: Context<EvalRunAuthEnv>,
   next: Next,
@@ -70,6 +69,18 @@ export async function evalRunAuthMiddleware(
     );
   }
 
+  c.set("evalRun", evalRun);
+  await next();
+}
+
+// Separate from auth so a run that has spent its budget can still report how it
+// ended. The cap is read before forwarding, so concurrent calls can overshoot it by one.
+/** Refuse an authenticated eval run that has spent its model budget. */
+export async function evalRunBudgetMiddleware(
+  c: Context<EvalRunAuthEnv>,
+  next: Next,
+) {
+  const evalRun = c.get("evalRun");
   if (evalRun.costNanoUsd >= CODE_REVIEW_MAX_COST_NANO_USD) {
     const exhausted = new EvalRunBudgetExhaustedError();
     console.error(
@@ -87,6 +98,5 @@ export async function evalRunAuthMiddleware(
     );
   }
 
-  c.set("evalRun", evalRun);
   await next();
 }

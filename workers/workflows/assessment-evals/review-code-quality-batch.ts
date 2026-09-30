@@ -2,7 +2,6 @@ import {
   CODE_REVIEW_BATCH_MAX_SIZE,
   CODE_REVIEW_BATCH_RETRIES,
   CODE_REVIEW_BATCH_TIMEOUT,
-  CODE_REVIEW_CAPACITY_ROUNDS,
   CODE_REVIEW_CAPACITY_WAIT,
   CODE_REVIEW_MAX_POLLS,
   CODE_REVIEW_POLL_INTERVAL,
@@ -63,11 +62,7 @@ export const reviewCodeQualityBatchFunction = inngest.createFunction(
       // Postgres. The last round throws rather than returning false.
       for (let round = 1; ; round += 1) {
         const isReserved = await step.run(`reserve-${round}`, () =>
-          executeReserveCodeReviewCapacityActivity({
-            runs,
-            batchId,
-            isLastRound: round >= CODE_REVIEW_CAPACITY_ROUNDS,
-          }),
+          executeReserveCodeReviewCapacityActivity({ runs, batchId, round }),
         );
         if (isReserved) break;
         await step.sleep(`capacity-wait-${round}`, CODE_REVIEW_CAPACITY_WAIT);

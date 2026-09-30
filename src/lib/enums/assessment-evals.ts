@@ -24,6 +24,30 @@ export enum AssessmentEvalRunStatus {
   NotAssessable = "not_assessable",
 }
 
+// Mirrors the `assessment_eval_run_event_source` pgEnum in schema.ts.
+/** Who recorded one eval run event: the server's batch workflow or the reviewer in its VM. */
+export enum EvalRunEventSource {
+  Server = "server",
+  Runner = "runner",
+}
+
+// Mirrors the `assessment_eval_run_event_kind` pgEnum in schema.ts.
+/** One thing that happened while an agentic eval run was queued or reviewing. */
+export enum EvalRunEventKind {
+  Claimed = "claimed",
+  CapacityWaiting = "capacity_waiting",
+  SandboxStarted = "sandbox_started",
+  ScopeListed = "scope_listed",
+  TurnStarted = "turn_started",
+  ModelStep = "model_step",
+  ToolCall = "tool_call",
+  ModelRetry = "model_retry",
+  StepCapReached = "step_cap_reached",
+  AnswerChecked = "answer_checked",
+  AnswerAccepted = "answer_accepted",
+  Finished = "finished",
+}
+
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
 /** One dimension the code-quality eval grades the candidate's diff on. */
 export enum CodeQualityDimension {

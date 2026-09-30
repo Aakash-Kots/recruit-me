@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { AssessmentEval, EvalRunEventKind } from "@/lib/enums/assessment-evals";
 import {
   CodeReviewBaselineMissingError,
   CodeReviewCloneUnavailableError,
@@ -18,6 +18,7 @@ import { RecordedOperation, createRecordingDatabase } from "../_recording-databa
 const findAssessmentGithubContext = vi.fn();
 const createInstallationToken = vi.fn();
 const mintEvalRunToken = vi.fn();
+const recordCodeReviewServerEvent = vi.fn();
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/env", () => ({ env: { WORKBENCH_API_PUBLIC_URL: "https://api.test/" } }));
@@ -25,6 +26,9 @@ vi.mock("@/server/services/assessments/helpers", () => ({ findAssessmentGithubCo
 vi.mock("@/server/github/app-auth", () => ({ createInstallationToken }));
 vi.mock("@/server/services/assessment-evals/mint-eval-run-token", () => ({
   mintEvalRunToken,
+}));
+vi.mock("@/server/services/code-review/record-code-review-server-event", () => ({
+  recordCodeReviewServerEvent,
 }));
 
 const { startCodeReviewSlot } = await import(
@@ -107,6 +111,7 @@ beforeEach(() => {
   findAssessmentGithubContext.mockReset().mockResolvedValue(githubContext(BASELINE_SHA));
   createInstallationToken.mockReset().mockResolvedValue(GITHUB_TOKEN);
   mintEvalRunToken.mockReset().mockResolvedValue(RUN_TOKEN);
+  recordCodeReviewServerEvent.mockReset().mockResolvedValue(undefined);
 });
 
 describe("startCodeReviewSlot", () => {
@@ -131,7 +136,17 @@ describe("startCodeReviewSlot", () => {
     expect(recording.launches[0]?.cwd).toBe(paths.repo);
     expect(recording.launches[0]?.command).toContain("sudo -u reviewer1");
     expect(recording.launches[0]?.envs?.REVIEW_PROXY_URL).toMatch(/^https:\/\/api\.test\/[^/]/);
+    expect(recording.launches[0]?.envs?.REVIEW_EVENTS_URL).toBe(
+      "https://api.test/api/evals/runs/events",
+    );
+    expect(recording.launches[0]?.command).toContain("REVIEW_EVENTS_URL");
     expect(database.queries().at(-1)?.set).toEqual({ providerSandboxId: "sbx_1" });
+    expect(recordCodeReviewServerEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runs: [RUN],
+        payload: { kind: EvalRunEventKind.SandboxStarted },
+      }),
+    );
   });
 
   test("the GitHub token rides only the clone's env", async () => {

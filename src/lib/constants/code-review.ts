@@ -152,6 +152,46 @@ export const CODE_REVIEW_GIT_DIFF_FLAGS: readonly string[] = [
 ];
 
 // /////////////////////////////////////////////
+/* Live progress */
+// /////////////////////////////////////////////
+
+/** The path, under the Hono server's public URL, the reviewer reports its progress events to. */
+export const CODE_REVIEW_EVENTS_PATH = "/api/evals/runs/events";
+
+/** The most progress events one POST may carry. */
+export const CODE_REVIEW_EVENT_BATCH_MAX = 50;
+
+// Each event's seq is its dedupe key, so this bounds the rows a leaked run token can write.
+/** The number of progress events one run attempt may report; later ones are dropped. */
+export const CODE_REVIEW_EVENT_MAX_SEQ = 5_000;
+
+/** The most events the reviewer holds while the server is unreachable; the oldest go first. */
+export const CODE_REVIEW_EVENT_QUEUE_MAX = 500;
+
+/** The longest repo path a tool-call event may carry. */
+export const CODE_REVIEW_EVENT_TARGET_MAX_CHARS = 512;
+
+/** How often the reviewer flushes its queued progress events. */
+export const CODE_REVIEW_EVENT_FLUSH_MS = 2_000;
+
+/** How long one progress POST may take before the reviewer gives up on it. */
+export const CODE_REVIEW_EVENT_POST_TIMEOUT_MS = 5_000;
+
+// Bounded so a dead server can never hold outcome.json back.
+/** How long the reviewer's last flush may take before the slot's outcome is written. */
+export const CODE_REVIEW_EVENT_CLOSE_TIMEOUT_MS = 3_000;
+
+/** How often the progress stream re-reads a run and its events. */
+export const EVAL_RUN_PROGRESS_POLL_MS = 1_000;
+
+// Under the default serverless function limit; the client reopens a rotated stream.
+/** How long one progress stream stays open before it ends and the client reopens it. */
+export const EVAL_RUN_PROGRESS_STREAM_MAX_MS = 4 * 60_000;
+
+/** The most recent activity lines a progress view carries. */
+export const EVAL_RUN_PROGRESS_ACTIVITY_MAX = 8;
+
+// /////////////////////////////////////////////
 /* Batch review */
 // /////////////////////////////////////////////
 

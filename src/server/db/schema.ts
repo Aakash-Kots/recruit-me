@@ -42,6 +42,7 @@ import type {
   CopilotActionPreview,
   CopilotMessagePayload,
   CompanySourceConfig,
+  EvalRunEventPayload,
   FollowUpQuestionSnapshot,
   ParsedResume,
   ResumeRevisionDraft,
@@ -374,6 +375,29 @@ export const assessmentEvalRunStatusEnum = pgEnum(
     "failed",
     "skipped",
     "not_assessable",
+  ],
+);
+
+export const assessmentEvalRunEventSourceEnum = pgEnum(
+  "assessment_eval_run_event_source",
+  ["server", "runner"],
+);
+
+export const assessmentEvalRunEventKindEnum = pgEnum(
+  "assessment_eval_run_event_kind",
+  [
+    "claimed",
+    "capacity_waiting",
+    "sandbox_started",
+    "scope_listed",
+    "turn_started",
+    "model_step",
+    "tool_call",
+    "model_retry",
+    "step_cap_reached",
+    "answer_checked",
+    "answer_accepted",
+    "finished",
   ],
 );
 
@@ -2279,6 +2303,41 @@ export const assessmentEvalRun = pgTable(
     index("assessment_eval_run_eval_status_idx").on(table.eval, table.status),
     // The model proxy's lookup; Postgres allows many NULLs under a unique index.
     uniqueIndex("assessment_eval_run_token_hash_uq").on(table.tokenHash),
+  ],
+);
+
+// An agentic run's progress log, read by the org dashboard's live stream. Keyed
+// per attempt so a re-run starts clean, and deduped so a replayed Inngest step or
+// a resent reviewer batch stores nothing twice.
+export const assessmentEvalRunEvent = pgTable(
+  "assessment_eval_run_event",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    runId: text("run_id")
+      .notNull()
+      .references(() => assessmentEvalRun.id, { onDelete: "cascade" }),
+    attempt: integer("attempt").notNull(),
+    source: assessmentEvalRunEventSourceEnum("source").notNull(),
+    kind: assessmentEvalRunEventKindEnum("kind").notNull(),
+    // `runner:<seq>` or `server:<step>`.
+    dedupeKey: text("dedupe_key").notNull(),
+    payload: jsonb("payload").$type<EvalRunEventPayload>().notNull(),
+    occurredAt: timestamp("occurred_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("assessment_eval_run_event_dedupe_uq").on(
+      table.runId,
+      table.attempt,
+      table.dedupeKey,
+    ),
+    index("assessment_eval_run_event_run_occurred_idx").on(
+      table.runId,
+      table.attempt,
+      table.occurredAt,
+    ),
   ],
 );
 

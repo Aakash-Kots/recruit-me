@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import {
   CODE_REVIEW_AGENT_MAX_STEPS,
   CODE_REVIEW_CLONE_TIMEOUT_MS,
+  CODE_REVIEW_EVENTS_PATH,
   CODE_REVIEW_MODEL_PROXY_PATH,
   CODE_REVIEW_OPENCODE_ENV,
   CODE_REVIEW_RUNNER_ROOT,
@@ -10,7 +11,7 @@ import {
   CODE_REVIEW_SLOT_USERS,
 } from "@/lib/constants/code-review";
 import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
-import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import { AssessmentEvalRunStatus, EvalRunEventKind } from "@/lib/enums/assessment-evals";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import {
   CodeReviewBaselineMissingError,
@@ -35,6 +36,7 @@ import {
   toSlotUserCommand,
   toStderrTail,
 } from "@/server/services/code-review/helpers";
+import { recordCodeReviewServerEvent } from "@/server/services/code-review/record-code-review-server-event";
 import { env } from "@/env";
 
 // /////////////////////////////////////////////
@@ -62,7 +64,7 @@ const { $schema: _ignored, ...AGENT_OUTPUT_JSON_SCHEMA } = z.toJSONSchema(
 const CLONE_UNAVAILABLE_PATTERN = /not our ref|repository not found/i;
 
 const CLONE_SECRET_ENV_NAMES = ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"];
-const RUNNER_SECRET_ENV_NAMES = ["REVIEW_RUN_TOKEN", "REVIEW_PROXY_URL"];
+const RUNNER_SECRET_ENV_NAMES = ["REVIEW_RUN_TOKEN", "REVIEW_PROXY_URL", "REVIEW_EVENTS_URL"];
 
 // A lazy blob fetch after the clone's auth is gone must fail, not prompt, and no
 // system git config or pager may run candidate-controlled programs.
@@ -213,6 +215,7 @@ export async function startCodeReviewSlot({
     envs: {
       REVIEW_RUN_TOKEN: runToken,
       REVIEW_PROXY_URL: `${publicUrl}${CODE_REVIEW_MODEL_PROXY_PATH}`,
+      REVIEW_EVENTS_URL: `${publicUrl}${CODE_REVIEW_EVENTS_PATH}`,
     },
     user: "root",
     timeoutMs: 0,
@@ -228,6 +231,12 @@ export async function startCodeReviewSlot({
         eq(assessmentEvalRun.attempt, run.attempt),
       ),
     );
+  await recordCodeReviewServerEvent({
+    runs: [run],
+    step: "start",
+    payload: { kind: EvalRunEventKind.SandboxStarted },
+    database,
+  });
 
   return { runId: run.runId, attempt: run.attempt, slotIndex };
 }

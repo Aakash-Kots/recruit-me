@@ -19,6 +19,7 @@ import type {
   EvalCitationKind,
   EvalDistributionBucket,
   EvalEvidenceKind,
+  EvalRunEventSource,
   EvidenceKeyRejection,
   ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
@@ -28,6 +29,7 @@ import type {
   AiCollaborationDigest,
   CodeCitation,
   CodeLineCitation,
+  EvalRunEventPayload,
   CodeQualityAgentOutput,
   EvidenceKeyCitation,
   ReasoningEvidenceRef,
@@ -152,6 +154,40 @@ export type AuthenticatedEvalRun = {
   attempt: number;
   eval: AssessmentEval;
   costNanoUsd: number;
+};
+
+/** One event to store against a run attempt, from the batch workflow or the reviewer. */
+export type EvalRunEventRecord = {
+  runId: string;
+  attempt: number;
+  source: EvalRunEventSource;
+  /** `runner:<seq>` or `server:<step>`, unique per run attempt. */
+  dedupeKey: string;
+  payload: EvalRunEventPayload;
+  occurredAt: Date;
+};
+
+/** One stored event of a run attempt, as the live progress view folds it. */
+export type StoredEvalRunEvent = {
+  id: string;
+  payload: EvalRunEventPayload;
+  occurredAt: Date;
+};
+
+/** A run's row and its current attempt's events, read once per progress poll. */
+export type EvalRunProgressSnapshot = {
+  status: AssessmentEvalRunStatus;
+  attempt: number;
+  costNanoUsd: number;
+  startedAt: Date | null;
+  events: StoredEvalRunEvent[];
+};
+
+/** An eval run a workspace manager may follow live, at the attempt they opened it on. */
+export type ManagedEvalRun = {
+  runId: string;
+  attempt: number;
+  eval: AssessmentEval;
 };
 
 // /////////////////////////////////////////////

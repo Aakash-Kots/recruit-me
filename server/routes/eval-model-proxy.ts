@@ -25,6 +25,7 @@ import type { OpenAiErrorBody } from "../lib/types/eval-model-proxy";
 import {
   evalRunAuthMiddleware,
   type EvalRunAuthEnv,
+  evalRunBudgetMiddleware,
 } from "../middleware/eval-run-auth";
 
 // /////////////////////////////////////////////
@@ -48,6 +49,7 @@ const evalModelProxyRateLimiter = new RateLimiterMemory({
 /** An OpenAI-compatible chat-completions endpoint for agentic evals, metered per run; OpenAI-shaped, never `{ data }`. */
 export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
   .use("*", evalRunAuthMiddleware)
+  .use("*", evalRunBudgetMiddleware)
   .post(
     "/openrouter/v1/chat/completions",
     bodyLimit({
