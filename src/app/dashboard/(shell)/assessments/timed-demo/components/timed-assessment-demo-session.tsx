@@ -159,8 +159,9 @@ export function TimedAssessmentDemoSession({
         <AssessmentRecordingHost
           key={`${scenario.stage}:${scenario.timeLeft}`}
           assessmentId={detail.id}
+          kind={detail.kind}
           status={detail.status}
-          isRecordingRequired={detail.recordingConsent !== null}
+          isRecordingRequired={detail.isScreenRecorded}
           dueAt={detail.dueAt}
           serverNow={serverNow}
           serverClockOffsetMs={serverClockOffsetMs}

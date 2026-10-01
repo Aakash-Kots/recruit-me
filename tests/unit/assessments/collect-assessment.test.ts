@@ -10,6 +10,7 @@ import {
 import {
   AssessmentCollectionReason,
   AssessmentEnvironment,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentInvalidTransitionError } from "@/lib/errors/assessments";
@@ -42,7 +43,10 @@ vi.mock("@/server/db/client", () => {
   };
   return { db, dbRead: db };
 });
-vi.mock("@/server/services/assessments/helpers", () => ({
+vi.mock("@/server/services/assessments/helpers", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/server/services/assessments/helpers")
+  >()),
   findAssessmentById: findAssessmentByIdMock,
   findAssessmentGithubContext: findAssessmentGithubContextMock,
 }));
@@ -97,6 +101,7 @@ const GITHUB_CONTEXT = {
 
 const IN_PROGRESS_ROW = {
   status: AssessmentStatus.InProgress,
+  kind: AssessmentKind.Code,
   environment: AssessmentEnvironment.Local,
   screenRecordingRequired: false,
   submittedAt: null,
@@ -106,10 +111,28 @@ const IN_PROGRESS_ROW = {
 
 const COLLECTED_BY_JOB_ROW = {
   status: AssessmentStatus.Submitted,
+  kind: AssessmentKind.Code,
   environment: AssessmentEnvironment.Local,
   screenRecordingRequired: false,
   submittedAt: WINNER_SUBMITTED_AT,
   submissionHeadSha: WINNER_SHA,
+  collectionReason: AssessmentCollectionReason.TimeExpired,
+};
+
+const SIMULATION_IN_PROGRESS_ROW = {
+  status: AssessmentStatus.InProgress,
+  kind: AssessmentKind.Simulation,
+  environment: null,
+  screenRecordingRequired: false,
+  submittedAt: null,
+  submissionHeadSha: null,
+  collectionReason: null,
+};
+
+const SIMULATION_COLLECTED_ROW = {
+  ...SIMULATION_IN_PROGRESS_ROW,
+  status: AssessmentStatus.Submitted,
+  submittedAt: WINNER_SUBMITTED_AT,
   collectionReason: AssessmentCollectionReason.TimeExpired,
 };
 
@@ -388,5 +411,71 @@ describe("collectAssessment", () => {
     expect(sentEvents().map((event) => event.name)).not.toContain(
       INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
     );
+  });
+});
+
+describe("collectAssessment for a job simulation", () => {
+  beforeEach(() => {
+    findAssessmentByIdMock.mockReset().mockResolvedValue(SIMULATION_IN_PROGRESS_ROW);
+    getBranchMock.mockReset();
+    transitionAssessmentMock.mockReset().mockResolvedValue({});
+    inngestSendMock.mockReset().mockResolvedValue(undefined);
+  });
+
+  test.each([
+    AssessmentCollectionReason.Submitted,
+    AssessmentCollectionReason.TimeExpired,
+  ])("moves to submitted with reason %s, no head and no events", async (reason) => {
+    const collected = await collectAssessment({ assessmentId: ASSESSMENT_ID, reason });
+
+    expect(transitionAssessmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: AssessmentStatus.Submitted,
+        expectedFrom: AssessmentStatus.InProgress,
+        collectionReason: reason,
+      }),
+    );
+    expect(transitionAssessmentMock.mock.calls[0]?.[0]).not.toHaveProperty(
+      "submissionHeadSha",
+    );
+    expect(collected).toMatchObject({ submissionHeadSha: null, collectionReason: reason });
+    expect(getBranchMock).not.toHaveBeenCalled();
+    expect(inngestSendMock).not.toHaveBeenCalled();
+  });
+
+  test("a lost race returns the winner's result", async () => {
+    transitionAssessmentMock.mockRejectedValue(new AssessmentInvalidTransitionError());
+    findAssessmentByIdMock
+      .mockResolvedValueOnce(SIMULATION_IN_PROGRESS_ROW)
+      .mockResolvedValueOnce(SIMULATION_COLLECTED_ROW);
+
+    const collected = await collectAssessment({
+      assessmentId: ASSESSMENT_ID,
+      reason: AssessmentCollectionReason.Submitted,
+    });
+
+    expect(collected).toEqual({
+      submittedAt: WINNER_SUBMITTED_AT,
+      submissionHeadSha: null,
+      collectionReason: AssessmentCollectionReason.TimeExpired,
+    });
+    expect(inngestSendMock).not.toHaveBeenCalled();
+  });
+
+  test("a lost race to a cancel rethrows", async () => {
+    transitionAssessmentMock.mockRejectedValue(new AssessmentInvalidTransitionError());
+    findAssessmentByIdMock
+      .mockResolvedValueOnce(SIMULATION_IN_PROGRESS_ROW)
+      .mockResolvedValueOnce({
+        ...SIMULATION_IN_PROGRESS_ROW,
+        status: AssessmentStatus.Cancelled,
+      });
+
+    await expect(
+      collectAssessment({
+        assessmentId: ASSESSMENT_ID,
+        reason: AssessmentCollectionReason.Submitted,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentInvalidTransitionError);
   });
 });

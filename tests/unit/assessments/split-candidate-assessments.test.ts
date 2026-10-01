@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { AssessmentFormat, AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentFormat,
+  AssessmentKind,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { splitCandidateAssessments } from "@/lib/helpers/assessments/split-candidate-assessments";
 import type { AssessmentCandidateSummary } from "@/lib/types/assessments";
 
@@ -17,7 +21,9 @@ function buildAssessment(
     status,
     workspaceName: "Acme",
     briefTitle: "Build a rate limiter",
+    kind: AssessmentKind.Code,
     format: AssessmentFormat.TakeHome,
+    timeLimitMinutes: null,
     dueAt: null,
     startBy: null,
     isOverdue: false,

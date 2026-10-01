@@ -1,4 +1,5 @@
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import type { SimulationExercise } from "@/lib/schemas";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
@@ -16,6 +17,8 @@ type PublishRoleAssessmentServiceInput = {
   body: string;
   stackTags: string[];
   templateRepositoryFullName: string | null;
+  /** A simulation's scenario; undefined keeps the saved one. */
+  exercises?: SimulationExercise[];
   database?: DbOrTransaction;
 };
 

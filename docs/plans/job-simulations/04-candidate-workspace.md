@@ -2,6 +2,22 @@
 
 Series: [README](README.md)
 
+## As built
+
+Landed in PR2. Where this section and the design below disagree, this section is true:
+
+- **Finish without calling reuses `submitAssessmentWork`** (submit → `collectAssessment` → the kind switch → `collectSimulationAssessment`). There is no `finishSimulationWithoutCall` action.
+- **Disclosure and consent resolvers are simulation-specific**: `resolveSimulationDisclosure(version)` and `resolveSimulationCallRecordingConsent(version)` in `src/lib/helpers/simulations/`. They are used wherever a simulation row is read. The coding task's resolvers are untouched, and the code-only readers stay behind `requireCodeAssessment`.
+- **The controller arrives through context**: `SimulationCallControllerContext` in `src/hooks/use-simulation-call-controller.ts`, `null` by default. With no controller, the panel shows the pre-call state with no Answer and no auto-answer. The demo route provides a scripted one (`use-simulation-demo-call-controller.ts`); 06 provides `useSimulationCall`.
+- **Headphones are asked but not stored.** The pre-flight records the answer locally only; 06 persists it once it has an event table.
+- **No kind-aware skeleton.** The pending-nav store carries only a pathname, so the generic `[assessmentId]/loading.tsx` stays.
+- **No submission-scene beats for a simulation.** Finishing goes straight to the receipt, with simulation copy.
+- **The screen, camera and mic are recorded from Start**, as the work-session take, exactly like a timed code assessment. Every simulation pins `screen_recording_required = true` at issue. The pre-flight shares the entire screen and the camera and captures the mic. Start requires a live take. The workspace shows the camera self-view, and the work bar shows `RecordingIndicator`. Collect emits the recording finalize. The camera and screen are for the hiring team only and are never sent to a model. See 08's *As built*.
+- **Disclosure and consent are V2**, naming the screen, camera and microphone recording from Start. V1 stays for attempts already stamped under it.
+- **A reopened tab shows the pre-flight in Resume mode**: the screen, camera and mic rows only, with no audio checks. `assessment-recording-host.tsx` renders `SimulationPreflight` in Resume mode for a simulation and `RecordingSetupScreen` for code.
+- **The demo route** is `/dashboard/assessments/simulation-demo`, with `stage` and `call` search params that cover every candidate stage and call state.
+
+
 ## Context
 
 This is the doc that makes v1 real for a candidate: open the invite, understand what's about to happen, check the mic, press Start, read the case notes, **answer the call**, talk it through, hang up, and be done.
@@ -18,7 +34,7 @@ What later docs add to these screens:
 |---|---|
 | 06 | The real call: Answer connects, the hub collects when the call ends, the pre-flight socket check, and cancel/deadline ending a live call |
 | 07 | "Request an adjustment" links, and "Stop and withdraw" if the open question lands yes |
-| 08 | The recording indicator, the recorder-ready check at Start, and the recording finalize at collect |
+| 08 | The caller's voice in the recording's audio mix, and simulation markers on the player (the recording itself shipped here) |
 | 10 | The `evals.requested` emission at collect |
 
 ## Depends on
@@ -67,23 +83,26 @@ invited ──accept (brief → terms → ready)──► ready ──pre-flight
    - The candidate lands straight on the start screen.
 
 **Disclosure and consent, as code.** 07 specifies the words. This doc ships them:
-- `SIMULATION_DISCLOSURES` and `SIMULATION_CALL_RECORDING_CONSENTS` (V1) in `src/lib/constants/simulations.ts`, with the TS enums `SimulationDisclosureVersion` and `SimulationCallRecordingConsentVersion`.
+- `SIMULATION_DISCLOSURES` and `SIMULATION_CALL_RECORDING_CONSENTS` (V2 current, V1 kept for stamped attempts) in `src/lib/constants/simulations.ts`, with the TS enums `SimulationDisclosureVersion` and `SimulationCallRecordingConsentVersion`.
 - They are stamped in the **existing** `assessment.disclosure_version` and `recording_consent_version` / `_at` integer columns, interpreted by kind.
-- `resolveAssessmentDisclosure({ kind, version })` and `resolveRecordingConsent({ kind, version })` in `src/lib/helpers/assessments/` switch on kind. Every existing reader of those columns routes through them (the compiler finds them once 02's kind is on the row).
+- `resolveSimulationDisclosure(version)` and `resolveSimulationCallRecordingConsent(version)` in `src/lib/helpers/simulations/` read a simulation's stamps. `load-assessment.ts` switches on kind and calls them for a simulation, the code resolvers otherwise.
 
 ### Start screen (ready)
 
 `assessment-start-screen.tsx` switches on kind. Simulation content:
 
-- "Start by *date*" (existing), the time limit, and the one-line essentials from 07: *AI caller · recorded · transcript evaluated by AI*.
+- "Start by *date*" (existing), the time limit, and the one-line essentials from 07: *AI caller · screen and camera recorded · transcript evaluated by AI*.
 - **Pre-flight**, as a checklist that must pass before Start is enabled. This is the simulation variant of `recording-setup-screen.tsx`, as a sibling component `simulation-preflight.tsx`:
-  1. **Microphone**: grant permission; a live level meter (`mic-level-meter.tsx`); a device picker if there is more than one.
-  2. **Speaker**: play a short sample of the *assigned voice*, from the pre-rendered file (03), and ask "Can you hear this?" (Yes / Not yet). This also warms up autoplay permission.
-  3. **Headphones**: a recommendation, or a requirement if 01 found echo unmanageable. The candidate confirms "I'm using headphones" or "I'll use speakers". The answer is stored as an event on start, for the recruiter's context only.
-  4. **Browser support**: `AudioWorklet` and `MediaRecorder` with an audio mime. 06 adds a relay reachability check to this item.
-  5. **Quiet space**: a reminder, not a check.
+  1. **Screen**: share the **entire screen** (a window or tab is refused, as in A4).
+  2. **Camera**: a live self-view and a "My face is visible" confirmation. It is self-attested; there is no face detection.
+  3. **Microphone**: a live level meter (`mic-level-meter.tsx`) and a device picker if there is more than one. The mic feeds the recording's audio mix (`callAudioMix` in the recording store), which 06's call engine also plays the caller into.
+  4. **Speaker**: play a short sample of the *assigned voice*, from the pre-rendered file (03), and ask "Can you hear this?" (Yes / Not yet). This also warms up autoplay permission.
+  5. **Headphones**: a recommendation, or a requirement if 01 found echo unmanageable. The candidate confirms "I'm using headphones" or "I'll use speakers". The answer is stored as an event on start, for the recruiter's context only.
+  6. **Browser support**: screen capture, `AudioWorklet` and `MediaRecorder`. 06 adds a relay reachability check to this item.
+  7. **Quiet space**: a reminder, not a check.
+- Pressing **Start** resumes the audio mix (it must start inside a click), starts the recorder, then calls `startAssessment`. Nothing is recorded before Start.
 - **Start** calls `startAssessment`. For a simulation, the service:
-  - checks the pre-flight flags the client passes (advisory);
+  - refuses without a live work-session take (`AssessmentRecordingNotLiveError`), as for a timed code assessment;
   - sets `dueAt = now + timeLimitMinutes`;
   - moves `ready → in_progress`;
   - emits `assessment/clock.started` (enforce-deadline is reused as is).
@@ -95,7 +114,7 @@ A full-screen candidate layout, the same chrome family as the code work screen. 
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ Kismet · Double-charged subscription           ⏱ 17:42   ● Recording (live)  │  ← assessment-work-bar (TimerPill; RecordingIndicator from 08)
+│ Kismet · Double-charged subscription           ⏱ 17:42   ● REC 02:18         │  ← assessment-work-bar (TimerPill; RecordingIndicator)
 ├──────────────────────────────┬───────────────────────────────────────────────┤
 │ CASE NOTES                   │                                               │
 │ You're a Tier 1 agent at …   │              Dana Ortiz                        │
@@ -159,7 +178,7 @@ Sub-components:
 - **Captions** (`SimulationCaptions`). Off by default and one toggle away. When on, it shows `controller.captions`: the **caller's** speech only, as live-updating lines.
   - The candidate's own speech is never captioned back to them, because it's distracting and it shows ASR errors mid-call.
   - This is an accessibility aid, and the recruiter sees whether it was on (an event, written once 06 exists).
-- The **work bar** reuses `TimerPill` as is. The audio `RecordingIndicator` arrives with 08.
+- The **work bar** reuses `TimerPill` and `RecordingIndicator` as is. The camera self-view sits above the call panel.
 
 Keyboard:
 - `Space` push-to-mute toggle, only when focus is not in the notes.
@@ -202,14 +221,15 @@ The panel renders every one of these states from 04, and the demo shows them. Th
 
 | Situation | Behaviour |
 |---|---|
-| Reload mid-call (06) | The page loads `in_progress` with a conversation `live` or `pending` → the call panel shows `reconnecting` and resumes. The recording opens a new take (08) |
+| Reload mid-call (06) | The page loads `in_progress` with a conversation `live` or `pending` → the call panel shows `reconnecting` and resumes. The Resume pre-flight re-captures the screen, camera and mic, and the recording opens a new take |
 | Close the tab and come back later, clock still running (06) | The same resume via `startSimulationCall`. The persona hears the "line dropped" note. The gap is visible to the recruiter |
 | Clock runs out mid-call (06) | The wrap-up note at cap − 60 s (CallClock uses `min(cap, dueAt)`) → a natural goodbye → `time_expired` → collect |
 | Never answers | Auto-answer (above). If they're gone entirely, the deadline collects with no conversation, and the eval settles `not_assessable` (10) |
 | Provider down at Answer (06) | `failed` with Try again. The persona never spoke, so the conversation stays `pending`. If it is still down near the deadline, the recruiter sees "The call could not connect (provider outage)" from the events, and can cancel and reissue. The candidate is told the same |
 | Second tab (06) | The existing second-tab handling for the page; the old tab shows `superseded` |
-| Mic permission revoked mid-call | Muted; a banner "Microphone access was turned off"; a re-grant button |
-| Candidate withdraws consent (07 open question) | "Stop and withdraw" under the End-call menu → cancels the attempt via the existing cancel path. The call ends `cancelled` (06) and audio is purged immediately (08) |
+| Mic permission revoked mid-call | Muted; a banner "Microphone access was turned off"; a re-grant button. The take ends `device_lost`, so the Resume pre-flight re-captures |
+| Screen share stopped or camera unplugged | The take ends `device_lost` and the Resume pre-flight asks for the screen and camera again; the clock keeps running |
+| Candidate withdraws consent (07 open question) | "Stop and withdraw" under the End-call menu → cancels the attempt via the existing cancel path. The call ends `cancelled` (06) and the recording is purged immediately (08) |
 
 ### Candidate list and cards
 

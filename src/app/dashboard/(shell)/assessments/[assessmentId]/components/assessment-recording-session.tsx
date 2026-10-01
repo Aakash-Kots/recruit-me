@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { AssessmentRecordingHost } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-recording-host";
 import { useSegmentedRecorder } from "@/hooks/use-segmented-recorder";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
-import type { AssessmentStatus } from "@/lib/enums/assessments";
+import type { AssessmentKind, AssessmentStatus } from "@/lib/enums/assessments";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -12,6 +12,7 @@ import type { AssessmentStatus } from "@/lib/enums/assessments";
 
 type AssessmentRecordingSessionProps = {
   assessmentId: string;
+  kind: AssessmentKind;
   status: AssessmentStatus;
   isRecordingRequired: boolean;
   /** When a running timed attempt's time is up; ignored before it starts. */
@@ -31,6 +32,7 @@ type AssessmentRecordingSessionProps = {
 /** Holds the assessment's work-session recorder above the screen for its status, and gates a lost take. */
 export function AssessmentRecordingSession({
   assessmentId,
+  kind,
   status,
   isRecordingRequired,
   dueAt,
@@ -50,6 +52,7 @@ export function AssessmentRecordingSession({
   return (
     <AssessmentRecordingHost
       assessmentId={assessmentId}
+      kind={kind}
       status={status}
       isRecordingRequired={isRecordingRequired}
       dueAt={dueAt}

@@ -34,6 +34,8 @@ describe("guessRoleCategory", () => {
     ["Growth marketer", RoleCategory.Marketing],
     ["Technical Recruiter", RoleCategory.People],
     ["Head of People", RoleCategory.People],
+    ["Customer Support Specialist", RoleCategory.CustomerSupport],
+    ["Customer service agent", RoleCategory.CustomerSupport],
     ["Customer Success Manager", RoleCategory.Operations],
     ["Chief of Staff", RoleCategory.Operations],
   ])("reads %s as %s", (name, category) => {

@@ -231,13 +231,14 @@ Every pgEnum gets its TS twin in `src/lib/enums/simulations.ts`.
 `src/hooks/use-simulation-call.ts` owns everything audio. It is exercise-agnostic, and the candidate call panel (04) and the Test call (below) both use it. It returns 04's `SimulationCallController`.
 
 - **Capture.**
-  - `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })`.
+  - **Candidate call:** the mic is already captured. The pre-flight (04) took it with `{ echoCancellation, noiseSuppression, autoGainControl }` and holds it as `microphoneStream` in `assessment-recording-store.ts`, next to `callAudioMix` (an `AudioContext` and its recording destination). The hook builds its worklets in `callAudioMix.context` and captures from `microphoneStream`; it never calls `getUserMedia` or creates a context of its own.
+  - **Test call** (no recording, below): `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })` in a context the hook owns and closes.
   - An `AudioWorklet` (`public/worklets/simulation-capture.js`) downsamples to 16 kHz PCM16 and posts 20 ms chunks, which go straight onto the socket.
   - While muted, the hook sends nothing.
 - **Playback.**
   - `public/worklets/simulation-playback.js` is a jitter-buffered PCM16 24 kHz player with a `flush` message. `interrupted` → flush within one render quantum.
   - After a flush the worklet reports `playedMs` for the item, and the hook sends `playback_mark`.
-- **Mixing for the recording.** Mic and playback both feed a `MediaStreamAudioDestinationNode`, whose stream goes to the segmented recorder (08). Only the browser knows what the candidate actually heard, so the recording is made here.
+- **Mixing for the recording.** The mic already feeds `callAudioMix.destination`, the audio track of the screen recording (04). The hook connects the playback worklet's output to that destination as well as to the speakers, and disconnects it at hang-up without closing the context, which the store owns (08). Only the browser knows what the candidate actually heard, so the recording is made here.
 - **State** is 04's `SimulationCallState` union, unchanged, so the panel 04 built renders the real call with no edits. `candidateSpeaking` comes from the existing `use-audio-level.ts`, and `superseded` comes from the `superseded` frame.
 - **Connect timeout.** `connecting` becomes `failed` after `SIMULATION_CONNECT_TIMEOUT_MS`.
 - **Reconnect.** On an unexpected socket close while `live`, the hook retries with backoff and `hello { resume: true }` until the grace window runs out, then shows `failed { code: connection_lost }` with a Rejoin button that re-runs `startSimulationCall` (resumes, never redials).
@@ -266,7 +267,7 @@ The recruiter's rehearsal. It is the single most important authoring tool, becau
   - tool calls, from the `debug` frame.
 - It uses the **current draft** (unsaved edits included). `startSimulationPreviewCall({ roleAssessmentId, exercise })` validates the draft with the same schema and stores it in `scenario_snapshot`.
 - Capped at `SIMULATION_PREVIEW_MAX_CALL_MINUTES` per call and `SIMULATION_PREVIEW_CALLS_PER_ORG_PER_DAY` per org, enforced here because this is the first doc that can spend money on a call. The cap message names the limit. 07 lists the caps alongside the other safeguards.
-- **Not recorded.** No audio segments are uploaded. The transcript *is* kept (it is needed to show "Here's what was said" afterwards and to tune the scenario), with no eval. 07's nightly purge deletes it after `SIMULATION_PREVIEW_RETENTION_DAYS`; until 07 lands, previews simply accumulate.
+- **Not recorded.** No segments are uploaded; the preview has no recording take. The transcript *is* kept (it is needed to show "Here's what was said" afterwards and to tune the scenario), with no eval. 07's nightly purge deletes it after `SIMULATION_PREVIEW_RETENTION_DAYS`; until 07 lands, previews simply accumulate.
 - It stamps the current exercise hash in `role_assessment.exercises_last_tested_hash` (text, nullable). The readiness checklist (03) gains its fifth item, soft (a warning, not a blocker): **a Test call made since the last edit**.
 - Test calls are org-member only. They never appear on any candidate or assessment surface.
 

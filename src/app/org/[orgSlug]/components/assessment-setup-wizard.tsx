@@ -3,7 +3,10 @@
 import { Warning, X } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { addWorkspaceRoleAssessment, updateWorkspaceRoleAssessment } from "@/app/org/[orgSlug]/actions";
+import {
+  addWorkspaceRoleAssessment,
+  updateWorkspaceRoleAssessment,
+} from "@/app/org/[orgSlug]/actions";
 import { AssessmentAiKeyFields } from "@/app/org/[orgSlug]/components/assessment-ai-key-fields";
 import { AssessmentEnvironmentFields } from "@/app/org/[orgSlug]/components/assessment-environment-fields";
 import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-eval-fields";
@@ -11,20 +14,27 @@ import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessm
 import { AssessmentFormatStep } from "@/app/org/[orgSlug]/components/assessment-format-step";
 import { AssessmentNameStep } from "@/app/org/[orgSlug]/components/assessment-name-step";
 import { AssessmentReviewStep } from "@/app/org/[orgSlug]/components/assessment-review-step";
+import { AssessmentScenarioStep } from "@/app/org/[orgSlug]/components/assessment-scenario-step";
 import { AssessmentTimingFields } from "@/app/org/[orgSlug]/components/assessment-timing-fields";
+import { AssessmentTypeStep } from "@/app/org/[orgSlug]/components/assessment-type-step";
 import {
-  ASSESSMENT_CREATE_SETUP_STEPS,
-  ASSESSMENT_EDIT_SETUP_STEPS,
   ASSESSMENT_SETUP_STEP_LABELS,
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
-import { AssessmentFormat, AssessmentSetupMode, AssessmentSetupStep } from "@/lib/enums/assessments";
+import {
+  AssessmentFormat,
+  AssessmentKind,
+  AssessmentSetupMode,
+  AssessmentSetupStep,
+} from "@/lib/enums/assessments";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { StatusTone } from "@/lib/enums/status";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
+import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
 import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
@@ -32,6 +42,7 @@ import {
   type RoleAssessmentSettings,
   roleAssessmentSettingsSchema,
   roleAssessmentTitleSchema,
+  type VoiceCallExercise,
 } from "@/lib/schemas";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
@@ -87,6 +98,7 @@ type StepCopy = {
 type StepCopyInput = {
   mode: AssessmentSetupMode;
   step: AssessmentSetupStep;
+  kind: AssessmentKind;
   format: AssessmentFormat;
 };
 
@@ -98,12 +110,16 @@ type SetupStepBodyProps = {
   steps: readonly AssessmentSetupStep[];
   draft: RoleAssessmentSettingsDraft;
   title: string;
+  /** A simulation's exercise as picked so far; null for a coding task or before a pick. */
+  exercise: VoiceCallExercise | null;
   savedFormat: AssessmentFormat | null;
   heldAiKeyProviders: readonly AiKeyProvider[];
   aiKeySettingsHref: string;
   onDraftChange: (next: RoleAssessmentSettingsDraft) => void;
   onTitleChange: (next: string) => void;
+  onKindPick: (kind: AssessmentKind) => void;
   onFormatPick: (next: RoleAssessmentSettingsDraft) => void;
+  onExerciseChange: (next: VoiceCallExercise | null) => void;
   onEditStep: (step: AssessmentSetupStep) => void;
 };
 
@@ -134,11 +150,30 @@ const TIMING_TITLES: Record<AssessmentFormat, string> = {
   [AssessmentFormat.Timed]: "Set up the timed assessment",
 };
 
-const SENT_ATTEMPTS_NOTE = "Attempts already sent keep the settings they went out with.";
+const REVIEW_NEXT_STEPS: Record<AssessmentKind, string> = {
+  [AssessmentKind.Code]: "Next you'll write the brief candidates read.",
+  [AssessmentKind.Simulation]:
+    "Next you'll write the case notes, what the caller knows, and what good looks like.",
+};
+
+const SENT_ATTEMPTS_NOTE =
+  "Attempts already sent keep the settings they went out with.";
 
 const NAME_STEP_COPY: StepCopy = {
   title: "What's it called?",
-  description: "Candidates see this title. You can change it while writing the brief.",
+  description:
+    "Candidates see this title. You can change it while writing the brief.",
+};
+
+const TYPE_STEP_COPY: StepCopy = {
+  title: "What kind of assessment?",
+  description: "This can't be changed once it's created.",
+};
+
+const SCENARIO_STEP_COPY: StepCopy = {
+  title: "Who's calling?",
+  description:
+    "Start from a template and set up the caller. You'll write the rest once it's created.",
 };
 
 const ENVIRONMENT_STEP_COPY: StepCopy = {
@@ -148,7 +183,8 @@ const ENVIRONMENT_STEP_COPY: StepCopy = {
 
 const EVALS_STEP_COPY: StepCopy = {
   title: "What should be judged?",
-  description: "Evals run on every submission. All are on unless you switch one off.",
+  description:
+    "Evals run on every submission. All are on unless you switch one off.",
 };
 
 const AI_KEYS_STEP_COPY: StepCopy = {
@@ -170,15 +206,26 @@ const FOLLOW_UP_STEP_COPY: StepCopy = {
 // Parsing the draft here, rather than on the server alone, lets the footer name
 // what is wrong before moving on or saving.
 function parseDraft(value: RoleAssessmentSettingsDraft) {
-  return roleAssessmentSettingsSchema.safeParse(toRoleAssessmentSettings(value));
+  return roleAssessmentSettingsSchema.safeParse(
+    toRoleAssessmentSettings(value),
+  );
 }
 
 // Creating says what comes next; editing warns that sent attempts don't change.
-function describeStepCopy({ mode, step, format }: StepCopyInput): StepCopy {
+function describeStepCopy({
+  mode,
+  step,
+  kind,
+  format,
+}: StepCopyInput): StepCopy {
   const isCreate = mode === AssessmentSetupMode.Create;
   switch (step) {
     case AssessmentSetupStep.Name:
       return NAME_STEP_COPY;
+    case AssessmentSetupStep.Type:
+      return TYPE_STEP_COPY;
+    case AssessmentSetupStep.Scenario:
+      return SCENARIO_STEP_COPY;
     case AssessmentSetupStep.Format:
       return {
         title: "How should candidates take it?",
@@ -186,7 +233,10 @@ function describeStepCopy({ mode, step, format }: StepCopyInput): StepCopy {
       };
     case AssessmentSetupStep.Timing:
       return {
-        title: TIMING_TITLES[format],
+        title:
+          kind === AssessmentKind.Simulation
+            ? "Set up the job simulation"
+            : TIMING_TITLES[format],
         description: isCreate
           ? "Every attempt is sent with these. You can change them later."
           : SENT_ATTEMPTS_NOTE,
@@ -202,7 +252,7 @@ function describeStepCopy({ mode, step, format }: StepCopyInput): StepCopy {
     case AssessmentSetupStep.Review:
       return {
         title: "Check it over",
-        description: isCreate ? "Next you'll write the brief candidates read." : SENT_ATTEMPTS_NOTE,
+        description: isCreate ? REVIEW_NEXT_STEPS[kind] : SENT_ATTEMPTS_NOTE,
       };
   }
 }
@@ -226,15 +276,23 @@ function SetupStepBody({
   steps,
   draft,
   title,
+  exercise,
   savedFormat,
   heldAiKeyProviders,
   aiKeySettingsHref,
   onDraftChange,
   onTitleChange,
+  onKindPick,
   onFormatPick,
+  onExerciseChange,
   onEditStep,
 }: SetupStepBodyProps) {
-  const heading = describeStepCopy({ mode, step, format: draft.format });
+  const heading = describeStepCopy({
+    mode,
+    step,
+    kind: draft.kind,
+    format: draft.format,
+  });
   const fieldProps = { value: draft, onChange: onDraftChange };
 
   let fields: ReactNode;
@@ -242,8 +300,22 @@ function SetupStepBody({
     case AssessmentSetupStep.Name:
       fields = <AssessmentNameStep value={title} onChange={onTitleChange} />;
       break;
+    case AssessmentSetupStep.Type:
+      fields = <AssessmentTypeStep onPick={onKindPick} />;
+      break;
+    case AssessmentSetupStep.Scenario:
+      fields = (
+        <AssessmentScenarioStep value={exercise} onChange={onExerciseChange} />
+      );
+      break;
     case AssessmentSetupStep.Format:
-      fields = <AssessmentFormatStep value={draft} savedFormat={savedFormat} onPick={onFormatPick} />;
+      fields = (
+        <AssessmentFormatStep
+          value={draft}
+          savedFormat={savedFormat}
+          onPick={onFormatPick}
+        />
+      );
       break;
     case AssessmentSetupStep.Timing:
       fields = <AssessmentTimingFields {...fieldProps} />;
@@ -272,6 +344,7 @@ function SetupStepBody({
           steps={steps.filter((entry) => entry !== AssessmentSetupStep.Review)}
           settings={toRoleAssessmentSettings(draft)}
           title={title}
+          exercise={exercise}
           onEdit={onEditStep}
         />
       );
@@ -280,7 +353,10 @@ function SetupStepBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <SetupStepHeading title={heading.title} description={heading.description} />
+      <SetupStepHeading
+        title={heading.title}
+        description={heading.description}
+      />
       {fields}
     </div>
   );
@@ -320,7 +396,9 @@ function SetupFooter({
         stepError !== null ? (
           <p className="text-destructive text-xs text-pretty">{stepError}</p>
         ) : (
-          <p className="text-muted-foreground font-mono text-xs text-pretty">{settingsSummary}</p>
+          <p className="text-muted-foreground font-mono text-xs text-pretty">
+            {settingsSummary}
+          </p>
         )
       }
       actions={
@@ -336,8 +414,14 @@ function SetupFooter({
               Continue
             </Button>
           ) : null}
-          <PrimaryCtaButton type="submit" disabled={!canMoveOn || isBusy} className="cursor-pointer">
-            {mode === AssessmentSetupMode.Create && !isReview ? "Continue" : saveLabel}
+          <PrimaryCtaButton
+            type="submit"
+            disabled={!canMoveOn || isBusy}
+            className="cursor-pointer"
+          >
+            {mode === AssessmentSetupMode.Create && !isReview
+              ? "Continue"
+              : saveLabel}
           </PrimaryCtaButton>
         </>
       }
@@ -345,13 +429,20 @@ function SetupFooter({
   );
 }
 
-function DiscardDialog({ mode, isOpen, onOpenChange, onDiscard }: DiscardDialogProps) {
+function DiscardDialog({
+  mode,
+  isOpen,
+  onOpenChange,
+  onDiscard,
+}: DiscardDialogProps) {
   return (
     <AlertDialog open={isOpen} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {mode === AssessmentSetupMode.Create ? "Discard this assessment?" : "Discard changes?"}
+            {mode === AssessmentSetupMode.Create
+              ? "Discard this assessment?"
+              : "Discard changes?"}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {mode === AssessmentSetupMode.Create
@@ -360,8 +451,14 @@ function DiscardDialog({ mode, isOpen, onOpenChange, onDiscard }: DiscardDialogP
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="cursor-pointer">Keep editing</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" className="cursor-pointer" onClick={onDiscard}>
+          <AlertDialogCancel className="cursor-pointer">
+            Keep editing
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            className="cursor-pointer"
+            onClick={onDiscard}
+          >
             Discard
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -380,18 +477,31 @@ function DiscardDialog({ mode, isOpen, onOpenChange, onDiscard }: DiscardDialogP
 export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const router = useRouter();
   const isCreate = props.mode === AssessmentSetupMode.Create;
-  const steps = isCreate ? ASSESSMENT_CREATE_SETUP_STEPS : ASSESSMENT_EDIT_SETUP_STEPS;
   const closeHref = isCreate ? props.cancelHref : props.returnHref;
 
   const [initialDraft] = useState<RoleAssessmentSettingsDraft>(() =>
     toRoleAssessmentSettingsDraft(
-      isCreate ? ROLE_ASSESSMENT_DEFAULT_SETTINGS : props.roleAssessment.settings,
+      isCreate
+        ? ROLE_ASSESSMENT_DEFAULT_SETTINGS
+        : props.roleAssessment.settings,
     ),
   );
   const [draft, setDraft] = useState(initialDraft);
   const [title, setTitle] = useState("");
-  const [step, setStep] = useState(isCreate ? AssessmentSetupStep.Name : props.initialStep);
-  const [reachedIndex, setReachedIndex] = useState(isCreate ? 0 : steps.length - 1);
+  const [exercise, setExercise] = useState<VoiceCallExercise | null>(null);
+  const steps = listAssessmentSetupSteps({
+    kind: draft.kind,
+    mode: props.mode,
+  });
+  const [step, setStep] = useState(
+    isCreate ? (steps[0] ?? AssessmentSetupStep.Name) : props.initialStep,
+  );
+  const [reachedIndex, setReachedIndex] = useState(() =>
+    isCreate
+      ? 0
+      : listAssessmentSetupSteps({ kind: initialDraft.kind, mode: props.mode })
+          .length - 1,
+  );
   const [isReversed, setIsReversed] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -406,14 +516,18 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
       ? parsedTitle.success
         ? null
         : (parsedTitle.error.issues[0]?.message ?? "Check the name above.")
-      : parsedDraft.success
-        ? null
-        : (parsedDraft.error.issues[0]?.message ?? "Check the settings above.");
+      : step === AssessmentSetupStep.Scenario && exercise === null
+        ? "Pick a template or start blank."
+        : parsedDraft.success
+          ? null
+          : (parsedDraft.error.issues[0]?.message ??
+            "Check the settings above.");
   const settingsSummary = parsedDraft.success
     ? describeAssessmentSettings(parsedDraft.data).join(" · ")
     : null;
   const isDirty =
     title.trim() !== "" ||
+    exercise !== null ||
     JSON.stringify(toRoleAssessmentSettings(draft)) !==
       JSON.stringify(toRoleAssessmentSettings(initialDraft));
 
@@ -441,6 +555,32 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     moveTo(index);
   }
 
+  // A different kind starts from that kind's defaults and a new step list, so
+  // the steps past this one are walked again rather than jumped to.
+  function handleKindPick(kind: AssessmentKind) {
+    const nextIndex = currentIndex + 1;
+    const target = listAssessmentSetupSteps({ kind, mode: props.mode })[
+      nextIndex
+    ];
+    if (target === undefined) return;
+    if (kind !== draft.kind) {
+      setDraft(
+        toRoleAssessmentSettingsDraft(
+          kind === AssessmentKind.Simulation
+            ? ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS
+            : ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        ),
+      );
+      setExercise(null);
+      setReachedIndex(nextIndex);
+    } else {
+      setReachedIndex((previous) => Math.max(previous, nextIndex));
+    }
+    setIsReversed(false);
+    setErrorMessage(null);
+    setStep(target);
+  }
+
   // A pick is checked against the draft it makes, since the state hasn't caught up yet.
   function handleFormatPick(next: RoleAssessmentSettingsDraft) {
     setDraft(next);
@@ -457,6 +597,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
           roleId: props.roleId,
           title: title.trim(),
           settings,
+          exercises: exercise === null ? null : [exercise],
         });
         if (!result.ok) {
           setErrorMessage(result.error.message);
@@ -504,7 +645,12 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     key: entry,
     label: ASSESSMENT_SETUP_STEP_LABELS[entry],
     hint: parsedDraft.success
-      ? describeAssessmentSetupStep({ step: entry, settings: parsedDraft.data, title })
+      ? describeAssessmentSetupStep({
+          step: entry,
+          settings: parsedDraft.data,
+          title,
+          exercise,
+        })
       : null,
   }));
 
@@ -546,12 +692,15 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
             steps={steps}
             draft={draft}
             title={title}
+            exercise={exercise}
             savedFormat={isCreate ? null : props.roleAssessment.settings.format}
             heldAiKeyProviders={props.heldAiKeyProviders}
             aiKeySettingsHref={props.aiKeySettingsHref}
             onDraftChange={setDraft}
             onTitleChange={setTitle}
+            onKindPick={handleKindPick}
             onFormatPick={handleFormatPick}
+            onExerciseChange={setExercise}
             onEditStep={(target) => goTo(steps.indexOf(target))}
           />
         </AnimatedStepBody>

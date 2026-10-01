@@ -1,8 +1,15 @@
+import { dequal } from "dequal";
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { AssessmentKind } from "@/lib/enums/assessments";
+import { AssessmentKindMismatchError } from "@/lib/errors/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
-import type { RoleAssessmentFollowUpQuestion } from "@/lib/schemas";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
+import type {
+  RoleAssessmentFollowUpQuestion,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { roleAssessment } from "@/server/db/schema";
@@ -29,6 +36,8 @@ type UpdateRoleAssessmentContentServiceInput = {
   templateRepositoryFullName: string | null;
   /** Replaces the follow-up questions in the same version bump; undefined keeps them. */
   followUpQuestions?: RoleAssessmentFollowUpQuestion[];
+  /** Replaces a simulation's scenario in the same version bump; undefined keeps it. */
+  exercises?: SimulationExercise[];
   database?: DbOrTransaction;
 };
 
@@ -48,6 +57,7 @@ export async function updateRoleAssessmentContent({
   stackTags,
   templateRepositoryFullName,
   followUpQuestions,
+  exercises,
   database = db,
 }: UpdateRoleAssessmentContentServiceInput): Promise<SavedRoleAssessmentContent> {
   await assertOrganizationRole({
@@ -94,17 +104,25 @@ export async function updateRoleAssessmentContent({
       database: transaction,
     });
     if (!locked) throw new RoleAssessmentNotFoundError();
+    if (
+      exercises !== undefined &&
+      toAssessmentKindFields(locked).kind !== AssessmentKind.Simulation
+    ) {
+      throw new AssessmentKindMismatchError("Only a job simulation has a scenario");
+    }
 
     // Autosave and publish both save whatever is on screen; an unchanged save
     // must not write, or an issued one would gain a version for nothing.
     const nextFollowUpQuestions = followUpQuestions ?? locked.followUpQuestions;
+    const nextExercises = exercises ?? locked.exercises;
     const isUnchanged =
       locked.title === title &&
       locked.body === body &&
       locked.templateRepositoryFullName === nextTemplateRepositoryFullName &&
       locked.stackTags.length === stackTags.length &&
       locked.stackTags.every((tag, index) => tag === stackTags[index]) &&
-      areFollowUpQuestionsEqual(locked.followUpQuestions, nextFollowUpQuestions);
+      areFollowUpQuestionsEqual(locked.followUpQuestions, nextFollowUpQuestions) &&
+      dequal(locked.exercises, nextExercises);
     if (isUnchanged) {
       return { roleAssessment: toRoleAssessmentSummary(locked), body: locked.body };
     }
@@ -120,6 +138,7 @@ export async function updateRoleAssessmentContent({
         stackTags,
         templateRepositoryFullName: nextTemplateRepositoryFullName,
         followUpQuestions: nextFollowUpQuestions,
+        exercises: nextExercises,
         version: nextVersion,
       })
       .where(eq(roleAssessment.id, roleAssessmentId))

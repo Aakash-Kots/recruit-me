@@ -24,6 +24,8 @@ export enum AppRoute {
   AgenticProfile = "/dashboard/agentic-profile",
   /** Dev-only walkthrough of a timed assessment, candidate side, on hardcoded data. */
   TimedAssessmentDemo = "/dashboard/assessments/timed-demo",
+  /** Dev-only walkthrough of a job simulation, candidate side, on hardcoded data and a scripted call. */
+  SimulationAssessmentDemo = "/dashboard/assessments/simulation-demo",
   // Workspace pages live under /org/[orgSlug], which no enum can spell; the
   // helpers in src/lib/helpers/routes/build-org-route.ts build those.
   /** Business workspaces; the bare root only redirects to one of them. */

@@ -7,16 +7,22 @@ import {
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
 } from "@/lib/constants/inngest-events";
 import {
+  SIMULATION_CALL_RECORDING_CONSENT_VERSION,
+  SIMULATION_DISCLOSURE_VERSION,
+} from "@/lib/constants/simulations";
+import {
+  type AssessmentEnvironment,
   AssessmentClockState,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { resolveAcceptedDueAt } from "@/lib/helpers/assessments/resolve-accepted-due-at";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import {
   AssessmentDeadlinePassedError,
   AssessmentGithubNotLinkedError,
@@ -64,6 +70,26 @@ type AcceptedDeadline = {
   startBy?: Date;
 };
 
+/** What accepting one attempt reads, whatever its kind. */
+type AcceptAttemptInput = {
+  locked: Assessment;
+  requestedAt: Date;
+  invitationExpiresAt: Date | null;
+  timeZone: string;
+  database: DbOrTransaction;
+};
+
+type AcceptCodeAttemptInput = AcceptAttemptInput & {
+  environment: AssessmentEnvironment;
+};
+
+/** What the accept leaves for the events sent once it commits. */
+type AcceptedAttempt = {
+  /** Whether a repository must be provisioned before the candidate can start. */
+  needsProvisioning: boolean;
+  startBy?: Date;
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -105,17 +131,114 @@ async function resolveTakeHomeDueAt({
   return dueAt;
 }
 
+// The GitHub check is a gate, not a side effect: without a login to invite there
+// is nobody to provision the repository for, so the assessment stays invited and
+// the candidate is sent to link first.
+/** Accept a coding task: fix its deadline and stamp the disclosures it was accepted under. */
+async function acceptCodeAttempt({
+  locked,
+  environment,
+  requestedAt,
+  invitationExpiresAt,
+  timeZone,
+  database,
+}: AcceptCodeAttemptInput): Promise<AcceptedAttempt> {
+  const [linked] = await database
+    .select({ id: githubAccount.id })
+    .from(githubAccount)
+    .where(eq(githubAccount.candidateProfileId, locked.candidateProfileId))
+    .limit(1);
+  if (!linked) throw new AssessmentGithubNotLinkedError();
+
+  // Timed fields are read from the row pinned at issue, never the live brief.
+  const deadline: AcceptedDeadline =
+    toAssessmentFormat(locked.format) === AssessmentFormat.Timed
+      ? {
+          dueAt: null,
+          startBy: resolveStartBy({
+            acceptedAt: requestedAt,
+            startWindowHours: locked.startWindowHours,
+            invitationExpiresAt,
+            timeZone,
+          }),
+        }
+      : {
+          dueAt: await resolveTakeHomeDueAt({
+            locked,
+            acceptedAt: requestedAt,
+            timeZone,
+            database,
+          }),
+        };
+
+  await transitionAssessment({
+    assessmentId: locked.id,
+    to: AssessmentStatus.Accepted,
+    expectedFrom: AssessmentStatus.Invited,
+    ...deadline,
+    disclosureVersion: resolveEnvironmentDisclosureVersion({
+      environment,
+      screenRecordingRequired: locked.screenRecordingRequired,
+    }),
+    ...(locked.screenRecordingRequired
+      ? { recordingConsentVersion: ASSESSMENT_RECORDING_CONSENT_VERSION }
+      : {}),
+    ...(locked.followUpQuestions === null
+      ? {}
+      : { followUpDisclosureVersion: ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION }),
+    milestoneAt: requestedAt,
+    database,
+  });
+  return { needsProvisioning: true, startBy: deadline.startBy };
+}
+
+// A simulation has nothing to provision, so it is ready the moment it is
+// accepted: both moves land in the caller's transaction, stamped at one instant.
+/** Accept a job simulation: stamp its disclosure and call consent, and make it ready to start. */
+async function acceptSimulationAttempt({
+  locked,
+  requestedAt,
+  invitationExpiresAt,
+  timeZone,
+  database,
+}: AcceptAttemptInput): Promise<AcceptedAttempt> {
+  const startBy = resolveStartBy({
+    acceptedAt: requestedAt,
+    startWindowHours: locked.startWindowHours,
+    invitationExpiresAt,
+    timeZone,
+  });
+
+  await transitionAssessment({
+    assessmentId: locked.id,
+    to: AssessmentStatus.Accepted,
+    expectedFrom: AssessmentStatus.Invited,
+    dueAt: null,
+    startBy,
+    disclosureVersion: SIMULATION_DISCLOSURE_VERSION,
+    recordingConsentVersion: SIMULATION_CALL_RECORDING_CONSENT_VERSION,
+    milestoneAt: requestedAt,
+    database,
+  });
+  await transitionAssessment({
+    assessmentId: locked.id,
+    to: AssessmentStatus.Ready,
+    expectedFrom: AssessmentStatus.Accepted,
+    milestoneAt: requestedAt,
+    database,
+  });
+  return { needsProvisioning: false, startBy };
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
-// The GitHub check is a gate, not a side effect: without a login to invite there
-// is nobody to provision the repository for, so the assessment stays invited and
-// the candidate is sent to link first. A take-home's deadline is fixed at
-// acceptance from the role assessment's window unless the company pinned a date
-// at issue; a timed assessment instead gets the instant it must be started by.
-// An attempt that records its screen needs the candidate's consent, stamped here.
-/** Accept an invitation, then enqueue provisioning and, for a timed row, its start-window expiry. */
+// A take-home's deadline is fixed at acceptance from the role assessment's
+// window unless the company pinned a date at issue; a timed assessment or a job
+// simulation instead gets the instant it must be started by. An attempt that
+// records its screen or its call needs the candidate's consent, stamped here.
+/** Accept an invitation, then enqueue provisioning for a coding task and, for a timed row, its start-window expiry. */
 export async function acceptAssessment({
   userId,
   assessmentId,
@@ -123,88 +246,72 @@ export async function acceptAssessment({
   requestedAt,
   database = db,
 }: AcceptAssessmentInput): Promise<void> {
-  const { startBy } = await database.transaction(async (transaction) => {
-    const locked = await lockAssessmentForCandidate({
-      userId,
-      assessmentId,
-      database: transaction,
-    });
-    if (!locked) throw new AssessmentNotFoundError();
-    if (locked.status !== AssessmentStatus.Invited) {
-      throw new AssessmentInvalidTransitionError();
-    }
-    if (locked.screenRecordingRequired && !acknowledgedRecording) {
-      throw new AssessmentRecordingConsentRequiredError();
-    }
+  const { needsProvisioning, startBy } = await database.transaction(
+    async (transaction) => {
+      const locked = await lockAssessmentForCandidate({
+        userId,
+        assessmentId,
+        database: transaction,
+      });
+      if (!locked) throw new AssessmentNotFoundError();
+      if (locked.status !== AssessmentStatus.Invited) {
+        throw new AssessmentInvalidTransitionError();
+      }
+      const kindFields = toAssessmentKindFields(locked);
+      const isRecorded =
+        kindFields.kind === AssessmentKind.Simulation ||
+        locked.screenRecordingRequired;
+      if (isRecorded && !acknowledgedRecording) {
+        throw new AssessmentRecordingConsentRequiredError();
+      }
 
-    const { clock, invitation } = await readAssessmentClock({
-      row: locked,
-      now: requestedAt,
-      database: transaction,
-    });
-    if (clock === AssessmentClockState.InvitationExpired) {
-      throw new AssessmentInvitationExpiredError();
-    }
+      const { clock, invitation } = await readAssessmentClock({
+        row: locked,
+        now: requestedAt,
+        database: transaction,
+      });
+      if (clock === AssessmentClockState.InvitationExpired) {
+        throw new AssessmentInvitationExpiredError();
+      }
 
-    const [linked] = await transaction
-      .select({ id: githubAccount.id })
-      .from(githubAccount)
-      .where(eq(githubAccount.candidateProfileId, locked.candidateProfileId))
-      .limit(1);
-    if (!linked) throw new AssessmentGithubNotLinkedError();
-
-    const timeZone = invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE;
-    // Timed fields are read from the row pinned at issue, never the live brief.
-    const deadline: AcceptedDeadline =
-      toAssessmentFormat(locked.format) === AssessmentFormat.Timed
-        ? {
-            dueAt: null,
-            startBy: resolveStartBy({
-              acceptedAt: requestedAt,
-              startWindowHours: locked.startWindowHours,
-              invitationExpiresAt: invitation?.expiresAt ?? null,
-              timeZone,
-            }),
-          }
-        : {
-            dueAt: await resolveTakeHomeDueAt({
-              locked,
-              acceptedAt: requestedAt,
-              timeZone,
-              database: transaction,
-            }),
-          };
-
-    await transitionAssessment({
-      assessmentId,
-      to: AssessmentStatus.Accepted,
-      expectedFrom: AssessmentStatus.Invited,
-      ...deadline,
-      disclosureVersion: resolveEnvironmentDisclosureVersion({
-        environment: toAssessmentEnvironment(locked.environment),
-        screenRecordingRequired: locked.screenRecordingRequired,
-      }),
-      ...(locked.screenRecordingRequired
-        ? { recordingConsentVersion: ASSESSMENT_RECORDING_CONSENT_VERSION }
-        : {}),
-      ...(locked.followUpQuestions === null
-        ? {}
-        : { followUpDisclosureVersion: ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION }),
-      milestoneAt: requestedAt,
-      database: transaction,
-    });
-    return deadline;
-  });
+      const attempt: AcceptAttemptInput = {
+        locked,
+        requestedAt,
+        invitationExpiresAt: invitation?.expiresAt ?? null,
+        timeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
+        database: transaction,
+      };
+      switch (kindFields.kind) {
+        case AssessmentKind.Code:
+          return acceptCodeAttempt({
+            ...attempt,
+            environment: kindFields.environment,
+          });
+        case AssessmentKind.Simulation:
+          return acceptSimulationAttempt(attempt);
+        default: {
+          const unhandled: never = kindFields;
+          throw new Error(
+            `Unhandled assessment kind: ${JSON.stringify(unhandled)}`,
+          );
+        }
+      }
+    },
+  );
 
   // Sent after the row is committed so a replay of the run never races the write
   // it depends on. The ids dedupe a double-accept into one run of each; a timed
   // row also starts the job that expires it if nobody presses Start.
   await inngest.send([
-    {
-      id: `assessment-provision-${assessmentId}`,
-      name: INNGEST_EVENT_ASSESSMENT_PROVISION,
-      data: { assessmentId },
-    },
+    ...(needsProvisioning
+      ? [
+          {
+            id: `assessment-provision-${assessmentId}`,
+            name: INNGEST_EVENT_ASSESSMENT_PROVISION as typeof INNGEST_EVENT_ASSESSMENT_PROVISION,
+            data: { assessmentId },
+          },
+        ]
+      : []),
     ...(startBy === undefined
       ? []
       : [

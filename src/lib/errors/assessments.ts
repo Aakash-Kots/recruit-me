@@ -49,6 +49,24 @@ export class AssessmentInvalidTransitionError extends AppError {
   }
 }
 
+// Code-only machinery (repositories, harness, workbench, settings) reached with a
+// simulation, or a row whose kind and environment disagree.
+/** The assessment is not the kind this action works on. */
+export class AssessmentKindMismatchError extends AppError {
+  constructor(message = "This only works on coding tasks") {
+    super("ASSESSMENT_KIND_MISMATCH", message);
+  }
+}
+
+// Held while the kind is switched off, so a simulation can never be created or
+// sent where the call runtime is not live.
+/** Job simulations cannot be created, issued or taken here yet. */
+export class SimulationUnavailableError extends AppError {
+  constructor(message = "Job simulations aren't available yet") {
+    super("SIMULATION_UNAVAILABLE", message);
+  }
+}
+
 /** The candidate must link a GitHub account before an assessment can provision. */
 export class AssessmentGithubNotLinkedError extends AppError {
   constructor(message = "Link your GitHub account before accepting") {

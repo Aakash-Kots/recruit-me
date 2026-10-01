@@ -71,16 +71,16 @@ A "day in the life": a voice call, then the follow-up email to the same customer
 The same relay with a different persona compiler: an interviewer asking structured questions with follow-ups (the micro1/Alex/Ribbon category).
 
 - It could be a new kind (`interview`) or an exercise type inside simulation.
-- Heavier regulatory weight: in some framings it is closer to an "AI video interview" under Illinois law once camera is involved.
+- Heavier regulatory weight: the camera is already recorded (07 treats the Illinois AI Video Interview Act as in scope), but an interviewer persona makes the "AI interview" framing explicit. It still evaluates the transcript only.
 - It would also replace the code kind's follow-up questions with a spoken follow-up: "Walk me through why you chose this data structure", grounded in their repo.
 
 ### 6. Camera, identity and integrity
 
 For orgs that need proctoring-style assurance.
 
-- An optional camera stream (the recorder already supports `camera`), shown to recruiters only, **never analysed** for emotion or faces (07's invariant).
-- Identity would be an explicit, separately consented ID check through a vendor, never inferred from voice (BIPA).
-- The honest v1 position ("we measure the conversation that happened") stays the default.
+- **Camera: built (PR 2).** Every simulation records the entire screen and the camera from Start, shown to the hiring team only, with a Screen/Face swap in the player. It is **never analysed** for emotion or faces, and never sent to any model (07's invariant). A reviewer judges who is speaking.
+- **Still future:** identity would be an explicit, separately consented ID check through a vendor, never inferred from voice or face (BIPA). Automated integrity signals (a second voice, a face leaving the frame) are out too: they would analyse the footage.
+- The honest position ("we measure the conversation that happened, and you can watch it") stays the default.
 
 ### 7. Scenario authoring with AI, grounded in company context
 

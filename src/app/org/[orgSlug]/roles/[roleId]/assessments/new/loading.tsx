@@ -1,5 +1,6 @@
 import { AssessmentSetupPageSkeleton } from "@/app/org/[orgSlug]/components/assessment-setup-page-skeleton";
-import { ASSESSMENT_CREATE_SETUP_STEPS } from "@/lib/constants/assessments";
+import { AssessmentKind, AssessmentSetupMode } from "@/lib/enums/assessments";
+import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
 
 // /////////////////////////////////////////////
 /* Component */
@@ -7,5 +8,14 @@ import { ASSESSMENT_CREATE_SETUP_STEPS } from "@/lib/constants/assessments";
 
 /** Placeholder shaped like the new-assessment setup page while it loads. */
 export default function NewRoleAssessmentLoading() {
-  return <AssessmentSetupPageSkeleton stepCount={ASSESSMENT_CREATE_SETUP_STEPS.length} />;
+  return (
+    <AssessmentSetupPageSkeleton
+      stepCount={
+        listAssessmentSetupSteps({
+          kind: AssessmentKind.Code,
+          mode: AssessmentSetupMode.Create,
+        }).length
+      }
+    />
+  );
 }

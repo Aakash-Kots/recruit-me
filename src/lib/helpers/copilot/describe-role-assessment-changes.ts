@@ -61,7 +61,7 @@ export function describeRoleAssessmentChanges({
     from.deadlineDays === to.deadlineDays
       ? null
       : `give ${pluralize(to.deadlineDays, "day")} to submit`,
-    from.environment === to.environment
+    from.environment === to.environment || to.environment === null
       ? null
       : `run it on ${ASSESSMENT_ENVIRONMENT_LABELS[to.environment].toLowerCase()}`,
     isEvalsUnchanged

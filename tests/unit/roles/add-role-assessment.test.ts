@@ -89,6 +89,7 @@ function addTo(database: DbOrTransaction, settings = ROLE_ASSESSMENT_DEFAULT_SET
     roleId: ROLE_ID,
     title: TITLE,
     settings,
+    exercises: null,
     database,
   });
 }
@@ -137,6 +138,7 @@ describe("addRoleAssessment", () => {
         roleId: ROLE_ID,
         title: TITLE,
         body: "",
+        exercises: null,
         position: 3,
         createdByUserId: "usr_manager",
       },

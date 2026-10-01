@@ -6,6 +6,7 @@ import {
 } from "@/lib/constants/inngest-events";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import {
+  AssessmentKind,
   AssessmentStartEligibility,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/errors/assessments";
 import { AssessmentRecordingNotLiveError } from "@/lib/errors/assessment-recordings";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -49,9 +51,28 @@ type StartAssessmentInput = {
   database?: DbOrTransaction;
 };
 
+/** What starting one attempt reads, whatever its kind. */
+type StartAttemptInput = {
+  userId: string;
+  assessmentId: string;
+  found: Assessment;
+  requestedAt: Date;
+  database: DbOrTransaction;
+};
+
+type ClockStartInput = {
+  userId: string;
+  assessmentId: string;
+  timeLimitMinutes: number;
+  /** Whether Start granted push access, which a lost race must take back. */
+  grantedPushAccess: boolean;
+  database: DbOrTransaction;
+};
+
 type SettleLostStartInput = {
   userId: string;
   assessmentId: string;
+  grantedPushAccess: boolean;
   database: DbOrTransaction;
 };
 
@@ -73,12 +94,13 @@ function readStartedClock(row: Assessment): StartedAssessment | null {
   return { startedAt: row.startedAt, dueAt: row.dueAt };
 }
 
-// Push was already granted, so any loss but a concurrent Start takes it back, via
-// the downgrade rather than the freeze, which skips while another freeze sleeps.
+// When push was already granted, any loss but a concurrent Start takes it back,
+// via the downgrade rather than the freeze, which skips while another freeze sleeps.
 /** Resolve a Start whose transition lost, from wherever the row now is. */
 async function settleLostStart({
   userId,
   assessmentId,
+  grantedPushAccess,
   database,
 }: SettleLostStartInput): Promise<StartedAssessment> {
   const current = await findAssessmentForCandidate({
@@ -91,11 +113,13 @@ async function settleLostStart({
   const started = readStartedClock(current);
   if (started) return started;
 
-  await inngest.send({
-    id: `assessment-downgrade-${assessmentId}-start-rollback`,
-    name: INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
-    data: { assessmentId },
-  });
+  if (grantedPushAccess) {
+    await inngest.send({
+      id: `assessment-downgrade-${assessmentId}-start-rollback`,
+      name: INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
+      data: { assessmentId },
+    });
+  }
 
   if (toAssessmentStatus(current.status) === AssessmentStatus.Expired) {
     throw new AssessmentStartWindowClosedError();
@@ -103,26 +127,51 @@ async function settleLostStart({
   throw new AssessmentInvalidTransitionError();
 }
 
-// /////////////////////////////////////////////
-/* Service */
-// /////////////////////////////////////////////
-
-// Nothing is locked across the GitHub calls: the guarded transition decides a
-// race, and the clock is stamped after the upgrade so GitHub never eats the time.
-/** Start a timed assessment's clock, upgrading the candidate to push first. */
-export async function startAssessment({
+// The clock is stamped only now, after whatever access Start had to grant, so
+// that work never eats the candidate's time.
+/** Move a ready attempt to in progress with its due date, and start its deadline job. */
+async function startClock({
   userId,
   assessmentId,
-  requestedAt,
-  database = db,
-}: StartAssessmentInput): Promise<StartedAssessment> {
-  const found = await findAssessmentForCandidate({
-    userId,
-    assessmentId,
-    database,
-  });
-  if (!found) throw new AssessmentNotFoundError();
+  timeLimitMinutes,
+  grantedPushAccess,
+  database,
+}: ClockStartInput): Promise<StartedAssessment> {
+  const startedAt = new Date();
+  const dueAt = addMinutes(startedAt, timeLimitMinutes);
 
+  try {
+    await transitionAssessment({
+      assessmentId,
+      to: AssessmentStatus.InProgress,
+      expectedFrom: AssessmentStatus.Ready,
+      dueAt,
+      milestoneAt: startedAt,
+      database,
+    });
+  } catch (error) {
+    if (!(error instanceof AssessmentInvalidTransitionError)) throw error;
+    return settleLostStart({ userId, assessmentId, grantedPushAccess, database });
+  }
+
+  await inngest.send({
+    id: `assessment-started-${assessmentId}`,
+    name: INNGEST_EVENT_ASSESSMENT_STARTED,
+    data: { assessmentId, dueAt: dueAt.toISOString() },
+  });
+
+  return { startedAt, dueAt };
+}
+
+// Nothing is locked across the GitHub calls: the guarded transition decides a race.
+/** Start a timed coding task, upgrading the candidate to push first. */
+async function startCodeAttempt({
+  userId,
+  assessmentId,
+  found,
+  requestedAt,
+  database,
+}: StartAttemptInput): Promise<StartedAssessment> {
   const context = await findAssessmentGithubContext({ assessmentId, database });
   if (!context) {
     throw new AssessmentProvisioningError(
@@ -139,6 +188,7 @@ export async function startAssessment({
     : null;
 
   const eligibility = resolveStartEligibility({
+    kind: AssessmentKind.Code,
     status: toAssessmentStatus(found.status),
     startBy: found.startBy,
     repositoryStatus: toAssessmentRepositoryStatus(context.repository.status),
@@ -166,6 +216,7 @@ export async function startAssessment({
   if (found.timeLimitMinutes === null) {
     throw new AssessmentInvalidTransitionError();
   }
+  const { timeLimitMinutes } = found;
 
   const { ownerLogin, repositoryName } = splitRepositoryFullName(
     context.repository.fullName,
@@ -195,28 +246,101 @@ export async function startAssessment({
       throw toGithubRestError(error);
     });
 
-  const startedAt = new Date();
-  const dueAt = addMinutes(startedAt, found.timeLimitMinutes);
+  return startClock({
+    userId,
+    assessmentId,
+    timeLimitMinutes,
+    grantedPushAccess: true,
+    database,
+  });
+}
 
-  try {
-    await transitionAssessment({
-      assessmentId,
-      to: AssessmentStatus.InProgress,
-      expectedFrom: AssessmentStatus.Ready,
-      dueAt,
-      milestoneAt: startedAt,
-      database,
-    });
-  } catch (error) {
-    if (!(error instanceof AssessmentInvalidTransitionError)) throw error;
-    return settleLostStart({ userId, assessmentId, database });
-  }
+// There is no repository to reach, so the status, the start window and a live
+// take gate Start. The audio checks are the browser's; nothing here waits on them.
+/** Start a job simulation's clock. */
+async function startSimulationAttempt({
+  userId,
+  assessmentId,
+  found,
+  requestedAt,
+  database,
+}: StartAttemptInput): Promise<StartedAssessment> {
+  const liveRecording = found.screenRecordingRequired
+    ? await findLiveRecording({
+        assessmentId,
+        kind: AssessmentRecordingKind.WorkSession,
+        database,
+      })
+    : null;
 
-  await inngest.send({
-    id: `assessment-started-${assessmentId}`,
-    name: INNGEST_EVENT_ASSESSMENT_STARTED,
-    data: { assessmentId, dueAt: dueAt.toISOString() },
+  const eligibility = resolveStartEligibility({
+    kind: AssessmentKind.Simulation,
+    status: toAssessmentStatus(found.status),
+    startBy: found.startBy,
+    repositoryStatus: null,
+    isRecordingRequired: found.screenRecordingRequired,
+    isRecordingLive: liveRecording !== null,
+    now: requestedAt,
   });
 
-  return { startedAt, dueAt };
+  if (eligibility === AssessmentStartEligibility.NotReady) {
+    const started = readStartedClock(found);
+    if (started) return started;
+    throw new AssessmentInvalidTransitionError();
+  }
+  if (eligibility === AssessmentStartEligibility.StartWindowClosed) {
+    throw new AssessmentStartWindowClosedError();
+  }
+  if (eligibility === AssessmentStartEligibility.RecordingNotLive) {
+    throw new AssessmentRecordingNotLiveError();
+  }
+  if (found.timeLimitMinutes === null) {
+    throw new AssessmentInvalidTransitionError();
+  }
+
+  return startClock({
+    userId,
+    assessmentId,
+    timeLimitMinutes: found.timeLimitMinutes,
+    grantedPushAccess: false,
+    database,
+  });
+}
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+/** Start a timed assessment's clock by its kind's path. */
+export async function startAssessment({
+  userId,
+  assessmentId,
+  requestedAt,
+  database = db,
+}: StartAssessmentInput): Promise<StartedAssessment> {
+  const found = await findAssessmentForCandidate({
+    userId,
+    assessmentId,
+    database,
+  });
+  if (!found) throw new AssessmentNotFoundError();
+
+  const attempt: StartAttemptInput = {
+    userId,
+    assessmentId,
+    found,
+    requestedAt,
+    database,
+  };
+  const kindFields = toAssessmentKindFields(found);
+  switch (kindFields.kind) {
+    case AssessmentKind.Code:
+      return startCodeAttempt(attempt);
+    case AssessmentKind.Simulation:
+      return startSimulationAttempt(attempt);
+    default: {
+      const unhandled: never = kindFields;
+      throw new Error(`Unhandled assessment kind: ${JSON.stringify(unhandled)}`);
+    }
+  }
 }

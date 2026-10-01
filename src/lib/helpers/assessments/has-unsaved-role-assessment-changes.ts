@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 
@@ -15,7 +16,7 @@ type HasUnsavedRoleAssessmentChangesInput = {
 // /////////////////////////////////////////////
 
 // Normalised the way the save schema is, so whitespace the server trims away
-// never reads as an edit that saving would keep.
+// never reads as an edit. The scenario is compared by value: jsonb reorders keys.
 /** Whether the editor holds values that differ from the saved role assessment. */
 export function hasUnsavedRoleAssessmentChanges({
   saved,
@@ -31,6 +32,7 @@ export function hasUnsavedRoleAssessmentChanges({
     draft.body === saved.body &&
     isStackUnchanged &&
     draft.templateRepositoryFullName.trim() ===
-      (roleAssessment.templateRepositoryFullName ?? "")
+      (roleAssessment.templateRepositoryFullName ?? "") &&
+    dequal(draft.exercises, roleAssessment.exercises)
   );
 }

@@ -10,7 +10,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { summarizeAgentEditRetention } from "@/lib/helpers/assessment-evals/summarize-agent-edit-retention";
 import { summarizeAiCollaborationTurns } from "@/lib/helpers/assessment-evals/summarize-ai-collaboration-turns";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toCodeEditOrigin } from "@/lib/helpers/harness/to-code-edit-origin";
 import { toCodeEditStatus } from "@/lib/helpers/harness/to-code-edit-status";
 import type {
@@ -189,6 +189,7 @@ export async function loadAiCollaborationInputs({
       .select({
         briefTitle: roleAssessment.title,
         briefBody: roleAssessment.body,
+        kind: assessment.kind,
         environment: assessment.environment,
         disclosureVersion: assessment.disclosureVersion,
       })
@@ -217,7 +218,7 @@ export async function loadAiCollaborationInputs({
   ]);
 
   if (row === undefined) throw new AssessmentNotFoundError();
-  const environment = toAssessmentEnvironment(row.environment);
+  const { environment } = requireCodeAssessment(row);
   const disclosureVersion = resolveDisclosureVersion(row.disclosureVersion);
   const hasEditLedger =
     environment === AssessmentEnvironment.OwnHarness &&

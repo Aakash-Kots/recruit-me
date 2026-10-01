@@ -11,8 +11,8 @@ import {
 } from "@/lib/enums/assessments";
 import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route";
 import type {
-  AssessmentCandidateDetail,
   AssessmentDashboard,
+  CodeAssessmentCandidateDetail,
 } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
 import {
@@ -41,7 +41,7 @@ enum AssessmentWorkTab {
 // /////////////////////////////////////////////
 
 type AssessmentWorkScreenProps = {
-  detail: AssessmentCandidateDetail;
+  detail: CodeAssessmentCandidateDetail;
   /** Null before any work could have been read from the repository. */
   dashboard: AssessmentDashboard | null;
   /** Non-null only for an own-harness assessment the candidate can connect to. */
@@ -60,7 +60,7 @@ type EvidencePaneProps = {
 };
 
 type ToolRailProps = {
-  detail: AssessmentCandidateDetail;
+  detail: CodeAssessmentCandidateDetail;
   harnessActivity: HarnessActivity | null;
 };
 

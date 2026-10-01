@@ -2,6 +2,28 @@
 
 Series: [README](README.md)
 
+## As built
+
+Landed in PR2. Where this section and the design below disagree, this section is true:
+
+- **Draft-permissive schema.** Text fields keep only their `max` caps, with no `min(1)`, so a half-written scenario autosaves. Completeness is a pure check instead: `listSimulationExerciseGaps` (title, caller name, an acceptable resolution, and a call that leaves `SIMULATION_MIN_READING_MINUTES` to read). Publishing refuses on the first gap (`findRoleAssessmentPublishBlocker`, as `RoleAssessmentNotActiveError`), and issuing refuses again through `assertSimulationExercisesIssuable` (`SimulationScenarioIncompleteError`).
+- **Saving goes through the existing content path**, not a new `updateRoleAssessmentExercises` action. `exercises` rides along with the brief draft through autosave, `updateRoleAssessmentContent` (which bumps `version` once issued) and `publishRoleAssessment`. The services live in `src/server/services/roles/`, not `role-assessments/`.
+- **Voices are provisional**, pending 01's shortlist. There are six, stored under our own names and mapped in `SIMULATION_VOICE_PROVIDER_NAMES`:
+
+  | Our name | Gemini voice |
+  |---|---|
+  | `firm_female` | Kore |
+  | `bright_female` | Aoede |
+  | `young_female` | Leda |
+  | `calm_male` | Charon |
+  | `excitable_male` | Fenrir |
+  | `firm_male` | Orus |
+
+- **Samples are `.wav`**, rendered by `bun run dev:render-voice-samples` (Gemini TTS, PCM wrapped in a WAV header, so no encoder dependency).
+- **Readiness** is `assessSimulationReadiness`. Its items are title, case notes, caller name, a hidden fact, an acceptable resolution, a must-do and reading time; the gap items are the ones publishing refuses on.
+- **Policies** are edited with a generic `markdown-field.tsx`, pulled out of `brief-body-editor.tsx`. The wizard's Caller section is `simulation-caller-section.tsx` in `src/app/org/[orgSlug]/components/`, shared with the studio.
+
+
 ## Context
 
 02 lands an empty `exercises` container and a Type step. This doc defines *what the recruiter writes* into it, and gives them the screens to write it:

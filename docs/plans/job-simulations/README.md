@@ -12,9 +12,9 @@ Nobody does the obvious thing well: a customer who **reacts to what the candidat
 
 ## v1 scope — the only thing built first
 
-> A candidate opens the assessment, reads a short case brief, answers an incoming call, and talks, out loud and in real time, to an angry customer played by a voice model. The call is recorded and transcribed. The recruiter listens back, reads the transcript, and sees an evidence-cited evaluation.
+> A candidate opens the assessment, shares their screen and camera, reads a short case brief, answers an incoming call, and talks, out loud and in real time, to an angry customer played by a voice model. The screen, camera and call audio are recorded from Start to the end, and the call is transcribed. The recruiter watches it back, reads the transcript, and sees an evidence-cited evaluation.
 
-That is all v1 is. There is **no** email writing, chat queue, mock CRM, knowledge-base lookup, multi-step scenario, camera or AI interviewer in v1. The architecture leaves room for all of them ([11](11-future-exercises.md)); none is built.
+That is all v1 is. There is **no** email writing, chat queue, mock CRM, knowledge-base lookup, multi-step scenario, identity check or AI interviewer in v1. The architecture leaves room for all of them ([11](11-future-exercises.md)); none is built.
 
 The case brief is the one exception, and it is part of the call, not a second task. Without it the candidate cannot know what they are allowed to offer. It is a static read-only panel beside the call.
 
@@ -31,20 +31,21 @@ The case brief is the one exception, and it is part of the call, not a second ta
 
  Candidate browser (Next.js page)                 Hono server (Bun, long-lived)               Google
  ┌──────────────────────────────┐  wss (our      ┌───────────────────────────────┐  wss      ┌─────────────┐
- │ case brief │ call panel      │  protocol)     │ simulation-call relay         │ (API key) │ Gemini Live │
+ │ case brief │ call │ camera   │  protocol)     │ simulation-call relay         │ (API key) │ Gemini Live │
  │ mic ─► AudioWorklet 16k PCM ─┼───────────────►│  auth: signed call token      │──────────►│ gemini-3.8- │
  │ speaker ◄─ 24k PCM playback ◄┼────────────────┤  persona prompt (server-only) │◄──────────│ live        │
- │   └─► mixer ─► segmented     │  turns, state  │  writes turns + events to PG  │           └─────────────┘
- │        recorder (audio-only) │                │  enforces cap / dueAt / hangup│
+ │ mic + playback ─► call mix   │  turns, state  │  writes turns + events to PG  │           └─────────────┘
+ │ screen + mix, camera ─►      │                │  enforces cap / dueAt / hangup│
+ │   segmented recorder         │                │                               │
  └────────┬─────────────────────┘                └──────────────┬────────────────┘
-          │ signed PUT (60 s audio segments)                    │ usage → llm_usage
+          │ signed PUT (60 s screen + camera segments)          │ usage → llm_usage
           ▼                                                     ▼
    Supabase Storage  ◄── existing recording tables ──►  simulation_conversation / _turn / _event
                                                                 │  collect → evals.requested
                                                                 ▼
                                            customer_conversation eval (text judge over U: turns)
                                                                 ▼
-                                           answer board: Call card + sheet (player + synced transcript)
+                                           answer board: Call card + sheet (screen/face player + synced transcript)
 ```
 
 ## Principles
@@ -52,8 +53,8 @@ The case brief is the one exception, and it is part of the call, not a second ta
 1. **Kind is the top axis; everything code-specific hangs off `code`.** GitHub, environment, harness, head SHA, follow-up sandbox and code evals are *code-kind policy*. A simulation never touches Octokit.
 2. **Exercises are data, not tables.** A simulation's content is a versioned jsonb array of typed exercises, snapshotted at issue like follow-up questions. A new exercise type is a zod variant plus a runtime, not a migration.
 3. **The server owns the call.** Audio goes through our relay, not browser-direct to Google. The persona prompt never reaches the browser, the transcript is written by the server (so the candidate cannot forge what gets scored), and caps and deadlines are enforced where the candidate can't touch them.
-4. **The browser owns the recording.** Only the browser knows what the candidate actually *heard* (playback is buffered, and barge-in truncates it), so the mixed call audio is recorded client-side through the existing segmented recorder.
-5. **Score the words, never the voice.** The eval reads the transcript only. No accent, tone, emotion, face or fluency scoring (EU AI Act emotion ban, Illinois AI Video Interview Act and BIPA, California FEHA regulations). The persona reacts to *what is said*, not to how the candidate sounds.
+4. **The browser owns the recording.** Only the browser knows what the candidate actually *saw* and *heard* (playback is buffered, and barge-in truncates it), so the screen, the camera and the mixed call audio are recorded client-side through the existing segmented recorder, as one work-session take.
+5. **Score the words, never the voice or the face.** The eval reads the transcript only. No accent, tone, emotion, face or fluency scoring (EU AI Act emotion ban, Illinois AI Video Interview Act and BIPA, California FEHA regulations). The screen and camera are for the hiring team to watch, and are never sent to a model. The persona reacts to *what is said*, not to how the candidate sounds.
 6. **Evals are advisory.** As everywhere in Kismet: scores recommend, a person decides, no auto-reject.
 7. **Provider behind a seam.** Gemini Live first (we already hold a paid Gemini key and client). OpenAI Realtime or ElevenLabs can replace it behind the relay's provider adapter without touching the browser protocol.
 
@@ -68,10 +69,10 @@ The case brief is the one exception, and it is part of the call, not a second ta
 | [05 — Persona prompt](05-persona-prompt.md) | The pure compiler that turns an exercise into a persona prompt, the fixed guardrails, and the persona's tools (`end_call`, `set_mood`). |
 | [06 — Conversation runtime](06-conversation-runtime.md) | The Hono relay, the browser↔relay protocol, the Gemini Live adapter, session management (resumption, caps, hang-up), persistence of conversations, turns and events, usage, and the client audio engine. Wires 04's workspace to a real call and adds the recruiter's Test call. |
 | [07 — Consent and safeguards](07-consent-and-safeguards.md) | The disclosure and consent copy (04 renders it), the data flow to Google, accommodations, what we refuse to infer, retention, and abuse and cost caps. Holds the legal review. |
-| [08 — Call recording](08-call-recording.md) | An audio-only mode for the segmented recorder, mic + persona mixing, the `audio` stream, the work-bar indicator, the finalize trigger, and audio playback. |
+| [08 — Call audio in the recording](08-call-recording.md) | Wiring the caller's playback into the screen recording's audio mix, and the simulation markers on the player's timeline. The screen + camera recording itself shipped with 04. |
 | [09 — Recruiter review](09-recruiter-review.md) | The answer board for a simulation: the Call card, and a sheet with the player and a synced transcript, plus lists, cards and the person page. Turns the kind on in production. |
 | [10 — Call evaluation](10-call-evaluation.md) | Making the eval pipeline kind-aware, plus the `customer_conversation` eval: dimensions, must-do checks, `U:` evidence keys, eligibility, call metrics and calibration. |
-| [11 — Future exercises](11-future-exercises.md) | Not built. How chat, email, ticket queue/mock helpdesk, multi-exercise sequences, the AI interviewer, camera/identity and grounded scenarios plug in. |
+| [11 — Future exercises](11-future-exercises.md) | Not built. How chat, email, ticket queue/mock helpdesk, multi-exercise sequences, the AI interviewer, identity checks and grounded scenarios plug in. |
 
 ### Build order
 
@@ -89,11 +90,13 @@ Suggested PR grouping:
 | 1 | 01 + 02 | Voice lab, the kind axis |
 | 2 | 03 + 04 | All the authoring and candidate UI, demo route, consent copy |
 | 3 | 05 + 06 | Real calls, the Test call |
-| 4 | 07 + 08 | Safeguards, retention, audio recording |
+| 4 | 07 + 08 | Safeguards, retention, the caller's voice in the recording |
 | 5 | 09 | Recruiter review; the kind goes live |
 | 6 | 10 | The call eval |
 
 Where a doc and this README disagree, the doc wins.
+
+**Status.** PR1 landed only 02's schema and migration; 01 (the voice lab) is not built. PR2 recovered the rest of 02 and shipped 03 and 04, including the screen + camera recording from Start (08's *As built* lists what that took from 08). Each of those docs opens with an *As built* section listing where the build differs from its design. The persona voices are **provisional** Gemini voices, pending 01's shortlist.
 
 ## Decisions
 
@@ -105,7 +108,7 @@ Where a doc and this README disagree, the doc wins.
 | **Relay** the call through the Hono server (a WebSocket, as the copilot does), not browser-direct with an ephemeral Gemini token | Proposed; 01 confirms latency is acceptable |
 | **Gemini Live `gemini-3.8-live`** is the first voice provider, behind a provider adapter | Proposed; 01 decides |
 | The server writes the transcript (from Gemini's input and output transcription). The browser records the mixed audio | Proposed |
-| Record **audio only** for v1: no screen and no camera | Proposed |
+| Record the **entire screen, the camera and the mixed call audio** from Start to collection, as the work-session take. The camera and screen are for human review only | Built (PR 2); the caller's voice lands with 06/08 |
 | One call per exercise. A dropped connection resumes the *same* call; hanging up ends it, and there is no redial | Proposed |
 | Ending the call collects the assessment. There is no separate Submit | Proposed |
 | New eval `customer_conversation`, which reads the transcript only. Must-do checks are scored alongside the dimensions | Proposed |
@@ -120,6 +123,7 @@ Where a doc and this README disagree, the doc wins.
 - What gets scored is the server-written transcript. Anything the browser sends about the conversation is advisory.
 - Every simulation attempt pins its scenario at issue. Editing the scenario later never changes a call already sent.
 - No candidate audio is used to infer emotion, personality, accent or identity.
+- Camera and screen footage is never sent to any model. It is watched only by the hiring team.
 
 ## Open questions
 
@@ -130,7 +134,7 @@ Where a doc and this README disagree, the doc wins.
 
 ## Not in this series
 
-Chat, email reply, ticket queue / mock helpdesk, multi-exercise sequences, the AI interviewer, camera/identity, multilingual, AI-drafted scenarios and a scenario library. [11](11-future-exercises.md) sketches each against the seams v1 leaves. Real telephony (PSTN, Twilio, SendBlue) is not planned: the call lives in the browser.
+Chat, email reply, ticket queue / mock helpdesk, multi-exercise sequences, the AI interviewer, identity checks, multilingual, AI-drafted scenarios and a scenario library. [11](11-future-exercises.md) sketches each against the seams v1 leaves. Real telephony (PSTN, Twilio, SendBlue) is not planned: the call lives in the browser.
 
 ## Glossary
 

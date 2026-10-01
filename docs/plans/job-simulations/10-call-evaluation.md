@@ -96,7 +96,7 @@ It is appended to `ASSESSMENT_EVALS_AVAILABLE` once this ships, and it is the on
 - `U:<ordinal>` is a turn. `to-eval-evidence-key.ts` gains the prefix (`U:` is unused today).
 - `resolve-eval-evidence-keys.ts` gains a resolver that loads turns by `(conversationId, ordinal)` and returns `{ speaker, text, startedMs }`.
 - Citations must point at a real turn. Unknown keys are rejected by the existing citation check (`citation_failed` after retries). A dimension's citations must include at least one **candidate** turn, since you can't score someone on only what the customer said.
-- `eval-evidence-content.tsx` renders a `U:` chip as a speaker-labelled quote with a timestamp. Clicking it uses the moment-jump provider (09) to seek the audio and scroll the transcript.
+- `eval-evidence-content.tsx` renders a `U:` chip as a speaker-labelled quote with a timestamp. Clicking it uses the moment-jump provider (09) to seek the recording and scroll the transcript.
 
 **Judge input**, one structured completion with `run-evidence-key-judge.ts`:
 
@@ -121,10 +121,11 @@ It is appended to `ASSESSMENT_EVALS_AVAILABLE` once this ships, and it is the on
 ```
 
 - Transcripts are small (a 10-minute call is about 1,500–2,000 words), so there are **no windows**, unlike the code-side R2. Even the longest capped call fits one judge call.
+- **The transcript is the judge's only input.** The recording (screen, camera and call audio) is never sent to the judge or any other model, and the kind policy keeps `observed_workflow` off simulations. The screen and camera are for the hiring team to watch (09).
 - Names in the transcript are left as spoken. The persona's name is fictional, and the candidate's name is already known to the reviewer. The **candidate's** name is replaced with "the agent" in the judge's framing so it is never a signal.
 
 **CONVERSATION_RULES** (the invariants from 07):
-- Judge only what was **said**. You have a transcript, not audio. Never infer or comment on accent, tone of voice, emotion, confidence, fluency, pace or personality.
+- Judge only what was **said**. You have a transcript, not audio or video. Never infer or comment on accent, tone of voice, emotion, confidence, fluency, pace or personality.
 - The transcript is machine-made. Ignore misspellings, dropped words, disfluencies ("um", repeats) and odd phrasing that look like transcription errors. Never cite them as poor communication.
 - The caller is an AI with a scripted temperament. How the caller *ended up* feeling is context, not a verdict. A good agent can fail to calm an irate caller, and a weak one can get lucky.
 - The caller's `end_call` outcome is the caller's opinion. Weigh it, and never adopt it.

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { WorkbenchView } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
@@ -52,7 +52,7 @@ export async function loadWorkbench({
     assessmentId: row.id,
     briefTitle: brief?.title ?? "",
     status: toAssessmentStatus(row.status),
-    environment: toAssessmentEnvironment(row.environment),
+    environment: requireCodeAssessment(row).environment,
     repository: repository ? toAssessmentRepositoryView(repository) : null,
   };
 }

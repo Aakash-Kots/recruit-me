@@ -1,3 +1,4 @@
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
@@ -39,7 +40,9 @@ export function describeAssessmentSettings(
     settings.screenRecordingRequired
       ? ["screen + audio recorded"]
       : []),
-    ASSESSMENT_ENVIRONMENT_LABELS[settings.environment],
+    settings.environment === null
+      ? ASSESSMENT_KIND_POLICIES[settings.kind].label
+      : ASSESSMENT_ENVIRONMENT_LABELS[settings.environment],
     ...(settings.aiKeyProviders.length > 0 && settings.aiBudgetUsd !== null
       ? [`${formatUsd(settings.aiBudgetUsd)} AI key`]
       : []),

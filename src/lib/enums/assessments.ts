@@ -103,6 +103,13 @@ export enum AssessmentDisclosureVersion {
   V8 = 8,
 }
 
+// Mirrors the `assessment_kind` pgEnum in schema.ts.
+/** What an assessment is: a repo the candidate codes in, or a role-play inside Kismet. */
+export enum AssessmentKind {
+  Code = "code",
+  Simulation = "simulation",
+}
+
 // Mirrors the `assessment_environment` pgEnum in schema.ts.
 /** Where a candidate does the work: their own machine, a browser sandbox, or their own instrumented harness. */
 export enum AssessmentEnvironment {
@@ -122,6 +129,8 @@ export enum AssessmentFormat {
 /** The screens of the assessment setup flow; each mode walks its own ordered subset. */
 export enum AssessmentSetupStep {
   Name = "name",
+  Type = "type",
+  Scenario = "scenario",
   Format = "format",
   Timing = "timing",
   Environment = "environment",

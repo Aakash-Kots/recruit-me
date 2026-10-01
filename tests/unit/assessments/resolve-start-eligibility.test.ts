@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  AssessmentKind,
   AssessmentRepositoryStatus,
   AssessmentStartEligibility,
   AssessmentStatus,
@@ -21,6 +22,7 @@ describe("resolveStartEligibility", () => {
   test("a ready row with an accepted invite inside its window is eligible", () => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
@@ -38,6 +40,7 @@ describe("resolveStartEligibility", () => {
   ])("a %s row is not ready", (status) => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
@@ -51,6 +54,7 @@ describe("resolveStartEligibility", () => {
   test("the window is closed exactly at startBy", () => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
@@ -64,6 +68,7 @@ describe("resolveStartEligibility", () => {
   test("a closed window wins over a pending invite", () => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.Provisioned,
@@ -79,6 +84,7 @@ describe("resolveStartEligibility", () => {
     (repositoryStatus) => {
       expect(
         resolveStartEligibility({
+          kind: AssessmentKind.Code,
           status: AssessmentStatus.Ready,
           startBy: START_BY,
           repositoryStatus,
@@ -93,6 +99,7 @@ describe("resolveStartEligibility", () => {
   test("a row with no startBy never closes", () => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status: AssessmentStatus.Ready,
         startBy: null,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
@@ -106,6 +113,7 @@ describe("resolveStartEligibility", () => {
   test("a recording row with no live take is not startable", () => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
@@ -119,6 +127,7 @@ describe("resolveStartEligibility", () => {
   test("a recording row with a live take is eligible", () => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status: AssessmentStatus.Ready,
         startBy: START_BY,
         repositoryStatus: AssessmentRepositoryStatus.CollaboratorAccepted,
@@ -154,6 +163,7 @@ describe("resolveStartEligibility", () => {
   ])("$name wins over a recording that is not live", ({ status, repositoryStatus, now, expected }) => {
     expect(
       resolveStartEligibility({
+        kind: AssessmentKind.Code,
         status,
         startBy: START_BY,
         repositoryStatus,
@@ -162,5 +172,19 @@ describe("resolveStartEligibility", () => {
         now,
       }),
     ).toBe(expected);
+  });
+
+  test("a job simulation needs no repository to start", () => {
+    expect(
+      resolveStartEligibility({
+        kind: AssessmentKind.Simulation,
+        status: AssessmentStatus.Ready,
+        startBy: START_BY,
+        repositoryStatus: null,
+        isRecordingRequired: false,
+        isRecordingLive: false,
+        now: BEFORE_START_BY,
+      }),
+    ).toBe(AssessmentStartEligibility.Eligible);
   });
 });

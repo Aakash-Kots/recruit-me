@@ -3,9 +3,10 @@ import {
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
 } from "@/lib/constants/inngest-events";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentKind, AssessmentStatus } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { buildFollowUpClosedEventId } from "@/lib/helpers/assessment-follow-ups/build-follow-up-closed-event-id";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { closeOpenFollowUp } from "@/server/services/assessment-follow-ups/close-open-follow-up";
@@ -37,7 +38,8 @@ type CancelledAssessmentEffects = {
 // Cancellable from any non-terminal state; the transition gate refuses a
 // terminal one. A cancel once the candidate is a collaborator must also freeze the
 // repository, so they cannot push, or press Start, after the company has withdrawn.
-// A submitted attempt's open follow-up closes with it.
+// A job simulation has no repository to freeze. A submitted attempt's open
+// follow-up closes with it.
 /** Cancel an assessment, freezing its repository if the candidate had access. */
 export async function cancelAssessment({
   organizationId,
@@ -71,8 +73,9 @@ export async function cancelAssessment({
 
       return {
         hadRepositoryAccess:
-          from === AssessmentStatus.InProgress ||
-          from === AssessmentStatus.Ready,
+          toAssessmentKindFields(locked).kind === AssessmentKind.Code &&
+          (from === AssessmentStatus.InProgress ||
+            from === AssessmentStatus.Ready),
         closedFollowUp: await closeOpenFollowUp({
           assessmentId,
           database: transaction,

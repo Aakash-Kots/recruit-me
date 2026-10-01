@@ -16,7 +16,12 @@ import {
   ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
   ASSESSMENT_TIMED_TIME_LIMIT_PRESETS,
 } from "@/lib/constants/assessments";
-import { AssessmentFormat } from "@/lib/enums/assessments";
+import {
+  SIMULATION_TIME_LIMIT_MAX_MINUTES,
+  SIMULATION_TIME_LIMIT_MIN_MINUTES,
+  SIMULATION_TIME_LIMIT_PRESETS_MINUTES,
+} from "@/lib/constants/simulations";
+import { AssessmentFormat, AssessmentKind } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
@@ -95,6 +100,23 @@ function ScreenRecordingSwitch({ value, onChange }: AssessmentTimingFieldsProps)
 
 // Leaving the start window empty means the invitation's own expiry, so that is
 // offered as the first choice rather than as a blank input.
+function StartWindowField({ value, onChange }: AssessmentTimingFieldsProps) {
+  return (
+    <PresetNumberField
+      label="How soon must they start?"
+      hint={null}
+      presets={ASSESSMENT_START_WINDOW_HOURS_PRESETS}
+      formatPreset={describeStartWindow}
+      unsetLabel="Before the invite expires"
+      unit="hours"
+      min={ASSESSMENT_MIN_START_WINDOW_HOURS}
+      max={ASSESSMENT_MAX_START_WINDOW_HOURS}
+      value={value.startWindowHours}
+      onChange={(startWindowHours) => onChange({ ...value, startWindowHours })}
+    />
+  );
+}
+
 function TimedFields({ value, onChange }: AssessmentTimingFieldsProps) {
   return (
     <>
@@ -112,19 +134,29 @@ function TimedFields({ value, onChange }: AssessmentTimingFieldsProps) {
         value={value.timeLimitMinutes}
         onChange={(timeLimitMinutes) => onChange({ ...value, timeLimitMinutes })}
       />
-      <PresetNumberField
-        label="How soon must they start?"
-        hint={null}
-        presets={ASSESSMENT_START_WINDOW_HOURS_PRESETS}
-        formatPreset={describeStartWindow}
-        unsetLabel="Before the invite expires"
-        unit="hours"
-        min={ASSESSMENT_MIN_START_WINDOW_HOURS}
-        max={ASSESSMENT_MAX_START_WINDOW_HOURS}
-        value={value.startWindowHours}
-        onChange={(startWindowHours) => onChange({ ...value, startWindowHours })}
-      />
+      <StartWindowField value={value} onChange={onChange} />
       <ScreenRecordingSwitch value={value} onChange={onChange} />
+    </>
+  );
+}
+
+// The call itself is recorded, so there is no screen recording switch.
+function SimulationFields({ value, onChange }: AssessmentTimingFieldsProps) {
+  return (
+    <>
+      <PresetNumberField
+        label="How long do they get?"
+        hint="Reading the case notes and the call both count. The clock can't be paused."
+        presets={SIMULATION_TIME_LIMIT_PRESETS_MINUTES}
+        formatPreset={(minutes) => `${minutes} min`}
+        unsetLabel={null}
+        unit="min"
+        min={SIMULATION_TIME_LIMIT_MIN_MINUTES}
+        max={SIMULATION_TIME_LIMIT_MAX_MINUTES}
+        value={value.timeLimitMinutes}
+        onChange={(timeLimitMinutes) => onChange({ ...value, timeLimitMinutes })}
+      />
+      <StartWindowField value={value} onChange={onChange} />
     </>
   );
 }
@@ -133,11 +165,13 @@ function TimedFields({ value, onChange }: AssessmentTimingFieldsProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-/** The timing questions for the draft's format, each a row of presets with a Custom escape. */
+/** The timing questions for the draft's kind and format, each a row of presets with a Custom escape. */
 export function AssessmentTimingFields({ value, onChange }: AssessmentTimingFieldsProps) {
   return (
     <div className="flex flex-col gap-5">
-      {value.format === AssessmentFormat.Timed ? (
+      {value.kind === AssessmentKind.Simulation ? (
+        <SimulationFields value={value} onChange={onChange} />
+      ) : value.format === AssessmentFormat.Timed ? (
         <TimedFields value={value} onChange={onChange} />
       ) : (
         <TakeHomeFields value={value} onChange={onChange} />

@@ -1,16 +1,14 @@
-import { addMilliseconds } from "date-fns";
-import { ASSESSMENT_RECORDING_UPLOAD_GRACE_MS } from "@/lib/constants/assessment-recordings";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
-  INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
   INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
 import {
   type AssessmentCollectionReason,
   type AssessmentEnvironment,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
@@ -20,17 +18,20 @@ import {
 } from "@/lib/errors/assessments";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
 import type { SubmittedAssessment } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import type { AssessmentFollowUp } from "@/server/db/types";
+import type { Assessment, AssessmentFollowUp } from "@/server/db/types";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
 import { findFollowUpByAssessmentId } from "@/server/services/assessment-follow-ups/helpers";
 import { openFollowUp } from "@/server/services/assessment-follow-ups/open-follow-up";
+import { collectSimulationAssessment } from "@/server/services/assessments/collect-simulation-assessment";
 import {
+  buildRecordingFinalizeEvent,
   findAssessmentById,
   findAssessmentGithubContext,
 } from "@/server/services/assessments/helpers";
@@ -58,6 +59,14 @@ type BuildCollectionEventsInput = {
 };
 
 type CollectionEvents = Parameters<typeof inngest.send>[0];
+
+type CollectCodeAssessmentInput = {
+  assessmentId: string;
+  found: Assessment;
+  environment: AssessmentEnvironment;
+  reason: AssessmentCollectionReason;
+  database: DbOrTransaction;
+};
 
 type SettleLostCollectionInput = {
   assessmentId: string;
@@ -133,19 +142,7 @@ function buildCollectionEvents({
         ]
       : []),
     ...(screenRecordingRequired
-      ? [
-          {
-            id: `assessment-recording-finalize-${assessmentId}`,
-            name: INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE as typeof INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
-            data: {
-              assessmentId,
-              finalizeAt: addMilliseconds(
-                submittedAt,
-                ASSESSMENT_RECORDING_UPLOAD_GRACE_MS,
-              ).toISOString(),
-            },
-          },
-        ]
+      ? [buildRecordingFinalizeEvent({ assessmentId, submittedAt })]
       : []),
   ];
 }
@@ -172,7 +169,7 @@ async function settleLostCollection({
     buildCollectionEvents({
       assessmentId,
       submissionHeadSha: current.submissionHeadSha,
-      environment: toAssessmentEnvironment(current.environment),
+      environment: requireCodeAssessment(current).environment,
       followUp,
       screenRecordingRequired: current.screenRecordingRequired,
       submittedAt: current.submittedAt,
@@ -186,23 +183,18 @@ async function settleLostCollection({
   };
 }
 
-// /////////////////////////////////////////////
-/* Service */
-// /////////////////////////////////////////////
-
-// Not scoped to a user: the candidate's submit and the deadline job each
-// authorise before calling. The head is read from GitHub before the transition,
-// never trusted from a client, so a failed read leaves the row in progress to
-// retry; the guarded transition decides a race between the two callers, and the
-// follow-up opens in the same transaction so a submission never lacks one.
-/** Collect an in-progress assessment: record its head, move it to submitted, and send the follow-ups. */
-export async function collectAssessment({
+// The head is read from GitHub before the transition, never trusted from a
+// client, so a failed read leaves the row in progress to retry; the guarded
+// transition decides a race between the two callers, and the follow-up opens in
+// the same transaction so a submission never lacks one.
+/** Collect an in-progress coding task: record its head, move it to submitted, and send the follow-ups. */
+async function collectCodeAssessment({
   assessmentId,
+  found,
+  environment,
   reason,
-  database = db,
-}: CollectAssessmentInput): Promise<SubmittedAssessment> {
-  const found = await findAssessmentById({ assessmentId, database });
-  if (!found) throw new AssessmentNotFoundError();
+  database,
+}: CollectCodeAssessmentInput): Promise<SubmittedAssessment> {
   if (toAssessmentStatus(found.status) !== AssessmentStatus.InProgress) {
     return settleLostCollection({ assessmentId, database });
   }
@@ -263,7 +255,7 @@ export async function collectAssessment({
     buildCollectionEvents({
       assessmentId,
       submissionHeadSha,
-      environment: toAssessmentEnvironment(found.environment),
+      environment,
       followUp,
       screenRecordingRequired: found.screenRecordingRequired,
       submittedAt,
@@ -271,4 +263,42 @@ export async function collectAssessment({
   );
 
   return { submittedAt, submissionHeadSha, collectionReason: reason };
+}
+
+// /////////////////////////////////////////////
+/* Service */
+// /////////////////////////////////////////////
+
+// Not scoped to a user: the candidate's submit and the deadline job each
+// authorise before calling, and both reach every kind through this one switch.
+/** Collect an in-progress assessment by its kind's path, moving it to submitted. */
+export async function collectAssessment({
+  assessmentId,
+  reason,
+  database = db,
+}: CollectAssessmentInput): Promise<SubmittedAssessment> {
+  const found = await findAssessmentById({ assessmentId, database });
+  if (!found) throw new AssessmentNotFoundError();
+  const kindFields = toAssessmentKindFields(found);
+  switch (kindFields.kind) {
+    case AssessmentKind.Code:
+      return collectCodeAssessment({
+        assessmentId,
+        found,
+        environment: kindFields.environment,
+        reason,
+        database,
+      });
+    case AssessmentKind.Simulation:
+      return collectSimulationAssessment({
+        assessmentId,
+        found,
+        reason,
+        database,
+      });
+    default: {
+      const unhandled: never = kindFields;
+      throw new Error(`Unhandled assessment kind: ${JSON.stringify(unhandled)}`);
+    }
+  }
 }

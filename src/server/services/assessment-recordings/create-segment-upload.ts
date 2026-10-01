@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import {
   ASSESSMENT_RECORDING_CONTAINER_EXTENSIONS,
   ASSESSMENT_RECORDING_MAX_SEGMENTS_PER_STREAM,
@@ -7,11 +8,13 @@ import {
   ASSESSMENT_RECORDING_SEGMENT_SLACK_MS,
 } from "@/lib/constants/assessment-recordings";
 import {
+  AssessmentRecordingKind,
   AssessmentRecordingSegmentStatus,
   type AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentRecordingSegmentRejectedError } from "@/lib/errors/assessment-recordings";
 import { toAssessmentRecordingKind } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toBaseMimeType } from "@/lib/helpers/common/to-base-mime-type";
 import type { RecordingSegmentUploadTicket } from "@/lib/types/assessment-recordings";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -48,7 +51,8 @@ type CreateSegmentUploadInput = {
 
 // An ended take still accepts segments while the window is open: the final
 // rotation flushes after the take ends. A retry of a pending ordinal refreshes
-// its row and URL; an ordinal already verified is never overwritten.
+// its row and URL; an ordinal already verified is never overwritten. A
+// work-session take only stores the streams its assessment kind records.
 /** Validate one finished segment and mint the URL its bytes are PUT to. */
 export async function createSegmentUpload({
   userId,
@@ -69,17 +73,22 @@ export async function createSegmentUpload({
     recordingId,
     database,
   });
+  const recordingKind = toAssessmentRecordingKind(owned.recording.kind);
   await assertRecordingUploadWindow({
     assessment: owned.assessment,
-    kind: toAssessmentRecordingKind(owned.recording.kind),
+    kind: recordingKind,
     now,
     database,
   });
 
+  const { workSessionStreams } =
+    ASSESSMENT_KIND_POLICIES[toAssessmentKindFields(owned.assessment).kind];
   const extension =
     ASSESSMENT_RECORDING_CONTAINER_EXTENSIONS[toBaseMimeType(mimeType)];
   const durationMs = endedAt.getTime() - startedAt.getTime();
   if (
+    (recordingKind === AssessmentRecordingKind.WorkSession &&
+      !workSessionStreams.includes(stream)) ||
     extension === undefined ||
     byteSize > ASSESSMENT_RECORDING_SEGMENT_MAX_BYTES ||
     ordinal >= ASSESSMENT_RECORDING_MAX_SEGMENTS_PER_STREAM ||

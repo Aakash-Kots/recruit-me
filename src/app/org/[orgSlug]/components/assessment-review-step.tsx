@@ -9,7 +9,7 @@ import {
 import { ASSESSMENT_SETUP_STEP_LABELS } from "@/lib/constants/assessments";
 import { AssessmentSetupStep } from "@/lib/enums/assessments";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
-import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
 import { Button } from "@/shadcn-components/button";
 import { ListBox, ListBoxRows } from "@/shared-components/list-box";
 
@@ -22,6 +22,7 @@ type AssessmentReviewStepProps = {
   steps: readonly AssessmentSetupStep[];
   settings: RoleAssessmentSettings;
   title: string;
+  exercise: VoiceCallExercise | null;
   onEdit: (step: AssessmentSetupStep) => void;
 };
 
@@ -35,6 +36,7 @@ type ReviewRowValueProps = {
   step: AssessmentSetupStep;
   settings: RoleAssessmentSettings;
   title: string;
+  exercise: VoiceCallExercise | null;
 };
 
 // /////////////////////////////////////////////
@@ -65,7 +67,7 @@ function ReviewRow({ step, children, onEdit }: ReviewRowProps) {
 
 // Evals and the follow-up are spelt out in full here, where the stepper's hover
 // hint only has room for a count.
-function ReviewRowValue({ step, settings, title }: ReviewRowValueProps) {
+function ReviewRowValue({ step, settings, title, exercise }: ReviewRowValueProps) {
   if (step === AssessmentSetupStep.Evals) {
     const enabledEvals = ASSESSMENT_EVALS_AVAILABLE.filter((entry) =>
       settings.enabledEvals.includes(entry),
@@ -75,7 +77,7 @@ function ReviewRowValue({ step, settings, title }: ReviewRowValueProps) {
       : enabledEvals.map((entry) => ASSESSMENT_EVAL_CATALOG[entry].label).join(" · ");
   }
 
-  const summary = describeAssessmentSetupStep({ step, settings, title });
+  const summary = describeAssessmentSetupStep({ step, settings, title, exercise });
   if (step !== AssessmentSetupStep.FollowUp || !settings.followUp.enabled) return summary;
 
   return (
@@ -98,13 +100,19 @@ function ReviewRowValue({ step, settings, title }: ReviewRowValueProps) {
 // /////////////////////////////////////////////
 
 /** The last step of assessment setup: every earlier choice in one list, each with a way back to change it. */
-export function AssessmentReviewStep({ steps, settings, title, onEdit }: AssessmentReviewStepProps) {
+export function AssessmentReviewStep({
+  steps,
+  settings,
+  title,
+  exercise,
+  onEdit,
+}: AssessmentReviewStepProps) {
   return (
     <ListBox>
       <ListBoxRows>
         {steps.map((step) => (
           <ReviewRow key={step} step={step} onEdit={onEdit}>
-            <ReviewRowValue step={step} settings={settings} title={title} />
+            <ReviewRowValue step={step} settings={settings} title={title} exercise={exercise} />
           </ReviewRow>
         ))}
       </ListBoxRows>

@@ -108,6 +108,7 @@ function briefDatabase() {
             startedAt: new Date("2026-09-30T10:00:00Z"),
             submittedAt: new Date("2026-09-30T11:30:00Z"),
             collectionReason: "time_expired",
+            kind: "code",
             environment: "local",
             aiKeyProviders: ["anthropic"],
           },

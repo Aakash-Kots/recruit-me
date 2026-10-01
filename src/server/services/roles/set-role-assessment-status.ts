@@ -9,6 +9,7 @@ import { roleAssessment } from "@/server/db/schema";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
 import {
   findRoleAssessmentForOrganization,
+  findRoleAssessmentPublishBlocker,
   lockRoleAssessmentForOrganization,
   lockRoleForOrganization,
   nextRoleAssessmentPosition,
@@ -36,7 +37,7 @@ type SetRoleAssessmentStatusServiceInput = {
 // The template repository is not re-checked here, since provisioning has to
 // re-check it anyway. Archiving leaves the role's order and restoring rejoins
 // it at the end.
-/** Publish, un-publish, archive or restore a role assessment, refusing to publish an empty one. */
+/** Publish, un-publish, archive or restore a role assessment, refusing to publish one a candidate couldn't take. */
 export async function setRoleAssessmentStatus({
   organizationId,
   actorUserId,
@@ -70,9 +71,11 @@ export async function setRoleAssessmentStatus({
     });
     if (!locked) throw new RoleAssessmentNotFoundError();
 
-    if (status === RoleAssessmentStatus.Active && locked.body.trim() === "") {
-      throw new RoleAssessmentNotActiveError("Write the brief before making it active");
-    }
+    const publishBlocker =
+      status === RoleAssessmentStatus.Active
+        ? findRoleAssessmentPublishBlocker(locked)
+        : null;
+    if (publishBlocker !== null) throw new RoleAssessmentNotActiveError(publishBlocker);
 
     const wasArchived = locked.status === RoleAssessmentStatus.Archived;
     const isArchived = status === RoleAssessmentStatus.Archived;

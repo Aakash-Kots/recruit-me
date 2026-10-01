@@ -1,6 +1,8 @@
 import { AssessmentListTiming } from "@/app/org/[orgSlug]/assessments/components/assessment-list-timing";
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import {
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
   DashboardAudience,
 } from "@/lib/enums/assessments";
@@ -25,6 +27,7 @@ type AssessmentListCardProps = {
 /* Component */
 // /////////////////////////////////////////////
 
+// Coding tasks are the default, so only a simulation names its kind.
 /** One issued assessment as a card linking to it: the candidate, the brief and due date, and where it stands. */
 export function AssessmentListCard({
   orgSlug,
@@ -58,8 +61,15 @@ export function AssessmentListCard({
       {hasBriefTitle ? (
         <span className="truncate text-sm">{assessment.briefTitle}</span>
       ) : null}
+      {assessment.kind === AssessmentKind.Simulation ? (
+        <span className="text-muted-foreground text-xs">
+          {ASSESSMENT_KIND_POLICIES[assessment.kind].label}
+        </span>
+      ) : null}
       {deadline === null ? null : (
-        <span className="text-muted-foreground font-mono text-xs">{deadline}</span>
+        <span className="text-muted-foreground font-mono text-xs">
+          {deadline}
+        </span>
       )}
       {isTimed ? <AssessmentListTiming assessment={assessment} /> : null}
     </AssessmentCard>

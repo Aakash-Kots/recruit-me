@@ -1,5 +1,8 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -18,6 +21,7 @@ type AddRoleAssessmentServiceInput = {
   roleId: string;
   title: string;
   settings: RoleAssessmentSettings;
+  exercises: SimulationExercise[] | null;
   database?: DbOrTransaction;
 };
 
@@ -35,6 +39,7 @@ export async function addRoleAssessment({
   roleId,
   title,
   settings,
+  exercises,
   database = db,
 }: AddRoleAssessmentServiceInput): Promise<RoleAssessmentSummary> {
   await assertOrganizationRole({
@@ -51,6 +56,7 @@ export async function addRoleAssessment({
       roleId,
       title,
       settings,
+      exercises,
       transaction,
     });
     return toRoleAssessmentSummary(row);

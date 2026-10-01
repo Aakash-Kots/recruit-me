@@ -1,13 +1,22 @@
 import { AssessmentAcceptance } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-acceptance";
 import { AssessmentProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress";
+import { AssessmentProgressHeader } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress-header";
 import { AssessmentStartScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-start-screen";
 import { AssessmentWorkBar } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-work-bar";
+import { SimulationWorkspace } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/simulation-workspace";
+import { SubmissionReceipt } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submission-receipt";
 import type { ReactNode } from "react";
-import { AssessmentFormat, AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentFormat,
+  AssessmentKind,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import type {
   AssessmentCandidateDetail,
   AssessmentDashboard,
+  CodeAssessmentCandidateDetail,
+  SimulationAssessmentCandidateDetail,
 } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
 import { FullScreenFrame } from "@/shared-components/full-screen-frame";
@@ -24,6 +33,18 @@ type CandidateAssessmentScreenProps = {
   /** Non-null only for an own-harness assessment the candidate can connect to. */
   harnessActivity: HarnessActivity | null;
   /** The server's clock when it rendered, which a timed countdown counts against. */
+  serverNow: Date;
+};
+
+type CodeAssessmentScreenProps = Omit<
+  CandidateAssessmentScreenProps,
+  "detail"
+> & {
+  detail: CodeAssessmentCandidateDetail;
+};
+
+type SimulationAssessmentScreenProps = {
+  detail: SimulationAssessmentCandidateDetail;
   serverNow: Date;
 };
 
@@ -64,19 +85,12 @@ function CandidateAssessmentFrame({
   );
 }
 
-// /////////////////////////////////////////////
-/* Component */
-// /////////////////////////////////////////////
-
-// Takes everything already read, so the dev timed-assessment demo renders the
-// same screens from fixtures that the real page renders from the database.
-/** The screen for the assessment's status. */
-export function CandidateAssessmentScreen({
+function CodeAssessmentScreen({
   detail,
   dashboard,
   harnessActivity,
   serverNow,
-}: CandidateAssessmentScreenProps) {
+}: CodeAssessmentScreenProps) {
   if (detail.status === AssessmentStatus.Invited) {
     return (
       <CandidateAssessmentFrame>
@@ -84,38 +98,39 @@ export function CandidateAssessmentScreen({
           assessmentId={detail.id}
           workspaceName={detail.workspaceName}
           briefTitle={detail.briefTitle}
-          expectedHours={detail.expectedHours}
-          deadlineDays={detail.deadlineDays}
-          timedFormat={
-            detail.format === AssessmentFormat.Timed &&
-            detail.timeLimitMinutes !== null
-              ? {
-                  timeLimitMinutes: detail.timeLimitMinutes,
-                  startWindowHours: detail.startWindowHours,
-                }
-              : null
-          }
           invitationExpiresAt={detail.invitationExpiresAt}
-          dueAt={detail.dueAt}
           displayTimeZone={detail.displayTimeZone}
-          hasLinkedGithub={detail.hasLinkedGithub}
-          environment={detail.environment}
-          aiKeyProviders={detail.aiKeyProviders}
-          briefBody={
-            detail.briefBody.trim() === "" ? null : (
-              <MarkdownContent content={detail.briefBody} />
-            )
-          }
-          disclosure={detail.disclosure}
-          recordingConsent={detail.recordingConsent}
-          followUp={
-            detail.pinnedFollowUp === null || detail.followUpDisclosure === null
-              ? null
-              : {
-                  pinnedFollowUp: detail.pinnedFollowUp,
-                  disclosure: detail.followUpDisclosure,
-                }
-          }
+          terms={{
+            kind: AssessmentKind.Code,
+            expectedHours: detail.expectedHours,
+            deadlineDays: detail.deadlineDays,
+            timedFormat:
+              detail.format === AssessmentFormat.Timed &&
+              detail.timeLimitMinutes !== null
+                ? {
+                    timeLimitMinutes: detail.timeLimitMinutes,
+                    startWindowHours: detail.startWindowHours,
+                  }
+                : null,
+            dueAt: detail.dueAt,
+            hasLinkedGithub: detail.hasLinkedGithub,
+            environment: detail.environment,
+            aiKeyProviders: detail.aiKeyProviders,
+            briefBody:
+              detail.briefBody.trim() === "" ? null : (
+                <MarkdownContent content={detail.briefBody} />
+              ),
+            disclosure: detail.disclosure,
+            recordingConsent: detail.recordingConsent,
+            followUp:
+              detail.pinnedFollowUp === null ||
+              detail.followUpDisclosure === null
+                ? null
+                : {
+                    pinnedFollowUp: detail.pinnedFollowUp,
+                    disclosure: detail.followUpDisclosure,
+                  },
+          }}
         />
       </CandidateAssessmentFrame>
     );
@@ -136,10 +151,13 @@ export function CandidateAssessmentScreen({
           timeLimitMinutes={detail.timeLimitMinutes}
           startBy={detail.startBy}
           displayTimeZone={detail.displayTimeZone}
-          environment={detail.environment}
-          aiKeyProviders={detail.aiKeyProviders}
-          repository={detail.repository}
           startEligibility={detail.startEligibility}
+          start={{
+            kind: AssessmentKind.Code,
+            environment: detail.environment,
+            aiKeyProviders: detail.aiKeyProviders,
+            repository: detail.repository,
+          }}
         />
       </CandidateAssessmentFrame>
     );
@@ -171,4 +189,143 @@ export function CandidateAssessmentScreen({
       />
     </CandidateAssessmentFrame>
   );
+}
+
+// A simulation is always timed, so the limit checks below only narrow the type.
+function SimulationAssessmentScreen({
+  detail,
+  serverNow,
+}: SimulationAssessmentScreenProps) {
+  if (
+    detail.status === AssessmentStatus.Invited &&
+    detail.timeLimitMinutes !== null
+  ) {
+    return (
+      <CandidateAssessmentFrame>
+        <AssessmentAcceptance
+          assessmentId={detail.id}
+          workspaceName={detail.workspaceName}
+          briefTitle={detail.briefTitle}
+          invitationExpiresAt={detail.invitationExpiresAt}
+          displayTimeZone={detail.displayTimeZone}
+          terms={{
+            kind: AssessmentKind.Simulation,
+            timedFormat: {
+              timeLimitMinutes: detail.timeLimitMinutes,
+              startWindowHours: detail.startWindowHours,
+            },
+            maxCallMinutes: detail.simulation.maxCallMinutes,
+            disclosure: detail.disclosure,
+            recordingConsent: detail.recordingConsent,
+          }}
+        />
+      </CandidateAssessmentFrame>
+    );
+  }
+
+  if (
+    detail.status === AssessmentStatus.Ready &&
+    detail.timeLimitMinutes !== null
+  ) {
+    return (
+      <CandidateAssessmentFrame>
+        <AssessmentStartScreen
+          assessmentId={detail.id}
+          workspaceName={detail.workspaceName}
+          briefTitle={detail.briefTitle}
+          isOverdue={detail.isOverdue}
+          timeLimitMinutes={detail.timeLimitMinutes}
+          startBy={detail.startBy}
+          displayTimeZone={detail.displayTimeZone}
+          startEligibility={detail.startEligibility}
+          start={{
+            kind: AssessmentKind.Simulation,
+            simulation: detail.simulation,
+          }}
+        />
+      </CandidateAssessmentFrame>
+    );
+  }
+
+  if (detail.status === AssessmentStatus.InProgress && detail.dueAt !== null) {
+    return (
+      <CandidateAssessmentFrame
+        headerContent={
+          <AssessmentWorkBar
+            timedDueAt={detail.dueAt}
+            serverNow={serverNow}
+            displayTimeZone={detail.displayTimeZone}
+          />
+        }
+        columnClassName="max-w-6xl"
+      >
+        <SimulationWorkspace
+          assessmentId={detail.id}
+          workspaceName={detail.workspaceName}
+          exercise={detail.simulation}
+          dueAt={detail.dueAt}
+          serverNow={serverNow}
+        />
+      </CandidateAssessmentFrame>
+    );
+  }
+
+  if (detail.submittedAt !== null) {
+    return (
+      <CandidateAssessmentFrame hasBackArrow={false}>
+        <SubmissionReceipt
+          kind={detail.kind}
+          workspaceName={detail.workspaceName}
+          briefTitle={detail.briefTitle}
+          collectionReason={detail.collectionReason}
+          submittedAt={detail.submittedAt}
+          submissionHeadSha={null}
+          displayTimeZone={detail.displayTimeZone}
+        />
+      </CandidateAssessmentFrame>
+    );
+  }
+
+  // Declined, expired and cancelled attempts have nothing left to do.
+  return (
+    <CandidateAssessmentFrame>
+      <AssessmentProgressHeader detail={detail} />
+    </CandidateAssessmentFrame>
+  );
+}
+
+// /////////////////////////////////////////////
+/* Component */
+// /////////////////////////////////////////////
+
+// Takes everything already read, so the dev demos render the same screens from
+// fixtures that the real page renders from the database.
+/** The screen for the assessment's kind and status. */
+export function CandidateAssessmentScreen({
+  detail,
+  dashboard,
+  harnessActivity,
+  serverNow,
+}: CandidateAssessmentScreenProps) {
+  switch (detail.kind) {
+    case AssessmentKind.Code:
+      return (
+        <CodeAssessmentScreen
+          detail={detail}
+          dashboard={dashboard}
+          harnessActivity={harnessActivity}
+          serverNow={serverNow}
+        />
+      );
+    case AssessmentKind.Simulation:
+      return (
+        <SimulationAssessmentScreen detail={detail} serverNow={serverNow} />
+      );
+    default: {
+      const unhandled: never = detail;
+      throw new Error(
+        `Unhandled assessment kind: ${JSON.stringify(unhandled)}`,
+      );
+    }
+  }
 }

@@ -3,6 +3,7 @@ import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentProvisioningStep,
   AssessmentSetupStep,
   AssessmentStatus,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
+import { SIMULATION_TIME_LIMIT_DEFAULT_MINUTES } from "@/lib/constants/simulations";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type {
   AssessmentProvisioningStepCopy,
@@ -175,17 +177,21 @@ export const ASSESSMENT_FOLLOW_UP_DEFAULT_SUGGESTED_MINUTES = 5;
 export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] =
   [AssessmentEnvironment.OwnHarness];
 
+/** Where a new coding assessment's candidate works until the manager picks otherwise. */
+export const ASSESSMENT_DEFAULT_ENVIRONMENT = AssessmentEnvironment.OwnHarness;
+
 // Every eval is on, including ones whose pipeline has not shipped, matching the
 // column default, so an eval that lands later runs for attempts nobody touched.
 /** How a role gives out a brief until someone chooses otherwise. */
 export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
+  kind: AssessmentKind.Code,
   format: AssessmentFormat.TakeHome,
   expectedHours: ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
   deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
   timeLimitMinutes: null,
   startWindowHours: null,
   screenRecordingRequired: true,
-  environment: AssessmentEnvironment.OwnHarness,
+  environment: ASSESSMENT_DEFAULT_ENVIRONMENT,
   enabledEvals: Object.values(AssessmentEval),
   aiKeyProviders: [],
   aiBudgetUsd: null,
@@ -196,38 +202,30 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   },
 };
 
-// The title is written in the studio alongside the brief once it exists, so
-// editing walks the settings alone.
-/** The steps of setting up a new role assessment, in order. */
-export const ASSESSMENT_CREATE_SETUP_STEPS: readonly AssessmentSetupStep[] = [
-  AssessmentSetupStep.Name,
-  AssessmentSetupStep.Format,
-  AssessmentSetupStep.Timing,
-  AssessmentSetupStep.Environment,
-  AssessmentSetupStep.Evals,
-  AssessmentSetupStep.AiKeys,
-  AssessmentSetupStep.FollowUp,
-  AssessmentSetupStep.Review,
-];
-
-/** The steps of changing how a role gives out an existing assessment, in order. */
-export const ASSESSMENT_EDIT_SETUP_STEPS: readonly AssessmentSetupStep[] = [
-  AssessmentSetupStep.Format,
-  AssessmentSetupStep.Timing,
-  AssessmentSetupStep.Environment,
-  AssessmentSetupStep.Evals,
-  AssessmentSetupStep.AiKeys,
-  AssessmentSetupStep.FollowUp,
-  AssessmentSetupStep.Review,
-];
+// Timed with no environment, recording, AI keys or follow-up: everything a
+// coding task alone has is off, matching what the service stores.
+/** How a new job simulation starts before anyone changes it. */
+export const ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS: RoleAssessmentSettings =
+  {
+    ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+    kind: AssessmentKind.Simulation,
+    format: AssessmentFormat.Timed,
+    expectedHours: 1,
+    timeLimitMinutes: SIMULATION_TIME_LIMIT_DEFAULT_MINUTES,
+    screenRecordingRequired: false,
+    environment: null,
+    enabledEvals: [],
+  };
 
 /** The short name of each setup step, as the progress stepper labels it. */
 export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
   {
     [AssessmentSetupStep.Name]: "Name",
+    [AssessmentSetupStep.Type]: "Type",
+    [AssessmentSetupStep.Scenario]: "Scenario",
     [AssessmentSetupStep.Format]: "Format",
     [AssessmentSetupStep.Timing]: "Timing",
-    [AssessmentSetupStep.Environment]: "Environment",
+    [AssessmentSetupStep.Environment]: "Env",
     [AssessmentSetupStep.Evals]: "Evals",
     [AssessmentSetupStep.AiKeys]: "AI keys",
     [AssessmentSetupStep.FollowUp]: "Follow-up",

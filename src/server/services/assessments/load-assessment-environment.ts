@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { AssessmentEnvironment } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessment } from "@/server/db/schema";
 
@@ -26,12 +26,12 @@ export async function loadAssessmentEnvironment({
   database = db,
 }: LoadAssessmentEnvironmentInput): Promise<AssessmentEnvironment> {
   const [row] = await database
-    .select({ environment: assessment.environment })
+    .select({ kind: assessment.kind, environment: assessment.environment })
     .from(assessment)
     .where(eq(assessment.id, assessmentId))
     .limit(1);
 
   if (!row) throw new AssessmentNotFoundError();
 
-  return toAssessmentEnvironment(row.environment);
+  return requireCodeAssessment(row).environment;
 }

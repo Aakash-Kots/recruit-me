@@ -9,8 +9,8 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import type {
-  AssessmentCandidateDetail,
   AssessmentDashboard,
+  CodeAssessmentCandidateDetail,
 } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -23,7 +23,7 @@ import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-
 // /////////////////////////////////////////////
 
 type AssessmentProgressProps = {
-  detail: AssessmentCandidateDetail;
+  detail: CodeAssessmentCandidateDetail;
   /** Null before any work could have been read from the repository. */
   dashboard: AssessmentDashboard | null;
   /** Non-null only for an own-harness assessment the candidate can connect to. */
@@ -33,7 +33,7 @@ type AssessmentProgressProps = {
 };
 
 type CandidateFollowUpSectionProps = {
-  detail: AssessmentCandidateDetail;
+  detail: CodeAssessmentCandidateDetail;
 };
 
 // /////////////////////////////////////////////
@@ -84,6 +84,7 @@ export function AssessmentProgress({
     return (
       <div className="flex flex-1 flex-col gap-6">
         <SubmissionReceipt
+          kind={detail.kind}
           workspaceName={detail.workspaceName}
           briefTitle={detail.briefTitle}
           collectionReason={detail.collectionReason}

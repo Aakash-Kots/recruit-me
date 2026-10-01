@@ -2,6 +2,7 @@ import type {
   RoleAssessmentStatus,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import type { ClaimVerdict } from "@/lib/enums/claims";
@@ -40,6 +41,7 @@ import type {
   AssessmentMetrics,
   AssessmentMilestones,
 } from "@/lib/types/assessments";
+import type { CandidateSimulationExercise } from "@/lib/types/simulations";
 import type {
   WorkbenchMetricsView,
   WorkbenchPromptView,
@@ -84,7 +86,6 @@ export type CopilotAccess = {
 export type CopilotAssessmentScope = {
   assessmentId: string;
   organizationId: string;
-  environment: AssessmentEnvironment;
   status: AssessmentStatus;
   disclosureVersion: AssessmentDisclosureVersion;
 };
@@ -681,6 +682,7 @@ export type CopilotRoleAssessmentRow = {
   roleId: string;
   roleName: string;
   title: string;
+  kind: AssessmentKind;
   status: RoleAssessmentStatus;
   version: number;
   stackTags: string[];
@@ -703,6 +705,8 @@ export type CopilotRoleAssessmentDetail = {
   settings: RoleAssessmentSettings;
   body: string;
   bodyTruncated: boolean;
+  /** A simulation's scenario as the candidate sees it; the caller and the scoring stay out. Null for code. */
+  exercises: CandidateSimulationExercise[] | null;
 };
 
 /** A brief body and the find-and-replace edits to apply to it in order. */
@@ -854,7 +858,9 @@ export type CopilotAssessmentRow = {
   candidateName: string;
   title: string;
   status: AssessmentStatus;
-  environment: AssessmentEnvironment;
+  kind: AssessmentKind;
+  /** Null for a job simulation, which has no coding environment. */
+  environment: AssessmentEnvironment | null;
   dueAt: string | null;
   isOverdue: boolean;
   submittedAt: string | null;

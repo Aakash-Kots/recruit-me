@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { RecordingSetupScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-setup-screen";
+import { SimulationPreflight } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/simulation-preflight";
 import { AssessmentRecordingSessionContext } from "@/hooks/use-assessment-recording-session";
 import { useRecordingInterruptionAlerts } from "@/hooks/use-recording-interruption-alerts";
 import {
@@ -9,7 +10,7 @@ import {
   RecorderStatus,
   RecordingSetupMode,
 } from "@/lib/enums/assessment-recordings";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentKind, AssessmentStatus } from "@/lib/enums/assessments";
 import { resolveRecordingResumeReason } from "@/lib/helpers/assessment-recordings/resolve-recording-resume-reason";
 import type { SegmentedRecorder } from "@/lib/types/assessment-recordings";
 import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
@@ -20,6 +21,8 @@ import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store
 
 type AssessmentRecordingHostProps = {
   assessmentId: string;
+  /** Picks the resume gate: a simulation also re-shares its camera and call audio. */
+  kind: AssessmentKind;
   status: AssessmentStatus;
   isRecordingRequired: boolean;
   /** When a running timed attempt's time is up; ignored before it starts. */
@@ -50,6 +53,7 @@ const RECORDING_STATUSES: readonly AssessmentStatus[] = [
 /** Ends the take when the attempt closes, guards leaving mid-take, and gates a lost take. */
 export function AssessmentRecordingHost({
   assessmentId,
+  kind,
   status,
   isRecordingRequired,
   dueAt,
@@ -122,7 +126,14 @@ export function AssessmentRecordingHost({
       value={isRecordingRequired ? recorder : null}
     >
       {children}
-      {resumeReason === null ? null : (
+      {resumeReason === null ? null : kind === AssessmentKind.Simulation ? (
+        <SimulationPreflight
+          mode={RecordingSetupMode.Resume}
+          reason={resumeReason}
+          dueAt={timeUpAt}
+          serverNow={serverNow}
+        />
+      ) : (
         <RecordingSetupScreen
           mode={RecordingSetupMode.Resume}
           reason={resumeReason}

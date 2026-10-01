@@ -12,6 +12,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { RoleAssessmentStatusSuffix } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-assessment-meta";
 import { usePublishRoleAssessment } from "@/hooks/use-publish-role-assessment";
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { ASSESSMENT_ENVIRONMENT_SHORT_LABELS } from "@/lib/constants/assessments";
 import {
   AssessmentFormat,
@@ -244,7 +245,9 @@ function LiveCardBody({ roleAssessment, progress, people }: LiveCardBodyProps) {
         <FormatIcon aria-hidden className="size-3.5 shrink-0" />
         {isTimed ? `${settings.timeLimitMinutes}m` : `~${settings.expectedHours}h`}
         {" · "}
-        {ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment]}
+        {settings.environment === null
+          ? ASSESSMENT_KIND_POLICIES[settings.kind].label
+          : ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment]}
       </span>
       <div className="mt-auto flex flex-col gap-3">
         <ProgressSegments progress={progress} />

@@ -1,3 +1,4 @@
+import { ASSESSMENT_DEFAULT_ENVIRONMENT } from "@/lib/constants/assessments";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 
@@ -10,6 +11,7 @@ export function toRoleAssessmentSettingsDraft(
   settings: RoleAssessmentSettings,
 ): RoleAssessmentSettingsDraft {
   return {
+    kind: settings.kind,
     format: settings.format,
     expectedHours: String(settings.expectedHours),
     deadlineDays: String(settings.deadlineDays),
@@ -18,7 +20,7 @@ export function toRoleAssessmentSettingsDraft(
     startWindowHours:
       settings.startWindowHours === null ? "" : String(settings.startWindowHours),
     screenRecordingRequired: settings.screenRecordingRequired,
-    environment: settings.environment,
+    environment: settings.environment ?? ASSESSMENT_DEFAULT_ENVIRONMENT,
     enabledEvals: settings.enabledEvals,
     aiKeyProviders: settings.aiKeyProviders,
     aiBudgetUsd: settings.aiBudgetUsd === null ? "" : String(settings.aiBudgetUsd),

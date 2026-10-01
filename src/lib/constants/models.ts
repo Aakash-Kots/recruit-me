@@ -56,6 +56,11 @@ export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 /** Watches assessment screen recordings, window by window. */
 export const MODEL_RECORDING_OBSERVATION = "gemini-3.5-flash-lite";
 
+// Called on the Gemini API directly by a dev script only: the samples are rendered
+// once into public/, never at request time.
+/** Speaks the sample line each simulation caller voice plays in the picker and the speaker check. */
+export const MODEL_SIMULATION_VOICE_SAMPLE = "gemini-3.1-flash-tts-preview";
+
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
 

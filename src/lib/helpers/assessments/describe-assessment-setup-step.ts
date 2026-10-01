@@ -1,4 +1,5 @@
 import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import {
   ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
   ASSESSMENT_FORMAT_LABELS,
@@ -9,7 +10,7 @@ import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,6 +20,8 @@ type DescribeAssessmentSetupStepInput = {
   step: AssessmentSetupStep;
   settings: RoleAssessmentSettings;
   title: string;
+  /** A simulation's exercise as picked so far; null for a coding task or before a pick. */
+  exercise: VoiceCallExercise | null;
 };
 
 // /////////////////////////////////////////////
@@ -32,18 +35,29 @@ export function describeAssessmentSetupStep({
   step,
   settings,
   title,
+  exercise,
 }: DescribeAssessmentSetupStepInput): string | null {
   switch (step) {
     case AssessmentSetupStep.Name: {
       const trimmedTitle = title.trim();
       return trimmedTitle === "" ? null : trimmedTitle;
     }
+    case AssessmentSetupStep.Type:
+      return ASSESSMENT_KIND_POLICIES[settings.kind].label;
+    case AssessmentSetupStep.Scenario: {
+      if (exercise === null) return null;
+      const callerName = exercise.persona.name.trim();
+      const scenarioTitle = exercise.title.trim() === "" ? "Blank scenario" : exercise.title.trim();
+      return callerName === "" ? scenarioTitle : `${scenarioTitle} · ${callerName} calling`;
+    }
     case AssessmentSetupStep.Format:
       return ASSESSMENT_FORMAT_LABELS[settings.format];
     case AssessmentSetupStep.Timing:
       return describeAssessmentTimeBudget(settings).join(" · ");
     case AssessmentSetupStep.Environment:
-      return ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
+      return settings.environment === null
+        ? null
+        : ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
     case AssessmentSetupStep.Evals: {
       const enabledCount = listConfigurableAssessmentEvals(settings).filter((entry) =>
         settings.enabledEvals.includes(entry),

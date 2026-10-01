@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { AssessmentCandidateSummary } from "@/lib/types/assessments";
@@ -39,7 +40,10 @@ export async function listCandidateAssessments({
     .select({
       id: assessment.id,
       status: assessment.status,
+      kind: assessment.kind,
+      environment: assessment.environment,
       format: assessment.format,
+      timeLimitMinutes: assessment.timeLimitMinutes,
       dueAt: assessment.dueAt,
       startBy: assessment.startBy,
       invitedAt: assessment.invitedAt,
@@ -64,7 +68,9 @@ export async function listCandidateAssessments({
       status,
       workspaceName: row.workspaceName,
       briefTitle: row.briefTitle,
+      kind: toAssessmentKindFields(row).kind,
       format,
+      timeLimitMinutes: row.timeLimitMinutes,
       dueAt: row.dueAt,
       startBy: row.startBy,
       // DeadlinePassed never reads the invitation, so it is not joined in.

@@ -1,6 +1,8 @@
 import { CheckCircle, Circle, PaperPlaneTilt } from "@phosphor-icons/react/ssr";
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { CANDIDATE_ASSESSMENTS_PAGE_META } from "@/lib/constants/assessments";
 import {
+  AssessmentKind,
   AssessmentListState,
   AssessmentStatus,
   DashboardAudience,
@@ -68,6 +70,13 @@ function CandidateAssessmentCard({ assessment }: CandidateAssessmentCardProps) {
       }
     >
       <span className="truncate text-sm">{assessment.workspaceName}</span>
+      {assessment.kind === AssessmentKind.Simulation &&
+      assessment.timeLimitMinutes !== null ? (
+        <span className="text-muted-foreground truncate text-xs">
+          {ASSESSMENT_KIND_POLICIES[assessment.kind].label} ·{" "}
+          {assessment.timeLimitMinutes} min
+        </span>
+      ) : null}
       {deadline === null ? null : (
         <span className="text-muted-foreground truncate font-mono text-xs">
           {deadline.label} <LocalDateTime value={deadline.value} />

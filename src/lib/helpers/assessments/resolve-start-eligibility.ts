@@ -1,4 +1,5 @@
 import {
+  AssessmentKind,
   AssessmentRepositoryStatus,
   AssessmentStartEligibility,
   AssessmentStatus,
@@ -14,6 +15,7 @@ import type { ResolveStartEligibilityInput } from "@/lib/types/assessments";
 // candidate to go accept an invite they can no longer use.
 /** Whether a candidate can press Start on a timed assessment at `now`, and if not, why. */
 export function resolveStartEligibility({
+  kind,
   status,
   startBy,
   repositoryStatus,
@@ -27,7 +29,10 @@ export function resolveStartEligibility({
   if (startBy !== null && isDeadlinePassed({ deadline: startBy, now })) {
     return AssessmentStartEligibility.StartWindowClosed;
   }
-  if (repositoryStatus !== AssessmentRepositoryStatus.CollaboratorAccepted) {
+  if (
+    kind === AssessmentKind.Code &&
+    repositoryStatus !== AssessmentRepositoryStatus.CollaboratorAccepted
+  ) {
     return AssessmentStartEligibility.AwaitingGithubInvite;
   }
   // Last, since the pre-flight only makes sense once nothing else blocks Start.

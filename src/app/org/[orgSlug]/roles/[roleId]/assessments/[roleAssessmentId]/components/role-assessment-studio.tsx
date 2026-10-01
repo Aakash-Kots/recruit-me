@@ -9,6 +9,7 @@ import {
 import { BriefPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview-dialog";
 import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
 import { RoleAssessmentStudioEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-studio-editor";
+import { SimulationPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/simulation-preview-dialog";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { useRoleAssessmentAutosave } from "@/hooks/use-role-assessment-autosave";
 import {
@@ -86,6 +87,7 @@ function toBriefEditorDraft(saved: SavedRoleAssessmentContent): BriefEditorDraft
     body: saved.body,
     stackTags: saved.roleAssessment.stackTags,
     templateRepositoryFullName: saved.roleAssessment.templateRepositoryFullName ?? "",
+    exercises: saved.roleAssessment.exercises,
   };
 }
 
@@ -270,6 +272,7 @@ export function RoleAssessmentStudio({
           stackTags: [...draft.stackTags],
           templateRepositoryFullName:
             templateRepositoryFullName === "" ? null : templateRepositoryFullName,
+          exercises: draft.exercises ?? undefined,
         });
       },
       onSuccess: (published) =>
@@ -299,13 +302,22 @@ export function RoleAssessmentStudio({
         }
         actions={
           <>
-            <BriefPreviewDialog
-              workspaceName={workspaceName}
-              title={draft.title}
-              body={draft.body}
-              stackTags={draft.stackTags}
-              settings={roleAssessment.settings}
-            />
+            {draft.exercises === null ? (
+              <BriefPreviewDialog
+                workspaceName={workspaceName}
+                title={draft.title}
+                body={draft.body}
+                stackTags={draft.stackTags}
+                settings={roleAssessment.settings}
+              />
+            ) : (
+              <SimulationPreviewDialog
+                workspaceName={workspaceName}
+                title={draft.title}
+                exercises={draft.exercises}
+                settings={roleAssessment.settings}
+              />
+            )}
             <BriefPublishButton
               status={status}
               version={roleAssessment.version}
