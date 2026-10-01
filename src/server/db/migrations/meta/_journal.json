@@ -610,6 +610,13 @@
       "when": 1790837006119,
       "tag": "0086_rich_george_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1790842478184,
+      "tag": "0087_glossy_stepford_cuckoos",
+      "breakpoints": true
     }
   ]
 }
