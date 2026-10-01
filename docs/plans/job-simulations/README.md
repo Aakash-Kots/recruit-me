@@ -2,7 +2,7 @@
 
 Plan series for turning "assessment" from *one thing* (a coding task in a GitHub repo) into a **kind** with more than one shape, and for building the first new kind: a **job simulation** in which the candidate takes a **live voice call from an AI customer** inside the browser.
 
-Docs are split by concern, not by PR, and are in build order. Split PRs later.
+Docs are split by concern, not by PR, and are in build order. PRs group a few docs each (see Build order).
 
 ## Why
 
@@ -14,7 +14,7 @@ Nobody does the obvious thing well: a customer who **reacts to what the candidat
 
 > A candidate opens the assessment, reads a short case brief, answers an incoming call, and talks, out loud and in real time, to an angry customer played by a voice model. The call is recorded and transcribed. The recruiter listens back, reads the transcript, and sees an evidence-cited evaluation.
 
-That is all v1 is. There is **no** email writing, chat queue, mock CRM, knowledge-base lookup, multi-step scenario, camera or AI interviewer in v1. The architecture leaves room for all of them ([10](10-future-exercises.md)); none is built.
+That is all v1 is. There is **no** email writing, chat queue, mock CRM, knowledge-base lookup, multi-step scenario, camera or AI interviewer in v1. The architecture leaves room for all of them ([11](11-future-exercises.md)); none is built.
 
 The case brief is the one exception, and it is part of the call, not a second task. Without it the candidate cannot know what they are allowed to offer. It is a static read-only panel beside the call.
 
@@ -63,16 +63,35 @@ The case brief is the one exception, and it is part of the call, not a second ta
 |---|---|
 | [01 — Voice spike](01-voice-spike.md) | A dev-only voice lab that proves the loop before anything is designed around it. It has go/no-go criteria on realism, latency, barge-in, transcription, tools and session limits. |
 | [02 — Assessment kinds](02-assessment-kinds.md) | The `kind` axis: schema, the kind policy registry, the exercise container, kind-aware lifecycle seams, and gating the code-only surfaces. |
-| [03 — Conversation runtime](03-conversation-runtime.md) | The Hono relay, the browser↔relay protocol, the Gemini Live adapter, session management (resumption, caps, hang-up), persistence of conversations, turns and events, usage, and the client audio engine. |
-| [04 — Scenarios](04-scenarios.md) | The `voice_call` exercise: the scenario schema, the persona prompt compiler, guardrails, voices, starter templates, the authoring UI, and the recruiter's Test call. |
-| [05 — Consent and safeguards](05-consent-and-safeguards.md) | Disclosure and consent copy, the data flow to Google, accommodations, what we refuse to infer, retention, and abuse and cost caps. |
-| [06 — Call recording](06-call-recording.md) | An audio-only mode for the segmented recorder, mic + persona mixing, the `audio` stream, the finalize trigger, and audio playback. |
-| [07 — Candidate workspace](07-candidate-workspace.md) | The candidate journey end to end: accept (no GitHub) → ready → pre-flight → Start → the call → auto-collect → done, including interruptions and the clock. |
-| [08 — Recruiter review](08-recruiter-review.md) | The answer board for a simulation: the Call card, and a sheet with the player and a synced transcript, plus lists, cards and the person page. |
-| [09 — Call evaluation](09-call-evaluation.md) | Making the eval pipeline kind-aware, plus the `customer_conversation` eval: dimensions, must-do checks, `U:` evidence keys, eligibility, call metrics and calibration. |
-| [10 — Future exercises](10-future-exercises.md) | Not built. How chat, email, ticket queue/mock helpdesk, multi-exercise sequences, the AI interviewer, camera/identity and grounded scenarios plug in. |
+| [03 — Scenario authoring](03-scenario-authoring.md) | **UI-first.** The `voice_call` exercise schema, voices, starter templates, the studio editor, the wizard's Scenario step, and the shared case-notes panel. Switches the kind on outside production. |
+| [04 — Candidate workspace](04-candidate-workspace.md) | **UI-first.** The candidate journey end to end: accept (no GitHub) → ready → pre-flight → Start → the call → auto-collect → done, built against a call controller, with a dev-only demo route that scripts every call state. Ships the consent copy. |
+| [05 — Persona prompt](05-persona-prompt.md) | The pure compiler that turns an exercise into a persona prompt, the fixed guardrails, and the persona's tools (`end_call`, `set_mood`). |
+| [06 — Conversation runtime](06-conversation-runtime.md) | The Hono relay, the browser↔relay protocol, the Gemini Live adapter, session management (resumption, caps, hang-up), persistence of conversations, turns and events, usage, and the client audio engine. Wires 04's workspace to a real call and adds the recruiter's Test call. |
+| [07 — Consent and safeguards](07-consent-and-safeguards.md) | The disclosure and consent copy (04 renders it), the data flow to Google, accommodations, what we refuse to infer, retention, and abuse and cost caps. Holds the legal review. |
+| [08 — Call recording](08-call-recording.md) | An audio-only mode for the segmented recorder, mic + persona mixing, the `audio` stream, the work-bar indicator, the finalize trigger, and audio playback. |
+| [09 — Recruiter review](09-recruiter-review.md) | The answer board for a simulation: the Call card, and a sheet with the player and a synced transcript, plus lists, cards and the person page. Turns the kind on in production. |
+| [10 — Call evaluation](10-call-evaluation.md) | Making the eval pipeline kind-aware, plus the `customer_conversation` eval: dimensions, must-do checks, `U:` evidence keys, eligibility, call metrics and calibration. |
+| [11 — Future exercises](11-future-exercises.md) | Not built. How chat, email, ticket queue/mock helpdesk, multi-exercise sequences, the AI interviewer, camera/identity and grounded scenarios plug in. |
 
-Build order is 01 → 09. 01 gates everything, because its findings can change the provider, the model or the relay decision. 08 lands before 09 so recruiters can listen to calls before AI scoring exists.
+### Build order
+
+Build order is 01 → 10.
+
+- **01 gates everything**, because its findings can change the provider, the model or the relay decision.
+- **03 and 04 are UI-first.** Neither needs the voice runtime: authoring is plain forms, and the candidate call panel renders from a `SimulationCallController`. 04 ships a dev-only demo route with a scripted controller, so every call state can be reviewed before a real call exists. 06's `useSimulationCall` returns the same type and slots in.
+- **The kind stays off in production** until 09: `SIMULATION_KIND_ENABLED` is `false` in 02, on outside production from 03, and `true` in 09 once 07's legal review is done.
+- **09 lands before 10**, so recruiters can listen to calls before AI scoring exists.
+
+Suggested PR grouping:
+
+| PR | Docs | Lands |
+|---|---|---|
+| 1 | 01 + 02 | Voice lab, the kind axis |
+| 2 | 03 + 04 | All the authoring and candidate UI, demo route, consent copy |
+| 3 | 05 + 06 | Real calls, the Test call |
+| 4 | 07 + 08 | Safeguards, retention, audio recording |
+| 5 | 09 | Recruiter review; the kind goes live |
+| 6 | 10 | The call eval |
 
 Where a doc and this README disagree, the doc wins.
 
@@ -91,7 +110,7 @@ Where a doc and this README disagree, the doc wins.
 | Ending the call collects the assessment. There is no separate Submit | Proposed |
 | New eval `customer_conversation`, which reads the transcript only. Must-do checks are scored alongside the dimensions | Proposed |
 | `assessment_eval_run.head_sha` becomes nullable, with a `NULLS NOT DISTINCT` idempotency key | Proposed |
-| Affective dialog (the model adapting to the candidate's vocal emotion) is **off** | Proposed; legal review (05) |
+| Affective dialog (the model adapting to the candidate's vocal emotion) is **off** | Proposed; legal review (07) |
 | English only in v1 | Proposed |
 
 ## Invariants
@@ -105,13 +124,13 @@ Where a doc and this README disagree, the doc wins.
 ## Open questions
 
 - **Provider and latency.** 01 decides; the relay decision is reopened only if the relay hop alone breaks the latency target.
-- **Legal review of the disclosure, the in-call AI deflection and NYC LL144 applicability.** This gates enabling the kind (05).
-- **Headphones:** recommended or required? It depends on 01's echo result (07).
-- **Should `set_mood` exist?** It depends on 01's reliability result (04, 08, 09).
+- **Legal review of the disclosure, the in-call AI deflection and NYC LL144 applicability.** This gates enabling the kind in production (07, flipped in 09).
+- **Headphones:** recommended or required? It depends on 01's echo result (04).
+- **Should `set_mood` exist?** It depends on 01's reliability result (05, 09, 10).
 
 ## Not in this series
 
-Chat, email reply, ticket queue / mock helpdesk, multi-exercise sequences, the AI interviewer, camera/identity, multilingual, AI-drafted scenarios and a scenario library. [10](10-future-exercises.md) sketches each against the seams v1 leaves. Real telephony (PSTN, Twilio, SendBlue) is not planned: the call lives in the browser.
+Chat, email reply, ticket queue / mock helpdesk, multi-exercise sequences, the AI interviewer, camera/identity, multilingual, AI-drafted scenarios and a scenario library. [11](11-future-exercises.md) sketches each against the seams v1 leaves. Real telephony (PSTN, Twilio, SendBlue) is not planned: the call lives in the browser.
 
 ## Glossary
 
@@ -127,4 +146,5 @@ Chat, email reply, ticket queue / mock helpdesk, multi-exercise sequences, the A
 - **Turn:** one uninterrupted stretch of one speaker (`simulation_conversation_turn`), cited as `U:<ordinal>`.
 - **Relay:** the Hono WebSocket route that sits between the browser and the voice provider.
 - **Call cap:** the most minutes one call may run: `min(exercise.maxCallMinutes, time left on the clock)`.
-- **Test call:** a recruiter's preview call against a draft scenario (`purpose = preview`). Never tied to an assessment.
+- **Test call:** a recruiter's preview call against a draft scenario (`purpose = preview`), launched from the studio (06). Never tied to an assessment.
+- **Call controller:** the `SimulationCallController` the candidate call panel renders from: scripted in 04's demo route, real from 06's `useSimulationCall`.

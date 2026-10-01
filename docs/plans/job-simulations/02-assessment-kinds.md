@@ -16,7 +16,7 @@ Today every assessment is a coding task. That is not a column; it is an assumpti
 
 This doc adds one explicit axis, **kind**, and makes each of those places ask it. The behaviour of `code` assessments must not change. A simulation must get a clean path that never reaches the code-only machinery.
 
-It adds no voice, scenario or call code. It lands the container, the gates and a stub `simulation` kind that cannot be issued until 07 lands (`SIMULATION_KIND_ENABLED` is false).
+It adds no voice, scenario or call code. It lands the container, the gates and a stub `simulation` kind that cannot be issued until the kind is switched on (`SIMULATION_KIND_ENABLED` is false). 03 switches it on outside production so the UI docs are reachable in dev; 09 switches it on everywhere.
 
 ## Depends on
 
@@ -65,7 +65,7 @@ We rejected a sentinel `AssessmentEnvironment.Browser`. Every environment switch
 | `SIMULATION_TIME_LIMIT_MIN_MINUTES` | 10 | The case brief plus a short call |
 | `SIMULATION_TIME_LIMIT_MAX_MINUTES` | 45 | One exercise in v1. Longer invites idle clocks |
 | `SIMULATION_TIME_LIMIT_DEFAULT_MINUTES` | 20 | About 5 min to read, a ≤ 12 min call, slack |
-| `SIMULATION_KIND_ENABLED` | `false` until 07 ships | Hides the Type step and refuses issue |
+| `SIMULATION_KIND_ENABLED` | `false` here; on outside production from 03; `true` when 09 ships (gated on 07's legal review) | Hides the Type step and refuses issue |
 
 `startWindowHours` is reused unchanged.
 
@@ -92,9 +92,9 @@ export const ASSESSMENT_KIND_POLICIES: Record<AssessmentKind, AssessmentKindPoli
     description: "A live role-play the candidate takes inside Kismet.",
     requiresGithub: false,
     formats: [AssessmentFormat.Timed],
-    evals: [CustomerConversation],            // added in 09; empty until then
+    evals: [CustomerConversation],            // added in 10; empty until then
     setupSteps: [Name, Type, Scenario, Timing, Evals, Review],
-    detailSections: [Call, Evals],            // Call added in 08
+    detailSections: [Call, Evals],            // Call added in 09
     supportsFollowUp: false,
     supportsAiKeys: false,
   },
@@ -112,21 +112,21 @@ export const ASSESSMENT_KIND_POLICIES: Record<AssessmentKind, AssessmentKindPoli
 1. **Issue** intersects the pinned `evals` with `ASSESSMENT_KIND_POLICIES[kind].evals`. A code assessment never pins `customer_conversation` and a simulation never pins `code_quality`, whatever the role assessment says.
 2. **Create** writes `enabledEvals` explicitly from the policy, so new rows stop relying on the column default. The default stays only for old rows.
 
-The eval picker step renders only the kind's evals. `resolve-eval-eligibility.ts` gains a kind guard that settles a mismatched eval `not_assessable` as a belt-and-braces check (see 09).
+The eval picker step renders only the kind's evals. `resolve-eval-eligibility.ts` gains a kind guard that settles a mismatched eval `not_assessable` as a belt-and-braces check (see 10).
 
 ### The exercise container
 
 A simulation's content is data:
 
 - `role_assessment.exercises`: jsonb, nullable. Checked by `role_assessment_kind_exercises_check`: `(kind = 'simulation') = (exercises is not null)`.
-- `assessment.exercises`: jsonb, nullable, snapshotted at issue with the same check. Like `followUpQuestions`, the snapshot mints a stable `id` per exercise, so runtime rows (`simulation_conversation.exercise_id`, 03) never point at an array index.
+- `assessment.exercises`: jsonb, nullable, snapshotted at issue with the same check. Like `followUpQuestions`, the snapshot mints a stable `id` per exercise, so runtime rows (`simulation_conversation.exercise_id`, 06) never point at an array index.
 
 The shape is a zod discriminated union in `src/lib/schemas.ts`:
 
 ```ts
 /** One exercise inside a simulation; the `type` picks its runtime. */
 export const simulationExerciseSchema = z.discriminatedUnion("type", [
-  voiceCallExerciseSchema,          // 04 defines the body
+  voiceCallExerciseSchema,          // 03 defines the body
 ]);
 
 /** A simulation's exercises, in the order the candidate meets them. */
@@ -134,37 +134,37 @@ export const simulationExercisesSchema = z.array(simulationExerciseSchema).lengt
 ```
 
 - TS enum `SimulationExerciseType { VoiceCall = "voice_call" }` goes in a new `src/lib/enums/simulations.ts`. It is TS-only, because it never backs a column.
-- `.length(1)` is the v1 policy. 10 relaxes it to an ordered list. Keeping the column an array from day one means that change touches no schema.
+- `.length(1)` is the v1 policy. 11 relaxes it to an ordered list. Keeping the column an array from day one means that change touches no schema.
 - **Versioning.** Editing `exercises` on an already-issued role assessment bumps `version` exactly as a brief edit does (the `firstIssuedAt` rule). Old attempts keep their snapshot.
 - The candidate-facing projection strips the persona and hidden facts. `toCandidateSimulationExercise` in `src/lib/helpers/simulations/` returns only the title, candidate brief, call cap and persona *display* name. Every candidate payload goes through it, and a unit test asserts no persona or hidden-fact key survives.
 
 ### Lifecycle seams
 
-Each lifecycle service switches on kind. For `code` the branch is today's code, moved and unchanged. The `simulation` branches are *specified* here, and 07 fills them in.
+Each lifecycle service switches on kind. For `code` the branch is today's code, moved and unchanged. The `simulation` branches are *specified* here. 04 fills in the candidate-facing ones (accept, start, collect without a call), and 06, 08 and 10 add the call, recording and eval steps to collect.
 
 | Service | code (unchanged) | simulation |
 |---|---|---|
 | `issue-assessment.ts` | pins environment, evals (filtered), follow-up, AI keys | pins kind + exercises snapshot; environment null; follow-up and AI keys refused (`AssessmentKindMismatchError` if set); evals filtered |
-| `accept-assessment.ts` | GitHub gate → provision event | no GitHub gate; stamps simulation disclosure + call consent (05); `invited → accepted → ready` in one transaction, which sets `startBy` |
-| `start-assessment.ts` | collaborator upgrade → `clock.started` | no Octokit; requires a live audio take (06); sets `dueAt`; `clock.started` |
-| `collect-assessment.ts` | HEAD via GitHub → `buildCollectionEvents` | no GitHub; ends the live call (03); `→ submitted`; emits `evals.requested` with no `headSha` and recording finalize, never freeze, reconcile, prompts or follow-up |
+| `accept-assessment.ts` | GitHub gate → provision event | no GitHub gate; stamps simulation disclosure + call consent (04, copy in 07); `invited → accepted → ready` in one transaction, which sets `startBy` |
+| `start-assessment.ts` | collaborator upgrade → `clock.started` | no Octokit; requires the audio recorder to be ready (08); sets `dueAt`; `clock.started` |
+| `collect-assessment.ts` | HEAD via GitHub → `buildCollectionEvents` | no GitHub; ends the live call (06); `→ submitted`; emits `evals.requested` with no `headSha` and recording finalize, never freeze, reconcile, prompts or follow-up |
 | `enforce-assessment-deadline.ts` | collect at `dueAt` | same, routed to the simulation collect branch |
 | `cancel-`, `expire-unstarted-`, `decline-`, `complete-assessment.ts` | unchanged | a cancel also ends a live call. Otherwise identical, because these don't touch GitHub |
 | `downgrade-collaborator` workflow | runs | never emitted for a simulation |
 
-`collect-assessment.ts` is the biggest seam. Split it into `collectCodeAssessment` and `collectSimulationAssessment` (a new file, filled in by 07), with the exported `collectAssessment` switching on kind. `buildCollectionEvents` stays code-only.
+`collect-assessment.ts` is the biggest seam. Split it into `collectCodeAssessment` and `collectSimulationAssessment` (a new file, filled in by 04), with the exported `collectAssessment` switching on kind. `buildCollectionEvents` stays code-only.
 
-The `assessment/evals.requested` event data makes `headSha` optional (`headSha: string | null`). The eval side of that is 09.
+The `assessment/evals.requested` event data makes `headSha` optional (`headSha: string | null`). The eval side of that is 10.
 
 ### Gating code-only surfaces
 
 A simulation must never show a code affordance. Every one of these switches on kind or reads the policy:
 
 - **Wizard**: the step list comes from the policy. The Type step (a two-card picker: *Coding task* / *Job simulation*) writes `kind`. Picking simulation pre-sets format to timed and the time limit to the simulation default.
-- **Studio**: `template-repository-field.tsx`, the brief editor's repo hints and the readiness checklist's GitHub items are code-only. A simulation's studio shows the scenario editor (04) where the brief editor is. The readiness checklist gets kind-specific items (a scenario is valid, a Test call has been made, 04).
+- **Studio**: `template-repository-field.tsx`, the brief editor's repo hints and the readiness checklist's GitHub items are code-only. A simulation's studio shows the scenario editor (03) where the brief editor is. The readiness checklist gets kind-specific items (a scenario is valid, 03; a Test call has been made, 06).
 - **Lists and cards**: a kind badge on role-assessment cards, the org assessments list and the person page, which show "Job simulation" in place of the environment line.
-- **Copilot**: in v1 the write tools (`build-action-tools.ts`, the brief tools) refuse simulation role assessments with a clear message. Read tools show the kind. Authoring scenarios through the copilot is in 10.
-- **Candidate**: `candidate-assessment-screen.tsx` switches on kind before status. The simulation branch renders the screens from 07 (until then it is unreachable because issue is refused).
+- **Copilot**: in v1 the write tools (`build-action-tools.ts`, the brief tools) refuse simulation role assessments with a clear message. Read tools show the kind. Authoring scenarios through the copilot is in 11.
+- **Candidate**: `candidate-assessment-screen.tsx` switches on kind before status. The simulation branch renders the screens from 04 (until then it is unreachable because issue is refused).
 - **Timed demo fixture** (`(shell)/assessments/timed-demo/`) stays code-only.
 
 ### Role category
@@ -187,18 +187,18 @@ The user runs `bun run db:generate` and `bun run db:migrate`.
 | File | Change |
 |---|---|
 | `src/server/db/schema.ts` | `assessment_kind` enum; kind, exercises, nullable environment, checks on both tables; `customer_support` |
-| `src/lib/enums/assessments.ts` | `AssessmentKind`; `AssessmentSetupStep.Type` + `.Scenario`; `AssessmentDetailSection.Call` (08 fills it) |
+| `src/lib/enums/assessments.ts` | `AssessmentKind`; `AssessmentSetupStep.Type` + `.Scenario`; `AssessmentDetailSection.Call` (09 fills it) |
 | `src/lib/enums/simulations.ts` | New: `SimulationExerciseType` |
 | `src/lib/enums/roles.ts` (wherever `RoleCategory` lives) | `CustomerSupport` |
 | `src/lib/constants/assessment-kinds.ts` | New: `ASSESSMENT_KIND_POLICIES`, simulation time-limit bounds, `SIMULATION_KIND_ENABLED` |
 | `src/lib/constants/assessments.ts` | `ASSESSMENT_CREATE_SETUP_STEPS` removed in favour of the policy |
 | `src/lib/types/assessments.ts` | `AssessmentKindPolicy`, `CodeAssessmentEnvironment` |
-| `src/lib/schemas.ts` | `kind` on create and settings schemas; kind-aware refinements (time bounds, no environment for simulation); `simulationExerciseSchema` / `simulationExercisesSchema` (body in 04) |
+| `src/lib/schemas.ts` | `kind` on create and settings schemas; kind-aware refinements (time bounds, no environment for simulation); `simulationExerciseSchema` / `simulationExercisesSchema` (body in 03) |
 | `src/lib/errors/assessments.ts` | `AssessmentKindMismatchError` |
 | `src/lib/helpers/simulations/to-candidate-simulation-exercise.ts` | New: candidate-safe projection |
 | `src/server/services/assessments/helpers.ts` | `requireCodeAssessment` |
 | `src/server/services/assessments/{issue,accept,start,collect,cancel}-assessment.ts` | Kind switches; code branch unchanged |
-| `src/server/services/assessments/collect-simulation-assessment.ts` | New (stub until 07) |
+| `src/server/services/assessments/collect-simulation-assessment.ts` | New (stub until 04) |
 | `src/lib/constants/inngest-events.ts` | `evals.requested` `headSha` nullable |
 | ~40 `.environment` readers | Narrow via `requireCodeAssessment` or switch on kind |
 | `src/app/org/[orgSlug]/components/assessment-setup-wizard.tsx` + `assessment-type-step.tsx` (new) | Policy-driven steps; Type step |

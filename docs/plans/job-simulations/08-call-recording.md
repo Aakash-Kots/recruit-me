@@ -1,10 +1,10 @@
-# 06 — Call recording
+# 08 — Call recording
 
 Series: [README](README.md)
 
 ## Context
 
-A recruiter must be able to *listen* to the call. The transcript (03) is the scored record, but it is lossy: an ASR error, a cut-off sentence, a long pause. Audio is what makes the report trustworthy, and it is what a human reviewer falls back on.
+A recruiter must be able to *listen* to the call. The transcript (06) is the scored record, but it is lossy: an ASR error, a cut-off sentence, a long pause. Audio is what makes the report trustworthy, and it is what a human reviewer falls back on.
 
 Kismet already has a solid browser recording pipeline:
 - `use-segmented-recorder.ts`: 60-second self-contained segments, an IndexedDB buffer, signed PUT upload, server clock offset, `fixWebmDuration`.
@@ -22,7 +22,7 @@ This doc adds an **audio-only mode** and records the call through it, reusing ev
 
 ## Depends on
 
-- 03: the client audio engine's mixed `MediaStreamAudioDestinationNode`, and `simulation_conversation.started_at` for alignment.
+- 06: the client audio engine's mixed `MediaStreamAudioDestinationNode`, and `simulation_conversation.started_at` for alignment.
 - `src/hooks/use-segmented-recorder.ts`, `src/stores/assessment-recording-store.ts`.
 - `src/lib/constants/assessment-recordings.ts`: `ASSESSMENT_RECORDING_MIME_CANDIDATES` (:191), `ASSESSMENT_RECORDING_CONTAINER_EXTENSIONS` (:203).
 - `src/server/services/assessment-recordings/`: `begin-recording.ts` (`assertWorkSessionRecordable`), `create-segment-upload.ts`, `finalize-assessment-recording.ts`, `purge-assessment-recording-footage.ts`, `list-expired-recording-assessments.ts`.
@@ -34,13 +34,13 @@ This doc adds an **audio-only mode** and records the call through it, reusing ev
 
 **One mono audio track: the candidate's mic mixed with the persona's playback, as the candidate heard it.**
 
-- Mixing happens in the browser (03's engine), *after* the playback worklet. That means a barge-in's truncation is in the recording exactly as it happened, and the recording matches `heardText`, not the model's full intended turn.
+- Mixing happens in the browser (06's engine), *after* the playback worklet. That means a barge-in's truncation is in the recording exactly as it happened, and the recording matches `heardText`, not the model's full intended turn.
 - Mic processing (echo cancellation, noise suppression) is applied before the mix, so the recording holds what the relay received, not raw room audio.
-- The mix starts when the call goes `live` and stops at `ended`. Nothing before connect or after hang-up is recorded, which is what 05 promises.
+- The mix starts when the call goes `live` and stops at `ended`. Nothing before connect or after hang-up is recorded, which is what 07 promises.
 - It is recorded as the assessment's **`work_session` take**. For a simulation, the call *is* the work session.
   - Retention (`list-expired-recording-assessments.ts` keys off `work_session` coverage), finalize and the purge work unchanged.
   - No new `assessment_recording_kind` value is needed.
-  - A multi-exercise simulation (10) records one take per exercise, and `assessment_recording.exercise_id` joins it then. v1 doesn't need it.
+  - A multi-exercise simulation (11) records one take per exercise, and `assessment_recording.exercise_id` joins it then. v1 doesn't need it.
 
 We rejected server-side recording from the relay's PCM streams. It would record what the *model sent*, not what the candidate *heard*: playback jitter-buffering and barge-in flushes would be missing, so the recording would not line up with the candidate's experience. It would also mean building an encoder and uploader on the Hono server, when the browser path already exists, is tested, and survives tab crashes through IndexedDB.
 
@@ -56,7 +56,7 @@ type UseSegmentedRecorderInput =
 
 - `RecorderMode` (TS-only) goes in `src/lib/enums/assessment-recordings.ts`.
 - **Screen mode** reads `screenStream` / `cameraStream` from the store, as today.
-- **Audio-only mode** reads a new `callAudioStream` from `assessment-recording-store.ts`, which 03's engine sets to its destination node's stream when the call goes live. Its rotation is a single `AssessmentRecordingStream.Audio` stream.
+- **Audio-only mode** reads a new `callAudioStream` from `assessment-recording-store.ts`, which 06's engine sets to its destination node's stream when the call goes live. Its rotation is a single `AssessmentRecordingStream.Audio` stream.
 - Mime selection uses `ASSESSMENT_RECORDING_AUDIO_MIME_CANDIDATES`:
   - `audio/webm;codecs=opus` (Chromium, Firefox)
   - `audio/mp4;codecs=mp4a.40.2` (Safari)
@@ -77,19 +77,23 @@ type UseSegmentedRecorderInput =
 
 ### The candidate has no separate "share" step
 
-For code assessments, the pre-flight (A4) makes the candidate share their screen and mic before Start. For a simulation, pre-flight (07) grants mic permission and plays a speaker test. The recording needs no extra permission, because it is built from the call's own audio graph.
+For code assessments, the pre-flight (A4) makes the candidate share their screen and mic before Start. For a simulation, pre-flight (04) grants mic permission and plays a speaker test. The recording needs no extra permission, because it is built from the call's own audio graph.
 
-`startAssessment` for a simulation still requires that the recorder is *ready* (the mic permission is granted and audio recording is supported in this browser). It never requires that a take is *running*, because the take begins when the call connects, which is after Start.
+This doc adds a check to `startAssessment` (04) for a simulation: the recorder must be *ready* (the mic permission is granted and audio recording is supported in this browser). It never requires that a take is *running*, because the take begins when the call connects, which is after Start.
+
+### Work bar
+
+04's workspace ships with the timer only. This doc adds the audio variant of `RecordingIndicator` to `assessment-work-bar.tsx`: "Recording call" while the call is live, and "Recording starts when you answer" before that.
 
 ### Interruptions
 
-- **Tab close or crash mid-call.** Buffered segments upload on the next visit (existing). The take ends `page_closed` (existing). The call's reconnect (03) opens a **new take** when it goes live again, which is the existing multi-take model. The gap between takes is the same gap 08 shows on the call timeline.
-- **Mic lost** (a device unplugged). The mic track ends, so the call engine shows "Your microphone disconnected" and mutes, and the take ends `device_lost`. The call itself stays up for the reconnect grace (03).
+- **Tab close or crash mid-call.** Buffered segments upload on the next visit (existing). The take ends `page_closed` (existing). The call's reconnect (06) opens a **new take** when it goes live again, which is the existing multi-take model. The gap between takes is the same gap 09 shows on the call timeline.
+- **Mic lost** (a device unplugged). The mic track ends, so the call engine shows "Your microphone disconnected" and mutes, and the take ends `device_lost`. The call itself stays up for the reconnect grace (06).
 - **Upload window.** The existing `ASSESSMENT_RECORDING_UPLOAD_GRACE_MS` (10 min after submission) applies unchanged.
 
 ### Finalize
 
-- `collectSimulationAssessment` (07) emits the same `assessment-recording/recording.finalize` event the code collect path emits. Finalize computes coverage over the window **`[conversation.started_at, conversation.ended_at]`** rather than the whole assessment clock. The call is what should be covered; the reading time before it is not a gap.
+- This doc adds the step to `collectSimulationAssessment` (04) that emits the same `assessment-recording/recording.finalize` event the code collect path emits. Finalize computes coverage over the window **`[conversation.started_at, conversation.ended_at]`** rather than the whole assessment clock. The call is what should be covered; the reading time before it is not a gap.
   - This is a kind switch in `finalize-assessment-recording.ts` that picks the coverage window.
 - `RecordingGapReason` gains nothing. Before-the-call time is simply outside the window.
 
@@ -105,9 +109,9 @@ For code assessments, the pre-flight (A4) makes the candidate share their screen
   - `connection`: a drop or resume;
   - `mood`: if `set_mood` exists.
   - `build-recording-markers.ts` gains a simulation builder from turns and events.
-- **Transcript sync** is 08's. The player exposes `currentTimeMs` and `seekTo(ms)`, which it already has for the code answer board's Jump.
+- **Transcript sync** is 09's. The player exposes `currentTimeMs` and `seekTo(ms)`, which it already has for the code answer board's Jump.
 
-**Alignment.** Segment timestamps are server-clock-corrected (existing offset). Turn times are server wall-clock from the relay. Both are absolute, so recording time `t` maps to turn times directly, with no extra sync step. Expect some skew between when the relay saw audio and when the browser played it (jitter buffer, ~100–300 ms). The transcript highlight tolerates it (08). If 01 measures more, apply a constant `SIMULATION_PLAYBACK_ALIGNMENT_OFFSET_MS`.
+**Alignment.** Segment timestamps are server-clock-corrected (existing offset). Turn times are server wall-clock from the relay. Both are absolute, so recording time `t` maps to turn times directly, with no extra sync step. Expect some skew between when the relay saw audio and when the browser played it (jitter buffer, ~100–300 ms). The transcript highlight tolerates it (09). If 01 measures more, apply a constant `SIMULATION_PLAYBACK_ALIGNMENT_OFFSET_MS`.
 
 ## Constants
 
@@ -133,7 +137,9 @@ The user runs `bun run db:generate` and `bun run db:migrate`.
 | `src/lib/constants/assessment-recordings.ts` | Constants above |
 | `src/hooks/use-segmented-recorder.ts` | Mode union; audio rotation; webm-duration fix for audio |
 | `src/stores/assessment-recording-store.ts` | `callAudioStream` |
-| `src/hooks/use-simulation-call.ts` (03) | Publishes the mixed stream to the store |
+| `.../[assessmentId]/components/assessment-work-bar.tsx` | `RecordingIndicator` audio variant: "Recording call" while the call is live; "Recording starts when you answer" before it |
+| `src/server/services/assessments/start-assessment.ts`, `collect-simulation-assessment.ts` | Recorder-ready check at Start; the finalize emission at collect |
+| `src/hooks/use-simulation-call.ts` (06) | Publishes the mixed stream to the store |
 | `src/server/services/assessment-recordings/create-segment-upload.ts` | Stream ⇔ mime validation; audio size cap |
 | `src/server/services/assessment-recordings/begin-recording.ts` | Kind-aware `assertWorkSessionRecordable` |
 | `src/server/services/assessment-recordings/finalize-assessment-recording.ts` | Call-window coverage for simulations |

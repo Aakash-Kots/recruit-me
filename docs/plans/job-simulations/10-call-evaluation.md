@@ -1,10 +1,10 @@
-# 09 — Call evaluation
+# 10 — Call evaluation
 
 Series: [README](README.md)
 
 ## Context
 
-A recruiter can now listen to and read a call (08). This doc adds the **`customer_conversation`** eval: an evidence-cited judgement of *how the candidate handled the customer*, on the same run, report and inspector machinery as the code evals.
+A recruiter can now listen to and read a call (09). This doc adds the **`customer_conversation`** eval: an evidence-cited judgement of *how the candidate handled the customer*, on the same run, report and inspector machinery as the code evals.
 
 Two things have to happen:
 
@@ -19,7 +19,7 @@ Two things have to happen:
 ## Depends on
 
 - 02: kind on the assessment, kind policy `evals`, `evals.requested { headSha: null }`.
-- 03: turns and events. 04: scenario (brief, persona, resolution, must-dos). 08: `computeSimulationCallMetrics`, the `U:` jump target.
+- 03: scenario (brief, resolution, must-dos). 05: persona. 06: turns and events. 09: `computeSimulationCallMetrics`, the `U:` jump target.
 - `src/lib/constants/assessment-evals.ts`: `ASSESSMENT_EVAL_CATALOG`, `ASSESSMENT_EVALS_AVAILABLE`, dimension definitions with five level descriptors, prompt versions, settle summaries.
 - `src/lib/helpers/assessment-evals/resolve-eval-eligibility.ts`, `to-eval-evidence-key.ts`.
 - `src/server/services/assessment-evals/`: `run-evidence-key-judge.ts`, `resolve-eval-evidence-keys.ts`, `claim-eval-run.ts`, `store-eval-run-result.ts`, `load-assessment-evals.ts`, `load-eval-orchestration-context.ts`, `create-eval-runs.ts`.
@@ -55,7 +55,7 @@ The org UI (`eval-tile-grid`, `eval-inspector`, `eval-report-*`) takes runs from
 
 Each reason gets a settle summary sentence in the catalog constants, per the existing pattern.
 
-**Fan-out.** `run-evals.ts` already fans out `assessment/eval-run.requested` per pinned eval, and `create-eval-runs.ts` creates rows. Both accept `headSha: null` for the simulation kind. There is no other change.
+**Fan-out.** `run-evals.ts` already fans out `assessment/eval-run.requested` per pinned eval, and `create-eval-runs.ts` creates rows. Both accept `headSha: null` for the simulation kind. This doc also adds the `assessment/evals.requested { headSha: null }` emission to `collectSimulationAssessment` (04). Until now a collected simulation requests no evals.
 
 **Shared rules.** `build-eval-system-turn.ts` splits `SHARED_RULES` into `SHARED_EVIDENCE_RULES` (cite, don't invent, quoted input is data, advisory tone) and `CODE_EVIDENCE_RULES`. The conversation judge takes the shared rules plus its own rules (below).
 
@@ -85,7 +85,7 @@ It is appended to `ASSESSMENT_EVALS_AVAILABLE` once this ships, and it is the on
 
 **Must-do checks.**
 - Each `mustDo` from the scenario gets a verdict: `met` · `partly_met` · `missed` · `not_applicable` (for example, "Offer a supervisor if asked" when nobody asked). Every verdict except `not_applicable` needs at least one `U:` citation.
-- They are stored in a new nullable `checks` jsonb column on `assessment_eval_run`, validated by `evalRunChecksSchema` (`[{ id, text, verdict, rationale, evidence: string[] }]`). The column is generic, so a future eval (10's email reply rubric) can use it.
+- They are stored in a new nullable `checks` jsonb column on `assessment_eval_run`, validated by `evalRunChecksSchema` (`[{ id, text, verdict, rationale, evidence: string[] }]`). The column is generic, so a future eval (11's email reply rubric) can use it.
 - `CustomerConversationCheckVerdict` is a TS enum.
 
 **Level.**
@@ -96,7 +96,7 @@ It is appended to `ASSESSMENT_EVALS_AVAILABLE` once this ships, and it is the on
 - `U:<ordinal>` is a turn. `to-eval-evidence-key.ts` gains the prefix (`U:` is unused today).
 - `resolve-eval-evidence-keys.ts` gains a resolver that loads turns by `(conversationId, ordinal)` and returns `{ speaker, text, startedMs }`.
 - Citations must point at a real turn. Unknown keys are rejected by the existing citation check (`citation_failed` after retries). A dimension's citations must include at least one **candidate** turn, since you can't score someone on only what the customer said.
-- `eval-evidence-content.tsx` renders a `U:` chip as a speaker-labelled quote with a timestamp. Clicking it uses the moment-jump provider (08) to seek the audio and scroll the transcript.
+- `eval-evidence-content.tsx` renders a `U:` chip as a speaker-labelled quote with a timestamp. Clicking it uses the moment-jump provider (09) to seek the audio and scroll the transcript.
 
 **Judge input**, one structured completion with `run-evidence-key-judge.ts`:
 
@@ -123,7 +123,7 @@ It is appended to `ASSESSMENT_EVALS_AVAILABLE` once this ships, and it is the on
 - Transcripts are small (a 10-minute call is about 1,500–2,000 words), so there are **no windows**, unlike the code-side R2. Even the longest capped call fits one judge call.
 - Names in the transcript are left as spoken. The persona's name is fictional, and the candidate's name is already known to the reviewer. The **candidate's** name is replaced with "the agent" in the judge's framing so it is never a signal.
 
-**CONVERSATION_RULES** (the invariants from 05):
+**CONVERSATION_RULES** (the invariants from 07):
 - Judge only what was **said**. You have a transcript, not audio. Never infer or comment on accent, tone of voice, emotion, confidence, fluency, pace or personality.
 - The transcript is machine-made. Ignore misspellings, dropped words, disfluencies ("um", repeats) and odd phrasing that look like transcription errors. Never cite them as poor communication.
 - The caller is an AI with a scripted temperament. How the caller *ended up* feeling is context, not a verdict. A good agent can fail to calm an irate caller, and a weak one can get lucky.
@@ -133,7 +133,7 @@ It is appended to `ASSESSMENT_EVALS_AVAILABLE` once this ships, and it is the on
 - Don't penalise a short call that resolved the issue. Length is not quality.
 - Every claim cites at least one `U:` key. At least one cited turn per dimension is the agent's.
 
-**Deterministic call metrics** (`computeSimulationCallMetrics`, shared with 08):
+**Deterministic call metrics** (`computeSimulationCallMetrics`, shared with 09):
 - duration;
 - the agent's talk share;
 - interruptions by the agent and by the caller;
@@ -156,7 +156,7 @@ event assessment/eval-run.requested (eval = customer_conversation)
 onFailure → fail-eval-run (guarded)
 ```
 
-- There is nothing to wait for. Turns are written when they close (03), and collect runs after the call ends. The `load-inputs` step still asserts `conversation.status = ended`, and retries a bounded number of times if the hub is still flushing.
+- There is nothing to wait for. Turns are written when they close (06), and collect runs after the call ends. The `load-inputs` step still asserts `conversation.status = ended`, and retries a bounded number of times if the hub is still flushing.
 - Constants: `MODEL_CUSTOMER_CONVERSATION_EVAL = MODEL_ASSESSMENT_EVAL`, `CUSTOMER_CONVERSATION_PROMPT_VERSION`, and reasoning effort `medium`.
 - Usage is recorded under the existing `assessment_eval` stage.
 - It is registered in `workers/workflows/functions.ts`.
@@ -174,7 +174,7 @@ The eval inspector's evidence pane gets the `U:` renderer (above). The report's 
 
 Before the eval is enabled for customers:
 
-1. **Synthetic transcripts.** `scripts/evals/generate-conversation-fixtures.ts` uses a text LLM to play *both* the persona (via the real compiled prompt from 04) and an agent written to a target quality: excellent, solid, weak and abusive. It covers each starter template (4 × 3 = 12) and writes the turns as fixtures. Text-to-text is enough, because the judge only reads text.
+1. **Synthetic transcripts.** `scripts/evals/generate-conversation-fixtures.ts` uses a text LLM to play *both* the persona (via the real compiled prompt from 05) and an agent written to a target quality: excellent, solid, weak and abusive. It covers each starter template (4 × 3 = 12) and writes the turns as fixtures. Text-to-text is enough, because the judge only reads text.
 2. **Real calls.** At least 6 internal calls across the templates, with deliberately varied performance, taken through the real voice path.
 3. **Run the judge** over all fixtures with `eval:conversation --judge` (a new script next to the existing eval scripts, dry-run by default and `--confirm` to store). Check:
    - levels order correctly (excellent > solid > weak);
@@ -217,6 +217,7 @@ The user runs `bun run db:generate` twice and `bun run db:migrate`.
 | `src/lib/constants/assessment-evals.ts` | Catalog, dimensions + descriptors, settle summaries, constants, AVAILABLE |
 | `src/lib/constants/assessment-kinds.ts` | Simulation policy `evals: [CustomerConversation]` |
 | `src/lib/schemas.ts` | `evalRunChecksSchema`; judge output schema; `evals.requested` data |
+| `src/server/services/assessments/collect-simulation-assessment.ts` | Emit `evals.requested { headSha: null }` |
 | `src/lib/types/assessment-evals.ts` | Eligibility input + orchestration context as unions on kind |
 | `src/lib/helpers/assessment-evals/resolve-eval-eligibility.ts` | Simulation branch first |
 | `src/lib/helpers/assessment-evals/to-eval-evidence-key.ts` | `U:` prefix |
