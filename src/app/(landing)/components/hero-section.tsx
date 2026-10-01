@@ -75,10 +75,8 @@ export function HeroSection() {
 
         <BlurFade delay={0.25}>
           <p className="text-muted-foreground mt-6 max-w-2xl text-lg text-pretty">
-            Every candidate uses an agent now. Telos sends a real
-            assessment in a private repo, captures how they drive the agent
-            (prompts, edits, commits), and returns evals where every score
-            cites the lines it rests on.
+            Send a real coding task. See how candidates work with their AI. Get
+            scores that cite the evidence.
           </p>
         </BlurFade>
 

@@ -1,3 +1,4 @@
+import { AssessmentTypesSection } from "@/app/(landing)/components/assessment-types-section";
 import { CandidateStrip } from "@/app/(landing)/components/candidate-strip";
 import { CopilotSection } from "@/app/(landing)/components/copilot-section";
 import { EnvironmentsSection } from "@/app/(landing)/components/environments-section";
@@ -6,7 +7,6 @@ import { FinalCtaSection } from "@/app/(landing)/components/final-cta-section";
 import { HeroSection } from "@/app/(landing)/components/hero-section";
 import { HowItWorksSection } from "@/app/(landing)/components/how-it-works-section";
 import { ShiftSection } from "@/app/(landing)/components/shift-section";
-import { TimedSection } from "@/app/(landing)/components/timed-section";
 import { TrustSection } from "@/app/(landing)/components/trust-section";
 
 // /////////////////////////////////////////////
@@ -20,7 +20,7 @@ export default function LandingPage() {
       <ShiftSection />
       <HowItWorksSection />
       <EnvironmentsSection />
-      <TimedSection />
+      <AssessmentTypesSection />
       <EvaluationSection />
       <CopilotSection />
       <TrustSection />

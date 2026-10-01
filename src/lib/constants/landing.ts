@@ -9,7 +9,7 @@ import type { LandingHeroStat, LandingNavLink } from "@/lib/types/landing";
 export const LANDING_NAV_LINKS: LandingNavLink[] = [
   { sectionId: LandingSectionId.Why, label: "Why" },
   { sectionId: LandingSectionId.HowItWorks, label: "How it works" },
-  { sectionId: LandingSectionId.Timed, label: "Timed" },
+  { sectionId: LandingSectionId.AssessmentTypes, label: "Assessments" },
   { sectionId: LandingSectionId.Evaluation, label: "Evaluation" },
   { sectionId: LandingSectionId.Copilot, label: "Copilot" },
   { sectionId: LandingSectionId.Trust, label: "Trust" },

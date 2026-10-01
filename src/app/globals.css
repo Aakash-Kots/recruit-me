@@ -105,6 +105,32 @@
   --color-terminal-ansi-blue: var(--terminal-ansi-blue);
   --color-terminal-ansi-magenta: var(--terminal-ansi-magenta);
   --color-terminal-ansi-cyan: var(--terminal-ansi-cyan);
+
+  /* Landing mocks of real tools wear those tools' own colours in both themes. */
+  --color-mock-terminal: var(--mock-terminal);
+  --color-mock-terminal-chrome: var(--mock-terminal-chrome);
+  --color-mock-terminal-border: var(--mock-terminal-border);
+  --color-mock-terminal-foreground: var(--mock-terminal-foreground);
+  --color-mock-terminal-muted: var(--mock-terminal-muted);
+  --color-mock-terminal-green: var(--mock-terminal-green);
+  --color-mock-claude: var(--mock-claude);
+  --color-mock-editor: var(--mock-editor);
+  --color-mock-editor-chrome: var(--mock-editor-chrome);
+  --color-mock-editor-border: var(--mock-editor-border);
+  --color-mock-editor-foreground: var(--mock-editor-foreground);
+  --color-mock-editor-muted: var(--mock-editor-muted);
+  --color-mock-editor-line-number: var(--mock-editor-line-number);
+  --color-mock-editor-selection: var(--mock-editor-selection);
+  --color-mock-editor-accent: var(--mock-editor-accent);
+  --color-mock-syntax-storage: var(--mock-syntax-storage);
+  --color-mock-syntax-control: var(--mock-syntax-control);
+  --color-mock-syntax-function: var(--mock-syntax-function);
+  --color-mock-syntax-variable: var(--mock-syntax-variable);
+  --color-mock-syntax-type: var(--mock-syntax-type);
+  --color-mock-syntax-number: var(--mock-syntax-number);
+  --color-mock-window-close: var(--mock-window-close);
+  --color-mock-window-minimize: var(--mock-window-minimize);
+  --color-mock-window-maximize: var(--mock-window-maximize);
 }
 
 :root {
@@ -233,6 +259,33 @@
   --cm-punctuation: var(--muted-foreground);
   --cm-tag: oklch(0.5 0.18 145);
   --cm-attribute: oklch(0.52 0.16 60);
+
+  /* The landing's tool mocks copy the real apps, so they stay dark in light mode
+     and have no .dark mirror: a black terminal and VS Code's Dark Modern theme. */
+  --mock-terminal: #0a0a0a;
+  --mock-terminal-chrome: #1c1c1c;
+  --mock-terminal-border: #2a2a2a;
+  --mock-terminal-foreground: #e5e5e5;
+  --mock-terminal-muted: #8b8b8b;
+  --mock-terminal-green: #23d18b;
+  --mock-claude: #d97757;
+  --mock-editor: #1f1f1f;
+  --mock-editor-chrome: #181818;
+  --mock-editor-border: #2b2b2b;
+  --mock-editor-foreground: #cccccc;
+  --mock-editor-muted: #9d9d9d;
+  --mock-editor-line-number: #6e7681;
+  --mock-editor-selection: #264f78;
+  --mock-editor-accent: #0078d4;
+  --mock-syntax-storage: #569cd6;
+  --mock-syntax-control: #c586c0;
+  --mock-syntax-function: #dcdcaa;
+  --mock-syntax-variable: #9cdcfe;
+  --mock-syntax-type: #4ec9b0;
+  --mock-syntax-number: #b5cea8;
+  --mock-window-close: #ff5f57;
+  --mock-window-minimize: #febc2e;
+  --mock-window-maximize: #28c840;
 }
 
 .dark {
@@ -364,21 +417,6 @@
 }
 
 @theme {
-  /* Magic UI's Ripple applies the utility but ships no keyframes, so its rings
-     sat still. --i is set inline per ring to stagger the breathing. */
-  --animate-ripple: ripple var(--duration, 2s) ease calc(var(--i, 0) * 0.2s)
-    infinite alternate;
-
-  @keyframes ripple {
-    0%,
-    100% {
-      transform: translate(-50%, -50%) scale(1);
-    }
-    50% {
-      transform: translate(-50%, -50%) scale(0.9);
-    }
-  }
-
   /* shadcn's animated-shiny-text ships the utility but never the keyframes, so
      the shimmer it applies has always been a no-op. --shiny-width is set inline
      by that component, which is what makes the sweep width configurable. */
@@ -456,10 +494,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-ripple {
-    animation: none;
-  }
-
   /* Handled here rather than with useReducedMotion, because the search status
      line is server-rendered and that hook resolves differently on the server
      than on hydration. The text stays; only the sweep stops. */

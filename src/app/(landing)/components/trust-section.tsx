@@ -23,7 +23,7 @@ const SEEN_ITEMS = [
   "Every edit the agent proposed, and whether they kept it",
   "Terminal command lines, never their output, with secrets removed",
   "Commits and pushes to the assessment repo",
-  "Screen and microphone from Start to submit, only if the assessment records",
+  "Screen and microphone from Start to submit in timed assessments",
 ];
 
 const NOT_SEEN_ITEMS = [
