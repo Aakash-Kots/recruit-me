@@ -17,7 +17,7 @@ These docs were first written before any eval existed. They were rebased on the 
 | R1 pipeline + `code_quality` | Merged | a3d50ff |
 | R3 `engineering_process` | Merged | 0235065 |
 | R2 `ai_collaboration` | Merged | b523d38 |
-| R4a / R4b `runnability` | **Deferred** | — |
+| R4a / R4b `runnability` | **Removed 2026-10-01**, see [eval-chain/01](../../eval-chain/01-eval-catalog-changes.md) | — |
 | A1 eval band and sheets | Merged | 60b8edf |
 | A2 brief insights | Built, not merged | — |
 | A3 | Not started | — |

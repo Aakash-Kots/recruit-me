@@ -1,6 +1,6 @@
 # R1 — Eval pipeline, storage and code-quality eval
 
-> Superseded for code quality by [agentic-code-review](../../agentic-code-review/README.md) (C5). The run lifecycle, storage and dimensions described here still hold.
+> Superseded for code quality by [agentic-code-review](../../agentic-code-review/README.md) (C5). The run lifecycle, storage and dimensions described here still hold. The eval is now `code`; see [eval-chain/01](../../eval-chain/01-eval-catalog-changes.md).
 
 `feat(evals): eval pipeline, storage and code-quality eval`: part of the [MVP PR split](../07-mvp-pr-split.md), implementing [06](../06-evals.md) §1–§4 (`code_quality` only), §6 and §7.
 

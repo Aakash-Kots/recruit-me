@@ -33,8 +33,8 @@ Track A (analytics)  R1 ──► A1 ──► A2 ──► A3          (A2 also
 | [R1](mvp/r1-eval-pipeline-code-quality.md) | `feat(evals): eval pipeline, storage and code-quality eval` | — | yes |
 | [R2](mvp/r2-ai-collaboration-eval.md) | `feat(evals): AI-collaboration eval` | R1, R3 | no |
 | [R3](mvp/r3-engineering-process-eval.md) | `feat(evals): engineering-process eval` | R1 | no |
-| [R4a](mvp/r4a-runnability-sandbox-and-proxy.md) | `feat(evals): runnability sandbox, runner and model proxy` | R1 | yes |
-| [R4b](mvp/r4b-runnability-eval.md) | `feat(evals): runnability eval` | R4a | no |
+| R4a (removed 2026-10-01, see [eval-chain/01](../eval-chain/01-eval-catalog-changes.md)) | `feat(evals): runnability sandbox, runner and model proxy` | R1 | yes |
+| R4b (removed 2026-10-01) | `feat(evals): runnability eval` | R4a | no |
 | [A1](analytics/a1-answer-board-evals.md) | `feat(assessments): eval results on the answer board` | R1 | no |
 | [A2](analytics/a2-brief-cohort-insights.md) | `feat(assessments): brief cohort insights` | A1, T3 | no |
 | [A3](analytics/a3-role-comparison.md) | `feat(roles): candidate comparison by eval` | A1 | no |
@@ -323,7 +323,7 @@ Implements [06](06-evals.md) §4 (`engineering_process`). No schema. Detailed in
 
 ## R4a — Runnability sandbox, runner and model proxy
 
-Implements [06](06-evals.md) §5 (infrastructure). Detailed in [mvp/r4a-runnability-sandbox-and-proxy.md](mvp/r4a-runnability-sandbox-and-proxy.md).
+Implements [06](06-evals.md) §5 (infrastructure). Removed 2026-10-01 with runnability; see [eval-chain/01](../eval-chain/01-eval-catalog-changes.md).
 
 **Schema:** `assessment_eval_run` gains `report` (jsonb), `token_hash`, `cost_nano_usd` and `provider_sandbox_id`. `rerunEvalRun` resets all four. `runnabilityReportSchema` lands here too, because the runner contract and the dev script both need it.
 
@@ -362,7 +362,7 @@ Implements [06](06-evals.md) §5 (infrastructure). Detailed in [mvp/r4a-runnabil
 
 ## R4b — Runnability eval
 
-Implements [06](06-evals.md) §5 (pipeline). No schema. Detailed in [mvp/r4b-runnability-eval.md](mvp/r4b-runnability-eval.md).
+Implements [06](06-evals.md) §5 (pipeline). No schema. Removed 2026-10-01 with runnability; see [eval-chain/01](../eval-chain/01-eval-catalog-changes.md).
 
 - `evaluate-runnability.ts` has three steps:
   - claim;
