@@ -152,6 +152,19 @@ export type ListAssessmentSetupStepsInput = {
   mode: AssessmentSetupMode;
 };
 
+/** One problem found parsing a role assessment's settings, as Zod reports it. */
+export type AssessmentSettingsIssue = {
+  path: readonly PropertyKey[];
+  message: string;
+};
+
+/** The settings problems, and the step and step list of the setup wizard checking them. */
+export type FindAssessmentSetupStepErrorInput = {
+  issues: readonly AssessmentSettingsIssue[];
+  step: AssessmentSetupStep;
+  steps: readonly AssessmentSetupStep[];
+};
+
 /** One assessment as the business list and role candidate timeline render it. */
 export type AssessmentSummary = AssessmentKindFields & {
   id: string;

@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash } from "@phosphor-icons/react";
+import {
+  ArrowDown,
+  ArrowUp,
+  DotsSixVertical,
+  DotsThreeVertical,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react";
+import { Reorder, useDragControls } from "motion/react";
 import {
   ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS,
   ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES,
@@ -12,14 +20,20 @@ import { swapArrayItems } from "@/lib/helpers/common/swap-array-items";
 import type { FollowUpQuestionDraft } from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/shadcn-components/dropdown-menu";
+import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-  InputGroupTextarea,
 } from "@/shadcn-components/input-group";
 import { Label } from "@/shadcn-components/label";
-import { RowIconButton } from "@/shared-components/row-icon-button";
+import { Textarea } from "@/shadcn-components/textarea";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -40,6 +54,20 @@ type FollowUpQuestionRowProps = {
   onRemove: () => void;
 };
 
+type FollowUpQuestionMenuProps = {
+  position: number;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (offset: number) => void;
+  onRemove: () => void;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const COUNTER_VISIBLE_FROM_CHARACTERS = 400;
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -47,7 +75,9 @@ type FollowUpQuestionRowProps = {
 // A minutes field mid-edit may be blank or out of range; it counts as nothing
 // here and the footer names the problem.
 /** The answer time the questions suggest in total, in whole minutes. */
-function sumSuggestedMinutes(questions: readonly FollowUpQuestionDraft[]): number {
+function sumSuggestedMinutes(
+  questions: readonly FollowUpQuestionDraft[],
+): number {
   return questions.reduce((total, question) => {
     const minutes = Number(question.suggestedMinutes);
     return Number.isFinite(minutes) && minutes > 0 ? total + minutes : total;
@@ -58,7 +88,61 @@ function sumSuggestedMinutes(questions: readonly FollowUpQuestionDraft[]): numbe
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** One numbered question: its prompt, its suggested answer time, and its move and remove controls. */
+// The menu is the keyboard path for reordering, since dragging needs a pointer.
+/** A question's overflow menu: move it up or down, or remove it. */
+function FollowUpQuestionMenu({
+  position,
+  isFirst,
+  isLast,
+  onMove,
+  onRemove,
+}: FollowUpQuestionMenuProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Question ${position} actions`}
+          className="text-muted-foreground cursor-pointer"
+        >
+          <DotsThreeVertical aria-hidden weight="bold" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          disabled={isFirst}
+          className="cursor-pointer"
+          onSelect={() => onMove(-1)}
+        >
+          <ArrowUp aria-hidden />
+          Move up
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={isLast}
+          className="cursor-pointer"
+          onSelect={() => onMove(1)}
+        >
+          <ArrowDown aria-hidden />
+          Move down
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          className="cursor-pointer"
+          onSelect={onRemove}
+        >
+          <Trash aria-hidden />
+          Remove
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// Only the grip starts a drag, so selecting text in the prompt never moves the row.
+/** One numbered, draggable question: its prompt, its suggested answer time, and its menu. */
 function FollowUpQuestionRow({
   question,
   position,
@@ -68,67 +152,73 @@ function FollowUpQuestionRow({
   onMove,
   onRemove,
 }: FollowUpQuestionRowProps) {
+  const dragControls = useDragControls();
+  const isCounterVisible =
+    question.prompt.length >= COUNTER_VISIBLE_FROM_CHARACTERS;
+
   return (
-    <li className="border-border flex gap-3 rounded-lg border p-3">
-      <span className="text-muted-foreground pt-2 font-mono text-xs tabular-nums">
+    <Reorder.Item
+      as="li"
+      value={question}
+      dragListener={false}
+      dragControls={dragControls}
+      className="bg-background relative grid first:rounded-t-lg last:rounded-b-lg grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-start gap-2 px-2 py-2"
+    >
+      <button
+        type="button"
+        aria-label={`Drag question ${position}`}
+        className="text-muted-foreground hover:text-foreground flex h-8 w-5 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+        onPointerDown={(event) => dragControls.start(event)}
+      >
+        <DotsSixVertical aria-hidden weight="bold" className="size-4" />
+      </button>
+      <span className="text-muted-foreground flex h-8 items-center font-mono text-xs tabular-nums">
         {position}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <InputGroup>
-          <InputGroupTextarea
-            aria-label={`Question ${position}`}
-            rows={2}
-            maxLength={ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS}
-            placeholder="Walk us through the trade-off you made in…"
-            value={question.prompt}
-            onChange={(event) => onChange({ ...question, prompt: event.target.value })}
-          />
-          <InputGroupAddon align="block-end">
-            <InputGroupText className="ml-auto font-mono text-xs tabular-nums">
-              {question.prompt.length}/{ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS}
-            </InputGroupText>
-          </InputGroupAddon>
-        </InputGroup>
-        <div className="flex items-center justify-between gap-2">
-          <InputGroup className="w-36">
-            <InputGroupInput
-              aria-label={`Suggested answer time for question ${position}`}
-              type="number"
-              inputMode="numeric"
-              min={ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES}
-              max={ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES}
-              value={question.suggestedMinutes}
-              onChange={(event) =>
-                onChange({ ...question, suggestedMinutes: event.target.value })
-              }
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupText>min</InputGroupText>
-            </InputGroupAddon>
-          </InputGroup>
-          <div className="flex items-center gap-0.5">
-            <RowIconButton
-              label="Move up"
-              icon={ArrowUp}
-              isDisabled={isFirst}
-              onClick={() => onMove(-1)}
-            />
-            <RowIconButton
-              label="Move down"
-              icon={ArrowDown}
-              isDisabled={isLast}
-              onClick={() => onMove(1)}
-            />
-            <RowIconButton
-              label="Remove question"
-              icon={Trash}
-              isDisabled={false}
-              onClick={onRemove}
-            />
-          </div>
-        </div>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Textarea
+          aria-label={`Question ${position}`}
+          rows={1}
+          maxLength={ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS}
+          placeholder="Ask something about their code…"
+          value={question.prompt}
+          className="min-h-8 resize-none rounded-none border-0 bg-transparent px-1 py-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+          onChange={(event) =>
+            onChange({ ...question, prompt: event.target.value })
+          }
+        />
+        {isCounterVisible ? (
+          <span className="text-muted-foreground px-1 font-mono text-xs tabular-nums">
+            {question.prompt.length}/
+            {ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS}
+          </span>
+        ) : null}
       </div>
-    </li>
+      <InputGroup className="h-8 w-[5.5rem]">
+        <InputGroupInput
+          aria-label={`Suggested answer time for question ${position}`}
+          type="number"
+          inputMode="numeric"
+          min={ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES}
+          max={ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES}
+          value={question.suggestedMinutes}
+          className="tabular-nums"
+          onChange={(event) =>
+            onChange({ ...question, suggestedMinutes: event.target.value })
+          }
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>min</InputGroupText>
+        </InputGroupAddon>
+      </InputGroup>
+      <FollowUpQuestionMenu
+        position={position}
+        isFirst={isFirst}
+        isLast={isLast}
+        onMove={onMove}
+        onRemove={onRemove}
+      />
+    </Reorder.Item>
   );
 }
 
@@ -138,20 +228,32 @@ function FollowUpQuestionRow({
 
 // Asked in this order, one chapter of the recording each; the total is a guide
 // for the candidate, not a limit.
-/** The ordered follow-up questions, each editable, movable and removable, with an Add up to the cap. */
-export function FollowUpQuestionList({ questions, onChange }: FollowUpQuestionListProps) {
+/** The ordered follow-up questions, each editable, draggable and removable, with Add up to the cap. */
+export function FollowUpQuestionList({
+  questions,
+  onChange,
+}: FollowUpQuestionListProps) {
   const isAtCap = questions.length >= ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
-        <Label>What should they answer?</Label>
+        <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+          Questions
+        </Label>
         <span className="text-muted-foreground text-xs tabular-nums">
-          ~{sumSuggestedMinutes(questions)} min of answers
+          {questions.length} of {ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS} · ~
+          {sumSuggestedMinutes(questions)} min
         </span>
       </div>
       {questions.length === 0 ? null : (
-        <ol className="flex flex-col gap-2">
+        <Reorder.Group
+          as="ol"
+          axis="y"
+          values={[...questions]}
+          onReorder={onChange}
+          className="border-border divide-border flex flex-col divide-y rounded-lg border"
+        >
           {questions.map((question, index) => (
             <FollowUpQuestionRow
               key={question.key}
@@ -160,15 +262,23 @@ export function FollowUpQuestionList({ questions, onChange }: FollowUpQuestionLi
               isFirst={index === 0}
               isLast={index === questions.length - 1}
               onChange={(next) =>
-                onChange(questions.map((entry) => (entry.key === next.key ? next : entry)))
+                onChange(
+                  questions.map((entry) =>
+                    entry.key === next.key ? next : entry,
+                  ),
+                )
               }
-              onMove={(offset) => onChange(swapArrayItems({ items: questions, index, offset }))}
+              onMove={(offset) =>
+                onChange(swapArrayItems({ items: questions, index, offset }))
+              }
               onRemove={() =>
-                onChange(questions.filter((entry) => entry.key !== question.key))
+                onChange(
+                  questions.filter((entry) => entry.key !== question.key),
+                )
               }
             />
           ))}
-        </ol>
+        </Reorder.Group>
       )}
       <Button
         type="button"

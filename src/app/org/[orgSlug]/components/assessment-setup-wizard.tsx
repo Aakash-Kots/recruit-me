@@ -1,6 +1,6 @@
 "use client";
 
-import { Warning, X } from "@phosphor-icons/react";
+import { Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import {
@@ -30,10 +30,9 @@ import {
   AssessmentSetupMode,
   AssessmentSetupStep,
 } from "@/lib/enums/assessments";
-import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { StatusTone } from "@/lib/enums/status";
-import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
+import { findAssessmentSetupStepError } from "@/lib/helpers/assessments/find-assessment-setup-step-error";
 import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
@@ -59,7 +58,6 @@ import {
 import { Button } from "@/shadcn-components/button";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { AnimatedStepBody } from "@/shared-components/animated-step-body";
-import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { ProgressStepper } from "@/shared-components/progress-stepper";
 import { StickyActionFooter } from "@/shared-components/sticky-action-footer";
@@ -74,7 +72,7 @@ type AssessmentSetupWizardProps =
       organizationId: string;
       orgSlug: string;
       roleId: string;
-      /** Where the close button goes. */
+      /** Where Cancel goes. */
       cancelHref: string;
       heldAiKeyProviders: readonly AiKeyProvider[];
       aiKeySettingsHref: string;
@@ -84,7 +82,7 @@ type AssessmentSetupWizardProps =
       organizationId: string;
       roleAssessment: RoleAssessmentSummary;
       initialStep: AssessmentSetupStep;
-      /** Where saving and the close button go. */
+      /** Where saving and Cancel go. */
       returnHref: string;
       heldAiKeyProviders: readonly AiKeyProvider[];
       aiKeySettingsHref: string;
@@ -129,8 +127,10 @@ type SetupFooterProps = {
   isBusy: boolean;
   /** What is wrong with the current step; null when it can move on. */
   stepError: string | null;
-  settingsSummary: string | null;
+  /** What is wrong anywhere in the settings; null when they can be saved. */
+  draftError: string | null;
   errorMessage: string | null;
+  onCancel: () => void;
   onContinue: () => void;
 };
 
@@ -203,8 +203,8 @@ const FOLLOW_UP_STEP_COPY: StepCopy = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Parsing the draft here, rather than on the server alone, lets the footer name
-// what is wrong before moving on or saving.
+// Parsing the draft here, rather than on the server alone, lets the footer hold
+// Continue and Save until the settings are valid.
 function parseDraft(value: RoleAssessmentSettingsDraft) {
   return roleAssessmentSettingsSchema.safeParse(
     toRoleAssessmentSettings(value),
@@ -369,11 +369,13 @@ function SetupFooter({
   isReview,
   isBusy,
   stepError,
-  settingsSummary,
+  draftError,
   errorMessage,
+  onCancel,
   onContinue,
 }: SetupFooterProps) {
   const canMoveOn = stepError === null;
+  const isPrimarySave = mode === AssessmentSetupMode.Edit || isReview;
   const saveLabel =
     mode === AssessmentSetupMode.Create
       ? isBusy
@@ -392,14 +394,15 @@ function SetupFooter({
           </AlertBanner>
         )
       }
-      summary={
-        stepError !== null ? (
-          <p className="text-destructive text-xs text-pretty">{stepError}</p>
-        ) : (
-          <p className="text-muted-foreground font-mono text-xs text-pretty">
-            {settingsSummary}
-          </p>
-        )
+      leading={
+        <Button
+          type="button"
+          variant="ghost"
+          className="cursor-pointer"
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
       }
       actions={
         <>
@@ -416,12 +419,12 @@ function SetupFooter({
           ) : null}
           <PrimaryCtaButton
             type="submit"
-            disabled={!canMoveOn || isBusy}
+            disabled={
+              !canMoveOn || isBusy || (isPrimarySave && draftError !== null)
+            }
             className="cursor-pointer"
           >
-            {mode === AssessmentSetupMode.Create && !isReview
-              ? "Continue"
-              : saveLabel}
+            {isPrimarySave ? saveLabel : "Continue"}
           </PrimaryCtaButton>
         </>
       }
@@ -511,6 +514,11 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const isReview = step === AssessmentSetupStep.Review;
   const parsedDraft = parseDraft(draft);
   const parsedTitle = roleAssessmentTitleSchema.safeParse(title);
+  const draftError = parsedDraft.success
+    ? null
+    : (parsedDraft.error.issues[0]?.message ?? "Check the settings above.");
+  // Only what this step edits holds it back, so going back past a later step
+  // that is still half-done never strands the earlier ones.
   const stepError =
     step === AssessmentSetupStep.Name
       ? parsedTitle.success
@@ -518,13 +526,13 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
         : (parsedTitle.error.issues[0]?.message ?? "Check the name above.")
       : step === AssessmentSetupStep.Scenario && exercise === null
         ? "Pick a template or start blank."
-        : parsedDraft.success
-          ? null
-          : (parsedDraft.error.issues[0]?.message ??
-            "Check the settings above.");
-  const settingsSummary = parsedDraft.success
-    ? describeAssessmentSettings(parsedDraft.data).join(" · ")
-    : null;
+        : isReview || parsedDraft.success
+          ? draftError
+          : findAssessmentSetupStepError({
+              issues: parsedDraft.error.issues,
+              step,
+              steps,
+            });
   const isDirty =
     title.trim() !== "" ||
     exercise !== null ||
@@ -584,7 +592,17 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   // A pick is checked against the draft it makes, since the state hasn't caught up yet.
   function handleFormatPick(next: RoleAssessmentSettingsDraft) {
     setDraft(next);
-    if (parseDraft(next).success) moveTo(currentIndex + 1);
+    const parsedNext = parseDraft(next);
+    if (
+      parsedNext.success ||
+      findAssessmentSetupStepError({
+        issues: parsedNext.error.issues,
+        step,
+        steps,
+      }) === null
+    ) {
+      moveTo(currentIndex + 1);
+    }
   }
 
   async function save(settings: RoleAssessmentSettings) {
@@ -633,12 +651,12 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (stepError !== null || !parsedDraft.success || isBusy) return;
+    if (stepError !== null || isBusy) return;
     if (isCreate && !isReview) {
       goTo(currentIndex + 1);
       return;
     }
-    void save(parsedDraft.data);
+    if (parsedDraft.success) void save(parsedDraft.data);
   }
 
   const stepperItems = steps.map((entry) => ({
@@ -654,24 +672,6 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
       : null,
   }));
 
-  const closeButton = isDirty ? (
-    <GlassIconButton
-      variant={GlassIconButtonVariant.Secondary}
-      label={isCreate ? "Discard" : "Close without saving"}
-      onClick={() => setIsDiscardOpen(true)}
-    >
-      <X aria-hidden />
-    </GlassIconButton>
-  ) : (
-    <GlassIconButton
-      variant={GlassIconButtonVariant.Secondary}
-      label={isCreate ? "Cancel" : "Close"}
-      href={closeHref}
-    >
-      <X aria-hidden />
-    </GlassIconButton>
-  );
-
   return (
     <form onSubmit={handleSubmit} className="flex flex-1 flex-col">
       <ProgressStepper
@@ -681,7 +681,6 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
         reachedIndex={reachedIndex}
         canGoForward={stepError === null}
         onSelect={goTo}
-        trailing={closeButton}
       />
 
       <div className="mx-auto mt-10 w-full max-w-2xl flex-1">
@@ -711,8 +710,11 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
         isReview={isReview}
         isBusy={isBusy}
         stepError={stepError}
-        settingsSummary={settingsSummary}
+        draftError={draftError}
         errorMessage={errorMessage}
+        onCancel={() =>
+          isDirty ? setIsDiscardOpen(true) : router.push(closeHref)
+        }
         onContinue={() => goTo(currentIndex + 1)}
       />
 

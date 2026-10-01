@@ -172,6 +172,25 @@ export const ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES = 30;
 /** Answer time a new follow-up question starts with, in minutes. */
 export const ASSESSMENT_FOLLOW_UP_DEFAULT_SUGGESTED_MINUTES = 5;
 
+/** The setup wizard step that edits each role assessment setting. */
+export const ROLE_ASSESSMENT_SETTING_SETUP_STEPS: Record<
+  keyof RoleAssessmentSettings,
+  AssessmentSetupStep
+> = {
+  kind: AssessmentSetupStep.Type,
+  format: AssessmentSetupStep.Format,
+  expectedHours: AssessmentSetupStep.Timing,
+  deadlineDays: AssessmentSetupStep.Timing,
+  timeLimitMinutes: AssessmentSetupStep.Timing,
+  startWindowHours: AssessmentSetupStep.Timing,
+  screenRecordingRequired: AssessmentSetupStep.Timing,
+  environment: AssessmentSetupStep.Environment,
+  enabledEvals: AssessmentSetupStep.Evals,
+  aiKeyProviders: AssessmentSetupStep.AiKeys,
+  aiBudgetUsd: AssessmentSetupStep.AiKeys,
+  followUp: AssessmentSetupStep.FollowUp,
+};
+
 // The rest are listed as coming soon until they are ready to offer again.
 /** The environments a role can currently give an assessment out in. */
 export const ASSESSMENT_ENVIRONMENTS_AVAILABLE: readonly AssessmentEnvironment[] =
