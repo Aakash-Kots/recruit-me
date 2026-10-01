@@ -133,11 +133,29 @@ export enum AssessmentSetupStep {
   Scenario = "scenario",
   Format = "format",
   Timing = "timing",
+  Brief = "brief",
   Environment = "environment",
   Evals = "evals",
   AiKeys = "ai_keys",
   FollowUp = "follow_up",
   Review = "review",
+}
+
+// TS-only: one page of the setup flow and its dot in the stepper.
+/** The pages of the assessment setup flow, each holding one or more setup steps. */
+export enum AssessmentSetupChapter {
+  Type = "type",
+  Basics = "basics",
+  Brief = "brief",
+  Setup = "setup",
+  Review = "review",
+}
+
+// TS-only: what the last page of creating an assessment does with it.
+/** Whether a new role assessment is kept as a draft or made active as it is created. */
+export enum RoleAssessmentCreateIntent {
+  SaveDraft = "save_draft",
+  Publish = "publish",
 }
 
 // TS-only: Brief and Terms are client state before Accept; SetUp is only ever
@@ -154,21 +172,6 @@ export enum AssessmentInvitationStep {
 export enum AssessmentSetupMode {
   Create = "create",
   Edit = "edit",
-}
-
-// TS-only: the search params of a role assessment's settings page.
-/** One search param of a role assessment's settings page. */
-export enum AssessmentSetupSearchParam {
-  Step = "step",
-  From = "from",
-}
-
-// TS-only: settings open from the role board and from the studio, and go back
-// to whichever sent them.
-/** The page a role assessment's settings page returns to on save or cancel. */
-export enum RoleAssessmentSettingsOrigin {
-  Role = "role",
-  Editor = "editor",
 }
 
 // Mirrors the `assessment_collection_reason` pgEnum in schema.ts.
@@ -333,8 +336,8 @@ export enum BriefCohortSegment {
 
 /** Sub-pages nested under one role assessment, as the last path segment of each. */
 export enum RoleAssessmentView {
+  Candidates = "candidates",
   Insights = "insights",
-  Settings = "settings",
 }
 
 // TS-only: the search params a brief's Insights tab keeps its state in.
@@ -353,6 +356,7 @@ export enum IssueAssessmentTrigger {
   Outline = "outline",
   Inline = "inline",
   HeaderIcon = "header_icon",
+  RowIcon = "row_icon",
 }
 
 // TS-only: a role candidate already exists on the role candidate and person pages and the grid;
@@ -380,16 +384,6 @@ export enum BriefReadinessCheck {
   WhatToBuild = "what_to_build",
   WhatToSubmit = "what_to_submit",
   WhatWeLookAt = "what_we_look_at",
-}
-
-// TS-only: how a never-issued brief's autosave is going.
-/** Where a brief's autosave stands. */
-export enum BriefAutosaveStatus {
-  Idle = "idle",
-  Pending = "pending",
-  Saving = "saving",
-  Saved = "saved",
-  Failed = "failed",
 }
 
 // TS-only: whether candidates start from an empty repository or a template.

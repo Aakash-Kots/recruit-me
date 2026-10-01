@@ -10,7 +10,7 @@ import {
   PhoneDisconnect,
 } from "@phosphor-icons/react";
 import { differenceInSeconds } from "date-fns";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import { SimulationCaptions } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/simulation-captions";
 import { useSimulationCall } from "@/hooks/use-simulation-call";
 import {
@@ -30,7 +30,6 @@ import {
 import { cn } from "@/lib/helpers/common/cn";
 import { formatCountdown } from "@/lib/helpers/common/format-countdown";
 import { findRevealedHiddenFacts } from "@/lib/helpers/simulations/find-revealed-hidden-facts";
-import { hashSimulationExercise } from "@/lib/helpers/simulations/hash-simulation-exercise";
 import type { SimulationExercise, SimulationSetMoodArgs } from "@/lib/schemas";
 import type {
   SimulationCallState,
@@ -61,8 +60,6 @@ type SimulationTestCallSheetProps = {
   exercise: SimulationExercise;
   /** True while the scenario has gaps the persona can't be compiled without. */
   isDisabled: boolean;
-  /** Called with the scenario's fingerprint once a call it dialled connects. */
-  onTested: (exercisesHash: string) => void;
 };
 
 type TestCallSessionProps = Omit<SimulationTestCallSheetProps, "isDisabled"> & {
@@ -377,7 +374,6 @@ function TestCallSession({
   organizationId,
   roleAssessmentId,
   exercise,
-  onTested,
   onCallAgain,
 }: TestCallSessionProps) {
   const { controller, toolCalls, failureMessage } = useSimulationCall({
@@ -403,23 +399,6 @@ function TestCallSession({
   const isLive = state.status === SimulationCallStatus.Live;
   const callerName =
     exercise.persona.name.trim() === "" ? "The caller" : exercise.persona.name;
-
-  const markTested = useEffectEvent((exercisesHash: string) =>
-    onTested(exercisesHash),
-  );
-
-  // The external system is SubtleCrypto, which fingerprints the scenario the
-  // connected call is hearing.
-  useEffect(() => {
-    if (!isLive) return;
-    let isCancelled = false;
-    void hashSimulationExercise(exercise).then((exercisesHash) => {
-      if (!isCancelled) markTested(exercisesHash);
-    });
-    return () => {
-      isCancelled = true;
-    };
-  }, [isLive, exercise]);
 
   return (
     <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-4 pb-4 md:grid-cols-[minmax(0,1fr)_16rem]">
@@ -467,7 +446,6 @@ export function SimulationTestCallSheet({
   roleAssessmentId,
   exercise,
   isDisabled,
-  onTested,
 }: SimulationTestCallSheetProps) {
   const [sessionKey, setSessionKey] = useState(0);
 
@@ -498,7 +476,6 @@ export function SimulationTestCallSheet({
           organizationId={organizationId}
           roleAssessmentId={roleAssessmentId}
           exercise={exercise}
-          onTested={onTested}
           onCallAgain={() => setSessionKey((current) => current + 1)}
         />
       </SheetContent>

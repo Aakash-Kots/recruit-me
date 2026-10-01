@@ -1,6 +1,5 @@
 import { and, asc, count, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { SIMULATION_KIND_ENABLED } from "@/lib/constants/assessment-kinds";
-import { SIMULATION_SCENARIO_GAP_MESSAGES } from "@/lib/constants/simulations";
 import { AssessmentKind, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { OrganizationAiKeyMissingError } from "@/lib/errors/ai-keys";
 import {
@@ -9,6 +8,7 @@ import {
 } from "@/lib/errors/assessments";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
+import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
@@ -16,7 +16,6 @@ import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/norma
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
-import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import type {
   RoleAssessmentFollowUp,
   RoleAssessmentSettings,
@@ -68,6 +67,11 @@ type AppendRoleAssessmentInput = {
   settings: RoleAssessmentSettings;
   /** The scenario a simulation starts from; null for a code assessment. */
   exercises: SimulationExercise[] | null;
+  body: string;
+  stackTags: string[];
+  /** As GitHub spells it, already checked against the workspace's installation. */
+  templateRepositoryFullName: string | null;
+  status: RoleAssessmentStatus;
   transaction: DbOrTransaction;
 };
 
@@ -215,37 +219,16 @@ export function toRoleAssessmentColumns(
   };
 }
 
-// A candidate must be able to take it before it goes out: a code assessment
-// needs its brief written, a simulation every scenario gap closed.
 /** Why a role assessment can't be made active yet, or null when it can. */
 export function findRoleAssessmentPublishBlocker(
   row: RoleAssessment,
 ): string | null {
-  const kindFields = toAssessmentKindFields(row);
-  switch (kindFields.kind) {
-    case AssessmentKind.Code:
-      return row.body.trim() === ""
-        ? "Write the brief before making it active"
-        : null;
-    case AssessmentKind.Simulation: {
-      if (row.exercises === null || row.timeLimitMinutes === null) {
-        return "Pick a scenario and a time limit before making it active";
-      }
-      const { timeLimitMinutes } = row;
-      const [firstGap] = row.exercises.flatMap((exercise) =>
-        listSimulationExerciseGaps({ exercise, timeLimitMinutes }),
-      );
-      return firstGap === undefined
-        ? null
-        : SIMULATION_SCENARIO_GAP_MESSAGES[firstGap];
-    }
-    default: {
-      const unhandled: never = kindFields;
-      throw new Error(
-        `Unhandled assessment kind: ${JSON.stringify(unhandled)}`,
-      );
-    }
-  }
+  return findRoleAssessmentContentPublishBlocker({
+    kind: toAssessmentKindFields(row).kind,
+    body: row.body,
+    exercises: row.exercises,
+    timeLimitMinutes: row.timeLimitMinutes,
+  });
 }
 
 /** Flatten a role assessment row into the shape pages render. */
@@ -373,7 +356,7 @@ export function assertRoleAssessmentKind({
   }
 }
 
-/** Put a new draft at the end of a role's assessments with the given settings, inside the caller's transaction. */
+/** Put a new assessment at the end of a role's assessments with the given settings and content, inside the caller's transaction. */
 export async function appendRoleAssessment({
   organizationId,
   actorUserId,
@@ -381,6 +364,10 @@ export async function appendRoleAssessment({
   title,
   settings,
   exercises,
+  body,
+  stackTags,
+  templateRepositoryFullName,
+  status,
   transaction,
 }: AppendRoleAssessmentInput): Promise<RoleAssessment> {
   assertRoleAssessmentKind({ kind: settings.kind, exercises });
@@ -404,7 +391,10 @@ export async function appendRoleAssessment({
       organizationId,
       roleId,
       title,
-      body: "",
+      body,
+      stackTags,
+      templateRepositoryFullName,
+      status,
       position,
       createdByUserId: actorUserId,
     })

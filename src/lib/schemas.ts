@@ -137,6 +137,7 @@ import {
 } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import {
+  RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
@@ -1730,9 +1731,31 @@ export const roleAssessmentTitleSchema = z
   .min(1, "Name the assessment")
   .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS);
 
-// Named and set up on its own page, then written in the studio, because the
-// brief is too much to ask for up front.
-/** A draft assessment added to the end of a role's assessments, with how the role gives it out. */
+/** The Markdown brief a code assessment's candidate reads. */
+const roleAssessmentBodySchema = z
+  .string()
+  .max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS);
+
+/** The stack a brief is written against, as short tags. */
+const roleAssessmentStackTagsSchema = z
+  .array(
+    z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS),
+  )
+  .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS);
+
+/** The GitHub repository a candidate's repository is copied from; null for an empty one. */
+const roleAssessmentTemplateRepositorySchema = z
+  .string()
+  .trim()
+  .regex(
+    GITHUB_REPOSITORY_FULL_NAME_PATTERN,
+    "Enter the repository as owner/name",
+  )
+  .nullable();
+
+// Named, set up and written in one flow; a draft may be published later from
+// the same flow, under the same gate.
+/** An assessment added to the end of a role's assessments with its brief, kept as a draft or published. */
 export const addRoleAssessmentSchema = z
   .object({
     organizationId: z.string().min(1),
@@ -1741,6 +1764,10 @@ export const addRoleAssessmentSchema = z
     settings: roleAssessmentSettingsSchema,
     /** The scenario a simulation starts from; null for a code assessment. */
     exercises: simulationExercisesSchema.nullable().default(null),
+    body: roleAssessmentBodySchema,
+    stackTags: roleAssessmentStackTagsSchema,
+    templateRepositoryFullName: roleAssessmentTemplateRepositorySchema,
+    intent: z.enum(RoleAssessmentCreateIntent),
   })
   .refine(
     (input) =>
@@ -1749,16 +1776,6 @@ export const addRoleAssessmentSchema = z
     { path: ["exercises"], error: "Pick a scenario for the job simulation" },
   );
 export type AddRoleAssessmentInput = z.infer<typeof addRoleAssessmentSchema>;
-
-/** New settings for one of a role's assessments; attempts already sent keep theirs. */
-export const updateRoleAssessmentSchema = z.object({
-  organizationId: z.string().min(1),
-  roleAssessmentId: z.string().min(1),
-  settings: roleAssessmentSettingsSchema,
-});
-export type UpdateRoleAssessmentInput = z.infer<
-  typeof updateRoleAssessmentSchema
->;
 
 // The whole ordered list is sent on save, so a remove and a reorder land
 // together; an id listed twice would get two positions.
@@ -1975,26 +1992,25 @@ export const updateRoleAssessmentContentSchema = z.object({
     .trim()
     .min(1, "Enter a title")
     .max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
-  body: z.string().max(ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS),
-  stackTags: z
-    .array(
-      z.string().trim().min(1).max(ASSESSMENT_BRIEF_STACK_TAG_MAX_CHARACTERS),
-    )
-    .max(ASSESSMENT_BRIEF_MAX_STACK_TAGS),
-  templateRepositoryFullName: z
-    .string()
-    .trim()
-    .regex(
-      GITHUB_REPOSITORY_FULL_NAME_PATTERN,
-      "Enter the repository as owner/name",
-    )
-    .nullable(),
+  body: roleAssessmentBodySchema,
+  stackTags: roleAssessmentStackTagsSchema,
+  templateRepositoryFullName: roleAssessmentTemplateRepositorySchema,
   /** A simulation's scenario; left out by a code assessment, and to keep the saved one. */
   exercises: simulationExercisesSchema.optional(),
 });
 export type UpdateRoleAssessmentContentInput = z.infer<
   typeof updateRoleAssessmentContentSchema
 >;
+
+// Content and settings travel together so one save bumps an issued
+// assessment's version at most once.
+/** Everything the setup flow edits on a saved role assessment, kept as it is or published. */
+export const saveRoleAssessmentSchema = updateRoleAssessmentContentSchema.extend({
+  settings: roleAssessmentSettingsSchema,
+  /** Makes a draft active once saved; an active one is re-checked either way. */
+  publish: z.boolean(),
+});
+export type SaveRoleAssessmentInput = z.infer<typeof saveRoleAssessmentSchema>;
 
 /** Publishing, un-publishing, or archiving one role assessment. */
 export const setRoleAssessmentStatusSchema = z.object({

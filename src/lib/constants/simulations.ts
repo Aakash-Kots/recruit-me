@@ -3,7 +3,6 @@ import {
   SimulationDisclosureVersion,
   SimulationPersonaTemperament,
   SimulationPersonaVoice,
-  SimulationReadinessCheck,
   SimulationScenarioGap,
 } from "@/lib/enums/simulations";
 import type {
@@ -198,21 +197,6 @@ export const SIMULATION_SCENARIO_GAP_MESSAGES: Record<
   [SimulationScenarioGap.AcceptableResolution]:
     "Add at least one acceptable resolution",
   [SimulationScenarioGap.CallTooLong]: `Leave at least ${SIMULATION_MIN_READING_MINUTES} minutes of the time limit for reading before the call`,
-};
-
-/** The label each simulation readiness checklist item is shown with. */
-export const SIMULATION_READINESS_LABELS: Record<
-  SimulationReadinessCheck,
-  string
-> = {
-  [SimulationReadinessCheck.Title]: "Call title",
-  [SimulationReadinessCheck.CaseNotes]: "Policies and an offer",
-  [SimulationReadinessCheck.CallerName]: "Caller name",
-  [SimulationReadinessCheck.HiddenFact]: "A hidden fact",
-  [SimulationReadinessCheck.AcceptableResolution]: "An acceptable resolution",
-  [SimulationReadinessCheck.MustDo]: "A must-do",
-  [SimulationReadinessCheck.ReadingTime]: "Time to read",
-  [SimulationReadinessCheck.TestedSinceEdit]: "A Test call since the last edit",
 };
 
 // /////////////////////////////////////////////

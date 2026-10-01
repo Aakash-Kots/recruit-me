@@ -15,7 +15,7 @@ type ScenarioSectionProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** One titled part of a job simulation's scenario in the studio. */
+/** One titled part of a job simulation's scenario editor. */
 export function ScenarioSection({
   title,
   description,

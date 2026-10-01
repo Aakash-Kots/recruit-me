@@ -1,35 +1,58 @@
 "use client";
 
-import { PencilSimple } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { PencilSimple, Warning } from "@phosphor-icons/react";
+import { BriefPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview-dialog";
 import {
   ASSESSMENT_EVAL_CATALOG,
   ASSESSMENT_EVALS_AVAILABLE,
 } from "@/lib/constants/assessment-evals";
-import { ASSESSMENT_SETUP_STEP_LABELS } from "@/lib/constants/assessments";
-import { AssessmentSetupStep } from "@/lib/enums/assessments";
+import {
+  ASSESSMENT_SETUP_CHAPTER_LABELS,
+  ASSESSMENT_SETUP_STEP_LABELS,
+} from "@/lib/constants/assessments";
+import {
+  type AssessmentSetupChapter,
+  AssessmentSetupStep,
+} from "@/lib/enums/assessments";
+import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
+import { StatusTone } from "@/lib/enums/status";
+import { assessBriefReadiness } from "@/lib/helpers/assessments/assess-brief-readiness";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
 import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
+import type {
+  AssessmentSetupBriefDraft,
+  AssessmentSetupChapterLayout,
+} from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
-import { ListBox, ListBoxRows } from "@/shared-components/list-box";
+import { AlertBanner } from "@/shared-components/alert-banner";
+import {
+  ListBox,
+  ListBoxHeader,
+  ListBoxRows,
+} from "@/shared-components/list-box";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type AssessmentReviewStepProps = {
-  /** The steps walked before this one, each shown as a row. */
-  steps: readonly AssessmentSetupStep[];
+  /** The pages walked before this one, each shown as a group of rows. */
+  chapters: readonly AssessmentSetupChapterLayout[];
+  workspaceName: string;
   settings: RoleAssessmentSettings;
   title: string;
   exercise: VoiceCallExercise | null;
-  onEdit: (step: AssessmentSetupStep) => void;
+  brief: AssessmentSetupBriefDraft;
+  /** Why it can't be published yet; null when it can. */
+  publishBlocker: string | null;
+  onEdit: (chapter: AssessmentSetupChapter) => void;
 };
 
-type ReviewRowProps = {
-  step: AssessmentSetupStep;
-  children: ReactNode;
-  onEdit: (step: AssessmentSetupStep) => void;
+type ReviewChapterProps = Omit<
+  AssessmentReviewStepProps,
+  "chapters" | "publishBlocker"
+> & {
+  layout: AssessmentSetupChapterLayout;
 };
 
 type ReviewRowValueProps = {
@@ -37,48 +60,64 @@ type ReviewRowValueProps = {
   settings: RoleAssessmentSettings;
   title: string;
   exercise: VoiceCallExercise | null;
+  brief: AssessmentSetupBriefDraft;
 };
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function ReviewRow({ step, children, onEdit }: ReviewRowProps) {
-  const label = ASSESSMENT_SETUP_STEP_LABELS[step];
-
-  return (
-    <div className="flex items-start gap-4 px-4 py-3">
-      <span className="text-muted-foreground w-24 shrink-0 pt-0.5 text-sm">{label}</span>
-      <div className="min-w-0 flex-1 pt-0.5 text-sm">{children}</div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        aria-label={`Edit ${label.toLowerCase()}`}
-        className="text-muted-foreground cursor-pointer"
-        onClick={() => onEdit(step)}
-      >
-        <PencilSimple aria-hidden />
-        Edit
-      </Button>
-    </div>
-  );
-}
-
-// Evals and the follow-up are spelt out in full here, where the stepper's hover
-// hint only has room for a count.
-function ReviewRowValue({ step, settings, title, exercise }: ReviewRowValueProps) {
+// Evals, the follow-up and the brief are spelt out in full here, where the
+// stepper has no room to say anything at all.
+function ReviewRowValue({
+  step,
+  settings,
+  title,
+  exercise,
+  brief,
+}: ReviewRowValueProps) {
   if (step === AssessmentSetupStep.Evals) {
     const enabledEvals = ASSESSMENT_EVALS_AVAILABLE.filter((entry) =>
       settings.enabledEvals.includes(entry),
     );
     return enabledEvals.length === 0
       ? "None: submissions won't be judged"
-      : enabledEvals.map((entry) => ASSESSMENT_EVAL_CATALOG[entry].label).join(" · ");
+      : enabledEvals
+          .map((entry) => ASSESSMENT_EVAL_CATALOG[entry].label)
+          .join(" · ");
   }
 
-  const summary = describeAssessmentSetupStep({ step, settings, title, exercise });
-  if (step !== AssessmentSetupStep.FollowUp || !settings.followUp.enabled) return summary;
+  if (step === AssessmentSetupStep.Brief) {
+    const readiness = assessBriefReadiness({ title, body: brief.body });
+    const metCount = readiness.filter((item) => item.isMet).length;
+    return (
+      <div className="flex flex-col gap-1">
+        <span>
+          {brief.body.trim() === ""
+            ? "Not written yet"
+            : `${metCount} of ${readiness.length} checks met`}
+        </span>
+        <span className="text-muted-foreground text-xs">
+          {brief.stackTags.length === 0
+            ? "No stack named"
+            : brief.stackTags.join(" · ")}
+          {" · "}
+          {brief.templateRepositoryFullName === ""
+            ? "Blank repository"
+            : brief.templateRepositoryFullName}
+        </span>
+      </div>
+    );
+  }
+
+  const summary = describeAssessmentSetupStep({
+    step,
+    settings,
+    title,
+    exercise,
+  });
+  if (step !== AssessmentSetupStep.FollowUp || !settings.followUp.enabled)
+    return summary;
 
   return (
     <div className="flex flex-col gap-2">
@@ -87,7 +126,10 @@ function ReviewRowValue({ step, settings, title, exercise }: ReviewRowValueProps
         {settings.followUp.questions.map((question, index) => (
           <li key={index} className="text-pretty">
             {question.prompt}
-            <span className="font-mono text-xs"> · ~{question.suggestedMinutes} min</span>
+            <span className="font-mono text-xs">
+              {" "}
+              · ~{question.suggestedMinutes} min
+            </span>
           </li>
         ))}
       </ol>
@@ -95,27 +137,89 @@ function ReviewRowValue({ step, settings, title, exercise }: ReviewRowValueProps
   );
 }
 
+function ReviewChapter({
+  layout,
+  workspaceName,
+  settings,
+  title,
+  exercise,
+  brief,
+  onEdit,
+}: ReviewChapterProps) {
+  const chapterLabel = ASSESSMENT_SETUP_CHAPTER_LABELS[layout.chapter];
+
+  return (
+    <ListBox>
+      <ListBoxHeader
+        variant={ListBoxHeaderVariant.Title}
+        title={chapterLabel}
+        actions={
+          <div className="flex items-center gap-1">
+            {layout.steps.includes(AssessmentSetupStep.Brief) ? (
+              <BriefPreviewDialog
+                workspaceName={workspaceName}
+                title={title}
+                body={brief.body}
+                stackTags={brief.stackTags}
+                settings={settings}
+              />
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={`Edit ${chapterLabel.toLowerCase()}`}
+              className="text-muted-foreground cursor-pointer"
+              onClick={() => onEdit(layout.chapter)}
+            >
+              <PencilSimple aria-hidden />
+              Edit
+            </Button>
+          </div>
+        }
+      />
+      <ListBoxRows>
+        {layout.steps.map((step) => (
+          <div key={step} className="flex items-start gap-4 px-4 py-3">
+            <span className="text-muted-foreground w-24 shrink-0 pt-0.5 text-sm">
+              {ASSESSMENT_SETUP_STEP_LABELS[step]}
+            </span>
+            <div className="min-w-0 flex-1 pt-0.5 text-sm">
+              <ReviewRowValue
+                step={step}
+                settings={settings}
+                title={title}
+                exercise={exercise}
+                brief={brief}
+              />
+            </div>
+          </div>
+        ))}
+      </ListBoxRows>
+    </ListBox>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-/** The last step of assessment setup: every earlier choice in one list, each with a way back to change it. */
+/** The last page of assessment setup: every earlier choice grouped by page, each with a way back to change it. */
 export function AssessmentReviewStep({
-  steps,
-  settings,
-  title,
-  exercise,
-  onEdit,
+  chapters,
+  publishBlocker,
+  ...chapterProps
 }: AssessmentReviewStepProps) {
   return (
-    <ListBox>
-      <ListBoxRows>
-        {steps.map((step) => (
-          <ReviewRow key={step} step={step} onEdit={onEdit}>
-            <ReviewRowValue step={step} settings={settings} title={title} exercise={exercise} />
-          </ReviewRow>
-        ))}
-      </ListBoxRows>
-    </ListBox>
+    <div className="flex flex-col gap-4">
+      {publishBlocker === null ? null : (
+        <AlertBanner tone={StatusTone.Amber} icon={Warning}>
+          {publishBlocker}. You can still save it as a draft.
+        </AlertBanner>
+      )}
+      {chapters.map((layout) => (
+        <ReviewChapter key={layout.chapter} layout={layout} {...chapterProps} />
+      ))}
+    </div>
   );
 }

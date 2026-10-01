@@ -48,7 +48,7 @@ describe("ASSESSMENT_KIND_POLICIES", () => {
 });
 
 describe("listAssessmentSetupSteps", () => {
-  test("walks a simulation through its type, scenario and timing", () => {
+  test("sets a simulation's timing before its scenario, which needs the time limit", () => {
     expect(
       listAssessmentSetupSteps({
         kind: AssessmentKind.Simulation,
@@ -57,41 +57,45 @@ describe("listAssessmentSetupSteps", () => {
     ).toEqual([
       AssessmentSetupStep.Type,
       AssessmentSetupStep.Name,
-      AssessmentSetupStep.Scenario,
       AssessmentSetupStep.Timing,
+      AssessmentSetupStep.Scenario,
       AssessmentSetupStep.Review,
     ]);
   });
 
-  test("gives a coding task no scenario step", () => {
-    expect(
-      listAssessmentSetupSteps({
-        kind: AssessmentKind.Code,
-        mode: AssessmentSetupMode.Create,
-      }),
-    ).not.toContain(AssessmentSetupStep.Scenario);
+  test("gives a coding task a brief and no scenario step", () => {
+    const steps = listAssessmentSetupSteps({
+      kind: AssessmentKind.Code,
+      mode: AssessmentSetupMode.Create,
+    });
+    expect(steps).toContain(AssessmentSetupStep.Brief);
+    expect(steps).not.toContain(AssessmentSetupStep.Scenario);
   });
 
   test.each(Object.values(AssessmentKind))(
-    "skips the type, name and scenario when editing a %s",
+    "edits everything but the type of a %s",
     (kind) => {
-      const steps = listAssessmentSetupSteps({
-        kind,
-        mode: AssessmentSetupMode.Edit,
-      });
-      expect(steps).not.toContain(AssessmentSetupStep.Type);
-      expect(steps).not.toContain(AssessmentSetupStep.Name);
-      expect(steps).not.toContain(AssessmentSetupStep.Scenario);
-      expect(steps.at(-1)).toBe(AssessmentSetupStep.Review);
+      expect(
+        listAssessmentSetupSteps({ kind, mode: AssessmentSetupMode.Edit }),
+      ).toEqual(
+        ASSESSMENT_KIND_POLICIES[kind].setupSteps.filter(
+          (step) => step !== AssessmentSetupStep.Type,
+        ),
+      );
     },
   );
 
-  test("edits a simulation's timing alone", () => {
+  test("edits a simulation's name, timing and scenario", () => {
     expect(
       listAssessmentSetupSteps({
         kind: AssessmentKind.Simulation,
         mode: AssessmentSetupMode.Edit,
       }),
-    ).toEqual([AssessmentSetupStep.Timing, AssessmentSetupStep.Review]);
+    ).toEqual([
+      AssessmentSetupStep.Name,
+      AssessmentSetupStep.Timing,
+      AssessmentSetupStep.Scenario,
+      AssessmentSetupStep.Review,
+    ]);
   });
 });

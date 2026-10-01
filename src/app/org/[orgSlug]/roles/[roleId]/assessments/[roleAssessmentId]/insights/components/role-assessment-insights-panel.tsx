@@ -1,5 +1,5 @@
 import { PaperPlaneTilt } from "@phosphor-icons/react/ssr";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { RoleAssessmentEditorHeader } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-editor-header";
 import { RoleAssessmentSectionTabs } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-section-tabs";
 import { BriefCohortFilterRow } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-cohort-filter-row";
@@ -9,14 +9,16 @@ import { BriefEvalDistributions } from "@/app/org/[orgSlug]/roles/[roleId]/asses
 import { BriefInsightsReveal } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/insights/components/brief-insights-reveal";
 import { AssessmentListCard } from "@/app/org/[orgSlug]/assessments/components/assessment-list-card";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { BriefCohortSegment, BriefFunnelOutcome } from "@/lib/enums/assessments";
+import {
+  BriefCohortSegment,
+  BriefFunnelOutcome,
+} from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { readBriefInsightsUrlState } from "@/lib/helpers/assessments/read-brief-insights-url-state";
 import { resolveEarliestRefreshAt } from "@/lib/helpers/assessments/resolve-earliest-refresh-at";
 import {
-  buildOrgRoleAssessmentRoute,
   buildOrgRoleRoute,
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
@@ -53,7 +55,11 @@ type CohortSegmentListProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function CohortSegmentList({ orgSlug, assessments, emptyMessage }: CohortSegmentListProps) {
+function CohortSegmentList({
+  orgSlug,
+  assessments,
+  emptyMessage,
+}: CohortSegmentListProps) {
   if (assessments.length === 0) {
     return (
       <p className="border-border text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
@@ -109,12 +115,6 @@ export async function RoleAssessmentInsightsPanel({
     (total, option) => total + option.assessmentCount,
     0,
   );
-  // Until it is sent there is nothing to read here, and its tabs are hidden,
-  // so a manager would have no way back to the editor.
-  if (isManager && sentCount === 0) {
-    redirect(buildOrgRoleAssessmentRoute({ slug: orgSlug, roleId, roleAssessmentId }));
-  }
-
   return (
     <div className="flex w-full flex-col gap-6">
       <BreadcrumbTrailSetter
@@ -123,7 +123,10 @@ export async function RoleAssessmentInsightsPanel({
             label: "Roles",
             href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }),
           },
-          { label: insights.roleName, href: buildOrgRoleRoute({ slug: orgSlug, roleId }) },
+          {
+            label: insights.roleName,
+            href: buildOrgRoleRoute({ slug: orgSlug, roleId }),
+          },
           { label: insights.roleAssessment.title, href: null },
         ]}
       />
@@ -132,15 +135,15 @@ export async function RoleAssessmentInsightsPanel({
         organizationId={workspace.organizationId}
         roleAssessment={insights.roleAssessment}
         canChangeStatus={isManager}
+        hasPublishButton
         tabs={
-          isManager && sentCount > 0 ? (
-            <RoleAssessmentSectionTabs
-              orgSlug={orgSlug}
-              roleId={roleId}
-              roleAssessmentId={roleAssessmentId}
-              sentCount={sentCount}
-            />
-          ) : undefined
+          <RoleAssessmentSectionTabs
+            orgSlug={orgSlug}
+            roleId={roleId}
+            roleAssessmentId={roleAssessmentId}
+            sentCount={sentCount}
+            canEdit={isManager}
+          />
         }
       />
 
@@ -163,9 +166,15 @@ export async function RoleAssessmentInsightsPanel({
             serverNow={serverNow}
           />
 
-          <BriefCohortFilterRow versions={insights.versions} version={insights.version} />
+          <BriefCohortFilterRow
+            versions={insights.versions}
+            version={insights.version}
+          />
 
-          <BriefCohortTiles outcomeCounts={insights.outcomeCounts} time={insights.time} />
+          <BriefCohortTiles
+            outcomeCounts={insights.outcomeCounts}
+            time={insights.time}
+          />
 
           <BriefInsightsReveal position={5}>
             <BriefEvalDistributions distributions={insights.distributions} />
@@ -177,7 +186,9 @@ export async function RoleAssessmentInsightsPanel({
               orgSlug={orgSlug}
               initialUrlState={urlState}
               collectedRows={insights.collectedRows}
-              evalColumns={insights.distributions.panels.map((panel) => panel.eval)}
+              evalColumns={insights.distributions.panels.map(
+                (panel) => panel.eval,
+              )}
               hasVersionColumn={insights.versions.length > 1}
               serverNow={serverNow}
               segmentCounts={{

@@ -1,8 +1,11 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import type {
-  RoleAssessmentSettings,
-  SimulationExercise,
-} from "@/lib/schemas";
+import {
+  RoleAssessmentCreateIntent,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
+import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
+import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
+import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -10,6 +13,7 @@ import {
   appendRoleAssessment,
   toRoleAssessmentSummary,
 } from "@/server/services/roles/helpers";
+import { validateTemplateRepository } from "@/server/services/roles/validate-template-repository";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,6 +26,10 @@ type AddRoleAssessmentServiceInput = {
   title: string;
   settings: RoleAssessmentSettings;
   exercises: SimulationExercise[] | null;
+  body: string;
+  stackTags: string[];
+  templateRepositoryFullName: string | null;
+  intent: RoleAssessmentCreateIntent;
   database?: DbOrTransaction;
 };
 
@@ -30,9 +38,9 @@ type AddRoleAssessmentServiceInput = {
 // /////////////////////////////////////////////
 
 // One assessment rather than the whole list, so an add from the role page can
-// never undo a reorder someone else just saved in settings. It starts as an
-// empty draft, written on its own page.
-/** Add a draft assessment to the end of a role's assessments, with how the role gives it out. */
+// never undo a reorder someone else just saved in settings. Publishing here is
+// held to the same gate as publishing a draft later.
+/** Add an assessment to the end of a role's assessments, as a draft or already active. */
 export async function addRoleAssessment({
   organizationId,
   actorUserId,
@@ -40,6 +48,10 @@ export async function addRoleAssessment({
   title,
   settings,
   exercises,
+  body,
+  stackTags,
+  templateRepositoryFullName,
+  intent,
   database = db,
 }: AddRoleAssessmentServiceInput): Promise<RoleAssessmentSummary> {
   await assertOrganizationRole({
@@ -49,6 +61,32 @@ export async function addRoleAssessment({
     database,
   });
 
+  const isPublishing = intent === RoleAssessmentCreateIntent.Publish;
+  const publishBlocker = isPublishing
+    ? findRoleAssessmentContentPublishBlocker({
+        kind: settings.kind,
+        body,
+        exercises,
+        timeLimitMinutes: settings.timeLimitMinutes,
+      })
+    : null;
+  if (publishBlocker !== null)
+    throw new RoleAssessmentNotActiveError(publishBlocker);
+
+  // Checked before the transaction so a slow GitHub round trip never holds the
+  // role's lock; GitHub's own casing is stored so provisioning can't 404 on it.
+  const checkedTemplateRepositoryFullName =
+    templateRepositoryFullName === null
+      ? null
+      : (
+          await validateTemplateRepository({
+            organizationId,
+            actorUserId,
+            templateRepositoryFullName,
+            database,
+          })
+        ).fullName;
+
   return database.transaction(async (transaction) => {
     const row = await appendRoleAssessment({
       organizationId,
@@ -57,6 +95,12 @@ export async function addRoleAssessment({
       title,
       settings,
       exercises,
+      body,
+      stackTags,
+      templateRepositoryFullName: checkedTemplateRepositoryFullName,
+      status: isPublishing
+        ? RoleAssessmentStatus.Active
+        : RoleAssessmentStatus.Draft,
       transaction,
     });
     return toRoleAssessmentSummary(row);

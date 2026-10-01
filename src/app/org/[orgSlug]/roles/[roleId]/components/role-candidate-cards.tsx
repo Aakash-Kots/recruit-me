@@ -6,14 +6,20 @@ import { IssueAssessmentForm } from "@/app/org/[orgSlug]/components/issue-assess
 import { RoleCandidateDecisionMenu } from "@/app/org/[orgSlug]/components/role-candidate-decision-menu";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import { ASSESSMENT_RESENDABLE_STATUSES } from "@/lib/constants/assessments";
-import { ROLE_CANDIDATE_STATUS_LABELS, ROLE_CANDIDATE_STATUS_TONES } from "@/lib/constants/role-candidates";
+import {
+  ROLE_CANDIDATE_STATUS_LABELS,
+  ROLE_CANDIDATE_STATUS_TONES,
+} from "@/lib/constants/role-candidates";
 import {
   RoleAssessmentStatus,
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
 import { AvatarSize } from "@/lib/enums/avatar";
-import { RoleCandidateDecisionMenuTriggerKind, RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import {
+  RoleCandidateDecisionMenuTriggerKind,
+  RoleCandidateStatus,
+} from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
 import { buildOrgRoleCandidateRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
@@ -34,8 +40,10 @@ type RoleCandidateCardsProps = {
   organizationId: string;
   orgSlug: string;
   roleName: string;
-  /** The assessment every card shows; null while the role has none. */
+  /** The assessment every card shows; null shows each card's sent assessments instead. */
   roleAssessment: RoleAssessmentSummary | null;
+  /** The role's assessments, which a card offers to send while none is picked. */
+  roleAssessments: RoleAssessmentSummary[];
   candidates: RoleGridCandidate[];
   /** False for anyone but a manager, and for everyone once the role is closed. */
   canSend: boolean;
@@ -57,6 +65,16 @@ type CandidateAssessmentProps = {
   roleAssessment: RoleAssessmentSummary;
   cell: RoleGridCell;
   isSendable: boolean;
+};
+
+type CandidateSentAssessmentsProps = {
+  organizationId: string;
+  orgSlug: string;
+  roleName: string;
+  roleCandidateId: string;
+  cells: RoleGridCell[];
+  /** Those the candidate can be sent now; empty hides the send control. */
+  sendableRoleAssessments: RoleAssessmentSummary[];
 };
 
 type CandidateDecisionProps = {
@@ -85,7 +103,11 @@ type IsCellSendableInput = {
 
 // A draft or archived assessment can't be sent; nor can one the candidate
 // still has open, a duplicate.
-function isCellSendable({ roleAssessment, cell, roleCandidateStatus }: IsCellSendableInput): boolean {
+function isCellSendable({
+  roleAssessment,
+  cell,
+  roleCandidateStatus,
+}: IsCellSendableInput): boolean {
   return (
     roleAssessment.status === RoleAssessmentStatus.Active &&
     roleCandidateStatus === RoleCandidateStatus.Active &&
@@ -103,16 +125,25 @@ function CandidateIdentity({ orgSlug, entry }: CandidateIdentityProps) {
 
   return (
     <div className="flex min-w-0 items-center gap-3 sm:max-w-64">
-      <UserAvatar name={candidate.name} image={candidate.image} size={AvatarSize.Md} />
+      <UserAvatar
+        name={candidate.name}
+        image={candidate.image}
+        size={AvatarSize.Md}
+      />
       <div className="flex min-w-0 flex-col gap-0.5">
         <Link
-          href={buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: entry.roleCandidateId })}
+          href={buildOrgRoleCandidateRoute({
+            slug: orgSlug,
+            roleCandidateId: entry.roleCandidateId,
+          })}
           className="hover:text-primary focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-sm font-semibold outline-none focus-visible:ring-[3px]"
         >
           {candidate.name}
         </Link>
         {candidate.headline === null ? null : (
-          <span className="text-muted-foreground truncate text-xs">{candidate.headline}</span>
+          <span className="text-muted-foreground truncate text-xs">
+            {candidate.headline}
+          </span>
         )}
       </div>
     </div>
@@ -136,7 +167,9 @@ function CandidateAssessment({
       organizationId={organizationId}
       trigger={IssueAssessmentTrigger.Inline}
       targetKind={IssueAssessmentTargetKind.RoleCandidate}
-      roleCandidates={[{ roleCandidateId, roleName, roleAssessments: [roleAssessment] }]}
+      roleCandidates={[
+        { roleCandidateId, roleName, roleAssessments: [roleAssessment] },
+      ]}
       initialRoleAssessmentId={roleAssessment.id}
     />
   ) : null;
@@ -149,22 +182,92 @@ function CandidateAssessment({
           {assessment === null ? (
             <span className="text-muted-foreground text-xs">Not sent</span>
           ) : (
-            <CandidateAssessmentLink orgSlug={orgSlug} assessment={assessment} />
+            <CandidateAssessmentLink
+              orgSlug={orgSlug}
+              assessment={assessment}
+            />
           )}
           {sendForm}
         </div>
-        {assessment === null ? null : cell.evals.map((evalCell) => {
-          const { label } = ASSESSMENT_EVAL_CATALOG[evalCell.eval];
-          return (
-            <span key={evalCell.eval} title={label} className="flex items-center gap-1.5 px-3 last:pr-0">
-              <span className="text-muted-foreground sr-only shrink-0 text-xs @3xl:not-sr-only">
-                {label}
-              </span>
-              <EvalCellValue orgSlug={orgSlug} assessmentId={assessment.id} cell={evalCell} />
-            </span>
-          );
-        })}
+        {assessment === null
+          ? null
+          : cell.evals.map((evalCell) => {
+              const { label } = ASSESSMENT_EVAL_CATALOG[evalCell.eval];
+              return (
+                <span
+                  key={evalCell.eval}
+                  title={label}
+                  className="flex items-center gap-1.5 px-3 last:pr-0"
+                >
+                  <span className="text-muted-foreground sr-only shrink-0 text-xs @3xl:not-sr-only">
+                    {label}
+                  </span>
+                  <EvalCellValue
+                    orgSlug={orgSlug}
+                    assessmentId={assessment.id}
+                    cell={evalCell}
+                  />
+                </span>
+              );
+            })}
       </div>
+    </div>
+  );
+}
+
+// Outside one assessment, a card lists only what the candidate was actually sent,
+// in the role's order, each titled so the pills can be told apart. A lone
+// sendable assessment is preselected, so the dialog opens ready to send.
+function CandidateSentAssessments({
+  organizationId,
+  orgSlug,
+  roleName,
+  roleCandidateId,
+  cells,
+  sendableRoleAssessments,
+}: CandidateSentAssessmentsProps) {
+  const sentAssessments = cells.flatMap((cell) =>
+    cell.assessment === null ? [] : [cell.assessment],
+  );
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 sm:flex-1 sm:justify-end">
+      {sentAssessments.length === 0 ? (
+        <span className="text-muted-foreground text-xs">
+          No assessments sent
+        </span>
+      ) : (
+        sentAssessments.map((assessment) => (
+          <span key={assessment.id} className="flex min-w-0 items-center gap-2">
+            <span className="text-muted-foreground truncate text-xs">
+              {assessment.briefTitle}
+            </span>
+            <CandidateAssessmentLink
+              orgSlug={orgSlug}
+              assessment={assessment}
+            />
+          </span>
+        ))
+      )}
+      {sendableRoleAssessments.length === 0 ? null : (
+        <IssueAssessmentForm
+          organizationId={organizationId}
+          trigger={IssueAssessmentTrigger.RowIcon}
+          targetKind={IssueAssessmentTargetKind.RoleCandidate}
+          roleCandidates={[
+            {
+              roleCandidateId,
+              roleName,
+              roleAssessments: sendableRoleAssessments,
+            },
+          ]}
+          initialRoleAssessmentId={
+            sendableRoleAssessments.length === 1
+              ? sendableRoleAssessments[0]?.id
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }
@@ -172,7 +275,10 @@ function CandidateAssessment({
 function CandidateDecision({ status, onSetStatus }: CandidateDecisionProps) {
   return (
     <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
-      <StatusLabel tone={ROLE_CANDIDATE_STATUS_TONES[status]} label={ROLE_CANDIDATE_STATUS_LABELS[status]} />
+      <StatusLabel
+        tone={ROLE_CANDIDATE_STATUS_TONES[status]}
+        label={ROLE_CANDIDATE_STATUS_LABELS[status]}
+      />
       <RoleCandidateDecisionMenu
         trigger={{ kind: RoleCandidateDecisionMenuTriggerKind.Icon }}
         status={status}
@@ -187,6 +293,7 @@ function CandidateCard({
   orgSlug,
   roleName,
   roleAssessment,
+  roleAssessments,
   canSend,
   entry,
   isPending,
@@ -196,7 +303,8 @@ function CandidateCard({
     roleAssessment === null
       ? undefined
       : entry.cells.find(
-          (candidateCell) => candidateCell.roleAssessmentId === roleAssessment.id,
+          (candidateCell) =>
+            candidateCell.roleAssessmentId === roleAssessment.id,
         );
 
   return (
@@ -208,7 +316,33 @@ function CandidateCard({
       )}
     >
       <CandidateIdentity orgSlug={orgSlug} entry={entry} />
-      {roleAssessment === null || cell === undefined ? null : (
+      {roleAssessment === null ? (
+        <CandidateSentAssessments
+          organizationId={organizationId}
+          orgSlug={orgSlug}
+          roleName={roleName}
+          roleCandidateId={entry.roleCandidateId}
+          cells={entry.cells}
+          sendableRoleAssessments={
+            canSend
+              ? roleAssessments.filter((candidateRoleAssessment) => {
+                  const candidateCell = entry.cells.find(
+                    (entryCell) =>
+                      entryCell.roleAssessmentId === candidateRoleAssessment.id,
+                  );
+                  return (
+                    candidateCell !== undefined &&
+                    isCellSendable({
+                      roleAssessment: candidateRoleAssessment,
+                      cell: candidateCell,
+                      roleCandidateStatus: entry.status,
+                    })
+                  );
+                })
+              : []
+          }
+        />
+      ) : cell === undefined ? null : (
         <CandidateAssessment
           organizationId={organizationId}
           orgSlug={orgSlug}
@@ -217,7 +351,12 @@ function CandidateCard({
           roleAssessment={roleAssessment}
           cell={cell}
           isSendable={
-            canSend && isCellSendable({ roleAssessment, cell, roleCandidateStatus: entry.status })
+            canSend &&
+            isCellSendable({
+              roleAssessment,
+              cell,
+              roleCandidateStatus: entry.status,
+            })
           }
         />
       )}
@@ -230,7 +369,7 @@ function CandidateCard({
 /* Component */
 // /////////////////////////////////////////////
 
-/** A role's candidates as cards, each showing their progress on one assessment. */
+/** A role's candidates as cards, each showing their progress on one assessment or on every one they were sent. */
 export function RoleCandidateCards({
   candidates,
   pendingRoleCandidateIds,

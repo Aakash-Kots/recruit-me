@@ -24,6 +24,8 @@ type RoleAssessmentEditorHeaderProps = {
   roleAssessment: RoleAssessmentSummary;
   /** Members read the Insights but can't publish, un-publish or archive it. */
   canChangeStatus: boolean;
+  /** False where the page's own form publishes, so Publish can't skip its unsaved edits. */
+  hasPublishButton: boolean;
   tabs: ReactNode | undefined;
 };
 
@@ -31,13 +33,14 @@ type RoleAssessmentEditorHeaderProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Nothing is edited on Insights, so publishing here flips the saved text live;
-// the studio's own header publishes what is on screen instead.
+// Nothing is edited on Candidates or Insights, so publishing there flips the
+// saved text live; the editor's form publishes what is on screen instead.
 /** The role assessment's title, state and version, with Publish and the ⋯ status menu. */
 export function RoleAssessmentEditorHeader({
   organizationId,
   roleAssessment,
   canChangeStatus,
+  hasPublishButton,
   tabs,
 }: RoleAssessmentEditorHeaderProps) {
   const { state: status, commit } = useOptimisticAction(roleAssessment.status);
@@ -61,11 +64,13 @@ export function RoleAssessmentEditorHeader({
         tone: ROLE_ASSESSMENT_STATUS_TONES[status],
         label: ROLE_ASSESSMENT_STATUS_LABELS[status],
       }}
-      meta={<span className="font-mono text-xs">v{roleAssessment.version}</span>}
+      meta={
+        <span className="font-mono text-xs">v{roleAssessment.version}</span>
+      }
       actions={
         canChangeStatus ? (
           <>
-            {status === RoleAssessmentStatus.Draft ? (
+            {hasPublishButton && status === RoleAssessmentStatus.Draft ? (
               <GlassIconButton
                 variant={GlassIconButtonVariant.Primary}
                 label="Publish"
@@ -82,6 +87,7 @@ export function RoleAssessmentEditorHeader({
         ) : undefined
       }
       tabs={tabs}
+      isSticky
     />
   );
 }

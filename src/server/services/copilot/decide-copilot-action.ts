@@ -13,6 +13,7 @@ import {
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
 import {
+  RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -63,7 +64,6 @@ import {
   findRoleForOrganization,
   toRoleAssessmentSummary,
 } from "@/server/services/roles/helpers";
-import { publishRoleAssessment } from "@/server/services/roles/publish-role-assessment";
 import { removeRoleAssessment } from "@/server/services/roles/remove-role-assessment";
 import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
 import { updateRole } from "@/server/services/roles/update-role";
@@ -165,7 +165,11 @@ async function assertRoleCandidateUnchanged({
   preview,
   database,
 }: AssertRoleCandidateUnchangedInput): Promise<void> {
-  const row = await findRoleCandidateForOrganization({ organizationId, roleCandidateId, database });
+  const row = await findRoleCandidateForOrganization({
+    organizationId,
+    roleCandidateId,
+    database,
+  });
   if (row === null) throw new RoleCandidateNotFoundError();
   if (
     preview.kind === CopilotActionKind.SetRoleCandidateStatus &&
@@ -186,7 +190,11 @@ async function assertRoleUnchanged({
   preview,
   database,
 }: AssertRoleUnchangedInput): Promise<Role> {
-  const row = await findRoleForOrganization({ organizationId, roleId, database });
+  const row = await findRoleForOrganization({
+    organizationId,
+    roleId,
+    database,
+  });
   if (row === null) throw new RoleNotFoundError();
   if (preview.kind === CopilotActionKind.UpdateRole) {
     const isStale =
@@ -324,7 +332,11 @@ async function executeCopilotAction({
         body: input.body,
         database,
       });
-      return { kind: input.kind, roleCandidateId: input.roleCandidateId, noteId: note.id };
+      return {
+        kind: input.kind,
+        roleCandidateId: input.roleCandidateId,
+        noteId: note.id,
+      };
     }
     case CopilotActionKind.CreateRole: {
       const created = await createRole({
@@ -431,8 +443,6 @@ async function executeCopilotAction({
       };
     }
     case CopilotActionKind.AddRoleAssessment: {
-      // The service starts every role assessment empty, so the content lands in a
-      // second write, and publishing it saves and activates together.
       const added = await addRoleAssessment({
         organizationId,
         actorUserId,
@@ -440,26 +450,19 @@ async function executeCopilotAction({
         title: input.title,
         settings: input.settings,
         exercises: null,
-        database,
-      });
-      const content = {
-        organizationId,
-        actorUserId,
-        roleAssessmentId: added.id,
-        title: input.title,
         body: input.body,
         stackTags: input.stackTags,
         templateRepositoryFullName: null,
+        intent: input.activate
+          ? RoleAssessmentCreateIntent.Publish
+          : RoleAssessmentCreateIntent.SaveDraft,
         database,
-      };
-      const saved = input.activate
-        ? await publishRoleAssessment(content)
-        : await updateRoleAssessmentContent(content);
+      });
       return {
         kind: input.kind,
         roleId: input.roleId,
         roleAssessmentId: added.id,
-        status: saved.roleAssessment.status,
+        status: added.status,
       };
     }
     case CopilotActionKind.RemoveRoleAssessment: {

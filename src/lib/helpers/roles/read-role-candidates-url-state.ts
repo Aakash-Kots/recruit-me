@@ -11,12 +11,10 @@ import type {
 /* Helper */
 // /////////////////////////////////////////////
 
-// The id is checked against the role's assessments by the page, which knows them.
-/** A role page's filter box query and assessment, read from its raw search params. */
+/** A role page's filter box query, read from its raw search params. */
 export function readRoleCandidatesUrlState({
   lang,
   query,
-  assessment,
 }: RoleCandidatesRawSearchParams): RoleCandidatesUrlState {
   const rawQuery = [
     lang === undefined ? "" : `${RoleCandidateFilterKey.Lang}=${lang}`,
@@ -31,7 +29,5 @@ export function readRoleCandidatesUrlState({
       }),
       qualifierKeys: ROLE_CANDIDATE_FILTER_KEYS,
     }),
-    roleAssessmentId:
-      assessment === undefined || assessment === "" ? null : assessment,
   };
 }

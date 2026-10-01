@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { OrgSection, OrgSettingsTab } from "@/lib/enums/organizations";
-import {
-  AssessmentSetupStep,
-  RoleAssessmentSettingsOrigin,
-  RoleAssessmentView,
-} from "@/lib/enums/assessments";
+import { RoleAssessmentView } from "@/lib/enums/assessments";
 import { OrgOnboardingStep } from "@/lib/enums/onboarding";
 import { RoleView } from "@/lib/enums/roles";
 import {
@@ -15,7 +11,6 @@ import {
   buildOrgOnboardingRoute,
   buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
-  buildOrgRoleAssessmentSettingsRoute,
   buildOrgRoleRoute,
   buildOrgRoute,
   buildOrgTabRoute,
@@ -52,7 +47,11 @@ describe("buildOrgTabRoute", () => {
 describe("buildOrgRoleAssessmentRoute", () => {
   test("nests the assessment's editor under its role", () => {
     expect(
-      buildOrgRoleAssessmentRoute({ slug: "acme", roleId: "r-1", roleAssessmentId: "ra-1" }),
+      buildOrgRoleAssessmentRoute({
+        slug: "acme",
+        roleId: "r-1",
+        roleAssessmentId: "ra-1",
+      }),
     ).toBe("/org/acme/roles/r-1/assessments/ra-1");
   });
 
@@ -67,9 +66,24 @@ describe("buildOrgRoleAssessmentRoute", () => {
     ).toBe("/org/acme/roles/r-1/assessments/ra-1/insights");
   });
 
+  test("routes the candidates view beside insights", () => {
+    expect(
+      buildOrgRoleAssessmentRoute({
+        slug: "acme",
+        roleId: "r-1",
+        roleAssessmentId: "ra-1",
+        view: RoleAssessmentView.Candidates,
+      }),
+    ).toBe("/org/acme/roles/r-1/assessments/ra-1/candidates");
+  });
+
   test("escapes the ids so each survives as one segment", () => {
     expect(
-      buildOrgRoleAssessmentRoute({ slug: "acme", roleId: "a/b", roleAssessmentId: "c/d" }),
+      buildOrgRoleAssessmentRoute({
+        slug: "acme",
+        roleId: "a/b",
+        roleAssessmentId: "c/d",
+      }),
     ).toBe("/org/acme/roles/a%2Fb/assessments/c%2Fd");
   });
 });
@@ -100,15 +114,15 @@ describe("buildOrgRoleRoute", () => {
 
 describe("buildOrgRoleCandidateRoute", () => {
   test("nests the role candidate id under the workspace role candidates prefix", () => {
-    expect(buildOrgRoleCandidateRoute({ slug: "acme", roleCandidateId: "ld-1" })).toBe(
-      "/org/acme/role-candidates/ld-1",
-    );
+    expect(
+      buildOrgRoleCandidateRoute({ slug: "acme", roleCandidateId: "ld-1" }),
+    ).toBe("/org/acme/role-candidates/ld-1");
   });
 
   test("escapes the role candidate id so it survives as one segment", () => {
-    expect(buildOrgRoleCandidateRoute({ slug: "acme", roleCandidateId: "a/b" })).toBe(
-      "/org/acme/role-candidates/a%2Fb",
-    );
+    expect(
+      buildOrgRoleCandidateRoute({ slug: "acme", roleCandidateId: "a/b" }),
+    ).toBe("/org/acme/role-candidates/a%2Fb");
   });
 });
 
@@ -163,28 +177,8 @@ describe("buildOrgInvitationRoute", () => {
 
 describe("buildOrgNewRoleAssessmentRoute", () => {
   test("points at the new-assessment page under the role", () => {
-    expect(buildOrgNewRoleAssessmentRoute({ slug: "acme", roleId: "r-1" })).toBe(
-      "/org/acme/roles/r-1/assessments/new",
-    );
-  });
-});
-
-describe("buildOrgRoleAssessmentSettingsRoute", () => {
-  test("points at the settings page with no search params by default", () => {
     expect(
-      buildOrgRoleAssessmentSettingsRoute({ slug: "acme", roleId: "r-1", roleAssessmentId: "ra-1" }),
-    ).toBe("/org/acme/roles/r-1/assessments/ra-1/settings");
-  });
-
-  test("adds the step and the page to return to", () => {
-    expect(
-      buildOrgRoleAssessmentSettingsRoute({
-        slug: "acme",
-        roleId: "r-1",
-        roleAssessmentId: "ra-1",
-        step: AssessmentSetupStep.FollowUp,
-        from: RoleAssessmentSettingsOrigin.Role,
-      }),
-    ).toBe("/org/acme/roles/r-1/assessments/ra-1/settings?step=follow_up&from=role");
+      buildOrgNewRoleAssessmentRoute({ slug: "acme", roleId: "r-1" }),
+    ).toBe("/org/acme/roles/r-1/assessments/new");
   });
 });

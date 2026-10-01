@@ -75,7 +75,7 @@ export const ONBOARDING_TOUR_STEPS: readonly TourStepDefinition[] = [
     expiresWhen: WorkspaceMilestone.HasPublishedAssessment,
     targets: [
       {
-        target: TourTarget.StudioPublish,
+        target: TourTarget.SetupPublish,
         placement: TourPlacement.BottomEnd,
         title: "Publish when it's ready",
         body: "It's a draft. Publish it so you can send it.",

@@ -5,6 +5,7 @@ import {
   AssessmentFormat,
   AssessmentKind,
   AssessmentProvisioningStep,
+  AssessmentSetupChapter,
   AssessmentSetupStep,
   AssessmentStatus,
   AssessmentTimeWindowKind,
@@ -81,9 +82,6 @@ export const ASSESSMENT_BRIEF_READINESS_LABELS: Record<
   [BriefReadinessCheck.WhatToSubmit]: "What to submit",
   [BriefReadinessCheck.WhatWeLookAt]: "How it's judged",
 };
-
-/** How long the brief editor waits after the last keystroke before autosaving. */
-export const ASSESSMENT_BRIEF_AUTOSAVE_DELAY_MS = 1000;
 
 /** The title a role assessment started without the copilot is created with. */
 export const ROLE_ASSESSMENT_UNTITLED_TITLE = "Untitled assessment";
@@ -236,7 +234,7 @@ export const ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS: RoleAssessmentSettings
     enabledEvals: [],
   };
 
-/** The short name of each setup step, as the progress stepper labels it. */
+/** The short name of each setup step, as its review row labels it. */
 export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
   {
     [AssessmentSetupStep.Name]: "Name",
@@ -244,12 +242,43 @@ export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
     [AssessmentSetupStep.Scenario]: "Scenario",
     [AssessmentSetupStep.Format]: "Format",
     [AssessmentSetupStep.Timing]: "Timing",
+    [AssessmentSetupStep.Brief]: "Brief",
     [AssessmentSetupStep.Environment]: "Env",
     [AssessmentSetupStep.Evals]: "Evals",
     [AssessmentSetupStep.AiKeys]: "AI keys",
     [AssessmentSetupStep.FollowUp]: "Follow-up",
     [AssessmentSetupStep.Review]: "Review",
   };
+
+/** The setup flow page each setup step is asked on. */
+export const ASSESSMENT_SETUP_STEP_CHAPTERS: Record<
+  AssessmentSetupStep,
+  AssessmentSetupChapter
+> = {
+  [AssessmentSetupStep.Type]: AssessmentSetupChapter.Type,
+  [AssessmentSetupStep.Name]: AssessmentSetupChapter.Basics,
+  [AssessmentSetupStep.Format]: AssessmentSetupChapter.Basics,
+  [AssessmentSetupStep.Timing]: AssessmentSetupChapter.Basics,
+  [AssessmentSetupStep.Brief]: AssessmentSetupChapter.Brief,
+  [AssessmentSetupStep.Scenario]: AssessmentSetupChapter.Brief,
+  [AssessmentSetupStep.Environment]: AssessmentSetupChapter.Setup,
+  [AssessmentSetupStep.AiKeys]: AssessmentSetupChapter.Setup,
+  [AssessmentSetupStep.Evals]: AssessmentSetupChapter.Setup,
+  [AssessmentSetupStep.FollowUp]: AssessmentSetupChapter.Setup,
+  [AssessmentSetupStep.Review]: AssessmentSetupChapter.Review,
+};
+
+/** The short name of each setup page, as the stepper's dots and the review name them. */
+export const ASSESSMENT_SETUP_CHAPTER_LABELS: Record<
+  AssessmentSetupChapter,
+  string
+> = {
+  [AssessmentSetupChapter.Type]: "Type",
+  [AssessmentSetupChapter.Basics]: "Basics",
+  [AssessmentSetupChapter.Brief]: "Brief",
+  [AssessmentSetupChapter.Setup]: "Setup",
+  [AssessmentSetupChapter.Review]: "Review",
+};
 
 /** Shortest start window a timed brief may set, in hours. */
 export const ASSESSMENT_MIN_START_WINDOW_HOURS = 1;
@@ -356,6 +385,11 @@ export const ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS = 1;
 
 /** Most days an invitation may be set to expire in. */
 export const ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS = 30;
+
+/** Invitation lifetimes the send dialog offers, in days, shortest first. */
+export const ASSESSMENT_INVITATION_EXPIRY_PRESET_DAYS = [
+  1, 3, 7, 14, 30,
+] as const;
 
 /** Most stack tags one brief may carry. */
 export const ASSESSMENT_BRIEF_MAX_STACK_TAGS = 12;

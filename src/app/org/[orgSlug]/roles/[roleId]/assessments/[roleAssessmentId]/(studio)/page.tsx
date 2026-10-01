@@ -6,7 +6,11 @@ import { RoleAssessmentEditorPanel } from "@/app/org/[orgSlug]/roles/[roleId]/as
 // /////////////////////////////////////////////
 
 type RoleAssessmentPageProps = {
-  params: Promise<{ orgSlug: string; roleId: string; roleAssessmentId: string }>;
+  params: Promise<{
+    orgSlug: string;
+    roleId: string;
+    roleAssessmentId: string;
+  }>;
 };
 
 // /////////////////////////////////////////////
@@ -19,8 +23,10 @@ export const metadata: Metadata = { title: "Assessment · Telos" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** One role assessment: its prose, how the role gives it out, and what a candidate would read. */
-export default async function RoleAssessmentPage({ params }: RoleAssessmentPageProps) {
+/** One role assessment, open in the setup flow to edit and publish. */
+export default async function RoleAssessmentPage({
+  params,
+}: RoleAssessmentPageProps) {
   const { orgSlug, roleId, roleAssessmentId } = await params;
 
   return (

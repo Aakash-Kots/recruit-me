@@ -1,11 +1,8 @@
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentDetailSection,
-  AssessmentSetupSearchParam,
-  type AssessmentSetupStep,
   type AssessmentView,
-  RoleAssessmentView,
-  type RoleAssessmentSettingsOrigin,
+  type RoleAssessmentView,
 } from "@/lib/enums/assessments";
 import { CandidatePersonSearchParam } from "@/lib/enums/candidates";
 import {
@@ -72,16 +69,6 @@ type BuildOrgRoleAssessmentRouteInput = {
 type BuildOrgNewRoleAssessmentRouteInput = {
   slug: string;
   roleId: string;
-};
-
-type BuildOrgRoleAssessmentSettingsRouteInput = {
-  slug: string;
-  roleId: string;
-  roleAssessmentId: string;
-  /** Omitted to open on the page's default step. */
-  step?: AssessmentSetupStep;
-  /** Omitted to return to the studio. */
-  from?: RoleAssessmentSettingsOrigin;
 };
 
 type BuildOrgAssessmentRouteInput = {
@@ -200,27 +187,6 @@ export function buildOrgNewRoleAssessmentRoute({
   return `${buildOrgRoleRoute({ slug, roleId })}/${ROLE_ASSESSMENTS_PATH_SEGMENT}/${ROLE_ASSESSMENT_NEW_PATH_SEGMENT}`;
 }
 
-/** The path of one role assessment's settings page, optionally opened on a step and told where to return. */
-export function buildOrgRoleAssessmentSettingsRoute({
-  slug,
-  roleId,
-  roleAssessmentId,
-  step,
-  from,
-}: BuildOrgRoleAssessmentSettingsRouteInput): string {
-  const page = buildOrgRoleAssessmentRoute({
-    slug,
-    roleId,
-    roleAssessmentId,
-    view: RoleAssessmentView.Settings,
-  });
-  const params = new URLSearchParams();
-  if (step !== undefined) params.set(AssessmentSetupSearchParam.Step, step);
-  if (from !== undefined) params.set(AssessmentSetupSearchParam.From, from);
-  const query = params.toString();
-  return query === "" ? page : `${page}?${query}`;
-}
-
 /** The path of one assessment's business detail page, or one of its nested views. */
 export function buildOrgAssessmentRoute({
   slug,
@@ -237,7 +203,9 @@ export function buildOrgAssessmentEvalRoute({
   assessmentId,
   eval: assessmentEval,
 }: BuildOrgAssessmentEvalRouteInput): string {
-  const params = new URLSearchParams({ [ASSESSMENT_EVAL_PARAM]: assessmentEval });
+  const params = new URLSearchParams({
+    [ASSESSMENT_EVAL_PARAM]: assessmentEval,
+  });
   return `${buildOrgAssessmentRoute({ slug, assessmentId })}?${params.toString()}`;
 }
 
@@ -263,7 +231,10 @@ export function buildCopilotRoute({
   const page = buildOrgRoute({ slug, section: OrgSection.Copilot });
   if (focus.length === 0) return page;
   const refs = focus
-    .map((ref) => `${COPILOT_FOCUS_PARAM_PREFIX[ref.kind]}:${encodeURIComponent(ref.id)}`)
+    .map(
+      (ref) =>
+        `${COPILOT_FOCUS_PARAM_PREFIX[ref.kind]}:${encodeURIComponent(ref.id)}`,
+    )
     .join(",");
   return `${page}?${COPILOT_FOCUS_PARAM}=${refs}`;
 }

@@ -8,7 +8,6 @@ import type {
   SimulationDisclosureVersion,
   SimulationPersonaVoice,
   SimulationPlaybackMessageKind,
-  SimulationReadinessCheck,
   SimulationScenarioTemplateKey,
   SimulationSpeaker,
 } from "@/lib/enums/simulations";
@@ -83,13 +82,6 @@ export type SimulationExerciseTimingInput = {
   exercise: SimulationExercise;
   /** The role assessment's time limit, which the call must leave reading time inside. */
   timeLimitMinutes: number;
-};
-
-/** One checklist item for a voice call scenario. */
-export type SimulationReadinessItem = {
-  check: SimulationReadinessCheck;
-  label: string;
-  isMet: boolean;
 };
 
 /** What asserting a simulation's exercises can be issued reads. */
@@ -232,12 +224,6 @@ export type SimulationPlaybackReport =
       playedMs: number;
     }
   | { kind: SimulationPlaybackMessageKind.Speaking; isSpeaking: boolean };
-
-/** What checking a voice call scenario against the readiness checklist reads. */
-export type AssessSimulationReadinessInput = SimulationExerciseTimingInput & {
-  /** Whether a Test call was made against the scenario as it stands now. */
-  isTestedSinceEdit: boolean;
-};
 
 /** What the browser needs to open a simulation call socket. */
 export type SimulationCallAccess = {

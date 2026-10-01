@@ -40,6 +40,7 @@ export const ASSESSMENT_KIND_POLICIES: Record<
       AssessmentSetupStep.Name,
       AssessmentSetupStep.Format,
       AssessmentSetupStep.Timing,
+      AssessmentSetupStep.Brief,
       AssessmentSetupStep.Environment,
       AssessmentSetupStep.Evals,
       AssessmentSetupStep.AiKeys,
@@ -65,12 +66,13 @@ export const ASSESSMENT_KIND_POLICIES: Record<
       AssessmentRecordingStream.Screen,
       AssessmentRecordingStream.Camera,
     ],
-    // No Evals step until a simulation has an eval to switch on.
+    // No Evals step until a simulation has an eval to switch on. Timing comes
+    // before the scenario, whose call length must fit inside the time limit.
     setupSteps: [
       AssessmentSetupStep.Type,
       AssessmentSetupStep.Name,
-      AssessmentSetupStep.Scenario,
       AssessmentSetupStep.Timing,
+      AssessmentSetupStep.Scenario,
       AssessmentSetupStep.Review,
     ],
     detailSections: [],
