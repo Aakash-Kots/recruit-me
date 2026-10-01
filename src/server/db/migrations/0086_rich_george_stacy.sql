@@ -1,0 +1,1 @@
+ALTER TYPE "public"."role_category" ADD VALUE 'customer_support' BEFORE 'people';

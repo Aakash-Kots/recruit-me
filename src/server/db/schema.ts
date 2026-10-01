@@ -186,6 +186,7 @@ export const roleCategoryEnum = pgEnum("role_category", [
   "sales",
   "marketing",
   "operations",
+  "customer_support",
   "people",
   "general",
 ]);
