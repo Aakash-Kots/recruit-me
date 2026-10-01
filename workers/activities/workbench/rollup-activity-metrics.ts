@@ -1,17 +1,17 @@
-import { recomputeWorkbenchMetrics } from "@/server/services/workbench/recompute-workbench-metrics";
+import { recomputeActivityMetrics } from "@/server/services/workbench/recompute-activity-metrics";
 import { toInngestError } from "./to-inngest-error";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type RollupWorkbenchMetricsActivityInput = {
+type RollupActivityMetricsActivityInput = {
   assessmentId: string;
 };
 
 // Counts and a watermark only: the row itself stays in the database, never the
 // step history Inngest caps at 4 MiB.
-type RollupWorkbenchMetricsActivityResult = {
+type RollupActivityMetricsActivityResult = {
   eventCount: number;
   computedThroughReceivedAt: string | null;
 };
@@ -20,7 +20,7 @@ type RollupWorkbenchMetricsActivityResult = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const NO_OP_RESULT: RollupWorkbenchMetricsActivityResult = {
+const NO_OP_RESULT: RollupActivityMetricsActivityResult = {
   eventCount: 0,
   computedThroughReceivedAt: null,
 };
@@ -29,12 +29,12 @@ const NO_OP_RESULT: RollupWorkbenchMetricsActivityResult = {
 /* Activity */
 // /////////////////////////////////////////////
 
-/** Recompute one assessment's workbench rollup from its raw telemetry. */
-export async function executeRollupWorkbenchMetricsActivity({
+/** Recompute one assessment's activity metrics rollup from its raw telemetry. */
+export async function executeRollupActivityMetricsActivity({
   assessmentId,
-}: RollupWorkbenchMetricsActivityInput): Promise<RollupWorkbenchMetricsActivityResult> {
+}: RollupActivityMetricsActivityInput): Promise<RollupActivityMetricsActivityResult> {
   try {
-    const result = await recomputeWorkbenchMetrics({ assessmentId });
+    const result = await recomputeActivityMetrics({ assessmentId });
     if (!result) return NO_OP_RESULT;
 
     return {

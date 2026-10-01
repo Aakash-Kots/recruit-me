@@ -19,7 +19,6 @@ import { mapClaudeHookEvent } from "@/lib/helpers/harness/map-claude-hook-event"
 import { shouldIngestClaudeHookEvent } from "@/lib/helpers/harness/should-ingest-claude-hook-event";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
 import { toSubagentSessionPatch } from "@/lib/helpers/harness/to-subagent-session-patch";
-import { shouldRecordWorkbenchPrompts } from "@/lib/helpers/workbench/should-record-workbench-prompts";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics } from "@/lib/types/harness";
@@ -38,8 +37,7 @@ import {
 } from "@/server/services/harness/record-code-edits";
 import { recordAgentTranscript } from "@/server/services/workbench/record-agent-transcript";
 import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
-import { recordWorkbenchPrompts } from "@/server/services/workbench/record-workbench-prompts";
-import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
+import { sendActivityMetricsRollup } from "@/server/services/workbench/send-activity-metrics-rollup";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -134,7 +132,10 @@ async function countToolEventsSince(
       and(
         eq(assessmentSessionEvent.assessmentId, session.assessmentId),
         eq(assessmentSessionEvent.agentSessionId, session.id),
-        eq(assessmentSessionEvent.kind, AssessmentSessionEventKind.AgentToolUsed),
+        eq(
+          assessmentSessionEvent.kind,
+          AssessmentSessionEventKind.AgentToolUsed,
+        ),
         gte(assessmentSessionEvent.occurredAt, since),
       ),
     );
@@ -218,7 +219,9 @@ async function computeCompactionDurationMs({
     )
     .orderBy(desc(assessmentSessionEvent.occurredAt))
     .limit(1);
-  return startedRow ? toClampedDurationMs(startedRow.occurredAt, receivedAt) : null;
+  return startedRow
+    ? toClampedDurationMs(startedRow.occurredAt, receivedAt)
+    : null;
 }
 
 // The session row carries the latest model, mode and effort so the picker can
@@ -235,8 +238,14 @@ async function updateSessionSettings({
         ? event.to_model
         : undefined;
   const nextModel = model?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS);
-  const nextMode = event.permission_mode?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS);
-  const nextEffort = event.effort?.level?.slice(0, HARNESS_EVENT_LABEL_MAX_CHARS);
+  const nextMode = event.permission_mode?.slice(
+    0,
+    HARNESS_EVENT_LABEL_MAX_CHARS,
+  );
+  const nextEffort = event.effort?.level?.slice(
+    0,
+    HARNESS_EVENT_LABEL_MAX_CHARS,
+  );
   const patch: SessionSettingsPatch = {
     ...(nextModel && nextModel !== session.model ? { model: nextModel } : {}),
     ...(nextMode && nextMode !== session.permissionMode
@@ -267,7 +276,9 @@ async function patchSubagentSession({
   ) {
     return;
   }
-  const patch = toSubagentSessionPatch(event.tool_response ?? event.tool_output);
+  const patch = toSubagentSessionPatch(
+    event.tool_response ?? event.tool_output,
+  );
   if (!patch) return;
 
   const [existing] = await database
@@ -306,7 +317,9 @@ async function patchSubagentSession({
       parentToolUseId: event.tool_use_id ?? null,
       ...(patch.model === null ? {} : { model: patch.model }),
       ...(patch.inputTokens === null ? {} : { inputTokens: patch.inputTokens }),
-      ...(patch.outputTokens === null ? {} : { outputTokens: patch.outputTokens }),
+      ...(patch.outputTokens === null
+        ? {}
+        : { outputTokens: patch.outputTokens }),
       ...(patch.cacheReadTokens === null
         ? {}
         : { cacheReadTokens: patch.cacheReadTokens }),
@@ -363,7 +376,11 @@ export async function ingestClaudeHookEvent({
 
     // Not gated on the event inserting: a proposal records no session event, and
     // the ledger merge already makes a redelivered edit a no-op.
-    const edit = await mapClaudeEditHook({ event, receivedAt, disclosureVersion });
+    const edit = await mapClaudeEditHook({
+      event,
+      receivedAt,
+      disclosureVersion,
+    });
     if (edit) {
       await recordCodeEdit({
         assessmentId,
@@ -450,7 +467,12 @@ export async function ingestClaudeHookEvent({
     }
 
     if (isFullHookSet && ingest.acceptedCount > 0) {
-      await patchSubagentSession({ event, assessmentId, provider, database: tx });
+      await patchSubagentSession({
+        event,
+        assessmentId,
+        provider,
+        database: tx,
+      });
     }
 
     if (
@@ -465,19 +487,11 @@ export async function ingestClaudeHookEvent({
       });
     }
 
-    if (
-      shouldRecordWorkbenchPrompts({
-        acceptedCount: ingest.acceptedCount,
-        events: mapped.sessionEvents,
-      })
-    ) {
-      await recordWorkbenchPrompts({ assessmentId, database: tx });
-    }
     return ingest;
   });
 
   if (result.acceptedCount > 0) {
-    void sendWorkbenchMetricsRollup({ assessmentId, receivedAt });
+    void sendActivityMetricsRollup({ assessmentId, receivedAt });
   }
   return result;
 }

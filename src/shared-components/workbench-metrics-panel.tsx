@@ -80,11 +80,6 @@ export function WorkbenchMetricsPanel({ metrics }: WorkbenchMetricsPanelProps) {
             detail="between prompts"
           />
           <MetricTile
-            label="Prompt quality"
-            value={toTileValue(metrics.promptQualityMean)}
-            detail="advisory · mean of scored prompts"
-          />
-          <MetricTile
             label="Agent turns"
             value={String(metrics.agentTurnCount)}
             detail={`${metrics.interruptCount} interrupted · ${metrics.failedTurnCount} failed`}

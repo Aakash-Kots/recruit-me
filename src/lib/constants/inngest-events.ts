@@ -62,12 +62,9 @@ export const INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED =
 export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
   "assessment/activity.reconcile";
 
-/** Fired after a telemetry batch commits, to recompute an assessment's workbench rollup. */
-export const INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP =
-  "workbench/metrics.rollup";
-
-/** Fired once at submission, to score every prompt of every agent session. */
-export const INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE = "workbench/prompts.score";
+/** Fired after a telemetry batch commits, to recompute an assessment's activity metrics rollup. */
+export const INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP =
+  "assessment/activity-metrics.rollup";
 
 /** Fired once per collected submission, to create one run per pinned eval. */
 export const INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED =

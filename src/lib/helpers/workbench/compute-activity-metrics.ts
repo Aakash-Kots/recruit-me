@@ -12,9 +12,8 @@ import {
 } from "@/lib/enums/workbench";
 import type { SubagentTypeCounts } from "@/lib/schemas";
 import type {
-  ComputeWorkbenchMetricsInput,
-  ScoredPromptInput,
-  WorkbenchMetrics,
+  ComputeActivityMetricsInput,
+  ActivityMetrics,
 } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
@@ -34,12 +33,6 @@ function toMedian(values: readonly number[]): number | null {
   const upper = sorted[middle];
   if (lower === undefined || upper === undefined) return null;
   return (lower + upper) / 2;
-}
-
-/** The mean of a list, or null when there is nothing to average. */
-function toMean(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  return values.reduce((total, value) => total + value, 0) / values.length;
 }
 
 // Only prompts within one agent session are consecutive; a gap across sessions is
@@ -69,7 +62,10 @@ function toPresentMs(heartbeatTimes: readonly number[]): number {
     const previous = sorted[index - 1];
     const current = sorted[index];
     if (previous === undefined || current === undefined) continue;
-    presentMs += Math.min(current - previous, WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS);
+    presentMs += Math.min(
+      current - previous,
+      WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS,
+    );
   }
   return presentMs;
 }
@@ -88,14 +84,6 @@ function toSubagentTypeCounts(
   return Object.fromEntries(counts);
 }
 
-/** The mean quality of the scored prompts, or null when none are scored. */
-function toPromptQualityMean(prompts: readonly ScoredPromptInput[]): number | null {
-  const scores = prompts
-    .map((prompt) => prompt.qualityScore)
-    .filter((score): score is number => score !== null);
-  return toMean(scores);
-}
-
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -103,10 +91,9 @@ function toPromptQualityMean(prompts: readonly ScoredPromptInput[]): number | nu
 // A full recompute over the assessment's stored activity, pure and I/O-free so it
 // can be unit-tested in isolation. Counts are 0 on no data; medians, rates, and
 // extrema are null, because "did none" and "we have no data" are different answers.
-/** Compute an assessment's behavioral workbench rollup from its stored activity. */
-export function computeWorkbenchMetrics({
+/** Compute an assessment's behavioral activity metrics rollup from its stored activity. */
+export function computeActivityMetrics({
   events,
-  prompts,
   countedCommitShas,
   sessionCount,
   subagentTypeBySessionId,
@@ -115,7 +102,7 @@ export function computeWorkbenchMetrics({
   heartbeatSources,
   codeEditStatusCounts,
   disclosureVersion,
-}: ComputeWorkbenchMetricsInput): WorkbenchMetrics {
+}: ComputeActivityMetricsInput): ActivityMetrics {
   const promptCharCounts: number[] = [];
   const promptTimesBySession = new Map<string, number[]>();
   const heartbeatTimes: number[] = [];
@@ -145,11 +132,17 @@ export function computeWorkbenchMetrics({
     const occurredMs = event.occurredAt.getTime();
     const receivedMs = event.receivedAt.getTime();
     firstActivityMs =
-      firstActivityMs === null ? occurredMs : Math.min(firstActivityMs, occurredMs);
+      firstActivityMs === null
+        ? occurredMs
+        : Math.min(firstActivityMs, occurredMs);
     lastActivityMs =
-      lastActivityMs === null ? occurredMs : Math.max(lastActivityMs, occurredMs);
+      lastActivityMs === null
+        ? occurredMs
+        : Math.max(lastActivityMs, occurredMs);
     computedThroughMs =
-      computedThroughMs === null ? receivedMs : Math.max(computedThroughMs, receivedMs);
+      computedThroughMs === null
+        ? receivedMs
+        : Math.max(computedThroughMs, receivedMs);
 
     // A sub-agent's turns and tools are its own, not the candidate's, so they only
     // feed the sub-agent tool tally and never the candidate's prompt or turn counts.
@@ -197,7 +190,8 @@ export function computeWorkbenchMetrics({
         break;
       case AssessmentSessionEventKind.FileSaved:
         manualSaveCount += 1;
-        manualLinesChanged += event.payload.linesAdded + event.payload.linesRemoved;
+        manualLinesChanged +=
+          event.payload.linesAdded + event.payload.linesRemoved;
         break;
       case AssessmentSessionEventKind.DiffPanelDwell:
         diffReviewMs += event.payload.ms;
@@ -248,7 +242,8 @@ export function computeWorkbenchMetrics({
   return {
     promptCount,
     medianPromptGapMs: toMedian(toPromptGaps(promptTimesBySession)),
-    medianPromptChars: medianPromptChars === null ? null : Math.round(medianPromptChars),
+    medianPromptChars:
+      medianPromptChars === null ? null : Math.round(medianPromptChars),
     activeMs: hasPresenceSignal ? Math.max(0, presentMs - idleMs) : null,
     idleMs: hasPresenceSignal ? idleMs : null,
     agentTurnCount,
@@ -284,8 +279,8 @@ export function computeWorkbenchMetrics({
       !hasDaemon || distinctCountedShas.size === 0
         ? null
         : workbenchPushedCount / distinctCountedShas.size,
-    promptQualityMean: toPromptQualityMean(prompts),
-    firstActivityAt: firstActivityMs === null ? null : new Date(firstActivityMs),
+    firstActivityAt:
+      firstActivityMs === null ? null : new Date(firstActivityMs),
     lastActivityAt: lastActivityMs === null ? null : new Date(lastActivityMs),
     computedThroughReceivedAt:
       computedThroughMs === null ? null : new Date(computedThroughMs),

@@ -6,7 +6,6 @@ import {
   WorkbenchSandboxStatus,
   WorkingHabitKind,
 } from "@/lib/enums/workbench";
-import type { PromptQualityDimensionKey } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -295,12 +294,22 @@ export const SESSION_EVENT_SOURCES_BY_KIND: Record<
   [AssessmentSessionEventKind.PreviewPortOpened]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.PreviewPortClosed]: [SessionEventSource.Daemon],
   [AssessmentSessionEventKind.ContextCompacted]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentCommandExpanded]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentPermissionRequested]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentPermissionDenied]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentToolBatchCompleted]: [SessionEventSource.Harness],
+  [AssessmentSessionEventKind.AgentCommandExpanded]: [
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentPermissionRequested]: [
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentPermissionDenied]: [
+    SessionEventSource.Harness,
+  ],
+  [AssessmentSessionEventKind.AgentToolBatchCompleted]: [
+    SessionEventSource.Harness,
+  ],
   [AssessmentSessionEventKind.AgentNotification]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentInstructionsLoaded]: [SessionEventSource.Harness],
+  [AssessmentSessionEventKind.AgentInstructionsLoaded]: [
+    SessionEventSource.Harness,
+  ],
   [AssessmentSessionEventKind.AgentConfigChanged]: [SessionEventSource.Harness],
   [AssessmentSessionEventKind.AgentModelSwitched]: [SessionEventSource.Harness],
   [AssessmentSessionEventKind.AgentCwdChanged]: [SessionEventSource.Harness],
@@ -560,15 +569,15 @@ export const WORKBENCH_DWELL_TICK_INTERVAL_MS = 5_000;
 // Long enough that a working candidate's bursts collapse to one recompute, short
 // enough that a paused recruiter view is never more than a minute stale.
 /** How long the rollup waits for a candidate's telemetry to settle before recomputing. */
-export const WORKBENCH_METRICS_ROLLUP_DEBOUNCE = "60s";
+export const ACTIVITY_METRICS_ROLLUP_DEBOUNCE = "60s";
 
 // A busy agent sends a telemetry batch every minute, so each one restarts the
 // debounce and, uncapped, the rollup never runs until the candidate stops working.
 /** The longest the rollup debounce can be extended before it recomputes anyway. */
-export const WORKBENCH_METRICS_ROLLUP_MAX_WAIT = "3m";
+export const ACTIVITY_METRICS_ROLLUP_MAX_WAIT = "3m";
 
 /** Retries for the metrics rollup function. */
-export const WORKBENCH_METRICS_ROLLUP_RETRIES = 3;
+export const ACTIVITY_METRICS_ROLLUP_RETRIES = 3;
 
 // A heartbeat lands every WORKBENCH_HEARTBEAT_INTERVAL_MS; a gap past this many
 // milliseconds means the tab was hidden or gone, so the span in between is not
@@ -579,36 +588,6 @@ export const WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS = 30_000;
 /** The shortest post-turn diff dwell that counts as actually reviewing the change. */
 export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;
 
-// Two, globally: the default route is the Gemini free tier, whose per-minute
-// request ceiling is the real constraint, not our own throughput.
-/** How many assessments may be scoring prompts at once; sessions within one run in turn. */
-export const WORKBENCH_PROMPT_SCORE_CONCURRENCY = 2;
-
-/** Retries per session-scoring step; a 429 rides these with backoff. */
-export const WORKBENCH_PROMPT_SCORE_RETRIES = 2;
-
-/** The most characters of one session's rendered transcript the judge is sent. */
-export const WORKBENCH_PROMPT_SCORE_TRANSCRIPT_MAX_CHARS = 200_000;
-
-/** The most characters of one prompt shown to the judge; a pasted wall is cut head and tail. */
-export const WORKBENCH_PROMPT_SCORE_PROMPT_MAX_CHARS = 4_000;
-
-// Tried in order until the render fits the transcript budget; the last tier
-// drops everything but the prompts, which are what is being scored.
-/** Per-entry caps on assistant text, largest first; zero keeps prompts only. */
-export const WORKBENCH_PROMPT_SCORE_ASSISTANT_CHAR_TIERS = [
-  2_000, 400, 0,
-] as const;
-
-/** The most characters of a judge's rationale that are kept. */
-export const WORKBENCH_PROMPT_SCORE_RATIONALE_MAX_CHARS = 600;
-
-/** The lowest score on every prompt-quality dimension. */
-export const WORKBENCH_PROMPT_SCORE_MIN = 1;
-
-/** The highest score on every prompt-quality dimension. */
-export const WORKBENCH_PROMPT_SCORE_MAX = 5;
-
 /** The id prefix of each prompt row in the prompt timeline, followed by its session event id. */
 export const WORKBENCH_PROMPT_ANCHOR_PREFIX = "prompt-";
 
@@ -616,15 +595,6 @@ export const WORKBENCH_PROMPT_ANCHOR_PREFIX = "prompt-";
 // model's window or a sheet's width on one row, so every snippet is clipped to this.
 /** The most characters of one collapsed activity snippet. */
 export const ACTIVITY_SNIPPET_MAX_CHARS = 240;
-
-// Rendered in rubric order so a reader learns the four questions by repetition.
-/** Display copy for each prompt-quality dimension, in the order they are listed. */
-export const PROMPT_QUALITY_DIMENSION_LABELS: Record<PromptQualityDimensionKey, string> = {
-  specificity: "Specificity",
-  context: "Context",
-  decomposition: "Decomposition",
-  verification: "Verification",
-};
 
 // /////////////////////////////////////////////
 /* Activity slice */
@@ -657,8 +627,12 @@ export const WORKING_HABIT_LABELS: Record<WorkingHabitKind, string> = {
 
 /** What each working habit measures, for the info tooltip on its card. */
 export const WORKING_HABIT_DESCRIPTIONS: Record<WorkingHabitKind, string> = {
-  [WorkingHabitKind.Steering]: "How they directed the agent: how often they prompted, planned first, or stopped it mid-turn.",
-  [WorkingHabitKind.Checking]: "How they verified the agent's work: reading its diffs and running commands themselves.",
-  [WorkingHabitKind.HandsOn]: "The changes they made themselves rather than through the agent.",
-  [WorkingHabitKind.Delegating]: "How much work they handed to the agent, and how often a turn failed.",
+  [WorkingHabitKind.Steering]:
+    "How they directed the agent: how often they prompted, planned first, or stopped it mid-turn.",
+  [WorkingHabitKind.Checking]:
+    "How they verified the agent's work: reading its diffs and running commands themselves.",
+  [WorkingHabitKind.HandsOn]:
+    "The changes they made themselves rather than through the agent.",
+  [WorkingHabitKind.Delegating]:
+    "How much work they handed to the agent, and how often a turn failed.",
 };

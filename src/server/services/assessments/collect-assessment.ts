@@ -6,11 +6,9 @@ import {
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
-  INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
 import {
   type AssessmentCollectionReason,
-  type AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
@@ -18,9 +16,7 @@ import {
   AssessmentNotFoundError,
   AssessmentProvisioningError,
 } from "@/lib/errors/assessments";
-import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
 import type { SubmittedAssessment } from "@/lib/types/assessments";
@@ -50,7 +46,6 @@ type CollectAssessmentInput = {
 type BuildCollectionEventsInput = {
   assessmentId: string;
   submissionHeadSha: string;
-  environment: AssessmentEnvironment;
   /** The follow-up the submission opened, or null when the attempt has none. */
   followUp: AssessmentFollowUp | null;
   screenRecordingRequired: boolean;
@@ -80,15 +75,13 @@ const COLLECTED_STATUSES: readonly AssessmentStatus[] = [
 
 // Freeze and reconcile are independent: the repository stops accepting pushes
 // while the reconcile reads back whatever the deliveries missed. The evals judge
-// the submitted head. An instrumented submission also scores its prompts, now
-// that the conversation is complete, a pinned follow-up starts its window, and a
-// recording is finalized once its upload grace runs out. Every id is
-// deterministic, so a re-send is dropped by Inngest's deduplication.
+// the submitted head. A pinned follow-up starts its window, and a recording is
+// finalized once its upload grace runs out. Every id is deterministic, so a
+// re-send is dropped by Inngest's deduplication.
 /** The follow-up events every collected submission sends. */
 function buildCollectionEvents({
   assessmentId,
   submissionHeadSha,
-  environment,
   followUp,
   screenRecordingRequired,
   submittedAt,
@@ -109,16 +102,6 @@ function buildCollectionEvents({
       name: INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
       data: { assessmentId, headSha: submissionHeadSha },
     },
-    ...(isInstrumentedEnvironment(environment)
-      ? [
-          {
-            id: `workbench-prompts-score-${assessmentId}`,
-            // Widened to string inside the spread without this; the event map is keyed by the literal.
-            name: INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE as typeof INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
-            data: { assessmentId },
-          },
-        ]
-      : []),
     ...(followUp
       ? [
           {
@@ -172,7 +155,6 @@ async function settleLostCollection({
     buildCollectionEvents({
       assessmentId,
       submissionHeadSha: current.submissionHeadSha,
-      environment: toAssessmentEnvironment(current.environment),
       followUp,
       screenRecordingRequired: current.screenRecordingRequired,
       submittedAt: current.submittedAt,
@@ -263,7 +245,6 @@ export async function collectAssessment({
     buildCollectionEvents({
       assessmentId,
       submissionHeadSha,
-      environment: toAssessmentEnvironment(found.environment),
       followUp,
       screenRecordingRequired: found.screenRecordingRequired,
       submittedAt,

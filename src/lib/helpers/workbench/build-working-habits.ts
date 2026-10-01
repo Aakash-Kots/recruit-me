@@ -49,7 +49,7 @@ function describeChecking(metrics: WorkbenchMetricsView): string {
 /* Helper */
 // /////////////////////////////////////////////
 
-/** The workbench metrics read as four working habits, each a sentence over its stats. */
+/** The activity metrics read as four working habits, each a sentence over its stats. */
 export function buildWorkingHabits(
   metrics: WorkbenchMetricsView,
 ): WorkingHabit[] {
@@ -139,7 +139,11 @@ export function buildWorkingHabits(
           manualLinesChanged,
           "hand-edited line",
         ),
-        countStat(WorkingHabitStatKind.ManualSaves, manualSaveCount, "manual save"),
+        countStat(
+          WorkingHabitStatKind.ManualSaves,
+          manualSaveCount,
+          "manual save",
+        ),
         countStat(WorkingHabitStatKind.Worktrees, worktreeCount, "worktree"),
       ]),
     },
@@ -150,12 +154,24 @@ export function buildWorkingHabits(
           ? "The agent has not taken a turn yet."
           : `Handed off ${pluralize(toolUseCount, "tool call")} across ${pluralize(agentTurnCount, "agent turn")}${failedTurnCount === 0 ? "" : `; ${failedTurnCount} failed`}.`,
       stats: orderStats([
-        countStat(WorkingHabitStatKind.AgentTurns, agentTurnCount, "agent turn"),
+        countStat(
+          WorkingHabitStatKind.AgentTurns,
+          agentTurnCount,
+          "agent turn",
+        ),
         countStat(WorkingHabitStatKind.ToolCalls, toolUseCount, "tool call"),
         subagentCount === null
           ? null
-          : countStat(WorkingHabitStatKind.Subagents, subagentCount, "sub-agent"),
-        countStat(WorkingHabitStatKind.FailedTurns, failedTurnCount, "failed turn"),
+          : countStat(
+              WorkingHabitStatKind.Subagents,
+              subagentCount,
+              "sub-agent",
+            ),
+        countStat(
+          WorkingHabitStatKind.FailedTurns,
+          failedTurnCount,
+          "failed turn",
+        ),
       ]),
     },
   ];

@@ -6,7 +6,7 @@ import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrume
 import { executeFreezeCollaboratorActivity } from "../../activities/assessments/freeze-collaborator";
 import { executeLoadAssessmentEnvironmentActivity } from "../../activities/assessments/load-assessment-environment";
 import { executeMarkRepositoryFrozenActivity } from "../../activities/assessments/mark-repository-frozen";
-import { executeRollupWorkbenchMetricsActivity } from "../../activities/workbench/rollup-workbench-metrics";
+import { executeRollupActivityMetricsActivity } from "../../activities/workbench/rollup-activity-metrics";
 import { executeTerminateSandboxActivity } from "../../activities/workbench/terminate-sandbox";
 import { inngest } from "../inngest-client";
 
@@ -61,7 +61,7 @@ export const freezeAssessmentRepositoryFunction = inngest.createFunction(
       );
 
       await step.run("final-metrics-rollup", () =>
-        executeRollupWorkbenchMetricsActivity({ assessmentId }),
+        executeRollupActivityMetricsActivity({ assessmentId }),
       );
     }
   },

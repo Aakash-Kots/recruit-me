@@ -316,10 +316,7 @@ export async function AssessmentDetailBody({
             ),
             detail:
               agentWorkbench === null ? null : (
-                <AssessmentWorkingWithAiDetail
-                  workbench={agentWorkbench}
-                  isStillWorking={isStillWorking}
-                />
+                <AssessmentWorkingWithAiDetail workbench={agentWorkbench} />
               ),
           },
         ] satisfies AnswerBoardEntry[])

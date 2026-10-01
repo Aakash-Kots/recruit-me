@@ -13,9 +13,9 @@ import {
   SessionEventSource,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
-import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
+import { computeActivityMetrics } from "@/lib/helpers/workbench/compute-activity-metrics";
 import type {
-  ComputeWorkbenchMetricsInput,
+  ComputeActivityMetricsInput,
   StoredSessionEvent,
 } from "@/lib/types/workbench";
 
@@ -27,14 +27,14 @@ const BASE_MS = Date.parse("2026-09-12T10:00:00.000Z");
 const WORKTREE_ID = "worktree-main";
 
 // An own-harness run under the V5 disclosure, the only input the full-hook-set fields count for.
-const FULL_HOOK_SET: Partial<ComputeWorkbenchMetricsInput> = {
+const FULL_HOOK_SET: Partial<ComputeActivityMetricsInput> = {
   presentSources: [SessionEventSource.Harness],
   heartbeatSources: [],
   disclosureVersion: AssessmentDisclosureVersion.V5,
 };
 
 // The same run under V6, the first disclosure that promises the edit ledger.
-const EDIT_LEDGER: Partial<ComputeWorkbenchMetricsInput> = {
+const EDIT_LEDGER: Partial<ComputeActivityMetricsInput> = {
   ...FULL_HOOK_SET,
   disclosureVersion: AssessmentDisclosureVersion.V6,
   codeEditStatusCounts: [
@@ -199,11 +199,10 @@ function dwell(input: {
 /** The full input with the given events and everything else empty. */
 function inputOf(
   events: StoredSessionEvent[],
-  overrides: Partial<ComputeWorkbenchMetricsInput> = {},
-): ComputeWorkbenchMetricsInput {
+  overrides: Partial<ComputeActivityMetricsInput> = {},
+): ComputeActivityMetricsInput {
   return {
     events,
-    prompts: [],
     countedCommitShas: [],
     sessionCount: 0,
     subagentTypeBySessionId: new Map(),
@@ -220,9 +219,9 @@ function inputOf(
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("computeWorkbenchMetrics", () => {
+describe("computeActivityMetrics", () => {
   test("an empty assessment is all zeros and nulls, and never throws", () => {
-    const metrics = computeWorkbenchMetrics(inputOf([]));
+    const metrics = computeActivityMetrics(inputOf([]));
 
     expect(metrics.promptCount).toBe(0);
     expect(metrics.activeMs).toBe(0);
@@ -231,7 +230,6 @@ describe("computeWorkbenchMetrics", () => {
     expect(metrics.medianPromptChars).toBeNull();
     expect(metrics.reviewAfterTurnRate).toBeNull();
     expect(metrics.workbenchCommitShare).toBeNull();
-    expect(metrics.promptQualityMean).toBeNull();
     expect(metrics.firstActivityAt).toBeNull();
     expect(metrics.lastActivityAt).toBeNull();
     expect(metrics.computedThroughReceivedAt).toBeNull();
@@ -240,7 +238,7 @@ describe("computeWorkbenchMetrics", () => {
   test("prompt gaps are measured within a session, never across sessions", () => {
     // Session A: gaps of 1s and 3s. Session B: one prompt, no gap. The cross-session
     // jump from A's last prompt to B's must not be counted.
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         prompt({ atMs: 0, agentSessionId: "a", charCount: 10 }),
         prompt({ atMs: 1_000, agentSessionId: "a", charCount: 20 }),
@@ -257,7 +255,7 @@ describe("computeWorkbenchMetrics", () => {
   });
 
   test("a single prompt yields no gap", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([prompt({ atMs: 0, agentSessionId: "a", charCount: 12 })]),
     );
 
@@ -270,7 +268,7 @@ describe("computeWorkbenchMetrics", () => {
     // Heartbeats at 0, 15s, 30s, then a long hidden gap, then 10min, 10min15s.
     // The two 15s gaps count in full; the long gap caps at the away threshold;
     // the last 15s gap counts. Then the idle window is subtracted.
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         heartbeat(0),
         heartbeat(15_000),
@@ -285,13 +283,14 @@ describe("computeWorkbenchMetrics", () => {
       ]),
     );
 
-    const presentMs = 15_000 + 15_000 + WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS + 15_000;
+    const presentMs =
+      15_000 + 15_000 + WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS + 15_000;
     expect(metrics.idleMs).toBe(20_000);
     expect(metrics.activeMs).toBe(presentMs - 20_000);
   });
 
   test("active time never goes negative when idle exceeds present", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         heartbeat(0),
         heartbeat(15_000),
@@ -307,7 +306,7 @@ describe("computeWorkbenchMetrics", () => {
   });
 
   test("review-after-turn rate counts only qualifying post-turn dwells and caps at 1", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         turnCompleted(0),
         turnCompleted(10_000),
@@ -344,7 +343,7 @@ describe("computeWorkbenchMetrics", () => {
   });
 
   test("review-after-turn rate is null when no turn completed", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         dwell({
           atMs: 0,
@@ -358,7 +357,7 @@ describe("computeWorkbenchMetrics", () => {
   });
 
   test("more qualifying dwells than turns still caps the rate at 1", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         turnCompleted(0),
         dwell({
@@ -383,7 +382,7 @@ describe("computeWorkbenchMetrics", () => {
     const neverPushed = "c".repeat(40);
     const foreign = "d".repeat(40);
 
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(
         [
           event({
@@ -409,7 +408,7 @@ describe("computeWorkbenchMetrics", () => {
   });
 
   test("commit share is null when there are no counted commits", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([
         event({
           kind: AssessmentSessionEventKind.BranchPushed,
@@ -429,7 +428,7 @@ describe("computeWorkbenchMetrics", () => {
   });
 
   test("counts, sums, and activity bounds fold across kinds", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(
         [
           event({
@@ -489,28 +488,16 @@ describe("computeWorkbenchMetrics", () => {
     expect(metrics.worktreeCount).toBe(3);
     expect(metrics.firstActivityAt).toEqual(new Date(BASE_MS));
     expect(metrics.lastActivityAt).toEqual(new Date(BASE_MS + 4_000));
-    expect(metrics.computedThroughReceivedAt).toEqual(new Date(BASE_MS + 4_000));
-  });
-
-  test("prompt quality is the mean of scored prompts, ignoring the unscored", () => {
-    const metrics = computeWorkbenchMetrics(
-      inputOf([], {
-        prompts: [
-          { qualityScore: 4 },
-          { qualityScore: null },
-          { qualityScore: 2 },
-        ],
-      }),
+    expect(metrics.computedThroughReceivedAt).toEqual(
+      new Date(BASE_MS + 4_000),
     );
-
-    expect(metrics.promptQualityMean).toBe(3);
   });
 });
 
 // A field a source never reported must read as "not observed" (null), never a
 // self-reported zero. Own-harness pushes without a browser or a daemon-derived
 // commit share, so those fields are nulled for the recruiter view.
-describe("computeWorkbenchMetrics provenance", () => {
+describe("computeActivityMetrics provenance", () => {
   const COMMIT_SHA = "a".repeat(40);
 
   const PROVENANCE_EVENTS: StoredSessionEvent[] = [
@@ -533,7 +520,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   const COMMIT_OVERRIDE = { countedCommitShas: [COMMIT_SHA] };
 
   test("with both sources present the browser and commit fields stay real numbers", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(PROVENANCE_EVENTS, COMMIT_OVERRIDE),
     );
 
@@ -545,7 +532,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("no heartbeat source nulls every presence-derived field but keeps commit share", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(PROVENANCE_EVENTS, {
         ...COMMIT_OVERRIDE,
         presentSources: [SessionEventSource.Daemon],
@@ -562,7 +549,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("no daemon source nulls commit share but keeps presence-derived fields", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(PROVENANCE_EVENTS, {
         ...COMMIT_OVERRIDE,
         presentSources: [SessionEventSource.Browser],
@@ -575,7 +562,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("a harness heartbeat turns the presence group on for an own-harness run", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(PROVENANCE_EVENTS, {
         presentSources: [SessionEventSource.Harness],
         heartbeatSources: [SessionEventSource.Harness],
@@ -590,7 +577,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("a hooks-only own-harness run with no heartbeat leaves the presence group null", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(PROVENANCE_EVENTS, {
         presentSources: [SessionEventSource.Harness],
         heartbeatSources: [],
@@ -604,7 +591,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("a sub-agent's turns and tools are kept out of the candidate's counts", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(
         [
           prompt({ atMs: 0, agentSessionId: "session-a", charCount: 10 }),
@@ -636,7 +623,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("an untyped sub-agent counts toward the total but no type", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([], {
         ...FULL_HOOK_SET,
         subagentTypeBySessionId: new Map([
@@ -651,7 +638,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("permission prompts, completed compactions and plan-mode prompts are counted", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf(
         [
           prompt({ atMs: 0, agentSessionId: "session-a", charCount: 10 }),
@@ -676,7 +663,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("the full-hook-set fields are null below disclosure V5", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([planModePrompt(0)], {
         presentSources: [SessionEventSource.Harness],
         heartbeatSources: [],
@@ -693,7 +680,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("the full-hook-set fields are null when the harness never reported", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([], { disclosureVersion: AssessmentDisclosureVersion.V5 }),
     );
 
@@ -702,7 +689,7 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("a V5 harness run with no sub-agents reports zeros, not nulls", () => {
-    const metrics = computeWorkbenchMetrics(inputOf([], FULL_HOOK_SET));
+    const metrics = computeActivityMetrics(inputOf([], FULL_HOOK_SET));
 
     expect(metrics.subagentCount).toBe(0);
     expect(metrics.subagentTypeCounts).toEqual({});
@@ -710,15 +697,18 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("rejected and modified edits are counted from the ledger under V6", () => {
-    const metrics = computeWorkbenchMetrics(inputOf([], EDIT_LEDGER));
+    const metrics = computeActivityMetrics(inputOf([], EDIT_LEDGER));
 
     expect(metrics.rejectedEditCount).toBe(2);
     expect(metrics.modifiedEditCount).toBe(1);
   });
 
   test("the edit-ledger fields are null below disclosure V6", () => {
-    const metrics = computeWorkbenchMetrics(
-      inputOf([], { ...EDIT_LEDGER, disclosureVersion: AssessmentDisclosureVersion.V5 }),
+    const metrics = computeActivityMetrics(
+      inputOf([], {
+        ...EDIT_LEDGER,
+        disclosureVersion: AssessmentDisclosureVersion.V5,
+      }),
     );
 
     expect(metrics.rejectedEditCount).toBeNull();
@@ -726,15 +716,18 @@ describe("computeWorkbenchMetrics provenance", () => {
   });
 
   test("the edit-ledger fields are null when the harness never reported", () => {
-    const metrics = computeWorkbenchMetrics(
-      inputOf([], { ...EDIT_LEDGER, presentSources: [SessionEventSource.Browser] }),
+    const metrics = computeActivityMetrics(
+      inputOf([], {
+        ...EDIT_LEDGER,
+        presentSources: [SessionEventSource.Browser],
+      }),
     );
 
     expect(metrics.rejectedEditCount).toBeNull();
   });
 
   test("a V6 harness run with an empty ledger reports zeros, not nulls", () => {
-    const metrics = computeWorkbenchMetrics(
+    const metrics = computeActivityMetrics(
       inputOf([], { ...EDIT_LEDGER, codeEditStatusCounts: [] }),
     );
 

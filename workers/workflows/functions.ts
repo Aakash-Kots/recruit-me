@@ -26,8 +26,7 @@ import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-d
 import { parseResumeDocumentFunction } from "./resume/parse-document";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 import { pauseIdleSandboxesFunction } from "./workbench/pause-idle-sandboxes";
-import { rollupWorkbenchMetricsFunction } from "./workbench/rollup-metrics";
-import { scoreWorkbenchPromptsFunction } from "./workbench/score-prompts";
+import { rollupActivityMetricsFunction } from "./workbench/rollup-activity-metrics";
 
 // /////////////////////////////////////////////
 /* Registry */
@@ -63,8 +62,7 @@ export const functions: InngestFunction.Any[] = [
   parseResumeDocumentFunction,
   verifyProfileClaimsFunction,
   pauseIdleSandboxesFunction,
-  rollupWorkbenchMetricsFunction,
-  scoreWorkbenchPromptsFunction,
+  rollupActivityMetricsFunction,
 ];
 
 export { inngest } from "./inngest-client";

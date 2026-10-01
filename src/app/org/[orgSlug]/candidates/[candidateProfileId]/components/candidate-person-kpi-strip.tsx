@@ -1,10 +1,6 @@
 import { ASSESSMENT_STATUS_LABELS_BY_AUDIENCE } from "@/lib/constants/assessments";
 import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import {
-  PROMPT_QUALITY_DIMENSION_LABELS,
-  WORKBENCH_PROMPT_SCORE_MAX,
-} from "@/lib/constants/workbench";
-import {
   AssessmentDisclosureVersion,
   AssessmentStatus,
   DashboardAudience,
@@ -18,7 +14,6 @@ import { pickHeadlineRoleCandidate } from "@/lib/helpers/candidates/pick-headlin
 import { countClaimVerdicts } from "@/lib/helpers/claims/count-claim-verdicts";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { computePromptDimensionMeans } from "@/lib/helpers/workbench/compute-prompt-dimension-means";
 import type { SearchTerminalVerdict } from "@/lib/schemas";
 import type {
   AssessmentDashboard,
@@ -74,7 +69,9 @@ const EMPTY_TILE_VALUE = "—";
 
 // An active role candidate is waiting on its assessment, so that is what the tile names;
 // a decided one is summed up by the decision.
-function describeStatusTile(roleCandidates: readonly CandidatePersonRoleCandidate[]): KpiTileContent {
+function describeStatusTile(
+  roleCandidates: readonly CandidatePersonRoleCandidate[],
+): KpiTileContent {
   const roleCandidate = pickHeadlineRoleCandidate(roleCandidates);
   if (roleCandidate === null) return { value: EMPTY_TILE_VALUE, detail: null };
 
@@ -85,13 +82,18 @@ function describeStatusTile(roleCandidates: readonly CandidatePersonRoleCandidat
   ].filter((part): part is string => part !== null);
 
   if (roleCandidate.status !== RoleCandidateStatus.Active) {
-    return { value: ROLE_CANDIDATE_STATUS_LABELS[roleCandidate.status], detail: detail.join(" · ") };
+    return {
+      value: ROLE_CANDIDATE_STATUS_LABELS[roleCandidate.status],
+      detail: detail.join(" · "),
+    };
   }
   return {
     value:
       roleCandidate.latestAssessmentStatus === null
         ? "Not assessed yet"
-        : ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][roleCandidate.latestAssessmentStatus],
+        : ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][
+            roleCandidate.latestAssessmentStatus
+          ],
     detail: detail.join(" · "),
   };
 }
@@ -115,7 +117,11 @@ function describeAssessmentTile({
       };
     case AssessmentStatus.Ready:
       if (assessment.isOverdue) {
-        return { value: "Never started", detail: briefTitle, tone: StatusTone.Red };
+        return {
+          value: "Never started",
+          detail: briefTitle,
+          tone: StatusTone.Red,
+        };
       }
       return {
         value: "Ready to start",
@@ -133,38 +139,41 @@ function describeAssessmentTile({
             detail: briefTitle,
             tone: StatusTone.Red,
           }
-        : { value: `Due in ${formatTimeDistance({ from: now, to: dueAt })}`, detail: briefTitle };
+        : {
+            value: `Due in ${formatTimeDistance({ from: now, to: dueAt })}`,
+            detail: briefTitle,
+          };
     case AssessmentStatus.Submitted:
       return { value: "Awaiting review", detail: briefTitle };
     default:
       return {
-        value: ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][assessment.status],
+        value:
+          ASSESSMENT_STATUS_LABELS_BY_AUDIENCE[DashboardAudience.Business][
+            assessment.status
+          ],
         detail: briefTitle,
       };
   }
 }
 
-// Prompts are scored when the candidate submits, so a live assessment with no
-// number yet is waiting on that, not missing data.
+// A live assessment with nothing captured is waiting on the candidate, not missing data.
 function describeAiWorkflowTile({
   assessment,
   dashboard,
 }: DescribeAiWorkflowTileInput): KpiTileContent {
   if (dashboard.disclosureVersion === AssessmentDisclosureVersion.V1) {
-    return { value: EMPTY_TILE_VALUE, detail: "Not captured on this assessment" };
+    return {
+      value: EMPTY_TILE_VALUE,
+      detail: "Not captured on this assessment",
+    };
   }
 
-  const workbench =
-    dashboard.workbench.kind === WorkbenchDisclosureKind.Available ? dashboard.workbench : null;
-  const qualityMean = workbench?.metrics.promptQualityMean ?? null;
-  if (workbench !== null && qualityMean !== null) {
-    const dimensions = computePromptDimensionMeans(workbench.prompts);
+  if (dashboard.workbench.kind === WorkbenchDisclosureKind.Available) {
+    const { promptCount, agentTurnCount, sessionCount } =
+      dashboard.workbench.metrics;
     return {
-      value: `${qualityMean.toFixed(1)} / ${WORKBENCH_PROMPT_SCORE_MAX}`,
-      detail:
-        dimensions === null
-          ? "advisory"
-          : `weakest: ${PROMPT_QUALITY_DIMENSION_LABELS[dimensions.weakest].toLowerCase()} · advisory`,
+      value: pluralize(promptCount, "prompt"),
+      detail: `${pluralize(agentTurnCount, "agent turn")} · ${pluralize(sessionCount, "session")}`,
     };
   }
 
@@ -173,18 +182,18 @@ function describeAiWorkflowTile({
     assessment.status === AssessmentStatus.Ready ||
     assessment.status === AssessmentStatus.InProgress
   ) {
-    return { value: EMPTY_TILE_VALUE, detail: "Scored at submission" };
+    return { value: EMPTY_TILE_VALUE, detail: "Waiting for activity" };
   }
-  return {
-    value: EMPTY_TILE_VALUE,
-    detail: workbench === null ? "No activity captured yet" : "No prompts scored",
-  };
+  return { value: EMPTY_TILE_VALUE, detail: "No activity captured" };
 }
 
 // Never coloured, like every verdict a recruiter sees: a conflict is named in the
 // detail as something to ask about, and the claims that couldn't be checked stay neutral.
-function describeProfileTile(verdicts: readonly SearchTerminalVerdict[]): KpiTileContent {
-  if (verdicts.length === 0) return { value: EMPTY_TILE_VALUE, detail: "Not assessed yet" };
+function describeProfileTile(
+  verdicts: readonly SearchTerminalVerdict[],
+): KpiTileContent {
+  if (verdicts.length === 0)
+    return { value: EMPTY_TILE_VALUE, detail: "Not assessed yet" };
 
   const counts = countClaimVerdicts(verdicts);
   const conflictCount = counts[ClaimVerdict.Contradicted];
@@ -221,7 +230,11 @@ export async function CandidatePersonKpiStrip({
 
   return (
     <GlassmorphicCardGrid columns={4}>
-      <GlassmorphicCard variant={GlassmorphicCardVariant.Metric} label="Status" {...status} />
+      <GlassmorphicCard
+        variant={GlassmorphicCardVariant.Metric}
+        label="Status"
+        {...status}
+      />
       <GlassmorphicCard
         variant={GlassmorphicCardVariant.Metric}
         label="Assessment"
@@ -232,7 +245,11 @@ export async function CandidatePersonKpiStrip({
         label="AI workflow"
         {...aiWorkflow}
       />
-      <GlassmorphicCard variant={GlassmorphicCardVariant.Metric} label="Profile" {...profile} />
+      <GlassmorphicCard
+        variant={GlassmorphicCardVariant.Metric}
+        label="Profile"
+        {...profile}
+      />
     </GlassmorphicCardGrid>
   );
 }

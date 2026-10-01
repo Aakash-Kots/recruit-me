@@ -21,8 +21,7 @@ import {
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
   INNGEST_EVENT_RESUME_PARSE,
-  INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP,
-  INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
+  INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP,
 } from "@/lib/constants/inngest-events";
 import type {
   AssessmentActivityReconcileEvent,
@@ -46,8 +45,7 @@ import type {
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
   ResumeParseEvent,
-  WorkbenchMetricsRollupEvent,
-  WorkbenchPromptsScoreEvent,
+  ActivityMetricsRollupEvent,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -87,11 +85,8 @@ type InngestEvents = {
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
     data: AssessmentActivityReconcileEvent;
   };
-  [INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP]: {
-    data: WorkbenchMetricsRollupEvent;
-  };
-  [INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE]: {
-    data: WorkbenchPromptsScoreEvent;
+  [INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP]: {
+    data: ActivityMetricsRollupEvent;
   };
   [INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED]: {
     data: AssessmentEvalsRequestedEvent;
