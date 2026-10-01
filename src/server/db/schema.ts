@@ -48,6 +48,7 @@ import type {
   ResumeRevisionDraft,
   RoleAssessmentFollowUpQuestion,
   SessionEventPayload,
+  SimulationExercise,
   SourceSyncCursor,
   SubagentTypeCounts,
 } from "@/lib/schemas";
@@ -309,6 +310,11 @@ export const assessmentEnvironmentEnum = pgEnum("assessment_environment", [
   "local",
   "workbench",
   "own_harness",
+]);
+
+export const assessmentKindEnum = pgEnum("assessment_kind", [
+  "code",
+  "simulation",
 ]);
 
 export const assessmentFormatEnum = pgEnum("assessment_format", [
@@ -1274,10 +1280,15 @@ export const roleAssessment = pgTable(
     deadlineDays: integer("deadline_days")
       .notNull()
       .default(ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS),
-    // Where the candidate works.
-    environment: assessmentEnvironmentEnum("environment")
-      .notNull()
-      .default("own_harness"),
+    // What the assessment is. Chosen at creation and never changed, because
+    // every setting and snapshot hangs off it.
+    kind: assessmentKindEnum("kind").notNull().default("code"),
+    // Where the candidate writes code; a code assessment always has one and a
+    // simulation never does.
+    environment: assessmentEnvironmentEnum("environment"),
+    // A simulation's exercises in the order the candidate meets them; null for
+    // a code assessment. Content: an edit after the first issue bumps the version.
+    exercises: jsonb("exercises").$type<SimulationExercise[]>(),
     // Take-home or timed. A timed assessment's `expectedHours` is derived from
     // its time limit and its `deadlineDays` is never read.
     format: assessmentFormatEnum("format").notNull().default("take_home"),
@@ -1339,6 +1350,18 @@ export const roleAssessment = pgTable(
     check(
       "role_assessment_ai_budget_check",
       sql`cardinality(${table.aiKeyProviders}) = 0 or ${table.aiBudgetUsd} is not null`,
+    ),
+    check(
+      "role_assessment_kind_environment_check",
+      sql`(${table.kind} = 'code') = (${table.environment} is not null)`,
+    ),
+    check(
+      "role_assessment_kind_exercises_check",
+      sql`(${table.kind} = 'simulation') = (${table.exercises} is not null)`,
+    ),
+    check(
+      "role_assessment_simulation_timed_check",
+      sql`${table.kind} <> 'simulation' or ${table.format} = 'timed'`,
     ),
   ],
 );
@@ -1589,10 +1612,12 @@ export const assessment = pgTable(
     roleAssessmentVersion: integer("role_assessment_version").notNull(),
     status: assessmentStatusEnum("status").notNull().default("invited"),
     // Pinned from the role assessment at issue: its settings can change
-    // afterwards, an attempt already sent cannot.
-    environment: assessmentEnvironmentEnum("environment")
-      .notNull()
-      .default("local"),
+    // afterwards, an attempt already sent cannot. Null for a simulation.
+    kind: assessmentKindEnum("kind").notNull().default("code"),
+    environment: assessmentEnvironmentEnum("environment"),
+    // Pinned at issue with an id minted per exercise, so runtime rows never
+    // point at an array index; null for a code assessment.
+    exercises: jsonb("exercises").$type<SimulationExercise[]>(),
     // Pinned from the role assessment at issue, with the time limit and start window.
     format: assessmentFormatEnum("format").notNull().default("take_home"),
     timeLimitMinutes: integer("time_limit_minutes"),
@@ -1696,6 +1721,18 @@ export const assessment = pgTable(
     check(
       "assessment_recording_consent_pinned_check",
       sql`(${table.recordingConsentVersion} is null) = (${table.recordingConsentedAt} is null)`,
+    ),
+    check(
+      "assessment_kind_environment_check",
+      sql`(${table.kind} = 'code') = (${table.environment} is not null)`,
+    ),
+    check(
+      "assessment_kind_exercises_check",
+      sql`(${table.kind} = 'simulation') = (${table.exercises} is not null)`,
+    ),
+    check(
+      "assessment_simulation_timed_check",
+      sql`${table.kind} <> 'simulation' or ${table.format} = 'timed'`,
     ),
   ],
 );
