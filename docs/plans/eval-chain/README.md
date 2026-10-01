@@ -2,7 +2,7 @@
 
 Plan series for making the technical-assessment evals **trustworthy**: every score is backed by a concrete thing that happened, not a model's impression of a transcript.
 
-Docs are organised by moving piece, not by PR. The PR split comes later.
+Docs are organised by moving piece, not by PR. The PR split is in [pr-plan.md](pr-plan.md).
 
 ## Why
 
@@ -73,15 +73,20 @@ Steps 2–4 are stages **inside the AI-collaboration run**. Only one hand-off cr
 | [07 — AI-collaboration judge](07-ai-collaboration-judge.md) | Per-incident questions, the three dimensions, the level rule, timing context, and what's deleted (digests) |
 | [08 — Incident report UI](08-incident-report-ui.md) | The AI-collaboration report as an incident list, Jump to moment, incident markers on the recording, and code → incident links |
 | [09 — Validation](09-validation.md) | How we know it's trustworthy: contrasting runs, repeatability, ablation, gaming probe, and the regression harness |
+| [PR plan](pr-plan.md) | How 01–09 ship: five build PRs and one validation PR, with scope, migration and post-merge state for each |
 
 Where a doc and this README disagree, the doc wins.
 
 ## Sequencing
 
-- **01 and 02 are independent** of the chain and of each other, and can land first. 01 owns the series' trickiest migration.
-- **04 is built on the code-eval branch.** 05 depends on it for shipped-issue incidents. Everything else in 05 (caught edits, failures, large changes) can be built and tested before 04 lands.
-- **03 → 05 → 06 → 07 → 08** is the chain itself. 03 and 05 can be built in parallel.
-- **09 gates showing the new AI-collaboration score to recruiters.** Its fixtures can be recorded as soon as 02 lands.
+See [pr-plan.md](pr-plan.md). In short:
+
+1. Catalog cleanup (01).
+2. Mandatory recording (02), in parallel with 1.
+3. Chain + incidents (03, 05, and the read side of 04).
+4. Recording check + judge, behind a flag (06, 07).
+5. Incident report UI (08).
+6. Validation, then the flag comes off (09).
 
 ## Decisions
 
