@@ -1094,6 +1094,13 @@ export type FollowUpQuestionDraft = {
   suggestedMinutes: string;
 };
 
+/** A ready-written follow-up question a manager can add in one click. */
+export type FollowUpStarterQuestion = {
+  label: string;
+  prompt: string;
+  suggestedMinutes: number;
+};
+
 // The two are null together: an attempt with no follow-up pins neither.
 /** A role assessment's follow-up as an attempt pins it at issue. */
 export type PinnedFollowUp = {

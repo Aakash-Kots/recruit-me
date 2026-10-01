@@ -1,5 +1,6 @@
 "use client";
 
+import { type Icon, ProhibitInset, VideoCamera } from "@phosphor-icons/react";
 import { useId } from "react";
 import { FollowUpQuestionList } from "@/app/org/[orgSlug]/components/follow-up-question-list";
 import { PresetNumberField } from "@/app/org/[orgSlug]/components/preset-number-field";
@@ -10,9 +11,20 @@ import {
 } from "@/lib/constants/assessments";
 import { createFollowUpQuestionDraft } from "@/lib/helpers/assessments/create-follow-up-question-draft";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
+import { cn } from "@/lib/helpers/common/cn";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 import { Label } from "@/shadcn-components/label";
-import { Switch } from "@/shadcn-components/switch";
+import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
+
+// /////////////////////////////////////////////
+/* Enums */
+// /////////////////////////////////////////////
+
+/** Whether the assessment ends at submission or adds a recorded follow-up. */
+enum FollowUpChoice {
+  None = "none",
+  Record = "record",
+}
 
 // /////////////////////////////////////////////
 /* Types */
@@ -23,17 +35,111 @@ type AssessmentFollowUpFieldsProps = {
   onChange: (next: RoleAssessmentSettingsDraft) => void;
 };
 
+type FollowUpChoiceOption = {
+  choice: FollowUpChoice;
+  icon: Icon;
+  label: string;
+  description: string;
+};
+
+type FollowUpChoiceCardProps = {
+  idPrefix: string;
+  option: FollowUpChoiceOption;
+  /** A one-line card, once a follow-up is on and its questions need the room. */
+  isCompact: boolean;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const FOLLOW_UP_CHOICE_OPTIONS: readonly FollowUpChoiceOption[] = [
+  {
+    choice: FollowUpChoice.None,
+    icon: ProhibitInset,
+    label: "No follow-up",
+    description: "The submission is the end.",
+  },
+  {
+    choice: FollowUpChoice.Record,
+    icon: VideoCamera,
+    label: "Record a follow-up",
+    description:
+      "Camera and screen in one take, split into a chapter per question.",
+  },
+];
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+function FollowUpChoiceCard({
+  idPrefix,
+  option,
+  isCompact,
+}: FollowUpChoiceCardProps) {
+  const itemId = `${idPrefix}-follow-up-${option.choice}`;
+  const ChoiceIcon = option.icon;
+  const radioItem = (
+    <RadioGroupItem
+      id={itemId}
+      value={option.choice}
+      className="cursor-pointer"
+    />
+  );
+
+  return (
+    <Label
+      htmlFor={itemId}
+      className={cn(
+        "border-border has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40 hover:border-primary flex cursor-pointer rounded-xl border font-normal transition-colors",
+        isCompact
+          ? "flex-row items-center gap-2.5 px-3 py-2.5"
+          : "flex-col items-stretch gap-3 p-4",
+      )}
+    >
+      {isCompact ? (
+        <>
+          <ChoiceIcon aria-hidden className="text-muted-foreground size-4" />
+          <span className="flex-1 text-sm font-medium">{option.label}</span>
+          {radioItem}
+        </>
+      ) : (
+        <>
+          <span className="flex items-center justify-between gap-2">
+            <span className="bg-accent text-accent-foreground flex size-9 items-center justify-center rounded-lg">
+              <ChoiceIcon aria-hidden className="size-5" />
+            </span>
+            {radioItem}
+          </span>
+          <span className="flex flex-col gap-1">
+            <span className="text-sm font-medium">{option.label}</span>
+            <span className="text-muted-foreground text-xs text-pretty">
+              {option.description}
+            </span>
+          </span>
+        </>
+      )}
+    </Label>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 // Switching it off keeps the questions, so switching back restores them; the
 // first switch-on starts a blank question to write rather than an empty list.
-/** The recorded follow-up switch and, when it is on, how soon it is due and what it asks. */
-export function AssessmentFollowUpFields({ value, onChange }: AssessmentFollowUpFieldsProps) {
-  const switchId = useId();
+// Once on, the choice shrinks to one line so the questions sit near the top.
+/** No follow-up or a recorded one and, when recorded, what it asks and how soon it is due. */
+export function AssessmentFollowUpFields({
+  value,
+  onChange,
+}: AssessmentFollowUpFieldsProps) {
+  const idPrefix = useId();
 
-  function handleToggle(isEnabled: boolean) {
+  function handleChoice(choice: string) {
+    const isEnabled = choice === FollowUpChoice.Record;
     onChange({
       ...value,
       followUpEnabled: isEnabled,
@@ -45,27 +151,34 @@ export function AssessmentFollowUpFields({ value, onChange }: AssessmentFollowUp
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="border-border flex items-center gap-3 rounded-lg border px-4 py-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Label htmlFor={switchId} className="cursor-pointer">
-            Recorded follow-up
-          </Label>
-          <p className="text-muted-foreground text-xs text-pretty">
-            Camera and screen in one take, split into a chapter per question.
-          </p>
-        </div>
-        <Switch
-          id={switchId}
-          checked={value.followUpEnabled}
-          className="cursor-pointer"
-          onCheckedChange={handleToggle}
-        />
-      </div>
+    <div className="flex flex-col gap-6">
+      <RadioGroup
+        aria-label="Add a recorded follow-up?"
+        value={
+          value.followUpEnabled ? FollowUpChoice.Record : FollowUpChoice.None
+        }
+        className="grid gap-3 sm:grid-cols-2"
+        onValueChange={handleChoice}
+      >
+        {FOLLOW_UP_CHOICE_OPTIONS.map((option) => (
+          <FollowUpChoiceCard
+            key={option.choice}
+            idPrefix={idPrefix}
+            option={option}
+            isCompact={value.followUpEnabled}
+          />
+        ))}
+      </RadioGroup>
       {value.followUpEnabled ? (
         <>
+          <FollowUpQuestionList
+            questions={value.followUpQuestions}
+            onChange={(followUpQuestions) =>
+              onChange({ ...value, followUpQuestions })
+            }
+          />
           <PresetNumberField
-            label="How soon must they record it?"
+            label="Due within"
             hint="Counted from when they submit."
             presets={ASSESSMENT_FOLLOW_UP_WINDOW_HOURS_PRESETS}
             formatPreset={describeStartWindow}
@@ -74,11 +187,9 @@ export function AssessmentFollowUpFields({ value, onChange }: AssessmentFollowUp
             min={ASSESSMENT_FOLLOW_UP_MIN_WINDOW_HOURS}
             max={ASSESSMENT_FOLLOW_UP_MAX_WINDOW_HOURS}
             value={value.followUpWindowHours}
-            onChange={(followUpWindowHours) => onChange({ ...value, followUpWindowHours })}
-          />
-          <FollowUpQuestionList
-            questions={value.followUpQuestions}
-            onChange={(followUpQuestions) => onChange({ ...value, followUpQuestions })}
+            onChange={(followUpWindowHours) =>
+              onChange({ ...value, followUpWindowHours })
+            }
           />
         </>
       ) : null}
