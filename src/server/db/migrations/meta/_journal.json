@@ -617,6 +617,13 @@
       "when": 1790842478184,
       "tag": "0087_glossy_stepford_cuckoos",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1790873404985,
+      "tag": "0088_polite_tenebrous",
+      "breakpoints": true
     }
   ]
 }

@@ -48,6 +48,7 @@ import type {
   ResumeRevisionDraft,
   RoleAssessmentFollowUpQuestion,
   SessionEventPayload,
+  SimulationConversationEvent,
   SimulationExercise,
   SourceSyncCursor,
   SubagentTypeCounts,
@@ -227,6 +228,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "company_chunk_context",
   "company_context_rerank",
   "recording_observation",
+  "simulation_call",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
@@ -637,6 +639,62 @@ export const companyDocumentTypeEnum = pgEnum("company_document_type", [
   "blog",
   "repo_doc",
   "other",
+]);
+
+// TS twins of the simulation enums below live in `src/lib/enums/simulations.ts`.
+export const simulationConversationPurposeEnum = pgEnum(
+  "simulation_conversation_purpose",
+  ["assessment", "preview"],
+);
+
+export const simulationModalityEnum = pgEnum("simulation_modality", ["voice"]);
+
+export const simulationConversationStatusEnum = pgEnum(
+  "simulation_conversation_status",
+  ["pending", "live", "ended"],
+);
+
+export const simulationCallEndReasonEnum = pgEnum(
+  "simulation_call_end_reason",
+  [
+    "candidate_hung_up",
+    "caller_hung_up",
+    "call_cap_reached",
+    "time_expired",
+    "connection_lost",
+    "cancelled",
+  ],
+);
+
+export const simulationVoiceProviderEnum = pgEnum("simulation_voice_provider", [
+  "gemini_live",
+]);
+
+export const simulationSpeakerEnum = pgEnum("simulation_speaker", [
+  "candidate",
+  "persona",
+]);
+
+export const simulationConversationEventKindEnum = pgEnum(
+  "simulation_conversation_event_kind",
+  [
+    "connected",
+    "connection_dropped",
+    "connection_resumed",
+    "provider_reconnected",
+    "note_injected",
+    "tool_called",
+    "mood_changed",
+    "wrap_up_sent",
+    "captions_toggled",
+    "audio_output_declared",
+    "ended",
+  ],
+);
+
+export const simulationAudioOutputEnum = pgEnum("simulation_audio_output", [
+  "headphones",
+  "speakers",
 ]);
 
 // /////////////////////////////////////////////
@@ -1331,6 +1389,9 @@ export const roleAssessment = pgTable(
       .$type<RoleAssessmentFollowUpQuestion[]>()
       .notNull()
       .default([]),
+    // SHA-256 of the exercise a recruiter last Test-called, so the readiness
+    // checklist can tell whether the scenario changed since anyone heard it.
+    exercisesLastTestedHash: text("exercises_last_tested_hash"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -2834,6 +2895,143 @@ export const assessmentFollowUpAnswer = pgTable(
     uniqueIndex("assessment_follow_up_answer_question_idx").on(
       table.followUpId,
       table.questionId,
+    ),
+  ],
+);
+
+// /////////////////////////////////////////////
+/* Simulation tables */
+// /////////////////////////////////////////////
+
+// One live conversation with a simulation persona: a candidate's call for one
+// exercise, or a recruiter's Test call. The relay writes it, never the browser.
+export const simulationConversation = pgTable(
+  "simulation_conversation",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    // Null for a Test call, which belongs to no attempt.
+    assessmentId: text("assessment_id").references(() => assessment.id, {
+      onDelete: "cascade",
+    }),
+    roleAssessmentId: text("role_assessment_id")
+      .notNull()
+      .references(() => roleAssessment.id, { onDelete: "cascade" }),
+    // The id minted into the attempt's snapshot, or `preview` for a Test call.
+    exerciseId: text("exercise_id").notNull(),
+    purpose: simulationConversationPurposeEnum("purpose").notNull(),
+    modality: simulationModalityEnum("modality").notNull().default("voice"),
+    status: simulationConversationStatusEnum("status")
+      .notNull()
+      .default("pending"),
+    endReason: simulationCallEndReasonEnum("end_reason"),
+    // When the persona first spoke; a pending row never counts against anyone.
+    startedAt: timestamp("started_at"),
+    endedAt: timestamp("ended_at"),
+    lastConnectedAt: timestamp("last_connected_at"),
+    provider: simulationVoiceProviderEnum("provider").notNull(),
+    modelId: text("model_id").notNull(),
+    voice: text("voice").notNull(),
+    promptVersion: integer("prompt_version").notNull(),
+    // The exact exercise the call ran on, so it is reproducible after edits.
+    scenarioSnapshot: jsonb("scenario_snapshot")
+      .$type<SimulationExercise>()
+      .notNull(),
+    // The latest provider resumption handle, written when the relay lets the
+    // session go, so a candidate returning later resumes the same conversation.
+    providerResumptionHandle: text("provider_resumption_handle"),
+    // The pre-flight's headphones answer; null for a Test call or a skipped row.
+    audioOutput: simulationAudioOutputEnum("audio_output"),
+    costNanoUsd: bigint("cost_nano_usd", { mode: "number" })
+      .notNull()
+      .default(0),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // One call per exercise per attempt: a redial finds this row, never a new one.
+    uniqueIndex("simulation_conversation_exercise_idx")
+      .on(table.assessmentId, table.exerciseId)
+      .where(sql`purpose = 'assessment'`),
+    // The daily Test-call cap counts these.
+    index("simulation_conversation_org_purpose_created_idx").on(
+      table.organizationId,
+      table.purpose,
+      table.createdAt,
+    ),
+    check(
+      "simulation_conversation_purpose_assessment_check",
+      sql`(${table.purpose} = 'assessment') = (${table.assessmentId} is not null)`,
+    ),
+    check(
+      "simulation_conversation_ended_check",
+      sql`(${table.status} = 'ended') = (${table.endedAt} is not null)`,
+    ),
+  ],
+);
+
+// One spoken turn, written by the relay when it closes; `[call note]` stage
+// directions are events, never turns.
+export const simulationConversationTurn = pgTable(
+  "simulation_conversation_turn",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => simulationConversation.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull(),
+    speaker: simulationSpeakerEnum("speaker").notNull(),
+    text: text("text").notNull(),
+    // For a persona turn cut off by the candidate, roughly what was played.
+    heardText: text("heard_text"),
+    // Milliseconds from the conversation's `started_at`.
+    startedMs: integer("started_ms").notNull(),
+    endedMs: integer("ended_ms").notNull(),
+    interrupted: boolean("interrupted").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("simulation_conversation_turn_ordinal_idx").on(
+      table.conversationId,
+      table.ordinal,
+    ),
+  ],
+);
+
+// Append-only: drops, resumes, tool calls, mood and notes, for the review timeline.
+export const simulationConversationEvent = pgTable(
+  "simulation_conversation_event",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => simulationConversation.id, { onDelete: "cascade" }),
+    kind: simulationConversationEventKindEnum("kind").notNull(),
+    // Milliseconds from the conversation's `started_at`; zero before it went live.
+    atMs: integer("at_ms").notNull(),
+    payload: jsonb("payload")
+      .$type<SimulationConversationEvent["payload"]>()
+      .notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("simulation_conversation_event_conversation_idx").on(
+      table.conversationId,
+      table.atMs,
     ),
   ],
 );
