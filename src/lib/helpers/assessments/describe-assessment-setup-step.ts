@@ -47,8 +47,11 @@ export function describeAssessmentSetupStep({
     case AssessmentSetupStep.Scenario: {
       if (exercise === null) return null;
       const callerName = exercise.persona.name.trim();
-      const scenarioTitle = exercise.title.trim() === "" ? "Blank scenario" : exercise.title.trim();
-      return callerName === "" ? scenarioTitle : `${scenarioTitle} · ${callerName} calling`;
+      const scenarioTitle =
+        exercise.title.trim() === "" ? "Blank scenario" : exercise.title.trim();
+      return callerName === ""
+        ? scenarioTitle
+        : `${scenarioTitle} · ${callerName} calling`;
     }
     case AssessmentSetupStep.Format:
       return ASSESSMENT_FORMAT_LABELS[settings.format];
@@ -59,15 +62,17 @@ export function describeAssessmentSetupStep({
         ? null
         : ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
     case AssessmentSetupStep.Evals: {
-      const enabledCount = listConfigurableAssessmentEvals(settings).filter((entry) =>
-        settings.enabledEvals.includes(entry),
+      const enabledCount = listConfigurableAssessmentEvals(settings).filter(
+        (entry) => settings.enabledEvals.includes(entry),
       ).length;
       return enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");
     }
     case AssessmentSetupStep.AiKeys: {
       const { aiKeyProviders, aiBudgetUsd } = settings;
       if (aiKeyProviders.length === 0 || aiBudgetUsd === null) return "Off";
-      const providerLabels = aiKeyProviders.map((entry) => AI_KEY_PROVIDER_LABELS[entry]).join(", ");
+      const providerLabels = aiKeyProviders
+        .map((entry) => AI_KEY_PROVIDER_LABELS[entry])
+        .join(", ");
       return `${providerLabels} · ${formatUsd(aiBudgetUsd)} each`;
     }
     case AssessmentSetupStep.FollowUp: {
@@ -75,6 +80,7 @@ export function describeAssessmentSetupStep({
       if (!enabled) return "Off";
       return `${pluralize(questions.length, "question")} · within ${describeStartWindow(windowHours)}`;
     }
+    case AssessmentSetupStep.Brief:
     case AssessmentSetupStep.Review:
       return null;
   }

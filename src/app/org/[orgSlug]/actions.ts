@@ -50,6 +50,7 @@ import {
   removeOrganizationAiKeySchema,
   rerunAssessmentEvalSchema,
   saveOrganizationAiKeySchema,
+  saveRoleAssessmentSchema,
   searchCopilotMentionsSchema,
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
@@ -57,8 +58,6 @@ import {
   startSimulationPreviewCallSchema,
   setRoleCandidateStatusSchema,
   setRoleAssessmentOrderSchema,
-  updateRoleAssessmentContentSchema,
-  updateRoleAssessmentSchema,
   updateRoleCandidateNoteSchema,
   updateMemberRoleSchema,
   updateOrganizationSchema,
@@ -110,11 +109,9 @@ import { saveOrganizationAiKey } from "@/server/services/organizations/save-orga
 import { updateOrganization } from "@/server/services/organizations/update-organization";
 import { createRole } from "@/server/services/roles/create-role";
 import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
-import { publishRoleAssessment } from "@/server/services/roles/publish-role-assessment";
+import { saveRoleAssessment } from "@/server/services/roles/save-role-assessment";
 import { setRoleAssessmentOrder } from "@/server/services/roles/set-role-assessment-order";
 import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
-import { updateRoleAssessment } from "@/server/services/roles/update-role-assessment";
-import { updateRoleAssessmentContent } from "@/server/services/roles/update-role-assessment-content";
 import { updateRole } from "@/server/services/roles/update-role";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
@@ -353,7 +350,7 @@ export const saveWorkspaceRoleAssessmentOrder = createAuthenticatedAction({
     }),
 });
 
-/** Add a draft assessment to the end of a role's assessments, with how the role gives it out. */
+/** Add an assessment to the end of a role's assessments with its brief, as a draft or published. */
 export const addWorkspaceRoleAssessment = createAuthenticatedAction({
   schema: addRoleAssessmentSchema,
   refreshRouter: true,
@@ -365,19 +362,29 @@ export const addWorkspaceRoleAssessment = createAuthenticatedAction({
       title: input.title,
       settings: input.settings,
       exercises: input.exercises,
+      body: input.body,
+      stackTags: input.stackTags,
+      templateRepositoryFullName: input.templateRepositoryFullName,
+      intent: input.intent,
     }),
 });
 
-/** Change how a role gives out one of its assessments. */
-export const updateWorkspaceRoleAssessment = createAuthenticatedAction({
-  schema: updateRoleAssessmentSchema,
+/** Save everything about a role assessment at once, publishing a draft when asked. */
+export const saveWorkspaceRoleAssessment = createAuthenticatedAction({
+  schema: saveRoleAssessmentSchema,
   refreshRouter: true,
   handler: ({ input, user }) =>
-    updateRoleAssessment({
+    saveRoleAssessment({
       organizationId: input.organizationId,
       actorUserId: user.id,
       roleAssessmentId: input.roleAssessmentId,
+      title: input.title,
+      body: input.body,
+      stackTags: input.stackTags,
+      templateRepositoryFullName: input.templateRepositoryFullName,
+      exercises: input.exercises,
       settings: input.settings,
+      publish: input.publish,
     }),
 });
 
@@ -508,39 +515,6 @@ export const disconnectGithub = createAuthenticatedAction({
     disconnectGithubInstallation({
       organizationId: input.organizationId,
       actorUserId: user.id,
-    }),
-});
-
-/** Save a role assessment's content. */
-export const saveWorkspaceRoleAssessmentContent = createAuthenticatedAction({
-  schema: updateRoleAssessmentContentSchema,
-  handler: ({ input, user }) =>
-    updateRoleAssessmentContent({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      roleAssessmentId: input.roleAssessmentId,
-      title: input.title,
-      body: input.body,
-      stackTags: input.stackTags,
-      templateRepositoryFullName: input.templateRepositoryFullName,
-      exercises: input.exercises,
-    }),
-});
-
-/** Save the role assessment on screen and make it active in one step. */
-export const publishWorkspaceRoleAssessment = createAuthenticatedAction({
-  schema: updateRoleAssessmentContentSchema,
-  refreshRouter: true,
-  handler: ({ input, user }) =>
-    publishRoleAssessment({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      roleAssessmentId: input.roleAssessmentId,
-      title: input.title,
-      body: input.body,
-      stackTags: input.stackTags,
-      templateRepositoryFullName: input.templateRepositoryFullName,
-      exercises: input.exercises,
     }),
 });
 

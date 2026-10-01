@@ -7,6 +7,7 @@ import {
   CopilotActionStatus,
 } from "@/lib/enums/copilot";
 import {
+  RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
@@ -71,7 +72,6 @@ const {
   cancelAssessmentMock,
   completeAssessmentMock,
   addRoleAssessmentMock,
-  publishRoleAssessmentMock,
   updateRoleAssessmentContentMock,
   removeRoleAssessmentMock,
   updateRoleAssessmentMock,
@@ -86,7 +86,6 @@ const {
   cancelAssessmentMock: vi.fn(),
   completeAssessmentMock: vi.fn(),
   addRoleAssessmentMock: vi.fn(),
-  publishRoleAssessmentMock: vi.fn(),
   updateRoleAssessmentContentMock: vi.fn(),
   removeRoleAssessmentMock: vi.fn(),
   updateRoleAssessmentMock: vi.fn(),
@@ -120,9 +119,6 @@ vi.mock("@/server/services/assessments/complete-assessment", () => ({
 }));
 vi.mock("@/server/services/roles/add-role-assessment", () => ({
   addRoleAssessment: addRoleAssessmentMock,
-}));
-vi.mock("@/server/services/roles/publish-role-assessment", () => ({
-  publishRoleAssessment: publishRoleAssessmentMock,
 }));
 vi.mock("@/server/services/roles/update-role-assessment-content", () => ({
   updateRoleAssessmentContent: updateRoleAssessmentContentMock,
@@ -522,7 +518,6 @@ function expectNoExecutorRan(): void {
     cancelAssessmentMock,
     completeAssessmentMock,
     addRoleAssessmentMock,
-    publishRoleAssessmentMock,
     updateRoleAssessmentContentMock,
     removeRoleAssessmentMock,
     updateRoleAssessmentMock,
@@ -550,11 +545,9 @@ describe("decideCopilotAction", () => {
     updateRoleMock.mockReset().mockResolvedValue(undefined);
     cancelAssessmentMock.mockReset().mockResolvedValue(undefined);
     completeAssessmentMock.mockReset().mockResolvedValue(undefined);
-    addRoleAssessmentMock
-      .mockReset()
-      .mockResolvedValue({ id: "role_assessment_new" });
-    publishRoleAssessmentMock.mockReset().mockResolvedValue({
-      roleAssessment: { status: RoleAssessmentStatus.Active, version: 1 },
+    addRoleAssessmentMock.mockReset().mockResolvedValue({
+      id: "role_assessment_new",
+      status: RoleAssessmentStatus.Draft,
     });
     updateRoleAssessmentContentMock.mockReset().mockResolvedValue({
       roleAssessment: { status: RoleAssessmentStatus.Draft, version: 3 },
@@ -1338,7 +1331,7 @@ describe("decideCopilotAction", () => {
       });
     }
 
-    test("writes the content into the empty draft the service adds, leaving it a draft", async () => {
+    test("adds the assessment with its content as a draft", async () => {
       const staged = confirmOn(
         ADD_ROLE_ASSESSMENT_INPUT,
         ADD_ROLE_ASSESSMENT_PREVIEW,
@@ -1356,19 +1349,12 @@ describe("decideCopilotAction", () => {
         title: "Rate limiter",
         settings: ADD_SETTINGS,
         exercises: null,
-        database: staged.fake.database,
-      });
-      expect(updateRoleAssessmentContentMock).toHaveBeenCalledWith({
-        organizationId: ORGANIZATION_ID,
-        actorUserId: ACTOR_ID,
-        roleAssessmentId: "role_assessment_new",
-        title: "Rate limiter",
         body: "Build a rate limiter.",
         stackTags: ["Go"],
         templateRepositoryFullName: null,
+        intent: RoleAssessmentCreateIntent.SaveDraft,
         database: staged.fake.database,
       });
-      expect(publishRoleAssessmentMock).not.toHaveBeenCalled();
       expect(view.outcome).toEqual({
         kind: CopilotActionKind.AddRoleAssessment,
         roleId: ROLE_ID,
@@ -1377,7 +1363,11 @@ describe("decideCopilotAction", () => {
       });
     });
 
-    test("publishes the content in the same write when the card activates it", async () => {
+    test("publishes it as it is added when the card activates it", async () => {
+      addRoleAssessmentMock.mockResolvedValue({
+        id: "role_assessment_new",
+        status: RoleAssessmentStatus.Active,
+      });
       const staged = confirmOn(
         { ...ADD_ROLE_ASSESSMENT_INPUT, activate: true },
         { ...ADD_ROLE_ASSESSMENT_PREVIEW, activate: true },
@@ -1388,13 +1378,12 @@ describe("decideCopilotAction", () => {
         decision: CopilotActionDecision.Confirm,
       });
 
-      expect(publishRoleAssessmentMock).toHaveBeenCalledWith(
+      expect(addRoleAssessmentMock).toHaveBeenCalledWith(
         expect.objectContaining({
-          roleAssessmentId: "role_assessment_new",
           body: "Build a rate limiter.",
+          intent: RoleAssessmentCreateIntent.Publish,
         }),
       );
-      expect(updateRoleAssessmentContentMock).not.toHaveBeenCalled();
       expect(view.outcome).toMatchObject({
         status: RoleAssessmentStatus.Active,
       });

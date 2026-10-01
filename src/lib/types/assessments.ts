@@ -9,6 +9,7 @@ import type {
   AssessmentKind,
   AssessmentProvisioningStep,
   AssessmentRepositoryStatus,
+  AssessmentSetupChapter,
   AssessmentSetupMode,
   AssessmentSetupStep,
   AssessmentStartEligibility,
@@ -25,7 +26,6 @@ import type {
   PullRequestReviewState,
   PullRequestSizeBucket,
   PullRequestState,
-  RoleAssessmentSettingsOrigin,
 } from "@/lib/enums/assessments";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
@@ -150,6 +150,12 @@ export type AssessmentKindPolicy = {
 export type ListAssessmentSetupStepsInput = {
   kind: AssessmentKind;
   mode: AssessmentSetupMode;
+};
+
+/** One page of the setup flow and the setup steps it asks, in order. */
+export type AssessmentSetupChapterLayout = {
+  chapter: AssessmentSetupChapter;
+  steps: readonly AssessmentSetupStep[];
 };
 
 /** One problem found parsing a role assessment's settings, as Zod reports it. */
@@ -1011,14 +1017,19 @@ export type CandidateAssessmentGroups = {
   closed: AssessmentCandidateSummary[];
 };
 
-/** The brief editor's unsaved field values. */
-export type BriefEditorDraft = {
-  title: string;
+/** A coding assessment's brief as the setup flow holds it before saving. */
+export type AssessmentSetupBriefDraft = {
   body: string;
   stackTags: readonly string[];
   templateRepositoryFullName: string;
-  /** A simulation's scenario; null exactly when the kind is code. */
+};
+
+/** What a role assessment says to candidates, checked before it can go active. */
+export type FindRoleAssessmentContentPublishBlockerInput = {
+  kind: AssessmentKind;
+  body: string;
   exercises: SimulationExercise[] | null;
+  timeLimitMinutes: number | null;
 };
 
 /** A canonical brief section's heading and the guidance shown while writing it. */
@@ -1079,24 +1090,6 @@ export type RoleAssessmentSettingsDraft = {
   followUpEnabled: boolean;
   followUpWindowHours: string;
   followUpQuestions: readonly FollowUpQuestionDraft[];
-};
-
-/** A role assessment settings page's search params, as they arrive raw. */
-export type RoleAssessmentSettingsRawSearchParams = {
-  step?: string;
-  from?: string;
-};
-
-/** A settings page's raw search params and the kind whose steps the step is checked against. */
-export type ReadRoleAssessmentSettingsUrlStateInput =
-  RoleAssessmentSettingsRawSearchParams & {
-    kind: AssessmentKind;
-  };
-
-/** A role assessment settings page's step and where it returns to, read from its URL. */
-export type RoleAssessmentSettingsUrlState = {
-  step: AssessmentSetupStep;
-  from: RoleAssessmentSettingsOrigin;
 };
 
 // `key` only keeps a row's React identity through reorders; it is never saved.

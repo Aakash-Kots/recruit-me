@@ -28,7 +28,7 @@ export enum SimulationPersonaVoice {
   FirmMale = "firm_male",
 }
 
-// TS-only: picks a starter scenario in the wizard and the studio.
+// TS-only: picks a starter scenario in the setup wizard.
 /** One starter scenario a recruiter can begin a voice call from. */
 export enum SimulationScenarioTemplateKey {
   DoubleCharge = "double_charge",
@@ -43,21 +43,6 @@ export enum SimulationScenarioGap {
   CallerName = "caller_name",
   AcceptableResolution = "acceptable_resolution",
   CallTooLong = "call_too_long",
-}
-
-// TS-only: what the studio's checklist ticks off for a voice call, in the order
-// a candidate meets it. Some are advisory; the rest mirror the scenario gaps.
-/** One thing a good voice call scenario has. */
-export enum SimulationReadinessCheck {
-  Title = "title",
-  CaseNotes = "case_notes",
-  CallerName = "caller_name",
-  HiddenFact = "hidden_fact",
-  AcceptableResolution = "acceptable_resolution",
-  MustDo = "must_do",
-  ReadingTime = "reading_time",
-  /** A Test call made since the scenario last changed; advisory. */
-  TestedSinceEdit = "tested_since_edit",
 }
 
 // Stored in `assessment.disclosure_version`, read by kind: a simulation's

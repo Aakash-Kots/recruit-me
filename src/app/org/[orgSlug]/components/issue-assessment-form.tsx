@@ -1,6 +1,12 @@
 "use client";
 
-import { PaperPlaneTilt, Warning } from "@phosphor-icons/react";
+import {
+  CheckCircle,
+  PaperPlaneTilt,
+  Plus,
+  Warning,
+  X,
+} from "@phosphor-icons/react";
 import { addDays } from "date-fns";
 import { useState } from "react";
 import {
@@ -9,10 +15,8 @@ import {
 } from "@/app/org/[orgSlug]/actions";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import {
-  ASSESSMENT_FORMAT_LABELS,
   ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
-  ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
-  ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
+  ASSESSMENT_INVITATION_EXPIRY_PRESET_DAYS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
@@ -20,10 +24,16 @@ import {
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
+import { CtaTextButtonVariant } from "@/lib/enums/cta-text-button";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
-import { resolveStartBy } from "@/lib/helpers/assessments/resolve-start-by";
+import {
+  SegmentedControlSelection,
+  SegmentedControlSize,
+} from "@/lib/enums/segmented-control";
+import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { roundUpToZonedHour } from "@/lib/helpers/assessments/round-up-to-zoned-hour";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
+import { pluralize } from "@/lib/helpers/common/pluralize";
 import { toDateTimeLocalValue } from "@/lib/helpers/common/to-date-time-local-value";
 import type { IssueAssessmentRoleCandidateOption } from "@/lib/types/candidates";
 import type { SearchAssessmentSent } from "@/lib/types/role-candidates";
@@ -31,28 +41,23 @@ import type {
   RoleAssessmentSummary,
   SendAssessmentRoleOption,
 } from "@/lib/types/roles";
+import type { SegmentedControlOption } from "@/lib/types/segmented-control";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/shadcn-components/dialog";
 import { Input } from "@/shadcn-components/input";
-import { Label } from "@/shadcn-components/label";
+import { ToggleGroup, ToggleGroupItem } from "@/shadcn-components/toggle-group";
+import { CtaTextButton } from "@/shared-components/cta-text-button";
 import { GlassIconButton } from "@/shared-components/glass-icon-button";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shadcn-components/select";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -94,18 +99,31 @@ type IssueAssessmentOpenerProps = React.ComponentProps<"button"> & {
   trigger: IssueAssessmentTrigger;
 };
 
-type DeadlinePreviewProps = {
-  label: string;
-  valueLocal: string;
+type FieldHeadingProps = {
+  children: React.ReactNode;
+};
+
+type AssessmentOptionListProps = {
+  roleAssessments: RoleAssessmentSummary[];
+  value: string;
+  onValueChange: (roleAssessmentId: string) => void;
+};
+
+type InvitationExpiryFieldProps = {
+  expiryDays: number;
+  onExpiryDaysChange: (days: number) => void;
+  /** When the dialog opened, which the preview counts from; null before then. */
+  openedAt: Date | null;
   timeZone: string | null;
 };
 
-type StartByPreviewProps = {
-  timeLimitMinutes: number;
-  startWindowHours: number | null;
-  /** When the dialog opened, standing in for the moment of acceptance. */
-  acceptedAt: Date | null;
-  invitationExpiresAtLocal: string;
+type DueDateFieldProps = {
+  isShown: boolean;
+  onIsShownChange: (isShown: boolean) => void;
+  valueLocal: string;
+  onValueChange: (valueLocal: string) => void;
+  /** No earlier than the invitation's expiry, which the server also enforces. */
+  minLocal: string;
   timeZone: string | null;
 };
 
@@ -118,7 +136,14 @@ const TRIGGER_LABELS: Record<IssueAssessmentTrigger, string> = {
   [IssueAssessmentTrigger.Outline]: "Send assessment",
   [IssueAssessmentTrigger.Inline]: "Send",
   [IssueAssessmentTrigger.HeaderIcon]: "Issue assessment",
+  [IssueAssessmentTrigger.RowIcon]: "Send assessment",
 };
+
+const EXPIRY_OPTIONS: SegmentedControlOption<string>[] =
+  ASSESSMENT_INVITATION_EXPIRY_PRESET_DAYS.map((days) => ({
+    value: String(days),
+    label: pluralize(days, "day"),
+  }));
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -144,12 +169,22 @@ function toTargetOptions(
   return options.filter((option) => option.roleAssessments.length > 0);
 }
 
+// A lone assessment needs no choosing, so it starts picked.
+function pickDefaultRoleAssessmentId(
+  roleAssessments: RoleAssessmentSummary[],
+): string {
+  return roleAssessments.length === 1 ? (roleAssessments[0]?.id ?? "") : "";
+}
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
 /** The control that opens the dialog, weighted for where it sits. */
-function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps) {
+function IssueAssessmentOpener({
+  trigger,
+  ...props
+}: IssueAssessmentOpenerProps) {
   if (trigger === IssueAssessmentTrigger.HeaderIcon) {
     return (
       <GlassIconButton
@@ -162,9 +197,31 @@ function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps
     );
   }
 
+  if (trigger === IssueAssessmentTrigger.RowIcon) {
+    return (
+      <Button
+        {...props}
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={TRIGGER_LABELS[trigger]}
+        title={TRIGGER_LABELS[trigger]}
+        className="size-7 cursor-pointer"
+      >
+        <PaperPlaneTilt aria-hidden />
+      </Button>
+    );
+  }
+
   if (trigger === IssueAssessmentTrigger.Inline) {
     return (
-      <Button {...props} type="button" variant="ghost" size="xs" className="cursor-pointer">
+      <Button
+        {...props}
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="cursor-pointer"
+      >
         <PaperPlaneTilt aria-hidden />
         {TRIGGER_LABELS[trigger]}
       </Button>
@@ -194,48 +251,155 @@ function IssueAssessmentOpener({ trigger, ...props }: IssueAssessmentOpenerProps
   );
 }
 
-// Rounds the same way the server does, so what a sender previews before
-// sending matches what the invitation actually stores.
-function DeadlinePreview({ label, valueLocal, timeZone }: DeadlinePreviewProps) {
-  if (valueLocal === "" || timeZone === null) return null;
-
+function FieldHeading({ children }: FieldHeadingProps) {
   return (
-    <span className="text-muted-foreground text-xs">
-      {label}{" "}
-      {formatDateTime({
-        value: roundUpToZonedHour({ instant: new Date(valueLocal), timeZone }),
-        timeZone,
-      })}
+    <span className="text-muted-foreground text-xs font-medium">
+      {children}
     </span>
   );
 }
 
-// Runs the same start-by rule accept does, so the sender sees what a candidate
-// accepting right now would get.
-function StartByPreview({
-  timeLimitMinutes,
-  startWindowHours,
-  acceptedAt,
-  invitationExpiresAtLocal,
-  timeZone,
-}: StartByPreviewProps) {
-  if (acceptedAt === null || timeZone === null) return null;
+// A single toggle group lets its pick be clicked off; an empty value is ignored
+// so a chosen assessment stays chosen.
+function AssessmentOptionList({
+  roleAssessments,
+  value,
+  onValueChange,
+}: AssessmentOptionListProps) {
+  return (
+    <ToggleGroup
+      type="single"
+      orientation="vertical"
+      spacing={2}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== "") onValueChange(next);
+      }}
+      aria-label="Assessment"
+      className="w-full flex-col items-stretch"
+    >
+      {roleAssessments.map((entry) => (
+        <ToggleGroupItem
+          key={entry.id}
+          value={entry.id}
+          className="border-border hover:bg-accent/40 data-[state=on]:border-primary data-[state=on]:bg-primary/5 group h-auto w-full cursor-pointer justify-between gap-3 rounded-xl border px-4 py-3 text-left"
+        >
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-foreground truncate text-sm font-medium">
+              {entry.title}
+            </span>
+            <span className="text-muted-foreground truncate text-xs font-normal">
+              {describeAssessmentTimeBudget(entry.settings).join(" · ")}
+            </span>
+          </span>
+          <CheckCircle
+            aria-hidden
+            weight="fill"
+            className="text-primary size-5 shrink-0 opacity-0 transition-opacity group-data-[state=on]:opacity-100"
+          />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
 
-  const startBy = resolveStartBy({
-    acceptedAt,
-    startWindowHours,
-    invitationExpiresAt:
-      invitationExpiresAtLocal === "" ? null : new Date(invitationExpiresAtLocal),
-    timeZone,
-  });
+// Rounds the same way the server does, so the date shown is the one stored.
+function InvitationExpiryField({
+  expiryDays,
+  onExpiryDaysChange,
+  openedAt,
+  timeZone,
+}: InvitationExpiryFieldProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <FieldHeading>Invite expires in</FieldHeading>
+      <SegmentedControl
+        selection={SegmentedControlSelection.Single}
+        options={EXPIRY_OPTIONS}
+        value={String(expiryDays)}
+        onValueChange={(next) => onExpiryDaysChange(Number(next))}
+        ariaLabel="Invite expires in"
+        size={SegmentedControlSize.Sm}
+        isFullWidth
+      />
+      {openedAt === null || timeZone === null ? null : (
+        <span className="text-muted-foreground text-xs">
+          {formatDateTime({
+            value: roundUpToZonedHour({
+              instant: addDays(openedAt, expiryDays),
+              timeZone,
+            }),
+            timeZone,
+          })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Most sends leave the due date to the assessment's own deadline, so the field
+// stays folded away until asked for.
+function DueDateField({
+  isShown,
+  onIsShownChange,
+  valueLocal,
+  onValueChange,
+  minLocal,
+  timeZone,
+}: DueDateFieldProps) {
+  if (!isShown) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="text-muted-foreground w-fit cursor-pointer"
+        onClick={() => onIsShownChange(true)}
+      >
+        <Plus aria-hidden />
+        Add a due date
+      </Button>
+    );
+  }
 
   return (
-    <p className="text-muted-foreground text-xs text-pretty">
-      {ASSESSMENT_FORMAT_LABELS[AssessmentFormat.Timed]} · {timeLimitMinutes}{" "}
-      minutes. There&apos;s no due date: the clock starts when they press
-      Start. If they accepted now, they&apos;d have until{" "}
-      {formatDateTime({ value: startBy, timeZone })} to start.
-    </p>
+    <div className="flex flex-col gap-2">
+      <FieldHeading>Due by</FieldHeading>
+      <div className="flex items-center gap-2">
+        <Input
+          type="datetime-local"
+          aria-label="Due by"
+          value={valueLocal}
+          min={minLocal}
+          className="cursor-pointer"
+          onChange={(event) => onValueChange(event.target.value)}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Remove due date"
+          className="size-8 shrink-0 cursor-pointer"
+          onClick={() => {
+            onValueChange("");
+            onIsShownChange(false);
+          }}
+        >
+          <X aria-hidden />
+        </Button>
+      </div>
+      {valueLocal === "" || timeZone === null ? null : (
+        <span className="text-muted-foreground text-xs">
+          {formatDateTime({
+            value: roundUpToZonedHour({
+              instant: new Date(valueLocal),
+              timeZone,
+            }),
+            timeZone,
+          })}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -243,72 +407,63 @@ function StartByPreview({
 /* Component */
 // /////////////////////////////////////////////
 
-// The due date is optional here: left blank, provisioning derives it from the
-// chosen assessment's deadline at acceptance, which is the common case; a timed
-// one has none. The role picker only shows when there is more than one to pick.
+// Left without a due date, provisioning derives one from the chosen assessment's
+// deadline at acceptance; a timed one has none. The expiry is counted from the
+// moment of sending, so a dialog left open can't drift outside the allowed window.
 /** Send one of a role's assessments to a candidate, opening a dialog to pick which. */
 export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
-  const { organizationId, trigger, initialRoleAssessmentId = "" } = props;
+  const { organizationId, trigger, initialRoleAssessmentId } = props;
   const timeZone = useLocalTimeZone();
   const targets = toTargetOptions(props);
+  const firstTarget = targets[0];
+  const defaultRoleAssessmentId =
+    initialRoleAssessmentId ??
+    pickDefaultRoleAssessmentId(firstTarget?.roleAssessments ?? []);
   const [isOpen, setIsOpen] = useState(false);
-  const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
-  const [roleAssessmentId, setRoleAssessmentId] = useState(initialRoleAssessmentId);
+  const [targetId, setTargetId] = useState(firstTarget?.id ?? "");
+  const [roleAssessmentId, setRoleAssessmentId] = useState(
+    defaultRoleAssessmentId,
+  );
+  const [expiryDays, setExpiryDays] = useState<number>(
+    ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS,
+  );
+  const [isDueDateShown, setIsDueDateShown] = useState(false);
   const [dueAtLocal, setDueAtLocal] = useState("");
-  const [invitationExpiresAtLocal, setInvitationExpiresAtLocal] = useState("");
-  const [invitationMinLocal, setInvitationMinLocal] = useState("");
-  const [invitationMaxLocal, setInvitationMaxLocal] = useState("");
   const [openedAt, setOpenedAt] = useState<Date | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const roleAssessments =
     targets.find((target) => target.id === targetId)?.roleAssessments ?? [];
-  const selectedSettings = roleAssessments.find(
-    (entry) => entry.id === roleAssessmentId,
-  )?.settings;
-  const timedLimitMinutes =
-    selectedSettings?.format === AssessmentFormat.Timed
-      ? selectedSettings.timeLimitMinutes
-      : null;
+  const isTimed =
+    roleAssessments.find((entry) => entry.id === roleAssessmentId)?.settings
+      .format === AssessmentFormat.Timed;
+  const canSubmit =
+    !isSubmitting &&
+    targetId !== "" &&
+    roleAssessmentId !== "" &&
+    timeZone !== null;
 
-  // Bounds and the default are captured once, at the instant the dialog opens,
-  // so every re-render stays pure rather than racing a ticking clock.
+  // The clock is read once, as the dialog opens, so re-renders stay pure.
   function handleOpenChange(open: boolean) {
     setIsOpen(open);
-    if (!open) return;
-
-    const now = new Date();
-    setOpenedAt(now);
-    setInvitationExpiresAtLocal(
-      toDateTimeLocalValue(
-        addDays(now, ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS),
-      ),
-    );
-    setInvitationMinLocal(
-      toDateTimeLocalValue(addDays(now, ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS)),
-    );
-    setInvitationMaxLocal(
-      toDateTimeLocalValue(addDays(now, ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS)),
-    );
+    if (open) setOpenedAt(new Date());
   }
 
   // An assessment picked for one role may not be on the next, so the pick resets.
   function handleTargetChange(nextTargetId: string) {
     setTargetId(nextTargetId);
-    setRoleAssessmentId("");
+    setRoleAssessmentId(
+      pickDefaultRoleAssessmentId(
+        targets.find((target) => target.id === nextTargetId)?.roleAssessments ??
+          [],
+      ),
+    );
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (
-      targetId === "" ||
-      roleAssessmentId === "" ||
-      invitationExpiresAtLocal === "" ||
-      timeZone === null
-    ) {
-      return;
-    }
+    if (!canSubmit) return;
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -317,18 +472,21 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
       organizationId,
       roleAssessmentId,
       dueAt:
-        timedLimitMinutes !== null || dueAtLocal === ""
+        isTimed || dueAtLocal === ""
           ? null
           : new Date(dueAtLocal).toISOString(),
-      invitationExpiresAt: new Date(invitationExpiresAtLocal).toISOString(),
+      invitationExpiresAt: addDays(new Date(), expiryDays).toISOString(),
       timeZone,
     };
 
     // The action rejects, rather than returning !ok, when the request never
-    // reaches the server; without the catch the button would stay "Issuing…".
+    // reaches the server; without the catch the button would stay "Sending…".
     try {
       if (props.targetKind === IssueAssessmentTargetKind.RoleCandidate) {
-        const result = await issueRoleCandidateAssessment({ ...deadlines, roleCandidateId: targetId });
+        const result = await issueRoleCandidateAssessment({
+          ...deadlines,
+          roleCandidateId: targetId,
+        });
         if (!result.ok) {
           setErrorMessage(result.error.message);
           return;
@@ -352,11 +510,10 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
     }
 
     setIsOpen(false);
-    setRoleAssessmentId(initialRoleAssessmentId);
+    setRoleAssessmentId(defaultRoleAssessmentId);
+    setExpiryDays(ASSESSMENT_INVITATION_DEFAULT_EXPIRY_DAYS);
+    setIsDueDateShown(false);
     setDueAtLocal("");
-    setInvitationExpiresAtLocal("");
-    setInvitationMinLocal("");
-    setInvitationMaxLocal("");
   }
 
   if (targets.length === 0) {
@@ -373,111 +530,61 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
         <IssueAssessmentOpener trigger={trigger} />
       </DialogTrigger>
 
-      <DialogContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           <DialogHeader>
-            <DialogTitle>Issue an assessment</DialogTitle>
+            <DialogTitle>Send an assessment</DialogTitle>
             <DialogDescription>
-              The candidate is invited to build the assessment. A private repository
-              is created once they accept.
+              A private repository is created once they accept.
             </DialogDescription>
           </DialogHeader>
 
           {targets.length > 1 ? (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="assessment-target">Role</Label>
-              <Select value={targetId} onValueChange={handleTargetChange}>
-                <SelectTrigger id="assessment-target" className="cursor-pointer">
-                  <SelectValue placeholder="Choose a role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {targets.map((target) => (
-                    <SelectItem
-                      key={target.id}
-                      value={target.id}
-                      className="cursor-pointer"
-                    >
-                      {target.roleName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex flex-col gap-2">
+              <FieldHeading>Role</FieldHeading>
+              <div className="overflow-x-auto">
+                <SegmentedControl
+                  selection={SegmentedControlSelection.Single}
+                  options={targets.map((target) => ({
+                    value: target.id,
+                    label: target.roleName,
+                  }))}
+                  value={targetId}
+                  onValueChange={handleTargetChange}
+                  ariaLabel="Role"
+                  size={SegmentedControlSize.Sm}
+                />
+              </div>
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-role-assessment">Assessment</Label>
-            <Select value={roleAssessmentId} onValueChange={setRoleAssessmentId}>
-              <SelectTrigger id="assessment-role-assessment" className="cursor-pointer">
-                <SelectValue placeholder="Choose an assessment" />
-              </SelectTrigger>
-              <SelectContent>
-                {roleAssessments.map((entry) => (
-                  <SelectItem
-                    key={entry.id}
-                    value={entry.id}
-                    className="cursor-pointer"
-                  >
-                    {entry.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <AssessmentOptionList
+            roleAssessments={roleAssessments}
+            value={roleAssessmentId}
+            onValueChange={setRoleAssessmentId}
+          />
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="assessment-invitation-expires">
-              Invitation expires by
-            </Label>
-            <Input
-              id="assessment-invitation-expires"
-              type="datetime-local"
-              required
-              value={invitationExpiresAtLocal}
-              min={invitationMinLocal}
-              max={invitationMaxLocal}
-              className="cursor-pointer"
-              onChange={(event) =>
-                setInvitationExpiresAtLocal(event.target.value)
+          <InvitationExpiryField
+            expiryDays={expiryDays}
+            onExpiryDaysChange={setExpiryDays}
+            openedAt={openedAt}
+            timeZone={timeZone}
+          />
+
+          {isTimed ? null : (
+            <DueDateField
+              isShown={isDueDateShown}
+              onIsShownChange={setIsDueDateShown}
+              valueLocal={dueAtLocal}
+              onValueChange={setDueAtLocal}
+              minLocal={
+                openedAt === null
+                  ? ""
+                  : toDateTimeLocalValue(addDays(openedAt, expiryDays))
               }
-            />
-            <DeadlinePreview
-              label="Expires"
-              valueLocal={invitationExpiresAtLocal}
               timeZone={timeZone}
             />
-          </div>
-
-          {timedLimitMinutes !== null && selectedSettings ? (
-            <StartByPreview
-              timeLimitMinutes={timedLimitMinutes}
-              startWindowHours={selectedSettings.startWindowHours}
-              acceptedAt={openedAt}
-              invitationExpiresAtLocal={invitationExpiresAtLocal}
-              timeZone={timeZone}
-            />
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="assessment-due">Due date (optional)</Label>
-              <Input
-                id="assessment-due"
-                type="datetime-local"
-                value={dueAtLocal}
-                min={invitationExpiresAtLocal}
-                className="cursor-pointer"
-                onChange={(event) => setDueAtLocal(event.target.value)}
-              />
-              <DeadlinePreview
-                label="Due"
-                valueLocal={dueAtLocal}
-                timeZone={timeZone}
-              />
-            </div>
           )}
-
-          <span className="text-muted-foreground text-xs">
-            {timeZone === null ? null : `Times are in ${timeZone}`}
-          </span>
 
           {errorMessage === null ? null : (
             <Alert variant="destructive">
@@ -486,21 +593,14 @@ export function IssueAssessmentForm(props: IssueAssessmentFormProps) {
             </Alert>
           )}
 
-          <DialogFooter>
-            <PrimaryCtaButton
-              type="submit"
-              className="cursor-pointer"
-              disabled={
-                isSubmitting ||
-                targetId === "" ||
-                roleAssessmentId === "" ||
-                invitationExpiresAtLocal === "" ||
-                timeZone === null
-              }
-            >
-              {isSubmitting ? "Issuing…" : "Issue assessment"}
-            </PrimaryCtaButton>
-          </DialogFooter>
+          <CtaTextButton
+            variant={CtaTextButtonVariant.Primary}
+            type="submit"
+            className="w-full"
+            disabled={!canSubmit}
+          >
+            {isSubmitting ? "Sending…" : "Send"}
+          </CtaTextButton>
         </form>
       </DialogContent>
     </Dialog>

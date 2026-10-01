@@ -4,7 +4,10 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AssessmentSetupMode } from "@/lib/enums/assessments";
 import { OrgSection } from "@/lib/enums/organizations";
 import { RoleNotFoundError } from "@/lib/errors/roles";
-import { buildOrgRoleRoute, buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
+import {
+  buildOrgRoleRoute,
+  buildOrgRoute,
+} from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspaceRole } from "@/server/organizations";
 import { listOrganizationAiKeys } from "@/server/services/organizations/list-organization-ai-keys";
 import { loadRoleSettings } from "@/server/services/roles/load-role-settings";
@@ -25,9 +28,16 @@ type NewRoleAssessmentPanelProps = {
 // /////////////////////////////////////////////
 
 /** Gates access to adding an assessment and frames the setup flow under the role's name. */
-export async function NewRoleAssessmentPanel({ orgSlug, roleId }: NewRoleAssessmentPanelProps) {
+export async function NewRoleAssessmentPanel({
+  orgSlug,
+  roleId,
+}: NewRoleAssessmentPanelProps) {
   const roleHref = buildOrgRoleRoute({ slug: orgSlug, roleId });
-  const workspace = await requireWorkspaceRole(orgSlug, ORGANIZATION_MANAGER_ROLES, roleHref);
+  const workspace = await requireWorkspaceRole(
+    orgSlug,
+    ORGANIZATION_MANAGER_ROLES,
+    roleHref,
+  );
 
   const [{ role }, heldAiKeys] = await Promise.all([
     loadRoleSettings({
@@ -45,7 +55,10 @@ export async function NewRoleAssessmentPanel({ orgSlug, roleId }: NewRoleAssessm
     <div data-layout="fill" className="flex w-full flex-1 flex-col gap-6">
       <BreadcrumbTrailSetter
         items={[
-          { label: "Roles", href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }) },
+          {
+            label: "Roles",
+            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }),
+          },
           { label: role.name, href: roleHref },
           { label: "New assessment", href: null },
         ]}
@@ -55,11 +68,15 @@ export async function NewRoleAssessmentPanel({ orgSlug, roleId }: NewRoleAssessm
       <AssessmentSetupWizard
         mode={AssessmentSetupMode.Create}
         organizationId={workspace.organizationId}
+        workspaceName={workspace.organizationName}
         orgSlug={orgSlug}
         roleId={roleId}
         cancelHref={roleHref}
         heldAiKeyProviders={heldAiKeys.map((entry) => entry.provider)}
-        aiKeySettingsHref={buildOrgRoute({ slug: orgSlug, section: OrgSection.Settings })}
+        aiKeySettingsHref={buildOrgRoute({
+          slug: orgSlug,
+          section: OrgSection.Settings,
+        })}
       />
     </div>
   );

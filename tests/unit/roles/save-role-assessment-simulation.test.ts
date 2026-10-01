@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
+} from "@/lib/constants/assessments";
 import { SIMULATION_SCENARIO_GAP_MESSAGES } from "@/lib/constants/simulations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { SimulationScenarioGap } from "@/lib/enums/simulations";
 import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
 import { buildBlankVoiceCallExercise } from "@/lib/helpers/simulations/build-blank-voice-call-exercise";
-import type { SimulationExercise } from "@/lib/schemas";
+import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import type { RoleAssessment } from "@/server/db/types";
 import {
@@ -13,6 +17,7 @@ import {
   type RecordedQuery,
 } from "../_recording-database";
 import {
+  buildRoleAssessmentRow,
   buildSimulationRoleAssessmentRow,
   COMPLETE_VOICE_CALL_EXERCISE,
 } from "./_build-role-assessment-row";
@@ -32,26 +37,29 @@ vi.mock("@/server/services/roles/validate-template-repository", () => ({
   validateTemplateRepository: validateTemplateRepositoryMock,
 }));
 
-const { publishRoleAssessment } = await import(
-  "@/server/services/roles/publish-role-assessment"
+const { saveRoleAssessment } = await import(
+  "@/server/services/roles/save-role-assessment"
 );
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type PublishInput = {
+type SaveInput = {
   database: DbOrTransaction;
   row: RoleAssessment;
   /** The scenario on screen; undefined keeps the saved one. */
   exercises?: SimulationExercise[];
+  body?: string;
+  settings?: RoleAssessmentSettings;
+  publish?: boolean;
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Publish opens the content save's and the status flip's transactions inside
+// A save opens the content, settings and status writes' transactions inside
 // its own, so a transaction here hands back a fake that can open another.
 function withNestedTransactions(database: DbOrTransaction): DbOrTransaction {
   const nested = {
@@ -63,8 +71,8 @@ function withNestedTransactions(database: DbOrTransaction): DbOrTransaction {
   return nested;
 }
 
-// Publishing saves the content and then re-reads the row to flip its status, so
-// every role_assessment select answers with the row as the last update left it.
+// A save writes the content, then the settings, then re-reads the row to flip its
+// status, so every role_assessment select answers with the row as the last update left it.
 function recordRoleAssessmentTable(row: RoleAssessment) {
   let current = row;
   const recording = createRecordingDatabase((query: RecordedQuery) => {
@@ -82,16 +90,25 @@ function recordRoleAssessmentTable(row: RoleAssessment) {
   };
 }
 
-function publish({ database, row, exercises }: PublishInput) {
-  return publishRoleAssessment({
+function save({
+  database,
+  row,
+  exercises,
+  body = row.body,
+  settings = ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
+  publish = true,
+}: SaveInput) {
+  return saveRoleAssessment({
     organizationId: row.organizationId,
     actorUserId: "usr_manager",
     roleAssessmentId: row.id,
     title: row.title,
-    body: row.body,
+    body,
     stackTags: row.stackTags,
     templateRepositoryFullName: row.templateRepositoryFullName,
     exercises,
+    settings,
+    publish,
     database,
   });
 }
@@ -108,7 +125,7 @@ function statusWriteOf(queries: RecordedQuery[]): RecordedQuery | undefined {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("publishRoleAssessment for a job simulation", () => {
+describe("saveRoleAssessment for a job simulation", () => {
   beforeEach(() => {
     assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
     validateTemplateRepositoryMock.mockReset();
@@ -118,7 +135,7 @@ describe("publishRoleAssessment for a job simulation", () => {
     const row = buildSimulationRoleAssessmentRow();
     const { database, queries } = recordRoleAssessmentTable(row);
 
-    const published = publish({
+    const published = save({
       database,
       row,
       exercises: [buildBlankVoiceCallExercise()],
@@ -133,13 +150,13 @@ describe("publishRoleAssessment for a job simulation", () => {
     expect(statusWriteOf(queries())).toBeUndefined();
   });
 
-  test("refuses a saved scenario with gaps when the publish leaves exercises out", async () => {
+  test("refuses a saved scenario with gaps when the save leaves exercises out", async () => {
     const row = buildSimulationRoleAssessmentRow({
       exercises: [buildBlankVoiceCallExercise()],
     });
     const { database, queries } = recordRoleAssessmentTable(row);
 
-    await expect(publish({ database, row })).rejects.toBeInstanceOf(
+    await expect(save({ database, row })).rejects.toBeInstanceOf(
       RoleAssessmentNotActiveError,
     );
     expect(statusWriteOf(queries())).toBeUndefined();
@@ -151,7 +168,7 @@ describe("publishRoleAssessment for a job simulation", () => {
     });
     const { database, queries } = recordRoleAssessmentTable(row);
 
-    const published = await publish({
+    const published = await save({
       database,
       row,
       exercises: [COMPLETE_VOICE_CALL_EXERCISE],
@@ -165,5 +182,68 @@ describe("publishRoleAssessment for a job simulation", () => {
       exercises: [COMPLETE_VOICE_CALL_EXERCISE],
       hasBrief: true,
     });
+  });
+
+  test("keeps a draft a draft when it is saved without publishing", async () => {
+    const row = buildSimulationRoleAssessmentRow({
+      exercises: [buildBlankVoiceCallExercise()],
+    });
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    const saved = await save({ database, row, publish: false });
+
+    expect(statusWriteOf(queries())).toBeUndefined();
+    expect(saved.roleAssessment.status).toBe(RoleAssessmentStatus.Draft);
+  });
+
+  test("re-checks an active scenario on every save, so it can't be emptied", async () => {
+    const row = buildSimulationRoleAssessmentRow({
+      status: RoleAssessmentStatus.Active,
+    });
+    const { database } = recordRoleAssessmentTable(row);
+
+    await expect(
+      save({
+        database,
+        row,
+        exercises: [buildBlankVoiceCallExercise()],
+        publish: false,
+      }),
+    ).rejects.toBeInstanceOf(RoleAssessmentNotActiveError);
+  });
+});
+
+describe("saveRoleAssessment for an issued coding task", () => {
+  beforeEach(() => {
+    assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
+    validateTemplateRepositoryMock.mockReset();
+  });
+
+  test("bumps the version once when the brief and the follow-up questions change together", async () => {
+    const row = buildRoleAssessmentRow({
+      body: "Build a rate limiter.",
+      firstIssuedAt: new Date("2026-09-02T00:00:00Z"),
+    });
+    const { database } = recordRoleAssessmentTable(row);
+
+    const saved = await save({
+      database,
+      row,
+      body: "Build a rate limiter with a sliding window.",
+      settings: {
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        followUp: {
+          enabled: true,
+          windowHours: 72,
+          questions: [
+            { prompt: "Walk us through your window.", suggestedMinutes: 5 },
+          ],
+        },
+      },
+      publish: false,
+    });
+
+    expect(saved.roleAssessment.version).toBe(row.version + 1);
+    expect(saved.body).toBe("Build a rate limiter with a sliding window.");
   });
 });

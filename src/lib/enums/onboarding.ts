@@ -58,7 +58,7 @@ export enum TourTarget {
   NavGithub = "nav-github",
   SetupCreateRole = "setup-create-role",
   RoleAddAssessment = "role-add-assessment",
-  StudioPublish = "studio-publish",
+  SetupPublish = "setup-publish",
   AssessmentOverview = "assessment-overview",
   EvalTile = "eval-tile",
   EvalReportVerdict = "eval-report-verdict",

@@ -29,14 +29,20 @@ export enum RoleView {
   Settings = "settings",
 }
 
+// TS-only: a UI tab, held in the role page's state.
+/** The tabs of a role page. */
+export enum RoleTab {
+  Assessments = "assessments",
+  Candidates = "candidates",
+}
+
 /** Qualifier keys the role filter box understands, matching the search flags. */
 export enum RoleCandidateFilterKey {
   Lang = "lang",
 }
 
-/** Search params that hold a role page's filters and selected assessment. */
+/** Search params that hold a role page's filters. */
 export enum RoleCandidatesSearchParam {
   Lang = "lang",
   Query = "q",
-  Assessment = "assessment",
 }

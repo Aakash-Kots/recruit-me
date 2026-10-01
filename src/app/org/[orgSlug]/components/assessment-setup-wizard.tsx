@@ -1,50 +1,52 @@
 "use client";
 
-import { Warning } from "@phosphor-icons/react";
+import { ArrowLeft, Warning } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
 import {
   addWorkspaceRoleAssessment,
-  updateWorkspaceRoleAssessment,
+  saveWorkspaceRoleAssessment,
 } from "@/app/org/[orgSlug]/actions";
-import { AssessmentAiKeyFields } from "@/app/org/[orgSlug]/components/assessment-ai-key-fields";
-import { AssessmentEnvironmentFields } from "@/app/org/[orgSlug]/components/assessment-environment-fields";
-import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-eval-fields";
-import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessment-follow-up-fields";
-import { AssessmentFormatStep } from "@/app/org/[orgSlug]/components/assessment-format-step";
-import { AssessmentNameStep } from "@/app/org/[orgSlug]/components/assessment-name-step";
-import { AssessmentReviewStep } from "@/app/org/[orgSlug]/components/assessment-review-step";
-import { AssessmentScenarioStep } from "@/app/org/[orgSlug]/components/assessment-scenario-step";
-import { AssessmentTimingFields } from "@/app/org/[orgSlug]/components/assessment-timing-fields";
-import { AssessmentTypeStep } from "@/app/org/[orgSlug]/components/assessment-type-step";
+import { AssessmentSetupSection } from "@/app/org/[orgSlug]/components/assessment-setup-section";
+import { SimulationTestCallSheet } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/simulation-test-call-sheet";
 import {
-  ASSESSMENT_SETUP_STEP_LABELS,
+  ASSESSMENT_SETUP_CHAPTER_LABELS,
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
+import { SIMULATION_TIME_LIMIT_DEFAULT_MINUTES } from "@/lib/constants/simulations";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
-  AssessmentFormat,
   AssessmentKind,
+  AssessmentSetupChapter,
   AssessmentSetupMode,
   AssessmentSetupStep,
+  RoleAssessmentCreateIntent,
+  RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
+import { TourTarget } from "@/lib/enums/onboarding";
 import { StatusTone } from "@/lib/enums/status";
-import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
 import { findAssessmentSetupStepError } from "@/lib/helpers/assessments/find-assessment-setup-step-error";
-import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
+import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
+import { listAssessmentSetupChapters } from "@/lib/helpers/assessments/list-assessment-setup-chapters";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
+import { cn } from "@/lib/helpers/common/cn";
 import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
+import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import {
   type RoleAssessmentSettings,
   roleAssessmentSettingsSchema,
   roleAssessmentTitleSchema,
   type VoiceCallExercise,
 } from "@/lib/schemas";
-import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
-import type { RoleAssessmentSummary } from "@/lib/types/roles";
+import type {
+  AssessmentSetupBriefDraft,
+  RoleAssessmentSettingsDraft,
+} from "@/lib/types/assessments";
+import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -58,9 +60,10 @@ import {
 import { Button } from "@/shadcn-components/button";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { AnimatedStepBody } from "@/shared-components/animated-step-body";
+import { DotStepper } from "@/shared-components/dot-stepper";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
-import { ProgressStepper } from "@/shared-components/progress-stepper";
 import { StickyActionFooter } from "@/shared-components/sticky-action-footer";
+import { TourAnchor } from "@/shared-components/tour-anchor";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -70,6 +73,7 @@ type AssessmentSetupWizardProps =
   | {
       mode: AssessmentSetupMode.Create;
       organizationId: string;
+      workspaceName: string;
       orgSlug: string;
       roleId: string;
       /** Where Cancel goes. */
@@ -80,58 +84,58 @@ type AssessmentSetupWizardProps =
   | {
       mode: AssessmentSetupMode.Edit;
       organizationId: string;
-      roleAssessment: RoleAssessmentSummary;
-      initialStep: AssessmentSetupStep;
-      /** Where saving and Cancel go. */
-      returnHref: string;
+      workspaceName: string;
+      /** The assessment as last saved, which the form starts from and Discard returns to. */
+      saved: SavedRoleAssessmentContent;
       heldAiKeyProviders: readonly AiKeyProvider[];
       aiKeySettingsHref: string;
     };
 
-type StepCopy = {
+/** Everything the form edits, as one snapshot to compare against and reset to. */
+type SetupFormValues = {
+  title: string;
+  exercise: VoiceCallExercise | null;
+  brief: AssessmentSetupBriefDraft;
+  draft: RoleAssessmentSettingsDraft;
+};
+
+type ChapterCopy = {
   title: string;
   description: string;
 };
 
-type StepCopyInput = {
+type ChapterCopyInput = {
   mode: AssessmentSetupMode;
-  step: AssessmentSetupStep;
+  chapter: AssessmentSetupChapter;
   kind: AssessmentKind;
-  format: AssessmentFormat;
 };
 
-type SetupStepHeadingProps = StepCopy;
-
-type SetupStepBodyProps = {
-  mode: AssessmentSetupMode;
-  step: AssessmentSetupStep;
-  steps: readonly AssessmentSetupStep[];
-  draft: RoleAssessmentSettingsDraft;
-  title: string;
-  /** A simulation's exercise as picked so far; null for a coding task or before a pick. */
-  exercise: VoiceCallExercise | null;
-  savedFormat: AssessmentFormat | null;
-  heldAiKeyProviders: readonly AiKeyProvider[];
-  aiKeySettingsHref: string;
-  onDraftChange: (next: RoleAssessmentSettingsDraft) => void;
-  onTitleChange: (next: string) => void;
-  onKindPick: (kind: AssessmentKind) => void;
-  onFormatPick: (next: RoleAssessmentSettingsDraft) => void;
-  onExerciseChange: (next: VoiceCallExercise | null) => void;
-  onEditStep: (step: AssessmentSetupStep) => void;
+type ChapterHeadingProps = ChapterCopy & {
+  /** Sits beside the heading, such as a simulation's Test call. */
+  action: ReactNode;
 };
 
 type SetupFooterProps = {
   mode: AssessmentSetupMode;
+  /** Whether it ends in Publish: always when creating, and while an edited one is a draft. */
+  isPublishing: boolean;
+  isDirty: boolean;
+  isFirst: boolean;
   isReview: boolean;
   isBusy: boolean;
-  /** What is wrong with the current step; null when it can move on. */
-  stepError: string | null;
-  /** What is wrong anywhere in the settings; null when they can be saved. */
-  draftError: string | null;
+  /** Which create button is waiting on the server; null when neither is. */
+  pendingIntent: RoleAssessmentCreateIntent | null;
+  /** What is wrong with the current page; null when it can move on. */
+  chapterError: string | null;
+  /** What is wrong with the name or settings; null when they can be saved. */
+  saveError: string | null;
+  /** Why it can't be published yet; null when it can. */
+  publishBlocker: string | null;
   errorMessage: string | null;
   onCancel: () => void;
+  onBack: () => void;
   onContinue: () => void;
+  onSaveDraft: () => void;
 };
 
 type DiscardDialogProps = {
@@ -145,115 +149,107 @@ type DiscardDialogProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const TIMING_TITLES: Record<AssessmentFormat, string> = {
-  [AssessmentFormat.TakeHome]: "Set up the take-home",
-  [AssessmentFormat.Timed]: "Set up the timed assessment",
-};
-
-const REVIEW_NEXT_STEPS: Record<AssessmentKind, string> = {
-  [AssessmentKind.Code]: "Next you'll write the brief candidates read.",
-  [AssessmentKind.Simulation]:
-    "Next you'll write the case notes, what the caller knows, and what good looks like.",
-};
-
 const SENT_ATTEMPTS_NOTE =
   "Attempts already sent keep the settings they went out with.";
 
-const NAME_STEP_COPY: StepCopy = {
-  title: "What's it called?",
-  description:
-    "Candidates see this title. You can change it while writing the brief.",
+const EMPTY_BRIEF: AssessmentSetupBriefDraft = {
+  body: "",
+  stackTags: [],
+  templateRepositoryFullName: "",
 };
 
-const TYPE_STEP_COPY: StepCopy = {
-  title: "What kind of assessment?",
-  description: "This can't be changed once it's created.",
+const SAVE_SUCCESS_MESSAGES: Record<RoleAssessmentCreateIntent, string> = {
+  [RoleAssessmentCreateIntent.Publish]: "Published, ready to send",
+  [RoleAssessmentCreateIntent.SaveDraft]: "Saved as a draft",
 };
 
-const SCENARIO_STEP_COPY: StepCopy = {
-  title: "Who's calling?",
-  description:
-    "Start from a template and set up the caller. You'll write the rest once it's created.",
-};
-
-const ENVIRONMENT_STEP_COPY: StepCopy = {
-  title: "Where do they work?",
-  description: "Candidates get setup instructions for this when they accept.",
-};
-
-const EVALS_STEP_COPY: StepCopy = {
-  title: "What should be judged?",
-  description:
-    "Evals run on every submission. All are on unless you switch one off.",
-};
-
-const AI_KEYS_STEP_COPY: StepCopy = {
-  title: "Give them an AI key?",
-  description:
-    "Candidates get one key that spends on the workspace's provider keys. It stops at the deadline, on submission, or when the budget runs out.",
-};
-
-const FOLLOW_UP_STEP_COPY: StepCopy = {
-  title: "Add a recorded follow-up?",
-  description:
-    "After submitting, candidates answer your questions on camera in the workbench, on their own code, with no AI agent.",
+const BRIEF_CHAPTER_COPY: Record<AssessmentKind, ChapterCopy> = {
+  [AssessmentKind.Code]: {
+    title: "Write the brief",
+    description:
+      "Candidates read this when they accept. You can keep editing it once it's published.",
+  },
+  [AssessmentKind.Simulation]: {
+    title: "Set up the call",
+    description:
+      "Start from a template, then write what the candidate reads and what the caller knows.",
+  },
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Parsing the draft here, rather than on the server alone, lets the footer hold
-// Continue and Save until the settings are valid.
-function parseDraft(value: RoleAssessmentSettingsDraft) {
-  return roleAssessmentSettingsSchema.safeParse(
-    toRoleAssessmentSettings(value),
-  );
+/** The form as a saved assessment fills it. */
+function toSetupFormValues({
+  roleAssessment,
+  body,
+}: SavedRoleAssessmentContent): SetupFormValues {
+  return {
+    title: roleAssessment.title,
+    exercise: roleAssessment.exercises?.[0] ?? null,
+    brief: {
+      body,
+      stackTags: roleAssessment.stackTags,
+      templateRepositoryFullName:
+        roleAssessment.templateRepositoryFullName ?? "",
+    },
+    draft: toRoleAssessmentSettingsDraft(roleAssessment.settings),
+  };
 }
 
-// Creating says what comes next; editing warns that sent attempts don't change.
-function describeStepCopy({
+/** One string per form state, so two snapshots compare by value. */
+function fingerprintSetupForm({
+  title,
+  exercise,
+  brief,
+  draft,
+}: SetupFormValues): string {
+  return JSON.stringify({
+    title: title.trim(),
+    exercise,
+    brief: { ...brief, body: brief.body.trim() },
+    settings: toRoleAssessmentSettings(draft),
+  });
+}
+
+// Creating says what each page is for; editing warns that sent attempts don't change.
+function describeChapterCopy({
   mode,
-  step,
+  chapter,
   kind,
-  format,
-}: StepCopyInput): StepCopy {
+}: ChapterCopyInput): ChapterCopy {
   const isCreate = mode === AssessmentSetupMode.Create;
-  switch (step) {
-    case AssessmentSetupStep.Name:
-      return NAME_STEP_COPY;
-    case AssessmentSetupStep.Type:
-      return TYPE_STEP_COPY;
-    case AssessmentSetupStep.Scenario:
-      return SCENARIO_STEP_COPY;
-    case AssessmentSetupStep.Format:
+  switch (chapter) {
+    case AssessmentSetupChapter.Type:
       return {
-        title: "How should candidates take it?",
-        description: isCreate ? "You can change it later." : SENT_ATTEMPTS_NOTE,
+        title: "What kind of assessment?",
+        description: "This can't be changed once it's created.",
       };
-    case AssessmentSetupStep.Timing:
+    case AssessmentSetupChapter.Basics:
+      return isCreate
+        ? {
+            title: "Set it up",
+            description: "Name it and choose how candidates take it.",
+          }
+        : { title: "The basics", description: SENT_ATTEMPTS_NOTE };
+    case AssessmentSetupChapter.Brief:
+      return BRIEF_CHAPTER_COPY[kind];
+    case AssessmentSetupChapter.Setup:
       return {
-        title:
-          kind === AssessmentKind.Simulation
-            ? "Set up the job simulation"
-            : TIMING_TITLES[format],
+        title: "How they work and how it's judged",
         description: isCreate
-          ? "Every attempt is sent with these. You can change them later."
+          ? "Each starts on a sensible default. Change any you need."
           : SENT_ATTEMPTS_NOTE,
       };
-    case AssessmentSetupStep.Environment:
-      return ENVIRONMENT_STEP_COPY;
-    case AssessmentSetupStep.Evals:
-      return EVALS_STEP_COPY;
-    case AssessmentSetupStep.AiKeys:
-      return AI_KEYS_STEP_COPY;
-    case AssessmentSetupStep.FollowUp:
-      return FOLLOW_UP_STEP_COPY;
-    case AssessmentSetupStep.Review:
-      return {
-        title: "Check it over",
-        description: isCreate ? REVIEW_NEXT_STEPS[kind] : SENT_ATTEMPTS_NOTE,
-      };
+    case AssessmentSetupChapter.Review:
+      return isCreate
+        ? {
+            title: "Check it and publish",
+            description:
+              "Publish to start sending it, or save a draft to finish later.",
+          }
+        : { title: "Check it over", description: SENT_ATTEMPTS_NOTE };
   }
 }
 
@@ -261,171 +257,151 @@ function describeStepCopy({
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function SetupStepHeading({ title, description }: SetupStepHeadingProps) {
+function ChapterHeading({ title, description, action }: ChapterHeadingProps) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <h2 className="text-xl font-semibold text-balance">{title}</h2>
-      <p className="text-muted-foreground text-sm text-pretty">{description}</p>
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-xl font-semibold text-balance">{title}</h2>
+        <p className="text-muted-foreground text-sm text-pretty">
+          {description}
+        </p>
+      </div>
+      {action}
     </div>
   );
 }
 
-function SetupStepBody({
-  mode,
-  step,
-  steps,
-  draft,
-  title,
-  exercise,
-  savedFormat,
-  heldAiKeyProviders,
-  aiKeySettingsHref,
-  onDraftChange,
-  onTitleChange,
-  onKindPick,
-  onFormatPick,
-  onExerciseChange,
-  onEditStep,
-}: SetupStepBodyProps) {
-  const heading = describeStepCopy({
-    mode,
-    step,
-    kind: draft.kind,
-    format: draft.format,
-  });
-  const fieldProps = { value: draft, onChange: onDraftChange };
-
-  let fields: ReactNode;
-  switch (step) {
-    case AssessmentSetupStep.Name:
-      fields = <AssessmentNameStep value={title} onChange={onTitleChange} />;
-      break;
-    case AssessmentSetupStep.Type:
-      fields = <AssessmentTypeStep onPick={onKindPick} />;
-      break;
-    case AssessmentSetupStep.Scenario:
-      fields = (
-        <AssessmentScenarioStep value={exercise} onChange={onExerciseChange} />
-      );
-      break;
-    case AssessmentSetupStep.Format:
-      fields = (
-        <AssessmentFormatStep
-          value={draft}
-          savedFormat={savedFormat}
-          onPick={onFormatPick}
-        />
-      );
-      break;
-    case AssessmentSetupStep.Timing:
-      fields = <AssessmentTimingFields {...fieldProps} />;
-      break;
-    case AssessmentSetupStep.Environment:
-      fields = <AssessmentEnvironmentFields {...fieldProps} />;
-      break;
-    case AssessmentSetupStep.Evals:
-      fields = <AssessmentEvalFields {...fieldProps} />;
-      break;
-    case AssessmentSetupStep.AiKeys:
-      fields = (
-        <AssessmentAiKeyFields
-          {...fieldProps}
-          heldAiKeyProviders={heldAiKeyProviders}
-          settingsHref={aiKeySettingsHref}
-        />
-      );
-      break;
-    case AssessmentSetupStep.FollowUp:
-      fields = <AssessmentFollowUpFields {...fieldProps} />;
-      break;
-    case AssessmentSetupStep.Review:
-      fields = (
-        <AssessmentReviewStep
-          steps={steps.filter((entry) => entry !== AssessmentSetupStep.Review)}
-          settings={toRoleAssessmentSettings(draft)}
-          title={title}
-          exercise={exercise}
-          onEdit={onEditStep}
-        />
-      );
-      break;
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <SetupStepHeading
-        title={heading.title}
-        description={heading.description}
-      />
-      {fields}
-    </div>
-  );
-}
-
-// Creating continues on Enter and creates on Review; editing saves from any
-// step, so Continue there is the secondary button.
+// A draft, new or saved, walks the pages on Enter and ends on Publish, with
+// Save as draft beside it; a published one saves from any page instead.
 function SetupFooter({
   mode,
+  isPublishing,
+  isDirty,
+  isFirst,
   isReview,
   isBusy,
-  stepError,
-  draftError,
+  pendingIntent,
+  chapterError,
+  saveError,
+  publishBlocker,
   errorMessage,
   onCancel,
+  onBack,
   onContinue,
+  onSaveDraft,
 }: SetupFooterProps) {
-  const canMoveOn = stepError === null;
-  const isPrimarySave = mode === AssessmentSetupMode.Edit || isReview;
-  const saveLabel =
-    mode === AssessmentSetupMode.Create
-      ? isBusy
-        ? "Creating…"
-        : "Create and write it"
-      : isBusy
-        ? "Saving…"
-        : "Save settings";
+  const canMoveOn = chapterError === null;
+  const isCreate = mode === AssessmentSetupMode.Create;
+  const canSave = !isBusy && saveError === null;
+
+  const saveDraftButton =
+    isPublishing && (isReview || !isCreate) ? (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!canSave || (!isCreate && !isDirty)}
+        className="cursor-pointer"
+        onClick={onSaveDraft}
+      >
+        {pendingIntent === RoleAssessmentCreateIntent.SaveDraft
+          ? "Saving…"
+          : "Save as draft"}
+      </Button>
+    ) : null;
+
+  let primary: ReactNode;
+  if (isPublishing && isReview) {
+    primary = (
+      <TourAnchor target={TourTarget.SetupPublish}>
+        <PrimaryCtaButton
+          type="submit"
+          disabled={!canSave || publishBlocker !== null}
+          className="cursor-pointer"
+        >
+          {pendingIntent === RoleAssessmentCreateIntent.Publish
+            ? "Publishing…"
+            : "Publish"}
+        </PrimaryCtaButton>
+      </TourAnchor>
+    );
+  } else if (isPublishing) {
+    primary = (
+      <PrimaryCtaButton
+        type="submit"
+        disabled={!canMoveOn}
+        className="cursor-pointer"
+      >
+        Continue
+      </PrimaryCtaButton>
+    );
+  } else {
+    primary = (
+      <>
+        {isReview ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canMoveOn}
+            className="cursor-pointer"
+            onClick={onContinue}
+          >
+            Continue
+          </Button>
+        )}
+        <PrimaryCtaButton
+          type="submit"
+          disabled={!canSave || !isDirty || publishBlocker !== null}
+          className="cursor-pointer"
+        >
+          {isBusy ? "Saving…" : "Save changes"}
+        </PrimaryCtaButton>
+      </>
+    );
+  }
+
+  // A published assessment can't be saved into one that couldn't be sent, so
+  // the reason shows from any page rather than only on the review.
+  const saveBlocker = !isPublishing && isDirty ? publishBlocker : null;
 
   return (
     <StickyActionFooter
       notice={
-        errorMessage === null ? null : (
-          <AlertBanner tone={StatusTone.Red} icon={Warning}>
-            {errorMessage}
+        errorMessage === null && saveBlocker === null ? null : (
+          <AlertBanner
+            tone={errorMessage === null ? StatusTone.Amber : StatusTone.Red}
+            icon={Warning}
+          >
+            {errorMessage ?? saveBlocker}
           </AlertBanner>
         )
       }
       leading={
-        <Button
-          type="button"
-          variant="ghost"
-          className="cursor-pointer"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
+        isCreate || isDirty ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="cursor-pointer"
+            onClick={onCancel}
+          >
+            {isCreate ? "Cancel" : "Discard changes"}
+          </Button>
+        ) : null
       }
       actions={
         <>
-          {mode === AssessmentSetupMode.Edit && !isReview ? (
+          {isFirst ? null : (
             <Button
               type="button"
-              variant="outline"
-              disabled={!canMoveOn}
+              variant="ghost"
               className="cursor-pointer"
-              onClick={onContinue}
+              onClick={onBack}
             >
-              Continue
+              <ArrowLeft aria-hidden />
+              Back
             </Button>
-          ) : null}
-          <PrimaryCtaButton
-            type="submit"
-            disabled={
-              !canMoveOn || isBusy || (isPrimarySave && draftError !== null)
-            }
-            className="cursor-pointer"
-          >
-            {isPrimarySave ? saveLabel : "Continue"}
-          </PrimaryCtaButton>
+          )}
+          {saveDraftButton}
+          {primary}
         </>
       }
     />
@@ -450,7 +426,7 @@ function DiscardDialog({
           <AlertDialogDescription>
             {mode === AssessmentSetupMode.Create
               ? "Nothing has been created yet, so everything entered here is lost."
-              : "The settings stay as they were last saved."}
+              : "Everything goes back to how it was last saved."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -474,70 +450,94 @@ function DiscardDialog({
 /* Component */
 // /////////////////////////////////////////////
 
-// Saving an edit awaits the server before leaving, against the optimistic
-// default: leaving first would lose the draft if the save were refused.
-/** The full-page assessment setup flow: a progress stepper over one step at a time, ending on a review. */
+// Saving awaits the server, against the optimistic default: a create navigates
+// to the id it returns, and a refused edit would otherwise lose what was typed.
+/** The full-page assessment setup flow: a few pages of grouped questions under a row of dots, ending on a review. */
 export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const router = useRouter();
   const isCreate = props.mode === AssessmentSetupMode.Create;
-  const closeHref = isCreate ? props.cancelHref : props.returnHref;
+  const isPublishing =
+    isCreate ||
+    props.saved.roleAssessment.status === RoleAssessmentStatus.Draft;
 
-  const [initialDraft] = useState<RoleAssessmentSettingsDraft>(() =>
-    toRoleAssessmentSettingsDraft(
-      isCreate
-        ? ROLE_ASSESSMENT_DEFAULT_SETTINGS
-        : props.roleAssessment.settings,
-    ),
+  const [baseline, setBaseline] = useState<SetupFormValues>(() =>
+    isCreate
+      ? {
+          title: "",
+          exercise: null,
+          brief: EMPTY_BRIEF,
+          draft: toRoleAssessmentSettingsDraft(
+            ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+          ),
+        }
+      : toSetupFormValues(props.saved),
   );
-  const [draft, setDraft] = useState(initialDraft);
-  const [title, setTitle] = useState("");
-  const [exercise, setExercise] = useState<VoiceCallExercise | null>(null);
-  const steps = listAssessmentSetupSteps({
+  const [draft, setDraft] = useState(baseline.draft);
+  const [title, setTitle] = useState(baseline.title);
+  const [exercise, setExercise] = useState(baseline.exercise);
+  const [brief, setBrief] = useState(baseline.brief);
+  const chapters = listAssessmentSetupChapters({
     kind: draft.kind,
     mode: props.mode,
   });
-  const [step, setStep] = useState(
-    isCreate ? (steps[0] ?? AssessmentSetupStep.Name) : props.initialStep,
-  );
-  const [reachedIndex, setReachedIndex] = useState(() =>
-    isCreate
-      ? 0
-      : listAssessmentSetupSteps({ kind: initialDraft.kind, mode: props.mode })
-          .length - 1,
+  const steps = chapters.flatMap((layout) => layout.steps);
+  const [chapterIndex, setChapterIndex] = useState(0);
+  const [reachedIndex, setReachedIndex] = useState(
+    isCreate ? 0 : chapters.length - 1,
   );
   const [isReversed, setIsReversed] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [pendingIntent, setPendingIntent] =
+    useState<RoleAssessmentCreateIntent | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
 
-  const currentIndex = steps.indexOf(step);
-  const isReview = step === AssessmentSetupStep.Review;
-  const parsedDraft = parseDraft(draft);
+  const currentChapter = chapters[chapterIndex] ?? chapters[0];
+  const isReview = currentChapter?.chapter === AssessmentSetupChapter.Review;
+  // Parsing the draft here, rather than on the server alone, lets the footer hold
+  // Continue and Save until the settings are valid.
+  const parsedDraft = roleAssessmentSettingsSchema.safeParse(
+    toRoleAssessmentSettings(draft),
+  );
   const parsedTitle = roleAssessmentTitleSchema.safeParse(title);
+  const settings = parsedDraft.success ? parsedDraft.data : null;
   const draftError = parsedDraft.success
     ? null
     : (parsedDraft.error.issues[0]?.message ?? "Check the settings above.");
-  // Only what this step edits holds it back, so going back past a later step
-  // that is still half-done never strands the earlier ones.
-  const stepError =
-    step === AssessmentSetupStep.Name
-      ? parsedTitle.success
-        ? null
-        : (parsedTitle.error.issues[0]?.message ?? "Check the name above.")
-      : step === AssessmentSetupStep.Scenario && exercise === null
-        ? "Pick a template or start blank."
-        : isReview || parsedDraft.success
-          ? draftError
-          : findAssessmentSetupStepError({
-              issues: parsedDraft.error.issues,
-              step,
-              steps,
-            });
+  const titleError = parsedTitle.success
+    ? null
+    : (parsedTitle.error.issues[0]?.message ?? "Check the name above.");
+
+  // Only what a page edits holds it back, so going back past a later page that
+  // is still half-done never strands the earlier ones.
+  const findStepError = (step: AssessmentSetupStep): string | null => {
+    if (step === AssessmentSetupStep.Name) return titleError;
+    if (step === AssessmentSetupStep.Scenario && exercise === null) {
+      return "Pick a template or start blank.";
+    }
+    if (step === AssessmentSetupStep.Review || parsedDraft.success)
+      return draftError;
+    return findAssessmentSetupStepError({
+      issues: parsedDraft.error.issues,
+      step,
+      steps,
+    });
+  };
+  const chapterError =
+    currentChapter?.steps.map(findStepError).find((error) => error !== null) ??
+    null;
+  const publishBlocker =
+    settings === null
+      ? null
+      : findRoleAssessmentContentPublishBlocker({
+          kind: settings.kind,
+          body: brief.body,
+          exercises: exercise === null ? null : [exercise],
+          timeLimitMinutes: settings.timeLimitMinutes,
+        });
   const isDirty =
-    title.trim() !== "" ||
-    exercise !== null ||
-    JSON.stringify(toRoleAssessmentSettings(draft)) !==
-      JSON.stringify(toRoleAssessmentSettings(initialDraft));
+    fingerprintSetupForm({ title, exercise, brief, draft }) !==
+    fingerprintSetupForm(baseline);
 
   // Syncs with the browser's own unload prompt, which React can't reach.
   useEffect(() => {
@@ -549,28 +549,31 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty, isBusy]);
 
+  function resetForm(values: SetupFormValues) {
+    setTitle(values.title);
+    setExercise(values.exercise);
+    setBrief(values.brief);
+    setDraft(values.draft);
+    setErrorMessage(null);
+  }
+
   function moveTo(index: number) {
-    const target = steps[index];
-    if (target === undefined || index === currentIndex) return;
-    setIsReversed(index < currentIndex);
+    if (chapters[index] === undefined || index === chapterIndex) return;
+    setIsReversed(index < chapterIndex);
     setReachedIndex((previous) => Math.max(previous, index));
     setErrorMessage(null);
-    setStep(target);
+    setChapterIndex(index);
   }
 
   function goTo(index: number) {
-    if (index > currentIndex && stepError !== null) return;
+    if (index > chapterIndex && chapterError !== null) return;
     moveTo(index);
   }
 
-  // A different kind starts from that kind's defaults and a new step list, so
-  // the steps past this one are walked again rather than jumped to.
+  // A different kind starts from that kind's defaults and a new page list, so
+  // the pages past this one are walked again rather than jumped to.
   function handleKindPick(kind: AssessmentKind) {
-    const nextIndex = currentIndex + 1;
-    const target = listAssessmentSetupSteps({ kind, mode: props.mode })[
-      nextIndex
-    ];
-    if (target === undefined) return;
+    const nextIndex = chapterIndex + 1;
     if (kind !== draft.kind) {
       setDraft(
         toRoleAssessmentSettingsDraft(
@@ -580,149 +583,257 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
         ),
       );
       setExercise(null);
+      setBrief(EMPTY_BRIEF);
       setReachedIndex(nextIndex);
     } else {
       setReachedIndex((previous) => Math.max(previous, nextIndex));
     }
     setIsReversed(false);
     setErrorMessage(null);
-    setStep(target);
+    setChapterIndex(nextIndex);
   }
 
-  // A pick is checked against the draft it makes, since the state hasn't caught up yet.
-  function handleFormatPick(next: RoleAssessmentSettingsDraft) {
-    setDraft(next);
-    const parsedNext = parseDraft(next);
-    if (
-      parsedNext.success ||
-      findAssessmentSetupStepError({
-        issues: parsedNext.error.issues,
-        step,
-        steps,
-      }) === null
-    ) {
-      moveTo(currentIndex + 1);
-    }
+  function handleFailure(message: string) {
+    setErrorMessage(message);
+    setIsBusy(false);
+    setPendingIntent(null);
   }
 
-  async function save(settings: RoleAssessmentSettings) {
+  async function create(
+    validSettings: RoleAssessmentSettings,
+    intent: RoleAssessmentCreateIntent,
+  ) {
+    if (props.mode !== AssessmentSetupMode.Create) return;
     setIsBusy(true);
+    setPendingIntent(intent);
     setErrorMessage(null);
     try {
-      if (props.mode === AssessmentSetupMode.Create) {
-        const result = await addWorkspaceRoleAssessment({
-          organizationId: props.organizationId,
-          roleId: props.roleId,
-          title: title.trim(),
-          settings,
-          exercises: exercise === null ? null : [exercise],
-        });
-        if (!result.ok) {
-          setErrorMessage(result.error.message);
-          setIsBusy(false);
-          return;
-        }
-        router.push(
-          buildOrgRoleAssessmentRoute({
-            slug: props.orgSlug,
-            roleId: props.roleId,
-            roleAssessmentId: result.data.id,
-          }),
-        );
-        return;
-      }
-
-      const result = await updateWorkspaceRoleAssessment({
+      const result = await addWorkspaceRoleAssessment({
         organizationId: props.organizationId,
-        roleAssessmentId: props.roleAssessment.id,
-        settings,
+        roleId: props.roleId,
+        title: title.trim(),
+        settings: validSettings,
+        exercises: exercise === null ? null : [exercise],
+        body: brief.body,
+        stackTags: [...brief.stackTags],
+        templateRepositoryFullName:
+          brief.templateRepositoryFullName === ""
+            ? null
+            : brief.templateRepositoryFullName,
+        intent,
       });
       if (!result.ok) {
-        setErrorMessage(result.error.message);
-        setIsBusy(false);
+        handleFailure(result.error.message);
         return;
       }
-      router.push(props.returnHref);
+      toast.success(SAVE_SUCCESS_MESSAGES[intent]);
+      router.push(
+        buildOrgRoleAssessmentRoute({
+          slug: props.orgSlug,
+          roleId: props.roleId,
+          roleAssessmentId: result.data.id,
+        }),
+      );
     } catch {
-      setErrorMessage(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
-      setIsBusy(false);
+      handleFailure(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
     }
+  }
+
+  // The form takes back what the server saved, so the next comparison is
+  // against that rather than what was typed.
+  async function save(
+    validSettings: RoleAssessmentSettings,
+    intent: RoleAssessmentCreateIntent,
+  ) {
+    if (props.mode !== AssessmentSetupMode.Edit) return;
+    setIsBusy(true);
+    setPendingIntent(intent);
+    setErrorMessage(null);
+    try {
+      const result = await saveWorkspaceRoleAssessment({
+        organizationId: props.organizationId,
+        roleAssessmentId: props.saved.roleAssessment.id,
+        title: title.trim(),
+        body: brief.body,
+        stackTags: [...brief.stackTags],
+        templateRepositoryFullName:
+          brief.templateRepositoryFullName === ""
+            ? null
+            : brief.templateRepositoryFullName,
+        exercises: exercise === null ? undefined : [exercise],
+        settings: validSettings,
+        publish: intent === RoleAssessmentCreateIntent.Publish,
+      });
+      if (!result.ok) {
+        handleFailure(result.error.message);
+        return;
+      }
+      const savedValues = toSetupFormValues(result.data);
+      setBaseline(savedValues);
+      resetForm(savedValues);
+      setIsBusy(false);
+      setPendingIntent(null);
+      toast.success(
+        isPublishing ? SAVE_SUCCESS_MESSAGES[intent] : "Changes saved",
+      );
+    } catch {
+      handleFailure(WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE);
+    }
+  }
+
+  function submit(intent: RoleAssessmentCreateIntent) {
+    if (settings === null || isBusy) return;
+    if (isCreate) void create(settings, intent);
+    else void save(settings, intent);
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (stepError !== null || isBusy) return;
-    if (isCreate && !isReview) {
-      goTo(currentIndex + 1);
+    if (chapterError !== null || isBusy) return;
+    if (isPublishing && !isReview) {
+      goTo(chapterIndex + 1);
       return;
     }
-    if (parsedDraft.success) void save(parsedDraft.data);
+    if (titleError === null && publishBlocker === null) {
+      submit(
+        isPublishing
+          ? RoleAssessmentCreateIntent.Publish
+          : RoleAssessmentCreateIntent.SaveDraft,
+      );
+    }
   }
 
-  const stepperItems = steps.map((entry) => ({
-    key: entry,
-    label: ASSESSMENT_SETUP_STEP_LABELS[entry],
-    hint: parsedDraft.success
-      ? describeAssessmentSetupStep({
-          step: entry,
-          settings: parsedDraft.data,
-          title,
-          exercise,
-        })
-      : null,
-  }));
+  function handleCancel() {
+    if (isDirty) setIsDiscardOpen(true);
+    else if (isCreate) router.push(props.cancelHref);
+  }
+
+  function handleDiscard() {
+    if (isCreate) router.push(props.cancelHref);
+    else resetForm(baseline);
+  }
+
+  if (currentChapter === undefined) return null;
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-1 flex-col">
-      <ProgressStepper
+      <DotStepper
         label="Assessment setup"
-        items={stepperItems}
-        currentIndex={currentIndex}
+        items={chapters.map((layout) => ({
+          key: layout.chapter,
+          label: ASSESSMENT_SETUP_CHAPTER_LABELS[layout.chapter],
+        }))}
+        currentIndex={chapterIndex}
         reachedIndex={reachedIndex}
-        canGoForward={stepError === null}
+        canGoForward={chapterError === null}
         onSelect={goTo}
       />
 
-      <div className="mx-auto mt-10 w-full max-w-2xl flex-1">
-        <AnimatedStepBody stepKey={step} isReversed={isReversed}>
-          <SetupStepBody
-            mode={props.mode}
-            step={step}
-            steps={steps}
-            draft={draft}
-            title={title}
-            exercise={exercise}
-            savedFormat={isCreate ? null : props.roleAssessment.settings.format}
-            heldAiKeyProviders={props.heldAiKeyProviders}
-            aiKeySettingsHref={props.aiKeySettingsHref}
-            onDraftChange={setDraft}
-            onTitleChange={setTitle}
-            onKindPick={handleKindPick}
-            onFormatPick={handleFormatPick}
-            onExerciseChange={setExercise}
-            onEditStep={(target) => goTo(steps.indexOf(target))}
-          />
+      <div
+        className={cn(
+          "mx-auto mt-8 w-full flex-1",
+          currentChapter.chapter === AssessmentSetupChapter.Brief
+            ? "max-w-3xl"
+            : "max-w-2xl",
+        )}
+      >
+        <AnimatedStepBody
+          stepKey={currentChapter.chapter}
+          isReversed={isReversed}
+        >
+          <div className="flex flex-col gap-8">
+            <ChapterHeading
+              {...describeChapterCopy({
+                mode: props.mode,
+                chapter: currentChapter.chapter,
+                kind: draft.kind,
+              })}
+              action={
+                !isCreate &&
+                exercise !== null &&
+                settings !== null &&
+                currentChapter.chapter === AssessmentSetupChapter.Brief ? (
+                  <SimulationTestCallSheet
+                    organizationId={props.organizationId}
+                    roleAssessmentId={props.saved.roleAssessment.id}
+                    exercise={exercise}
+                    isDisabled={
+                      listSimulationExerciseGaps({
+                        exercise,
+                        timeLimitMinutes:
+                          settings.timeLimitMinutes ??
+                          SIMULATION_TIME_LIMIT_DEFAULT_MINUTES,
+                      }).length > 0
+                    }
+                  />
+                ) : null
+              }
+            />
+            {currentChapter.steps.map((step) => (
+              <AssessmentSetupSection
+                key={step}
+                step={step}
+                mode={props.mode}
+                error={findStepError(step)}
+                organizationId={props.organizationId}
+                workspaceName={props.workspaceName}
+                draft={draft}
+                settings={settings}
+                title={title}
+                exercise={exercise}
+                brief={brief}
+                savedFormat={
+                  isCreate ? null : props.saved.roleAssessment.settings.format
+                }
+                heldAiKeyProviders={props.heldAiKeyProviders}
+                aiKeySettingsHref={props.aiKeySettingsHref}
+                reviewedChapters={chapters.filter(
+                  (layout) => layout.chapter !== AssessmentSetupChapter.Review,
+                )}
+                publishBlocker={isPublishing ? publishBlocker : null}
+                onDraftChange={setDraft}
+                onTitleChange={setTitle}
+                onKindPick={handleKindPick}
+                onExerciseChange={setExercise}
+                onBriefChange={(update) =>
+                  setBrief((previous) => ({ ...previous, ...update }))
+                }
+                onEditChapter={(chapter) =>
+                  goTo(
+                    chapters.findIndex((layout) => layout.chapter === chapter),
+                  )
+                }
+              />
+            ))}
+          </div>
         </AnimatedStepBody>
       </div>
 
       <SetupFooter
         mode={props.mode}
+        isPublishing={isPublishing}
+        isDirty={isDirty}
+        isFirst={chapterIndex === 0}
         isReview={isReview}
         isBusy={isBusy}
-        stepError={stepError}
-        draftError={draftError}
+        pendingIntent={pendingIntent}
+        chapterError={chapterError}
+        saveError={titleError ?? draftError}
+        publishBlocker={publishBlocker}
         errorMessage={errorMessage}
-        onCancel={() =>
-          isDirty ? setIsDiscardOpen(true) : router.push(closeHref)
-        }
-        onContinue={() => goTo(currentIndex + 1)}
+        onCancel={handleCancel}
+        onBack={() => goTo(chapterIndex - 1)}
+        onContinue={() => goTo(chapterIndex + 1)}
+        onSaveDraft={() => {
+          if (titleError === null) submit(RoleAssessmentCreateIntent.SaveDraft);
+        }}
       />
 
       <DiscardDialog
         mode={props.mode}
         isOpen={isDiscardOpen}
         onOpenChange={setIsDiscardOpen}
-        onDiscard={() => router.push(closeHref)}
+        onDiscard={handleDiscard}
       />
     </form>
   );

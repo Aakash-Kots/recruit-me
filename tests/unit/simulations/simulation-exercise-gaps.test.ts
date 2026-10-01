@@ -1,12 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { SIMULATION_SCENARIO_TEMPLATES } from "@/lib/constants/simulation-templates";
-import {
-  SimulationReadinessCheck,
-  SimulationScenarioGap,
-} from "@/lib/enums/simulations";
+import { SimulationScenarioGap } from "@/lib/enums/simulations";
 import { SimulationScenarioIncompleteError } from "@/lib/errors/simulations";
 import { assertSimulationExercisesIssuable } from "@/lib/helpers/simulations/assert-simulation-exercises-issuable";
-import { assessSimulationReadiness } from "@/lib/helpers/simulations/assess-simulation-readiness";
 import { buildBlankVoiceCallExercise } from "@/lib/helpers/simulations/build-blank-voice-call-exercise";
 import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import type { VoiceCallExercise } from "@/lib/schemas";
@@ -102,47 +98,5 @@ describe("assertSimulationExercisesIssuable", () => {
         timeLimitMinutes: TIME_LIMIT_MINUTES,
       }),
     ).toThrow(SimulationScenarioIncompleteError);
-  });
-});
-
-describe("assessSimulationReadiness", () => {
-  test("marks every check met on a template", () => {
-    const items = assessSimulationReadiness({
-      exercise: templateExercise(),
-      timeLimitMinutes: TIME_LIMIT_MINUTES,
-      isTestedSinceEdit: true,
-    });
-    expect(items.map((item) => item.check)).toEqual(
-      Object.values(SimulationReadinessCheck),
-    );
-    expect(items.every((item) => item.isMet)).toBe(true);
-  });
-
-  test("marks only the reading time met on a blank exercise", () => {
-    const unmet = assessSimulationReadiness({
-      exercise: buildBlankVoiceCallExercise(),
-      timeLimitMinutes: TIME_LIMIT_MINUTES,
-      isTestedSinceEdit: false,
-    })
-      .filter((item) => !item.isMet)
-      .map((item) => item.check);
-    expect(unmet).toEqual(
-      Object.values(SimulationReadinessCheck).filter(
-        (check) => check !== SimulationReadinessCheck.ReadingTime,
-      ),
-    );
-  });
-
-  test("marks the Test call item from whether the scenario was tested since its last edit", () => {
-    const testedItem = (isTestedSinceEdit: boolean) =>
-      assessSimulationReadiness({
-        exercise: templateExercise(),
-        timeLimitMinutes: TIME_LIMIT_MINUTES,
-        isTestedSinceEdit,
-      }).find(
-        (item) => item.check === SimulationReadinessCheck.TestedSinceEdit,
-      );
-    expect(testedItem(true)?.isMet).toBe(true);
-    expect(testedItem(false)?.isMet).toBe(false);
   });
 });

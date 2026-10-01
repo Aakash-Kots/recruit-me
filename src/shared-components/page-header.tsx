@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/helpers/common/cn";
 import type { PageHeaderStatus } from "@/lib/types/page-header";
 import { StatusDot } from "@/shared-components/status-dot";
+import { StickyPageHeaderFrame } from "@/shared-components/sticky-page-header-frame";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -23,6 +24,8 @@ type PageHeaderProps = {
   tabs?: ReactNode;
   /** Whether a rule closes the header off from the page below; on by default. */
   divider?: boolean;
+  /** Pins it under the top bar while the page scrolls, shrunk to the title, actions and tabs. */
+  isSticky?: boolean;
 };
 
 type PageHeaderMetaLineProps = {
@@ -38,9 +41,13 @@ function PageHeaderMetaLine({ status, meta }: PageHeaderMetaLineProps) {
   if (status === undefined && meta === undefined) return null;
 
   return (
-    <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      {status === undefined ? null : <StatusDot tone={status.tone} label={status.label} />}
-      {status === undefined || meta === undefined ? null : <span aria-hidden>·</span>}
+    <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm group-data-[stuck=true]/page-header:hidden">
+      {status === undefined ? null : (
+        <StatusDot tone={status.tone} label={status.label} />
+      )}
+      {status === undefined || meta === undefined ? null : (
+        <span aria-hidden>·</span>
+      )}
       {meta}
     </div>
   );
@@ -61,8 +68,9 @@ export function PageHeader({
   actions,
   tabs,
   divider = true,
+  isSticky = false,
 }: PageHeaderProps) {
-  return (
+  const header = (
     <header
       className={cn(
         "flex flex-col gap-3",
@@ -75,7 +83,7 @@ export function PageHeader({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-baseline gap-2">
-              <h1 className="min-w-0 truncate text-[1.75rem] leading-tight font-semibold tracking-tight">
+              <h1 className="min-w-0 truncate text-[1.75rem] leading-tight font-semibold tracking-tight transition-[font-size] duration-200 group-data-[stuck=true]/page-header:text-lg motion-reduce:transition-none">
                 {title}
               </h1>
               {titleSuffix}
@@ -85,8 +93,13 @@ export function PageHeader({
             )}
           </div>
           <PageHeaderMetaLine status={status} meta={meta} />
-          {description === undefined || description === null || description.length === 0 ? null : (
-            <p title={description} className="text-muted-foreground line-clamp-1 text-sm">
+          {description === undefined ||
+          description === null ||
+          description.length === 0 ? null : (
+            <p
+              title={description}
+              className="text-muted-foreground line-clamp-1 text-sm group-data-[stuck=true]/page-header:hidden"
+            >
               {description}
             </p>
           )}
@@ -94,5 +107,11 @@ export function PageHeader({
       </div>
       {tabs}
     </header>
+  );
+
+  return isSticky ? (
+    <StickyPageHeaderFrame>{header}</StickyPageHeaderFrame>
+  ) : (
+    header
   );
 }

@@ -5,7 +5,7 @@ import {
   FilePlus,
   Headset,
 } from "@phosphor-icons/react";
-import { SimulationCallerSection } from "@/app/org/[orgSlug]/components/simulation-caller-section";
+import { SimulationScenarioEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/simulation-scenario-editor";
 import { SIMULATION_SCENARIO_TEMPLATES } from "@/lib/constants/simulation-templates";
 import { buildBlankVoiceCallExercise } from "@/lib/helpers/simulations/build-blank-voice-call-exercise";
 import { buildExerciseFromTemplate } from "@/lib/helpers/simulations/build-exercise-from-template";
@@ -20,6 +20,8 @@ import { Button } from "@/shadcn-components/button";
 type AssessmentScenarioStepProps = {
   /** The exercise picked so far; null until a template or a blank one is chosen. */
   value: VoiceCallExercise | null;
+  /** The time limit set earlier in setup, which the call length must leave reading time inside. */
+  timeLimitMinutes: number;
   onChange: (next: VoiceCallExercise | null) => void;
 };
 
@@ -78,11 +80,12 @@ function TemplatePicker({ onPick }: TemplatePickerProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// Only the caller is set up here; the case notes, what the caller knows and what
-// good looks like are written in the studio once the assessment exists.
-/** The scenario step of a job simulation's setup: a starter template, then who calls. */
+// The whole scenario is written here, so the simulation can be published the
+// moment it is created.
+/** The scenario step of a job simulation's setup: a starter template, then every part of the call. */
 export function AssessmentScenarioStep({
   value,
+  timeLimitMinutes,
   onChange,
 }: AssessmentScenarioStepProps) {
   if (value === null) return <TemplatePicker onPick={onChange} />;
@@ -107,9 +110,10 @@ export function AssessmentScenarioStep({
           Pick another
         </Button>
       </div>
-      <SimulationCallerSection
-        value={value.persona}
-        onChange={(persona) => onChange({ ...value, persona })}
+      <SimulationScenarioEditor
+        exercise={value}
+        timeLimitMinutes={timeLimitMinutes}
+        onChange={onChange}
       />
     </div>
   );

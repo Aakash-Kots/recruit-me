@@ -198,10 +198,18 @@ async function readRoleCandidateTarget({
       roleStatus: role.status,
     })
     .from(roleCandidate)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
+    .innerJoin(
+      candidateProfile,
+      eq(candidateProfile.id, roleCandidate.candidateProfileId),
+    )
     .innerJoin(user, eq(user.id, candidateProfile.userId))
     .innerJoin(role, eq(role.id, roleCandidate.roleId))
-    .where(and(eq(roleCandidate.id, roleCandidateId), eq(roleCandidate.organizationId, organizationId)))
+    .where(
+      and(
+        eq(roleCandidate.id, roleCandidateId),
+        eq(roleCandidate.organizationId, organizationId),
+      ),
+    )
     .limit(1);
   if (row === undefined) throw new RoleCandidateNotFoundError();
   return row;
@@ -266,7 +274,10 @@ async function resolveContentEdit({
   request,
   database,
 }: ResolveContentEditInput): Promise<RoleAssessmentContentEdit> {
-  if (request.body !== null && current.body.length > COPILOT_BRIEF_BODY_MAX_CHARS) {
+  if (
+    request.body !== null &&
+    current.body.length > COPILOT_BRIEF_BODY_MAX_CHARS
+  ) {
     throw new CopilotBriefEditError(
       "This brief is longer than get_role_assessment shows, so change it with bodyEdits rather than a whole body.",
     );
@@ -364,7 +375,10 @@ function resolveSettingsEdit({
   });
   return {
     next,
-    changes: describeRoleAssessmentChanges({ from: current.settings, to: next }),
+    changes: describeRoleAssessmentChanges({
+      from: current.settings,
+      to: next,
+    }),
   };
 }
 
@@ -391,7 +405,9 @@ export function buildActionTools({
       database,
       ...draft,
     });
-  const readRoleCandidate = (roleCandidateId: string): Promise<RoleCandidateTarget> =>
+  const readRoleCandidate = (
+    roleCandidateId: string,
+  ): Promise<RoleCandidateTarget> =>
     readRoleCandidateTarget({ organizationId, roleCandidateId, database });
   const readRoleAssessment = (
     roleAssessmentId: string,
@@ -531,7 +547,9 @@ export function buildActionTools({
               eq(roleCandidate.candidateProfileId, input.candidateProfileId),
             ),
           );
-        if (existingRoleCandidates.some((entry) => entry.roleId === roleRow.id)) {
+        if (
+          existingRoleCandidates.some((entry) => entry.roleId === roleRow.id)
+        ) {
           throw new CandidateAlreadyInRoleError();
         }
 
@@ -594,7 +612,10 @@ export function buildActionTools({
           .from(assessment)
           .where(
             and(
-              eq(assessment.candidateProfileId, target.roleCandidate.candidateProfileId),
+              eq(
+                assessment.candidateProfileId,
+                target.roleCandidate.candidateProfileId,
+              ),
               eq(assessment.roleAssessmentId, hosted.id),
               notInArray(assessment.status, [...ASSESSMENT_TERMINAL_STATUSES]),
             ),
@@ -711,7 +732,9 @@ export function buildActionTools({
                 ? null
                 : { from: current.category, to: category },
             status:
-              status === undefined ? null : { from: current.status, to: status },
+              status === undefined
+                ? null
+                : { from: current.status, to: status },
           },
           summary: `On ${current.name}: ${changes.join(", ")}`,
         });
@@ -849,7 +872,7 @@ export function buildActionTools({
         }
         if (current.kind === AssessmentKind.Simulation) {
           throw new CopilotBriefEditError(
-            "A job simulation's scenario and settings are edited in its studio; the copilot can't change them.",
+            "A job simulation's scenario and settings are edited on its setup page; the copilot can't change them.",
           );
         }
         const content = await resolveContentEdit({
@@ -860,7 +883,10 @@ export function buildActionTools({
           database,
         });
         const summary = toRoleAssessmentSummary(current);
-        const settings = resolveSettingsEdit({ current: summary, request: input });
+        const settings = resolveSettingsEdit({
+          current: summary,
+          request: input,
+        });
         const changesSettings = settings.changes.length > 0;
         const changesFollowUpQuestions = !areFollowUpQuestionsEqual(
           summary.settings.followUp.questions,

@@ -1,13 +1,12 @@
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 import type { BriefReadinessItem } from "@/lib/types/assessments";
-import type { SimulationReadinessItem } from "@/lib/types/simulations";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type BriefReadinessChecklistProps = {
-  items: readonly (BriefReadinessItem | SimulationReadinessItem)[];
+  items: readonly BriefReadinessItem[];
 };
 
 // /////////////////////////////////////////////
@@ -16,8 +15,10 @@ type BriefReadinessChecklistProps = {
 
 // Mostly advisory, so it reads as a quiet row of ticks rather than a list of
 // errors; publishing names any gap it refuses on.
-/** What a good brief or scenario has, ticked off for this one. */
-export function BriefReadinessChecklist({ items }: BriefReadinessChecklistProps) {
+/** What a good brief has, ticked off for this one. */
+export function BriefReadinessChecklist({
+  items,
+}: BriefReadinessChecklistProps) {
   const metCount = items.filter((item) => item.isMet).length;
 
   return (
@@ -36,13 +37,19 @@ export function BriefReadinessChecklist({ items }: BriefReadinessChecklistProps)
             }
           >
             {item.isMet ? (
-              <CheckCircle aria-hidden weight="fill" className="text-status-green size-3.5" />
+              <CheckCircle
+                aria-hidden
+                weight="fill"
+                className="text-status-green size-3.5"
+              />
             ) : (
               <Circle aria-hidden className="size-3.5" />
             )}
             <span>
               {item.label}
-              <span className="sr-only">{item.isMet ? " (done)" : " (missing)"}</span>
+              <span className="sr-only">
+                {item.isMet ? " (done)" : " (missing)"}
+              </span>
             </span>
           </li>
         ))}

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
-import { AssessmentFormat, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentFormat,
+  RoleAssessmentCreateIntent,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
+import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
@@ -11,16 +16,23 @@ import {
   type RecordedQuery,
 } from "../_recording-database";
 
-const { assertOrganizationRoleMock } = vi.hoisted(() => ({
-  assertOrganizationRoleMock: vi.fn(),
-}));
+const { assertOrganizationRoleMock, validateTemplateRepositoryMock } =
+  vi.hoisted(() => ({
+    assertOrganizationRoleMock: vi.fn(),
+    validateTemplateRepositoryMock: vi.fn(),
+  }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/organizations/assert-organization-role", () => ({
   assertOrganizationRole: assertOrganizationRoleMock,
 }));
+vi.mock("@/server/services/roles/validate-template-repository", () => ({
+  validateTemplateRepository: validateTemplateRepositoryMock,
+}));
 
-const { addRoleAssessment } = await import("@/server/services/roles/add-role-assessment");
+const { addRoleAssessment } = await import(
+  "@/server/services/roles/add-role-assessment"
+);
 
 // /////////////////////////////////////////////
 /* Types */
@@ -33,6 +45,13 @@ type RoleAssessmentTableState = {
   lastPosition: number | null;
 };
 
+type AddContent = {
+  settings?: RoleAssessmentSettings;
+  body?: string;
+  templateRepositoryFullName?: string | null;
+  intent?: RoleAssessmentCreateIntent;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -40,6 +59,8 @@ type RoleAssessmentTableState = {
 const ROLE_ID = "role_1";
 const NEW_ROW_ID = "ra_new";
 const TITLE = "Untitled assessment";
+const BODY = "## Context\nShip the checkout page.";
+const STACK_TAGS = ["typescript", "react"];
 
 // The follow-up setting is stored as three columns of its own.
 const { followUp: DEFAULT_FOLLOW_UP, ...DEFAULT_SETTING_COLUMNS } =
@@ -58,7 +79,10 @@ const TIMED_SETTINGS: RoleAssessmentSettings = {
 // /////////////////////////////////////////////
 
 // The role lock reads `role`; the one role_assessment select reads the max position.
-function recordRoleAssessmentTable({ roleRows, lastPosition }: RoleAssessmentTableState) {
+function recordRoleAssessmentTable({
+  roleRows,
+  lastPosition,
+}: RoleAssessmentTableState) {
   const recording = createRecordingDatabase((query: RecordedQuery) => {
     if (query.operation === RecordedOperation.Insert) {
       return query.values.map((value) => ({
@@ -82,7 +106,15 @@ function recordRoleAssessmentTable({ roleRows, lastPosition }: RoleAssessmentTab
   };
 }
 
-function addTo(database: DbOrTransaction, settings = ROLE_ASSESSMENT_DEFAULT_SETTINGS) {
+function addTo(
+  database: DbOrTransaction,
+  {
+    settings = ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+    body = BODY,
+    templateRepositoryFullName = null,
+    intent = RoleAssessmentCreateIntent.SaveDraft,
+  }: AddContent = {},
+) {
   return addRoleAssessment({
     organizationId: "org_1",
     actorUserId: "usr_manager",
@@ -90,6 +122,10 @@ function addTo(database: DbOrTransaction, settings = ROLE_ASSESSMENT_DEFAULT_SET
     title: TITLE,
     settings,
     exercises: null,
+    body,
+    stackTags: STACK_TAGS,
+    templateRepositoryFullName,
+    intent,
     database,
   });
 }
@@ -109,9 +145,10 @@ function writesOf(queries: RecordedQuery[]): RecordedQuery[] {
 describe("addRoleAssessment", () => {
   beforeEach(() => {
     assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
+    validateTemplateRepositoryMock.mockReset();
   });
 
-  test("appends an empty draft after the role's last assessment with its settings", async () => {
+  test("appends a draft with its brief after the role's last assessment", async () => {
     const { database, queries } = recordRoleAssessmentTable({
       roleRows: [{ id: ROLE_ID }],
       lastPosition: 2,
@@ -137,12 +174,81 @@ describe("addRoleAssessment", () => {
         organizationId: "org_1",
         roleId: ROLE_ID,
         title: TITLE,
-        body: "",
+        body: BODY,
+        stackTags: STACK_TAGS,
+        templateRepositoryFullName: null,
+        status: RoleAssessmentStatus.Draft,
         exercises: null,
         position: 3,
         createdByUserId: "usr_manager",
       },
     ]);
+    expect(validateTemplateRepositoryMock).not.toHaveBeenCalled();
+  });
+
+  test("publishes a written brief as it is added", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await addTo(database, { intent: RoleAssessmentCreateIntent.Publish });
+
+    expect(writesOf(queries())[0]?.values[0]).toMatchObject({
+      status: RoleAssessmentStatus.Active,
+    });
+  });
+
+  test("refuses to publish an empty brief, writing nothing", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await expect(
+      addTo(database, {
+        body: "  ",
+        intent: RoleAssessmentCreateIntent.Publish,
+      }),
+    ).rejects.toBeInstanceOf(RoleAssessmentNotActiveError);
+    expect(writesOf(queries())).toEqual([]);
+  });
+
+  test("still saves an empty brief as a draft", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await addTo(database, { body: "" });
+
+    expect(writesOf(queries())[0]?.values[0]).toMatchObject({
+      body: "",
+      status: RoleAssessmentStatus.Draft,
+    });
+  });
+
+  test("stores the template repository with GitHub's casing", async () => {
+    validateTemplateRepositoryMock.mockResolvedValue({
+      fullName: "Acme/Checkout-Starter",
+    });
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await addTo(database, {
+      templateRepositoryFullName: "acme/checkout-starter",
+    });
+
+    expect(validateTemplateRepositoryMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateRepositoryFullName: "acme/checkout-starter",
+      }),
+    );
+    expect(writesOf(queries())[0]?.values[0]).toMatchObject({
+      templateRepositoryFullName: "Acme/Checkout-Starter",
+    });
   });
 
   test("puts the first assessment of a role at position 0", async () => {
@@ -162,7 +268,7 @@ describe("addRoleAssessment", () => {
       lastPosition: null,
     });
 
-    await addTo(database, TIMED_SETTINGS);
+    await addTo(database, { settings: TIMED_SETTINGS });
 
     expect(writesOf(queries())[0]?.values[0]).toMatchObject({
       format: AssessmentFormat.Timed,

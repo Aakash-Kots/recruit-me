@@ -5,9 +5,14 @@ import {
   ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import { AssessmentKind, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentKind,
+  RoleAssessmentCreateIntent,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
 import {
   AssessmentKindMismatchError,
+  RoleAssessmentNotActiveError,
   SimulationUnavailableError,
 } from "@/lib/errors/assessments";
 import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
@@ -28,6 +33,9 @@ const { assertOrganizationRoleMock, simulationKindFlag } = vi.hoisted(() => ({
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/organizations/assert-organization-role", () => ({
   assertOrganizationRole: assertOrganizationRoleMock,
+}));
+vi.mock("@/server/services/roles/validate-template-repository", () => ({
+  validateTemplateRepository: vi.fn(),
 }));
 // The flag is read from NODE_ENV once at module load; a getter lets each test pick it.
 vi.mock("@/lib/constants/assessment-kinds", async (importOriginal) => ({
@@ -51,6 +59,7 @@ type AddInput = {
   database: DbOrTransaction;
   settings: RoleAssessmentSettings;
   exercises: SimulationExercise[] | null;
+  intent?: RoleAssessmentCreateIntent;
 };
 
 // /////////////////////////////////////////////
@@ -96,7 +105,12 @@ function recordRoleAssessmentTable() {
   };
 }
 
-function add({ database, settings, exercises }: AddInput) {
+function add({
+  database,
+  settings,
+  exercises,
+  intent = RoleAssessmentCreateIntent.SaveDraft,
+}: AddInput) {
   return addRoleAssessment({
     organizationId: "org_1",
     actorUserId: "usr_manager",
@@ -104,6 +118,10 @@ function add({ database, settings, exercises }: AddInput) {
     title: TITLE,
     settings,
     exercises,
+    body: "",
+    stackTags: [],
+    templateRepositoryFullName: null,
+    intent,
     database,
   });
 }
@@ -145,6 +163,38 @@ describe("addRoleAssessment for a job simulation", () => {
       exercises: [COMPLETE_VOICE_CALL_EXERCISE],
       settings: { kind: AssessmentKind.Simulation, environment: null },
     });
+  });
+
+  test("publishes a complete scenario as it is added", async () => {
+    const { database, queries } = recordRoleAssessmentTable();
+
+    await add({
+      database,
+      settings: ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
+      exercises: [COMPLETE_VOICE_CALL_EXERCISE],
+      intent: RoleAssessmentCreateIntent.Publish,
+    });
+
+    expect(insertOf(queries())?.values[0]).toMatchObject({
+      status: RoleAssessmentStatus.Active,
+    });
+  });
+
+  test("refuses to publish a scenario with no time limit, writing nothing", async () => {
+    const { database, queries } = recordRoleAssessmentTable();
+
+    await expect(
+      add({
+        database,
+        settings: {
+          ...ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
+          timeLimitMinutes: null,
+        },
+        exercises: [COMPLETE_VOICE_CALL_EXERCISE],
+        intent: RoleAssessmentCreateIntent.Publish,
+      }),
+    ).rejects.toBeInstanceOf(RoleAssessmentNotActiveError);
+    expect(insertOf(queries())).toBeUndefined();
   });
 
   test("keeps only the evals a simulation allows", async () => {

@@ -147,6 +147,19 @@ export type CountRoleAssessmentProgressInput = {
   roleAssessmentId: string;
 };
 
+/** A role's candidates and the role assessment to split them on. */
+export type SplitRoleCandidatesBySentInput = {
+  candidates: RoleGridCandidate[];
+  roleAssessmentId: string;
+};
+
+/** A role's candidates split by whether they have been sent one role assessment. */
+export type RoleCandidatesBySent = {
+  /** Sent it at least once, whatever became of the latest attempt. */
+  sent: RoleGridCandidate[];
+  notSent: RoleGridCandidate[];
+};
+
 /** A role's columns and candidates, plus each collected attempt's eval cells. */
 export type BuildRoleGridRowsInput = {
   roleAssessments: RoleAssessmentSummary[];
@@ -196,15 +209,12 @@ export type SendAssessmentContext = {
 /** The filter box query and selected assessment a role page holds in its URL. */
 export type RoleCandidatesUrlState = {
   query: string;
-  /** The role assessment whose candidates are shown; null shows the assessment cards alone. */
-  roleAssessmentId: string | null;
 };
 
 /** Raw search param values for a role page, before defaults are applied. */
 export type RoleCandidatesRawSearchParams = {
   lang: string | undefined;
   query: string | undefined;
-  assessment: string | undefined;
 };
 
 /** Input to narrow and order a role's candidates for the page. */

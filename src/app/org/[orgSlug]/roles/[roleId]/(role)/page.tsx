@@ -12,7 +12,6 @@ type RolePageProps = {
   searchParams: Promise<{
     lang?: SearchParamValue;
     q?: SearchParamValue;
-    assessment?: SearchParamValue;
   }>;
 };
 
@@ -26,13 +25,15 @@ export const metadata: Metadata = { title: "Role · Telos" };
 /* Page */
 // /////////////////////////////////////////////
 
-/** One role's assessments, and the candidates of whichever one is picked. */
+/** One role's assessments and candidates. */
 export default async function RolePage({
   params,
   searchParams,
 }: RolePageProps) {
-  const [{ orgSlug, roleId }, { lang, q, assessment }] =
-    await Promise.all([params, searchParams]);
+  const [{ orgSlug, roleId }, { lang, q }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
 
   return (
     <RolePanel
@@ -41,7 +42,6 @@ export default async function RolePage({
       rawSearchParams={{
         lang: Array.isArray(lang) ? lang[0] : lang,
         query: Array.isArray(q) ? q[0] : q,
-        assessment: Array.isArray(assessment) ? assessment[0] : assessment,
       }}
     />
   );
