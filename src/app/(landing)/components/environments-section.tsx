@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { LandingSectionId } from "@/lib/enums/landing";
 import { cn } from "@/lib/helpers/common/cn";
 import { BlurFade } from "@/shadcn-components/blur-fade";
-import { Terminal, TypingAnimation } from "@/shadcn-components/terminal";
+import { TypingAnimation } from "@/shadcn-components/terminal";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,6 +19,21 @@ import { Terminal, TypingAnimation } from "@/shadcn-components/terminal";
 
 type WindowChromeProps = {
   label: string;
+};
+
+type CodeToken = {
+  text: string;
+  className?: string;
+};
+
+type TerminalLine = {
+  text: string;
+  typingMs: number;
+  className?: string;
+};
+
+type TimedTerminalLine = TerminalLine & {
+  startMs: number;
 };
 
 type EnvironmentCardProps = {
@@ -39,26 +54,130 @@ const EDITOR_FILES = ["src/", "orders.ts", "orders.test.ts", "cursor.ts"];
 
 const EDITOR_TABS = ["orders.ts", "orders.test.ts"];
 
-const EDITOR_CODE_LINES = [
-  "export async function listOrders(cursor?: string) {",
-  "  const page = await db.orders.after(cursor).take(50);",
-  "  return { items: page, next: page.at(-1)?.id };",
-  "}",
+const STORAGE = "text-mock-syntax-storage";
+const CONTROL = "text-mock-syntax-control";
+const FUNCTION = "text-mock-syntax-function";
+const VARIABLE = "text-mock-syntax-variable";
+const TYPE = "text-mock-syntax-type";
+const NUMBER = "text-mock-syntax-number";
+
+/** Tokenised by hand in VS Code Dark Modern's TypeScript scopes. */
+const EDITOR_CODE_LINES: CodeToken[][] = [
+  [
+    { text: "export", className: CONTROL },
+    { text: " " },
+    { text: "async", className: STORAGE },
+    { text: " " },
+    { text: "function", className: STORAGE },
+    { text: " " },
+    { text: "listOrders", className: FUNCTION },
+    { text: "(" },
+    { text: "cursor", className: VARIABLE },
+    { text: "?: " },
+    { text: "string", className: TYPE },
+    { text: ") {" },
+  ],
+  [
+    { text: "  " },
+    { text: "const", className: STORAGE },
+    { text: " " },
+    { text: "page", className: VARIABLE },
+    { text: " = " },
+    { text: "await", className: CONTROL },
+    { text: " " },
+    { text: "db", className: VARIABLE },
+    { text: "." },
+    { text: "orders", className: VARIABLE },
+    { text: "." },
+    { text: "after", className: FUNCTION },
+    { text: "(" },
+    { text: "cursor", className: VARIABLE },
+    { text: ")." },
+    { text: "take", className: FUNCTION },
+    { text: "(" },
+    { text: "50", className: NUMBER },
+    { text: ");" },
+  ],
+  [
+    { text: "  " },
+    { text: "return", className: CONTROL },
+    { text: " { " },
+    { text: "items", className: VARIABLE },
+    { text: ": " },
+    { text: "page", className: VARIABLE },
+    { text: ", " },
+    { text: "next", className: VARIABLE },
+    { text: ": " },
+    { text: "page", className: VARIABLE },
+    { text: "." },
+    { text: "at", className: FUNCTION },
+    { text: "(-" },
+    { text: "1", className: NUMBER },
+    { text: ")?." },
+    { text: "id", className: VARIABLE },
+    { text: " };" },
+  ],
+  [{ text: "}" }],
 ];
+
+const TERMINAL_LINE_GAP_MS = 250;
+
+const TERMINAL_LINES: TerminalLine[] = [
+  { text: "$ git clone git@github.com:acme/assess-priya.git", typingMs: 25 },
+  { text: "$ cd assess-priya && claude", typingMs: 40 },
+  {
+    text: "✻ Welcome to Claude Code",
+    typingMs: 20,
+    className: "text-mock-claude",
+  },
+  {
+    text: "● Telos capture active: prompts, edits, sub-agents",
+    typingMs: 20,
+    className: "text-mock-terminal-green",
+  },
+  {
+    text: "> Add cursor pagination to /orders",
+    typingMs: 30,
+    className: "text-mock-terminal-muted",
+  },
+];
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Starts each line once the one above has finished typing. */
+function scheduleTerminalLines(lines: TerminalLine[]): TimedTerminalLine[] {
+  return lines.reduce<TimedTerminalLine[]>((timed, line) => {
+    const previous = timed.at(-1);
+    const startMs = previous
+      ? previous.startMs +
+        previous.text.length * previous.typingMs +
+        TERMINAL_LINE_GAP_MS
+      : 0;
+    return [...timed, { ...line, startMs }];
+  }, []);
+}
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function WindowChrome({ label }: WindowChromeProps) {
+function TrafficLights() {
   return (
-    <div className="border-border flex items-center gap-3 border-b px-3 py-2">
-      <span className="flex gap-1.5">
-        <span className="bg-muted-foreground/30 size-2 rounded-full" />
-        <span className="bg-muted-foreground/30 size-2 rounded-full" />
-        <span className="bg-muted-foreground/30 size-2 rounded-full" />
-      </span>
-      <span className="bg-muted text-muted-foreground mx-auto rounded-md px-3 py-0.5 font-mono text-[10px]">
+    <span className="flex gap-1.5">
+      <span className="bg-mock-window-close size-2.5 rounded-full" />
+      <span className="bg-mock-window-minimize size-2.5 rounded-full" />
+      <span className="bg-mock-window-maximize size-2.5 rounded-full" />
+    </span>
+  );
+}
+
+function EditorTitleBar({ label }: WindowChromeProps) {
+  return (
+    <div className="border-mock-editor-border bg-mock-editor-chrome flex items-center gap-3 border-b px-3 py-2">
+      <TrafficLights />
+      <span className="border-mock-editor-border bg-mock-editor text-mock-editor-muted mx-auto rounded-md border px-3 py-0.5 font-mono text-[10px]">
         {label}
       </span>
     </div>
@@ -67,13 +186,15 @@ function WindowChrome({ label }: WindowChromeProps) {
 
 function EditorActivityBar() {
   return (
-    <div className="border-border bg-muted/40 flex flex-col items-center gap-3 border-r py-3">
+    <div className="border-mock-editor-border bg-mock-editor-chrome flex flex-col items-center gap-3 border-r py-3">
       {EDITOR_ACTIVITY_ICONS.map((ActivityIcon, index) => (
         <ActivityIcon
           key={index}
           className={cn(
             "size-3.5",
-            index === 0 ? "text-foreground" : "text-muted-foreground/60",
+            index === 0
+              ? "text-mock-editor-foreground"
+              : "text-mock-editor-muted",
           )}
         />
       ))}
@@ -83,16 +204,18 @@ function EditorActivityBar() {
 
 function EditorFileTree() {
   return (
-    <div className="border-border space-y-1 border-r p-3 max-sm:hidden">
-      <span className="text-muted-foreground mb-2 block font-mono text-[9px] tracking-widest uppercase">
+    <div className="border-mock-editor-border bg-mock-editor-chrome space-y-1 border-r py-3 max-sm:hidden">
+      <span className="text-mock-editor-muted mb-2 block px-3 font-mono text-[9px] tracking-widest uppercase">
         Explorer
       </span>
       {EDITOR_FILES.map((file, index) => (
         <span
           key={file}
           className={cn(
-            "block font-mono text-[10px]",
-            index === 1 ? "text-foreground" : "text-muted-foreground",
+            "block px-3 font-mono text-[10px]",
+            index === 1
+              ? "bg-mock-editor-border text-mock-editor-foreground"
+              : "text-mock-editor-muted",
           )}
         >
           {file}
@@ -104,40 +227,57 @@ function EditorFileTree() {
 
 function EditorPane() {
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="border-border flex border-b">
+    <div className="bg-mock-editor flex min-w-0 flex-col">
+      <div className="border-mock-editor-border bg-mock-editor-chrome flex border-b">
         {EDITOR_TABS.map((tab, index) => (
           <span
             key={tab}
             className={cn(
-              "px-3 py-1 font-mono text-[10px]",
+              "border-mock-editor-border border-r border-t px-3 py-1 font-mono text-[10px]",
               index === 0
-                ? "border-primary border-b"
-                : "text-muted-foreground",
+                ? "border-t-mock-editor-accent bg-mock-editor text-mock-editor-foreground"
+                : "border-t-transparent text-mock-editor-muted",
             )}
           >
             {tab}
           </span>
         ))}
       </div>
-      <pre className="flex-1 overflow-hidden p-3 font-mono text-[10px] leading-relaxed">
-        {EDITOR_CODE_LINES.map((line, index) => (
-          <div key={line} className="flex gap-3 whitespace-pre">
-            <span className="text-muted-foreground/60 w-3 text-right">
+      <pre className="text-mock-editor-foreground flex-1 overflow-hidden p-3 font-mono text-[10px] leading-relaxed">
+        {EDITOR_CODE_LINES.map((tokens, index) => (
+          <div key={index} className="flex gap-3 whitespace-pre">
+            <span
+              className={cn(
+                "w-3 text-right",
+                index === 1
+                  ? "text-mock-editor-foreground"
+                  : "text-mock-editor-line-number",
+              )}
+            >
               {index + 12}
             </span>
-            <span className={cn(index === 1 && "bg-accent/60 -mx-1 px-1")}>
-              {line}
+            <span
+              className={cn(
+                index === 1 && "bg-mock-editor-selection/60 -mx-1 px-1",
+              )}
+            >
+              {tokens.map((token, tokenIndex) => (
+                <span key={tokenIndex} className={token.className}>
+                  {token.text}
+                </span>
+              ))}
             </span>
           </div>
         ))}
       </pre>
-      <div className="border-border bg-muted/40 border-t px-3 py-2 font-mono text-[10px]">
-        <span className="text-muted-foreground block text-[9px] tracking-widest uppercase">
+      <div className="border-mock-editor-border bg-mock-editor-chrome text-mock-editor-foreground border-t px-3 py-2 font-mono text-[10px]">
+        <span className="border-mock-editor-accent mb-1 inline-block border-b text-[9px] tracking-widest uppercase">
           Terminal
         </span>
-        <span className="text-muted-foreground">$ </span>bun test
-        <span className="text-primary block">✓ 14 passed</span>
+        <span className="block">
+          <span className="text-mock-terminal-green">$ </span>bun test
+        </span>
+        <span className="text-mock-terminal-green block">✓ 14 passed</span>
       </div>
     </div>
   );
@@ -145,24 +285,26 @@ function EditorPane() {
 
 function EditorStatusBar() {
   return (
-    <div className="border-border bg-muted/40 text-muted-foreground flex items-center justify-between border-t px-3 py-1 font-mono text-[9px]">
-      <span className="flex items-center gap-1">
-        <GitBranch className="size-3" />
+    <div className="border-mock-editor-border bg-mock-editor-chrome text-mock-editor-muted flex items-center justify-between border-t pr-3 font-mono text-[9px]">
+      <span className="flex items-center gap-2">
+        <span className="bg-mock-editor-accent text-mock-editor-foreground flex items-center px-2 py-1">
+          <GitBranch className="size-3" />
+        </span>
         main
       </span>
-      <span className="text-primary flex items-center gap-1.5">
-        <span className="bg-primary size-1.5 animate-pulse rounded-full motion-reduce:animate-none" />
+      <span className="flex items-center gap-1.5">
+        <span className="bg-mock-terminal-green size-1.5 animate-pulse rounded-full motion-reduce:animate-none" />
         Telos · reporting
       </span>
     </div>
   );
 }
 
-// Drawn in markup rather than screenshotted, so it follows the active theme.
+// Copies VS Code's Dark Modern theme rather than the site's, so it reads as the real editor.
 function EditorMock() {
   return (
-    <div className="border-border bg-background overflow-hidden rounded-xl border shadow-sm">
-      <WindowChrome label="orders.ts — assess-priya" />
+    <div className="border-mock-editor-border bg-mock-editor overflow-hidden rounded-xl border shadow-sm">
+      <EditorTitleBar label="orders.ts — assess-priya" />
       <div className="grid h-52 grid-cols-[1.75rem_6.5rem_1fr] max-sm:grid-cols-[1.75rem_1fr]">
         <EditorActivityBar />
         <EditorFileTree />
@@ -173,20 +315,29 @@ function EditorMock() {
   );
 }
 
+// A black terminal whatever the site theme, since that is what candidates see.
 function ClaudeCodeTerminal() {
   return (
-    <Terminal className="h-auto max-h-none max-w-none text-xs shadow-sm">
-      <TypingAnimation duration={25}>
-        $ git clone git@github.com:acme/assess-priya.git
-      </TypingAnimation>
-      <TypingAnimation duration={40}>$ cd assess-priya && claude</TypingAnimation>
-      <TypingAnimation duration={20} className="text-primary">
-        ● Telos capture active: prompts, edits, sub-agents
-      </TypingAnimation>
-      <TypingAnimation duration={30} className="text-muted-foreground">
-        &gt; Add cursor pagination to /orders
-      </TypingAnimation>
-    </Terminal>
+    <div className="border-mock-terminal-border bg-mock-terminal text-mock-terminal-foreground overflow-hidden rounded-xl border font-mono shadow-sm">
+      <div className="border-mock-terminal-border bg-mock-terminal-chrome flex items-center gap-3 border-b px-3 py-2">
+        <TrafficLights />
+        <span className="text-mock-terminal-muted mx-auto pr-12 text-[10px]">
+          assess-priya — claude
+        </span>
+      </div>
+      <pre className="grid gap-y-1 p-4">
+        {scheduleTerminalLines(TERMINAL_LINES).map((line) => (
+          <TypingAnimation
+            key={line.text}
+            duration={line.typingMs}
+            delay={line.startMs}
+            className={cn("text-xs", line.className)}
+          >
+            {line.text}
+          </TypingAnimation>
+        ))}
+      </pre>
+    </div>
   );
 }
 
@@ -237,9 +388,9 @@ export function EnvironmentsSection() {
               Their tools, captured.
             </h2>
             <p className="text-muted-foreground mt-4 text-pretty">
-              Candidates work in the editor and agent they already use.
-              Capture ships inside the assessment repo, and everything lands
-              on one answer board.
+              Candidates work in the editor and agent they already use. Capture
+              ships inside the assessment repo, and everything lands on one
+              answer board.
             </p>
           </div>
         </BlurFade>

@@ -9,6 +9,6 @@ export enum LandingSectionId {
   Environments = "environments",
   Evaluation = "evaluation",
   Copilot = "copilot",
-  Timed = "timed",
+  AssessmentTypes = "assessment-types",
   Trust = "trust",
 }

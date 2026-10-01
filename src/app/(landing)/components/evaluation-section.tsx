@@ -275,7 +275,7 @@ export function EvaluationSection() {
         "One page per candidate: evals, what they delivered, how they worked with AI, recording and follow-up.",
       className: "lg:col-span-2",
       background: <AnswerBoardBackground />,
-      href: `#${LandingSectionId.Timed}`,
+      href: `#${LandingSectionId.HowItWorks}`,
       cta: "Recording and follow-up",
     },
     {
