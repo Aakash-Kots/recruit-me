@@ -1,5 +1,6 @@
 "use client";
 
+import { SimulationSpeaker } from "@/lib/enums/simulations";
 import type { SimulationCaptionLine } from "@/lib/types/simulations";
 
 // /////////////////////////////////////////////
@@ -21,9 +22,10 @@ const VISIBLE_CAPTION_LINES = 3;
 /* Component */
 // /////////////////////////////////////////////
 
-// Only the caller's lines: the candidate knows what they said, and showing it
-// back invites reading their own words instead of listening.
-/** The caller's last few lines, read out to screen readers as they arrive. */
+// A candidate's call captions only the caller: they know what they said, and
+// showing it back invites reading their own words instead of listening. A Test
+// call captions both sides, so the recruiter can check what the model heard.
+/** The last few spoken lines, read out to screen readers as they arrive. */
 export function SimulationCaptions({
   callerName,
   captions,
@@ -50,6 +52,9 @@ export function SimulationCaptions({
                 : "text-muted-foreground text-sm text-pretty"
             }
           >
+            {line.speaker === SimulationSpeaker.Candidate ? (
+              <span className="text-muted-foreground font-medium">You: </span>
+            ) : null}
             {line.text}
           </p>
         ))

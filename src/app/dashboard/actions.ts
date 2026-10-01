@@ -67,6 +67,8 @@ import {
   setAgenticProjectStatusSchema,
   startAssessmentSchema,
   startFollowUpSchema,
+  startSimulationCallSchema,
+  checkSimulationPreflightSchema,
   submitAssessmentSchema,
 } from "@/lib/schemas";
 import type { AgenticConnectCommand } from "@/lib/types/agentic-profile";
@@ -98,6 +100,8 @@ import { mintHarnessConnection } from "@/server/services/harness/mint-harness-co
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { startAssessment } from "@/server/services/assessments/start-assessment";
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
+import { mintSimulationCallAccess } from "@/server/services/simulations/mint-simulation-call-access";
+import { mintSimulationPreflightAccess } from "@/server/services/simulations/mint-simulation-preflight-access";
 import { closeAgentSession } from "@/server/services/workbench/close-agent-session";
 import { confirmWorktreeMaterialized } from "@/server/services/workbench/confirm-worktree-materialized";
 import { createAgentSession } from "@/server/services/workbench/create-agent-session";
@@ -554,6 +558,30 @@ export const startTimedAssessment = createAuthenticatedAction({
     }),
 });
 
+// Not refreshing: the relay, not this action, moves the call and the assessment
+// on, and every reconnect re-mints through here for the same conversation.
+/** Open or rejoin the candidate's call for one exercise and mint its socket token. */
+export const startSimulationCall = createAuthenticatedAction({
+  schema: startSimulationCallSchema,
+  handler: ({ input, user }) =>
+    mintSimulationCallAccess({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+      exerciseId: input.exerciseId,
+      audioOutput: input.audioOutput,
+    }),
+});
+
+/** Mint a probe token proving the candidate's network reaches the call relay. */
+export const checkSimulationPreflight = createAuthenticatedAction({
+  schema: checkSimulationPreflightSchema,
+  handler: ({ input, user }) =>
+    mintSimulationPreflightAccess({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+    }),
+});
+
 /** Ask GitHub whether the candidate has accepted their repository invite yet. */
 export const confirmAssessmentGithubInvite = createAuthenticatedAction({
   schema: confirmAssessmentCollaboratorSchema,
@@ -579,13 +607,12 @@ export const beginAssessmentRecording = createAuthenticatedAction({
 });
 
 /** Mint the upload URL for one finished recording segment. */
-export const requestAssessmentRecordingSegmentUpload = createAuthenticatedAction(
-  {
+export const requestAssessmentRecordingSegmentUpload =
+  createAuthenticatedAction({
     schema: requestRecordingSegmentUploadSchema,
     handler: ({ input, user, receivedAt }) =>
       createSegmentUpload({ ...input, userId: user.id, now: receivedAt }),
-  },
-);
+  });
 
 /** Verify an uploaded recording segment's stored size and mark it uploaded. */
 export const confirmAssessmentRecordingSegment = createAuthenticatedAction({
@@ -627,7 +654,10 @@ export const openAssessmentWorkbench = createAuthenticatedAction({
 export const openAssessmentFollowUpWorkbench = createAuthenticatedAction({
   schema: openFollowUpWorkbenchSchema,
   handler: ({ input, user }) =>
-    openFollowUpWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
+    openFollowUpWorkbench({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+    }),
 });
 
 // No sandbox lifecycle: an own-harness assessment runs on the candidate's own
@@ -636,7 +666,10 @@ export const openAssessmentFollowUpWorkbench = createAuthenticatedAction({
 export const mintHarnessPushToken = createAuthenticatedAction({
   schema: mintHarnessPushTokenSchema,
   handler: ({ input, user }) =>
-    mintHarnessConnection({ userId: user.id, assessmentId: input.assessmentId }),
+    mintHarnessConnection({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+    }),
 });
 
 // Separate from opening, because a socket that reconnects after its ten-minute

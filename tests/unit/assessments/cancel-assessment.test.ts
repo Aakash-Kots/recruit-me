@@ -40,6 +40,9 @@ vi.mock("@/server/services/assessment-follow-ups/close-open-follow-up", () => ({
   closeOpenFollowUp: closeOpenFollowUpMock,
 }));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
+vi.mock("@/server/services/simulations/end-simulation-conversations", () => ({
+  endSimulationConversations: vi.fn().mockResolvedValue(undefined),
+}));
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -71,7 +74,10 @@ function cancelFrom(
   status: AssessmentStatus,
   kindColumns: StoredAssessmentKindColumns = CODE_COLUMNS,
 ) {
-  lockAssessmentForOrganizationMock.mockResolvedValue({ status, ...kindColumns });
+  lockAssessmentForOrganizationMock.mockResolvedValue({
+    status,
+    ...kindColumns,
+  });
   return cancelAssessment({
     organizationId: "org_1",
     actorUserId: "usr_manager",

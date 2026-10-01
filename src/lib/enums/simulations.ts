@@ -56,6 +56,8 @@ export enum SimulationReadinessCheck {
   AcceptableResolution = "acceptable_resolution",
   MustDo = "must_do",
   ReadingTime = "reading_time",
+  /** A Test call made since the scenario last changed; advisory. */
+  TestedSinceEdit = "tested_since_edit",
 }
 
 // Stored in `assessment.disclosure_version`, read by kind: a simulation's
@@ -93,13 +95,18 @@ export enum SimulationCallFailureCode {
   ConnectionLost = "connection_lost",
 }
 
-// TS-only: why a call that connected ended.
+// Stored in `simulation_conversation.end_reason`; kept in sync with
+// `simulationCallEndReasonEnum` in `schema.ts`.
 /** How a simulation call ended. */
 export enum SimulationCallEndReason {
   CandidateHungUp = "candidate_hung_up",
   CallerHungUp = "caller_hung_up",
   CallCapReached = "call_cap_reached",
   TimeExpired = "time_expired",
+  /** The candidate never came back before the assessment was collected. */
+  ConnectionLost = "connection_lost",
+  /** The assessment was cancelled while the call was live. */
+  Cancelled = "cancelled",
 }
 
 // TS-only: the pre-flight check rows on a simulation's start screen.
@@ -127,9 +134,157 @@ export enum SimulationCapturePreflightStatus {
   Live = "live",
 }
 
-// TS-only: the candidate's answer to the headphones row.
+// Stored in `simulation_conversation.audio_output`; kept in sync with `schema.ts`.
 /** How the candidate will hear the caller. */
 export enum SimulationAudioOutput {
   Headphones = "headphones",
   Speakers = "speakers",
+}
+
+// TS-only: an `end_call` argument, recorded in the event's payload jsonb.
+/** How the caller felt the call went when they hung up; context for the judge, never a score. */
+export enum SimulationCallOutcome {
+  Resolved = "resolved",
+  PartiallyResolved = "partially_resolved",
+  GaveUp = "gave_up",
+  EscalatedToSupervisor = "escalated_to_supervisor",
+  AbusiveAgent = "abusive_agent",
+}
+
+// TS-only: the names the persona's tools are declared under.
+/** A tool the voice persona can call mid-conversation. */
+export enum SimulationPersonaTool {
+  EndCall = "end_call",
+  SetMood = "set_mood",
+}
+
+// Stored in `simulation_conversation.purpose`; kept in sync with `schema.ts`.
+/** Why a simulation conversation was held: a candidate's attempt or a recruiter's Test call. */
+export enum SimulationConversationPurpose {
+  Assessment = "assessment",
+  Preview = "preview",
+}
+
+// Stored in `simulation_conversation.modality`; kept in sync with `schema.ts`.
+/** How the candidate and the persona talk. */
+export enum SimulationModality {
+  Voice = "voice",
+}
+
+// Stored in `simulation_conversation.status`; kept in sync with `schema.ts`.
+/** Where a simulation conversation stands on the server. */
+export enum SimulationConversationStatus {
+  /** Created, but the persona has not spoken yet; never counts against the candidate. */
+  Pending = "pending",
+  Live = "live",
+  Ended = "ended",
+}
+
+// Stored in `simulation_conversation.provider`; kept in sync with `schema.ts`.
+/** The realtime voice model service a conversation ran on. */
+export enum SimulationVoiceProvider {
+  GeminiLive = "gemini_live",
+}
+
+// Stored in `simulation_conversation_turn.speaker`; kept in sync with `schema.ts`.
+/** Who said one turn of a simulation conversation. */
+export enum SimulationSpeaker {
+  Candidate = "candidate",
+  Persona = "persona",
+}
+
+// Stored in `simulation_conversation_event.kind`; kept in sync with `schema.ts`.
+/** One thing that happened on a simulation call that is not a spoken turn. */
+export enum SimulationConversationEventKind {
+  Connected = "connected",
+  ConnectionDropped = "connection_dropped",
+  ConnectionResumed = "connection_resumed",
+  ProviderReconnected = "provider_reconnected",
+  NoteInjected = "note_injected",
+  ToolCalled = "tool_called",
+  MoodChanged = "mood_changed",
+  WrapUpSent = "wrap_up_sent",
+  CaptionsToggled = "captions_toggled",
+  AudioOutputDeclared = "audio_output_declared",
+  Ended = "ended",
+}
+
+// TS-only: the `purpose` claim of a call socket token.
+/** What a simulation call socket was opened for. */
+export enum SimulationCallTokenPurpose {
+  Assessment = "assessment",
+  Preview = "preview",
+  /** The pre-flight reachability check: answered and closed, no conversation. */
+  Probe = "probe",
+}
+
+// TS-only: the `kind` of a JSON frame the browser sends the call relay.
+/** One control message from the browser to the call relay. */
+export enum SimulationCallClientFrameKind {
+  HangUp = "hang_up",
+  Mute = "mute",
+  PlaybackMark = "playback_mark",
+  CaptionsToggled = "captions_toggled",
+}
+
+// TS-only: the `kind` of a JSON frame the call relay sends the browser.
+/** One control message from the call relay to the browser. */
+export enum SimulationCallServerFrameKind {
+  Ready = "ready",
+  PersonaTurnStarted = "persona_turn_started",
+  PersonaTurnEnded = "persona_turn_ended",
+  Interrupted = "interrupted",
+  Caption = "caption",
+  State = "state",
+  Ended = "ended",
+  Error = "error",
+  Superseded = "superseded",
+  ProbeOk = "probe_ok",
+  /** Test calls only: the persona's mood and tool calls. */
+  Debug = "debug",
+}
+
+// TS-only: the `kind` of a message to or from the playback worklet, whose plain
+// script in public/worklets spells the same strings.
+/** One message between the call runtime and its caller playback worklet. */
+export enum SimulationPlaybackMessageKind {
+  Audio = "audio",
+  Flush = "flush",
+  Flushed = "flushed",
+  Speaking = "speaking",
+}
+
+// TS-only: pre-flight UI state, never stored.
+/** Whether the browser reached the call relay in pre-flight. */
+export enum SimulationRelayProbeStatus {
+  Checking = "checking",
+  Reachable = "reachable",
+  Blocked = "blocked",
+}
+
+// TS-only: the `phase` of a relay `state` frame.
+/** Where the relay says a live call stands. */
+export enum SimulationCallPhase {
+  Connecting = "connecting",
+  Live = "live",
+  Reconnecting = "reconnecting",
+  Ending = "ending",
+}
+
+// TS-only: the `code` of a relay `error` frame; no provider text is forwarded.
+/** Why the relay could not carry a call. */
+export enum SimulationCallErrorCode {
+  ProviderUnavailable = "provider_unavailable",
+  CallEnded = "call_ended",
+  Internal = "internal",
+}
+
+// TS-only: WebSocket close codes the call upgrade uses, mirroring the copilot's.
+/** Why the call relay refused or closed a socket. */
+export enum SimulationCallCloseCode {
+  Normal = 1000,
+  Unauthorized = 4401,
+  Forbidden = 4403,
+  NotFound = 4404,
+  Superseded = 4409,
 }

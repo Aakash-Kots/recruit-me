@@ -123,12 +123,7 @@ export async function findRoleForOrganization({
   const [row] = await database
     .select()
     .from(role)
-    .where(
-      and(
-        eq(role.id, roleId),
-        eq(role.organizationId, organizationId),
-      ),
-    )
+    .where(and(eq(role.id, roleId), eq(role.organizationId, organizationId)))
     .limit(1);
 
   return row ?? null;
@@ -223,11 +218,15 @@ export function toRoleAssessmentColumns(
 // A candidate must be able to take it before it goes out: a code assessment
 // needs its brief written, a simulation every scenario gap closed.
 /** Why a role assessment can't be made active yet, or null when it can. */
-export function findRoleAssessmentPublishBlocker(row: RoleAssessment): string | null {
+export function findRoleAssessmentPublishBlocker(
+  row: RoleAssessment,
+): string | null {
   const kindFields = toAssessmentKindFields(row);
   switch (kindFields.kind) {
     case AssessmentKind.Code:
-      return row.body.trim() === "" ? "Write the brief before making it active" : null;
+      return row.body.trim() === ""
+        ? "Write the brief before making it active"
+        : null;
     case AssessmentKind.Simulation: {
       if (row.exercises === null || row.timeLimitMinutes === null) {
         return "Pick a scenario and a time limit before making it active";
@@ -236,17 +235,23 @@ export function findRoleAssessmentPublishBlocker(row: RoleAssessment): string | 
       const [firstGap] = row.exercises.flatMap((exercise) =>
         listSimulationExerciseGaps({ exercise, timeLimitMinutes }),
       );
-      return firstGap === undefined ? null : SIMULATION_SCENARIO_GAP_MESSAGES[firstGap];
+      return firstGap === undefined
+        ? null
+        : SIMULATION_SCENARIO_GAP_MESSAGES[firstGap];
     }
     default: {
       const unhandled: never = kindFields;
-      throw new Error(`Unhandled assessment kind: ${JSON.stringify(unhandled)}`);
+      throw new Error(
+        `Unhandled assessment kind: ${JSON.stringify(unhandled)}`,
+      );
     }
   }
 }
 
 /** Flatten a role assessment row into the shape pages render. */
-export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSummary {
+export function toRoleAssessmentSummary(
+  row: RoleAssessment,
+): RoleAssessmentSummary {
   const { kind, environment } = toAssessmentKindFields(row);
   return {
     id: row.id,
@@ -272,6 +277,7 @@ export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSumm
       followUp: toRoleAssessmentFollowUp(row),
     },
     exercises: row.exercises,
+    exercisesLastTestedHash: row.exercisesLastTestedHash,
     hasBrief: findRoleAssessmentPublishBlocker(row) === null,
     updatedAt: row.updatedAt,
   };
@@ -378,7 +384,11 @@ export async function appendRoleAssessment({
   transaction,
 }: AppendRoleAssessmentInput): Promise<RoleAssessment> {
   assertRoleAssessmentKind({ kind: settings.kind, exercises });
-  await lockRoleForOrganization({ organizationId, roleId, database: transaction });
+  await lockRoleForOrganization({
+    organizationId,
+    roleId,
+    database: transaction,
+  });
   await assertOrganizationHoldsAiKeys({
     organizationId,
     settings,
@@ -423,7 +433,9 @@ export async function takeRoleAssessmentOffRole({
     return { isArchived: true };
   }
 
-  await transaction.delete(roleAssessment).where(eq(roleAssessment.id, roleAssessmentId));
+  await transaction
+    .delete(roleAssessment)
+    .where(eq(roleAssessment.id, roleAssessmentId));
   return { isArchived: false };
 }
 

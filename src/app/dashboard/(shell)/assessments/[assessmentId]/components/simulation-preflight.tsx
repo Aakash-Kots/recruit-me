@@ -21,6 +21,7 @@ import { createPortal } from "react-dom";
 import { RecordingResumeTimeLeft } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-resume-time-left";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
 import { useCandidateAssessmentActions } from "@/hooks/use-candidate-assessment-actions";
+import { useSimulationRelayProbe } from "@/hooks/use-simulation-relay-probe";
 import { useVoiceSamplePlayer } from "@/hooks/use-voice-sample-player";
 import {
   ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES,
@@ -45,6 +46,7 @@ import {
   SimulationCapturePreflightStatus,
   type SimulationPersonaVoice,
   SimulationPreflightCheck,
+  SimulationRelayProbeStatus,
 } from "@/lib/enums/simulations";
 import { isAcceptedDisplaySurface } from "@/lib/helpers/assessment-recordings/is-accepted-display-surface";
 import { pickRecordingMimeType } from "@/lib/helpers/assessment-recordings/pick-recording-mime-type";
@@ -103,6 +105,8 @@ type ShareActionProps = {
 type CallAudioChecksProps = {
   callerVoice: SimulationPersonaVoice;
   browserSupport: RecordingSupport;
+  relayProbeStatus: SimulationRelayProbeStatus;
+  onCheckRelayAgain: () => void;
   hasHeardSample: boolean;
   onConfirmHeard: () => void;
   audioOutput: SimulationAudioOutput | null;
@@ -222,6 +226,24 @@ const BROWSER_SUPPORT_DETAILS: Record<RecordingSupport, string> = {
     "Phones and tablets can't share an entire screen. Open this page on a desktop or laptop computer.",
   [RecordingSupport.UnsupportedBrowser]:
     "This browser can't carry and record a live call. Open this page in a recent Chrome, Edge, Firefox or Safari.",
+};
+
+const RELAY_PROBE_DETAILS: Record<SimulationRelayProbeStatus, string> = {
+  [SimulationRelayProbeStatus.Checking]:
+    "Checking this browser can reach the call service…",
+  [SimulationRelayProbeStatus.Reachable]:
+    BROWSER_SUPPORT_DETAILS[RecordingSupport.Supported],
+  [SimulationRelayProbeStatus.Blocked]:
+    "Your network is blocking the call service. Try another network, or turn off a VPN or proxy, then check again.",
+};
+
+const RELAY_PROBE_STATES: Record<
+  SimulationRelayProbeStatus,
+  RecordingRequirementState
+> = {
+  [SimulationRelayProbeStatus.Checking]: RecordingRequirementState.Requesting,
+  [SimulationRelayProbeStatus.Reachable]: RecordingRequirementState.Ready,
+  [SimulationRelayProbeStatus.Blocked]: RecordingRequirementState.Blocked,
 };
 
 const AUDIO_OUTPUT_DETAILS: Record<SimulationAudioOutput, string> = {
@@ -370,12 +392,15 @@ function AudioOutputAction({ audioOutput, onPick }: AudioOutputActionProps) {
 function CallAudioChecks({
   callerVoice,
   browserSupport,
+  relayProbeStatus,
+  onCheckRelayAgain,
   hasHeardSample,
   onConfirmHeard,
   audioOutput,
   onPickAudioOutput,
 }: CallAudioChecksProps) {
   const player = useVoiceSamplePlayer();
+  const isSupported = browserSupport === RecordingSupport.Supported;
   const [hasPlayedSample, setHasPlayedSample] = useState(false);
   const sampleUrl =
     SIMULATION_PERSONA_VOICES.find((option) => option.voice === callerVoice)
@@ -446,13 +471,29 @@ function CallAudioChecks({
         icon={Browser}
         label={PREFLIGHT_CHECK_LABELS[SimulationPreflightCheck.BrowserSupport]}
         state={
-          browserSupport === RecordingSupport.Supported
-            ? RecordingRequirementState.Ready
+          isSupported
+            ? RELAY_PROBE_STATES[relayProbeStatus]
             : RecordingRequirementState.Blocked
         }
-        detail={BROWSER_SUPPORT_DETAILS[browserSupport]}
+        detail={
+          isSupported
+            ? RELAY_PROBE_DETAILS[relayProbeStatus]
+            : BROWSER_SUPPORT_DETAILS[browserSupport]
+        }
         meter={null}
-        action={null}
+        action={
+          isSupported &&
+          relayProbeStatus === SimulationRelayProbeStatus.Blocked ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer"
+              onClick={onCheckRelayAgain}
+            >
+              Check again
+            </Button>
+          ) : null
+        }
         isCollapsed={false}
       />
       <RecordingRequirementRow
@@ -521,9 +562,16 @@ export function SimulationPreflight(props: SimulationPreflightProps) {
   );
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [hasHeardSample, setHasHeardSample] = useState(false);
-  const [audioOutput, setAudioOutput] = useState<SimulationAudioOutput | null>(
-    null,
+  // Kept in the store, so the call that starts after this screen closes can
+  // declare it to the relay.
+  const audioOutput = useAssessmentRecordingStore((state) => state.audioOutput);
+  const setAudioOutput = useAssessmentRecordingStore(
+    (state) => state.setAudioOutput,
   );
+  const relayProbe = useSimulationRelayProbe({
+    assessmentId:
+      props.mode === RecordingSetupMode.Start ? props.assessmentId : null,
+  });
   const [isStarting, setIsStarting] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [startErrorMessage, setStartErrorMessage] = useState<string | null>(
@@ -553,7 +601,11 @@ export function SimulationPreflight(props: SimulationPreflightProps) {
   const isReady =
     isLive &&
     hasConfirmedFace &&
-    (isResume || (isSupported && hasHeardSample && audioOutput !== null));
+    (isResume ||
+      (isSupported &&
+        relayProbe.status === SimulationRelayProbeStatus.Reachable &&
+        hasHeardSample &&
+        audioOutput !== null));
   const failureMessage = PREFLIGHT_FAILURE_MESSAGES[status];
 
   // The external system is the capture: a share stopped or a device unplugged
@@ -887,6 +939,8 @@ export function SimulationPreflight(props: SimulationPreflightProps) {
                 <CallAudioChecks
                   callerVoice={props.callerVoice}
                   browserSupport={browserSupport}
+                  relayProbeStatus={relayProbe.status}
+                  onCheckRelayAgain={relayProbe.checkAgain}
                   hasHeardSample={hasHeardSample}
                   onConfirmHeard={() => setHasHeardSample(true)}
                   audioOutput={audioOutput}

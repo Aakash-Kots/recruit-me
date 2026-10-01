@@ -191,7 +191,11 @@ describe("collectAssessment on a job simulation", () => {
         collectionReason: reason,
       });
       const [update] = queries();
-      expect(queries()).toHaveLength(1);
+      // The guarded move, then ending any call still live.
+      expect(queries().map((query) => query.table)).toEqual([
+        "assessment",
+        "simulation_conversation",
+      ]);
       expect(update?.table).toBe("assessment");
       expect(update?.set).toEqual({
         status: AssessmentStatus.Submitted,

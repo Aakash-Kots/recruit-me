@@ -265,9 +265,20 @@ import { UserPrimaryIntent } from "@/lib/enums/onboarding";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
+  SimulationAudioOutput,
+  SimulationCallClientFrameKind,
+  SimulationCallEndReason,
+  SimulationCallErrorCode,
+  SimulationCallOutcome,
+  SimulationCallPhase,
+  SimulationCallServerFrameKind,
+  SimulationCallTokenPurpose,
+  SimulationConversationEventKind,
   SimulationExerciseType,
   SimulationPersonaTemperament,
+  SimulationPersonaTool,
   SimulationPersonaVoice,
+  SimulationSpeaker,
 } from "@/lib/enums/simulations";
 import {
   SIMULATION_BRIEF_POLICIES_MAX_CHARS,
@@ -279,6 +290,7 @@ import {
   SIMULATION_CALLER_NAME_MAX_CHARS,
   SIMULATION_CALLER_OPENING_LINE_MAX_CHARS,
   SIMULATION_CALLER_SPEAKING_STYLE_MAX_CHARS,
+  SIMULATION_CALL_TOKEN_AUDIENCE,
   SIMULATION_CALLER_WANTS_MAX_CHARS,
   SIMULATION_HANGS_UP_MAX_CHARS,
   SIMULATION_HIDDEN_FACT_MAX_CHARS,
@@ -288,6 +300,9 @@ import {
   SIMULATION_MUST_DO_MAX_CHARS,
   SIMULATION_OFFER_MAX_CHARS,
   SIMULATION_OFFERS_MAX,
+  SIMULATION_PERSONA_MOOD_MAX,
+  SIMULATION_PERSONA_MOOD_MIN,
+  SIMULATION_PERSONA_MOOD_REASON_MAX_CHARS,
   SIMULATION_REACTION_MAX_CHARS,
   SIMULATION_RESOLUTION_MAX_CHARS,
   SIMULATION_RESOLUTIONS_MAX,
@@ -6606,4 +6621,223 @@ export const searchCopilotMentionsSchema = z.object({
 });
 export type SearchCopilotMentionsInput = z.infer<
   typeof searchCopilotMentionsSchema
+>;
+
+// /////////////////////////////////////////////
+/* Simulations — call runtime */
+// /////////////////////////////////////////////
+
+/** What the persona passes when it hangs up. */
+export const simulationEndCallArgsSchema = z.object({
+  outcome: z.enum(SimulationCallOutcome),
+});
+export type SimulationEndCallArgs = z.infer<typeof simulationEndCallArgsSchema>;
+
+/** What the persona passes when its mood changes. */
+export const simulationSetMoodArgsSchema = z.object({
+  level: z
+    .int()
+    .min(SIMULATION_PERSONA_MOOD_MIN)
+    .max(SIMULATION_PERSONA_MOOD_MAX),
+  reason: z.string().max(SIMULATION_PERSONA_MOOD_REASON_MAX_CHARS),
+});
+export type SimulationSetMoodArgs = z.infer<typeof simulationSetMoodArgsSchema>;
+
+/** One tool call the persona made, with its validated arguments. */
+export const simulationPersonaToolCallSchema = z.discriminatedUnion("tool", [
+  z.object({
+    tool: z.literal(SimulationPersonaTool.EndCall),
+    args: simulationEndCallArgsSchema,
+  }),
+  z.object({
+    tool: z.literal(SimulationPersonaTool.SetMood),
+    args: simulationSetMoodArgsSchema,
+  }),
+]);
+export type SimulationPersonaToolCall = z.infer<
+  typeof simulationPersonaToolCallSchema
+>;
+
+/** One JSON control frame the browser sends the call relay; audio travels as binary. */
+export const simulationCallClientFrameSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal(SimulationCallClientFrameKind.HangUp) }),
+  z.object({
+    kind: z.literal(SimulationCallClientFrameKind.Mute),
+    muted: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallClientFrameKind.PlaybackMark),
+    itemId: z.string().min(1),
+    playedMs: z.int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallClientFrameKind.CaptionsToggled),
+    on: z.boolean(),
+  }),
+]);
+export type SimulationCallClientFrame = z.infer<
+  typeof simulationCallClientFrameSchema
+>;
+
+// Times are epoch milliseconds, except a caption's `atMs`, which counts from the
+// moment the call went live so the browser can label lines without clock skew.
+/** One JSON control frame the call relay sends the browser; audio travels as binary. */
+export const simulationCallServerFrameSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.Ready),
+    startedAt: z.number().int().positive(),
+    callCapEndsAt: z.number().int().positive(),
+    resumed: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.PersonaTurnStarted),
+    itemId: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.PersonaTurnEnded),
+    itemId: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.Interrupted),
+    itemId: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.Caption),
+    id: z.string().min(1),
+    speaker: z.enum(SimulationSpeaker),
+    text: z.string(),
+    atMs: z.int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.State),
+    phase: z.enum(SimulationCallPhase),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.Ended),
+    reason: z.enum(SimulationCallEndReason),
+    durationSeconds: z.int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.Error),
+    code: z.enum(SimulationCallErrorCode),
+    retryable: z.boolean(),
+  }),
+  z.object({ kind: z.literal(SimulationCallServerFrameKind.Superseded) }),
+  z.object({ kind: z.literal(SimulationCallServerFrameKind.ProbeOk) }),
+  z.object({
+    kind: z.literal(SimulationCallServerFrameKind.Debug),
+    toolCall: simulationPersonaToolCallSchema,
+    atMs: z.int().nonnegative(),
+  }),
+]);
+export type SimulationCallServerFrame = z.infer<
+  typeof simulationCallServerFrameSchema
+>;
+
+// The upgrade re-checks the conversation row and its owner rather than trusting
+// these alone; a probe names no conversation and is answered then closed.
+/** The payload a minted call socket token carries and the verifier returns. */
+export const simulationCallTokenPayloadSchema = z
+  .object({
+    aud: z.literal(SIMULATION_CALL_TOKEN_AUDIENCE),
+    purpose: z.enum(SimulationCallTokenPurpose),
+    conversationId: z.string().min(1).nullable(),
+    userId: z.string().min(1),
+    /** Epoch milliseconds after which the upgrade closes with 4401. */
+    expiresAt: z.number().int().positive(),
+  })
+  .refine(
+    (claims) =>
+      (claims.purpose === SimulationCallTokenPurpose.Probe) ===
+      (claims.conversationId === null),
+    { error: "Only a probe token names no conversation" },
+  );
+export type SimulationCallTokenClaims = z.infer<
+  typeof simulationCallTokenPayloadSchema
+>;
+
+/** One non-turn event on a simulation call, with the payload its kind carries. */
+export const simulationConversationEventSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.Connected),
+    payload: z.object({ resumed: z.boolean() }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.ConnectionDropped),
+    payload: z.object({}),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.ConnectionResumed),
+    payload: z.object({ gapMs: z.int().nonnegative() }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.ProviderReconnected),
+    /** False when the session could not resume and was reseeded from the transcript. */
+    payload: z.object({ resumed: z.boolean() }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.NoteInjected),
+    payload: z.object({ note: z.string() }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.ToolCalled),
+    payload: z.object({ toolCall: simulationPersonaToolCallSchema }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.MoodChanged),
+    payload: simulationSetMoodArgsSchema,
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.WrapUpSent),
+    payload: z.object({}),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.CaptionsToggled),
+    payload: z.object({ on: z.boolean() }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.AudioOutputDeclared),
+    payload: z.object({ audioOutput: z.enum(SimulationAudioOutput) }),
+  }),
+  z.object({
+    kind: z.literal(SimulationConversationEventKind.Ended),
+    payload: z.object({
+      reason: z.enum(SimulationCallEndReason),
+      /** The persona's own view of the call, when it hung up; never a score. */
+      outcome: z.enum(SimulationCallOutcome).nullable(),
+    }),
+  }),
+]);
+export type SimulationConversationEvent = z.infer<
+  typeof simulationConversationEventSchema
+>;
+
+/** Start, or rejoin, the call for one exercise of a candidate's simulation. */
+export const startSimulationCallSchema = z.object({
+  assessmentId: z.string().min(1),
+  exerciseId: z.string().min(1),
+  /** The pre-flight's headphones answer; null when the candidate skipped it. */
+  audioOutput: z.enum(SimulationAudioOutput).nullable(),
+});
+export type StartSimulationCallInput = z.infer<
+  typeof startSimulationCallSchema
+>;
+
+/** Mint a token that only proves the call relay is reachable from the candidate's network. */
+export const checkSimulationPreflightSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type CheckSimulationPreflightInput = z.infer<
+  typeof checkSimulationPreflightSchema
+>;
+
+// The draft, not the saved row: a recruiter hears their unsaved edits.
+/** Start a recruiter's Test call against the scenario as it stands in the editor. */
+export const startSimulationPreviewCallSchema = z.object({
+  organizationId: z.string().min(1),
+  roleAssessmentId: z.string().min(1),
+  exercise: voiceCallExerciseSchema,
+});
+export type StartSimulationPreviewCallInput = z.infer<
+  typeof startSimulationPreviewCallSchema
 >;

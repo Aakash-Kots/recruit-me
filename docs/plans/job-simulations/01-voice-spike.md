@@ -84,6 +84,8 @@ Test `proactivity.proactiveAudio` both on and off. On may let the persona stay q
 
 ## Findings
 
+**The lab was skipped (PR3).** The recruiter's Test call (06) runs the real relay with a debug rail of mood, revealed facts and tool calls, so it measures these questions on the production path. Fill the table in from Test-call runs. PR3 shipped with `MODEL_SIMULATION_VOICE = "gemini-3.8-live"`, provisional voices, default VAD, `set_mood` on, and the `@google/genai` Live client run under Bun with no workaround yet.
+
 To be filled in when the spike runs. One row per question above: the measured value, go or no-go, and notes. Record the chosen model, voice shortlist, VAD settings and any SDK workaround here; 03, 05 and 06 read them.
 
 | # | Result | Go? | Notes |

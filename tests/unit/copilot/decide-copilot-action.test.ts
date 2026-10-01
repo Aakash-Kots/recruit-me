@@ -13,7 +13,10 @@ import {
   AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
-import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import {
+  RoleCandidateSource,
+  RoleCandidateStatus,
+} from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import {
@@ -138,7 +141,10 @@ vi.mock("@/server/services/roles/set-role-assessment-status", () => ({
 /* Types */
 // /////////////////////////////////////////////
 
-type RoleCandidateRow = Pick<RoleCandidate, "id" | "organizationId" | "roleId" | "status">;
+type RoleCandidateRow = Pick<
+  RoleCandidate,
+  "id" | "organizationId" | "roleId" | "status"
+>;
 
 type RoleRow = Pick<
   Role,
@@ -294,6 +300,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   position: 0,
   ...toRoleAssessmentColumns(HOSTED_SETTINGS),
   exercises: null,
+  exercisesLastTestedHash: null,
   createdByUserId: ACTOR_ID,
   createdAt: PROPOSED_AT,
   updatedAt: PROPOSED_AT,
@@ -536,7 +543,9 @@ describe("decideCopilotAction", () => {
     setRoleCandidateStatusMock.mockReset().mockResolvedValue(undefined);
     addRoleCandidateNoteMock.mockReset().mockResolvedValue({ id: "note_1" });
     createRoleMock.mockReset().mockResolvedValue({ id: "role_new" });
-    createRoleCandidateMock.mockReset().mockResolvedValue({ roleCandidateId: "role_candidate_new" });
+    createRoleCandidateMock
+      .mockReset()
+      .mockResolvedValue({ roleCandidateId: "role_candidate_new" });
     issueAssessmentMock.mockReset();
     updateRoleMock.mockReset().mockResolvedValue(undefined);
     cancelAssessmentMock.mockReset().mockResolvedValue(undefined);
@@ -566,7 +575,10 @@ describe("decideCopilotAction", () => {
   describe("confirm", () => {
     test("claims the action, sets the status as the decider inside the transaction and stores the outcome", async () => {
       const settled = claimedRow({
-        outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
+        outcome: {
+          kind: CopilotActionKind.SetRoleCandidateStatus,
+          roleCandidateId: ROLE_CANDIDATE_ID,
+        },
       });
       const staged = stageDecision({
         updateResults: [[claimedRow()], [settled]],
@@ -598,7 +610,10 @@ describe("decideCopilotAction", () => {
         decidedAt: NOW,
       });
       expect(settle?.set).toEqual({
-        outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
+        outcome: {
+          kind: CopilotActionKind.SetRoleCandidateStatus,
+          roleCandidateId: ROLE_CANDIDATE_ID,
+        },
       });
       expect(renderCondition(settle?.where).params).toEqual([ACTION_ID]);
       expect(staged.fake.transactions).toBe(1);
@@ -656,7 +671,10 @@ describe("decideCopilotAction", () => {
       expect(view).toEqual(
         toView({
           ...claimed,
-          outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
+          outcome: {
+            kind: CopilotActionKind.SetRoleCandidateStatus,
+            roleCandidateId: ROLE_CANDIDATE_ID,
+          },
         }),
       );
     });
@@ -874,7 +892,10 @@ describe("decideCopilotAction", () => {
   describe("claim lost", () => {
     test("a second decision is a no-op that returns the action as it stands", async () => {
       const alreadyConfirmed = claimedRow({
-        outcome: { kind: CopilotActionKind.SetRoleCandidateStatus, roleCandidateId: ROLE_CANDIDATE_ID },
+        outcome: {
+          kind: CopilotActionKind.SetRoleCandidateStatus,
+          roleCandidateId: ROLE_CANDIDATE_ID,
+        },
       });
       const staged = stageDecision({
         storedActions: [alreadyConfirmed],
@@ -955,7 +976,9 @@ describe("decideCopilotAction", () => {
 
   describe("failure", () => {
     test("a domain refusal rolls the change back and marks the action failed", async () => {
-      setRoleCandidateStatusMock.mockRejectedValue(new RoleCandidateNotFoundError());
+      setRoleCandidateStatusMock.mockRejectedValue(
+        new RoleCandidateNotFoundError(),
+      );
       const error = new RoleCandidateNotFoundError();
       const failed = actionRow({
         status: CopilotActionStatus.Failed,
@@ -995,7 +1018,9 @@ describe("decideCopilotAction", () => {
     });
 
     test("a failure that loses the race returns the action as it stands", async () => {
-      setRoleCandidateStatusMock.mockRejectedValue(new RoleCandidateNotFoundError());
+      setRoleCandidateStatusMock.mockRejectedValue(
+        new RoleCandidateNotFoundError(),
+      );
       const dismissedMeanwhile = actionRow({
         status: CopilotActionStatus.Dismissed,
         decidedByUserId: OTHER_USER_ID,
@@ -1015,7 +1040,9 @@ describe("decideCopilotAction", () => {
     });
 
     test("an unexpected error is rethrown and the action is not marked failed", async () => {
-      setRoleCandidateStatusMock.mockRejectedValue(new Error("connection reset"));
+      setRoleCandidateStatusMock.mockRejectedValue(
+        new Error("connection reset"),
+      );
       const staged = stageDecision({ updateResults: [[claimedRow()]] });
 
       await expect(
@@ -1042,7 +1069,9 @@ describe("decideCopilotAction", () => {
         },
       });
       const staged = stageDecision({
-        roleCandidates: [{ ...ACTIVE_ROLE_CANDIDATE, status: RoleCandidateStatus.Rejected }],
+        roleCandidates: [
+          { ...ACTIVE_ROLE_CANDIDATE, status: RoleCandidateStatus.Rejected },
+        ],
         updateResults: [[claimed]],
       });
 
@@ -1481,7 +1510,11 @@ describe("decideCopilotAction", () => {
         followUp: { enabled: true, windowHours: 72, questions },
       };
       const staged = confirmOn(
-        { ...UPDATE_SETTINGS_INPUT, settings, body: "Build a ledger with refunds." },
+        {
+          ...UPDATE_SETTINGS_INPUT,
+          settings,
+          body: "Build a ledger with refunds.",
+        },
         {
           ...UPDATE_SETTINGS_PREVIEW,
           bumpsVersion: true,
@@ -1520,9 +1553,7 @@ describe("decideCopilotAction", () => {
       [
         "follow-up questions",
         {
-          followUpQuestions: [
-            { prompt: "Why a ledger?", suggestedMinutes: 3 },
-          ],
+          followUpQuestions: [{ prompt: "Why a ledger?", suggestedMinutes: 3 }],
         },
       ],
       ["status", { status: RoleAssessmentStatus.Archived }],

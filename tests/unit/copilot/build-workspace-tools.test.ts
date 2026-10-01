@@ -281,6 +281,7 @@ const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {
   firstIssuedAt: CREATED_AT,
   settings: ROLE_ASSESSMENT_SETTINGS,
   exercises: null,
+  exercisesLastTestedHash: null,
   hasBrief: true,
   updatedAt: CREATED_AT,
 };

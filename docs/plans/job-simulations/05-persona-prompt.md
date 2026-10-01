@@ -2,6 +2,17 @@
 
 Series: [README](README.md)
 
+## As built (PR 3)
+
+Landed with 06 in PR3. Where this section and the design below disagree, this section is true:
+
+- **Signature.** `compileVoiceCallPersonaPrompt({ exercise, organizationName })` returns `{ systemInstruction, tools, promptVersion }`. It reads only the persona fields; `candidateBrief`, `resolution` and `mustDos` never reach it.
+- **No voice lab.** 01 was skipped. The recruiter's Test call (06) is where the prompt is heard and tuned, and 01's Findings are filled in from Test-call runs.
+- **`set_mood` ships behind `SIMULATION_PERSONA_MOOD_TOOL_ENABLED`** (default `true`), rather than waiting on 01. Turning it off drops the declaration from the compiled tools.
+- **Tools are blocking, not `NON_BLOCKING`.** Gemini 3.x Live has no async function calling: the model says nothing until a call is answered. The relay acks every call at once with `{ result: "ok" }` and no `scheduling`. Under the first build, a `NON_BLOCKING` declaration plus a `SILENT` ack left every turn that opened with `set_mood` as dead air, and the persona never spoke.
+- **`end_call` ends the call as `caller_hung_up`.** That is the existing `SimulationCallEndReason` value; there is no `persona_hung_up`.
+- **Tests are targeted assertions rather than full snapshots**, so a wording tweak doesn't churn a fixture.
+
 ## Context
 
 03 defines what the recruiter writes. This doc turns it into what the voice model hears:

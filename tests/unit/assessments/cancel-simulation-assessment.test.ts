@@ -37,6 +37,9 @@ vi.mock("@/server/services/assessment-follow-ups/close-open-follow-up", () => ({
   closeOpenFollowUp: closeOpenFollowUpMock,
 }));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
+vi.mock("@/server/services/simulations/end-simulation-conversations", () => ({
+  endSimulationConversations: vi.fn().mockResolvedValue(undefined),
+}));
 
 // /////////////////////////////////////////////
 /* Constants */

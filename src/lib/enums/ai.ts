@@ -79,6 +79,8 @@ export enum LlmCallStage {
   CompanyContextRerank = "company_context_rerank",
   /** Gemini watching one window of an assessment's screen recording, and the text call rolling windows into a timeline. */
   RecordingObservation = "recording_observation",
+  /** One provider session of a live simulation voice call, priced by modality. */
+  SimulationCall = "simulation_call",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.

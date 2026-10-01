@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { SimulationAudioOutput } from "@/lib/enums/simulations";
 import type { CallAudioMix } from "@/lib/types/assessment-recordings";
 
 // /////////////////////////////////////////////
@@ -23,7 +24,10 @@ type AssessmentRecordingStore = {
   callAudioMix: CallAudioMix | null;
   /** Plays the interruption chime; null until a click has unlocked it. */
   alertAudioContext: AudioContext | null;
+  /** A simulation's headphones answer from the pre-flight; null until given. */
+  audioOutput: SimulationAudioOutput | null;
   setStreams: (streams: AssessmentRecordingStreams) => void;
+  setAudioOutput: (audioOutput: SimulationAudioOutput) => void;
   releaseStreams: () => void;
   primeAlertAudio: () => void;
 };
@@ -42,12 +46,14 @@ export const useAssessmentRecordingStore = create<AssessmentRecordingStore>(
     microphoneStream: null,
     callAudioMix: null,
     alertAudioContext: null,
+    audioOutput: null,
     setStreams: ({
       screenStream,
       cameraStream,
       microphoneStream,
       callAudioMix,
     }) => set({ screenStream, cameraStream, microphoneStream, callAudioMix }),
+    setAudioOutput: (audioOutput) => set({ audioOutput }),
     releaseStreams: () => {
       const { screenStream, cameraStream, microphoneStream, callAudioMix } =
         get();
