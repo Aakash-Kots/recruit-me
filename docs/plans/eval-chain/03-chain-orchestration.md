@@ -92,7 +92,7 @@ AI collaboration **always runs** once the gate is open. What it gets depends on 
 
 Caught mistakes, agent failures and large unchecked changes ([05](05-incidents.md)) don't need the code run. So AI collaboration still says something real when Code is missing. The dimensions a missing input weakens are marked so in the report ([07](07-ai-collaboration-judge.md)).
 
-**Recording.** The AI-collaboration run waits for recording finalize with the same handshake `evaluate-observed-workflow.ts:71-90` uses today: read the stamp, `waitForEvent` if unstamped, then re-read. That code moves into the AI-collaboration function. No footage doesn't stop the run; incidents are judged on telemetry and marked ([06](06-targeted-recording-check.md)).
+**Recording.** The AI-collaboration run waits for recording finalize with the same handshake `evaluate-observed-workflow.ts:71-90` uses today: read the stamp, `waitForEvent` if unstamped, then re-read. That code moves into the AI-collaboration function. Take-homes are never recorded ([02](02-mandatory-recording.md)), so they skip the wait. No footage doesn't stop the run; incidents are judged on telemetry and marked ([06](06-targeted-recording-check.md)).
 
 **Telemetry settle.** The existing `await-late-telemetry` sleep stays first. By the time code is done it has almost always passed.
 

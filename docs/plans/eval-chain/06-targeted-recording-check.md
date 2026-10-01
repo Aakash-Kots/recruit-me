@@ -1,6 +1,6 @@
 # 06 — Targeted recording check
 
-Part of [README](README.md). Depends on [05](05-incidents.md) for incidents and [02](02-mandatory-recording.md) for footage on every attempt.
+Part of [README](README.md). Depends on [05](05-incidents.md) for incidents and [02](02-mandatory-recording.md) for footage on every timed attempt. Take-homes are unrecorded and skip this stage.
 
 Gemini watches **only the minutes around each incident** and answers a few narrow, per-kind questions about what the candidate did. The answers are written onto the incident, and each one carries a timestamp a recruiter can jump to.
 
@@ -61,9 +61,10 @@ A recruiter-facing claim like "they glanced at the diff for 4 s and approved" is
 
 ## No footage
 
-The recording is mandatory, but an incident can still have no footage: a gap, a take ended early, or an unrecorded stretch ([02](02-mandatory-recording.md)). The rules:
+Recording is mandatory for timed attempts only, and even there an incident can have no footage: a gap, a take ended early, or an unrecorded stretch ([02](02-mandatory-recording.md)). The rules:
 
 - If the clip window has **< 50% segment coverage**, skip the Gemini call and set `recording = { status: "unrecorded" }`.
+- **Take-homes:** every incident gets `recording = { status: "unavailable", reason: TakeHome }`. `TakeHome` is a new `AssessmentEvalSettleReason` member, TS-only. No finalize wait, no Gemini call.
 - If the whole attempt is ineligible, every incident gets `recording = { status: "unavailable", reason }`, and the judge runs on telemetry. Ineligible means the existing settle reasons: `NoRecording` (legacy), `LowRecordingCoverage`, `FootageDeleted`, `RecordingConsentPredatesAnalysis`.
 - **A failed call** (retries spent) sets `recording = { status: "failed" }`. The run goes on.
 

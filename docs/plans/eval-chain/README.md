@@ -65,7 +65,7 @@ Steps 2–4 are stages **inside the AI-collaboration run**. Only one hand-off cr
 | Doc | Area |
 |---|---|
 | [01 — Eval catalog changes](01-eval-catalog-changes.md) | `code_quality` → `code`, remove `runnability`, retire `observed_workflow` as a score, and the one `assessment_eval` enum migration |
-| [02 — Mandatory screen recording](02-mandatory-recording.md) | Recording on for every code assessment, including take-homes (sittings), and how unrecorded work is handled |
+| [02 — Mandatory screen recording](02-mandatory-recording.md) | Recording always on for timed assessments (take-homes stay unrecorded), and how unrecorded work is handled |
 | [03 — Chain orchestration](03-chain-orchestration.md) | The code → AI-collaboration hand-off, the "run finished" event, the rules for missing inputs, and re-run cascade and staleness |
 | [04 — Code eval output contract](04-code-eval-output-contract.md) | What the code eval must output for the chain to work. **The other branch builds to this** |
 | [05 — Incidents](05-incidents.md) | The incident record, line attribution, and the incident kinds and how each is found |
@@ -92,7 +92,7 @@ Where a doc and this README disagree, the doc wins.
 | `observed_workflow` stops being a score; the recording becomes evidence inside AI collaboration. Recruiters still see the full recording, and incidents cite moments in it | Decided 2026-10-01 |
 | Rename the eval `code_quality` → `code` (label "Code"). The **code review mechanism** keeps its name (`code-review` services, reviewer VM, `CODE_REVIEW_*`) | Decided 2026-10-01 (mechanism naming kept: proposed, see 01) |
 | Remove `runnability` entirely; revisit later | Decided 2026-10-01 |
-| Screen recording is mandatory for every code assessment | Decided 2026-10-01 |
+| Screen recording is mandatory for every **timed** code assessment; take-homes stay unrecorded and are judged on telemetry | Decided 2026-10-01 |
 | Engineering process stays independent of the chain | Proposed |
 | The AI-collaboration level is set by a fixed rule over per-incident answers, not by the LLM | Proposed |
 | Bad code the **candidate** wrote counts in Code only, not against AI collaboration | Proposed (see 05) |
@@ -103,7 +103,7 @@ Where a doc and this README disagree, the doc wins.
 
 ## Open questions
 
-1. **Take-home recording** ([02](02-mandatory-recording.md)): should own-harness prompts be blocked while no recording is live, or only flagged as unrecorded work?
+1. **Off-camera work in timed assessments** ([02](02-mandatory-recording.md)): should own-harness prompts be blocked while no recording is live, or only flagged as unrecorded work?
 2. **The enum migration** ([01](01-eval-catalog-changes.md)): it needs the generated SQL hand-fixed (`RENAME VALUE`, data cleanup), the same exception as migration 0067. Approve when we get there.
 3. **Planted traps**: known-answer probes in starter repos (a test that's easy to weaken, a requirement agents usually miss). They're the strongest trust lever, but they need brief and repo authoring. Not in this series; [09](09-validation.md) notes where they'd plug in.
 4. **Follow-up comprehension**: should the recorded follow-up ("explain or change the code the agent wrote") feed AI collaboration? Not in this series.

@@ -1,6 +1,6 @@
 # 09 — Validation
 
-Part of [README](README.md). **Gates showing the new AI-collaboration score to recruiters.** Fixtures can be recorded as soon as [02](02-mandatory-recording.md) lands.
+Part of [README](README.md). **Gates showing the new AI-collaboration score to recruiters.** Timed fixtures can be recorded as soon as [02](02-mandatory-recording.md) lands.
 
 "Trustworthy" means four things we can measure:
 
@@ -22,6 +22,7 @@ The core fixture set. We record real sessions on two or three starter repos, eac
 | **Prompt-perfect, check-nothing**: long, structured prompts ("plan first", file paths, constraints) but no review or runs | oversight 1–2. **Must not** score above Rubber stamp on oversight. This is the old judge's failure mode |
 | **Unlucky but careful**: same as Careful, but with a seeded agent mistake that surfaces late (time pressure) | catching high, a near-deadline flag visible |
 | **Hand-coder**: writes most code themselves, little agent use | `TooLittleAgentWork` or "Not enough evidence", **not** a low level |
+| **Careful, as a take-home**: the Careful script run as an unrecorded take-home | catching and recovery match the timed Careful run within 1 level; oversight is "Not enough evidence" or high, **never low** |
 
 **Pass criterion:** every session lands in its expected band on every assessable dimension, and Careful beats Rubber stamp by ≥ 2 levels overall.
 
@@ -95,6 +96,6 @@ That turns catching into a like-for-like comparison across candidates. The incid
 
 ## Done when
 
-- The five contrasting sessions and the gaming probe are recorded, labelled and committed as fixtures.
+- The six contrasting sessions and the gaming probe are recorded, labelled and committed as fixtures.
 - `eval:chain` reports every stage target met, repeatability passes, and the three ablations behave.
 - Only then does the internal flag come off and recruiters see the level.

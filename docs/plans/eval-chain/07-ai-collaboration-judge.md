@@ -65,6 +65,8 @@ Each incident gets one outcome per dimension it counts toward: `good`, `partial`
 
 **Unknown.** Any answer `unclear`, or a recording that is `unrecorded`, `unavailable` or `failed` where the row needs it, makes the outcome `unknown`. **Unknown is left out of the rate, never counted as missed.** A missing recording or an ambiguous moment must not cost the candidate.
 
+**Take-homes** have no recording ([02](02-mandatory-recording.md)), so oversight rows that need review depth are `unknown` unless a telemetry signal settles them (a later verify command passed). Oversight is therefore often "Not enough evidence" on take-homes, and the report says it's because take-homes aren't recorded. Catching mistakes and recovery are unaffected.
+
 ## The level rule
 
 Per dimension:
@@ -79,7 +81,7 @@ Per dimension:
 
 - **Level** = the rounded mean of the assessable dimensions.
 - **None assessable:** settle as `not_assessable` with a new reason, `TooLittleAgentWork` ("Too little agent work to judge how they work with agents"). It's TS-only, like the other settle reasons.
-- **Partial input:** if Code was missing ([03](03-chain-orchestration.md)) or more than half the incidents were `unknown` for lack of footage, the overall carries a **"partial evidence"** flag that the tile shows.
+- **Partial input:** if Code was missing ([03](03-chain-orchestration.md)), or more than half of a **timed** attempt's incidents were `unknown` for lack of footage, the overall carries a **"partial evidence"** flag that the tile shows. Take-homes don't get the flag for missing footage; they get the take-home note instead.
 
 `computeAiCollaborationLevels` is pure, and unit-tested against every row of the outcome table.
 
